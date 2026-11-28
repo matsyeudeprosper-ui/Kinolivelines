@@ -170,6 +170,26 @@ _EDIT_RE = re.compile(r"===EDIT ([^\n=]+?)===\s*\n---OLD---\n(.*?)\n---NEW---\n(
 _NEW_RE = re.compile(r"===NEWFILE ([^\n=]+?)===\s*\n(.*?)" + _END, re.S)
 
 
+def parse_blocks(raw):
+    """28/11 (stage 5: an engineer's NEW text kept '---OLD---/---NEW---' of the next block, a broken end marker let one block
+    swallow another): cut the answer at each block HEADER first, then split each piece - a piece holds one block only, and
+    one that still contains another block's markers is refused"""
+    out = []
+    for part in re.split(r"(?m)^(?====(?:EDIT|NEWFILE) )", str(raw or "")):
+        h = re.match(r"===(EDIT|NEWFILE) ([^\n=]+?)===[ \t]*\n", part)
+        if not h:
+            continue
+        body = re.sub(r"\n?(?:===|---)END(?:===|---)\s*$", "", part[h.end():].rstrip())
+        if h.group(1) == "NEWFILE":
+            if "---OLD---" not in body and "---NEW---" not in body:
+                out.append((h.group(2), None, body))
+            continue
+        m = re.match(r"---OLD---\n(.*?)\n---NEW---\n(.*)$", body, re.S)
+        if m and "---OLD---" not in m.group(2) and "---NEW---" not in m.group(2):
+            out.append((h.group(2), m.group(1), m.group(2)))
+    return out
+
+
 def apply_edits(root, edits, dry=False):
     """edits [(file, old, new)] / new files [(file, None, text)] on root -> (ok, why); all or nothing"""
     staged = {}
@@ -207,7 +227,7 @@ def engineer(W, eid, brief, targets, log=None):
             src += "\n\n===FILE %s===\n%s" % (os.path.basename(f), open(p, encoding="utf-8").read()[:60000])
     raw = W.ask_text(ENGINEER % ", ".join(sorted(PROTECTED)), "KINO'S BRIEF:\n%s\n\nTHE FILES (his lab copy):%s" % (brief, src),
                      model="sonnet", timeout=240, log=log or LOG, warm=False) or ""
-    edits = [(f, o, n) for f, o, n in _EDIT_RE.findall(raw)] + [(f, None, t) for f, t in _NEW_RE.findall(raw)]
+    edits = parse_blocks(raw)
     if not edits:
         return False, "the engineer returned no edit", []
     ok, why = apply_edits(os.path.join(ed, "src"), edits)
@@ -646,7 +666,8 @@ def prior_edits(pid, stage):
     """the edits of the project's earlier validated stages, in order (a stage builds on the ones before)"""
     out = []
     for x in _load()["exps"]:
-        if x.get("proj") == pid and (x.get("stage") or 0) < stage and x.get("status") in ("validated", "integrated"):
+        # 28/11: an INTEGRATED stage is already in production (the lab copies production) - only validated-not-yet-released ones
+        if x.get("proj") == pid and (x.get("stage") or 0) < stage and x.get("status") == "validated":
             out += [tuple(e) for e in (x.get("edits") or [])]
     return out
 
@@ -1178,8 +1199,11 @@ def block():
     for p in (d.get("projects") or [])[-2:]:          # his big projects (design, stages) - 28/11
         L.append("- PROJECT %s %s: %s | stages: %s" % (p["id"], p.get("status"), p.get("title"),
                                                       "; ".join("%s=%s" % (s["title"][:40], s.get("status")) for s in p.get("stages") or [])))
-    for x in d["exps"][-4:]:
-        L.append("- %s %s: %s" % (x["id"], x.get("status"), (x.get("hypothesis") or x.get("title") or "")[:160]))
+    for x in d["exps"][-5:]:                # 28/11: he did not recognise "5560e55e integrated" as kino_unity.py - files + who said yes
+        _ch = x.get("files") or sorted({os.path.basename(str(e[0])) for e in (x.get("edits") or [])})
+        _wh = next((st["text"] for st in reversed(x.get("steps") or []) if st["step"] == "integrate"), "")
+        L.append("- %s %s%s: %s%s" % (x["id"], x.get("status"), (" [%s]" % ", ".join(_ch)) if _ch else "",
+                                      (x.get("hypothesis") or x.get("title") or "")[:140], (" | " + _wh[:120]) if _wh else ""))
     J = d.get("journal") or []
     if not L and not J:
         return ""
