@@ -11,7 +11,6 @@ scores the owner's list, each score with Kino's own words as proof. One line per
 """
 import csv, glob, io, json, os, sys, time
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 LIVE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROB = os.path.join(LIVE, "robots")
 STUDY = os.path.join(os.path.dirname(LIVE), "study")
@@ -112,6 +111,7 @@ def run(chats, label):
 
 
 if __name__ == "__main__":
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
     if "--due" in sys.argv:
         try:
             if time.time() - float(json.load(open(LAST)).get("t") or 0) < 7 * 86400:

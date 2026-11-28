@@ -643,6 +643,12 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
     _unk = [n for n in PREFER if n not in _HEALTH]
     _bad = [n for n in PREFER if n in _HEALTH and not _HEALTH[n].get("ok")]
     chain = [(n, _fn[n]) for n in _ok + _unk] + ([(n, _fn[n]) for n in _bad] if not _ok else [])
+    if getattr(_TL, "code_only", False):
+        # 2026-11-28 (owner: "when claude.exe is out don't use freellmapi for coding itself, let Claude tool and codex handle
+        # that when Kino needs development"): his self-development lab (kino_evolve) uses only Claude (API) and Codex as
+        # backups - no free / Ollama / other model writes or judges his code; none available = the lab waits
+        chain = [(n, f) for n, f in chain if n in ("claude_api", "codex")] or \
+                [(n, _fn[n]) for n in ("claude_api", "codex")]
     for name, fn in chain:
         if time.time() < _BK_DOWN.get(name, 0):
             continue

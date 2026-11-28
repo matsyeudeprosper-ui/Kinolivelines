@@ -1109,6 +1109,10 @@ def _mind(person, uid):
     except Exception:
         pass
     L.append("YOUR WORLD:\n" + _world_view())
+    try:                                       # 2026-11-28 (KINO V7 P3): his own development, one of the things he may choose
+        L.append(__import__("kino_evolve").desk_block())
+    except Exception:
+        pass
     dt = _diary_tail()
     if dt:
         L.append("YOUR DIARY (last lines):\n" + dt)
@@ -1888,6 +1892,22 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             rec["summary"] = "nothing called him"
             _mut(lambda d: d.setdefault("sessions", []).append(rec))
             _log("%s NOTHING" % person)
+            return rec
+        if str(rec.get("project") or "").strip().lower() == "my development":
+            # 2026-11-28 (KINO V7 P3, owner: "his own curiosity, will and ambitions, not a scheduled instruction"): he chose
+            # to work on himself - the session is his lab cycle (kino_evolve, the trusted side; Matsy decides what goes in)
+            import kino_evolve as KEv
+            rec["care"] = "evolve"
+            if KEv.can_start():
+                _eid = KEv.open_exp("self", ask="%s | why: %s" % (task, rec["why"]), by="kino", title=task)
+                _x = KEv.run_cycle(W, _eid, log=log) or {}
+                rec["summary"] = "my development lab, experiment %s: %s" % (_eid, _x.get("status"))
+            else:
+                rec["summary"] = "my development: my lab is busy (an experiment runs or waits for Matsy)"
+            rec["s"] = int(time.time() - t0)
+            _mut(lambda d: d.setdefault("sessions", []).append(rec))
+            _log("%s DONE evolve | %s" % (person, rec["summary"]))
+            diary("I worked on myself: %s" % rec["summary"])
             return rec
         _log("%s START %s | %s" % (person, task[:150], rec["why"][:100]))
         diary("I sat down at my computer: %s" % task)

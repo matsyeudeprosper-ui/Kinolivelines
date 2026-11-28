@@ -9,10 +9,26 @@ then leaving. Each line tests one thing on the owner's list.
 """
 import io, json, os, subprocess, sys, time, urllib.request
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 LIVE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = "http://127.0.0.1:8787/"
-UID = sys.argv[sys.argv.index("--uid") + 1] if "--uid" in sys.argv else "kctest997"
+def _freest():
+    """28/11: kctest995 had used its free day - Kino was told to close the day and the probe measured nothing. The test
+    account with the fewest messages today plays the probe."""
+    import glob
+    day = time.time() - time.time() % 86400
+    n = {}
+    for u in ["kctest99%d" % i for i in range(1, 8)]:
+        n[u] = 0
+        for f in glob.glob(os.path.join(LIVE, "robots", "chats", u + "_*.json")):
+            try:
+                n[u] += sum(1 for m in json.load(open(f, encoding="utf-8")).get("msgs") or []
+                            if m.get("role") == "user" and float(m.get("t") or 0) >= day)
+            except Exception:
+                pass
+    return min(n, key=n.get)
+
+
+UID = sys.argv[sys.argv.index("--uid") + 1] if "--uid" in sys.argv else _freest()
 LANG = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else "fr"
 LABEL = sys.argv[sys.argv.index("--label") + 1] if "--label" in sys.argv else "probe"
 
@@ -50,7 +66,7 @@ def token():
     return next(u["token"] for u in us if u.get("id") == UID)
 
 
-TOK = token()
+TOK = None          # set in main() - importing this file (kino_evolve level 2 reads SCRIPT) has no side effect
 
 
 def call(fn, body=None):
@@ -78,6 +94,8 @@ def wait_reply(cid, after, max_s=180):
 
 
 def main():
+    global TOK
+    TOK = token()
     lines = SCRIPT.get(LANG) or SCRIPT["fr"]
     r = call("chat_start", {"lang": LANG, "app": "kinochat", "brain": "one"})
     cid = r.get("id")
@@ -104,4 +122,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
     main()

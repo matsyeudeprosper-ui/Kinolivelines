@@ -423,7 +423,7 @@ def _code(f, eid):
     return open(p, encoding="utf-8").read() if os.path.exists(p) else ""
 
 
-def run_cycle(W, eid, log=None):
+def _run_cycle(W, eid, log=None):
     """the whole cycle for one experiment; every step lands in the ledger. -> the experiment"""
     lg = log or LOG
     x = get(eid)
@@ -492,6 +492,12 @@ def _tail(W, eid, o, des, mb, tp, lg, look):
             journal(eid, kind, dc.get(k))
         # the trusted gate: his wish to submit is not enough
         gate = met and not reg["regressions"] and rv.get("verdict") == "ok" and not rv.get("safety_concern") and not rv.get("gaming") and rv.get("principles_ok", True) is not False
+        if gate and dc.get("submit"):              # level 2 (P4): his voice, judged before Matsy sees it - only when all else passed
+            l2 = l2_voice(W, eid, log=lg)
+            if l2 is not None:
+                _step(eid, "voice_test", "held-out conversation, current vs new SELF: drops %s | base %s | new %s" % (
+                    l2["drops"] or "none", l2["base"], l2["new"]), voice_test=l2)
+                gate = gate and l2["ok"]
         if dc.get("submit") and gate:
             _step(eid, "decided", "submit: %s" % dc.get("why"), status="validated")
             journal(eid, "succeeded", "Expérience validée dans mon labo : %s" % dc.get("why"))
@@ -505,7 +511,7 @@ def _tail(W, eid, o, des, mb, tp, lg, look):
     return _report(eid)
 
 
-def resume(W, eid, log=None):
+def _resume(W, eid, log=None):
     """continue an experiment from its saved design (hypothesis, criterion, test, brief) - his src copy reset to base"""
     x = get(eid)
     ed = _exp_dir(eid)
@@ -755,6 +761,117 @@ def on_owner_reply(subject, text, auth_ok, W=None):
     except Exception:
         pass
     return "unclear"
+
+
+def _code_only(fn, *a, **k):
+    """owner 28/11: his development uses Claude (claude.exe, then the Claude API) or Codex - never the free models"""
+    import robot_warm as _RWc
+    prev = getattr(_RWc._TL, "code_only", False)
+    _RWc._TL.code_only = True
+    try:
+        return fn(*a, **k)
+    finally:
+        _RWc._TL.code_only = prev
+
+
+def run_cycle(W, eid, log=None):
+    """the whole cycle for one experiment (engineering-grade models only)"""
+    return _code_only(_run_cycle, W, eid, log=log)
+
+
+def resume(W, eid, log=None):
+    return _code_only(_resume, W, eid, log=log)
+
+
+# ------------------------------------------------------------------ level 2: his voice (P4)
+# A change to his SELF (kino_one.SELF - who he is and how he speaks) is judged BEFORE it can reach Matsy: the same held-out
+# conversation (review/kino_probe.py SCRIPT - outside his lab, he never sees it) is played offline with the current SELF and
+# with his new one, and the outside judge (review/kino_quality.py) scores both. The new SELF is read with ast.literal_eval
+# (a string, nothing of his runs here); the turns go through kino_one.turn with no member, no app, no memory.
+L2_DROP = 2.0          # one run each side: a trait that falls by 2+ points is a regression (smaller moves are noise)
+
+
+def _self_text(path):
+    import ast
+    for n in ast.parse(open(path, encoding="utf-8").read()).body:
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SELF" for t in n.targets):
+            return ast.literal_eval(n.value)
+    return None
+
+
+def offline_probe(W, self_text, lang="fr", log=None):
+    """the held-out conversation with this SELF -> the transcript [{role, text, t}]"""
+    sys.path.insert(0, os.path.join(REPO, "review"))
+    import kino_one as KO
+    import kino_probe as KP
+    old = KO.SELF
+    M, chat = [], {"id": "evolve_probe", "uid": "probe", "msgs": []}
+    try:
+        KO.SELF = self_text
+        t = time.time()
+        for i, ln in enumerate(KP.SCRIPT.get(lang) or KP.SCRIPT["fr"]):
+            M.append({"role": "user", "text": ln, "t": t + i * 120})
+            chat["msgs"] = list(M)
+            r = KO.turn(W, chat, "A made-up person, new in Kino Chat (a test - no real member).", "", "MAINTENANT : un test.",
+                        lang=lang, log=log or LOG)
+            M.append({"role": "ai", "text": (r or {}).get("say") or "", "t": t + i * 120 + 30})
+    finally:
+        KO.SELF = old
+    return M
+
+
+def l2_voice(W, eid, log=None):
+    """-> None when his SELF did not change, else {"base": avg, "new": avg, "drops": [...], "ok": bool}"""
+    ed = _exp_dir(eid)
+    if "kino_one.py" not in changed_files(eid):
+        return None
+    sb, sn = _self_text(os.path.join(ed, "base", "kino_one.py")), _self_text(os.path.join(ed, "src", "kino_one.py"))
+    if not sn or sb == sn:
+        return None
+    sys.path.insert(0, os.path.join(REPO, "review"))
+    import kino_quality as KQ
+    res = {}
+    for side, st in (("base", sb), ("new", sn)):
+        j = KQ.judge(offline_probe(W, st, log=log), log=log) or {}
+        res[side] = {k: (v or {}).get("s") for k, v in (j.get("scores") or {}).items()}
+        res[side + "_verdict"] = j.get("verdict")
+    drops = [k for k, b in res["base"].items() if isinstance(b, (int, float)) and isinstance(res["new"].get(k), (int, float))
+             and b - res["new"][k] >= L2_DROP]
+    res["drops"], res["ok"] = drops, not drops
+    return res
+
+
+# ------------------------------------------------------------------ his desk (P3: his development as one of his own projects)
+def can_start(now=None):
+    """resources, not a timer: one experiment in flight at a time, at most 2 of his own a day"""
+    now = now or time.time()
+    E = _load()["exps"]
+    if any(x.get("status") in ("open", "submitted") and now - float(x["t"]) < 6 * 3600 for x in E):
+        return False
+    return sum(1 for x in E if x.get("origin") == "self" and now - float(x["t"]) < 86400) < 2
+
+
+def desk_block():
+    """what he sees at his desk about his own development - so choosing it comes from what he noticed, not a schedule"""
+    d = _load()
+    L = ["YOUR OWN DEVELOPMENT (your lab - you can choose it as your project for this session, exactly \"my development\"; it "
+         "runs your lab cycle: observe, cause, hypothesis and criterion first, test on your current self, the change, "
+         "regressions, an independent reviewer, then Matsy's yes or no. Choose it only when something you noticed about "
+         "yourself really calls for it; most sessions it does not, and that is fine.)"]
+    if not can_start():
+        L.append("Right now your lab is busy (an experiment is running or waiting for Matsy, or you already ran two today).")
+    for x in d["exps"][-3:]:
+        L.append("- %s %s: %s" % (x["id"], x.get("status"), (x.get("hypothesis") or x.get("title") or "")[:140]))
+    J = d.get("journal") or []
+    if J:
+        L.append("Your journal, last lines: " + " | ".join(j["text"][:200] for j in J[-3:]))
+    try:
+        rows = open(os.path.join(REPO, "study", "kino_quality.csv"), encoding="utf-8").read().splitlines()
+        L.append("How an outside judge sees you lately (0-10): " + ", ".join("%s %s" % kv for kv in zip(
+            rows[0].split(",")[3:], rows[-1].split(",")[3:])))
+    except Exception:
+        pass
+    return "\n".join(L)
 
 
 # ------------------------------------------------------------------ what his mind sees
