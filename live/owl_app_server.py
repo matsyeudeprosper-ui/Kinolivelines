@@ -37147,7 +37147,10 @@ def handle_login(form):
         ident = _re.sub(r"[^a-z0-9]", "", raw.lower())
         if rate_limited(("login", ident)):
             return ("page", _join_result("&#9203; Trop d&#8217;essais", "<p>Attendez 10 minutes puis r&eacute;essayez.</p>"))
-        au = next((x for x in users() if (x.get("app_only") or x.get("app_login")) and x.get("id") == ident), None)
+        # 2026-11-28 (owner: "simplify the admin chat account username: kinoverse_admin"): an alias = another name for the
+        # SAME account (the owner's "kino"), with its own password; the MT5-number login keeps working
+        au = next((x for x in users() if ((x.get("app_only") or x.get("app_login")) and x.get("id") == ident)
+                   or (x.get("alias") and x.get("alias") == ident)), None)
         if au is not None and au.get("app_pwd") == _app_hash(pwd):
             if _member_active(au):
                 return ("redirect", f"https://owltrader.duckdns.org/{au['token']}/?in=1")
