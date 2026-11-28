@@ -26631,6 +26631,7 @@ def _urge_tick():
                 try:                                   # 2026-11-01 (phase 3): his requests reach the owner as approve cards
                     _KHq = __import__("kino_hands")
                     _KHq.ON_REQUEST = _kino_req_card
+                    _KHq.ON_TELL = _kino_tell_owner                    # 2026-11-28: no-command asks are words, not cards
                     if not globals().get("_REMIND_ON"):    # 2026-11-08: reminders ring on time
                         globals()["_REMIND_ON"] = True
                         threading.Thread(target=_reminder_tick, daemon=True).start()
@@ -26651,6 +26652,8 @@ def _urge_tick():
                     for _rq in _KHq.requests("waiting"):           # made elsewhere (another process): posted by the app itself,
                         if not _rq.get("carded"):                  # never written into a chat from outside (it was overwritten)
                             _kino_req_card(_rq)
+                    if pm == "kino":
+                        _kreq_sync(_KHq)
                 except Exception:
                     pass
                 try:                                   # 2026-11-28 (owner: "a continuous meditation - inner AND outer world"):
@@ -30030,6 +30033,53 @@ def _luck_detail(lk):
                                               ", ".join("%+.0f" % v for v in nets[:25]) + (" …" if n > 25 else ""), why))
     except Exception:
         return ""
+
+
+def _kino_tell_owner(what, why):
+    """kino_hands.ON_TELL: something he wanted to say or ask Matsy from his desk - in his own voice, in Matsy's chat"""
+    cid, u = _person_main("kino"), _user_by_id("kino")
+    if not cid or not u:
+        return
+    threading.Thread(target=_chat_quick, args=(cid, u,
+                     "FROM YOUR DESK - you wanted to say or ask Matsy this: %s (why: %s). It is not a permission request: say it "
+                     "to him yourself, in your own words, the way you would text him." % (what, why)),
+                     kwargs={"notify": True}, daemon=True).start()
+
+
+_KREQ_EXPIRE_H = 72
+
+
+def _kreq_sync(KH):
+    """2026-11-28 (owner: "when accepted by email the cards in chat should grey out" / "lots of permission cards"): a card shows
+    what really happened to its request, whatever answered it (the chat, an email link or reply); a request nobody answered for
+    3 days expires (he asks again if it still matters) and its card greys out too"""
+    now = time.time()
+    for r in KH.requests("waiting"):
+        if now - float(r.get("t") or now) > _KREQ_EXPIRE_H * 3600:
+            KH.mark(r["id"], status="expired", decided_t=now, by="expiry")
+            try:
+                import kino_urge as _KUx
+                _KUx.add("kino", "YOUR REQUEST EXPIRED - nobody answered for 3 days: %s. If it still matters, ask again - or find "
+                                 "a way that needs no permission." % str(r.get("what"))[:200], w=0.2)
+            except Exception:
+                pass
+    st = {r["id"]: r for r in KH.requests() if r.get("status") != "waiting"}
+    cid = _person_main("kino")
+    if not cid or not st:
+        return
+    c = _chat_load(_user_by_id("kino") or {"id": "kino"}, cid) or {}
+    if not any(m.get("role") == "kreq" and m.get("status") == "waiting" and (m.get("req") or {}).get("id") in st
+               for m in c.get("msgs") or []):
+        return
+
+    def _upd(cc):
+        for m in cc.get("msgs") or []:
+            rid = (m.get("req") or {}).get("id")
+            if m.get("role") == "kreq" and m.get("status") == "waiting" and rid in st:
+                m["status"] = st[rid].get("status")
+                m["result"] = str(st[rid].get("result") or "")[:300]
+                m["by"] = st[rid].get("by")
+    _chat_mut(cid, _upd)
 
 
 def _kino_req_card(r):

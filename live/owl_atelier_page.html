@@ -1431,7 +1431,7 @@ function kreqHTML(m,i){const r=m.req||{},st=m.status||'waiting',em=r.kind==='ema
   '<div style="font-weight:600;margin-bottom:4px">'+(r.kind==='proposal'?'💡 '+T('Kino propose : ','Kino proposes: '):r.kind==='site'?'🌐 '+T('Kino demande : ','Kino asks: '):(em?'✉️ ':'🔐 ')+T('Kino demande : ','Kino asks: '))+esc(r.what||'')+'</div>'+
   (r.why?'<div style="opacity:.8;font-size:.92em;margin-bottom:6px;white-space:pre-wrap">'+esc(r.why)+'</div>':'')+
   (cmd?'<pre style="white-space:pre-wrap;font-size:.82em;opacity:.85;max-height:220px;overflow:auto;margin:6px 0;padding:8px;border-radius:8px;background:rgba(127,127,127,.12)">'+esc(cmd)+'</pre>':'')+
-  (done?'<div style="font-size:.9em;margin-top:6px">'+(st==='approved'?'✅ '+T('Accepté','Approved'):'❌ '+T('Refusé','Refused'))+(m.result?' · '+esc(String(m.result).slice(0,160)):'')+'</div>':
+  (done?'<div style="font-size:.9em;margin-top:6px">'+(st==='approved'?'✅ '+T('Accepté','Approved'):st==='expired'?'⏳ '+T('Expiré (sans réponse)','Expired (no answer)'):'❌ '+T('Refusé','Refused'))+(/email/.test(m.by||'')?' · '+T('par e-mail','by email'):'')+(m.result?' · '+esc(String(m.result).slice(0,160)):'')+'</div>':
    (C&&C.admin?'<div style="display:flex;gap:8px;margin-top:8px"><button class="btn pri" onclick="kreqDo(\''+esc(r.id||'')+'\',1,this)">✅ '+T('Accepter','Approve')+'</button>'+
     '<button class="btn" onclick="kreqDo(\''+esc(r.id||'')+'\',0,this)">❌ '+T('Refuser','Refuse')+'</button></div>':
     '<div style="font-size:.9em;opacity:.7;margin-top:6px">'+T('En attente de réponse','Waiting for an answer')+'</div>'))+

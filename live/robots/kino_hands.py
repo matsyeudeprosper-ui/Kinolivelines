@@ -125,8 +125,22 @@ def _rsave(R):
     os.replace(tmp, REQ)
 
 
+ON_TELL = None                  # set by the app: (what, why) -> he says it to Matsy in his chat, as himself
+
+
 def request(what, why, command="", kind="admin", extra=None):
     """a request for something outside his world (the owner decides)"""
+    # 2026-11-28 (owner: "lots of permission cards, as if he was doing nothing but asking - he should have some sense of
+    # autonomy"): an admin request with NO command runs nothing when approved - it was never a permission ("Salut Matsy, je
+    # pense à toi", "can you provide synchronised BTC series"). It is something he wants to SAY or ASK: it goes to Matsy's
+    # chat as his own message. Cards stay for what really runs, sends or spends.
+    if kind == "admin" and not str(command or "").strip() and ON_TELL:
+        try:
+            ON_TELL(str(what)[:400], str(why)[:500])
+            _log("TOLD (no command, not a permission): %s" % str(what)[:150])
+            return {"id": "told-" + uuid.uuid4().hex[:6], "status": "told", "what": what}
+        except Exception as e:
+            _log("ON_TELL error %s" % e)
     with _LK:
         R = _rload()
         if any(r["status"] == "waiting" and r["what"] == what for r in R):
