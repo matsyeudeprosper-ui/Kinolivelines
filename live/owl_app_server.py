@@ -26538,7 +26538,7 @@ def _evolve_report(x):
     threading.Thread(target=_chat_quick, args=(x["cid"], u,
                      "YOUR DEVELOPMENT - your lab reached the end of experiment %s (status: %s). Tell Matsy plainly, in your own "
                      "words, what really happened - only what is in this record, numbers exactly as they are; if it waits for his "
-                     "yes, say so; no promises:\n%s" % (x["id"], x.get("status"), _KEr.summary(x)[:3500])),
+                     "yes, say so; no promises:\n%s" % (x["id"], x.get("status"), (x.get("_text") or _KEr.summary(x))[:3500])),
                      kwargs={"notify": True}, daemon=True).start()
 
 
@@ -26646,6 +26646,8 @@ def _urge_tick():
                     __import__("kino_spend").NOTIFY = lambda tx: queue_push("kino", "Kino - a spend", tx, urgent=False, tag="kino-spend")
                     __import__("kino_lab").NOTIFY = lambda tx: queue_push("kino", "Kino - trading lab", tx, urgent=True, tag="kino-lab")
                     __import__("kino_evolve").ON_REPORT = _evolve_report    # 2026-11-28 (KINO V7): he reports his lab himself
+                    if pm == "kino":                                        # 2026-11-28 (KINO V7 projects): a due stage starts
+                        __import__("kino_evolve").tick(_rc().W)
                     for _rq in _KHq.requests("waiting"):           # made elsewhere (another process): posted by the app itself,
                         if not _rq.get("carded"):                  # never written into a chat from outside (it was overwritten)
                             _kino_req_card(_rq)

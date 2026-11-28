@@ -430,12 +430,27 @@ def _run_cycle(W, eid, log=None):
     try:
         _step(eid, "observe", "lab ready", hashes=sync_lab(eid))
         ev = evidence()
-        if x["origin"] == "admin":
+        pj = get_project(x["proj"]) if x.get("proj") else None
+        if pj:                                  # one stage of an approved project: the design is the context, the stage the goal
+            st = pj["stages"][x["stage"]]
+            ev = ("THIS IS STAGE %d/%d OF YOUR APPROVED PROJECT \"%s\". THIS STAGE ONLY: %s (%s)\nYOUR DESIGN:\n%s\n\nSTAGES SO FAR: %s\n\n%s" % (
+                x["stage"] + 1, len(pj["stages"]), pj["title"], st["title"], st.get("goal"), pj["design"][:6000],
+                "; ".join("%s=%s" % (s["title"], s.get("status")) for s in pj["stages"]), ev))
+        elif x["origin"] == "admin":
             ev = "MATSY ASKED YOU (through his admin account - an authorised development request): %s\n\n%s" % (x["ask"], ev)
-        o = W.ask_json(OBSERVE % ("" if x["origin"] == "self" else "Start from Matsy's request."),
+        o = W.ask_json(OBSERVE % ("This is one stage of your approved project: change is true, scoped to this stage only." if pj
+                                  else "" if x["origin"] == "self" else
+                                  "Start from Matsy's request. If it is too big for ONE small measurable change (it needs a "
+                                  "design and several stages, like a new engine or a change across your architecture), answer "
+                                  "\"scope\": \"project\" - you will then write a design and stages first."),
                        "YOUR ARCHITECTURE:\n%s\n\nABOUT YOU, MEASURED:\n%s" % (arch_index(), ev),
                        models=("sonnet",), timeout=240, log=lg, warm=False) or {}
         journal(eid, "discovered", o.get("journal"))
+        if o.get("scope") == "project" and not pj:
+            pid = open_project(x["origin"], x["ask"], by=x.get("by"), cid=x.get("cid"))
+            _step(eid, "decided", "too big for one experiment - it becomes project %s (design first)" % pid, status="became_project")
+            design_project(W, pid, log=lg)
+            return get(eid)
         if not o.get("change"):
             _step(eid, "decided", "nothing worth changing now: %s" % (o.get("observation") or o.get("why") or ""), status="no_change")
             return _report(eid)
@@ -526,6 +541,11 @@ def _resume(W, eid, log=None):
 def _report(eid):
     x = get(eid)
     try:
+        if x:
+            _stage_end(x)
+    except Exception as e:
+        _log("%s STAGE END error %s" % (eid, e))
+    try:
         if ON_REPORT and x and x.get("cid"):
             ON_REPORT(x)
     except Exception as e:
@@ -567,6 +587,15 @@ def submit(eid):
 
 def on_decision(r, yes):
     """kino_hands.decide calls this for kind evolve (the owner answered on the server, is_admin checked there)"""
+    if r.get("proj"):                           # a project's DESIGN: yes = stage 1 becomes due (tick starts it)
+        pid = r["proj"]
+        if yes:
+            _pmut(pid, status="running", _stage=(0, {"status": "due"}))
+            journal(None, "learned", "Matsy a approuvé le design de mon projet « %s » - je commence l'étape 1." % (get_project(pid) or {}).get("title"))
+            return "design approved"
+        _pmut(pid, status="refused")
+        journal(None, "learned", "Matsy a refusé le design de mon projet « %s »." % (get_project(pid) or {}).get("title"))
+        return "design refused"
     eid = r.get("exp")
     if not yes:
         _step(eid, "decided", "Matsy refused the change", status="refused")
@@ -781,6 +810,129 @@ def run_cycle(W, eid, log=None):
 
 def resume(W, eid, log=None):
     return _code_only(_resume, W, eid, log=log)
+
+
+# ------------------------------------------------------------------ big projects (owner 28/11, point 2: "the lab for bigger work")
+# Something like "one unified mind" is not one small change. A PROJECT = Kino's written design + 2-6 stages. Matsy approves the
+# design first (a card, chat + email); then each stage runs as a normal experiment (every wall, test, review and card as
+# usual) seeded with the design; the next stage becomes due only when Matsy approved and integrated the previous one.
+PROJECT_DESIGN = ME + """
+
+Matsy asked you (or you chose) something too big for one small experiment: %s
+Below: your architecture, what you can observe about yourself, and the code you will need to read. Write YOUR design, as the
+engineer of your own mind: what exists already that you will deepen (never duplicate an engine), what the new piece is, how
+it fits, what stays out of your reach (protected), how each step will be MEASURED offline, the risks to your identity and how
+you avoid them. Then cut it into 2-6 stages, each one small, testable alone and useful alone, in order.
+JSON only: {"title": "short", "why": "...", "design": "the design, plain text, ~300-700 words", "stages": [{"title": "...",
+"goal": "what this stage changes and how it will be measured"}], "journal": "a line for your journal"}"""
+
+
+def get_project(pid):
+    return next((p for p in _load().get("projects") or [] if p["id"] == pid), None)
+
+
+def _pmut(pid, **kw):
+    def f(d):
+        p = next((x for x in d.get("projects") or [] if x["id"] == pid), None)
+        if p is not None:
+            st = kw.pop("_stage", None)
+            if st is not None:
+                p["stages"][st[0]].update(st[1])
+            p.update(kw)
+    _mut(f)
+
+
+def open_project(origin, ask="", by="", cid=""):
+    if origin not in ("admin", "self"):
+        raise ValueError("only the owner (admin) or Kino himself open a project")
+    pid = "p" + uuid.uuid4().hex[:7]
+    _mut(lambda d: d.setdefault("projects", []).append({"id": pid, "t": time.time(), "origin": origin, "by": by, "cid": cid,
+                                                         "ask": str(ask)[:1000], "title": str(ask)[:80], "status": "designing",
+                                                         "stages": [], "design": ""}))
+    _log("%s PROJECT OPEN origin=%s | %s" % (pid, origin, str(ask)[:200]))
+    return pid
+
+
+def design_project(W, pid, log=None):
+    p = get_project(pid)
+    j = W.ask_json(PROJECT_DESIGN % p["ask"], "YOUR ARCHITECTURE:\n%s\n\nABOUT YOU, MEASURED:\n%s" % (arch_index(), evidence()),
+                   models=("sonnet",), timeout=300, log=log or LOG, warm=False) or {}
+    stages = [{"title": str(s.get("title"))[:120], "goal": str(s.get("goal"))[:600], "status": "planned"}
+              for s in (j.get("stages") or [])[:6] if s.get("title")]
+    if not j.get("design") or len(stages) < 2:
+        _pmut(pid, status="failed")
+        _log("%s PROJECT design failed" % pid)
+        return None
+    pd = os.path.join(LAB, "proj_" + pid)
+    os.makedirs(pd, exist_ok=True)
+    open(os.path.join(pd, "DESIGN.md"), "w", encoding="utf-8").write("# %s\n\n%s\n\n## Stages\n%s\n" % (
+        j.get("title"), j["design"], "\n".join("%d. %s - %s" % (i + 1, s["title"], s["goal"]) for i, s in enumerate(stages))))
+    _pmut(pid, title=str(j.get("title") or p["title"])[:120], why=j.get("why"), design=j["design"], stages=stages,
+          status="design_submitted")
+    journal(None, "why", j.get("journal"))
+    import kino_hands as KH
+    r = KH.request("Kino propose un projet sur lui-même : %s (%d étapes)" % (j.get("title"), len(stages)),
+                   "%s Oui = il commence l'étape 1 ; chaque étape revient vers toi avec ses tests avant d'entrer en lui." % (
+                       str(j.get("why") or "")[:300]),
+                   command=("%s\n\nÉTAPES :\n%s" % (j["design"], "\n".join("%d. %s" % (i + 1, s["title"]) for i, s in enumerate(stages))))[:2000],
+                   kind="evolve", extra={"proj": pid})
+    if r:
+        email_card(r)
+    _report_project(pid)
+    return pid
+
+
+def start_stage(W, pid, n, log=None):
+    p = get_project(pid)
+    st = p["stages"][n]
+    eid = open_exp(p["origin"], ask="%s - %s" % (st["title"], st.get("goal")), by=p.get("by"), cid=p.get("cid"),
+                   title="%s / étape %d : %s" % (p["title"], n + 1, st["title"]))
+    _mut(lambda d: next(e for e in d["exps"] if e["id"] == eid).update(proj=pid, stage=n))
+    _pmut(pid, status="running", _stage=(n, {"status": "running", "exp": eid}))
+    return run_cycle(W, eid, log=log)
+
+
+def _stage_end(x):
+    """an experiment of a project ended: the project follows"""
+    pid, n = x.get("proj"), x.get("stage")
+    if not pid or n is None:
+        return
+    s = x.get("status")
+    if s == "integrated":
+        p = get_project(pid)
+        nxt = n + 1 if n + 1 < len(p["stages"]) else None
+        _pmut(pid, status="running" if nxt is not None else "done", _stage=(n, {"status": "done"}))
+        if nxt is not None:
+            _pmut(pid, _stage=(nxt, {"status": "due"}))
+        else:
+            journal(x["id"], "succeeded", "Mon projet « %s » est terminé, toutes ses étapes sont en moi." % p["title"])
+    elif s in ("refused", "failed", "not_submitted", "no_change", "stale"):
+        _pmut(pid, status="paused", _stage=(n, {"status": s}))
+
+
+def tick(W=None):
+    """the app calls this often: a stage that became due (after Matsy's yes and the restart) starts when the lab is free"""
+    for p in _load().get("projects") or []:
+        if p.get("status") != "running":
+            continue
+        for i, st in enumerate(p["stages"]):
+            if st.get("status") == "due" and can_start():
+                _pmut(p["id"], _stage=(i, {"status": "starting"}))
+                if W is None:
+                    import robot_warm as W
+                threading.Thread(target=start_stage, args=(W, p["id"], i), daemon=True).start()
+                return
+
+
+def _report_project(pid):
+    p = get_project(pid)
+    try:
+        if ON_REPORT and p and p.get("cid"):
+            ON_REPORT({"id": pid, "cid": p["cid"], "by": p.get("by"), "status": p.get("status"),
+                       "_text": "PROJECT %s \"%s\" (%s): %s\nStages: %s" % (pid, p.get("title"), p.get("status"), (p.get("design") or "")[:1500],
+                                                                     "; ".join("%d. %s" % (i + 1, s["title"]) for i, s in enumerate(p["stages"])))})
+    except Exception as e:
+        _log("%s PROJECT REPORT error %s" % (pid, e))
 
 
 # ------------------------------------------------------------------ level 2: his voice (P4)

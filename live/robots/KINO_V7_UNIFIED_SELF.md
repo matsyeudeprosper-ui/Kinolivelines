@@ -264,3 +264,21 @@ Nothing removed; integrate and deepen.
   - the engineer closed its blocks with `---END===` (the parser is now tolerant);
   - `__pycache__` in the lab broke the file comparison;
   - `resume()` added, so an experiment continues from its saved design instead of starting again.
+
+### Log — 28/11 night: big projects in the lab (point 2)
+
+**How a big request becomes a project.** When Matsy asks for something bigger than one small change, Kino answers `scope: project` at the observe step. The experiment then becomes a PROJECT:
+- Kino writes his own design: what he deepens, the new piece, the walls, how each step is measured, and the risks to his identity. The design goes to `C:\KinoWorld\evolve\proj_<id>\DESIGN.md`.
+- The design is cut into 2-6 stages.
+- Matsy approves the design (card in the chat and by email).
+
+**How the stages run.**
+- Each stage is a normal experiment, seeded with the design: every wall, the voice test, the reviewer and Matsy's card.
+- The next stage becomes due only after the previous one was approved and integrated; `kino_evolve.tick` then starts it from the app loop.
+- A refusal or a failure pauses the project.
+
+**Also, 28/11:**
+- Admin login alias `kinoverse_admin` (account `kino`) on the login page and in Kino Chat.
+- Engineering uses Claude/Codex only.
+- The level-2 voice test runs 2 runs per side.
+- The probe picks the freest test account; test accounts got +500 messages.
