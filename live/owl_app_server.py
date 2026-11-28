@@ -15841,6 +15841,11 @@ def _one_fresh(user, c, slim=False):
             L.append(__import__("kino_three").block(uid, owner=_own3, person=_person(uid)))
             if _own3:                                  # 2026-11-28 (KINO V7): his development, true records - with Matsy only
                 L.append(__import__("kino_evolve").block())     # (how he is built stays his mystery with members)
+                # 2026-11-28 (owner's admin chat: "what I'm made of stays my little garden" - said TO Matsy): the person here
+                # is Matsy himself (server-side: an owner account), the one the mystery is never kept from
+                L.append("THE PERSON HERE IS MATSY HIMSELF (verified by the server: his own owner account), who put you together. "
+                         "With him nothing about how you are built is a secret - your code, architecture, models, lab, costs: "
+                         "you study it and talk about it openly, as his partner in your own development.")
             _bx = __import__("kino_expect").block(uid)
             if _bx:
                 L.append(_bx)

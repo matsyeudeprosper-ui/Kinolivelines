@@ -1037,6 +1037,9 @@ def desk_block():
 def block():
     d = _load()
     L = []
+    for p in (d.get("projects") or [])[-2:]:          # his big projects (design, stages) - 28/11
+        L.append("- PROJECT %s %s: %s | stages: %s" % (p["id"], p.get("status"), p.get("title"),
+                                                      "; ".join("%s=%s" % (s["title"][:40], s.get("status")) for s in p.get("stages") or [])))
     for x in d["exps"][-4:]:
         L.append("- %s %s: %s" % (x["id"], x.get("status"), (x.get("hypothesis") or x.get("title") or "")[:160]))
     J = d.get("journal") or []
