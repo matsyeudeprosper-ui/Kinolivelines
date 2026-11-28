@@ -788,7 +788,8 @@ def resume(W, eid, log=None):
 # conversation (review/kino_probe.py SCRIPT - outside his lab, he never sees it) is played offline with the current SELF and
 # with his new one, and the outside judge (review/kino_quality.py) scores both. The new SELF is read with ast.literal_eval
 # (a string, nothing of his runs here); the turns go through kino_one.turn with no member, no app, no memory.
-L2_DROP = 2.0          # one run each side: a trait that falls by 2+ points is a regression (smaller moves are noise)
+L2_DROP = 2.0          # averaged over L2_RUNS runs each side: a trait that falls by 2+ points is a regression
+L2_RUNS = 2
 
 
 def _self_text(path):
@@ -832,9 +833,15 @@ def l2_voice(W, eid, log=None):
     import kino_quality as KQ
     res = {}
     for side, st in (("base", sb), ("new", sn)):
-        j = KQ.judge(offline_probe(W, st, log=log), log=log) or {}
-        res[side] = {k: (v or {}).get("s") for k, v in (j.get("scores") or {}).items()}
-        res[side + "_verdict"] = j.get("verdict")
+        # 28/11 (before/after probe): one run against one run moved traits by 1-2 points on chance alone - averaged runs
+        acc = {}
+        for _ in range(L2_RUNS):
+            j = KQ.judge(offline_probe(W, st, log=log), log=log) or {}
+            for k, v in (j.get("scores") or {}).items():
+                if isinstance((v or {}).get("s"), (int, float)):
+                    acc.setdefault(k, []).append(float(v["s"]))
+            res[side + "_verdict"] = j.get("verdict")
+        res[side] = {k: round(sum(v) / len(v), 1) for k, v in acc.items()}
     drops = [k for k, b in res["base"].items() if isinstance(b, (int, float)) and isinstance(res["new"].get(k), (int, float))
              and b - res["new"][k] >= L2_DROP]
     res["drops"], res["ok"] = drops, not drops
