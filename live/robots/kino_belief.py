@@ -69,7 +69,8 @@ def add(uid, cid, beliefs):
                 continue
             b = {"id": "b%d" % (int(time.time() * 10) % 10000000 + len(B)), "uid": uid, "cid": cid, "t": time.time(), "text": t[:240],
                  "p": _p(x.get("p")), "basis": str(x.get("basis") or "gut")[:12], "change": str(x.get("change") or "")[:160],
-                 "resolves": str(x.get("resolves") or "")[:80], "status": "open"}
+                 "resolves": str(x.get("resolves") or "")[:80], "status": "open",
+                 "domain": str(x.get("domain") or "general").strip().lower()[:20]}   # 2026-11-28 (Kino): the model names the field
             B.append(b)
             out.append(b["id"])
             _log("ADD %s %s p=%.2f %s | %s" % (uid, b["id"], b["p"], b["basis"], t[:100]))
@@ -110,7 +111,8 @@ def preregister(uid, cid, pre, robot_name=""):
         (", %s than the parent" % ("better" if pre.get("better_than_parent") else "worse")) if pre.get("better_than_parent") is not None else "",
         (", dip %s than the parent" % pre["dip_vs_parent"]) if pre.get("dip_vs_parent") else "",
         (", carried by the %s half" % pre["half"]) if pre.get("half") else "")
-    b = {"text": text, "p": pre.get("p", 0.6), "basis": "pre-registered", "change": str(pre.get("drop_if") or "")[:160], "resolves": "test:" + cid}
+    b = {"text": text, "p": pre.get("p", 0.6), "basis": "pre-registered", "change": str(pre.get("drop_if") or "")[:160], "resolves": "test:" + cid,
+         "domain": str(pre.get("domain") or "trading")}
     ids = add(uid, cid, [b])
     return dict(pre, id=ids[0] if ids else None, t=time.time(), net_from=lo, net_to=hi)
 
@@ -159,10 +161,14 @@ def resolve_test(uid, cid, res, pre):
 
 def calibration(uid, days=30):
     now = time.time()
-    B = [b for b in _load().get("b") or [] if b["uid"] == uid and b.get("who", "me") == "me" and b["status"] in ("true", "false") and now - b["t"] < days * 86400]
+    allb = _load().get("b") or []
+    W = [b for b in allb if b["uid"] == uid and b.get("who", "me") == "me" and now - b["t"] < days * 86400]   # 2026-11-28 (Kino): window incl. void/open
+    B = [b for b in W if b["status"] in ("true", "false")]
     if not B:
         return {"n": 0}
     buckets = {}
+    psum = {}
+    dom = {}
     brier = 0.0
     for b in B:
         o = 1.0 if b["status"] == "true" else 0.0
@@ -171,9 +177,25 @@ def calibration(uid, days=30):
         bk = buckets.setdefault(k, [0, 0])
         bk[0] += 1
         bk[1] += o
+        psum[k] = psum.get(k, 0.0) + b["p"]
+        dd = dom.setdefault(b.get("domain") or "general", [0, 0.0, 0])
+        dd[0] += 1
+        dd[1] += (b["p"] - o) ** 2
+    tot = {}
+    for b in W:
+        dn = b.get("domain") or "general"
+        tot[dn] = tot.get(dn, 0) + 1
+    ece = sum(abs(psum[k] - v[1]) for k, v in buckets.items()) / len(B)   # sum n_k*|mean p - hit rate| = |sum p - sum o|
+    by_domain = {}
+    for dn, n_tot in tot.items():
+        v = dom.get(dn)
+        if v:
+            by_domain[dn] = {"n": v[0], "brier": round(v[1] / v[0], 3), "coverage": round(v[0] / n_tot, 3)}
     return {"n": len(B), "brier": round(brier / len(B), 3),
             "buckets": {k: {"n": v[0], "hit_pct": round(100.0 * v[1] / v[0])} for k, v in buckets.items()},
-            "open": sum(1 for b in _load().get("b") or [] if b["uid"] == uid and b["status"] == "open")}
+            "open": sum(1 for b in allb if b["uid"] == uid and b["status"] == "open"),
+            "coverage": round(len(B) / len(W), 3), "void": sum(1 for b in W if b["status"] == "void"),
+            "ece": round(ece, 3), "by_domain": by_domain}
 
 
 def block_slow(uid):
@@ -182,11 +204,14 @@ def block_slow(uid):
          "'je ne sais pas'. A figure that is IN YOUR FACTS (their account, OPEN TRADES RIGHT NOW, a result card, the lab) is not a bet: "
          "give it plainly, never 'je parie' or 'je préfère ne pas l'inventer' about something you can read. Every substantive claim (a robot, a market, what they will do) carries a stake: write it in \"beliefs\" with its "
          "probability, its basis (measured / inferred / gut), what would change your mind, and how it resolves. Before a test you launch, "
-         "write \"predict\". When you see the evidence for an open belief, close it in \"resolved\" - and say out loud when you were wrong."]
+         "write \"predict\". Each belief may carry a \"domain\" (one short word naming the field: trading, people, work, ...). "
+         "When you see the evidence for an open belief, close it in \"resolved\" - and say out loud when you were wrong."]
     if c.get("n"):
         bk = ", ".join("at %s %% you were right %s %% (%d)" % (k, v["hit_pct"], v["n"]) for k, v in sorted(c["buckets"].items()))
         L.append("YOUR CALIBRATION (last 30 days, %d beliefs resolved, Brier %.2f - lower is better, 0.25 is coin-flipping): %s. "
                  "Use the word that matches your REAL hit rate, not your feeling." % (c["n"], c["brier"], bk))
+        L.append("Calibration error (ECE) %.2f - 0 is perfect. Only %d %% of your bets get settled (%d void): these figures describe that settled subset only, not all you say." % (
+            c.get("ece", 0), round(100 * c.get("coverage", 0)), c.get("void", 0)))
     return "\n".join(L)
 
 
