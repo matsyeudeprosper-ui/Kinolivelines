@@ -108,6 +108,11 @@ def check(first_run_quiet=True):
         seen.add(mid)
         item = {"id": mid[-60:], "from": _dec(msg.get("From")), "subject": _dec(msg.get("Subject")), "date": str(msg.get("Date") or ""),
                 "text": " ".join(_text(msg).split())[:4000], "t": time.time()}
+        # 2026-11-28 (KINO V7, approval by email reply): Gmail PREPENDS its own Authentication-Results, so the first one is
+        # Gmail's verdict (a sender can add fake ones below it). DMARC pass for gmail.com = the From really is that Gmail box.
+        _ar = (msg.get_all("Authentication-Results") or [""])[0]
+        item["auth_gmail"] = bool(str(_ar).strip().startswith("mx.google.com") and "dmarc=pass" in _ar and "header.from=gmail.com" in _ar)
+        item["text_lines"] = _text(msg)[:6000]
         try:
             fn = os.path.join(WORLD, "inbox", "%s_%s.txt" % (time.strftime("%Y%m%d_%H%M%S"), re.sub(r"\W+", "", mid)[-12:]))
             open(fn, "w", encoding="utf-8").write("From: %s\nDate: %s\nSubject: %s\n\n%s\n" % (item["from"], item["date"], item["subject"], item["text"]))
@@ -137,6 +142,12 @@ def check(first_run_quiet=True):
             KMKm.on_mail(a, x["subject"], x["text"])
         except Exception:
             pass
+        if a == OWNER_EMAIL and "évolution #" in str(x.get("subject") or ""):   # 2026-11-28 (KINO V7): his yes/no by reply
+            try:
+                import kino_evolve as KEv
+                KEv.on_owner_reply(x["subject"], x.get("text_lines") or x["text"], x.get("auth_gmail"))
+            except Exception as e:
+                _log("evolve reply error %s" % e)
         if a == OWNER_EMAIL:                       # 2026-11-07: "payé H3" - Matsy paid a helper
             try:
                 import kino_helpers as KHL

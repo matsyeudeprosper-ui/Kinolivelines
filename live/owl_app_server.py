@@ -38109,6 +38109,15 @@ class H(BaseHTTPRequestHandler):
     def _do_POST(self):
         p = self.path.split("?")[0].rstrip("/")
         _parts = [x for x in p.split("/") if x]
+        if p == "/evolve_decide":                     # 2026-11-28 (KINO V7): the confirm button of an approval email link
+            import urllib.parse as _upv
+            _fv = _upv.parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)).decode("utf-8", "replace"))
+            _rc()
+            import kino_evolve as _KEp
+            _m = _KEp.email_decide(_fv.get("r", [""])[0], _fv.get("d", [""])[0], _fv.get("s", [""])[0])
+            self._send("<!doctype html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='font-family:"
+                       "sans-serif;max-width:520px;margin:40px auto;padding:0 16px'><p>%s</p></body>" % _m, "text/html; charset=utf-8")
+            return
         if p in ("/kinochat/join", "/kinochat/login"):
             # 2026-11-07 (owner: Kino Chat app): a free account in one step, or the trading app's own account -> the chat page
             import urllib.parse as _upk
@@ -39981,6 +39990,17 @@ class H(BaseHTTPRequestHandler):
     def _do_GET(self):
         p = self.path.split("?")[0].rstrip("/")
         parts = [x for x in p.split("/") if x]
+        if len(parts) == 1 and parts[0] == "evolve_decide":
+            # 2026-11-28 (KINO V7, owner: approve from an email link): the signed link opens a CONFIRM page only - mail
+            # scanners open links by themselves; the decision is the POST of its button (kino_evolve checks the signature)
+            import urllib.parse as _upv
+            _qv = _upv.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            _rc()
+            import kino_evolve as _KEg
+            _b = _KEg.confirm_page(_qv.get("r", [""])[0], _qv.get("d", [""])[0], _qv.get("s", [""])[0])
+            self._send("<!doctype html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='font-family:"
+                       "sans-serif;max-width:520px;margin:40px auto;padding:0 16px'>%s</body>" % _b, "text/html; charset=utf-8")
+            return
         if len(parts) == 1 and parts[0] in ("mentions-legales", "legal", "cgv", "terms", "confidentialite", "privacy"):
             # 2026-11-01 (owner: "draft all the bases needed"): the public legal pages (legal_pages.py)
             import legal_pages as _LGP

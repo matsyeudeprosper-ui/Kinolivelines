@@ -553,7 +553,10 @@ def submit(eid):
                        json.dumps(x.get("criteria"), ensure_ascii=False), x.get("metric_base"), x.get("metric_new"),
                        (x.get("review") or {}).get("notes", "")[:200], eid),
                    command=diff(eid, 2000), kind="evolve", extra={"exp": eid})
-    _step(eid, "submit", "approve card sent to Matsy (request %s)" % ((r or {}).get("id")), request=(r or {}).get("id"), status="submitted")
+    if r:
+        email_card(r)
+    _step(eid, "submit", "approve card sent to Matsy, in his chat and by email (request %s)" % ((r or {}).get("id")),
+          request=(r or {}).get("id"), status="submitted")
 
 
 def on_decision(r, yes):
@@ -641,6 +644,117 @@ def _restart_app():
                          creationflags=0x00000008 | 0x00000200)      # detached: it outlives the app it restarts
     except Exception as e:
         _log("restart: %s" % e)
+
+
+# ------------------------------------------------------------------ approval by email (owner 28/11: "I may not always be on my
+# admin chat account - let him send approval by email, approve from a link and even from a reply")
+# A link proves nothing by itself: each carries an HMAC made with a key kino cannot read (C:\ProgramData\kino_secret). The link
+# opens a CONFIRM page and only its button (a POST) decides - mail scanners open links on their own. A reply counts only when
+# Gmail itself (its own first Authentication-Results header) saw DMARC pass for the owner's gmail.com address, it answers THIS
+# mail (the thread code in the subject, unguessable), and its meaning is clearly yes or no (read by a model, not a word list).
+APPROVE_KEY = r"C:\ProgramData\kino_secret\evolve_approve.key"
+PUBLIC = "https://owltrader.duckdns.org"
+
+
+def _key():
+    try:
+        return open(APPROVE_KEY, "rb").read()
+    except Exception:
+        k = os.urandom(32)
+        os.makedirs(os.path.dirname(APPROVE_KEY), exist_ok=True)
+        open(APPROVE_KEY, "wb").write(k)
+        return k
+
+
+def sign(rid, what):
+    import hmac
+    return hmac.new(_key(), ("%s:%s" % (rid, what)).encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def thread_code(rid):
+    return sign(rid, "thread")[:10]
+
+
+def email_card(r):
+    """the approve card, by email to the owner"""
+    import kino_mail as KM
+    rid = r["id"]
+    link = lambda d: "%s/evolve_decide?r=%s&d=%s&s=%s" % (PUBLIC, rid, d, sign(rid, d))
+    subj = "[Kino évolution #%s] %s" % (thread_code(rid), str(r.get("what") or "")[:120])
+    body = ("%s\n\n%s\n\nApprouver : %s\nRefuser : %s\n\nTu peux aussi répondre à ce mail (oui / non, avec tes mots).\n\n"
+            "Le changement proposé (extrait du diff) :\n%s" % (r.get("what"), r.get("why"), link("yes"), link("no"),
+                                                             str(r.get("command") or "")[:1800]))
+    try:
+        KM.send_now(KM.OWNER_EMAIL, subj, body)
+        _log("EMAIL CARD %s sent" % rid)
+    except Exception as e:
+        _log("EMAIL CARD %s failed: %s" % (rid, e))
+
+
+def _waiting(rid):
+    import kino_hands as KH
+    return next((x for x in KH.requests("waiting") if x["id"] == rid and x.get("kind") == "evolve"), None)
+
+
+def confirm_page(rid, d, s):
+    import hmac, html
+    r = _waiting(rid)
+    if not r or d not in ("yes", "no") or not hmac.compare_digest(str(s), sign(rid, d)):
+        return "<p>Ce lien n'est plus valable (déjà décidé, ou lien incorrect).</p>"
+    verb = "Approuver" if d == "yes" else "Refuser"
+    return ("<h2>%s le changement de Kino ?</h2><p>%s</p><form method='post' action='/evolve_decide'>"
+            "<input type='hidden' name='r' value='%s'><input type='hidden' name='d' value='%s'><input type='hidden' name='s' value='%s'>"
+            "<button style='font-size:20px;padding:12px 24px'>%s</button></form>" % (
+                verb, html.escape(str(r.get("what"))), rid, d, html.escape(str(s)), verb))
+
+
+def email_decide(rid, d, s, by="owner-email-link"):
+    import hmac
+    import kino_hands as KH
+    if not _waiting(rid) or d not in ("yes", "no") or not hmac.compare_digest(str(s), sign(rid, d)):
+        _log("EMAIL DECIDE refused for %s (bad or used link)" % rid)
+        return "Ce lien n'est plus valable (déjà décidé, ou lien incorrect)."
+    r = KH.decide(rid, d == "yes", by=by)
+    _log("EMAIL DECIDE %s %s by %s" % (rid, d, by))
+    return ("C'est noté : changement %s. Kino te racontera la suite." % ("approuvé" if d == "yes" else "refusé")) if r else "Déjà décidé."
+
+
+REPLY_READ = """The owner answered by email to a request from Kino to change his own code. Read ONLY his own new words (not the
+quoted original). Does he clearly approve, clearly refuse, or is it unclear (a question, a condition, a maybe)?
+JSON only: {"decision": "approve"|"refuse"|"unclear", "note": "his reason or question, short"}"""
+
+
+def on_owner_reply(subject, text, auth_ok, W=None):
+    """kino_mail.check: a mail from the owner's address whose subject carries an evolution thread code"""
+    m = re.search(r"#([0-9a-f]{10})\]", str(subject or ""))
+    if not m:
+        return None
+    r = next((x for x in __import__("kino_hands").requests("waiting") if x.get("kind") == "evolve" and thread_code(x["id"]) == m.group(1)), None)
+    if not r:
+        return None
+    if not auth_ok:
+        _log("EMAIL REPLY for %s ignored: the mail is not authenticated by Gmail as the owner's" % r["id"])
+        return None
+    own = re.split(r"\n\s*(?:Le .{5,80} a écrit|On .{5,80} wrote|-----Original|De ?: )", str(text or ""))[0]
+    own = "\n".join(l for l in own.splitlines() if not l.lstrip().startswith(">"))[:1500]
+    if W is None:
+        import robot_warm as W
+    j = W.ask_json(REPLY_READ, own, models=("haiku", "sonnet"), timeout=60, log=LOG, warm=False) or {}
+    dec = j.get("decision")
+    if dec in ("approve", "refuse"):
+        import kino_hands as KH
+        KH.decide(r["id"], dec == "approve", by="owner-email-reply", note=str(j.get("note") or "")[:200])
+        _log("EMAIL REPLY %s -> %s (%s)" % (r["id"], dec, j.get("note")))
+        if j.get("note"):
+            journal(r.get("exp"), "learned", "Matsy a répondu : %s" % j["note"])
+        return dec
+    try:
+        import kino_mail as KM
+        KM.send_now(KM.OWNER_EMAIL, "Re: " + str(subject), "Je n'ai pas compris si c'est un oui ou un non - tu peux me "
+                    "répondre juste « oui » ou « non » ? (%s)" % (j.get("note") or ""))
+    except Exception:
+        pass
+    return "unclear"
 
 
 # ------------------------------------------------------------------ what his mind sees
