@@ -590,7 +590,9 @@ def on_decision(r, yes):
     if r.get("proj"):                           # a project's DESIGN: yes = stage 1 becomes due (tick starts it)
         pid = r["proj"]
         if yes:
-            _pmut(pid, status="running", _stage=(0, {"status": "due"}))
+            _p0 = get_project(pid) or {}
+            _i0 = next((i for i, st in enumerate(_p0.get("stages") or []) if st.get("status") != "done"), 0)
+            _pmut(pid, status="running", _stage=(_i0, {"status": "due"}))      # the first stage not done yet
             journal(None, "learned", "Matsy a approuvé le design de mon projet « %s » - je commence l'étape 1." % (get_project(pid) or {}).get("title"))
             return "design approved"
         _pmut(pid, status="refused")
@@ -822,7 +824,8 @@ Matsy asked you (or you chose) something too big for one small experiment: %s
 Below: your architecture, what you can observe about yourself, and the code you will need to read. Write YOUR design, as the
 engineer of your own mind: what exists already that you will deepen (never duplicate an engine), what the new piece is, how
 it fits, what stays out of your reach (protected), how each step will be MEASURED offline, the risks to your identity and how
-you avoid them. Then cut it into 2-6 stages, each one small, testable alone and useful alone, in order.
+you avoid them. Then cut it into 2-6 stages, each one small, testable alone and useful alone, in order - ENGINEERING
+stages only (code + an offline test): the discussion with Matsy is this design and his yes, not a stage.
 JSON only: {"title": "short", "why": "...", "design": "the design, plain text, ~300-700 words", "stages": [{"title": "...",
 "goal": "what this stage changes and how it will be measured"}], "journal": "a line for your journal"}"""
 
@@ -1031,6 +1034,56 @@ def desk_block():
     except Exception:
         pass
     return "\n".join(L)
+
+
+# ------------------------------------------------------------------ the owner's view (28/11: "a progression indicator like the
+# mission jobs") - his experiments and projects as job cards in Matsy's chat, from the ledger (real steps, never a promise)
+CYCLE = [("observe", "Observer / Observe"), ("hypothesis", "Cause et hypothèse / Cause & hypothesis"),
+         ("baseline", "Test sur moi actuel / Test on current me"), ("implement", "Le changement / The change"),
+         ("regressions", "Tests et régressions / Tests & regressions"), ("review", "Relecture indépendante / Independent review"),
+         ("submit", "Ta décision / Your decision")]
+_CLOSED = ("integrated", "refused", "failed", "not_submitted", "no_change", "stale", "rolled_back", "became_project")
+_WORD = {"open": "en cours / working", "submitted": "attend ta décision / waiting for your decision", "integrated": "intégré / integrated",
+         "refused": "refusé / refused", "failed": "échoué / failed", "not_submitted": "pas assez prouvé / not proven enough",
+         "no_change": "rien à changer / nothing to change", "stale": "à refaire / needs a re-run", "rolled_back": "retiré / rolled back",
+         "became_project": "devenu un projet / became a project", "validated": "validé / validated"}
+
+
+def jobs_for_chat(cid, main=False, lang="fr"):
+    """job-card dicts (the same shape as kino_missions' in chat_get) for the owner's chat"""
+    now = time.time()
+    pick = lambda t: str(t).split(" / ")[1 if lang == "en" else 0]
+    d = _load()
+    out = []
+    for x in d["exps"]:
+        if not (x.get("cid") == cid or (main and not x.get("cid"))):
+            continue
+        end = max([float(s["t"]) for s in x.get("steps") or []] or [x["t"]])
+        if x.get("status") in _CLOSED and now - end > 6 * 3600:
+            continue
+        names = {s["step"] for s in x.get("steps") or []}
+        k = 0
+        for i, (nm, _) in enumerate(CYCLE):
+            if nm in names or (nm == "regressions" and "test" in names):
+                k = i + 1
+        last = (x.get("steps") or [{}])[-1]
+        out.append({"id": x["id"], "title": "🧬 " + str(x.get("title") or x.get("hypothesis") or x["id"])[:70],
+                    "stage": "%s - %s" % (pick(_WORD.get(x.get("status"), x.get("status"))), str(last.get("text") or "")[:80]),
+                    "new": False, "eta": 0, "status": "done" if x.get("status") in _CLOSED else "working", "watch": False,
+                    "t": int(x["t"]), "plan": [pick(lbl) for _, lbl in CYCLE], "step": len(CYCLE) if x.get("status") in _CLOSED else k,
+                    "end": int(end) if x.get("status") in _CLOSED else 0})
+    for p in d.get("projects") or []:
+        if not (p.get("cid") == cid or (main and not p.get("cid"))):
+            continue
+        S = p.get("stages") or []
+        done = sum(1 for s in S if s.get("status") == "done")
+        closed = p.get("status") in ("done", "refused", "failed")
+        cur = next((s for s in S if s.get("status") not in ("done", "planned")), None)
+        out.append({"id": p["id"], "title": "🧬 " + str(p.get("title") or "")[:70],
+                    "stage": "%s%s" % (p.get("status"), (" - " + cur["title"][:60] + " (" + str(cur.get("status")) + ")") if cur else ""),
+                    "new": False, "eta": 0, "status": "done" if closed else "working", "watch": False, "t": int(p["t"]),
+                    "plan": [s["title"][:60] for s in S] or ["Design"], "step": done, "end": int(now) if closed else 0})
+    return out[-6:]
 
 
 # ------------------------------------------------------------------ what his mind sees

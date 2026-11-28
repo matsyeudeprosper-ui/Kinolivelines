@@ -27955,6 +27955,11 @@ def chat_get(user, cid, ui=""):
                       "end": int(float(m.get("closed_t") or 0))}
                      for m in _KMq.for_uid(user.get("id")) if m.get("cid") == c["id"] and (m["status"] in _KMq.OPEN or (
                          m["status"] == "done" and time.time() - float(m.get("closed_t") or 0) < 3 * 3600))][-8:]
+        if is_admin(user):                           # 2026-11-28 (KINO V7, owner: "a progression indicator like the jobs"):
+            try:                                     # his experiments and projects, as job cards, in Matsy's chats only
+                c["jobs"] += __import__("kino_evolve").jobs_for_chat(c["id"], main=(c["id"] == _person_main(user.get("id"))), lang=c.get("lang") or "fr")
+            except Exception:
+                pass
         # 2026-11-14 (owner: 'old payment cards get buried by the conversation'): every unpaid order, kept in the panel. A
         # price paid to others (a stay, a ticket, an item) moves, so it holds 24 h; a service of his holds 7 days - then
         # it asks for a fresh price instead of being paid stale
