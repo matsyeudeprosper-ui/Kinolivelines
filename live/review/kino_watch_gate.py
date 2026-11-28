@@ -25,8 +25,8 @@ why = []
 # 1. a conversation moved since the last watch: read it once it is over (or now, if Kino wrote on his own)
 ended, live, own = 0, 0, 0
 for f in glob.glob(os.path.join(ROB, "chats", "*.json")):
-    if os.path.getmtime(f) <= since:
-        continue
+    if os.path.getmtime(f) <= since or os.path.basename(f).startswith(("kctest", "probe", "evolve_probe")):
+        continue                                  # my own test chats (probes, exams) are not someone's talk
     try:
         c = json.load(open(f, encoding="utf-8"))
     except Exception:
