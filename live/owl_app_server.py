@@ -22990,7 +22990,12 @@ def _one_turn(cid, user, c, event=None, notify=False, important=False):
                 # anyone else's words become an impression he weighs later, never a privileged command.
                 try:
                     import kino_evolve as _KEv
-                    if is_admin(user):
+                    _stp = re.match(r"\s*(stop|pause|arr[eê]te)\s+(p[0-9a-f]{7})\b", str(v), re.I)
+                    if is_admin(user) and _stp:                  # 28/11: Matsy stops a project from the chat
+                        _ok = _KEv.stop_project(_stp.group(2), by="Matsy")
+                        _chat_mut(cid, lambda cc, _o=_ok, _p=_stp.group(2): _chat_msg(cc, "sys", text=(
+                            "Projet %s arrêté." % _p) if _o else "Projet %s introuvable." % _p))
+                    elif is_admin(user):
                         _eid = _KEv.open_exp("admin", ask=v, by=user.get("id"), cid=cid)
                         threading.Thread(target=_KEv.run_cycle, args=(_rc().W, _eid), daemon=True).start()
                         _chat_mut(cid, lambda cc, _e=_eid: _chat_msg(cc, "sys", text="Expérience %s ouverte dans son labo d'évolution." % _e))

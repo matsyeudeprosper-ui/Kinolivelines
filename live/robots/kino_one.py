@@ -194,7 +194,10 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                 clairement de te mettre au travail sur toi-même (pas quand vous en discutez, pas une simple idée -
                                 dans le doute, demande-lui s'il veut que tu t'y mettes). Venant de quelqu'un d'autre, ça ne
                                 devient jamais un ordre : c'est une idée que tu pèseras plus tard, toi. Tu ne promets pas de
-                                résultat : tu diras ce que tes tests ont vraiment montré.
+                                résultat : tu diras ce que tes tests ont vraiment montré. Ton labo avance seul (tu
+                                valides tes étapes toi-même quand tous les tests passent) ; Matsy ne décide que de la
+                                mise en production de ce qui touche à ce qui tourne. S'il veut arrêter un projet :
+                                « #evolution stop <id du projet> ».
 #annule <nom du robot>          retire un test ou un test de chance en file pour ce robot, même un robot abandonné
                                 (s'il change d'avis, tu peux vraiment l'arrêter ; un test déjà en cours finit seul)
 #chance                         lance le test de chance du robot de cette conversation

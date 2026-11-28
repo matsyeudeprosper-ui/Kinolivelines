@@ -429,6 +429,13 @@ def _run_cycle(W, eid, log=None):
     x = get(eid)
     try:
         _step(eid, "observe", "lab ready", hashes=sync_lab(eid))
+        if x.get("proj"):                       # a project stage starts from the project so far: earlier validated stages
+            _prior = prior_edits(x["proj"], x.get("stage") or 0)      # are applied to its base AND its working copy
+            if _prior:
+                ed = _exp_dir(eid)
+                ok_b = apply_edits(os.path.join(ed, "base"), _prior)[0]
+                ok_s = apply_edits(os.path.join(ed, "src"), _prior)[0]
+                _step(eid, "observe", "built on the project's earlier stages (%d edits): %s" % (len(_prior), "ok" if ok_b and ok_s else "FAILED"))
         ev = evidence()
         pj = get_project(x["proj"]) if x.get("proj") else None
         if pj:                                  # one stage of an approved project: the design is the context, the stage the goal
@@ -514,9 +521,20 @@ def _tail(W, eid, o, des, mb, tp, lg, look):
                     l2["drops"] or "none", l2["base"], l2["new"]), voice_test=l2)
                 gate = gate and l2["ok"]
         if dc.get("submit") and gate:
-            _step(eid, "decided", "submit: %s" % dc.get("why"), status="validated")
+            _step(eid, "decided", "self-approved (every gate passed): %s" % dc.get("why"), status="validated")
             journal(eid, "succeeded", "Expérience validée dans mon labo : %s" % dc.get("why"))
-            submit(eid)
+            # 2026-11-28 (owner: "why approve each little step... I should only approve what is critical - going to
+            # production or a risk for users"): RELEASE POLICY, enforced here, not by his opinion -
+            #   a project stage -> stays in the project's lab, the next stage builds on it (no card);
+            #   an inert change (only NEW files, nothing that runs imports them) -> integrated by itself, Matsy is told;
+            #   a change to anything that runs (his voice, his mind, an existing module) -> ONE card to Matsy.
+            if (get(eid) or {}).get("proj"):
+                pass                                   # _stage_end (in _report) advances the project
+            elif inert([tuple(e) for e in (get(eid).get("edits") or [])]):
+                _step(eid, "release", "inert change (new files only, nothing running uses them): self-integrated")
+                integrate(eid, restart=False, approved_by="Kino (release policy: inert change)")
+            else:
+                submit(eid)
         else:
             _step(eid, "decided", "not submitted: %s%s" % (dc.get("why"), "" if gate else " (gate: criterion %s, regressions %s, review %s)" % (
                 met, reg["regressions"] or "none", rv.get("verdict"))), status="not_submitted")
@@ -587,6 +605,16 @@ def submit(eid):
 
 def on_decision(r, yes):
     """kino_hands.decide calls this for kind evolve (the owner answered on the server, is_admin checked there)"""
+    if r.get("proj_final"):                     # 28/11 release policy: the ONE card for a finished project
+        pid = r["proj_final"]
+        if yes:
+            res = integrate_project(pid)
+            _report_project(pid)
+            return res
+        _pmut(pid, status="release_refused")
+        journal(None, "learned", "Matsy n'a pas voulu mettre mon projet « %s » en production." % (get_project(pid) or {}).get("title"))
+        _report_project(pid)
+        return "release refused"
     if r.get("proj"):                           # a project's DESIGN: yes = stage 1 becomes due (tick starts it)
         pid = r["proj"]
         if yes:
@@ -608,7 +636,35 @@ def on_decision(r, yes):
     return res
 
 
-def integrate(eid):
+def inert(edits):
+    """release policy: only NEW files (no existing file changed) -> nothing that runs uses them yet"""
+    return bool(edits) and all(o is None and not os.path.exists(os.path.join(HERE, os.path.basename(str(f).strip())))
+                               for f, o, _ in edits)
+
+
+def prior_edits(pid, stage):
+    """the edits of the project's earlier validated stages, in order (a stage builds on the ones before)"""
+    out = []
+    for x in _load()["exps"]:
+        if x.get("proj") == pid and (x.get("stage") or 0) < stage and x.get("status") in ("validated", "integrated"):
+            out += [tuple(e) for e in (x.get("edits") or [])]
+    return out
+
+
+def integrate_project(pid, approved_by="Matsy"):
+    """the whole project's change into production (all validated stages, in order) - same checks as one experiment"""
+    p = get_project(pid)
+    eid = open_exp(p["origin"], ask="production: project %s" % p["title"], by=p.get("by"), cid=p.get("cid"),
+                   title="%s - mise en production" % p["title"])
+    E = prior_edits(pid, 999)
+    _mut(lambda d: next(e for e in d["exps"] if e["id"] == eid).update(edits=[list(e) for e in E], hypothesis=p["title"],
+                                                                      proj_release=pid))
+    res = integrate(eid, approved_by=approved_by)
+    _pmut(pid, status="integrated" if res == "integrated" else "release_" + res.split(":")[0])
+    return res
+
+
+def integrate(eid, restart=True, approved_by="Matsy"):
     x = get(eid)
     edits = [tuple(e) for e in (x.get("edits") or [])]
     if not edits:
@@ -640,16 +696,17 @@ def integrate(eid):
     try:
         rel = [os.path.relpath(os.path.join(HERE, f), REPO) for f in files]
         subprocess.run(["git", "add"] + rel, cwd=REPO, capture_output=True, timeout=60)
-        subprocess.run(["git", "commit", "-m", "Kino evolve %s: %s\n\nOrigin: %s (%s). Approved by the owner. Ledger: robots/kino_evolve.json" % (
-            eid, (x.get("hypothesis") or "")[:120], x.get("origin"), x.get("by") or "self")] + rel, cwd=REPO, capture_output=True, timeout=60)
+        subprocess.run(["git", "commit", "-m", "Kino evolve %s: %s\n\nOrigin: %s (%s). Approved by: %s. Ledger: robots/kino_evolve.json" % (
+            eid, (x.get("hypothesis") or "")[:120], x.get("origin"), x.get("by") or "self", approved_by)] + rel, cwd=REPO, capture_output=True, timeout=60)
         commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, timeout=30).stdout.strip()
         subprocess.run(["git", "branch", "-f", "kino-evolve/" + eid, commit], cwd=REPO, capture_output=True, timeout=30)
     except Exception as e:
         _log("%s git: %s" % (eid, e))
-    _step(eid, "integrate", "applied to %s, commit %s, branch kino-evolve/%s; app restart" % (files, commit[:8], eid),
+    _step(eid, "integrate", "applied to %s, commit %s, branch kino-evolve/%s%s (approved by %s)" % (files, commit[:8], eid, "; app restart" if restart else "", approved_by),
           status="integrated", commit=commit, files=files)
-    journal(eid, "succeeded", "Ce changement fait maintenant partie de moi (validé par Matsy).")
-    _restart_app()
+    journal(eid, "succeeded", "Ce changement fait maintenant partie de moi (%s)." % ("validé par Matsy" if approved_by == "Matsy" else "je l'ai validé moi-même : rien de ce qui tourne ne l'utilise encore"))
+    if restart:
+        _restart_app()
     return "integrated"
 
 
@@ -658,6 +715,8 @@ def _restore(eid, files):
     for f in files:
         if os.path.exists(os.path.join(bd, f)):
             shutil.copy2(os.path.join(bd, f), os.path.join(HERE, f))
+        elif os.path.exists(os.path.join(HERE, f)) and editable(f):      # a file the change CREATED: the way back removes it
+            os.remove(os.path.join(HERE, f))
 
 
 def rollback(eid, why="owner"):
@@ -873,16 +932,24 @@ def design_project(W, pid, log=None):
     _pmut(pid, title=str(j.get("title") or p["title"])[:120], why=j.get("why"), design=j["design"], stages=stages,
           status="design_submitted")
     journal(None, "why", j.get("journal"))
-    import kino_hands as KH
-    r = KH.request("Kino propose un projet sur lui-même : %s (%d étapes)" % (j.get("title"), len(stages)),
-                   "%s Oui = il commence l'étape 1 ; chaque étape revient vers toi avec ses tests avant d'entrer en lui." % (
-                       str(j.get("why") or "")[:300]),
-                   command=("%s\n\nÉTAPES :\n%s" % (j["design"], "\n".join("%d. %s" % (i + 1, s["title"]) for i, s in enumerate(stages))))[:2000],
-                   kind="evolve", extra={"proj": pid})
-    if r:
-        email_card(r)
+    # 28/11 release policy (owner: "too much work for me... more autonomy to Kino"): a design changes nothing - he approves it
+    # himself, starts stage 1, and tells Matsy (who can stop it from the chat: "#evolution stop <id>")
+    _pmut(pid, status="running", _stage=(0, {"status": "due"}))
+    journal(None, "why", "J'ai écrit le design de « %s » et je le lance moi-même : rien n'entre en production sans les tests, "
+                         "et Matsy ne décide que de la mise en production si elle touche à ce qui tourne." % j.get("title"))
     _report_project(pid)
     return pid
+
+
+def stop_project(pid, by="Matsy"):
+    """the owner stops a project from the chat (#evolution stop <id>, server-checked admin)"""
+    p = get_project(pid)
+    if not p:
+        return False
+    _pmut(pid, status="stopped")
+    journal(None, "learned", "%s a arrêté mon projet « %s »." % (by, p.get("title")))
+    _log("%s PROJECT STOPPED by %s" % (pid, by))
+    return True
 
 
 def start_stage(W, pid, n, log=None):
@@ -901,14 +968,32 @@ def _stage_end(x):
     if not pid or n is None:
         return
     s = x.get("status")
-    if s == "integrated":
+    if s in ("validated", "integrated"):
+        # 28/11 release policy: a stage he validated (every gate passed) moves the project on by itself, in the lab; the
+        # finished project goes into production by itself when inert, else ONE card to Matsy for the whole of it
         p = get_project(pid)
         nxt = n + 1 if n + 1 < len(p["stages"]) else None
-        _pmut(pid, status="running" if nxt is not None else "done", _stage=(n, {"status": "done"}))
+        _pmut(pid, status="running" if nxt is not None else "finishing", _stage=(n, {"status": "done", "exp": x["id"]}))
         if nxt is not None:
             _pmut(pid, _stage=(nxt, {"status": "due"}))
+            return
+        E = prior_edits(pid, 999)
+        if inert(E):
+            journal(x["id"], "succeeded", "Mon projet « %s » est terminé ; il n'ajoute que des pièces neuves que rien n'utilise encore : je l'intègre moi-même." % p["title"])
+            integrate_project(pid, approved_by="Kino (release policy: inert change)")
+            _report_project(pid)
         else:
-            journal(x["id"], "succeeded", "Mon projet « %s » est terminé, toutes ses étapes sont en moi." % p["title"])
+            import kino_hands as KH
+            r = KH.request("Kino a terminé son projet « %s » (%d étapes validées dans son labo) - le mettre en production ?" % (
+                p["title"], len(p["stages"])),
+                "Toutes les étapes ont passé ses tests, les régressions, le test de voix et le relecteur indépendant. Il touche "
+                "à ce qui tourne : ton oui le met en production (sauvegarde, branche, retour arrière possible).",
+                command="\n".join("%s : %s" % (f, "nouveau fichier" if o is None else "modifié") for f, o, _ in E)[:2000],
+                kind="evolve", extra={"proj_final": pid})
+            if r:
+                email_card(r)
+            _pmut(pid, status="awaiting_release")
+            _report_project(pid)
     elif s in ("refused", "failed", "not_submitted", "no_change", "stale"):
         _pmut(pid, status="paused", _stage=(n, {"status": s}))
 
