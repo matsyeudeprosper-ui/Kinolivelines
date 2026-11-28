@@ -524,6 +524,29 @@ def _tail(W, eid, o, des, mb, tp, lg, look):
               metric_new=mn, criteria_met=met)
         reg = regressions(eid)
         _step(eid, "regressions", "changed %s | regressions: %s" % (reg["changed"], reg["regressions"] or "none"), regressions=reg)
+        # 28/11 (stage 5 failed twice on a broken first draft): like any engineer, the instrument sees what its change broke and
+        # gets up to 2 rounds to fix it - the errors of HIS test and of the regressions, the files as they are now
+        all_edits = list(edits)
+        for _round in range(2):
+            if met and not reg["regressions"]:
+                break
+            fb = "YOUR CHANGE FAILED. Kino's test printed (last lines):\n%s\n\nREGRESSIONS: %s\nIMPORTS: %s\nSELF-TESTS: %s\nUNDEFINED NAMES: %s" % (
+                on[-2500:], reg["regressions"], json.dumps(reg["imports"])[:1500], json.dumps(reg["selftest"])[:1500], str(reg["names"])[:1500])
+            ok2, why2, fix = engineer(W, eid, "%s\n\n%s\n\nFix it with edit blocks against the files AS THEY ARE NOW (shown below). "
+                                     "Minimal fix; keep the intent of the brief." % (des.get("brief") or "", fb),
+                                     des.get("targets") or look, log=lg)
+            _step(eid, "fix", ("round %d: %s" % (_round + 1, why2)) if ok2 else ("round %d: the fix did not apply: %s" % (_round + 1, why2)))
+            if not ok2:
+                break
+            all_edits += list(fix)
+            _mut(lambda d, _a=[[f, o_, n_] for f, o_, n_ in all_edits]: next(e for e in d["exps"] if e["id"] == eid).update(edits=_a))
+            cn, on = lab_run(eid, "src", tp)
+            mn = _metric(on)
+            met, b, n = criteria_met(des["criteria"], mb or {}, mn or {})
+            _step(eid, "test", "after fix %d: %s - criterion %s (%s -> %s)" % (_round + 1, mn, "MET" if met else "NOT met", b, n),
+                  metric_new=mn, criteria_met=met)
+            reg = regressions(eid)
+            _step(eid, "regressions", "after fix %d: regressions %s" % (_round + 1, reg["regressions"] or "none"), regressions=reg)
         rv = review(W, eid, "%s\nBrief: %s" % (des.get("hypothesis"), des.get("brief")), log=lg)
         _step(eid, "review", "%s - %s" % (rv.get("verdict"), rv.get("notes")), review=rv)
         allev = json.dumps({"observation": o.get("observation"), "hypothesis": des.get("hypothesis"), "criteria": des["criteria"],
