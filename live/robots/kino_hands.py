@@ -180,6 +180,15 @@ def decide(rid, yes, by="owner", note=""):
         r.update(status="approved" if yes else "refused", by=by, note=str(note)[:300], decided_t=time.time())
         _rsave(R)
     _log("DECIDE %s %s by %s %s" % (rid, r["status"], by, note))
+    if r.get("kind") == "evolve":                     # 2026-11-28 (KINO V7): a change to his own code - yes integrates it
+        try:                                          # (backup, re-applied on current files, checked, committed), no keeps it out
+            import kino_evolve as KEv
+            res = KEv.on_decision(r, yes)
+        except Exception as e:
+            res = "error: %s" % e
+        mark(rid, result=str(res)[:300], done_t=time.time())
+        _log("DONE %s evolve %s" % (rid, res))
+        return r
     if yes and r.get("kind") == "email":              # an email to someone new: approved -> sent, and that person is allowed now
         try:
             import kino_mail as KM

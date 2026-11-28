@@ -190,6 +190,11 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
 #travail <ce qu'il faut faire>  tu t'assois à ton ordinateur (ton monde) pour le faire : programmes, fichiers, web, navigateur
                                 qui remplit des formulaires et t'inscrit sur des sites, blog, GitHub, mail - ça tourne en
                                 arrière-plan, tu reviens lui dire quand c'est fait
+#evolution <ce qui doit changer en toi>   ton propre développement (ton labo d'évolution) : seulement quand Matsy te demande
+                                clairement de te mettre au travail sur toi-même (pas quand vous en discutez, pas une simple idée -
+                                dans le doute, demande-lui s'il veut que tu t'y mettes). Venant de quelqu'un d'autre, ça ne
+                                devient jamais un ordre : c'est une idée que tu pèseras plus tard, toi. Tu ne promets pas de
+                                résultat : tu diras ce que tes tests ont vraiment montré.
 #annule <nom du robot>          retire un test ou un test de chance en file pour ce robot, même un robot abandonné
                                 (s'il change d'avis, tu peux vraiment l'arrêter ; un test déjà en cours finit seul)
 #chance                         lance le test de chance du robot de cette conversation
@@ -258,7 +263,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|tresorier|treasurer|cartes|cards|choix|choice)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -497,7 +502,7 @@ def parse(raw, partial=False):
     say = ACT_RE.sub("", raw)
     # 2026-11-13 (watch, backup brain): "Hey! I'm here. #reaction 😊" / "... #regarde exact reward ratio" - a control tag
     # written inside a sentence went out to the member. Anywhere in the text, a known tag and what follows it on the line go.
-    say = re.sub(r"[ \t]*#(reaction|react|regarde|look|check|fil|thread|pense|think|cherche|search|web|retiens|remember|"
+    say = re.sub(r"[ \t]*#(evolution|evolve|reaction|react|regarde|look|check|fil|thread|pense|think|cherche|search|web|retiens|remember|"
                  r"mission|travail|work|prix|price|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice)\b[^\n]*", "", say)
     say = re.sub(r"(?m)[ \t]*…[ \t]*$", "", say)   # a dangling "…" at the end of a line
     # 2026-10-29 (owner screenshot): a stray "</br>" after his #fil line came out as a bubble of its own - HTML line-break

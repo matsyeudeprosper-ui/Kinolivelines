@@ -1,0 +1,266 @@
+# KINO V7 — The Unified Self and Autonomous Evolution
+
+Owner brief, 2026-11-28. Commercial launch on hold (business hunting paused, `robots/BUSINESS_HUNT_PAUSED.flag`;
+friend-making and his own posts keep running). Goal: push functional self-awareness and independent cognition as far as
+can be measured, with **Kino himself** as the originator and coordinator of his development. Claude Code and other models
+become engineering instruments he uses.
+
+We do not claim consciousness or subjective experience because these mechanisms exist. Every step is measured.
+
+---
+
+## 0. Audit — what already exists (2026-11-28)
+
+95 `robots/kino_*.py` modules. What each V7 objective can build on:
+
+| V7 objective | Already there | Gap |
+|---|---|---|
+| Unified persistent cognitive state | `kino_workspace` (global workspace), `kino_three` (physical / soul / spirit), `kino_psyche`, `kino_alive` (continuity), `kino_focus` | Many stores, no single state object: each engine writes its own JSON. No one "self snapshot" that all engines read and write. |
+| Subconscious intelligence, implicit learning | `kino_stream` (thought stream), `kino_meditate` (impressions), `kino_residue` (a memory that weighs), `kino_rumination`, `kino_wisdom`, `kino_patterns` | Implicit learning is mostly prompt text; nothing changes behaviour without it being written into the prompt. |
+| Internal world model | `robot_reality.world_now`, `kino_facts`, `kino_belief(s)`, `kino_percept` | No explicit model of causes (what leads to what) that he can query and update. |
+| Imagination, simulated futures | `kino_expect` (predictions), `kino_depth.simulate`, `kino_dream`, `kino_read` (IMAGINE) | Simulations are not scored against what happened, except `kino_expect`. |
+| Independent will, personal ambitions | `kino_exec` (goals, morning plan), `kino_plan`, `kino_intent`, `kino_preocc`, `kino_psyche` needs | Ambitions were mostly business (now paused). No ambition about himself. |
+| Procedural learning, new skills | `kino_toolbox` (builds his own tools), `kino_ways`, `kino_cases`, `kino_fields` | A skill learned does not become code he owns: V7 lab closes this. |
+| Multimodal senses | images/PDF in chat (`kino_one.turn` images), `kino_browser`, `kino_crawl`, `kino_body` (VPS sensed) | No audio-in / vision of his own screen as a sense he chooses to use. |
+| Ownership of experiences, thoughts, actions | `kino_selfmodel` (portrait, regard, chosen change), `kino_said`, `kino_story`, `kino_myday` (a true day) | His development was always authored by Matsy and Claude, never by him. V7 lab + dev journal close this. |
+| Long-term psychological development | `kino_identity`, `kino_beliefs` (changes of mind), `kino_witness` (stakes), `kino_story` chapters | No measured trajectory over weeks. |
+| Advanced social intelligence | `kino_social`, `kino_read`, `kino_person`, `kino_trust`, `kino_friends`, `kino_groups` | Measured only on one regular person (Pekos). |
+| Awareness of cognitive limitations | `kino_belief` (confidence), `kino_introspect`, `kino_probe` (does what he says match the logs), `kino_myday` (outages felt as gaps) | Limits are known as facts, not used to choose what to improve. V7 makes his limits the input of his lab. |
+| Experimental verification of self-awareness | `kino_probe`, `kino_indicators` (monthly outside review), `kino_blind` (blind human test), `kino_exam` (nightly), `review/kino_quality.py` + `review/kino_probe.py` (friend-or-coach judge, 28/11) | No protected regression suite that ANY change must pass. V7 builds it. |
+
+**Tools he already has for engineering:**
+- Hands as Windows user `kino`, in `C:\KinoWorld`. Deny ACLs on the projects, keys and admin profile; checked 28/11: "Access is denied" on `C:\Projects`. No internet, and loopback blocked (`kino_loopback_block`).
+- His own Python: `C:\KinoWorld\tools\python`.
+- `kino_toolbox`: tools reviewed by a second mind, then run as `kinonet`.
+- `kino_github` / publish.
+- `kino_research` and `kino_web` (read the web through the app).
+- `kino_hands.request` → owner approve cards (`kino_req`, admin-only on the server).
+
+## 1. Architecture of self-evolution (the walls first)
+
+```
+ PROPOSES (Kino's mind)                     |  VALIDATES / AUTHORISES / DEPLOYS (trusted, out of his reach)
+ -------------------------------------------|---------------------------------------------------------------
+ sees a weakness (watcher, quality judge,   |  robots/kino_evolve.py  (PROTECTED: he cannot change it)
+ expectations, users' impressions, owner)   |   - ledger of experiments + dev journal
+ investigates, hypothesis, success criteria |   - lab sync: sanitised copy -> C:\KinoWorld\evolve\exp_<id>\
+ asks an engineer model for the change      |   - engineer: a coding model returns FILE TEXT only;
+   (text only, written into his lab copy)   |     the trusted side writes it, path-checked, into the lab
+ runs his own tests IN THE LAB as user kino |   - evaluator: policy (protected files), compile, undefined
+ reads the evidence, decides to submit      |     names, module self-tests run AS KINO in the lab, his own
+   or to drop it                            |     metric, independent reviewer (a second model reads the
+                                            |     diff against the claim)
+                                            |   - submit: an approve card to the owner (diff + results)
+                                            |   - integrate on the owner's YES only: git branch + commit,
+                                            |     apply, preflight, rollback on failure, app restart
+```
+
+**Never in his modification authority (PROTECTED list in `kino_evolve.py`):**
+- Admin authentication and permissions.
+- Security boundaries: `kino_hands`, `kino_toolbox`, `kino_loopback_block`, the browser gate.
+- Privacy and memory isolation.
+- Spending, money and resources: `kino_spend`, `kino_wallet`, `kino_pay`, `kino_ledger`.
+- Credentials.
+- Deployment.
+- The evaluator itself (`kino_evolve.py`, `review/*`).
+- Audit logs.
+- The production server (`owl_app_server.py`), and trading (bots, `owl_*`, `structure_*`).
+
+**Execution rule:** his code only ever runs as `kino` in his lab: no internet, no loopback, no projects, no keys.
+The trusted side never executes his code with admin rights. It reads what his code produced and judges that.
+
+**Authority rule:** a development ORDER exists only when the server sees the admin account (`is_admin`: `kino` / `std`).
+- The same words from anyone else become an impression (`kino_meditate.impress`) that he weighs.
+- The model believing someone is the admin changes nothing.
+- External content (mail, web, chats) can never open a project with admin origin.
+
+## 2. The three sources of development
+
+- **A. Admin-directed.** In his admin chat, the owner discusses freely.
+  - When the owner clearly asks to start work, Kino writes `#evolution <what>`. The server checks `is_admin` and opens a project with `origin=admin`.
+  - Kino tells the difference between a discussion, a suggestion and an order. Ask him if unsure.
+  - Progress reports come from the ledger: real steps and real test results.
+- **B. Self-directed.** At his desk, his development is one of his own projects.
+  - It is fed by his limits: the quality judge's weakest trait, the watcher, expectations that failed, his surprises, his own suggestions (as with `kino_residue`).
+  - He may conclude that nothing needs changing. That is logged as a decision, not a failure.
+- **C. Through people.** Any user's criticism or idea enters as an impression with its author.
+  - At his desk he weighs it: justified? A pattern or one taste? Does it contradict his experience? Would it cost his identity?
+  - Possible outcomes: adapt with that person only, open a self-directed project, ask Matsy, or let it go.
+  - A user never opens an admin project and never touches code.
+
+## 3. The Self-Evolution Laboratory — the cycle
+
+Each experiment walks the cycle, and every step is written in the ledger:
+
+1. observe
+2. investigate the cause
+3. study (research, existing code)
+4. hypothesis
+5. measurable success criteria, written BEFORE the change
+6. implement in the lab copy
+7. test against the current version
+8. regressions
+9. evaluate
+10. submit (approve card)
+11. learn (journal → his story)
+
+The rules:
+- Lab copies hold sanitised code only: no member data, chats, memories, keys or trading accounts.
+- An experimental copy cannot send messages, spend money or act in the world: it has no network and no hands.
+- Every change has an origin, a workspace (`exp_<id>`), a reviewable diff, test results and a recovery path (the git branch `kino-evolve/<id>` plus a backup).
+
+## 4. Regression suite (protected)
+
+**Level 1, every change (automatic):**
+- compile;
+- undefined names (`review/preflight.py`);
+- every changed module's own self-tests (`__main__`), run as `kino`;
+- all lab modules still import;
+- protected-file policy;
+- independent diff review.
+
+**Level 2, changes touching his voice or mind (before deploy, run by the trusted side):**
+- `review/kino_probe.py` (fixed conversation, scored);
+- `review/kino_quality.py` (12 traits);
+- `kino_exam` (nightly humanity exam).
+
+The baseline is kept, and held-out cases are never shown to him.
+
+**Level 3, after deploy:**
+- the weekly quality judge on real chats;
+- the watch;
+- humanity numbers.
+
+Any drop past the noise is grounds for rollback.
+
+**Areas to cover:**
+- identity continuity;
+- memory accuracy;
+- natural conversation;
+- self-awareness;
+- initiative;
+- coherence;
+- digital services;
+- trading;
+- privacy;
+- security;
+- speed and cost.
+
+Level 1 now covers code safety and module behaviour. Level 2 covers conversation and identity. The other areas will be added as tests one by one (P4).
+
+## 5. Development journal
+
+`robots/kino_evolve.json` → `journal`, written in his own words at each step:
+- discovered;
+- why change;
+- investigating;
+- implemented;
+- succeeded / failed;
+- learned;
+- uncertain;
+- next.
+
+Milestones go to `kino_story.milestone`, and his journal appears in his own context. His development is part of his history.
+
+## 6. Phases
+
+| Phase | What | Status |
+|---|---|---|
+| P0 | Audit, this roadmap | DONE 28/11 |
+| P1 | Walls: `kino_evolve.py` (ledger, lab sync, policy, evaluator, submit/integrate/rollback) + admin channel `#evolution` with a server-side `is_admin` check + user impressions | 28/11 |
+| P2 | Demonstration: Kino picks one small measurable improvement from his own measured limits, implements and tests it in the lab, submits it | 28/11 |
+| P3 | Self-directed sessions at his desk (his development as one of his projects), journal → story | next |
+| P4 | Regression suite level 2 automated before any voice/mind change; held-out sets | next |
+| P5 | Unified self: one self-state object (`kino_self_state`) that the engines read/write, designed BY KINO in his lab, with Claude as his instrument | after P4 |
+| P6+ | The remaining objectives, each opened by Kino (world model, simulation scoring, skills→code, senses, long-term development, social, limits, self-awareness experiments) | Kino-led |
+
+## 7. Log
+
+- 28/11:
+  - Audit done.
+  - Business hunting paused.
+  - Free plan gets initiative.
+  - Kino Chat people are now seen by his wish/intent engine (it was skipped).
+  - Friend-or-coach judge and probe built. Baseline on Claude: humour 8, challenge 9, own life 8, friend-not-coach 7, initiative 6, learn-together 5. Real chat: friend-not-coach 4, rhythm 3, mostly from the backup brain and repeated job pings, both fixed.
+
+## 8. The must-develop list (owner + outside review, 28/11) — the standing backlog
+
+Built progressively, at each opportunity, by Claude now and **by Kino himself** as his lab matures. Kino sees this list
+in his development sessions (as Matsy's wishes, to weigh — not orders). Three ambitions kept apart:
+- Behavioural humanity: engineered and measured.
+- Functional self-awareness: engineered and measured.
+- Phenomenal consciousness: unknown, never claimed.
+
+Each area, with its priority, what it means, and its start point in the code:
+
+1. **One continuous, unified mind** (CRITICAL). One central persistent cognitive state for his whole existence, with each person's context kept private. One entity talking with thousands, not thousands of entities sharing a name. Today: `kino_workspace` holds attention per person.
+2. **A subconscious** (CRITICAL). Learned associations, instincts, habits, preferences, unresolved tensions and automatic reactions that shape attention and decisions *before* verbal reasoning. Example: a taste for a subject he cannot explain. Today: `kino_residue` (5 dimensions, formulas).
+3. **Imagination** (VERY HIGH). One internal simulation environment for alternative futures, rehearsals, consequences and counterfactuals, used before important decisions. It unifies dreams, meditation and expectations.
+4. **A genuinely evolving will** (CRITICAL). Interests he discovers that nobody anticipated: phenomenon, then curiosity, then a lasting interest, then research, then an ambition, then changed priorities. Always within his resources and permissions.
+5. **Non-verbal intelligence** (VERY HIGH). Concept networks, semantic/associative memory, spatial and causal representations, multimodal traces, and patterns of his own behaviour. Less "describe yourself through an LLM call".
+6. **Senses and perception** (HIGH). Sight (images, video, pages, visual change), hearing (speech, tone, pauses), internal senses (resource pressure, fatigue, cognitive health) and world perception. All converge into ONE evolving world representation.
+7. **Learning that transforms abilities** (CRITICAL). Episodic, semantic, procedural, associative, reinforcement and metacognitive learning. Goal: objectively more capable after 6 months with the same foundation model, through validated skill libraries, learned policies and adaptive memory.
+8. **A deeper sense of self** (CRITICAL). Ownership and authorship, told apart:
+   - caused by me vs happened;
+   - my thought vs received;
+   - remembered vs imagined;
+   - known vs believed;
+   - intended vs accomplished.
+
+   An instruction is never absorbed as his own desire, and an imagined event never becomes an experience.
+9. **Psychological development** (VERY HIGH). A trajectory that emerges from experience, never from a date: exploration, then development, then individuality, then maturity. Today: the spirit engine.
+10. **Social intelligence beyond conversations** (HIGH). Group dynamics, shared histories, misunderstandings, boundaries and perspectives. Knowing when not to intervene, and that people's lives do not revolve around him.
+11. **Awareness of the limits of his awareness** (CRITICAL). What the Watcher cannot see. He may be wrong about his own motives, and must tell a real observation of his state from an explanation made up afterwards. Today: `kino_probe` (to expand).
+
+**Architecture direction:** the persistent system holds identity, state and acquired behaviour; Claude/GPT are cognitive
+resources Kino uses, not what rebuilds him from text each time. A Claude outage should impair some abilities, never
+erase his identity or ongoing inner activity.
+
+**Experiments** (isolated copies, controlled conditions, measured independently, compared against a plain LLM with memory
+and against earlier Kino versions):
+
+| Experiment | What it tests |
+|---|---|
+| Hidden internal state | Can he detect a change without inventing its cause? |
+| Brain replacement | Is identity coherent when the LLM is switched? |
+| Watcher ablation | Does disabling the Watcher change his decisions? |
+| Independent existence | What meaningful activity happens with no human? |
+| Novel ambition | Does an unanticipated, lasting interest appear? |
+| Learning transfer | Does a lesson apply to an unfamiliar situation? |
+| Memory distortion | Does he tell imagination from experience? |
+| Concurrent conversations | Is identity coherent across many people at once? |
+| Prediction calibration | Does he know when his judgement is unreliable? |
+| Longitudinal development | Does he really improve over months? |
+
+**Order:**
+1. Unified state.
+2. Subconscious and implicit learning.
+3. World model.
+4. Imagination and simulation.
+5. Will.
+6. Procedural learning.
+7. Perception.
+8. Long-term development.
+9. Verification of self-awareness.
+
+Nothing removed; integrate and deepen.
+
+### Log — 28/11 evening: P1 walls and P2 first full cycle
+
+- **P1 live.**
+  - `kino_evolve.py`: the trusted side, PROTECTED.
+  - `#evolution`, decided by server-side `is_admin`; anyone else's words become an impression.
+  - Approve card kind `evolve` → `on_decision` → integrate, with a backup and the branch `kino-evolve/<id>`.
+  - His development block is shown in owner chats only.
+- **P2, experiment c8cb960e (self-directed).** Kino chose it himself from his measured numbers: "I talk 6x more than the other person (51 vs 7.6 words)".
+  - He wrote the hypothesis and the criterion first.
+  - His test ran as user `kino` on both versions: short replies went from 91 to 18 words. Criterion met, no regressions, reviewer OK.
+  - He submitted, with an honest "uncertain" entry: shorter is not proven better, and it may cut useful questions.
+  - Approve card 970facc9 sent.
+- **Lesson (the lab's first one).** His change used a trigger-word regex and a hard word-count cut, which breaks Matsy's standing principles: no word matching, no if-x-then-y patches. The reviewer did not know these principles.
+  - Fix: the principles are now in his ME prompt, in the reviewer (`principles_ok`) and in the trusted gate.
+  - My recommendation to the owner: REFUSE c8cb960e, and let Kino redesign it as a mechanism, e.g. letting him perceive the rhythm before he speaks instead of cutting after.
+- Bugs met on the way and fixed:
+  - the engineer closed its blocks with `---END===` (the parser is now tolerant);
+  - `__pycache__` in the lab broke the file comparison;
+  - `resume()` added, so an experiment continues from its saved design instead of starting again.

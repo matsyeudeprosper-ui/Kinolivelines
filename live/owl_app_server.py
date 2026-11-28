@@ -15839,6 +15839,8 @@ def _one_fresh(user, c, slim=False):
         if not slim:
             _own3 = uid in __import__("kino_one").OWNER_UIDS or _person(uid) in __import__("kino_one").OWNER_UIDS
             L.append(__import__("kino_three").block(uid, owner=_own3, person=_person(uid)))
+            if _own3:                                  # 2026-11-28 (KINO V7): his development, true records - with Matsy only
+                L.append(__import__("kino_evolve").block())     # (how he is built stays his mystery with members)
             _bx = __import__("kino_expect").block(uid)
             if _bx:
                 L.append(_bx)
@@ -22977,6 +22979,20 @@ def _one_turn(cid, user, c, event=None, notify=False, important=False):
                     _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=_msg))
                 except Exception as _e:
                     _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text="trésorier : erreur %s" % str(_e)[:120]))
+            elif k == "evolution" and v:
+                # 2026-11-28 (KINO V7): his own development. The ORDER is decided HERE, by the account on the server - never by
+                # what the model believes: the owner's admin account opens an experiment (kino_evolve.run_cycle in his lab);
+                # anyone else's words become an impression he weighs later, never a privileged command.
+                try:
+                    import kino_evolve as _KEv
+                    if is_admin(user):
+                        _eid = _KEv.open_exp("admin", ask=v, by=user.get("id"), cid=cid)
+                        threading.Thread(target=_KEv.run_cycle, args=(_rc().W, _eid), daemon=True).start()
+                        _chat_mut(cid, lambda cc, _e=_eid: _chat_msg(cc, "sys", text="Expérience %s ouverte dans son labo d'évolution." % _e))
+                    else:
+                        _KEv.impression(v, by=uid, by_kind="a member")
+                except Exception as _e:
+                    _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text="évolution : erreur %s" % str(_e)[:120]))
             elif k == "mission" and v and re.match(r"\s*(stop|fin|done|annule|cancel)\s+m[0-9a-f]{8}\b", str(v), re.I):
                 # 2026-11-12 (Pekos: "no need" -> Kino "I'm dropping the hunt" while the job stayed open and its card kept
                 # asking for his number): the chat can close a job - #mission stop <id> (dropped) / #mission done <id>
@@ -26512,6 +26528,20 @@ _LIFE_ABOUT = ("Ton portrait de lui", "Your portrait of him", "Des choses vraies
                "Ses goûts", "His tastes", "Ce qu'il aime", "What he likes")
 
 
+def _evolve_report(x):
+    """2026-11-28 (KINO V7, owner: "honest progress reports based on real work and test results, not promises"): an
+    experiment reached an end - he tells the person who asked (the owner's admin chat), in his voice, from the ledger only"""
+    u = _user_by_id(x.get("by") or "kino") or _user_by_id("kino")
+    if not u or not x.get("cid"):
+        return
+    import kino_evolve as _KEr
+    threading.Thread(target=_chat_quick, args=(x["cid"], u,
+                     "YOUR DEVELOPMENT - your lab reached the end of experiment %s (status: %s). Tell Matsy plainly, in your own "
+                     "words, what really happened - only what is in this record, numbers exactly as they are; if it waits for his "
+                     "yes, say so; no promises:\n%s" % (x["id"], x.get("status"), _KEr.summary(x)[:3500])),
+                     kwargs={"notify": True}, daemon=True).start()
+
+
 def _urge_tick():
     """2026-10-28: every minute, for each person with a main thread on the one mind - does the wish to talk tip over now?"""
     _rc()
@@ -26615,6 +26645,7 @@ def _urge_tick():
                     __import__("kino_work").NOTIFY = lambda tx: queue_push("kino", "Kino", tx, urgent=True, tag="kino-needs")
                     __import__("kino_spend").NOTIFY = lambda tx: queue_push("kino", "Kino - a spend", tx, urgent=False, tag="kino-spend")
                     __import__("kino_lab").NOTIFY = lambda tx: queue_push("kino", "Kino - trading lab", tx, urgent=True, tag="kino-lab")
+                    __import__("kino_evolve").ON_REPORT = _evolve_report    # 2026-11-28 (KINO V7): he reports his lab himself
                     for _rq in _KHq.requests("waiting"):           # made elsewhere (another process): posted by the app itself,
                         if not _rq.get("carded"):                  # never written into a chat from outside (it was overwritten)
                             _kino_req_card(_rq)
