@@ -38112,7 +38112,8 @@ class H(BaseHTTPRequestHandler):
         if p == "/evolve_decide":                     # 2026-11-28 (KINO V7): the confirm button of an approval email link
             import urllib.parse as _upv
             _fv = _upv.parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)).decode("utf-8", "replace"))
-            _rc()
+            if os.path.join(DIR, "robots") not in sys.path:     # (not _rc(): _do_POST binds _rc locally further down -
+                sys.path.insert(0, os.path.join(DIR, "robots"))  # 28/11 the owner's refusal hit UnboundLocalError)
             import kino_evolve as _KEp
             _m = _KEp.email_decide(_fv.get("r", [""])[0], _fv.get("d", [""])[0], _fv.get("s", [""])[0])
             self._send("<!doctype html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='font-family:"
