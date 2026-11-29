@@ -511,6 +511,10 @@ def _tail(W, eid, o, des, mb, tp, lg, look):
     """implement -> test -> regressions -> review -> his decision -> the gate (shared by run_cycle and resume)"""
     try:
         ok, why, edits = engineer(W, eid, des.get("brief") or "", des.get("targets") or look, log=lg)
+        if not ok:                              # 28/11: an OLD text copied wrong - told exactly why, one more try
+            ok, why, edits = engineer(W, eid, "%s\n\nYOUR LAST ANSWER DID NOT APPLY: %s. Copy every OLD text EXACTLY from the "
+                                      "file below (spaces, quotes, accents), a few unique lines only." % (des.get("brief") or "", why),
+                                      des.get("targets") or look, log=lg)
         _step(eid, "implement", ("applied to %s" % why) if ok else ("the engineer's change did not apply: %s" % why),
               edits=[[f, o_, n_] for f, o_, n_ in edits] if ok else None)
         if not ok:
@@ -983,6 +987,28 @@ def design_project(W, pid, log=None):
                          "et Matsy ne décide que de la mise en production si elle touche à ce qui tourne." % j.get("title"))
     _report_project(pid)
     return pid
+
+
+def desk_session(W, task="", why="", log=None):
+    """his desk chose "my development": a project paused on a failed stage comes first - the stage is designed again with fresh
+    eyes (what his journal learned is in his evidence); 2 tries per stage, then he leaves it and Matsy is told. Else, his own
+    new experiment."""
+    for p in _load().get("projects") or []:
+        if p.get("status") != "paused":
+            continue
+        for i, st in enumerate(p["stages"]):
+            if st.get("status") in ("failed", "not_submitted", "no_change", "stale"):
+                tries = int(st.get("tries") or 1)
+                if tries >= 2:
+                    _pmut(p["id"], status="stuck")
+                    journal(None, "uncertain", "Mon projet « %s » bloque à l'étape « %s » après deux essais : je le laisse et "
+                                               "j'en parle à Matsy." % (p["title"], st["title"]))
+                    _report_project(p["id"])
+                    break
+                _pmut(p["id"], _stage=(i, {"tries": tries + 1}))
+                return start_stage(W, p["id"], i, log=log)
+    eid = open_exp("self", ask="%s | why: %s" % (task, why), by="kino", title=task)
+    return run_cycle(W, eid, log=log)
 
 
 def stop_project(pid, by="Matsy"):

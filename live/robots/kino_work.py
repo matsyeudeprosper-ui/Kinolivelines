@@ -1899,9 +1899,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             import kino_evolve as KEv
             rec["care"] = "evolve"
             if KEv.can_start():
-                _eid = KEv.open_exp("self", ask="%s | why: %s" % (task, rec["why"]), by="kino", title=task)
-                _x = KEv.run_cycle(W, _eid, log=log) or {}
-                rec["summary"] = "my development lab, experiment %s: %s" % (_eid, _x.get("status"))
+                _x = KEv.desk_session(W, task, rec["why"], log=log) or {}      # a paused project first, else a new one
+                rec["summary"] = "my development lab, experiment %s: %s" % (_x.get("id"), _x.get("status"))
             else:
                 rec["summary"] = "my development: my lab is busy (an experiment runs or waits for Matsy)"
             rec["s"] = int(time.time() - t0)
