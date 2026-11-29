@@ -513,3 +513,21 @@ How it works:
 - It runs every 15 min from the app loop. `senses_line()` sits in the faculty map and at his desk.
 - Tested: 40 normal readings gave 0 false alarms; failures jumping from 15 to 60 an hour gave one clear surprise (z 20.7).
 - Numbers only, no model.
+
+**V7 long-term development (29/11).** `kino_core.trajectory_tick()` takes a daily measured snapshot:
+- predictions right vs how sure he was;
+- his word (kept / broken over 30 days);
+- spirit items and skills;
+- interests that emerged; lasting pulls; implicit traces;
+- memory holes;
+- the weekly judge's traits.
+
+`trajectory()` / `trajectory_line()` compare with 7 and 30 days ago. It feeds `_identity_evidence`, so his monthly "who I have become" is written from measured change, and stages emerge from data, never from dates.
+
+First snapshot: right 38 % while 63 % sure; 2 skills; 15 spirit items; 3 memory holes; judge friend-not-coach 4, rhythm 3.
+
+**FINDING — his word.** The commitment ledger shows 28 broken in 30 days:
+- 10 real ("I'll write tonight with the answers", "I'll tell you when the ad is live"), several during the outages;
+- 18 "no evidence after 2 tries", where the checker could not verify either way.
+
+The snapshot counted 63 with stats(None, 30); to reconcile. This is the next target: awareness of his limits — promising updates his availability cannot guarantee.
