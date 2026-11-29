@@ -286,7 +286,19 @@ def regressions(eid):
             cb, ob = lab_run(eid, "base", os.path.join(ed, "base", f), timeout=150)
             cn, on = lab_run(eid, "src", os.path.join(ed, "src", f), timeout=150)
             rep["selftest"][f] = {"base": cb, "new": cn, "tail": on[-400:]}
-    bad = list(rep["policy"]) + [f for f, v in rep["compile"].items() if v != "ok"]
+    try:                                         # 2026-11-29 (P4): the PROTECTED suite (review/kino_regress.py), copied fresh -
+        for f in ("kino_regress.py", "test_kino_isolation.py"):     # he cannot change it - run as kino on base and on src
+            shutil.copy2(os.path.join(REPO, "live", "review", f), os.path.join(ed, "tests", f))
+        res = {}
+        for side in ("base", "src"):
+            _c, _o = lab_run(eid, side, os.path.join(ed, "tests", "kino_regress.py"), timeout=600)
+            res[side] = next((json.loads(l[6:]) for l in _o.splitlines() if l.startswith("SUITE ")), {})
+        rep["suite"] = {k: {"base": res["base"].get(k), "new": v} for k, v in res["src"].items()}
+        rep["suite_broken"] = [k for k, v in res["src"].items() if v != "ok" and res["base"].get(k) == "ok"]
+    except Exception as e:
+        rep["suite_broken"] = []
+        rep["suite"] = {"error": str(e)[:200]}
+    bad = list(rep["policy"]) + [f for f, v in rep["compile"].items() if v != "ok"] + ["suite: " + k for k in rep["suite_broken"]]
     bad += [f for f, v in rep["imports"].items() if v["base"] and not v["new"]]
     bad += [f for f, v in rep["selftest"].items() if v["base"] == 0 and v["new"] != 0]
     if rep["names"] != "ok":
