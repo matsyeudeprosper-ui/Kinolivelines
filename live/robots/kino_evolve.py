@@ -1023,6 +1023,19 @@ def desk_session(W, task="", why="", log=None):
     return run_cycle(W, eid, log=log)
 
 
+def dev_waiting():
+    """his lab has work waiting (a due stage, or a paused project with a failed stage to retry) and room to do it"""
+    if not can_start():
+        return False
+    for p in _load().get("projects") or []:
+        for st in p.get("stages") or []:
+            if (p.get("status") == "running" and st.get("status") == "due") or (
+                    p.get("status") == "paused" and st.get("status") in ("failed", "not_submitted", "no_change", "stale")
+                    and int(st.get("tries") or 1) < 2):
+                return True
+    return False
+
+
 def stop_project(pid, by="Matsy"):
     """the owner stops a project from the chat (#evolution stop <id>, server-checked admin)"""
     p = get_project(pid)

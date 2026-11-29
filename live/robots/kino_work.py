@@ -27,6 +27,15 @@ HUNT_PAUSE = os.path.join(HERE, "BUSINESS_HUNT_PAUSED.flag")
 
 def hunt_paused():
     return os.path.exists(HUNT_PAUSE)
+
+
+# 2026-11-29 (owner: "pause all heavy desk work for now until or while we complete development projects, then switch it back
+# on"): while this file exists his desk runs only his development, members' jobs, friends and Matsy's own orders. Delete = on.
+DESK_PAUSE = os.path.join(HERE, "DESK_PAUSED.flag")
+
+
+def desk_paused():
+    return os.path.exists(DESK_PAUSE)
 NOTIFY = None        # 2026-11-05: set by the app - a push notification to Matsy's trading app (fallback: an email)
 WORLD = r"C:\KinoWorld"
 STORE = os.path.join(HERE, "kino_work.json")
@@ -1812,16 +1821,30 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             _mut(lambda d: d.pop("next_task", None))
             if hunt_paused() and (nt.get("care") in ("market", "cards") or "hunt" in str(nt.get("why") or "").lower()):
                 nt = None                      # queued before the pause
-        if not task and not nt and hunt_paused():
+            # 2026-11-06 (watch): a hunt queued in the morning ran in the afternoon with the morning's words - the 34 waiting
+            # leads were skipped for a scan of Montreal. A queued hunt always takes the CURRENT instructions.
+            if nt and "daily client hunt" in str(nt.get("why") or ""):
+                nt = dict(nt, do=DAY_HUNT)
+            elif nt and "night hunt" in str(nt.get("why") or ""):
+                nt = dict(nt, do=NIGHT_HUNT)
+        if not task and not nt and hunt_paused():          # (29/11: this note had split the block above - nt.get on None)
             mind += ("\nMATSY 28/11: your business hunting (client hunt, making yourself known, postcards, cold emails to "
                      "businesses) is PAUSED until he and you talk about a new direction. Choose anything else. Answering "
                      "someone who wrote to you is fine.")
-            # 2026-11-06 (watch): a hunt queued in the morning ran in the afternoon with the morning's words - the 34 waiting
-            # leads were skipped for a scan of Montreal. A queued hunt always takes the CURRENT instructions.
-            if "daily client hunt" in str(nt.get("why") or ""):
-                nt = dict(nt, do=DAY_HUNT)
-            elif "night hunt" in str(nt.get("why") or ""):
-                nt = dict(nt, do=NIGHT_HUNT)
+        if desk_paused() and lane != "owner":
+            # 2026-11-29 (owner: "pause all heavy desk work while we complete development projects, then switch it back on"):
+            # only his development, members' jobs (missions) and friends run; an order from Matsy (#travail) always runs
+            _keep = (nt or {}).get("care") in ("friends", "missions") or care in ("friends", "missions") or \
+                str(project or "").strip().lower() == "my development" or (task and not care and lane == "on")
+            if not _keep:
+                import kino_evolve as KEv
+                if not task and KEv.dev_waiting():
+                    nt = {"do": "continue my development", "project": "my development", "why": "my lab has work waiting"}
+                else:
+                    if nt:                         # a queued lab/wall/... session waits for the switch back on
+                        _mut(lambda d, _n=nt: d.__setitem__("next_task", _n))
+                    _log("%s DESK PAUSED (Matsy 29/11) - skipped %s" % (person, str((nt or {}).get("do") or task or "free choice")[:80]))
+                    return {"t": t0, "summary": "desk paused by Matsy", "steps": []}
         ch = {"do": task, "project": project, "why": why or "the owner asked me to work on it", "care": care} if task else nt or \
             W.ask_json(CHOOSE, mind[:12000] + "\nJSON only.", models=("sonnet",), timeout=120, log=log, warm=False)
         task = str((ch or {}).get("do") or "").strip() if isinstance(ch, dict) else ""
