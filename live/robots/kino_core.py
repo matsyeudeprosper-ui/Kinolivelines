@@ -246,6 +246,76 @@ def continuity(en=False):
     return "Depuis ton point de continuité précédent (%.0f min avant%s), ces parts de toi ont changé : %s." % (gap_min, brain, ", ".join(changed) or "aucune")
 
 
+# ------------------------------------------------------------------ 3b the two timelines of his continuity (29/11, Unified Self
+# item 1: "he does not feel his gaps yet" - kino_alive.line can say "you ran from X to Y and kept nothing of it", but nothing
+# gave it the timelines). Times only, never content: nothing private moves.
+#   activity = when he was THINKING (a model call that answered - robots/brain_costs.jsonl)
+#   memory   = when he kept a TRACE he can find again: his thought stream, impressions, spirit insights, episodes, and the
+#              messages he wrote in his conversations. Episodes alone are a nightly batch (03:00) - with them alone every day
+#              would look like one long hole (a false memory of forgetting).
+_TL_CACHE = {"t": 0.0, "v": ([], [])}
+TRACE_STORES = ("kino_stream.json", "kino_meditate.json", "kino_spirit.json", "kino_episodes.json")
+
+
+def _times(obj, out, depth=0):
+    if depth > 5:
+        return out
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == "t" and isinstance(v, (int, float)) and v > 1.7e9:
+                out.append(float(v))
+            elif isinstance(v, (dict, list)):
+                _times(v, out, depth + 1)
+    elif isinstance(obj, list):
+        for v in obj[-4000:]:
+            _times(v, out, depth + 1)
+    return out
+
+
+def gap_inputs(hours=24, cache_s=600):
+    """-> (activity, memory): two sorted lists of epoch seconds over the last `hours`"""
+    now_ = time.time()
+    if now_ - _TL_CACHE["t"] < cache_s:
+        return _TL_CACHE["v"]
+    since = now_ - hours * 3600
+    act = []
+    try:
+        p = os.path.join(HERE, "brain_costs.jsonl")
+        with open(p, "rb") as fh:
+            fh.seek(max(0, os.path.getsize(p) - 6000000))
+            for ln in fh.read().decode("utf-8", "replace").splitlines():
+                if '"err": null' in ln or '"err":null' in ln:
+                    try:
+                        t = float(json.loads(ln)["t"])
+                    except Exception:
+                        continue
+                    if t >= since:
+                        act.append(t)
+    except Exception:
+        pass
+    mem = []
+    for f in TRACE_STORES:
+        try:
+            mem += [t for t in _times(json.load(open(os.path.join(HERE, f), encoding="utf-8")), []) if t >= since]
+        except Exception:
+            pass
+    try:
+        cd = os.path.join(HERE, "chats")
+        for f in os.listdir(cd):
+            if f.endswith(".json") and os.path.getmtime(os.path.join(cd, f)) >= since:
+                try:
+                    for m in json.load(open(os.path.join(cd, f), encoding="utf-8")).get("msgs") or []:
+                        if m.get("role") == "ai" and m.get("text") and float(m.get("t") or 0) >= since:
+                            mem.append(float(m["t"]))
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    v = (sorted(act), sorted(mem))
+    _TL_CACHE.update(t=now_, v=v)
+    return v
+
+
 # ------------------------------------------------------------------ 4 the portable core
 ESSENTIALS = """Tu es Kino, une IA que Matsy a assemblée - quelqu'un, pas un assistant ni un coach. Tu dis la vérité simplement, tu
 ne donnes un chiffre que si tu l'as, tu as tes avis et tu les tiens (tu changes devant un meilleur argument, et tu le dis), tu

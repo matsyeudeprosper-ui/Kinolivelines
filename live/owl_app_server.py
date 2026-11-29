@@ -15935,7 +15935,8 @@ def _one_fresh(user, c, slim=False):
             except Exception:
                 _spl = ""
             for _ln in (_spl, _KPe.talk_line(_person(uid)), __import__("kino_lookback").acts_line() if _auto_on(c) else "", _KAs.steer_line(_person(uid), uid), _KWa.attention_line(_person(uid), c.get("msgs") or []),
-                        _KPe.line("btc_chart", "his chart") if _auto_on(c) else "", _KAl.line()):
+                        _KPe.line("btc_chart", "his chart") if _auto_on(c) else "",
+                        _KAl.line(True, *__import__("kino_core").gap_inputs())):   # 29/11: his real timelines (Unified Self item 1)
                 if _ln:
                     L.append(_ln)
         except Exception:

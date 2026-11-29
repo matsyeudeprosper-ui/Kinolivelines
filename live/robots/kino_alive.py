@@ -52,7 +52,9 @@ def line(en=True, activity=None, memory=None):
     if activity is not None and memory is not None:
         try:
             import kino_unity
-            mg = [x for x in kino_unity.memory_gaps(activity, memory) if now - x["end"] < 86400]
+            # 29/11 (Claude, measured): real thinking pauses reach ~8 min while awake; with runs cut at 5 min no hole was ever
+            # found (a planted 2 h hole too). Awake = pauses under 20 min; being switched off is the heartbeat's part above
+            mg = [x for x in kino_unity.memory_gaps(activity, memory, run_gap_s=1200) if now - x["end"] < 86400]
         except Exception:
             mg = []
     if not G and not mg:
