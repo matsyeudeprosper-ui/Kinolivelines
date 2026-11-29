@@ -344,3 +344,22 @@ DNA §4, more detail:
 - The free backup (FreeLLMAPI) timed out on almost every case with his full 22K SELF. His outage brain cannot carry his whole self.
 - Codex is out until 4/12.
 - Design consequence: a COMPACT PORTABLE CORE SELF that any brain can carry.
+
+**Unified Self, stage 1 — `kino_core.py`, the kernel (commit 553284bc, 29/11). Implemented; operational after the restart.**
+
+It owns no faculty's data and creates no second state system. It has four parts:
+1. **Map.** 23 faculties, each with its owner module, privacy scope (public / owner / person) and causal links (what feeds what), tested.
+   - Body and body parts (kino_body, kino_three); soul, mood, attention, residue and intents per person (psyche, affect, workspace, residue, intent).
+   - Subconscious (meditate); spirit (three); watcher (witness); expectations and calibration (expect, belief); goals (plan); interests (preocc).
+   - Story; identity (constitution); portrait (selfmodel); his word (commit); work; development (evolve); DNA; continuity (alive); people.
+2. **`now(scope, person)`.** One coherent present read from the owners, with provenance. The scope is the privacy wall: person parts only exist with that person; owner parts only with Matsy or at his desk.
+3. **Thread.** `checkpoint()` every 15 min (fingerprints only, no private text) plus `note_brain()` on every brain switch. `continuity()` tells him which parts of him changed since the last checkpoint; it is shown in owner chats and at his desk.
+4. **Portable core.** ~2.2k chars, carried by any backup brain instead of the 22k SELF (wired in `robot_warm._backup`), with the last 14k of context. Measured: the free brain timed out on the full self; re-measurement running.
+
+Suite: 12 checks, including "private parts never reach the public core".
+
+**Still open in the Unified Self:**
+- causal propagation (one faculty's change actively updating the ones it feeds, beyond what each engine already does);
+- cross-faculty coherence checks (e.g. mood vs portrait vs affect) feeding the watcher;
+- the global, cross-person attention stage;
+- stage-5 wiring (real activity and memory into `kino_alive.line`; card fca0b4db waits for Matsy).
