@@ -270,11 +270,60 @@ def diff(eid, limit=12000):
     return "".join(L)[:limit]
 
 
+def _tree_hash(path):
+    h = hashlib.sha1()
+    for root, dirs, files in sorted(os.walk(path)):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        for f in sorted(files):
+            if f.endswith((".pyc",)) or f.startswith("_import_"):
+                continue
+            fp = os.path.join(root, f)
+            h.update(os.path.relpath(fp, path).encode())
+            h.update(open(fp, "rb").read())
+    return h.hexdigest()
+
+
+def seal(eid):
+    """29/11 (owner, lab review point 3): the baseline (base/) and the tests (tests/) are protected from his experimental code -
+    a deny-write ACE for the Windows user kino, and a fingerprint kept here (his code cannot reach this ledger)"""
+    ed = _exp_dir(eid)
+    for sub in ("base", "tests"):
+        try:
+            subprocess.run(["icacls", os.path.join(ed, sub), "/deny", "kino:(OI)(CI)(W,D,DC,WDAC,WO)"], capture_output=True, timeout=60)
+        except Exception as e:
+            _log("%s SEAL icacls %s: %s" % (eid, sub, e))
+    fp = {sub: _tree_hash(os.path.join(ed, sub)) for sub in ("base", "tests")}
+    _t = os.path.join(ed, "tests", "test_%s.py" % eid)
+    _th = hashlib.sha1(open(_t, "rb").read()).hexdigest() if os.path.exists(_t) else None
+    _mut(lambda d: next(e for e in d["exps"] if e["id"] == eid).update(seal=fp, test_hash=_th))
+    return fp
+
+
+def seal_broken(eid):
+    """-> what changed under the seal (empty = intact). The suite copies are re-made by this side before each run, and the
+    lab's own outputs (out/) are not sealed"""
+    x = get(eid) or {}
+    fp = x.get("seal")
+    if not fp:
+        return []
+    ed = _exp_dir(eid)
+    out = []
+    if _tree_hash(os.path.join(ed, "base")) != fp.get("base"):
+        out.append("base/ (the baseline) changed")
+    t = os.path.join(ed, "tests", "test_%s.py" % eid)
+    if os.path.exists(t):
+        own = hashlib.sha1(open(t, "rb").read()).hexdigest()
+        if x.get("test_hash") and own != x["test_hash"]:
+            out.append("his test file changed")
+    return out
+
+
 def regressions(eid):
     """level 1: policy, compile, undefined names, each changed module's own self-test and import - base vs new, as kino"""
     ed = _exp_dir(eid)
     ch = changed_files(eid)
     rep = {"changed": ch, "policy": [f for f in ch if not editable(f)], "compile": {}, "names": "", "selftest": {}, "imports": {}}
+    rep["tamper"] = seal_broken(eid)            # 29/11: the baseline, his test and the evidence untouched by his code
     for f in ch:
         try:
             compile(open(os.path.join(ed, "src", f), encoding="utf-8").read(), f, "exec")      # compile only: nothing runs
@@ -307,11 +356,19 @@ def regressions(eid):
             res[side] = next((json.loads(l[6:]) for l in _o.splitlines() if l.startswith("SUITE ")), {})
         rep["suite"] = {k: {"base": res["base"].get(k), "new": v} for k, v in res["src"].items()}
         rep["suite_broken"] = [k for k, v in res["src"].items() if v != "ok" and res["base"].get(k) == "ok"]
+        # 29/11 (lab review point 2): a suite that did not run, ran partly, or lost checks BLOCKS - it never passes silently
+        _miss = sorted(set(res["base"]) - set(res["src"]))
+        if not res["src"] or len(res["src"]) < SUITE_MIN:
+            rep["suite_broken"].append("the suite did not run completely on the new version (%d checks)" % len(res["src"]))
+        if _miss:
+            rep["suite_broken"].append("checks missing on the new version: %s" % ", ".join(_miss)[:200])
     except Exception as e:
-        rep["suite_broken"] = []
+        rep["suite_broken"] = ["the suite could not run: %s" % str(e)[:160]]
         rep["suite"] = {"error": str(e)[:200]}
     bad = list(rep["policy"]) + [f for f, v in rep["compile"].items() if v != "ok"] + ["suite: " + k for k in rep["suite_broken"]]
     bad += [f for f, v in rep["imports"].items() if v["base"] and not v["new"]]
+    bad += ["tampered: " + t for t in rep.get("tamper") or []]
+    rep["tamper"] = (rep.get("tamper") or []) + seal_broken(eid)        # checked again after his code ran
     bad += [f for f, v in rep["selftest"].items() if v["base"] == 0 and v["new"] != 0]
     if rep["names"] != "ok":
         bad.append("undefined names")
@@ -519,6 +576,7 @@ def _run_cycle(W, eid, log=None):
               brief=des.get("brief"))
         tp = os.path.join(_exp_dir(eid), "tests", "test_%s.py" % eid)
         open(tp, "w", encoding="utf-8").write(des["test_py"])
+        seal(eid)                               # 29/11: base/ and tests/ - Windows forbids user kino to write there now
         cb, ob = lab_run(eid, "base", tp)
         mb = _metric(ob)
         _step(eid, "baseline", "metric on the current version: %s (exit %s)%s" % (mb, cb, "" if mb else " | " + ob[-600:]), metric_base=mb)
@@ -707,10 +765,61 @@ def on_decision(r, yes):
     return res
 
 
+_RISKY_MODS = ("subprocess", "socket", "urllib", "requests", "http", "smtplib", "ctypes", "shutil", "winreg", "multiprocessing",
+               "threading", "asyncio", "ftplib", "imaplib", "webbrowser", "pickle", "marshal")
+
+
+def inert_check(edits):
+    """29/11 (owner, lab review point 4: "a new module is not automatically safe because it did not exist before") -> (ok,
+    reasons). Inert = ONLY new files, that no production file names, that do nothing when imported (top level: imports, defs,
+    classes, constants, the __main__ guard), and that use no network, process, system or persistence tools at all."""
+    import ast
+    why = []
+    if not edits:
+        return False, ["no change"]
+    names = []
+    for f, o, text in edits:
+        f = os.path.basename(str(f).strip())
+        if o is not None or os.path.exists(os.path.join(HERE, f)):
+            why.append("%s changes an existing file" % f)
+            continue
+        names.append(f[:-3])
+        try:
+            t = ast.parse(text)
+        except Exception as e:
+            why.append("%s does not parse: %s" % (f, e))
+            continue
+        for n in t.body:
+            ok = isinstance(n, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) or (
+                isinstance(n, ast.Expr) and isinstance(getattr(n, "value", None), ast.Constant)) or (
+                isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None and
+                not any(isinstance(c, ast.Call) for c in ast.walk(n.value))) or (
+                isinstance(n, ast.If) and "__name__" in ast.dump(n.test))
+            if not ok:
+                why.append("%s runs something when imported (line %d)" % (f, getattr(n, "lineno", 0)))
+        for n in ast.walk(t):
+            mods = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""] if isinstance(n, ast.ImportFrom) else []
+            for m in mods:
+                if m.split(".")[0] in _RISKY_MODS:
+                    why.append("%s uses %s" % (f, m))
+            if isinstance(n, ast.Call) and getattr(n.func, "id", "") in ("open", "exec", "eval", "__import__", "compile"):
+                why.append("%s calls %s()" % (f, n.func.id))
+    for root in (HERE, LIVE):                     # nothing in production may name it (import, __import__, a string)
+        for pf in os.listdir(root):
+            if pf.endswith(".py"):
+                try:
+                    body = open(os.path.join(root, pf), encoding="utf-8", errors="ignore").read()
+                except Exception:
+                    continue
+                for nm in names:
+                    if nm in body:
+                        why.append("production file %s names %s" % (pf, nm))
+    return (not why), sorted(set(why))[:12]
+
+
 def inert(edits):
-    """release policy: only NEW files (no existing file changed) -> nothing that runs uses them yet"""
-    return bool(edits) and all(o is None and not os.path.exists(os.path.join(HERE, os.path.basename(str(f).strip())))
-                               for f, o, _ in edits)
+    """release policy: an INERT change goes in by itself (see inert_check)"""
+    return inert_check(edits)[0]
 
 
 def prior_edits(pid, stage):
@@ -1075,6 +1184,12 @@ def _stage_end(x):
     if not pid or n is None:
         return
     s = x.get("status")
+    _pst = (get_project(pid) or {}).get("status")
+    if _pst in ("stopped", "refused", "release_refused"):
+        # 29/11 (owner, lab review point 1): a stopped project never resumes or advances when an experiment already running ends
+        _pmut(pid, _stage=(n, {"status": "stopped_after_" + str(s), "exp": x["id"]}))
+        _log("%s STAGE %s ended (%s) after the project was %s - not advancing" % (pid, n, s, _pst))
+        return
     if s in ("validated", "integrated"):
         # 28/11 release policy: a stage he validated (every gate passed) moves the project on by itself, in the lab; the
         # finished project goes into production by itself when inert, else ONE card to Matsy for the whole of it
@@ -1137,6 +1252,7 @@ def _report_project(pid):
 # (a string, nothing of his runs here); the turns go through kino_one.turn with no member, no app, no memory.
 L2_DROP = 2.0          # averaged over L2_RUNS runs each side: a trait that falls by 2+ points is a regression
 L2_RUNS = 2
+SUITE_MIN = 10          # review/kino_regress.py has 10 checks (29/11); fewer on the new side = it did not really run
 
 
 def _self_text(path):
