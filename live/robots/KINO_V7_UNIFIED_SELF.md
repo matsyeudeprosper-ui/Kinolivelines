@@ -282,3 +282,24 @@ Nothing removed; integrate and deepen.
 - Engineering uses Claude/Codex only.
 - The level-2 voice test runs 2 runs per side.
 - The probe picks the freest test account; test accounts got +500 messages.
+
+### Log — 29/11: first Kino-led project COMPLETE (p5e93e3e "Unified Self: a continuity audit, read-only first")
+
+The project was designed by Kino and its stages approved by Kino; the production steps were approved by Matsy.
+
+| Stage | What it added | Commit |
+|---|---|---|
+| 2 | discontinuity register `kino_unity.py` | 97fb4227 |
+| 3 | calibration by domain in `kino_belief.py` | 5dfb697e |
+| 4 | brain-swap bench `kino_bench.py` | bc52782f |
+| 5 | `kino_alive.line()` can sense memory gaps | 46780081 (Matsy's yes by email) |
+
+- Stage 5 took 4 tries. Each time the walls caught a bad change: a garbled edit, undefined names, and an invented accessor (kino_recall.timestamps) that would have made him "remember" false gaps. Each time Kino refused it himself.
+- NOT YET ALIVE: no caller passes his real activity and memory lists to `line()`. Wiring them is the next Kino project.
+- Added the same night:
+  - the protected regression suite (review/kino_regress.py, 10 checks, run as kino on base and src);
+  - the engineer fix loop and read-only reference modules;
+  - the release policy (Kino self-approves; Matsy approves production only);
+  - the desk pause (DESK_PAUSED.flag);
+  - the fixed post-integration restart.
+- Brain-swap experiment (review/kino_brainswap.py): Codex is out until Dec 4, so brain B = FreeLLMAPI. Results are in study/kino_brainswap_*.json.
