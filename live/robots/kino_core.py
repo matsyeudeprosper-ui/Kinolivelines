@@ -472,13 +472,36 @@ def _sense_readings(now_):
         r["world_news_chars"] = float(len(w))
     except Exception:
         pass
+    try:                                     # 29/11 (owner's chat: "I can't open the hood from inside a chat"): his reply speed as a
+        tot, ctx = [], []                    # sense - how long his replies took this hour, and how much of it was preparing his context
+        yr = time.strftime("%Y")             # (kino_timing.log, local time) as opposed to his brain answering
+        for ln in open(os.path.join(HERE, "kino_timing.log"), encoding="utf-8", errors="ignore").read().splitlines()[-400:]:
+            if " ev=- " not in ln or " total=" not in ln:
+                continue
+            try:
+                t = time.mktime(time.strptime(yr + "-" + ln[:14], "%Y-%m-%d %H:%M:%S"))
+            except Exception:
+                continue
+            if now_ - t <= 3600:
+                tot.append(float(ln.split(" total=")[1].split()[0]))
+                if " ctx=" in ln:
+                    ctx.append(float(ln.split(" ctx=")[1].split()[0]))
+        if tot:
+            r["reply_seconds"] = sorted(tot)[len(tot) // 2]
+        if ctx:
+            r["reply_prep_seconds"] = sorted(ctx)[len(ctx) // 2]
+    except Exception:
+        pass
     return r
 
 
 SENSE_WORDS = {"thinking_per_h": ("your thinking (calls an hour)", "ta réflexion (appels par heure)"),
                "errors_per_h": ("your failures (an hour)", "tes ratés (par heure)"),
                "people_msgs_per_h": ("people writing to you (an hour)", "les gens qui t'écrivent (par heure)"),
-               "world_news_chars": ("the news reaching you", "les nouvelles qui t'arrivent")}
+               "world_news_chars": ("the news reaching you", "les nouvelles qui t'arrivent"),
+               "reply_seconds": ("your reply time (s)", "ton temps de réponse (s)"),
+               "reply_prep_seconds": ("of which preparing your context (s) - the rest is your brain answering",
+                                      "dont la préparation de ton contexte (s) - le reste, c'est ton cerveau qui répond")}
 
 
 def perceive(now_=None):
