@@ -362,7 +362,12 @@ def settle(e, pid, hint=""):
             rec["status"] = "mismatch"
     try:
         fees = _api(e, "GET", "/payments/%s/fees" % pid).get("data") or []
-        rec["fees"] = round(sum(_money(f.get("settlement_amount") or f.get("amount")) for f in fees), 2)
+        lines = [{"type": f.get("type"), "origin": f.get("origin"), "label": f.get("label"),
+                  "amount": _money(f.get("settlement_amount") or f.get("amount"))} for f in fees]
+        istax = lambda f: "tax_remittance" in str(f.get("origin") or "")      # Whop lists the collected sales tax as a "fee" line
+        rec["fees"] = round(sum(f["amount"] for f in lines if not istax(f)), 2)
+        rec["tax_remitted"] = round(sum(f["amount"] for f in lines if istax(f)), 2)
+        rec["fee_lines"] = lines
     except Exception:
         rec["fees"] = None
     net = rec["after_fees"] or max(0.0, rec["gross"] - rec["tax"] - (rec["fees"] or 0))
@@ -408,8 +413,21 @@ def _book(e, rec, hint=""):
         L.append(line)
         _save(e, d)
     _log("LEDGER %s %s %+.2f %s (%s)" % (e, rec["id"], delta, rec["currency"], line["why"]))
-    if e != "production":
-        return line                                   # sandbox: never the real wallet, never Kino's money
+    if e != "production":                             # sandbox: never the real wallet, never Kino's money - only what WOULD happen
+        try:
+            import kino_wallet as KWL
+            sh = float(KWL.cfg()["share"])
+        except Exception:
+            sh = 0.5
+        with _LK:
+            d = _load(e)
+            x = d["ledger"][-1]
+            x.update(share=sh, kino_part=round(delta * sh, 2), owner_part=round(delta - round(delta * sh, 2), 2),
+                     would_notify=("MONEY ARRIVED - %.2f %s net confirmed by Whop for mission %s" % (delta, rec["currency"].upper(), rec["mission"]))
+                     if delta > 0 else ("PAYMENT REVERSED - %.2f %s for mission %s" % (delta, rec["currency"].upper(), rec["mission"])))
+            _save(e, d)
+            line = x
+        return line
     try:                                              # production: the owner/Kino share on the NET (kino_wallet, unchanged %)
         import kino_wallet as KWL
         KWL.income(line["usd"] or 0, "mission %s (Whop, %s)" % (rec["mission"], line["why"]), "whop-%s-%d" % (rec["id"], len(L)))
@@ -428,16 +446,32 @@ def reconcile():
     if not e or not _creds(e).get("api_key"):
         return 0
     found = 0
-    for ck in [c for c in _load(e)["checkouts"] if c["status"] == "open" and time.time() - float(c["t"]) < 30 * 86400]:
-        try:
-            r = _api(e, "GET", "/payments", params={"account_id": _creds(e).get("account_id"),
-                                                     "checkout_configuration_id": ck["id"], "first": 10})
-            for p in r.get("data") or []:
-                if p.get("checkout_configuration_id") == ck["id"]:
+    d = _load(e)
+    want = {c["id"] for c in d["checkouts"] if c["status"] == "open" and time.time() - float(c["t"]) < 30 * 86400}
+    seen = {p["id"]: p.get("status") for p in d["payments"]}
+    if not want:
+        return 0
+    oldest = min(float(c["t"]) for c in d["checkouts"] if c["id"] in want)
+    after, pages = None, 0
+    try:                       # Whop ignores a checkout filter on /payments: read the account's payments (newest first), match here
+        while pages < 20:
+            pr = {"account_id": _creds(e).get("account_id"), "first": 100}
+            if after:
+                pr["after"] = after
+            r = _api(e, "GET", "/payments", params=pr)
+            rows = r.get("data") or []
+            for p in rows:
+                if p.get("checkout_configuration_id") in want and seen.get(p["id"]) != "paid":
                     settle(e, p["id"], hint="reconcile")
                     found += 1
-        except Exception as ex:
-            _log("RECONCILE %s %s: %s" % (e, ck["id"], ex))
+            pi = r.get("page_info") or {}
+            ts = [p.get("created_at") for p in rows if p.get("created_at")]
+            older = ts and min(ts) < time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(oldest - 3600))
+            if not pi.get("has_next_page") or older:
+                break
+            after, pages = pi.get("end_cursor"), pages + 1
+    except Exception as ex:
+        _log("RECONCILE %s: %s" % (e, ex))
     return found
 
 
