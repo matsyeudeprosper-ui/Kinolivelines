@@ -361,6 +361,10 @@ def insight(text, kind="learning", src="", now=None, origin="reflected"):
         d.setdefault("items", []).append(it)
         _save(d)
     _log("AHA [%s] %s | from: %s" % (it["kind"], text, src))
+    try:                                                  # 2026-11-29 (subconscious): what clicked leaves a warm trace
+        __import__("kino_implicit").learn(text, 0.35)
+    except Exception:
+        pass
     try:
         import kino_inner as KI
         KI.feel("excitement", 0.25, why="it just clicked: " + text[:120])

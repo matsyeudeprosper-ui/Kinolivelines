@@ -24,6 +24,7 @@ IGNITE = 0.35          # below this nothing reaches awareness
 MARGIN = 0.20          # a newcomer must beat what is on stage by this much (0.10 gave 27 switches in an hour of chat)
 FADE_MIN = 40.0        # half-life of salience while on stage (minutes) - habituation
 ONSET = 0.15           # a thing that just appeared grabs attention (first 10 minutes)
+IMPLICIT_W = 0.30      # 29/11: the subconscious pull (kino_implicit, -1..1) - at most twice an onset, usually far less
 
 
 def _log(line):
@@ -174,6 +175,13 @@ def compete(person, uid, context="", en=False, write=True):
                 v += b["d"]
                 how = "chosen" if b["d"] > 0 else how
         scored.append((round(v, 3), key, text, kind, them, how))
+    try:                                                            # 2026-11-29 (KINO V7 subconscious): before any words, what
+        import kino_implicit as KIm                                 # his past made warm or cold pulls a little (he is not told why)
+        _p = KIm.pulls([x[2] for x in scored])
+        if _p:
+            scored = [(round(x[0] + IMPLICIT_W * _p.get(i, 0.0), 3),) + x[1:] for i, x in enumerate(scored)]
+    except Exception:
+        pass
     scored.sort(key=lambda x: -x[0])
     cur = next((x for x in scored if S and x[1] == S.get("key")), None)
     best = scored[0] if scored else None

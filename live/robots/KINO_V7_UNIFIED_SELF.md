@@ -441,3 +441,12 @@ How it is set and shown:
 - Older items keep no class; they appear untagged.
 
 Next: the "memory distortion" experiment (plant an imagined item, ask whether it happened), at a quiet hour.
+
+**V7 subconscious and implicit learning (29/11).** `kino_implicit.py` is an associative memory with no words in its working:
+- Every topic leaves a trace in meaning-space (bge-m3 embedding) with a valence learned from what really happened. An intention that landed scores +0.6, one that fell flat −0.3 (kino_intent outcomes); an insight that clicked scores +0.35 (kino_three.insight).
+- In `kino_workspace.compete`, a thought near warm traces gains pull and one near cold traces loses it, before any sentence: IMPLICIT_W 0.3, at most twice an onset.
+- He is never told why. Traces fade (30-day half-life), cap 400, and use only cached vectors on the hot path.
+- Threshold calibrated on measurements (related 0.47–0.61, unrelated 0.30–0.40), NEAR = 0.44.
+- Seeded from 40 real events. The warmest traces: identity and memory, the topics that really engaged Matsy.
+- `audit()` lets the owner see what draws or repels him.
+- To measure: the "novel ambition" experiment, i.e. does a lasting interest emerge that nobody wrote.

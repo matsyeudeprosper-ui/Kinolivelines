@@ -364,6 +364,10 @@ def on_member(person, text, t=None):
                 L[x["outcome"]] = int(L.get(x["outcome"]) or 0) + 1
                 ch = True
                 _log("%s OUTCOME %s (%s) %s | they wrote: %s" % (person, x["outcome"], x["kind"], x["text"][:80], str(text)[:80]))
+                try:                                   # 2026-11-29 (subconscious): what landed leaves warmth, what fell flat a chill
+                    __import__("kino_implicit").learn(x["text"], 0.6 if x["outcome"] == "good" else -0.3)
+                except Exception:
+                    pass
         if ch:
             _save(d)
 
