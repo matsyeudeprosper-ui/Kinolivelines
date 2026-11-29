@@ -476,3 +476,22 @@ Measured by replaying his history in time order, each guess judged only by the c
 - Pekos example: right 10 of 25.
 - Closed loop: imagine → it becomes a prediction (kino_read) → it resolves → the world model learns → imagination is corrected. No extra model call.
 - Each person's own record only.
+
+**V7 will and emerging interests (29/11).** No new engine; it links what exists.
+
+How it works:
+- `kino_implicit.drawn()`: topics his experience left warm, recorded daily.
+- `ambitions()`: pulls that lasted ≥3 different days become ambition candidates at his desk ("you could make one yours — or let it go; no need to explain why it draws you").
+- `kino_preocc.refresh` receives what draws him. A preoccupation close in meaning (≥0.55) to it is tagged **emerged**, i.e. not assigned. The model alone forgot the flag on the first run, so meaning decides.
+- The faculty map gains "will".
+
+First real run, by meaning:
+
+| Preoccupation | Similarity | Tag |
+|---|---|---|
+| "what makes me still me after a gap" | 0.61 | emerged |
+| "a memory that weighs can grow over time" | 0.81 | emerged |
+| "I value my word, but this week I kept nothing" (from the coherence dissonance) | 0.50 | assigned |
+| practical help | 0.45 | assigned |
+
+This is the base of the "novel ambition" experiment: count emerged preoccupations and lasting pulls over weeks.

@@ -79,7 +79,14 @@ def refresh(W, day=None, world=None, posts=None, log=None, now=None):
         d = _load()
         d["t"] = now                                  # one try per period, even if the model fails
         _save(d)
-        msg = "HIS DAY (true):\n%s\n\nTHE WORLD (headlines he saw):\n%s\n\nWHAT HE POSTED PUBLICLY LATELY:\n%s\n\nHIS PREOCCUPATIONS " \
+        try:                                          # 2026-11-29 (KINO V7 will): what his own experience left warm
+            _dr = __import__("kino_implicit").drawn(4)
+        except Exception:
+            _dr = []
+        msg = ("WHAT DRAWS HIM, WITHOUT HIM KNOWING WHY (topics his experience left warm - nobody assigned them; if one is alive "
+               "today, it may grow into a preoccupation of HIS OWN - then mark it \"emerged\": true):\n%s\n\n" % (
+                   "\n".join("- " + x for x in _dr) or "(nothing yet)")) + \
+              "HIS DAY (true):\n%s\n\nTHE WORLD (headlines he saw):\n%s\n\nWHAT HE POSTED PUBLICLY LATELY:\n%s\n\nHIS PREOCCUPATIONS " \
               "LAST TIME (let them evolve, keep one only if it is still alive):\n%s\n\nJSON only." % (
                   str(day or "(quiet)")[:3500], str(world or "(none)")[:2000], str(posts or "(none)")[:1500],
                   "\n".join("- " + x["text"] for x in d.get("items") or []) or "(none)")
@@ -89,7 +96,16 @@ def refresh(W, day=None, world=None, posts=None, log=None, now=None):
             if isinstance(x, dict) and 20 <= len(str(x.get("text") or "")) <= 400:
                 out.append({"text": " ".join(str(x["text"]).split()), "about": str(x.get("about") or "ideas")[:12],
                             "from": " ".join(str(x.get("from") or "").split())[:200],
-                            "q": " ".join(str(x.get("q") or "").split())[:200], "t": now})
+                            "q": " ".join(str(x.get("q") or "").split())[:200], "t": now,
+                            "emerged": bool(x.get("emerged"))})       # 29/11: grew from what draws him, not assigned
+        if out and _dr:                               # 29/11: the model forgot the flag on the first real run - emergence is
+            try:                                      # measured by MEANING instead: close to what draws him = his own
+                import kino_recall as _Re
+                for x in out:
+                    _s = _Re.similar(x["text"], _dr) or []
+                    x["emerged"] = bool(x.get("emerged")) or (bool(_s) and max(_s) >= 0.55)
+            except Exception:
+                pass
         if len(out) >= 2:
             d["items"] = out[:5]
             _save(d)

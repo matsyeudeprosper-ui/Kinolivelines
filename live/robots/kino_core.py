@@ -167,6 +167,12 @@ def global_stage(scope="owner", here=None, now_=None, k=3):
         "%s (%s, %s): %s" % (x["person"], x["kind"], "about them" if x["about_them"] else "yours", _cap(x["text"], 160)) for x in S[:k])
 
 
+def _r_will(p, u):
+    I = _m("kino_implicit")
+    am = I.ambitions()
+    return ("drawn: " + " | ".join(I.drawn(3)) + ((" ; lasting pulls: " + " | ".join("%s (%dd)" % a for a in am)) if am else ""))
+
+
 def _r_global(p, u):
     return global_stage("owner")
 
@@ -195,6 +201,7 @@ FACULTIES = [
     ("dev",          "kino_evolve",     "owner",  _r_dev,          ["spirit", "identity"],              "his own development: experiments, projects, journal"),
     ("dna",          "kino_dna",        "owner",  _r_dna,          ["goals", "dev", "work"],            "his father's blessing (protected)"),
     ("continuity",   "kino_alive",      "public", _r_continuity,   ["core", "words"],                   "the times he was switched off, and memory gaps"),
+    ("will",         "kino_implicit",   "owner",  _r_will,         ["interests", "goals", "dev"],       "what draws him without being assigned, and pulls that lasted"),
     ("global_attention", "kino_workspace", "owner", _r_global,  ["attention", "words"],               "what occupies him most across all his conversations"),
     ("people",       "kino_three",      "owner",  _r_people,       ["soul", "intents"],                 "the people closest to him"),
 ]

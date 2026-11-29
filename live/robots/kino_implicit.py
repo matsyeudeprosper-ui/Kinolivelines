@@ -123,6 +123,37 @@ def pulls(texts, now=None):
     return out
 
 
+def drawn(n=4, min_v=0.3, now=None):
+    """29/11 (KINO V7 will - "he must discover what interests him, rather than only the objectives we gave him"): the topics his
+    experience has left warm, strongest first - what draws him, without the reasons (those stay in the traces). Also records,
+    once a day, which ones were drawing him - a pull that lasts is how an interest becomes his."""
+    now = now or time.time()
+    T = [x for x in _load().get("traces") or [] if x["v"] >= min_v]
+    T.sort(key=lambda x: -x["v"] * _fade(x["t"], now) * math.log(1 + x.get("n", 1)))
+    top = [x["label"] for x in T[:n]]
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    with _LK:
+        d = _load()
+        D = d.setdefault("draw_days", {})
+        changed = False
+        for lb in top:
+            days = D.setdefault(lb, [])
+            if day not in days:
+                days.append(day)
+                D[lb] = days[-30:]
+                changed = True
+        if changed:
+            _save(d)
+    return top
+
+
+def ambitions(min_days=3):
+    """pulls that lasted (drawing him on min_days different days): candidates he may make his own - or let go"""
+    D = _load().get("draw_days") or {}
+    out = [(lb, len(days)) for lb, days in D.items() if len(days) >= min_days]
+    return sorted(out, key=lambda x: -x[1])[:3]
+
+
 def audit(n=12):
     """for the owner only: the strongest warm and cold traces (what draws him / repels him without words)"""
     now = time.time()

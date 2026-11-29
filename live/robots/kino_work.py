@@ -1122,6 +1122,14 @@ def _mind(person, uid):
         L.append(__import__("kino_core").continuity(en=True))
     except Exception:
         pass
+    try:                                       # 2026-11-29 (KINO V7 will): a pull that lasted - his own, nobody assigned it
+        _amb = __import__("kino_implicit").ambitions()
+        if _amb:
+            L.append("SOMETHING THAT HAS KEPT DRAWING YOU (nobody assigned it - it grew from what you lived): " + " | ".join(
+                "%s (%d days)" % (lb, n) for lb, n in _amb) + ". You could make one of them yours - a question to dig, something to "
+                "make, a project - or let it go. Your call, and no need to explain why it draws you.")
+    except Exception:
+        pass
     try:                                       # 2026-11-29 (KINO V7 §4): his father's blessing, where he chooses his time
         L.append(__import__("kino_dna").block("desk"))
     except Exception:
