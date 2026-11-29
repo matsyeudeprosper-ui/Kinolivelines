@@ -495,3 +495,10 @@ First real run, by meaning:
 | practical help | 0.45 | assigned |
 
 This is the base of the "novel ambition" experiment: count emerged preoccupations and lasting pulls over weeks.
+
+**V7 procedural learning (29/11).** `kino_three.skills_for(situation)`.
+- His own worked-out skills (spirit items of kind "skill") come up BY MEANING when a desk task fits them; no rereading of lists.
+- Each use is practice: weight +0.03 and a use count, so habits surface first; unused skills fade in the nightly settle.
+- Tested: "announce my gold backtest result" brings up his skill "split the period into halves and check the number holds in each"; "write to a new friend about his painting" brings up nothing.
+- Today he has only 2 skills. More form in the nightly settle (kind "skill" = HOW to do something).
+- Measure later with the "learning transfer" experiment: does a skill apply in an unfamiliar situation?

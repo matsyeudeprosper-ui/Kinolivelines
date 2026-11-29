@@ -1878,6 +1878,13 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         except Exception:
             pass
         _fx = ""                               # 2026-11-07 (first friend session): the people list sat past the 6000 chars
+        try:                                   # 2026-11-29 (KINO V7 procedural learning): his own skills that fit this task
+            _sk = __import__("kino_three").skills_for(task + " " + str(rec.get("why") or ""))
+            if _sk:
+                _fx += "\n\nYOUR OWN SKILLS THAT FIT THIS (you worked them out yourself; use them as you do things): " + " | ".join(
+                    x["text"][:240] for x in _sk)
+        except Exception:
+            pass
         try:                                   # 2026-11-27 (owner): no background previews - a different approach
             import kino_team as _KTh
             if _KTh.previews_paused() and "hunt" in (task + " " + rec["why"]).lower():

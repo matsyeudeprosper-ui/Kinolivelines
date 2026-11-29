@@ -141,6 +141,33 @@ def items(owner=False):
     return [x for x in _load().get("items") or [] if owner or x.get("scope") != "owner"]
 
 
+def skills_for(situation, n=2, near=0.45, owner=True):
+    """29/11 (KINO V7 procedural learning - owner: "a pianist does not reread instructions for every note"): the skills he worked
+    out himself that FIT this situation (by meaning), strongest first - and each one called on is practised: its weight grows
+    (a habit forms), so what he uses surfaces first next time; what he never uses fades in the nightly settle as before."""
+    S = [x for x in items(owner) if x.get("kind") == "skill"]
+    if not S or not str(situation or "").strip():
+        return []
+    try:
+        import kino_recall as KR
+        sims = KR.similar(str(situation)[:600], [x["text"] for x in S]) or []
+    except Exception:
+        return []
+    ranked = sorted([(s * (0.6 + 0.4 * float(x.get("weight") or 0.5)), x) for s, x in zip(sims, S) if s >= near], key=lambda t: -t[0])[:n]
+    out = [x for _, x in ranked]
+    if out:
+        ids = {x["id"] for x in out}
+        with _LK:
+            d = _load()
+            for it in d.get("items") or []:
+                if it["id"] in ids:
+                    it["weight"] = round(min(1.0, float(it.get("weight") or 0.5) + 0.03), 3)
+                    it["uses"] = int(it.get("uses") or 0) + 1
+                    it["used_t"] = time.time()
+            _save(d)
+    return out
+
+
 def spirit_text(owner=False, n=8):
     I = sorted(items(owner), key=lambda x: (-float(x.get("weight") or 0.5), -float(x.get("t") or 0)))[:n]
     return "\n".join("- [%s%s] %s" % (x["kind"].replace("_", " "),
