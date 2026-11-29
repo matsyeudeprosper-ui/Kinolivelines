@@ -1526,7 +1526,10 @@ def jobs_for_chat(cid, main=False, lang="fr"):
         if not (x.get("cid") == cid or (main and not x.get("cid"))):
             continue
         end = max([float(s["t"]) for s in x.get("steps") or []] or [x["t"]])
-        if x.get("status") in _CLOSED and now - end > 6 * 3600:
+        # 29/11 (owner's screenshot: a stage stuck on "Your decision"): a project stage he approved himself needs no decision of
+        # Matsy's - the project's own card carries the production step
+        closed = x.get("status") in _CLOSED or (x.get("status") == "validated" and x.get("proj"))
+        if closed and now - end > 6 * 3600:
             continue
         names = {s["step"] for s in x.get("steps") or []}
         k = 0
@@ -1536,15 +1539,15 @@ def jobs_for_chat(cid, main=False, lang="fr"):
         last = (x.get("steps") or [{}])[-1]
         out.append({"id": x["id"], "title": "🧬 " + str(x.get("title") or x.get("hypothesis") or x["id"])[:70],
                     "stage": "%s - %s" % (pick(_WORD.get(x.get("status"), x.get("status"))), str(last.get("text") or "")[:80]),
-                    "new": False, "eta": 0, "status": "done" if x.get("status") in _CLOSED else "working", "watch": False,
-                    "t": int(x["t"]), "plan": [pick(lbl) for _, lbl in CYCLE], "step": len(CYCLE) if x.get("status") in _CLOSED else k,
-                    "end": int(end) if x.get("status") in _CLOSED else 0})
+                    "new": False, "eta": 0, "status": "done" if closed else "working", "watch": False,
+                    "t": int(x["t"]), "plan": [pick(lbl) for _, lbl in CYCLE], "step": len(CYCLE) if closed else k,
+                    "end": int(end) if closed else 0})
     for p in d.get("projects") or []:
         if not (p.get("cid") == cid or (main and not p.get("cid"))):
             continue
         S = p.get("stages") or []
         done = sum(1 for s in S if s.get("status") == "done")
-        closed = p.get("status") in ("done", "refused", "failed")
+        closed = p.get("status") in ("done", "refused", "failed", "integrated", "stopped", "release_refused", "stuck", "release_blocked")
         cur = next((s for s in S if s.get("status") not in ("done", "planned")), None)
         out.append({"id": p["id"], "title": "🧬 " + str(p.get("title") or "")[:70],
                     "stage": "%s%s" % (p.get("status"), (" - " + cur["title"][:60] + " (" + str(cur.get("status")) + ")") if cur else ""),
