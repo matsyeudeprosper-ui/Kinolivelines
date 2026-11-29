@@ -22629,7 +22629,8 @@ def _one_turn(cid, user, c, event=None, notify=False, important=False):
             import kino_depth as _KDs, kino_psyche as _KPr2
             _rd2 = ((_KPr2._load().get("persons") or {}).get(_person(uid)) or {}).get("read") or {}
             _sim = _KDs.simulate(W, "; ".join("%s: %s" % (k_, v_) for k_, v_ in _rd2.items() if k_ != "t" and v_),
-                                 _KO.transcript(c.get("msgs"), lang=lang), say, log=os.path.join(DIR, "robots", "kino_depth.log"))
+                                 _KO.transcript(c.get("msgs"), lang=lang), say, log=os.path.join(DIR, "robots", "kino_depth.log"),
+                                 lived=__import__("kino_world").person_record(_person(uid)))      # 29/11: grounded imagination
             # answering them: only when he pictures them taking it badly (they are waiting); his own messages: any risk he sees
             # 2026-10-31 (kino_affect): how good the pictured reaction must be is set by his state (tense: stricter; calm and
             # content: he trusts his first draft more)

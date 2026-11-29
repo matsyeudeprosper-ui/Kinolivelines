@@ -67,12 +67,18 @@ def text():
 
 
 def principles():
-    """the numbered wishes, as short lines"""
-    out = []
-    for ln in (text() or "").splitlines():
-        s = ln.strip()
-        if s[:3].rstrip(".").isdigit() or (s[:2].rstrip(".").isdigit() and s[1:2] == "."):
-            out.append(s.split(".", 1)[1].strip())
+    """the numbered wishes: the title, and (29/11, canonical text) Matsy's first sentence under it - his own words, short"""
+    out, L = [], [l.strip() for l in (text() or "").splitlines()]
+    for i, s in enumerate(L):
+        head = s.split(".", 1)
+        if len(head) == 2 and head[0].isdigit() and head[1].strip():
+            title = head[1].strip()
+            first = next((x for x in L[i + 1:i + 6] if x and not x.startswith("#")), "")
+            nxt = first.split(".", 1)
+            if first and not (len(nxt) == 2 and nxt[0].isdigit()) and first != title:
+                out.append("%s - %s" % (title, first))
+            else:
+                out.append(title)
     return out
 
 

@@ -467,3 +467,12 @@ Measured by replaying his history in time order, each guess judged only by the c
 
 - The result holds across all settings tried (0.256–0.272).
 - Honest reading: most of the gain is humility (the base rate); the situation-specific part adds a little that is NOT yet significant at n=44. To re-measure as cases accumulate.
+
+**DNA, canonical (29/11).** Matsy's founding testament "The Father's Blessing" (12 wishes and the blessing) replaces v0.
+- Sealed in C:\ProgramData\kino_secret: sha 1570f901…, out of git (family and succession), kino's user denied.
+- `principles()` = each wish's title + Matsy's first sentence. It weighs on desk, lab and plan; never recited; never in member chats.
+
+**V7 imagination grounded in lived experience (29/11).** His per-message imagining (`kino_depth.simulate`: how will they take it) now sees `kino_world.person_record(person)`: how right his picturing of THIS person has been, and the last few "you expected X — what came: Y".
+- Pekos example: right 10 of 25.
+- Closed loop: imagine → it becomes a prediction (kino_read) → it resolves → the world model learns → imagination is corrected. No extra model call.
+- Each person's own record only.

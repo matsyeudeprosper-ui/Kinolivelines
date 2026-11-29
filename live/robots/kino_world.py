@@ -127,6 +127,23 @@ def recalibrate_open(limit=5):
     return done
 
 
+def person_record(person, n=3):
+    """29/11 (imagination grounded in lived experience): how right his picturing of THIS person has been, and the last times -
+    what he expected of them, and what actually came (their own record only - never another person's)"""
+    if not person:
+        return ""
+    try:
+        import kino_expect as X
+        D = [x for x in X._load().get("done") or [] if x.get("person") == person]
+    except Exception:
+        return ""
+    if not D:
+        return ""
+    hit = sum(1 for x in D if x.get("outcome") == "as_expected")
+    last = " | ".join("tu attendais « %s » - est venu : « %s »" % (str(x.get("guess"))[:90], str(x.get("came"))[:90]) for x in D[-n:])
+    return "Ce que tu as imaginé de lui avant s'est vérifié %d fois sur %d. Les dernières fois : %s" % (hit, len(D), last)
+
+
 def lessons(n=4, kind=None):
     """the strongest lived links, for his mind: what actually followed in situations like these"""
     C = [c for c in _load()["cases"] if (kind is None or c.get("kind") == kind) and c.get("came")]

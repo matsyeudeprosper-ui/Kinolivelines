@@ -66,11 +66,14 @@ them. JSON only:
  "tags": ["joke"|"trade"|"robots"|"life"|"advice"|"question"|"long"|"news"|"feelings", ...] (what kind of message it is)}"""
 
 
-def simulate(W, read, transcript, draft, log=None):
-    """-> the imagined reaction (dict) or None. Fast model; it is his imagination, it can be wrong."""
+def simulate(W, read, transcript, draft, log=None, lived=""):
+    """-> the imagined reaction (dict) or None. Fast model; it is his imagination, it can be wrong.
+    lived (2026-11-29, KINO V7 imagination): how right his picturing of this person has been and what really came before -
+    his imagination grounded in what he lived with them (kino_world.person_record)"""
     try:
-        j = W.ask_json(SIM, "HOW THEY SEEM RIGHT NOW: %s\n\nTHE CONVERSATION (latest last):\n%s\n\nKINO'S DRAFT:\n<<<\n%s\n>>>\nJSON only." % (
-            read or "-", transcript[-3500:], draft[:1500]), models=("opus", "sonnet"), timeout=25, log=log, warm=True)
+        j = W.ask_json(SIM, "HOW THEY SEEM RIGHT NOW: %s\n\n%sTHE CONVERSATION (latest last):\n%s\n\nKINO'S DRAFT:\n<<<\n%s\n>>>\nJSON only." % (
+            read or "-", ("WHAT YOU PICTURED OF THEM BEFORE, AND WHAT REALLY CAME (let it correct your picture):\n%s\n\n" % lived) if lived else "",
+            transcript[-3500:], draft[:1500]), models=("opus", "sonnet"), timeout=25, log=log, warm=True)
     except Exception:
         return None
     if not isinstance(j, dict) or not j.get("they_feel"):
