@@ -809,7 +809,7 @@ def _restart_app():
     try:
         ps = os.path.join(REPO, "restart.ps1")
         subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps, "-What", "app"], cwd=REPO,
-                         creationflags=0x00000008 | 0x00000200)      # detached: it outlives the app it restarts
+                         creationflags=0x08000000 | 0x00000200)      # 29/11: no window + own group (DETACHED_PROCESS gave PowerShell no console: it never ran)
     except Exception as e:
         _log("restart: %s" % e)
 
