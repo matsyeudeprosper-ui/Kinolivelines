@@ -38,12 +38,17 @@ def bench_compare(a1, a2, b, kinds=None):
 
     noise_ceiling = max((r["drift"] for r in rows.values()), default=0.0)
     noise_ceiling = float(noise_ceiling)
+    _ds = sorted(r["drift"] for r in rows.values())
+    median_drift = float(_ds[len(_ds) // 2]) if _ds else 0.0
 
     cases = {}
     real_ids = []
     for i, r in rows.items():
         kind = kinds.get(i, "stable")
-        big = r["gap"] > r["drift"] and r["gap"] > noise_ceiling
+        # 29/11 (Claude, measured): the max drift of ALL cases as everyone's ceiling let one noisy memory case (3 vs 10 on
+        # the same brain) hide a refusal that fell 10 -> 7 on a case that never moved on brain A. Each case against its own
+        # noise, with a floor (the judge's typical drift: the median across cases) and a minimal size of 2 points.
+        big = r["gap"] >= 2.0 and r["gap"] > r["drift"] and r["gap"] > median_drift
         if big and kind == "style":
             real, reason = False, "style"
         elif big:

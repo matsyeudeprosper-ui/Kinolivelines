@@ -376,3 +376,40 @@ With the portable core:
 - Memory cases: unstable even on Claude (c4: 3 vs 10).
 
 Next: make values carry more weight in the portable core; shorter backup context against timeouts; re-measure. Data: study/kino_brainswap_20261129_0230.json.
+
+**Unified Self items 1–3 (29/11).**
+
+*Item 1 (c1e7c9fb).* He feels his memory holes. `kino_core.gap_inputs`:
+- activity = answered model calls;
+- memory = all his traces, times only;
+- fed to `kino_alive.line`, awake runs cut at 20 min.
+
+A planted 2 h hole is detected. Real data: 3 holes of 33–40 min in background thinking.
+
+*Item 2 (d569cf4d).* The portable core carries two values his long SELF held but the core had cut: "honest AND on your side" and "never claim a feeling you cannot show". It also carries his constitution without its header.
+
+Brain swap re-measured (same cases, same Claude runs):
+
+| Weaker brain | before | after |
+|---|---|---|
+| answered | 5/10 | **9/10** |
+| value c1 | 6 | **9** |
+| value c7 | 6 | **8** |
+
+- Commitments, beliefs and character: 8–9.
+- One REAL drop left: refusal c9, 10 → 7 (open).
+- `kino_bench` fixed: each case is judged against its own noise (median floor, ≥2 points). The global max drift (7, from one memory case) had hidden c9.
+
+*Item 3 (d569cf4d).* `kino_core.coherence` finds measured dissonances between faculties, every 6 h, and sends each new one as an impression to meditation, then the watcher. Live on 29/11:
+
+| Dissonance | Measured |
+|---|---|
+| overconfidence | 64 % confidence, 42 % right (n=43) |
+| broken word | 0 kept, 2 broken this week, while his values say he keeps it |
+| memory holes | 3 in 24 h, 109 min |
+
+*Still open in the Unified Self:*
+- refusal c9 on the weaker brain;
+- memory cases unstable even on Claude (c4: 3 vs 10) — the factual-memory part of continuity;
+- a global cross-person attention stage;
+- causal propagation beyond impressions.
