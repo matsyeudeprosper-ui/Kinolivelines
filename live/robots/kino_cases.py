@@ -251,13 +251,17 @@ def recall(person, text, rules=()):
     if not C:
         return ""
     try:
+        # 2026-11-29 (owner: "fix whatever is causing the speed drop" - measured: this step took 8.2 s of a 17-22 s context, the
+        # meaning model's queue makes similar() wait its full 8 s timeout and then return nothing): only the cue is computed
+        # now (2.5 s at most), the notebook / rules / cases come from the cache and the missing ones are learned in the
+        # background for the next message (kino_recall.scores - the way his main memory recall already works)
         import kino_recall as _KR
-        S = _KR.similar(text, [x[0] for x in C])
+        Sd = _KR.scores(text, [x[0] for x in C], wait_s=2.5) or {}
     except Exception:
-        S = None
-    if not S:
+        Sd = {}
+    if not Sd:
         return ""
-    hits = [(sc, C[k][1]) for k, sc in enumerate(S) if sc >= 0.6]
+    hits = [(sc, C[k][1]) for k, sc in Sd.items() if sc >= 0.6]
     hits.sort(key=lambda x: -x[0])
     if not hits:
         return ""

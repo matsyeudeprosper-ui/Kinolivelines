@@ -668,7 +668,22 @@ def tick(now=None):
         pass
 
 
+_BLK = {}
+
+
 def block(uid=None, owner=False, person=None):
+    """2026-11-29 (owner: "fix whatever is causing the speed drop" - measured 1.7 s on every reply): the same block for 90 s
+    (two messages a minute apart see the same inner world; it changes on a scale of minutes, not seconds)"""
+    k = (uid, bool(owner), person)
+    hit = _BLK.get(k)
+    if hit and time.time() - hit[0] < 90:
+        return hit[1]
+    v = _block(uid, owner, person)
+    _BLK[k] = (time.time(), v)
+    return v
+
+
+def _block(uid=None, owner=False, person=None):
     """who he is right now, in three parts, and where he is going"""
     L = ["WHO YOU ARE RIGHT NOW, IN THREE PARTS (yours - your awareness of yourself; it shapes you, you never recite it):",
          "- BODY: " + body_text()]
