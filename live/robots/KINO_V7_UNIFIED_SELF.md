@@ -540,3 +540,12 @@ The snapshot counted 63 with stats(None, 30); to reconcile. This is the next tar
 The degraded share comes from his own turn log (streamed = Claude; first=-1 or FAIL = backup or none). A first count via brain_costs gave a false 91 %: Claude's turns carry no source tag. Cross-checked: 339 "5-hour limit" errors in 24 h (14:07 → 07:57) and 205 backup answers.
 
 **FINDING:** the Claude plan limit is now his biggest single weakness. More than half his last day ran degraded.
+
+**V7 social intelligence (29/11).** `kino_groups.dynamics(g)` gives the group's shape from the conversation itself (counts and reply links; no model, no word list):
+- how much of the talk answers Kino vs passes between the people;
+- who talks with whom most;
+- who went quiet ("their life goes on elsewhere; no need to pull them in").
+
+It feeds his group-chat judgment, which already decides whether to speak or stay quiet.
+
+Tested on a made-up group: 11 % of the talk answers him; Ana and Bilal talk most together (6 exchanges); Chen is quiet. The real groups are still too small to show it (0–5 messages).

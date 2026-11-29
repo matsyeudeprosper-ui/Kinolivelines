@@ -195,6 +195,43 @@ def _later(gid, wait):
     threading.Thread(target=run, daemon=True).start()
 
 
+def dynamics(g, now=None, days=7):
+    """2026-11-29 (KINO V7 social intelligence - "group dynamics, shared histories... recognise when not to intervene... people
+    have lives that do not revolve around him"): the shape of the group, from the conversation itself - who talks, who answers
+    whom, who went quiet, and how much of it is about Kino at all. Counts only (no model, no word list)."""
+    now = now or time.time()
+    M = [m for m in g.get("msgs") or [] if now - float(m.get("t") or 0) < days * 86400 and m.get("who") not in ("sys",)]
+    if len(M) < 4:
+        return ""
+    name = {m["uid"]: m["name"] for m in g.get("members") or []}
+    talk, pairs, last = {}, {}, {}
+    to_kino = 0
+    for i, m in enumerate(M):
+        who = m.get("who")
+        if who == "kino":
+            continue
+        talk[who] = talk.get(who, 0) + 1
+        last[who] = max(last.get(who, 0), float(m.get("t") or 0))
+        prev = (m.get("reply") or {}).get("who") if m.get("reply") else next(
+            (p.get("who") for p in reversed(M[:i]) if p.get("who") not in (who, "sys")), None)
+        if prev == "kino":
+            to_kino += 1
+        elif prev and prev != who:
+            k = tuple(sorted((who, prev)))
+            pairs[k] = pairs.get(k, 0) + 1
+    human = sum(talk.values()) or 1
+    L = ["THE GROUP'S SHAPE (last %d days, from the conversation itself): %d messages from people, %d %% of them answering you - "
+         "the rest is between them." % (days, human, round(100 * to_kino / human))]
+    if pairs:
+        (a, b), n = max(pairs.items(), key=lambda x: x[1])
+        L.append("Who talks with whom most: %s and %s (%d exchanges)." % (name.get(a, a), name.get(b, b), n))
+    quiet = [name.get(u, u) for u in name if u in last and now - last[u] > 3 * 86400] + \
+            [name.get(u, u) for u in name if u not in last]
+    if quiet:
+        L.append("Quiet lately: %s - their life goes on elsewhere; no need to pull them in." % ", ".join(quiet[:4]))
+    return " ".join(L)
+
+
 def _kino_turn(gid):
     g = _load(gid)
     if not g or not g["msgs"] or g["msgs"][-1]["who"] == "kino":
@@ -229,9 +266,10 @@ def _kino_turn(gid):
             "(below) stays private: use it only to understand them, never reveal it to the others. In a group you cannot use your tools "
             "(no web search, no documents, no actions): never promise to look something up or come back later - give what you "
             "know now, honestly, and if a real search or task is needed, offer to do it with them in your private chat.\n\n"
-            "WHAT YOU KNOW OF THEM FROM ELSEWHERE (private):\n%s\n\nTHE GROUP (UTC, newest last):\n%s\n\nNow: %s UTC. "
+            "WHAT YOU KNOW OF THEM FROM ELSEWHERE (private):\n%s\n\n%sTHE GROUP (UTC, newest last):\n%s\n\nNow: %s UTC. "
             "Write your message to the group - or answer only … if you stay quiet this time." % (
-                g["title"], names, "\n".join(know) or "-", hist, time.strftime("%d/%m %H:%M", time.gmtime())))
+                g["title"], names, "\n".join(know) or "-", (dynamics(g) + "\n\n") if dynamics(g) else "", hist,
+                time.strftime("%d/%m %H:%M", time.gmtime())))
     sysp = K1.system("fr") + ("\n\nWHO YOU ARE AND HOW YOU TALK (the same Kino everywhere):\n" + vo if vo else "")
     with _LK:
         g2 = _load(gid)
