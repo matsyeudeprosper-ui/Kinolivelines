@@ -25123,6 +25123,10 @@ def _exec_ctx(kind="plan"):
     questions and bets, his self-model and wishes; for the review, the day's episodes and test results too"""
     _rc()
     L = []
+    try:                                               # 2026-11-29 (KINO V7 §4): his father's blessing weighs on his day and goals
+        L.append(__import__("kino_dna").block("plan"))
+    except Exception:
+        pass
     try:
         L.append(_rc().WD.lab_digest(_ai_owl())[:4000])
     except Exception:

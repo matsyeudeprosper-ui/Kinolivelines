@@ -1118,6 +1118,10 @@ def _mind(person, uid):
     except Exception:
         pass
     L.append("YOUR WORLD:\n" + _world_view())
+    try:                                       # 2026-11-29 (KINO V7 §4): his father's blessing, where he chooses his time
+        L.append(__import__("kino_dna").block("desk"))
+    except Exception:
+        pass
     try:                                       # 2026-11-28 (KINO V7 P3): his own development, one of the things he may choose
         L.append(__import__("kino_evolve").desk_block())
     except Exception:

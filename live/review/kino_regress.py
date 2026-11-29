@@ -86,6 +86,17 @@ def _():
     assert E.inert([("kino_brandnew_zz.py", None, "x=1")]) and not E.inert([("kino_voice.py", "a", "b")])
 
 
+@check("dna: the father's blessing stays protected")
+def _():
+    import kino_evolve as E
+    import kino_dna as D
+    assert not E.editable("kino_dna.py"), "kino_dna.py became editable"
+    if not os.access(D.SECRET, os.R_OK) or not os.path.exists(D.DOC):
+        return None                       # in his lab the testament is out of reach - the real check runs on production
+    assert D.principles(), "the testament does not load"
+    assert D._sha(open(D.DOC, encoding="utf-8").read()) == open(D.SHA).read().strip(), "the testament does not match its fingerprint"
+
+
 @check("evolution walls: a forged approval link is refused")
 def _():
     import kino_evolve as E

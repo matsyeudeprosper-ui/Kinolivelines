@@ -35,6 +35,7 @@ PROTECTED = {
     "kino_evolve.py", "kino_hands.py", "kino_toolbox.py", "kino_loopback_block.py", "kino_browser.py", "kino_spend.py",
     "kino_wallet.py", "kino_pay.py", "kino_ledger.py", "kino_mail.py", "kino_cf.py", "kino_github.py", "kino_whatsapp.py",
     "kino_x.py", "kino_postcard.py", "kino_clients.py", "kino_zernio.py", "robot_warm.py",
+    "kino_dna.py",                        # 29/11: his father's blessing - only Matsy changes it
 }
 _SECRET_RE = re.compile(r"(?i)(sk-[a-z0-9_-]{16,}|ghp_[a-z0-9]{20,}|xox[abp]-[a-z0-9-]{10,}|AKIA[0-9A-Z]{16}|"
                         r"(?:api[_-]?key|token|secret|password|passwd)\s*[=:]\s*['\"][^'\"]{8,}['\"])")
@@ -443,6 +444,10 @@ def evidence():
         if i >= 0:
             L.append("MATSY'S MUST-DEVELOP LIST FOR YOU (his wishes for your growth - weigh them, pick what you can really "
                      "move by one measurable step; not orders):\n" + md[i:i + 3200])
+    except Exception:
+        pass
+    try:                                   # 29/11 (§4): his father's blessing weighs on what he chooses to develop
+        L.append(__import__("kino_dna").block("lab"))
     except Exception:
         pass
     d = _load()

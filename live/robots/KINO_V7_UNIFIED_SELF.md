@@ -303,3 +303,44 @@ The project was designed by Kino and its stages approved by Kino; the production
   - the desk pause (DESK_PAUSED.flag);
   - the fixed post-integration restart.
 - Brain-swap experiment (review/kino_brainswap.py): Codex is out until Dec 4, so brain B = FreeLLMAPI. Results are in study/kino_brainswap_*.json.
+
+## 9. Next directive (owner, 29/11) — Claude-led acceleration, Kino's lab stays operational
+
+**Strategy (§6), recorded:** *hustler-first commercially, companion-first socially, continuous evolution intellectually.*
+- Professional work is the first economic engine; the companion stays part of who he is.
+- Business hunting and the desk stay paused until Matsy explicitly says otherwise.
+- No new payment providers, no unrestricted spending, no human-helper dispatch in this upgrade.
+
+**Priority order:**
+1. Lab weaknesses.
+2. DNA.
+3. Unified Self.
+4. Continuity across brains, conversations and restarts.
+5. The remaining V7 objectives.
+6. Lifelong development and professional intelligence.
+
+**Status board** (implemented = code in production; operational = running live; demonstrated = measured):
+
+| Item | Status |
+|---|---|
+| Lab 1: a stopped project never advances | implemented + tested (29/11) |
+| Lab 2: a missing, partial or failed suite blocks | implemented + tested |
+| Lab 3: baseline/tests sealed (deny-write ACE for kino via explicit rights, fingerprints) | implemented + tested (kino write DENIED, read OK, tamper detected) |
+| Lab 4: inert = new + unnamed + no side effects at import + no risky modules | implemented + tested |
+| Lab 5: cognitive testing beyond SELF: live voice test through the app after a change to what runs, quiet hours, auto-rollback | implemented; operational after the restart; not yet exercised |
+| Lab 6: cumulative release check of a whole project | implemented + tested |
+| Lab 7: commit verified + pushed; post-restart health check by the restarted app | implemented; first live use pending |
+| Lab 8: verified rollback (files = backups, created files removed) | implemented + tested |
+| Lab 9: admin auth, credentials, money, deployment stay protected | unchanged, covered by the suite |
+| DNA §4: `kino_dna.py` (PROTECTED) + testament v0 in `C:\ProgramData\kino_secret` | implemented + tested (out of git, kino cannot read, fingerprint, tamper refused) |
+
+DNA §4, more detail:
+- It weighs on desk choices, lab choices and the morning plan; never in member chats; never recited.
+- AWAITING Matsy's canonical text (replace the file, then `python robots/kino_dna.py --seal`).
+- Suite check "dna: the father's blessing stays protected" (11 checks now).
+
+**Brain-swap finding (§2):**
+- Claude ×2 kept his core at 9–10 on values, commitments and refusals; memory was unstable even on Claude (3 vs 10 on one case).
+- The free backup (FreeLLMAPI) timed out on almost every case with his full 22K SELF. His outage brain cannot carry his whole self.
+- Codex is out until 4/12.
+- Design consequence: a COMPACT PORTABLE CORE SELF that any brain can carry.
