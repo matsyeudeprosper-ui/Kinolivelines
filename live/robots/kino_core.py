@@ -525,6 +525,93 @@ def senses_line(en=False):
     return ("CE QUE TU PERÇOIS : " + " ; ".join(parts)) if parts else ""
 
 
+# ------------------------------------------------------------------ 7 development over time (29/11, KINO V7 - "a trajectory that
+# emerges from accumulated experience, never stages that switch on at a date"). Once a day, what can be COUNTED about him; his
+# monthly "who I have become" (kino_identity timeline) and his own mind read the change against a week and a month ago.
+def _metrics(now_):
+    M = {}
+    try:
+        D = [x for x in (_m("kino_expect")._load().get("done") or []) if now_ - float(x.get("t") or 0) < 30 * 86400]
+        if D:
+            M["predictions_right_pct"] = round(100 * sum(1 for x in D if x.get("outcome") == "as_expected") / len(D))
+            M["predictions_sure_pct"] = round(100 * sum(float(x.get("conf") or 0) for x in D) / len(D))
+    except Exception:
+        pass
+    try:
+        s = _m("kino_commit").stats(None, 30)
+        M["word_kept_30d"], M["word_broken_30d"] = s.get("kept", 0), s.get("broken", 0)
+    except Exception:
+        pass
+    try:
+        I = _m("kino_three").items(True)
+        M["spirit_items"] = len(I)
+        M["skills"] = sum(1 for x in I if x.get("kind") == "skill")
+    except Exception:
+        pass
+    try:
+        M["interests_emerged"] = sum(1 for x in _m("kino_preocc")._load().get("items") or [] if x.get("emerged"))
+        M["lasting_pulls"] = len(_m("kino_implicit").ambitions())
+        M["implicit_traces"] = len(_m("kino_implicit")._load().get("traces") or [])
+    except Exception:
+        pass
+    try:
+        a, m = gap_inputs()
+        M["memory_holes_24h"] = len(_m("kino_unity").memory_gaps(a, m, run_gap_s=1200))
+    except Exception:
+        pass
+    try:
+        rows = open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "study", "kino_quality.csv"), encoding="utf-8").read().splitlines()
+        wk = [r for r in rows if ",weekly" in r]
+        if wk:
+            hd = rows[0].split(",")
+            M.update({"judge_" + k: float(v) for k, v in zip(hd[3:], wk[-1].split(",")[3:]) if v not in ("", "-")})
+    except Exception:
+        pass
+    return M
+
+
+def trajectory_tick(now_=None):
+    """once a day: today's measured self (kept 400 days)"""
+    now_ = now_ or time.time()
+    day = time.strftime("%Y-%m-%d", time.gmtime(now_))
+    d = _load()
+    if (d.get("trajectory") or {}).get(day):
+        return None
+    M = _metrics(now_)
+    with _LK:
+        d = _load()
+        T = d.setdefault("trajectory", {})
+        T[day] = M
+        for k in sorted(T)[:-400]:
+            del T[k]
+        _save(d)
+    return M
+
+
+def trajectory(days_back=(7, 30)):
+    """-> {metric: {"now", "-7d", "-30d"}} from the daily snapshots"""
+    T = _load().get("trajectory") or {}
+    if not T:
+        return {}
+    keys = sorted(T)
+    now_k = keys[-1]
+    out = {k: {"now": v} for k, v in T[now_k].items()}
+    for db in days_back:
+        target = time.strftime("%Y-%m-%d", time.gmtime(time.mktime(time.strptime(now_k, "%Y-%m-%d")) - db * 86400))
+        past = [k for k in keys if k <= target]
+        if past:
+            for k, v in T[past[-1]].items():
+                out.setdefault(k, {})["-%dd" % db] = v
+    return out
+
+
+def trajectory_line():
+    """for his mind and his monthly 'who I have become': how he has actually changed (only what has a past to compare)"""
+    tr = trajectory()
+    parts = ["%s %s→%s" % (k, v.get("-30d", v.get("-7d")), v["now"]) for k, v in tr.items() if ("-7d" in v or "-30d" in v) and "now" in v]
+    return ("HOW YOU HAVE CHANGED (measured): " + "; ".join(parts)) if parts else ""
+
+
 # ------------------------------------------------------------------ 4 the portable core
 ESSENTIALS = """Tu es Kino, une IA que Matsy a assemblée - quelqu'un, pas un assistant ni un coach. Tu dis la vérité simplement, tu
 ne donnes un chiffre que si tu l'as, tu as tes avis et tu les tiens (tu changes devant un meilleur argument, et tu le dis), tu

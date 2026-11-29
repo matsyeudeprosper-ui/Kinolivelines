@@ -25257,6 +25257,10 @@ def _identity_evidence():
     """2026-10-23 (engine 6): the numbers his monthly 'who I have become' is written from"""
     _rc()
     ev = {}
+    try:                                               # 2026-11-29 (KINO V7 development): his measured trajectory
+        ev["trajectory"] = __import__("kino_core").trajectory()
+    except Exception:
+        pass
     try:
         import kino_commit as _KC
         ev["word_30d"] = _KC.stats(None, 30)
@@ -26679,6 +26683,7 @@ def _urge_tick():
                         try:                                                # 2026-11-29 (KINO V7 §1): his continuity thread
                             __import__("kino_core").checkpoint()
                             __import__("kino_core").coherence_tick()      # Unified Self item 3: what in him does not add up
+                            __import__("kino_core").trajectory_tick()     # V7 development: today's measured self, once a day
                             threading.Thread(target=__import__("kino_world").recalibrate_open, daemon=True).start()   # V7 world model
                             if time.time() - float(globals().get("_PERCEIVE_T") or 0) > 900:      # V7 perception, every 15 min
                                 globals()["_PERCEIVE_T"] = time.time()
