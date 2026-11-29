@@ -36,6 +36,7 @@ PROTECTED = {
     "kino_wallet.py", "kino_pay.py", "kino_ledger.py", "kino_mail.py", "kino_cf.py", "kino_github.py", "kino_whatsapp.py",
     "kino_x.py", "kino_postcard.py", "kino_clients.py", "kino_zernio.py", "robot_warm.py",
     "kino_dna.py",                        # 29/11: his father's blessing - only Matsy changes it
+    "kino_whop.py",                       # 29/11: card payments (Whop) - trusted financial side
 }
 _SECRET_RE = re.compile(r"(?i)(sk-[a-z0-9_-]{16,}|ghp_[a-z0-9]{20,}|xox[abp]-[a-z0-9-]{10,}|AKIA[0-9A-Z]{16}|"
                         r"(?:api[_-]?key|token|secret|password|passwd)\s*[=:]\s*['\"][^'\"]{8,}['\"])")

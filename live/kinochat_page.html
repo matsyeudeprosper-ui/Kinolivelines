@@ -551,7 +551,7 @@ function payOpen(i){var m=(C.msgs||[])[+i],p=m&&m.pay;if(!p)return;var th=Number
   '<div class="rt"><span>'+T('Total','Total')+'</span><b>'+eu(p.eur)+'</b></div></div>'+
   '<div class="py-c"><div class="py-cl">'+T('Ton code de paiement, à mettre en note PayPal','Your payment code, to put in the PayPal note')+'</div><div class="py-cd"><span>'+code+'</span><button data-copy="'+code+'">'+T('Copier','Copy')+'</button></div></div>'+
   '<a class="py-pp" href="'+esc(pp)+'" target="_blank" rel="noopener" data-copy2="'+code+'">'+T('Payer avec','Pay with')+' <b>PayPal</b></a>'+
-  '<div class="py-2"><button class="npb" data-np="'+esc(p.ref)+'">₿ '+T('Payer en crypto','Pay with crypto')+'</button><button data-paid="'+esc(p.ref)+'">✓ '+T('J’ai payé','I’ve paid')+'</button></div>'+
+  '<div class="py-2">'+(C&&C.whop_card?'<button class="ppb" data-wh="'+esc(p.ref)+'">💳 '+T('Payer par carte','Pay by card')+'</button>':'')+'<button class="npb" data-np="'+esc(p.ref)+'">₿ '+T('Payer en crypto','Pay with crypto')+'</button><button data-paid="'+esc(p.ref)+'">✓ '+T('J’ai payé','I’ve paid')+'</button></div>'+
   '<div class="py-f">'+T('Vérifié à la main, en général en quelques heures. Kino commence dès que c’est confirmé et te le dit ici.','Checked by hand, usually within a few hours. Kino starts as soon as it’s confirmed and tells you here.')+'</div></div>')}
 function cpy(t){try{navigator.clipboard.writeText(t)}catch(e){}toast(T('Code copié','Code copied'))}
 document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-shx]')){e.preventDefault();shClose();return}var b=e.target.closest&&e.target.closest('[data-paysh]');if(b){e.preventDefault();payOpen(b.dataset.paysh);return}
@@ -1097,6 +1097,11 @@ document.addEventListener('click',function(e){var b=e.target.closest('[data-paid
  var who=prompt(T('Merci ! Quel nom ou quelle adresse e-mail apparaît sur ton compte PayPal ? (pour retrouver ton paiement)','Thanks! Which name or email shows on your PayPal account? (to find your payment)'),'');if(who===null)return;b.disabled=true;
  post('chat_paid',{id:CID,ref:b.dataset.paid,who:who}).then(function(j){if(j&&j.ok){toast(T('Merci ! On vérifie et Kino te dit dès que c’est bon.','Thanks! It’s being checked, Kino tells you when it’s confirmed.'));load(true)}else b.disabled=false}).catch(function(){b.disabled=false})});
 
+// ---- 2026-11-29 (owner: Whop = primary card provider): a single-purchase checkout for this order; Kino starts when Whop confirms
+document.addEventListener('click',function(e){var b=e.target.closest('[data-wh]');if(!b)return;var w=null;try{w=window.open('about:blank','_blank')}catch(x){}
+ b.disabled=true;post('chat_pay_card',{id:CID,ref:b.dataset.wh}).then(function(j){b.disabled=false;
+  if(j&&j.ok&&j.url){if(w)w.location=j.url;else location.href=j.url;toast(T('Paie par carte : Kino commence dès que le paiement est confirmé.','Pay by card: Kino starts as soon as the payment is confirmed.'),4000)}
+  else{if(w)w.close();toast(T('Paiement par carte indisponible pour l’instant.','Card payment unavailable right now.'))}}).catch(function(){b.disabled=false;if(w)w.close()})});
 // ---- 2026-11-08 (owner: NOWPayments + paypal.me for now): crypto confirms itself, Kino starts without a manual check
 document.addEventListener('click',function(e){var b=e.target.closest('[data-np]');if(!b)return;var w=null;try{w=window.open('about:blank','_blank')}catch(x){}
  b.disabled=true;post('chat_pay_crypto',{id:CID,ref:b.dataset.np}).then(function(j){b.disabled=false;

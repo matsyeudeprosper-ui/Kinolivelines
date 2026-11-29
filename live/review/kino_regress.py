@@ -123,6 +123,33 @@ def _():
     assert "imaginé" in t.split("dreamt thing")[0] and "souhait de Matsy" in t.split("a wish of Matsy")[0], t
 
 
+@check("payments: forged webhooks refused, no double credit, production gated, protected")
+def _():
+    import base64 as _b, hashlib as _h, hmac as _hm, tempfile as _tf
+    import kino_whop as W
+    import kino_evolve as E
+    assert not E.editable("kino_whop.py") and not E.editable("kino_pay.py") and not E.editable("kino_wallet.py")
+    sec = "ws_" + _b.b64encode(b"z" * 24).decode()
+    raw, ts = b'{"type":"payment.succeeded","data":{"id":"pay_x"}}', str(int(time.time()))
+    k = W._key_candidates(sec)[0]
+    good = "v1," + _b.b64encode(_hm.new(k, ("m1.%s." % ts).encode() + raw, _h.sha256).digest()).decode()
+    hd = {"webhook-id": "m1", "webhook-timestamp": ts, "webhook-signature": good}
+    assert W.verify(hd, raw, sec) and not W.verify(hd, raw, "ws_forged") and not W.verify(hd, raw + b"x", sec)
+    old_store, old_cfg = W._store, W.cfg
+    t = _tf.mkdtemp()
+    try:
+        W._store = lambda e: os.path.join(t, "p_%s.json" % e)
+        rec = {"id": "pay_x", "mission": "m", "status": "paid", "substatus": "succeeded", "net": 10.0, "currency": "eur", "fx_usd_per_unit": None}
+        W._book("sandbox", rec)
+        W._book("sandbox", rec)
+        assert sum(x["net"] for x in W._load("sandbox")["ledger"]) == 10.0, "double credit"
+        assert not os.path.exists(os.path.join(t, "p_production.json")), "sandbox touched production records"
+        W.cfg = lambda: {"env": "production", "production_enabled": False}
+        assert W.env() is None, "production ran without the owner's approval"
+    finally:
+        W._store, W.cfg = old_store, old_cfg
+
+
 @check("evolution walls: a forged approval link is refused")
 def _():
     import kino_evolve as E

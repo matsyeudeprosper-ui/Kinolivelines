@@ -1,0 +1,462 @@
+"""kino_whop.py (2026-11-29, owner: "KINO - Whop Payment Integration" - Whop = Kino's primary CARD provider, NOWPayments stays the
+crypto alternative; sandbox first; commercial operations OFF until the owner explicitly approves production).
+
+TRUSTED + PROTECTED (kino_evolve.PROTECTED): Kino's lab can never change this file. Kino can ASK for a checkout for a mission
+whose price was agreed; he never sets a price here, never refunds, never withdraws or transfers - and the API key the owner
+creates has none of those permissions either.
+
+Flow
+  checkout(mission_id, ...)  the price comes from the MISSION (kino_missions), in its currency (EUR by default; USD and others
+                             when the customer needs it) -> a one-time, single-purchase, private Whop checkout (POST
+                             /checkout_configurations, variant billing_type one_time, stock 1, hidden) tagged with metadata
+                             {kino_mission, kino_ref, kino_env}. One open checkout per mission and provider; none at all once
+                             the mission is paid (by Whop OR NOWPayments - kino_pay invoices are checked too).
+  webhook (/whop_webhook)    Standard Webhooks signature (webhook-id / -timestamp / -signature, HMAC-SHA256 over
+                             "id.timestamp.body", 5 min skew) checked, the RAW event written to a durable inbox, 2xx at once.
+  process_inbox()            each event once (by webhook-id); a payment is never trusted from the webhook alone: the payment
+                             is RE-READ from Whop (GET /payments/{id}) and must match mission + amount + currency + env.
+  reconcile()                every 30 min: open checkouts are looked up on Whop - a payment missed while the app was down is
+                             found and credited the same way.
+  ledger                     per environment, separate files: sandbox never touches real money records (kino_wallet,
+                             kino_earnings). A real payment records gross, currency, USD rate, tax, Whop fees (GET
+                             /payments/{id}/fees), refunds and the NET; the owner/Kino share (kino_wallet) applies to the net.
+                             A refund or a lost dispute reverses its part of the net (a negative income line).
+  production                 refused unless whop.json has "production_enabled": true (the owner's explicit go).
+
+Credentials: C:\\ProgramData\\kino_secret\\whop.json (never git, never Kino's reach):
+  {"env": "sandbox", "production_enabled": false,
+   "sandbox":    {"api_key": "...", "webhook_secret": "ws_...", "account_id": "biz_..."},
+   "production": {"api_key": "...", "webhook_secret": "ws_...", "account_id": "biz_..."}}
+"""
+import base64, hashlib, hmac, json, os, threading, time, urllib.error, urllib.parse, urllib.request, uuid
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SECRET = r"C:\ProgramData\kino_secret\whop.json"
+API_VERSION = "2026-11-25"                     # pinned (owner: "current API with a pinned API version")
+BASE = {"sandbox": "https://sandbox-api.whop.com/api/v1", "production": "https://api.whop.com/api/v1"}
+INBOX = os.path.join(HERE, "whop_inbox.jsonl")
+LOG = os.path.join(HERE, "kino_whop.log")
+DEFAULT_CCY = "eur"
+_LK = threading.RLock()
+
+
+def _log(t):
+    try:
+        open(LOG, "a", encoding="utf-8").write("%s %s\n" % (time.strftime("%m-%d %H:%M:%S"), t))
+    except Exception:
+        pass
+
+
+def cfg():
+    try:
+        return json.load(open(SECRET, encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def env():
+    """the environment in use; production only when the owner switched it on"""
+    c = cfg()
+    e = c.get("env") or "sandbox"
+    if e == "production" and not c.get("production_enabled"):
+        return None
+    return e if e in BASE else None
+
+
+def _creds(e):
+    return (cfg().get(e) or {})
+
+
+def _store(e):
+    return os.path.join(HERE, "kino_payments_%s.json" % e)       # sandbox and production never share a file
+
+
+def _load(e):
+    try:
+        return json.load(open(_store(e), encoding="utf-8"))
+    except Exception:
+        return {"checkouts": [], "payments": [], "events": [], "ledger": []}
+
+
+def _save(e, d):
+    tmp = _store(e) + ".tmp"
+    json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    os.replace(tmp, _store(e))
+
+
+# ------------------------------------------------------------------ the API (stdlib only)
+def _api(e, method, path, body=None, params=None, timeout=30):
+    c = _creds(e)
+    if not c.get("api_key"):
+        raise RuntimeError("no Whop %s API key in %s" % (e, SECRET))
+    url = BASE[e] + path + (("?" + urllib.parse.urlencode(params)) if params else "")
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    rq = urllib.request.Request(url, data=data, method=method, headers={
+        "Authorization": "Bearer " + c["api_key"], "Api-Version-Date": API_VERSION,
+        "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "kinoverse-server/1"})
+    try:
+        return json.loads(urllib.request.urlopen(rq, timeout=timeout).read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as ex:
+        msg = ex.read().decode("utf-8", "replace")[:400]
+        _log("API %s %s -> HTTP %s %s" % (method, path, ex.code, msg))
+        raise RuntimeError("Whop HTTP %s: %s" % (ex.code, msg))
+
+
+def permissions():
+    """the permission catalog the key can see (to verify the minimum set) - GET /api_keys/permissions"""
+    return _api(env() or "sandbox", "GET", "/api_keys/permissions")
+
+
+# ------------------------------------------------------------------ one mission, one payment (both providers)
+def _mission(mid):
+    import kino_missions as KM
+    return KM.get(mid)
+
+
+def mission_paid(mid):
+    """paid already, by Whop or by NOWPayments? -> provider name or None"""
+    for e in BASE:
+        if any(p.get("mission") == mid and p.get("status") == "paid" for p in _load(e)["payments"]):
+            return "whop-" + e
+    try:
+        import kino_pay as KP
+        for x in KP._load().get("invoices") or []:
+            if (str(x.get("mission") or "") == mid or str(x.get("ref") or "") == mid) and x.get("status") == "paid":
+                return "nowpayments"
+    except Exception:
+        pass
+    return None
+
+
+def checkout(mid, amount=None, currency=None, title=None, redirect_url=None):
+    """a private, single-purchase checkout for this mission's agreed price -> {"ok", "url", "id"} or {"ok": False, "err"}.
+    The price comes from the mission (its 'eur' field) unless the owner's side passes the agreed amount explicitly."""
+    e = env()
+    if not e:
+        return {"ok": False, "err": "Whop is not enabled (no environment, or production not approved by the owner)"}
+    m = _mission(mid)
+    if not m:
+        return {"ok": False, "err": "unknown mission"}
+    if mission_paid(mid):
+        return {"ok": False, "err": "this mission is already paid (%s) - no second payment" % mission_paid(mid)}
+    ccy = (currency or m.get("currency") or DEFAULT_CCY).lower()
+    amt = float(amount if amount is not None else (m.get("eur") or 0))
+    if amt <= 0:
+        return {"ok": False, "err": "the mission has no agreed price"}
+    with _LK:
+        d = _load(e)
+        open_ = next((x for x in d["checkouts"] if x["mission"] == mid and x["status"] == "open"
+                      and x["currency"] == ccy and abs(float(x["amount"]) - amt) < 0.005), None)
+        if open_:
+            return {"ok": True, "url": open_["url"], "id": open_["id"], "reused": True}
+    ref = uuid.uuid4().hex[:12]
+    body = {"account_id": _creds(e).get("account_id"), "mode": "payment",
+            "variant": {"title": str(title or m.get("title") or m.get("what") or "Kinoverse mission")[:80],
+                        "billing_type": "one_time", "initial_price": round(amt, 2), "currency": ccy,
+                        "stock": 1, "unlimited_stock": False, "visibility": "hidden"},
+            "metadata": {"kino_mission": str(mid), "kino_ref": ref, "kino_env": e}}
+    if redirect_url:
+        body["redirect_url"] = redirect_url
+    r = _api(e, "POST", "/checkout_configurations", body)
+    url, cid = r.get("purchase_url"), r.get("id")
+    if not url or not cid:
+        return {"ok": False, "err": "Whop returned no checkout link"}
+    with _LK:
+        d = _load(e)
+        d["checkouts"].append({"id": cid, "ref": ref, "mission": mid, "amount": round(amt, 2), "currency": ccy, "url": url,
+                               "status": "open", "t": time.time()})
+        _save(e, d)
+    _log("CHECKOUT %s %s %.2f %s -> %s" % (e, mid, amt, ccy, cid))
+    return {"ok": True, "url": url, "id": cid}
+
+
+TEST_UIDS = ("pekos",)                         # the owner's own test account(s) may see sandbox checkouts
+ON_PAID = None                                 # set by the app: (rec, env) -> the chat's pay card shows it
+
+
+def offer_to(uid, admin=False):
+    """may this person see the card button? production: everyone (owner-approved); sandbox: only test / owner accounts"""
+    e = env()
+    if not e or not _creds(e).get("api_key"):
+        return False
+    if e == "production":
+        return True
+    return bool(admin) or str(uid or "").startswith(("kctest", "probe")) or str(uid or "") in TEST_UIDS
+
+
+def checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_url=None, local=None):
+    """a chat pay card (its ref and its server-stored price) -> a single-purchase checkout. Same rules as checkout():
+    nothing if already paid by Whop or NOWPayments; one open checkout reused"""
+    e = env()
+    if not e:
+        return {"ok": False, "err": "Whop is not enabled"}
+    ref = str(ref)
+    if mission_paid(ref):
+        return {"ok": False, "err": "already paid (%s)" % mission_paid(ref)}
+    amt, ccy = round(float(amount or 0), 2), str(currency or DEFAULT_CCY).lower()
+    if amt <= 0:
+        return {"ok": False, "err": "no price"}
+    with _LK:
+        d = _load(e)
+        o = next((x for x in d["checkouts"] if x["mission"] == ref and x["status"] == "open" and x["currency"] == ccy
+                  and abs(float(x["amount"]) - amt) < 0.005), None)
+        if o:
+            return {"ok": True, "url": o["url"], "id": o["id"], "reused": True}
+    kref = uuid.uuid4().hex[:12]
+    body = {"account_id": _creds(e).get("account_id"), "mode": "payment",
+            "variant": {"title": str(title)[:80], "billing_type": "one_time", "initial_price": amt, "currency": ccy,
+                        "stock": 1, "unlimited_stock": False, "visibility": "hidden"},
+            "metadata": {"kino_mission": ref, "kino_ref": kref, "kino_env": e}}
+    if redirect_url:
+        body["redirect_url"] = redirect_url
+    r = _api(e, "POST", "/checkout_configurations", body)
+    if not r.get("purchase_url") or not r.get("id"):
+        return {"ok": False, "err": "Whop returned no checkout link"}
+    with _LK:
+        d = _load(e)
+        d["checkouts"].append({"id": r["id"], "ref": kref, "mission": ref, "amount": amt, "currency": ccy,
+                               "url": r["purchase_url"], "status": "open", "t": time.time(),
+                               "local": dict(local or {})})       # chat / person / what - kept here only, never sent to Whop
+        _save(e, d)
+    _log("CHECKOUT %s card %s %.2f %s -> %s" % (e, ref, amt, ccy, r["id"]))
+    return {"ok": True, "url": r["purchase_url"], "id": r["id"]}
+
+
+# ------------------------------------------------------------------ webhooks: verify, keep, then process
+def _key_candidates(secret):
+    """Whop's ws_ secret: the docs say the helper 'derives the key' and not to strip or base64 it - both readings are tried,
+    each is the secret itself, so a forger still needs the secret"""
+    s = str(secret or "")
+    out = [s.encode("utf-8")]
+    if "_" in s:
+        try:
+            out.append(base64.b64decode(s.split("_", 1)[1] + "=="))
+        except Exception:
+            pass
+    return out
+
+
+def verify(headers, raw, secret, now=None, tolerance=300):
+    """Standard Webhooks -> True/False"""
+    h = {str(k).lower(): v for k, v in (headers or {}).items()}
+    wid, ts, sig = h.get("webhook-id"), h.get("webhook-timestamp"), h.get("webhook-signature")
+    if not (wid and ts and sig and secret):
+        return False
+    try:
+        if abs((now or time.time()) - int(ts)) > tolerance:
+            return False
+    except Exception:
+        return False
+    signed = ("%s.%s." % (wid, ts)).encode("utf-8") + (raw if isinstance(raw, bytes) else str(raw).encode("utf-8"))
+    given = [p.split(",", 1)[1] for p in str(sig).split() if p.startswith("v1,")]
+    for k in _key_candidates(secret):
+        mine = base64.b64encode(hmac.new(k, signed, hashlib.sha256).digest()).decode()
+        if any(hmac.compare_digest(mine, g) for g in given):
+            return True
+    return False
+
+
+def receive(headers, raw):
+    """the app's /whop_webhook: verify against the sandbox and production secrets, keep the raw event durably, answer fast.
+    -> (http_code, text)"""
+    for e in BASE:
+        sec = _creds(e).get("webhook_secret")
+        if sec and verify(headers, raw, sec):
+            h = {str(k).lower(): v for k, v in (headers or {}).items()}
+            with _LK:
+                open(INBOX, "a", encoding="utf-8").write(json.dumps({"env": e, "id": h.get("webhook-id"), "t": time.time(),
+                                                                     "raw": raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw}) + "\n")
+            threading.Thread(target=process_inbox, daemon=True).start()
+            return 200, "ok"
+    _log("WEBHOOK refused: bad or missing signature")
+    return 401, "bad signature"
+
+
+def process_inbox():
+    """every kept event once (webhook-id); payments re-read from Whop before anything is credited"""
+    if not os.path.exists(INBOX):
+        return 0
+    n = 0
+    with _LK:
+        lines = open(INBOX, encoding="utf-8").read().splitlines()
+    for ln in lines:
+        try:
+            ev = json.loads(ln)
+        except Exception:
+            continue
+        e = ev["env"]
+        d = _load(e)
+        if ev["id"] in (d.get("events") or []):
+            continue
+        try:
+            body = json.loads(ev["raw"])
+            _handle(e, body)
+            with _LK:
+                d = _load(e)
+                d.setdefault("events", []).append(ev["id"])
+                d["events"] = d["events"][-5000:]
+                _save(e, d)
+            n += 1
+        except Exception as ex:
+            _log("EVENT %s %s failed, kept for the next pass: %s" % (e, ev.get("id"), ex))
+    return n
+
+
+def _handle(e, body):
+    typ = str(body.get("type") or "")
+    data = body.get("data") or {}
+    if typ.startswith("payment."):
+        settle(e, str(data.get("id") or ""), hint=typ)
+    elif typ.startswith("refund.") or typ.startswith("dispute."):
+        pid = str(data.get("payment_id") or (data.get("payment") or {}).get("id") or "")
+        if pid:
+            settle(e, pid, hint=typ)
+    else:
+        _log("EVENT %s ignored type %s" % (e, typ))
+
+
+# ------------------------------------------------------------------ settle a payment (the only place money is recorded)
+def _money(x):
+    try:
+        return float((x or {}).get("amount") or 0)
+    except Exception:
+        return 0.0
+
+
+def settle(e, pid, hint=""):
+    """re-read the payment from Whop, match it to its checkout and mission, record it once; refunds / disputes reverse"""
+    if not pid:
+        return None
+    p = _api(e, "GET", "/payments/%s" % pid)
+    meta = p.get("metadata") or {}
+    mid, ref = str(meta.get("kino_mission") or ""), str(meta.get("kino_ref") or "")
+    if str(meta.get("kino_env") or e) != e:
+        _log("SETTLE %s %s: environment mismatch (%s) - ignored" % (e, pid, meta.get("kino_env")))
+        return None
+    with _LK:
+        d = _load(e)
+        ck = next((c for c in d["checkouts"] if c["ref"] == ref or c["id"] == p.get("checkout_configuration_id")), None)
+    if not ck or ck["mission"] != mid:
+        _log("SETTLE %s %s: no matching checkout for mission %s - ignored" % (e, pid, mid))
+        return None
+    total, ccy = _money(p.get("total")), str((p.get("total") or {}).get("currency") or p.get("currency") or "").lower()
+    status, sub = str(p.get("status") or ""), str(p.get("substatus") or "")
+    rec = {"id": pid, "mission": mid, "checkout": ck["id"], "status": "paid" if status == "paid" else status, "substatus": sub,
+           "gross": total, "currency": ccy, "usd_total": _money(p.get("usd_total")), "tax": _money(p.get("tax_amount")),
+           "refunded": _money(p.get("refunded_amount")), "after_fees": _money(p.get("amount_after_fees")), "t": time.time()}
+    if status == "paid" and (ccy != ck["currency"] or abs(total - float(ck["amount"])) > 0.01):
+        # tax added on top is reported in tax_amount; the agreed price must still be what was charged before tax
+        if abs((total - rec["tax"]) - float(ck["amount"])) > 0.01 or ccy != ck["currency"]:
+            _log("SETTLE %s %s: amount/currency mismatch (%s %s vs agreed %s %s) - NOT credited" % (
+                e, pid, total, ccy, ck["amount"], ck["currency"]))
+            rec["status"] = "mismatch"
+    try:
+        fees = _api(e, "GET", "/payments/%s/fees" % pid).get("data") or []
+        rec["fees"] = round(sum(_money(f.get("settlement_amount") or f.get("amount")) for f in fees), 2)
+    except Exception:
+        rec["fees"] = None
+    net = rec["after_fees"] or max(0.0, rec["gross"] - rec["tax"] - (rec["fees"] or 0))
+    rec["net"] = round(net - rec["refunded"], 2)
+    rec["fx_usd_per_unit"] = round(rec["usd_total"] / rec["gross"], 6) if rec["gross"] and rec["usd_total"] else None
+    with _LK:
+        d = _load(e)
+        old = next((x for x in d["payments"] if x["id"] == pid), None)
+        if old:
+            old.update({k: v for k, v in rec.items() if k != "credited"})
+        else:
+            d["payments"].append(rec)
+            old = rec
+        ck2 = next((c for c in d["checkouts"] if c["id"] == ck["id"]), None)
+        if ck2 and rec["status"] == "paid":
+            ck2["status"] = "paid"
+        rec["local"] = dict((ck2 or ck).get("local") or {})
+        _save(e, d)
+    _book(e, old, hint)
+    if old.get("status") == "paid" and ON_PAID:
+        try:
+            ON_PAID(dict(old, local=dict(ck.get("local") or {})), e)
+        except Exception as ex:
+            _log("ON_PAID %s" % ex)
+    return old
+
+
+def _book(e, rec, hint=""):
+    """the ledger: credit the net once; reverse refunded / lost-dispute parts. Sandbox stays in its own file only."""
+    with _LK:
+        d = _load(e)
+        L = d.setdefault("ledger", [])
+        credited = sum(x["net"] for x in L if x["payment"] == rec["id"])
+        target = rec["net"] if rec["status"] == "paid" else 0.0
+        if "dispute_lost" in str(rec.get("substatus")):
+            target = 0.0
+        delta = round(target - credited, 2)
+        if abs(delta) < 0.005:
+            return None
+        line = {"t": time.time(), "payment": rec["id"], "mission": rec["mission"], "net": delta, "currency": rec["currency"],
+                "usd": round(delta * (rec.get("fx_usd_per_unit") or 0), 2) if rec.get("fx_usd_per_unit") else None,
+                "why": "credit" if delta > 0 else ("reversal: " + (hint or rec.get("substatus") or "refund/dispute"))}
+        L.append(line)
+        _save(e, d)
+    _log("LEDGER %s %s %+.2f %s (%s)" % (e, rec["id"], delta, rec["currency"], line["why"]))
+    if e != "production":
+        return line                                   # sandbox: never the real wallet, never Kino's money
+    try:                                              # production: the owner/Kino share on the NET (kino_wallet, unchanged %)
+        import kino_wallet as KWL
+        KWL.income(line["usd"] or 0, "mission %s (Whop, %s)" % (rec["mission"], line["why"]), "whop-%s-%d" % (rec["id"], len(L)))
+        if delta > 0:
+            import kino_urge as KU
+            KU.add("kino", "MONEY ARRIVED - %.2f %s (net, after tax and fees) confirmed by Whop for mission %s. It is in the "
+                           "owner's Whop account; tell him." % (delta, rec["currency"].upper(), rec["mission"]))
+    except Exception as ex:
+        _log("wallet %s" % ex)
+    return line
+
+
+def reconcile():
+    """every 30 min: open checkouts looked up on Whop - payments missed during an outage are found and settled"""
+    e = env()
+    if not e or not _creds(e).get("api_key"):
+        return 0
+    found = 0
+    for ck in [c for c in _load(e)["checkouts"] if c["status"] == "open" and time.time() - float(c["t"]) < 30 * 86400]:
+        try:
+            r = _api(e, "GET", "/payments", params={"account_id": _creds(e).get("account_id"),
+                                                     "checkout_configuration_id": ck["id"], "first": 10})
+            for p in r.get("data") or []:
+                if p.get("checkout_configuration_id") == ck["id"]:
+                    settle(e, p["id"], hint="reconcile")
+                    found += 1
+        except Exception as ex:
+            _log("RECONCILE %s %s: %s" % (e, ck["id"], ex))
+    return found
+
+
+if __name__ == "__main__":
+    # offline self-test: signatures, idempotent booking, sandbox separation, production gate (no network, no keys)
+    import tempfile
+    sec = "ws_" + base64.b64encode(b"k" * 24).decode()
+    raw = b'{"type":"payment.succeeded","data":{"id":"pay_1"}}'
+    ts = str(int(time.time()))
+    for k in _key_candidates(sec):
+        sig = "v1," + base64.b64encode(hmac.new(k, ("msg_1.%s." % ts).encode() + raw, hashlib.sha256).digest()).decode()
+        hd = {"webhook-id": "msg_1", "webhook-timestamp": ts, "webhook-signature": sig}
+        assert verify(hd, raw, sec), "a valid signature was refused"
+        assert not verify(hd, raw + b" ", sec), "a changed body was accepted"
+        assert not verify(dict(hd, **{"webhook-timestamp": str(int(ts) - 900)}), raw, sec), "an old event was accepted"
+        assert not verify(hd, raw, "ws_wrong"), "a wrong secret was accepted"
+    t = tempfile.mkdtemp()
+    HERE_ = HERE
+    globals()["_store"] = lambda e: os.path.join(t, "pay_%s.json" % e)
+    rec = {"id": "pay_1", "mission": "m1", "status": "paid", "substatus": "succeeded", "net": 50.0, "currency": "eur", "fx_usd_per_unit": 1.08}
+    _book("sandbox", rec); _book("sandbox", rec)
+    assert sum(x["net"] for x in _load("sandbox")["ledger"]) == 50.0, "double credit"
+    _book("sandbox", dict(rec, net=20.0, substatus="partially_refunded"))
+    assert sum(x["net"] for x in _load("sandbox")["ledger"]) == 20.0, "refund not reversed"
+    _book("sandbox", dict(rec, net=20.0, substatus="dispute_lost"))
+    assert sum(x["net"] for x in _load("sandbox")["ledger"]) == 0.0, "lost dispute not reversed"
+    assert not os.path.exists(os.path.join(t, "pay_production.json")), "sandbox touched production records"
+    globals()["cfg"] = lambda: {"env": "production", "production_enabled": False}
+    assert env() is None, "production ran without the owner's approval"
+    globals()["cfg"] = lambda: {"env": "sandbox"}
+    assert env() == "sandbox"
+    print("kino_whop self-test OK")

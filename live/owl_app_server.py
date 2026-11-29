@@ -17679,6 +17679,48 @@ def chat_pay_crypto(user, body):
     return {"ok": True, "url": url}
 
 
+def chat_pay_card(user, body):
+    """2026-11-29 (owner: Whop = primary card provider): the card button of a pay card -> a single-purchase Whop checkout for the
+    price STORED on the card (server side - never a number from the page). Sandbox: test / owner accounts only."""
+    c = _chat_load(user, str(body.get("id") or ""))
+    ref = re.sub(r"[^0-9a-f]", "", str(body.get("ref") or ""))[:10]
+    if c is None or not ref:
+        return {"ok": False}
+    _rc()
+    import kino_whop as _KWh
+    if not _KWh.offer_to(user.get("id"), is_admin(user)):
+        return {"ok": False, "err": "card payment not available"}
+    pm = next((x for x in c.get("msgs") or [] if x.get("role") == "pay" and (x.get("pay") or {}).get("ref") == ref), None)
+    if pm is None or pm["pay"].get("status") not in ("waiting", "trust", "owed"):
+        return {"ok": False, "err": "state"}
+    try:
+        r = _KWh.checkout_ref(ref, float(pm["pay"]["eur"]), "eur", pm["pay"].get("what") or "Kinoverse",
+                              redirect_url="https://chat.kinoverseai.com/kinochat",
+                              local={"cid": c["id"], "uid": user.get("id"), "what": pm["pay"].get("what"), "name": user.get("name")})
+    except Exception as e:
+        return {"ok": False, "err": str(e)[:160]}
+    return {"ok": bool(r.get("ok")), "url": r.get("url"), "err": r.get("err")}
+
+
+def _whop_paid(rec, env):
+    """kino_whop.ON_PAID: a card payment re-read and matched on Whop. Production: the card turns green and Kino starts (the same
+    path as a confirmed crypto payment). Sandbox: the test card shows it, no real job starts, no real money is recorded."""
+    loc = rec.get("local") or {}
+    if not loc.get("cid"):
+        return
+    if env == "production":
+        _chat_job_paid({"kind": "chatjob", "cid": loc["cid"], "uid": loc.get("uid"), "ref": rec.get("mission"),
+                        "what": loc.get("what"), "name": loc.get("name"), "usd": rec.get("gross"), "payment": "whop:" + rec["id"]})
+        return
+
+    def put(cc):
+        for m in cc.get("msgs") or []:
+            if m.get("role") == "pay" and (m.get("pay") or {}).get("ref") == rec.get("mission"):
+                m["pay"]["status"], m["pay"]["sandbox_paid"] = "paid", rec["id"]
+        return True
+    _chat_mut(loc["cid"], put)
+
+
 def chat_paid(user, body):
     """the person pressed "I've paid" on a pay card -> the owner's Approve/Refuse card + a push to him"""
     c = _chat_load(user, str(body.get("id") or ""))
@@ -26684,6 +26726,11 @@ def _urge_tick():
                     __import__("kino_spend").NOTIFY = lambda tx: queue_push("kino", "Kino - a spend", tx, urgent=False, tag="kino-spend")
                     __import__("kino_lab").NOTIFY = lambda tx: queue_push("kino", "Kino - trading lab", tx, urgent=True, tag="kino-lab")
                     __import__("kino_evolve").ON_REPORT = _evolve_report    # 2026-11-28 (KINO V7): he reports his lab himself
+                    __import__("kino_whop").ON_PAID = _whop_paid            # 2026-11-29: a Whop card payment confirmed
+                    if pm == "kino" and time.time() - float(globals().get("_WHOP_T") or 0) > 1800:
+                        globals()["_WHOP_T"] = time.time()                  # durable inbox + reconciliation every 30 min
+                        threading.Thread(target=lambda: (__import__("kino_whop").process_inbox(),
+                                                         __import__("kino_whop").reconcile()), daemon=True).start()
                     if pm == "kino":                                        # 2026-11-28 (KINO V7 projects): a due stage starts
                         __import__("kino_evolve").tick(_rc().W)
                         try:                                                # 2026-11-29 (KINO V7 §1): his continuity thread
@@ -27990,6 +28037,10 @@ def chat_get(user, cid, ui=""):
             pass
         _qk = _CHAT_QUICK.get(c["id"])
         c["quick"] = _qk if _qk and time.time() - float(_qk.get("t") or 0) < 180 else None
+        try:                                          # 2026-11-29 (Whop): the card button - sandbox only for test / owner accounts
+            c["whop_card"] = __import__("kino_whop").offer_to(user.get("id"), is_admin(user))
+        except Exception:
+            c["whop_card"] = False
         import kino_missions as _KMq                 # 2026-11-12 (owner: "no estimate, it leaves him with questions"): job cards
         c["jobs"] = [{"id": m["id"], "title": m.get("title") or "", "stage": m.get("stage") or "",
                       "new": not m.get("log"), "eta": int(float(m.get("next_t") or 0)), "status": m["status"],
@@ -38216,6 +38267,17 @@ class H(BaseHTTPRequestHandler):
     def _do_POST(self):
         p = self.path.split("?")[0].rstrip("/")
         _parts = [x for x in p.split("/") if x]
+        if p == "/whop_webhook":                      # 2026-11-29 (Whop card payments): signed event -> durable inbox -> 2xx fast
+            _raw = self.rfile.read(int(self.headers.get("Content-Length", 0) or 0))
+            if os.path.join(DIR, "robots") not in sys.path:
+                sys.path.insert(0, os.path.join(DIR, "robots"))
+            import kino_whop as _KWw
+            _code, _txt = _KWw.receive({k: v for k, v in self.headers.items()}, _raw)
+            self.send_response(_code)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(_txt.encode())
+            return
         if p == "/evolve_decide":                     # 2026-11-28 (KINO V7): the confirm button of an approval email link
             import urllib.parse as _upv
             _fv = _upv.parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)).decode("utf-8", "replace"))
@@ -38401,7 +38463,7 @@ class H(BaseHTTPRequestHandler):
                                               "piece_create", "piece_preview", "piece_delete", "piece_public",
                                               "ai_start", "ai_answer", "ai_build", "robot_test", "tests_overview", "test_range", "test_cancel", "tests_proof", "blind_build", "blind_get", "blind_vote", "robot_plug_apply", "robot_plug_undo", "market_plug_apply", "market_choices", "market_plug_set",
                                               "robot_markets", "robot_test_market", "robot_test_markets", "robot_control",
-                                              "grp_list", "grp_new", "grp_get", "grp_send", "grp_join", "grp_leave", "grp_clear", "grp_react", "kino_moments", "chat_paid", "chat_pay_crypto",
+                                              "grp_list", "grp_new", "grp_get", "grp_send", "grp_join", "grp_leave", "grp_clear", "grp_react", "kino_moments", "chat_paid", "chat_pay_crypto", "chat_pay_card",
                                               "chat_start", "chat_send", "chat_edit", "chat_test", "chat_check", "chat_fires", "chat_fires_vote",
                                               "chat_chart", "chat_show", "chat_demo", "chat_open", "chat_image", "ai_nudge_seen",
                                               "kino_forget", "chat_react", "kino_directive", "chat_explain", "chat_apply", "chart_seen", "chart_chat", "chat_order", "chat_auto", "page_seen",
@@ -38425,7 +38487,7 @@ class H(BaseHTTPRequestHandler):
                        "robot_plug_apply": robot_plug_apply, "robot_plug_undo": robot_plug_undo, "market_plug_apply": market_plug_apply, "market_choices": market_choices, "market_plug_set": market_plug_set,
                        "robot_markets": robot_markets, "robot_test_market": robot_test_market,
                        "robot_test_markets": robot_test_markets, "robot_control": robot_control,
-                       "grp_list": grp_list, "grp_new": grp_new, "grp_get": grp_get, "grp_send": grp_send, "grp_join": grp_join, "grp_leave": grp_leave, "grp_clear": grp_clear, "grp_react": grp_react, "kino_moments": kino_moments, "chat_paid": chat_paid, "chat_pay_crypto": chat_pay_crypto,
+                       "grp_list": grp_list, "grp_new": grp_new, "grp_get": grp_get, "grp_send": grp_send, "grp_join": grp_join, "grp_leave": grp_leave, "grp_clear": grp_clear, "grp_react": grp_react, "kino_moments": kino_moments, "chat_paid": chat_paid, "chat_pay_crypto": chat_pay_crypto, "chat_pay_card": chat_pay_card,
                        "chat_start": chat_start, "chat_send": chat_send, "chat_edit": chat_edit, "chat_test": chat_test,
                        "chat_check": chat_check, "chat_fires": chat_fires, "chat_fires_vote": chat_fires_vote, "chat_chart": chat_chart, "chat_show": chat_show, "chat_demo": chat_demo, "chat_open": chat_open, "chat_image": chat_image,
                        "ai_nudge_seen": ai_nudge_seen, "kino_forget": kino_forget,
