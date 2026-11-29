@@ -26680,6 +26680,9 @@ def _urge_tick():
                             __import__("kino_core").checkpoint()
                             __import__("kino_core").coherence_tick()      # Unified Self item 3: what in him does not add up
                             threading.Thread(target=__import__("kino_world").recalibrate_open, daemon=True).start()   # V7 world model
+                            if time.time() - float(globals().get("_PERCEIVE_T") or 0) > 900:      # V7 perception, every 15 min
+                                globals()["_PERCEIVE_T"] = time.time()
+                                threading.Thread(target=__import__("kino_core").perceive, daemon=True).start()
                         except Exception:
                             pass
                     for _rq in _KHq.requests("waiting"):           # made elsewhere (another process): posted by the app itself,

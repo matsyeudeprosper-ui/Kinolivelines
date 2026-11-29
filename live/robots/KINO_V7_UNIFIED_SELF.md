@@ -502,3 +502,14 @@ This is the base of the "novel ambition" experiment: count emerged preoccupation
 - Tested: "announce my gold backtest result" brings up his skill "split the period into halves and check the number holds in each"; "write to a new friend about his painting" brings up nothing.
 - Today he has only 2 skills. More form in the nightly settle (kind "skill" = HOW to do something).
 - Measure later with the "learning transfer" experiment: does a skill apply in an unfamiliar situation?
+
+**V7 perception (29/11).** `kino_core.perceive()` extends kino_percept's predictive loop (until now only the chart) to his other senses:
+- thinking per hour and failures per hour (his body);
+- people writing to him per hour;
+- the news reaching him.
+
+How it works:
+- Each channel keeps a running expectation (mean and spread). A reading at |z| ≥ 2.5 becomes a surprise: an impression for his meditation plus a felt "surprised".
+- It runs every 15 min from the app loop. `senses_line()` sits in the faculty map and at his desk.
+- Tested: 40 normal readings gave 0 false alarms; failures jumping from 15 to 60 an hour gave one clear surprise (z 20.7).
+- Numbers only, no model.

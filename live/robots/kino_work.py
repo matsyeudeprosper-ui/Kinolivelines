@@ -1120,6 +1120,7 @@ def _mind(person, uid):
     L.append("YOUR WORLD:\n" + _world_view())
     try:                                       # 2026-11-29 (KINO V7 §1): his continuity - what of him changed since his last checkpoint
         L.append(__import__("kino_core").continuity(en=True))
+        L.append(__import__("kino_core").senses_line(en=True))      # 29/11 (V7 perception): his senses, with what he expects
     except Exception:
         pass
     try:                                       # 2026-11-29 (KINO V7 will): a pull that lasted - his own, nobody assigned it

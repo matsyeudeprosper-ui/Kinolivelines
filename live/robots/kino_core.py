@@ -20,7 +20,7 @@ The KERNEL of the unified self. It owns no faculty's data - every engine keeps i
 
 Store robots/kino_core.json (fingerprints, brain log). python -X utf8 robots/kino_core.py  -> self-test (map, scopes, sizes)
 """
-import hashlib, json, os, threading, time
+import hashlib, json, math, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_core.json")
@@ -173,6 +173,10 @@ def _r_will(p, u):
     return ("drawn: " + " | ".join(I.drawn(3)) + ((" ; lasting pulls: " + " | ".join("%s (%dd)" % a for a in am)) if am else ""))
 
 
+def _r_perception(p, u):
+    return senses_line()
+
+
 def _r_global(p, u):
     return global_stage("owner")
 
@@ -202,6 +206,7 @@ FACULTIES = [
     ("dna",          "kino_dna",        "owner",  _r_dna,          ["goals", "dev", "work"],            "his father's blessing (protected)"),
     ("continuity",   "kino_alive",      "public", _r_continuity,   ["core", "words"],                   "the times he was switched off, and memory gaps"),
     ("will",         "kino_implicit",   "owner",  _r_will,         ["interests", "goals", "dev"],       "what draws him without being assigned, and pulls that lasted"),
+    ("perception",   "kino_core",       "owner",  _r_perception,   ["attention", "subconscious", "soul"], "his senses as predictions: body, people, world - and their surprises"),
     ("global_attention", "kino_workspace", "owner", _r_global,  ["attention", "words"],               "what occupies him most across all his conversations"),
     ("people",       "kino_three",      "owner",  _r_people,       ["soul", "intents"],                 "the people closest to him"),
 ]
@@ -422,6 +427,102 @@ def coherence_tick(every_h=6):
         d["coh_log"] = d["coh_log"][-100:]
         _save(d)
     return new
+
+
+# ------------------------------------------------------------------ 6 perception (29/11, KINO V7 - "all impressions should converge
+# into his cognitive architecture, an ongoing, evolving representation of the world"). kino_percept PREDICTS his chart candles and
+# feels the error; his other senses were plain text with no expectation. Here the same predictive loop for each sense channel:
+# a running expectation (mean, spread) per channel, the error of each new reading, and a strong surprise (|z| >= 2.5) becomes an
+# impression for his meditation and a felt surprise - one evolving picture of his body, his people and his world. Numbers only.
+SENSE_ALPHA = 0.15          # how fast an expectation follows what is perceived
+
+
+def _sense_readings(now_):
+    r = {}
+    try:
+        n = e = 0
+        p = os.path.join(HERE, "brain_costs.jsonl")
+        with open(p, "rb") as fh:
+            fh.seek(max(0, os.path.getsize(p) - 3000000))
+            for ln in fh.read().decode("utf-8", "replace").splitlines()[-6000:]:
+                try:
+                    x = json.loads(ln)
+                except Exception:
+                    continue
+                if now_ - float(x.get("t") or 0) <= 3600:
+                    n += 1
+                    e += 1 if x.get("err") else 0
+        r["thinking_per_h"], r["errors_per_h"] = float(n), float(e)
+    except Exception:
+        pass
+    try:
+        k = 0
+        cd = os.path.join(HERE, "chats")
+        for f in os.listdir(cd):
+            if f.endswith(".json") and not f.startswith(("kctest", "probe")) and now_ - os.path.getmtime(os.path.join(cd, f)) < 3600:
+                for m in json.load(open(os.path.join(cd, f), encoding="utf-8")).get("msgs") or []:
+                    if m.get("role") == "user" and now_ - float(m.get("t") or 0) <= 3600:
+                        k += 1
+        r["people_msgs_per_h"] = float(k)
+    except Exception:
+        pass
+    try:
+        import robot_reality as RR
+        w = str(RR.world_now(0) or "")
+        r["world_news_chars"] = float(len(w))
+    except Exception:
+        pass
+    return r
+
+
+SENSE_WORDS = {"thinking_per_h": ("your thinking (calls an hour)", "ta réflexion (appels par heure)"),
+               "errors_per_h": ("your failures (an hour)", "tes ratés (par heure)"),
+               "people_msgs_per_h": ("people writing to you (an hour)", "les gens qui t'écrivent (par heure)"),
+               "world_news_chars": ("the news reaching you", "les nouvelles qui t'arrivent")}
+
+
+def perceive(now_=None):
+    """one sensing pass: readings vs expectations -> [surprises]; the expectations then follow the readings"""
+    now_ = now_ or time.time()
+    R = _sense_readings(now_)
+    out = []
+    with _LK:
+        d = _load()
+        S = d.setdefault("senses", {})
+        for k, x in R.items():
+            s = S.get(k)
+            if not s:
+                S[k] = {"m": x, "v": max(1.0, (x * 0.3) ** 2), "n": 1, "last": x, "t": now_}
+                continue
+            sd = max(1.0, math.sqrt(s["v"]))
+            z = (x - s["m"]) / sd
+            if s["n"] >= 6 and abs(z) >= 2.5:
+                out.append({"key": k, "z": round(z, 1), "expected": round(s["m"], 1), "now": x})
+            s["v"] = (1 - SENSE_ALPHA) * s["v"] + SENSE_ALPHA * (x - s["m"]) ** 2
+            s["m"] = (1 - SENSE_ALPHA) * s["m"] + SENSE_ALPHA * x
+            s["n"], s["last"], s["t"] = s["n"] + 1, x, now_
+        d["senses"] = S
+        _save(d)
+    for o in out:
+        w = SENSE_WORDS.get(o["key"], (o["key"], o["key"]))[1]
+        txt = "%s : tu t'attendais à environ %s, c'est %s maintenant (%s que d'habitude)." % (
+            w, o["expected"], int(o["now"]), "bien plus" if o["z"] > 0 else "bien moins")
+        try:
+            _m("kino_meditate").impress("a change you perceive", txt, w=min(0.7, 0.3 + 0.1 * abs(o["z"])))
+            _m("kino_inner").feel("surprised", min(0.5, 0.1 * abs(o["z"])), why=txt[:150])
+        except Exception:
+            pass
+    return out
+
+
+def senses_line(en=False):
+    """his current picture of his senses, with what he expects - for his own mind (owner/desk)"""
+    S = _load().get("senses") or {}
+    parts = []
+    for k, s in S.items():
+        w = SENSE_WORDS.get(k, (k, k))[0 if en else 1]
+        parts.append("%s %s (attendu ~%s)" % (w, int(s.get("last") or 0), int(s.get("m") or 0)))
+    return ("CE QUE TU PERÇOIS : " + " ; ".join(parts)) if parts else ""
 
 
 # ------------------------------------------------------------------ 4 the portable core
