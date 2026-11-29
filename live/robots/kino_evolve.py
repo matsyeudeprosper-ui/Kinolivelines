@@ -225,6 +225,18 @@ def engineer(W, eid, brief, targets, log=None):
         p = os.path.join(ed, "src", os.path.basename(f))
         if os.path.exists(p):
             src += "\n\n===FILE %s===\n%s" % (os.path.basename(f), open(p, encoding="utf-8").read()[:60000])
+    # 29/11 (stage 5: the engineer called kino_recall.timestamps(), which does not exist - it could not see that file): the
+    # modules the brief names, read-only, so it calls only what really exists
+    ref = ""
+    for f in sorted(set(re.findall(r"kino_[a-z0-9_]+\.py|kino_[a-z0-9_]+(?=\.)", brief or "")))[:4]:
+        f = f if f.endswith(".py") else f + ".py"
+        p = os.path.join(ed, "src", f)
+        if f not in [os.path.basename(t) for t in targets[:3]] and os.path.exists(p):
+            ref += "\n\n===READ-ONLY %s (do not edit - only call what exists here)===\n%s" % (f, open(p, encoding="utf-8").read()[:30000])
+    if ref:
+        src += ref
+    brief = str(brief or "") + ("\n\nNever call a function, field or file you cannot see in the files shown. If what you need does "
+                                "not exist, build the smallest piece of it inside your target file, or answer with no edit.")
     raw = W.ask_text(ENGINEER % ", ".join(sorted(PROTECTED)), "KINO'S BRIEF:\n%s\n\nTHE FILES (his lab copy):%s" % (brief, src),
                      model="sonnet", timeout=240, log=log or LOG, warm=False) or ""
     edits = parse_blocks(raw)
