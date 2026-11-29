@@ -26671,6 +26671,7 @@ def _urge_tick():
                         __import__("kino_evolve").tick(_rc().W)
                         try:                                                # 2026-11-29 (KINO V7 §1): his continuity thread
                             __import__("kino_core").checkpoint()
+                            __import__("kino_core").coherence_tick()      # Unified Self item 3: what in him does not add up
                         except Exception:
                             pass
                     for _rq in _KHq.requests("waiting"):           # made elsewhere (another process): posted by the app itself,

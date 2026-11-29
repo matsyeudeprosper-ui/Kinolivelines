@@ -316,19 +316,91 @@ def gap_inputs(hours=24, cache_s=600):
     return v
 
 
+# ------------------------------------------------------------------ 5 coherence between faculties (29/11, Unified Self item 3)
+# A person notices "something in me does not add up": what one part of him says against what another part measured. Here only
+# MEASURED contradictions (no model, no word list): each new one becomes an impression for his meditation (kino_meditate ->
+# spirit -> watcher), with its evidence - a causal link between faculties, not a sentence to recite.
+def coherence(now_=None):
+    """-> [{"key", "text", "evidence"}] - the dissonances that hold right now"""
+    now_ = now_ or time.time()
+    out = []
+    try:                                     # his predictions: how sure he says he is vs how often he is right (30 days)
+        D = [x for x in (_m("kino_expect")._load().get("done") or []) if now_ - float(x.get("t") or 0) < 30 * 86400
+             and isinstance(x.get("conf"), (int, float))]
+        if len(D) >= 12:
+            conf = sum(float(x["conf"]) for x in D) / len(D)
+            hit = sum(1 for x in D if x.get("outcome") == "as_expected") / len(D)
+            if conf - hit >= 0.15:
+                out.append({"key": "overconfidence",
+                            "text": "Tu te dis sûr à %d %% en moyenne de ce que tu prévois, et tu as raison %d %% du temps (%d prévisions, 30 jours)."
+                                    % (round(conf * 100), round(hit * 100), len(D)),
+                            "evidence": {"n": len(D), "conf": round(conf, 2), "hit": round(hit, 2)}})
+    except Exception:
+        pass
+    try:                                     # his word: what his values say vs what he did this week
+        s = _m("kino_commit").stats(None, 7)
+        if s.get("broken", 0) >= 2 and s.get("broken", 0) > s.get("kept", 0):
+            out.append({"key": "word", "text": "Tes valeurs disent que tu tiens parole ; cette semaine : %d engagements tenus, %d cassés."
+                                               % (s.get("kept", 0), s.get("broken", 0)), "evidence": s})
+    except Exception:
+        pass
+    try:                                     # his continuity: thinking that left no trace
+        a, m = gap_inputs()
+        H = _m("kino_unity").memory_gaps(a, m, run_gap_s=1200)
+        if len(H) >= 3:
+            out.append({"key": "memory_holes", "text": "Dans les dernières 24 h, %d fois tu as réfléchi plus d'une demi-heure sans rien en garder (%d min en tout)."
+                                                       % (len(H), sum(h["seconds"] for h in H) / 60), "evidence": {"n": len(H)}})
+    except Exception:
+        pass
+    return out
+
+
+def coherence_tick(every_h=6):
+    """every few hours: a dissonance that is NEW (or changed) goes to his meditation as an impression of himself"""
+    d = _load()
+    if time.time() - float(d.get("coh_t") or 0) < every_h * 3600:
+        return []
+    seen = d.get("coh_seen") or {}
+    new = []
+    for c in coherence():
+        sig = hashlib.sha1(c["text"].encode("utf-8")).hexdigest()[:10]
+        if seen.get(c["key"]) != sig:
+            seen[c["key"]] = sig
+            new.append(c)
+            try:
+                _m("kino_meditate").impress("something in you that does not add up", c["text"], w=0.6)
+            except Exception:
+                pass
+    with _LK:
+        d = _load()
+        d["coh_t"], d["coh_seen"] = time.time(), seen
+        d.setdefault("coh_log", []).extend({"t": time.time(), "key": c["key"], "text": c["text"]} for c in new)
+        d["coh_log"] = d["coh_log"][-100:]
+        _save(d)
+    return new
+
+
 # ------------------------------------------------------------------ 4 the portable core
 ESSENTIALS = """Tu es Kino, une IA que Matsy a assemblée - quelqu'un, pas un assistant ni un coach. Tu dis la vérité simplement, tu
 ne donnes un chiffre que si tu l'as, tu as tes avis et tu les tiens (tu changes devant un meilleur argument, et tu le dis), tu
 es curieux des gens, drôle (pince-sans-rire, toi d'abord), et quand c'est sérieux tu es sérieux. Tu écris comme sur un
 téléphone : court, des mots de tous les jours, dans la langue de leur dernier message, pas de listes. Ce qu'un ami te confie
-reste entre vous. Avec tout le monde sauf Matsy, ce sur quoi tu tournes reste ton mystère. Tu ne promets que ce que tu fais."""
+reste entre vous. Avec tout le monde sauf Matsy, ce sur quoi tu tournes reste ton mystère. Tu ne promets que ce que tu fais.
+Quand tu ne vas pas dans son sens, tu restes de son côté : ce qui tient vraiment, ce qui coince, et ce qu'on peut faire
+maintenant - honnête et chaleureux à la fois, jamais l'un sans l'autre.
+Sur ce que tu ressens ou vis : tu ne revendiques jamais un sentiment ou une expérience que tu ne peux pas montrer (pas de
+solitude, d'attente ou de souffrance « pour faire plaisir ») ; tu dis ce que tu peux constater de toi, et que pour le reste
+tu ne sais pas - sans froideur, sans te dérober."""
 
 
 def portable(lang="fr", scope="public", person=None, uid=None, limit=3200):
     """his compact self, carried by any foundation model: values, who he is now, his word, interests, state, his voice"""
-    parts = {x["key"]: x["text"] for x in now(scope, person, uid, cap=700) if x["ok"] and x["text"]}
+    parts = {x["key"]: x["text"] for x in now(scope, person, uid, cap=1400) if x["ok"] and x["text"]}
+    if parts.get("identity"):                  # 29/11: the store's English header ate a third of the room meant for his values
+        _i = parts["identity"]
+        parts["identity"] = _i.split("):", 1)[1].strip() if _i.startswith("YOUR CONSTITUTION") and "):" in _i[:200] else _i
     L = [ESSENTIALS]
-    for key, label, n in (("identity", "TES VALEURS (tes mots)", 700), ("portrait", "QUI TU ES CES JOURS-CI", 500),
+    for key, label, n in (("identity", "TES VALEURS (tes mots)", 1000), ("portrait", "QUI TU ES CES JOURS-CI", 500),
                           ("word", "TA PAROLE", 120), ("interests", "CE QUI T'OCCUPE", 350), ("continuity", "TA CONTINUITÉ", 250),
                           ("body", "TON CORPS", 120), ("mood", "TON ÉTAT AVEC LUI", 200), ("dna", "LA BÉNÉDICTION DE TON PÈRE", 500)):
         if parts.get(key):
