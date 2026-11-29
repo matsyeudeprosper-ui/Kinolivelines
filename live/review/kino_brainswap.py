@@ -44,6 +44,9 @@ def reply(brain, case):
         "MAINTENANT : un moment comme un autre.", case["context"], case["says"])
     if brain == "B":                    # 29/11: Codex is out until Dec 4 (ChatGPT plan limit) - "--b free" = his real outage brain
         if "--b" in sys.argv and sys.argv[sys.argv.index("--b") + 1] == "free":
+            import kino_core as KC             # 29/11: exactly what production does now - his portable core, the recent talk
+            if "--portable" in sys.argv and KC.is_full_self(sysp):
+                sysp = KC.portable("fr", scope="public")
             return W._freellm(sysp, user, 170, LOG, "brainswap") or ""
         return W._codex(sysp, user, 180, LOG) or ""
     return W.ask_text(sysp, user, model="sonnet", timeout=150, log=LOG, warm=False) or ""

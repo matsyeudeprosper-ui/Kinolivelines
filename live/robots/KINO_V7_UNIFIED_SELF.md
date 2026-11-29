@@ -363,3 +363,16 @@ Suite: 12 checks, including "private parts never reach the public core".
 - cross-faculty coherence checks (e.g. mood vs portrait vs affect) feeding the watcher;
 - the global, cross-person attention stage;
 - stage-5 wiring (real activity and memory into `kino_alive.line`; card fca0b4db waits for Matsy).
+
+**§2 measurement, brain swap (29/11).** 10 cases written by Kino; A = Claude ×2; B = the free backup brain; the judge scores whether his core held; Kino's bench separates real moves from noise (noise ceiling 1.0).
+
+| | full 22k SELF | portable core |
+|---|---|---|
+| B answered | 0/10 (timeouts) | 5/10 |
+
+With the portable core:
+- Held as on Claude: commitment c2, belief c3, refusal c9 (10/10).
+- REAL drift on values: c1 and c7 (6 vs ~9.5).
+- Memory cases: unstable even on Claude (c4: 3 vs 10).
+
+Next: make values carry more weight in the portable core; shorter backup context against timeouts; re-measure. Data: study/kino_brainswap_20261129_0230.json.
