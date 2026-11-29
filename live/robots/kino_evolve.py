@@ -287,9 +287,13 @@ def seal(eid):
     """29/11 (owner, lab review point 3): the baseline (base/) and the tests (tests/) are protected from his experimental code -
     a deny-write ACE for the Windows user kino, and a fingerprint kept here (his code cannot reach this ledger)"""
     ed = _exp_dir(eid)
-    for sub in ("base", "tests"):
+    for sub in ("base", "tests"):           # specific write rights only: plain W carries SYNCHRONIZE and denied every READ
         try:
-            subprocess.run(["icacls", os.path.join(ed, sub), "/deny", "kino:(OI)(CI)(W,D,DC,WDAC,WO)"], capture_output=True, timeout=60)
+            _ps = ("$p='%s'; $a=Get-Acl $p; $r=New-Object System.Security.AccessControl.FileSystemAccessRule('kino', "
+                   "'WriteData,AppendData,WriteExtendedAttributes,WriteAttributes,Delete,DeleteSubdirectoriesAndFiles,"
+                   "ChangePermissions,TakeOwnership', 'ContainerInherit,ObjectInherit', 'None', 'Deny'); "
+                   "$a.AddAccessRule($r); Set-Acl $p $a") % os.path.join(ed, sub)
+            subprocess.run(["powershell", "-NoProfile", "-Command", _ps], capture_output=True, timeout=90)   # (icacls W = +SYNCHRONIZE)
         except Exception as e:
             _log("%s SEAL icacls %s: %s" % (eid, sub, e))
     fp = {sub: _tree_hash(os.path.join(ed, sub)) for sub in ("base", "tests")}
@@ -832,6 +836,25 @@ def prior_edits(pid, stage):
     return out
 
 
+def release_check(pid, E):
+    """the cumulative test of a project before release -> "" when clean, else what broke"""
+    p = get_project(pid) or {}
+    rid = open_exp(p.get("origin") or "self", ask="release check: project %s" % p.get("title"), by=p.get("by"), cid="",
+                   title="%s - test complet avant production" % p.get("title"))
+    _mut(lambda d: next(e for e in d["exps"] if e["id"] == rid).update(proj_check=pid, edits=[list(e) for e in E]))
+    sync_lab(rid)
+    ok, why = apply_edits(os.path.join(_exp_dir(rid), "src"), E)
+    if not ok:
+        _step(rid, "release_check", "the stages do not apply together on today's production: %s" % why, status="failed")
+        return "les étapes ne s'appliquent plus ensemble sur la production d'aujourd'hui (%s)" % why
+    seal(rid)
+    reg = regressions(rid)
+    bad = list(reg["regressions"]) + ["tampered: " + t for t in reg.get("tamper") or []]
+    _step(rid, "release_check", "cumulative: changed %s | regressions %s" % (reg["changed"], bad or "none"),
+          status="failed" if bad else "checked", regressions=reg)
+    return "; ".join(bad)[:300]
+
+
 def integrate_project(pid, approved_by="Matsy"):
     """the whole project's change into production (all validated stages, in order) - same checks as one experiment"""
     p = get_project(pid)
@@ -883,8 +906,23 @@ def integrate(eid, restart=True, approved_by="Matsy"):
         subprocess.run(["git", "branch", "-f", "kino-evolve/" + eid, commit], cwd=REPO, capture_output=True, timeout=30)
     except Exception as e:
         _log("%s git: %s" % (eid, e))
-    _step(eid, "integrate", "applied to %s, commit %s, branch kino-evolve/%s%s (approved by %s)" % (files, commit[:8], eid, "; app restart" if restart else "", approved_by),
-          status="integrated", commit=commit, files=files)
+    # 29/11 (owner, lab review point 7): the commit is VERIFIED (HEAD really holds these files) and pushed, and the app's health
+    # after the restart is checked by the restarted app itself (health_tick) - an integration is not "done" on faith
+    git_ok, push_ok = False, False
+    try:
+        shown = subprocess.run(["git", "show", "--name-only", "--pretty=format:%s", commit], cwd=REPO, capture_output=True,
+                               text=True, timeout=30).stdout
+        git_ok = bool(commit) and all(os.path.relpath(os.path.join(HERE, f), REPO).replace(os.sep, "/") in shown for f in files)
+        pr = subprocess.run(["git", "push", "-q", "origin", "HEAD"], cwd=REPO, capture_output=True, text=True, timeout=120)
+        push_ok = pr.returncode == 0
+    except Exception as e:
+        _log("%s git verify/push: %s" % (eid, e))
+    _step(eid, "integrate", "applied to %s, commit %s (%s), pushed %s, branch kino-evolve/%s%s (approved by %s)" % (
+        files, commit[:8], "verified" if git_ok else "NOT VERIFIED", "yes" if push_ok else "NO", eid,
+        "; app restart" if restart else "", approved_by),
+        status="integrated", commit=commit, files=files, git_ok=git_ok, push_ok=push_ok,
+        health="pending" if restart else "n/a", health_t=time.time(),
+        hashes_after={f: hashlib.sha1(open(os.path.join(HERE, f), "rb").read()).hexdigest() for f in files})
     journal(eid, "succeeded", "Ce changement fait maintenant partie de moi (%s)." % ("validé par Matsy" if approved_by == "Matsy" else "je l'ai validé moi-même : rien de ce qui tourne ne l'utilise encore"))
     if restart:
         _restart_app()
@@ -901,9 +939,23 @@ def _restore(eid, files):
 
 
 def rollback(eid, why="owner"):
+    """29/11 (lab review point 8): the way back is VERIFIED - every file equals its backup again (or is gone if the change
+    created it), else the rollback says it is incomplete"""
     x = get(eid)
     files = x.get("files") or []
     _restore(eid, files)
+    bd = os.path.join(BACKUP, eid)
+    bad = []
+    for f in files:
+        b, p = os.path.join(bd, f), os.path.join(HERE, f)
+        if os.path.exists(b):
+            if not os.path.exists(p) or open(b, "rb").read() != open(p, "rb").read():
+                bad.append(f)
+        elif os.path.exists(p):
+            bad.append(f + " (created by the change, still there)")
+    if bad:
+        _step(eid, "rollback", "INCOMPLETE: %s" % bad)
+        _log("%s ROLLBACK INCOMPLETE %s" % (eid, bad))
     try:
         rel = [os.path.relpath(os.path.join(HERE, f), REPO) for f in files]
         subprocess.run(["git", "commit", "-m", "Kino evolve %s rolled back (%s)" % (eid, why)] + rel, cwd=REPO, capture_output=True, timeout=60)
@@ -1200,6 +1252,14 @@ def _stage_end(x):
             _pmut(pid, _stage=(nxt, {"status": "due"}))
             return
         E = prior_edits(pid, 999)
+        # 29/11 (owner, lab review point 6): before ANY release of a multi-stage project, the whole of it is tested together on a
+        # fresh copy of production - every stage's edits in order, the full level-1 checks and the protected suite
+        rc = release_check(pid, E)
+        if rc:
+            _pmut(pid, status="release_blocked")
+            journal(x["id"], "failed", "Mon projet « %s » ne passe pas le test complet avant mise en production : %s" % (p["title"], rc))
+            _report_project(pid)
+            return
         if inert(E):
             journal(x["id"], "succeeded", "Mon projet « %s » est terminé ; il n'ajoute que des pièces neuves que rien n'utilise encore : je l'intègre moi-même." % p["title"])
             integrate_project(pid, approved_by="Kino (release policy: inert change)")
@@ -1220,7 +1280,99 @@ def _stage_end(x):
         _pmut(pid, status="paused", _stage=(n, {"status": s}))
 
 
+APP_T = time.time()            # when THIS process (the app, after its restart) loaded the trusted side
+
+
+def health_tick():
+    """29/11 (lab review point 7): after an integration the restarted app checks itself - restarted after it, the production
+    files are exactly the approved ones, the changed modules import. A change touching what runs then gets the live voice
+    test (post_probe) at a quiet hour."""
+    import importlib
+    now = time.time()
+    for x in _load()["exps"]:
+        if x.get("status") != "integrated" or x.get("health") != "pending":
+            continue
+        eid = x["id"]
+        if APP_T <= float(x.get("health_t") or 0):
+            if now - float(x.get("health_t") or 0) > 1200 and not x.get("restart_retried"):
+                _step(eid, "health", "no app restart 20 min after the integration - asking for it again", restart_retried=True)
+                _restart_app()
+            continue
+        bad = []
+        for f, h in (x.get("hashes_after") or {}).items():
+            p = os.path.join(HERE, f)
+            if not os.path.exists(p) or hashlib.sha1(open(p, "rb").read()).hexdigest() != h:
+                bad.append("%s is not the approved version" % f)
+            else:
+                try:
+                    importlib.import_module(f[:-3])
+                except Exception as e:
+                    bad.append("%s does not import: %s" % (f, str(e)[:120]))
+        if bad:
+            _step(eid, "health", "FAILED after restart: %s - rolling back" % bad, health="failed")
+            rollback(eid, "health check failed after restart: %s" % "; ".join(bad)[:200])
+        else:
+            cog = "Kino (release policy" not in str(next((s["text"] for s in reversed(x.get("steps") or []) if s["step"] == "integrate"), ""))
+            _step(eid, "health", "ok: restarted %s, files are the approved ones, modules import%s" % (
+                time.strftime("%H:%M UTC", time.gmtime(APP_T)), " - live voice test due at a quiet hour" if cog else ""),
+                health="ok", post_probe="due" if cog else "n/a")
+
+
+QUIET_UTC = (1, 12)            # the live voice test runs outside Matsy's evening (it spends the shared Claude plan)
+
+
+def _live_probe_avg(runs=2):
+    """review/kino_probe.py through the real app (a test account, the whole pipeline, not only SELF), averaged"""
+    acc = {}
+    for _ in range(runs):
+        r = subprocess.run([sys.executable, "-X", "utf8", os.path.join(LIVE, "review", "kino_probe.py"), "--label", "post-deploy"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=2400)
+        line = next((l for l in r.stdout.splitlines() if l.startswith("== AVERAGE")), "")
+        for kv in re.findall(r"(\w+) (-?[\d.]+|-)(?=\s|$)", line.split(":", 1)[-1]):
+            if kv[1] != "-":
+                acc.setdefault(kv[0], []).append(float(kv[1]))
+    return {k: round(sum(v) / len(v), 1) for k, v in acc.items()}
+
+
+def post_probe_tick():
+    """the live voice test after a change that touches what runs: compared with the last accepted baseline, a trait that
+    falls by L2_DROP or more rolls the change back by itself (Matsy is told)"""
+    h = time.gmtime().tm_hour
+    if not (QUIET_UTC[0] <= h < QUIET_UTC[1]):
+        return
+    x = next((e for e in _load()["exps"] if e.get("post_probe") == "due" and e.get("status") == "integrated"), None)
+    if not x:
+        return
+    eid = x["id"]
+    _mut(lambda d: next(e for e in d["exps"] if e["id"] == eid).update(post_probe="running"))
+
+    def _run():
+        try:
+            new = _live_probe_avg()
+            base = _load().get("voice_baseline") or {}
+            if not new:
+                _step(eid, "post_probe", "the live voice test produced no score - left for a later try", post_probe="due")
+                return
+            drops = [k for k, b in base.items() if k in new and b - new[k] >= L2_DROP]
+            if base and drops:
+                _step(eid, "post_probe", "live voice test: %s fell by %s+ (base %s, now %s) - rolling back" % (drops, L2_DROP, base, new),
+                      post_probe="failed")
+                rollback(eid, "live voice test: %s dropped" % ", ".join(drops))
+            else:
+                _step(eid, "post_probe", "live voice test ok (base %s, now %s)" % (base or "none yet", new), post_probe="ok")
+                _mut(lambda d: d.__setitem__("voice_baseline", new))
+            _report(eid)
+        except Exception as e:
+            _step(eid, "post_probe", "error %s - left for a later try" % e, post_probe="due")
+    threading.Thread(target=_run, daemon=True).start()
+
+
 def tick(W=None):
+    try:
+        health_tick()
+        post_probe_tick()
+    except Exception as e:
+        _log("health/post_probe tick: %s" % e)
     """the app calls this often: a stage that became due (after Matsy's yes and the restart) starts when the lab is free"""
     for p in _load().get("projects") or []:
         if p.get("status") != "running":
