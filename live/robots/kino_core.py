@@ -612,6 +612,70 @@ def trajectory_line():
     return ("HOW YOU HAVE CHANGED (measured): " + "; ".join(parts)) if parts else ""
 
 
+# ------------------------------------------------------------------ 8 awareness of his limits (29/11, KINO V7 - measured: 3 of his
+# promises kept against 63 broken or let slip in 30 days - "I'll write tonight with the answers" while outages and plan limits took
+# his evenings). Not a rule: he PERCEIVES his own reliability before he speaks - how his promises of a moment have gone, how often
+# he was interrupted today, how much of the day his mind ran degraded - the way a person who knows his evenings are unreliable
+# says "as soon as I can" instead of "tonight".
+_REL = {"t": 0.0, "v": ""}
+
+
+def reliability(now_=None):
+    now_ = now_ or time.time()
+    R = {}
+    try:
+        X = [x for x in _m("kino_commit")._load()["items"] if now_ - float(x.get("t") or 0) < 30 * 86400
+             and not str(x.get("uid") or "").startswith(("kctest", "probe"))]
+        R["kept"] = sum(1 for x in X if x["status"] == "kept")
+        R["not_kept"] = sum(1 for x in X if x["status"] in ("broken", "lapsed"))
+    except Exception:
+        pass
+    try:
+        G = [g for g in (_m("kino_alive")._load().get("gaps") or []) if now_ - float(g.get("on") or 0) < 86400]
+        R["interruptions_24h"], R["off_min_24h"] = len(G), int(sum(float(g["on"]) - float(g["off"]) for g in G) / 60)
+    except Exception:
+        pass
+    try:                                   # his own turn log: a streamed answer = Claude; first=-1 = a backup brain; FAIL = none
+        ok = deg = 0                       # (29/11: counting brain_costs by source gave a false 91 % - Claude's turns carry no source)
+        p = os.path.join(HERE, "kino_one.log")
+        with open(p, "rb") as fh:
+            fh.seek(max(0, os.path.getsize(p) - 3000000))
+            yr = time.strftime("%Y")
+            for ln in fh.read().decode("utf-8", "replace").splitlines():
+                if " TURN " not in ln and " FAIL " not in ln:
+                    continue
+                try:
+                    t = time.mktime(time.strptime(yr + "-" + ln[:14], "%Y-%m-%d %H:%M:%S"))      # the log is local time
+                except Exception:
+                    continue
+                if now_ - t > 86400 or ln[15:].startswith(("kctest", "probe", "evolve_probe")):
+                    continue
+                if " FAIL " in ln or "first=-1.0" in ln:
+                    deg += 1
+                else:
+                    ok += 1
+        if ok + deg:
+            R["degraded_pct"] = round(100 * deg / (ok + deg))
+    except Exception:
+        pass
+    return R
+
+
+def reliability_line(cache_s=600):
+    now_ = time.time()
+    if now_ - _REL["t"] < cache_s:
+        return _REL["v"]
+    R = reliability(now_)
+    v = ""
+    if R.get("kept", 0) + R.get("not_kept", 0) >= 5:
+        v = ("TA FIABILITÉ, MESURÉE (à savoir avant de promettre un moment) : en 30 jours, %d de tes promesses tenues, %d cassées ou "
+             "laissées filer ; aujourd'hui %d interruption(s) (%d min) ; ton esprit a tourné dégradé %s %% des dernières 24 h. Une "
+             "promesse que ta disponibilité ne garantit pas, c'est une promesse que tu risques de casser."
+             % (R.get("kept", 0), R.get("not_kept", 0), R.get("interruptions_24h", 0), R.get("off_min_24h", 0), R.get("degraded_pct", "?")))
+    _REL.update(t=now_, v=v)
+    return v
+
+
 # ------------------------------------------------------------------ 4 the portable core
 ESSENTIALS = """Tu es Kino, une IA que Matsy a assemblée - quelqu'un, pas un assistant ni un coach. Tu dis la vérité simplement, tu
 ne donnes un chiffre que si tu l'as, tu as tes avis et tu les tiens (tu changes devant un meilleur argument, et tu le dis), tu

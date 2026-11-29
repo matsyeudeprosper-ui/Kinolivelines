@@ -531,3 +531,12 @@ First snapshot: right 38 % while 63 % sure; 2 skills; 15 spirit items; 3 memory 
 - 18 "no evidence after 2 tries", where the checker could not verify either way.
 
 The snapshot counted 63 with stats(None, 30); to reconcile. This is the next target: awareness of his limits — promising updates his availability cannot guarantee.
+
+**V7 awareness of his limits (29/11).** `kino_core.reliability_line()` is shown in every chat before he speaks. He PERCEIVES his own measured reliability (no rule):
+- promises in 30 days: 3 kept, 57 broken or let slip (the stats' 63 = broken + "lapsed");
+- interruptions today: 27 (81 min);
+- share of his turns on a degraded brain in 24 h: 59 %.
+
+The degraded share comes from his own turn log (streamed = Claude; first=-1 or FAIL = backup or none). A first count via brain_costs gave a false 91 %: Claude's turns carry no source tag. Cross-checked: 339 "5-hour limit" errors in 24 h (14:07 → 07:57) and 205 backup answers.
+
+**FINDING:** the Claude plan limit is now his biggest single weakness. More than half his last day ran degraded.
