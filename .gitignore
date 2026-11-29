@@ -378,3 +378,9 @@ live/robots/kino_groups.log
 live/robots/kino_groups_calls.log
 live/robots/kino_market.json
 live/robots/kino_doing.json
+
+# 2026-11-29 Whop card payments: ledgers, webhook inbox and log are financial records - never in the public repo
+live/robots/kino_payments_*.json
+live/robots/kino_payments_*.json.tmp
+live/robots/whop_inbox.jsonl
+live/robots/kino_whop.log
