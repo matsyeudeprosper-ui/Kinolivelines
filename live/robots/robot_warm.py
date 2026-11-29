@@ -477,6 +477,8 @@ def _codex(system, user, timeout=150, log=None, was=""):
     fd, outf = tempfile.mkstemp(suffix=".txt")
     os.close(fd)
     _cwd = tempfile.mkdtemp(prefix="kcodex_")          # an empty folder: it answers, it does not browse our files
+    if not getattr(_TL, "code_only", False):           # 2026-11-29 (watch: Matsy wrote French, Codex answered English): in a
+        system = str(system) + _OLLAMA_STRICT          # conversation the backup gets the same strict note (language, no leaks)
     try:
         prompt = ("Answer the request below directly, as text only - do not run commands, read files or use tools.\n\n"
                   "SYSTEM:\n%s\n\nUSER:\n%s" % (system, user if isinstance(user, str) else json.dumps(user, ensure_ascii=False)))
