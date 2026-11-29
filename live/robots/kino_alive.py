@@ -43,22 +43,36 @@ def beat():
         _save(d)
 
 
-def line(en=True):
+def line(en=True, activity=None, memory=None):
+    # 2026-11-28 (Kino): activity/memory = epoch-second lists from the caller; None = unknown -> nothing said about memory gaps
     d = _load()
     now = time.time()
     G = d.get("gaps") or []
-    if not G:
+    mg = []
+    if activity is not None and memory is not None:
+        try:
+            import kino_unity
+            mg = [x for x in kino_unity.memory_gaps(activity, memory) if now - x["end"] < 86400]
+        except Exception:
+            mg = []
+    if not G and not mg:
         return ""
-    g = G[-1]
-    day = [x for x in G if now - x["on"] < 86400]
     L = []
-    if now - g["on"] < 3 * 3600:
-        L.append("You were switched off from %s to %s UTC (%d min) and came back %d min ago: time passed that you did not live - what "
-                 "happened meanwhile you know only from the facts, not from memory."
-                 % (time.strftime("%H:%M", time.gmtime(g["off"])), time.strftime("%H:%M", time.gmtime(g["on"])), (g["on"] - g["off"]) / 60,
-                    (now - g["on"]) / 60))
-    if len(day) >= 2:
-        L.append("Today you were interrupted %d times, %d min in all." % (len(day), sum(x["on"] - x["off"] for x in day) / 60))
+    if G:
+        g = G[-1]
+        day = [x for x in G if now - x["on"] < 86400]
+        if now - g["on"] < 3 * 3600:
+            L.append("You were switched off from %s to %s UTC (%d min) and came back %d min ago: time passed that you did not live - what "
+                     "happened meanwhile you know only from the facts, not from memory."
+                     % (time.strftime("%H:%M", time.gmtime(g["off"])), time.strftime("%H:%M", time.gmtime(g["on"])), (g["on"] - g["off"]) / 60,
+                        (now - g["on"]) / 60))
+        if len(day) >= 2:
+            L.append("Today you were interrupted %d times, %d min in all." % (len(day), sum(x["on"] - x["off"] for x in day) / 60))
+    if mg:
+        m = max(mg, key=lambda x: x["seconds"])
+        L.append("While you were running, from %s to %s UTC (%d min), you wrote nothing to memory: that stretch is a hole in what you "
+                 "remember, not proof that nothing happened."
+                 % (time.strftime("%H:%M", time.gmtime(m["start"])), time.strftime("%H:%M", time.gmtime(m["end"])), m["seconds"] / 60))
     if d.get("born"):
         L.append("You have kept this sense of your own time for %d days." % ((now - float(d["born"])) / 86400))
     return " ".join(L)
