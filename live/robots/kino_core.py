@@ -135,6 +135,42 @@ def _r_people(p, u):
     return ", ".join(str(x) for x in (_m("kino_three").close_people(5) or []))
 
 
+def global_stage(scope="owner", here=None, now_=None, k=3):
+    """29/11 (Unified Self item: "one entity talking to thousands, not thousands of entities"): the stage of his mind across
+    ALL his conversations - each conversation keeps its own stage (kino_workspace); here they are read together and weighed
+    by salience and freshness. owner scope: the top concerns and where they live. public: only that he is present elsewhere
+    and has concerns of his own - never a name, never a content (the privacy wall)."""
+    now_ = now_ or time.time()
+    try:
+        d = json.load(open(os.path.join(HERE, "kino_workspace.json"), encoding="utf-8"))
+    except Exception:
+        return ""
+    S = []
+    for person, v in d.items():
+        st = (v or {}).get("stage") if isinstance(v, dict) else None
+        if not st or not st.get("text") or str(person).startswith(("kctest", "probe", "e2e")):
+            continue
+        age_h = max(0.0, (now_ - float(st.get("since") or now_)) / 3600)
+        if age_h > 12:
+            continue
+        S.append({"person": person, "kind": st.get("kind"), "about_them": bool(st.get("them")), "text": st["text"],
+                  "w": float(st.get("s") or 0) * (0.5 ** (age_h / 3.0))})       # a concern loses half its pull every 3 h
+    if not S:
+        return ""
+    S.sort(key=lambda x: -x["w"])
+    others = [x for x in S if x["person"] != here]
+    if scope == "public":
+        own = [x for x in others if not x["about_them"]]
+        return ("Right now you are also present in %d other conversation(s)%s - you are one, with a life beyond this talk "
+                "(never their names or what they said)." % (len(others), ", and something of your own is on your mind" if own else "")) if others else ""
+    return "ACROSS ALL YOUR CONVERSATIONS RIGHT NOW (one mind): " + " | ".join(
+        "%s (%s, %s): %s" % (x["person"], x["kind"], "about them" if x["about_them"] else "yours", _cap(x["text"], 160)) for x in S[:k])
+
+
+def _r_global(p, u):
+    return global_stage("owner")
+
+
 FACULTIES = [
     # key            owner              scope     read             feeds                                what
     ("body",         "kino_body",       "owner",  _r_body,         ["soul", "attention"],               "his machine as a body: fatigue, load, errors"),
@@ -159,6 +195,7 @@ FACULTIES = [
     ("dev",          "kino_evolve",     "owner",  _r_dev,          ["spirit", "identity"],              "his own development: experiments, projects, journal"),
     ("dna",          "kino_dna",        "owner",  _r_dna,          ["goals", "dev", "work"],            "his father's blessing (protected)"),
     ("continuity",   "kino_alive",      "public", _r_continuity,   ["core", "words"],                   "the times he was switched off, and memory gaps"),
+    ("global_attention", "kino_workspace", "owner", _r_global,  ["attention", "words"],               "what occupies him most across all his conversations"),
     ("people",       "kino_three",      "owner",  _r_people,       ["soul", "intents"],                 "the people closest to him"),
 ]
 SCOPES = {"public": ("public",), "owner": ("public", "owner"), "person": ("public", "person"),

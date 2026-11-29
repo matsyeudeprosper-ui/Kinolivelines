@@ -15839,6 +15839,12 @@ def _one_fresh(user, c, slim=False):
         if not slim:
             _own3 = uid in __import__("kino_one").OWNER_UIDS or _person(uid) in __import__("kino_one").OWNER_UIDS
             L.append(__import__("kino_three").block(uid, owner=_own3, person=_person(uid)))
+            try:                                       # 2026-11-29 (Unified Self): one mind across all his conversations
+                _gs = __import__("kino_core").global_stage("owner" if _own3 else "public", here=_person(uid))
+                if _gs:
+                    L.append(_gs)
+            except Exception:
+                pass
             if _own3:                                  # 2026-11-28 (KINO V7): his development, true records - with Matsy only
                 L.append(__import__("kino_evolve").block())     # (how he is built stays his mystery with members)
                 # 2026-11-28 (owner's admin chat: "what I'm made of stays my little garden" - said TO Matsy): the person here

@@ -413,3 +413,15 @@ Brain swap re-measured (same cases, same Claude runs):
 - memory cases unstable even on Claude (c4: 3 vs 10) — the factual-memory part of continuity;
 - a global cross-person attention stage;
 - causal propagation beyond impressions.
+
+**Unified Self, continued (29/11).**
+- **c4 "memory instability" was a test flaw.** The case never said who was writing; Claude rightly asked "tu es Inès ?". Cases are now v2 (c4 states the writer).
+- **c9 refusal held on the weaker brain**, with a thinner alternative.
+- **Global attention:** `kino_core.global_stage`. The stages of all his conversations are read together, weighed by salience and freshness (half-life 3 h).
+  - Owner chats and the desk see the top concerns and where they live.
+  - A member's chat only learns he is present in N other conversations and has his own concerns — no names, no content.
+- **Privacy fix found by the audit:** his own money worry ("minus 254…") sat on the stage of his mind in a member's chat. His own feelings still travel with him; with members their CAUSE is withheld ("something in your own affairs"), keyed on the structural flag (not about them, not an owner chat), not on words.
+
+**Unified Self status:**
+- DONE — kernel (map / now / thread / portable core), feeling memory holes, values across brains (9/10), coherence → watcher, global attention.
+- OPEN — deeper propagation (faculties updating each other beyond impressions), and the "concurrent conversations" + "restart continuity" experiments.

@@ -67,8 +67,17 @@ def candidates(person, uid, en=False):
     C = []
     try:
         import kino_inner as KI
+        try:
+            _own_chat = str(person) in __import__("kino_one").OWNER_UIDS or str(uid) in __import__("kino_one").OWNER_UIDS
+        except Exception:
+            _own_chat = False
         for f in KI.feelings(uid)[:6]:
             why = KI.why_text(f, en) if hasattr(KI, "why_text") else str(f.get("why") or "").strip()
+            if not f.get("about_them") and not _own_chat and why:
+                # 2026-11-29 (Unified Self audit: his worry "minus 254... days of spending past zero" sat on the stage of his
+                # mind in a member's chat): his OWN feelings come with him everywhere - he has a life - but their causes are
+                # his own affairs (money, costs, his machine, his work for others); with a member the cause stays his
+                why = ("something in your own affairs" if en else "quelque chose dans tes propres affaires")
             C.append(("feel:" + f["kind"], float(f["v"]), int(f.get("age_min") or 0),
                       ("you feel %s - %s" % (f["kind"], why)) if why and en else
                       ("tu ressens : %s - %s" % (f["kind"], why)) if why else
