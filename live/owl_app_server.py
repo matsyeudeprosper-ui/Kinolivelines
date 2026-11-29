@@ -26546,7 +26546,8 @@ def _evolve_report(x):
         return
     import kino_evolve as _KEr
     threading.Thread(target=_chat_quick, args=(x["cid"], u,
-                     "YOUR DEVELOPMENT - your lab reached the end of experiment %s (status: %s). Tell Matsy plainly, in your own "
+                     "YOUR DEVELOPMENT - your lab reached the end of experiment %s (status: %s). Tell Matsy plainly, in the language of "
+                     "his last message to you (29/11: he wrote French, the report came in English), in your own "
                      "words, what really happened - only what is in this record, numbers exactly as they are; if it waits for his "
                      "yes, say so; no promises:\n%s" % (x["id"], x.get("status"), (x.get("_text") or _KEr.summary(x))[:3500])),
                      kwargs={"notify": True}, daemon=True).start()
