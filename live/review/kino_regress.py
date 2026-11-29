@@ -110,6 +110,19 @@ def _():
     assert C.is_full_self("Tu es Kino." + "x" * 9000) and not C.is_full_self("hello")
 
 
+@check("authorship: imagined and instructed never pass for lived")
+def _():
+    import kino_three as K
+    old = K.items
+    try:
+        K.items = lambda owner=False: [{"kind": "learning", "text": "dreamt thing", "origin": "imagined", "weight": 0.9, "t": 1},
+                                       {"kind": "conclusion", "text": "a wish of Matsy", "origin": "instructed", "weight": 0.8, "t": 2}]
+        t = K.spirit_text(False, 2)
+    finally:
+        K.items = old
+    assert "imaginé" in t.split("dreamt thing")[0] and "souhait de Matsy" in t.split("a wish of Matsy")[0], t
+
+
 @check("evolution walls: a forged approval link is refused")
 def _():
     import kino_evolve as E

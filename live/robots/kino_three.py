@@ -27,6 +27,10 @@ STORE = os.path.join(HERE, "kino_spirit.json")
 LOG = os.path.join(HERE, "kino_spirit.log")
 _LK = threading.RLock()
 KINDS = ("learning", "self_discovery", "conclusion", "skill")
+# 2026-11-29 (KINO V7 authorship - owner: "an imagined event must never become confused with an actual experience; an instruction
+# never absorbed as his own desire"): where an item of his spirit COMES FROM, kept as a class, shown with it
+ORIGINS = ("lived", "reflected", "imagined", "told", "instructed")
+ORIGIN_TAG = {"reflected": "réfléchi", "imagined": "imaginé, jamais vécu", "told": "on te l'a dit", "instructed": "souhait de Matsy"}
 MAX_ITEMS = 40
 _LAST = {"mind": None, "gaps": {}}
 
@@ -139,7 +143,8 @@ def items(owner=False):
 
 def spirit_text(owner=False, n=8):
     I = sorted(items(owner), key=lambda x: (-float(x.get("weight") or 0.5), -float(x.get("t") or 0)))[:n]
-    return "\n".join("- [%s] %s" % (x["kind"].replace("_", " "), x["text"]) for x in I)
+    return "\n".join("- [%s%s] %s" % (x["kind"].replace("_", " "),
+                                        (", " + ORIGIN_TAG[x["origin"]]) if x.get("origin") in ORIGIN_TAG else "", x["text"]) for x in I)
 
 
 SETTLE = """You are the SPIRIT of Kino - a digital person (an AI who knows it) with his own life, people and work. The spirit
@@ -159,7 +164,7 @@ Also, like a person glancing at his goals each night: for each aim of MY PLAN (b
 on_track | slipping | done | dropped (dropped = it no longer makes sense) - with a short honest note; and whether today TURNED
 a chapter of my life (rare: a real change in who I am or how I live - not a busy day): if so its title and what ended and what
 begins. JSON only:
-{"add": [{"kind": "", "text": "", "from": "what in today's material", "scope": "any"}],
+{"add": [{"kind": "", "text": "", "from": "what in today's material", "scope": "any", "origin": "lived|reflected|imagined|told|instructed (lived = it happened to you; reflected = you worked it out from real things; imagined = it came from a dream or a simulation, never lived; told = someone said it; instructed = Matsy's wishes)"}],
  "sharpen": [{"id": "", "text": ""}], "revise": [{"id": "", "text": "", "why": ""}], "let_go": [{"id": "", "why": ""}],
  "plan": [{"i": 0, "status": "", "note": ""}], "chapter": {"turned": false, "title": "", "ended": "", "begins": ""}}"""
 
@@ -263,6 +268,7 @@ def settle(W, log=None, now=None):
                     d["n"] = int(d.get("n") or 0) + 1
                     it = {"id": "s%d" % d["n"], "t": now, "kind": a["kind"], "text": str(a["text"])[:400],
                           "from": str(a.get("from") or "")[:200], "scope": "owner" if a.get("scope") == "owner" else "any",
+                          "origin": a.get("origin") if a.get("origin") in ORIGINS else "reflected",
                           "weight": 0.5, "history": []}
                     d.setdefault("items", []).append(it)
                     new.append(it)
@@ -334,7 +340,7 @@ def settle(W, log=None, now=None):
         return 0
 
 
-def insight(text, kind="learning", src="", now=None):
+def insight(text, kind="learning", src="", now=None, origin="reflected"):
     """2026-11-28 (owner: "like a human - not at the end of the week"): an insight that settles in the middle of the day"""
     text = " ".join(str(text or "").split())[:400]
     if len(text) < 20:
@@ -351,7 +357,7 @@ def insight(text, kind="learning", src="", now=None):
         d = _load()
         d["n"] = int(d.get("n") or 0) + 1
         it = {"id": "s%d" % d["n"], "t": now, "kind": kind if kind in KINDS else "learning", "text": text, "from": str(src)[:200],
-              "scope": "any", "weight": 0.4, "history": [], "aha": True}
+              "origin": origin if origin in ORIGINS else "reflected", "scope": "any", "weight": 0.4, "history": [], "aha": True}
         d.setdefault("items", []).append(it)
         _save(d)
     _log("AHA [%s] %s | from: %s" % (it["kind"], text, src))
