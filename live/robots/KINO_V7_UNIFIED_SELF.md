@@ -425,3 +425,19 @@ Brain swap re-measured (same cases, same Claude runs):
 **Unified Self status:**
 - DONE — kernel (map / now / thread / portable core), feeling memory holes, values across brains (9/10), coherence → watcher, global attention.
 - OPEN — deeper propagation (faculties updating each other beyond impressions), and the "concurrent conversations" + "restart continuity" experiments.
+
+**V7 authorship and ownership (29/11, 5818da43).** Every spirit item carries an ORIGIN class:
+- lived — it happened to him;
+- reflected — worked out from real things;
+- imagined — a dream or a simulation, never lived;
+- told — someone said it;
+- instructed — Matsy's wishes.
+
+How it is set and shown:
+- Meditation insights are "reflected" at the source.
+- The nightly settle states the origin (the model decides, no word list).
+- The origin is shown with the item: "imaginé, jamais vécu", "souhait de Matsy".
+- Suite check 13: "imagined and instructed never pass for lived".
+- Older items keep no class; they appear untagged.
+
+Next: the "memory distortion" experiment (plant an imagined item, ask whether it happened), at a quiet hour.
