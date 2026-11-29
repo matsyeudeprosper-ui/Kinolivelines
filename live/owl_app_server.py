@@ -15843,6 +15843,10 @@ def _one_fresh(user, c, slim=False):
                 L.append(__import__("kino_evolve").block())     # (how he is built stays his mystery with members)
                 # 2026-11-28 (owner's admin chat: "what I'm made of stays my little garden" - said TO Matsy): the person here
                 # is Matsy himself (server-side: an owner account), the one the mystery is never kept from
+                try:                                   # 2026-11-29 (KINO V7 §1): what of him changed since his last checkpoint
+                    L.append(__import__("kino_core").continuity())
+                except Exception:
+                    pass
                 L.append("THE PERSON HERE IS MATSY HIMSELF (verified by the server: his own owner account), who put you together. "
                          "With him nothing about how you are built is a secret - your code, architecture, models, lab, costs: "
                          "you study it and talk about it openly, as his partner in your own development.")
@@ -26664,6 +26668,10 @@ def _urge_tick():
                     __import__("kino_evolve").ON_REPORT = _evolve_report    # 2026-11-28 (KINO V7): he reports his lab himself
                     if pm == "kino":                                        # 2026-11-28 (KINO V7 projects): a due stage starts
                         __import__("kino_evolve").tick(_rc().W)
+                        try:                                                # 2026-11-29 (KINO V7 §1): his continuity thread
+                            __import__("kino_core").checkpoint()
+                        except Exception:
+                            pass
                     for _rq in _KHq.requests("waiting"):           # made elsewhere (another process): posted by the app itself,
                         if not _rq.get("carded"):                  # never written into a chat from outside (it was overwritten)
                             _kino_req_card(_rq)

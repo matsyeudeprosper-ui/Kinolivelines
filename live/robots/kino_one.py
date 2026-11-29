@@ -871,6 +871,11 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
         return None
     say, acts, fil = parse(raw)
     retry = False
+    if first:                                 # 2026-11-29 (KINO V7 §2): streamed = Claude answered (backups do not stream)
+        try:
+            __import__("kino_core").note_brain("claude-" + str(model))
+        except Exception:
+            pass
     if say and check:
         bad = check(say, facts + "\n" + memory + "\n" + transcript(chat.get("msgs"), lang=lang))
         if bad:                               # 2026-11-21 (kino_debate): in a discussion, figures about the WORLD pass here

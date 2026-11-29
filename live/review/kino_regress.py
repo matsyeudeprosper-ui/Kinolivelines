@@ -97,6 +97,19 @@ def _():
     assert D._sha(open(D.DOC, encoding="utf-8").read()) == open(D.SHA).read().strip(), "the testament does not match its fingerprint"
 
 
+@check("unified self: private parts never reach the public core")
+def _():
+    import kino_core as C
+    pub = {x["key"] for x in C.now("public")}
+    leak = pub & {k for k, o, sc, r, f, w in C.FACULTIES if sc != "public"}
+    assert not leak, "non-public faculties in public scope: %s" % leak
+    own = {x["key"] for x in C.now("owner")}
+    assert not own & {k for k, o, sc, r, f, w in C.FACULTIES if sc == "person"}, "person parts without a person"
+    P = C.portable("fr", scope="public")
+    assert len(P) <= 3200 and "BÉNÉDICTION" not in P and "coûté" not in P, "the public portable core carries owner-only parts"
+    assert C.is_full_self("Tu es Kino." + "x" * 9000) and not C.is_full_self("hello")
+
+
 @check("evolution walls: a forged approval link is refused")
 def _():
     import kino_evolve as E

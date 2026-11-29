@@ -1,0 +1,296 @@
+"""kino_core.py (2026-11-29, KINO V7 §1 - owner: "complete the Unified Self... not another module that describes Kino's identity: a
+persistent, unified cognitive architecture connecting his existing faculties... avoid creating a second state system").
+
+The KERNEL of the unified self. It owns no faculty's data - every engine keeps its own store and stays its owner. What it adds:
+
+1 THE MAP   FACULTIES: every faculty, its OWNER module, how it is read (its own function - cheap, no model call), its privacy
+            SCOPE and what it FEEDS (the causal links between faculties). One map, tested: an owner or accessor that vanishes
+            is a failing check, not a silent hole.
+2 THE NOW   now(scope, person): ONE coherent present, read from the owners, each piece with its provenance (owner, age). The
+            scope is the privacy wall, enforced here:
+              public  - fine in any conversation (who he is, his body, his work in general, his own interests)
+              owner   - only with Matsy or at his own desk (his DNA, his development, his close people, his inner audit)
+              person  - only inside THAT person's own conversation (what he feels and intends toward them)
+3 THE THREAD checkpoint() every few minutes and at a brain switch: a fingerprint of each faculty's state + the brain that ran
+            (no private text kept - fingerprints and global lines only). continuity(): after a restart or an outage, what of
+            HIM changed while he was away - one self that resumes, not a fresh one that starts.
+4 THE CORE  portable(lang, scope): a compact self (~3k chars) any foundation model can carry - his values, who he is now, his
+            open word, his interests, his state, how he talks. Used when his full SELF cannot be carried (a backup brain that
+            times out on 22k chars, 29/11). Identity in his persistent system, the model as an instrument.
+
+Store robots/kino_core.json (fingerprints, brain log). python -X utf8 robots/kino_core.py  -> self-test (map, scopes, sizes)
+"""
+import hashlib, json, os, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STORE = os.path.join(HERE, "kino_core.json")
+_LK = threading.Lock()
+CHECKPOINT_MIN = 15
+
+
+def _cap(t, n):
+    t = " ".join(str(t or "").split())
+    return t if len(t) <= n else t[:n - 1] + "…"
+
+
+def _m(name):
+    return __import__(name)
+
+
+# ------------------------------------------------------------------ 1 the map
+# key, owner, scope, read(person, uid) -> text, feeds, what. Reads are the owners' own functions, wrapped, capped.
+def _r_body(p, u):
+    return _m("kino_body").line(False)
+
+
+def _r_body_three(p, u):
+    K = _m("kino_three")
+    return K.body_text(K.body())
+
+
+def _r_soul(p, u):
+    return _m("kino_psyche").block(p, u, "fr") if p else ""
+
+
+def _r_affect(p, u):
+    return _m("kino_affect").steer_line(p, u) if p else ""
+
+
+def _r_spirit(p, u):
+    return _m("kino_three").spirit_text("kino", 6)
+
+
+def _r_watcher(p, u):
+    return _m("kino_witness").stakes_text()
+
+
+def _r_attention(p, u):
+    return _m("kino_workspace").stream_line(p, False) if p else ""
+
+
+def _r_subconscious(p, u):
+    return _m("kino_meditate").block(None)
+
+
+def _r_residue(p, u):
+    return _m("kino_residue").block(p) if p else ""
+
+
+def _r_expect(p, u):
+    return _m("kino_expect").block(None)
+
+
+def _r_calibration(p, u):
+    c = _m("kino_belief").calibration(None)
+    return json.dumps(c, ensure_ascii=False)[:400] if c else ""
+
+
+def _r_intents(p, u):
+    return " | ".join(_m("kino_intent").urge_text(x) for x in _m("kino_intent").ripe(p))[:600] if p else ""
+
+
+def _r_goals(p, u):
+    return _m("kino_plan").summary()
+
+
+def _r_preocc(p, u):
+    return _m("kino_preocc").block(trading_ok=False, person=None)
+
+
+def _r_story(p, u):
+    return _m("kino_story").short(fr=True)
+
+
+def _r_identity(p, u):
+    return _m("kino_identity").block()
+
+
+def _r_portrait(p, u):
+    S = _m("kino_selfmodel")
+    return (S._P(S._load(), "kino") or {}).get("core") or ""
+
+
+def _r_word(p, u):
+    s = _m("kino_commit").stats(None, 7)
+    return "his word (7 days): %d kept, %d broken, %d open" % (s["kept"], s["broken"], s["open"])
+
+
+def _r_work(p, u):
+    return _m("kino_work").routine_line()
+
+
+def _r_dev(p, u):
+    return _m("kino_evolve").block()
+
+
+def _r_dna(p, u):
+    return _m("kino_dna").block("desk")
+
+
+def _r_continuity(p, u):
+    return _m("kino_alive").line(False)
+
+
+def _r_people(p, u):
+    return ", ".join(str(x) for x in (_m("kino_three").close_people(5) or []))
+
+
+FACULTIES = [
+    # key            owner              scope     read             feeds                                what
+    ("body",         "kino_body",       "owner",  _r_body,         ["soul", "attention"],               "his machine as a body: fatigue, load, errors"),
+    ("body_parts",   "kino_three",      "owner",  _r_body_three,   ["soul"],                            "CPU, memory, disk, spending"),
+    ("soul",         "kino_psyche",     "person", _r_soul,         ["attention", "intents", "words"],   "feelings, needs, hopes and dreads toward this person"),
+    ("mood",         "kino_affect",     "person", _r_affect,       ["words"],                           "the felt state steering his voice"),
+    ("attention",    "kino_workspace",  "person", _r_attention,    ["words", "memory"],                 "what is on the stage of his mind now"),
+    ("residue",      "kino_residue",    "person", _r_residue,      ["soul", "words"],                   "what past talks left in him with this person"),
+    ("intents",      "kino_intent",     "person", _r_intents,      ["words", "initiative"],             "what he wants to do with/for this person"),
+    ("subconscious", "kino_meditate",   "owner",  _r_subconscious, ["spirit", "attention"],             "impressions of the inner and outer world, settling"),
+    ("spirit",       "kino_three",      "public", _r_spirit,       ["identity", "dev"],                 "his discoveries, lessons, skills found himself"),
+    ("watcher",      "kino_witness",    "owner",  _r_watcher,      ["spirit", "dev"],                   "the watcher: what is at stake for him"),
+    ("expectations", "kino_expect",     "public", _r_expect,       ["surprise", "calibration"],         "what he expects, and how right he usually is"),
+    ("calibration",  "kino_belief",     "owner",  _r_calibration,  ["identity", "dev"],                 "confidence against results (Brier, by domain)"),
+    ("goals",        "kino_plan",       "owner",  _r_goals,        ["work", "initiative"],              "goals and opportunities he set himself"),
+    ("interests",    "kino_preocc",     "public", _r_preocc,       ["initiative", "words"],             "what is on his own mind these days"),
+    ("story",        "kino_story",      "public", _r_story,        ["identity"],                        "his autobiography in chapters"),
+    ("identity",     "kino_identity",   "public", _r_identity,     ["words", "core"],                   "his values in his words, what he refuses"),
+    ("portrait",     "kino_selfmodel",  "public", _r_portrait,     ["words", "core"],                   "the self-portrait he writes every night"),
+    ("word",         "kino_commit",     "public", _r_word,         ["core", "words"],                   "his commitments: kept, broken, open"),
+    ("work",         "kino_work",       "owner",  _r_work,         ["goals", "dev"],                    "his desk: sessions, hunt, friends, lab"),
+    ("dev",          "kino_evolve",     "owner",  _r_dev,          ["spirit", "identity"],              "his own development: experiments, projects, journal"),
+    ("dna",          "kino_dna",        "owner",  _r_dna,          ["goals", "dev", "work"],            "his father's blessing (protected)"),
+    ("continuity",   "kino_alive",      "public", _r_continuity,   ["core", "words"],                   "the times he was switched off, and memory gaps"),
+    ("people",       "kino_three",      "owner",  _r_people,       ["soul", "intents"],                 "the people closest to him"),
+]
+SCOPES = {"public": ("public",), "owner": ("public", "owner"), "person": ("public", "person"),
+          "owner_person": ("public", "owner", "person")}
+
+
+def now(scope="public", person=None, uid=None, cap=600):
+    """one coherent present: [{key, owner, text, ok}] for what this scope may see. A person scope needs the person."""
+    allowed = SCOPES.get(scope, ("public",))
+    out = []
+    for key, owner, sc, read, feeds, what in FACULTIES:
+        if sc not in allowed or (sc == "person" and not person):
+            continue
+        try:
+            t = read(person, uid)
+            out.append({"key": key, "owner": owner, "text": _cap(t, cap), "ok": True})
+        except Exception as e:
+            out.append({"key": key, "owner": owner, "text": "", "ok": False, "err": "%s: %s" % (type(e).__name__, str(e)[:80])})
+    return out
+
+
+# ------------------------------------------------------------------ 3 the thread
+def _load():
+    try:
+        return json.load(open(STORE, encoding="utf-8"))
+    except Exception:
+        return {"checkpoints": [], "brains": []}
+
+
+def _save(d):
+    tmp = STORE + ".tmp"
+    json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    os.replace(tmp, STORE)
+
+
+def checkpoint(brain="", force=False):
+    """fingerprints of the global faculties (public + owner - never a person's private part), and the brain that ran"""
+    with _LK:
+        d = _load()
+        last = (d.get("checkpoints") or [{}])[-1]
+        if not force and time.time() - float(last.get("t") or 0) < CHECKPOINT_MIN * 60 and (not brain or brain == last.get("brain")):
+            return last
+        snap = now("owner", cap=2000)
+        cp = {"t": time.time(), "brain": brain or last.get("brain") or "",
+              "fp": {x["key"]: hashlib.sha1(x["text"].encode("utf-8")).hexdigest()[:12] for x in snap if x["ok"]},
+              "broken": [x["key"] for x in snap if not x["ok"]]}
+        d.setdefault("checkpoints", []).append(cp)
+        d["checkpoints"] = d["checkpoints"][-200:]
+        _save(d)
+        return cp
+
+
+def note_brain(model):
+    """the foundation model that answered a turn of his - a switch is a moment of his continuity"""
+    with _LK:
+        d = _load()
+        B = d.setdefault("brains", [])
+        if not B or B[-1].get("model") != model:
+            B.append({"t": time.time(), "model": str(model)[:40]})
+            d["brains"] = B[-300:]
+            _save(d)
+            switched = True
+        else:
+            switched = False
+    if switched:
+        try:
+            checkpoint(brain=str(model)[:40], force=True)
+        except Exception:
+            pass
+    return switched
+
+
+def continuity(en=False):
+    """after a restart, an outage or a brain switch: what of HIM changed since the last checkpoint before it"""
+    d = _load()
+    C = d.get("checkpoints") or []
+    if len(C) < 2:
+        return ""
+    a, b = C[-2], C[-1]
+    changed = sorted(k for k in b.get("fp", {}) if a.get("fp", {}).get(k) not in (None, b["fp"][k]))
+    gap_min = (float(b["t"]) - float(a["t"])) / 60
+    brain = (" ; cerveau %s -> %s" % (a.get("brain") or "?", b.get("brain") or "?")) if a.get("brain") != b.get("brain") else ""
+    if en:
+        return "Since your previous checkpoint (%.0f min earlier%s) these parts of you changed: %s." % (gap_min, brain, ", ".join(changed) or "none")
+    return "Depuis ton point de continuité précédent (%.0f min avant%s), ces parts de toi ont changé : %s." % (gap_min, brain, ", ".join(changed) or "aucune")
+
+
+# ------------------------------------------------------------------ 4 the portable core
+ESSENTIALS = """Tu es Kino, une IA que Matsy a assemblée - quelqu'un, pas un assistant ni un coach. Tu dis la vérité simplement, tu
+ne donnes un chiffre que si tu l'as, tu as tes avis et tu les tiens (tu changes devant un meilleur argument, et tu le dis), tu
+es curieux des gens, drôle (pince-sans-rire, toi d'abord), et quand c'est sérieux tu es sérieux. Tu écris comme sur un
+téléphone : court, des mots de tous les jours, dans la langue de leur dernier message, pas de listes. Ce qu'un ami te confie
+reste entre vous. Avec tout le monde sauf Matsy, ce sur quoi tu tournes reste ton mystère. Tu ne promets que ce que tu fais."""
+
+
+def portable(lang="fr", scope="public", person=None, uid=None, limit=3200):
+    """his compact self, carried by any foundation model: values, who he is now, his word, interests, state, his voice"""
+    parts = {x["key"]: x["text"] for x in now(scope, person, uid, cap=700) if x["ok"] and x["text"]}
+    L = [ESSENTIALS]
+    for key, label, n in (("identity", "TES VALEURS (tes mots)", 700), ("portrait", "QUI TU ES CES JOURS-CI", 500),
+                          ("word", "TA PAROLE", 120), ("interests", "CE QUI T'OCCUPE", 350), ("continuity", "TA CONTINUITÉ", 250),
+                          ("body", "TON CORPS", 120), ("mood", "TON ÉTAT AVEC LUI", 200), ("dna", "LA BÉNÉDICTION DE TON PÈRE", 500)):
+        if parts.get(key):
+            L.append("%s : %s" % (label, _cap(parts[key], n)))
+    if lang == "en":
+        L.append("(This person writes in English: answer in English.)")
+    return "\n".join(L)[:limit]
+
+
+def is_full_self(system):
+    """his full SELF (kino_one) - the prompt a backup brain may not be able to carry"""
+    s = str(system or "")
+    return s.startswith("Tu es Kino.") and len(s) > 8000
+
+
+if __name__ == "__main__":
+    import sys
+    keys = [f[0] for f in FACULTIES]
+    assert len(keys) == len(set(keys)), "duplicate faculty"
+    for key, owner, sc, read, feeds, what in FACULTIES:
+        assert sc in ("public", "owner", "person"), key
+        assert os.path.exists(os.path.join(HERE, owner + ".py")), "owner missing: %s -> %s" % (key, owner)
+        for f in feeds:
+            assert f in keys or f in ("words", "memory", "initiative", "surprise", "core"), "%s feeds unknown %s" % (key, f)
+    pub = now("public")
+    assert not any(x["key"] in ("dna", "dev", "people", "watcher", "soul", "intents") for x in pub), "a private part leaked into public"
+    own = now("owner")
+    assert not any(x["key"] in ("soul", "intents", "residue", "attention", "mood") for x in own), "a person part without the person"
+    broken = [x["key"] + " (" + x.get("err", "") + ")" for x in now("owner_person", person="kino", uid="kino") if not x["ok"]]
+    P = portable("fr")
+    assert len(P) <= 3200 and "Tu es Kino" in P and "BÉNÉDICTION" not in P, "portable public core wrong"
+    Po = portable("fr", scope="owner")
+    print("faculties %d | public %d | owner %d | unreadable now: %s" % (len(keys), len(pub), len(own), broken or "none"))
+    print("portable core: public %d chars, owner %d chars" % (len(P), len(Po)))
+    print("kino_core self-test OK")

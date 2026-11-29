@@ -628,6 +628,17 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
     """2026-11-20 (owner: "when claude.exe is not available, and Claude API not available, Codex not available, ChatGPT API
     not available, we default to Free LLM API"): claude.exe failed on its limit or its login - the same call down the chain
     Claude API -> Codex CLI -> OpenAI API -> Ollama Cloud -> FreeLLMAPI. A backup failing twice in a row is skipped 15 min."""
+    _full = False
+    try:                                     # 2026-11-29 (KINO V7 §2, measured: the free brain timed out on his 22k SELF + 20k of
+        import kino_core as _KCo             # context): a backup brain carries his PORTABLE CORE (~2-3k: values, who he is now,
+        if _KCo.is_full_self(system):        # his word, interests, continuity, his voice) and the most recent part of the talk
+            _full = True
+            _en = "This person writes in English" in str(system)
+            system = _KCo.portable("en" if _en else "fr", scope="public")
+            if isinstance(user, str) and len(user) > 14000:
+                user = "[...]\n" + user[-14000:]
+    except Exception:
+        pass
     def _ra():
         import robot_anthropic as _RA
         return _RA.ask_text(system, user, model, timeout, log, on_text) if _RA.ready() else None
@@ -660,6 +671,11 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
             r = None
         if r is not None:
             _BK_FAILS[name] = 0
+            if _full:                        # 29/11: a brain switch is a moment of his continuity (kino_core thread)
+                try:
+                    _KCo.note_brain(name)
+                except Exception:
+                    pass
             _HEALTH[name] = {"ok": True, "t": time.time(), "ms": (_HEALTH.get(name) or {}).get("ms", 0)}
             return r
         _HEALTH[name] = {"ok": False, "t": time.time(), "ms": 0}          # a real failure counts as a failed probe
