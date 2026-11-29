@@ -128,6 +128,12 @@ def mission_paid(mid):
     return None
 
 
+def _over_cap(amt, ccy):
+    """the owner's limit on one checkout (whop.json max_amount_eur, default 2000; other currencies get 1.5x room for rates)"""
+    m = float(cfg().get("max_amount_eur") or 2000)
+    return amt > (m if ccy == "eur" else m * 1.5)
+
+
 def checkout(mid, amount=None, currency=None, title=None, redirect_url=None):
     """a private, single-purchase checkout for this mission's agreed price -> {"ok", "url", "id"} or {"ok": False, "err"}.
     The price comes from the mission (its 'eur' field) unless the owner's side passes the agreed amount explicitly."""
@@ -143,6 +149,8 @@ def checkout(mid, amount=None, currency=None, title=None, redirect_url=None):
     amt = float(amount if amount is not None else (m.get("eur") or 0))
     if amt <= 0:
         return {"ok": False, "err": "the mission has no agreed price"}
+    if _over_cap(amt, ccy):
+        return {"ok": False, "err": "above the owner's limit for one payment - Matsy has to approve this price"}
     with _LK:
         d = _load(e)
         open_ = next((x for x in d["checkouts"] if x["mission"] == mid and x["status"] == "open"
@@ -196,6 +204,8 @@ def checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_
     amt, ccy = round(float(amount or 0), 2), str(currency or DEFAULT_CCY).lower()
     if amt <= 0:
         return {"ok": False, "err": "no price"}
+    if _over_cap(amt, ccy):
+        return {"ok": False, "err": "above the owner's limit for one payment"}
     with _LK:
         d = _load(e)
         o = next((x for x in d["checkouts"] if x["mission"] == ref and x["status"] == "open" and x["currency"] == ccy
