@@ -195,13 +195,20 @@ def decide(rid, yes, by="owner", note=""):
         _rsave(R)
     _log("DECIDE %s %s by %s %s" % (rid, r["status"], by, note))
     if r.get("kind") == "evolve":                     # 2026-11-28 (KINO V7): a change to his own code - yes integrates it
-        try:                                          # (backup, re-applied on current files, checked, committed), no keeps it out
-            import kino_evolve as KEv
-            res = KEv.on_decision(r, yes)
-        except Exception as e:
-            res = "error: %s" % e
-        mark(rid, result=str(res)[:300], done_t=time.time())
-        _log("DONE %s evolve %s" % (rid, res))
+        # 2026-11-29 (owner: "trying to accept the card but it says pas possible"): integrating takes ~40 s (checks, commit, push)
+        # and then restarts the app - the phone gave up, tapped again, and the card was already decided. The answer is
+        # recorded at once; the work runs behind it and its result lands on the card.
+        mark(rid, result="applying" if yes else "refused")
+
+        def _do(r=r, yes=yes, rid=rid):
+            try:
+                import kino_evolve as KEv
+                res = KEv.on_decision(r, yes)
+            except Exception as e:
+                res = "error: %s" % e
+            mark(rid, result=str(res)[:300], done_t=time.time())
+            _log("DONE %s evolve %s" % (rid, res))
+        threading.Thread(target=_do, daemon=True).start()
         return r
     if yes and r.get("kind") == "email":              # an email to someone new: approved -> sent, and that person is allowed now
         try:
