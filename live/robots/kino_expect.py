@@ -72,8 +72,20 @@ def expect(about, guess, kind="world", person=None, conf=0.5, stake=0.5, due_h=2
         if any(x.get("guess") == guess for x in d["open"]):
             return None
         d["n"] = int(d.get("n") or 0) + 1
+        _c0 = round(_num(conf), 2)
+        try:                                 # 2026-11-29 (KINO V7 world model, replayed on his history: Brier 0.289 -> 0.260): his
+            import kino_recall as _Rw, kino_world as _KWo        # confidence meets the record of similar past guesses -
+            _m = _Rw.backend()                                   # cached meaning only (never a wait here; a new one is learned
+            _kt = _KWo._key(about, guess)                        # in the background and counts next time)
+            _kn = _Rw.cached([_kt], _m) if _m else {}
+            if 0 in _kn:
+                _c0 = _KWo.calibrate(about, guess, _c0, vec=_kn[0])[0]
+            elif _m:
+                _Rw._fill_bg([_kt], _m)
+        except Exception:
+            pass
         it = {"id": "e%d" % d["n"], "t": now, "about": str(about or "")[:160], "guess": guess, "kind": kind, "person": person,
-              "conf": round(_num(conf), 2), "stake": round(_num(stake), 2), "due": now + max(0.5, float(due_h or 24)) * 3600,
+              "conf": _c0, "conf_own": round(_num(conf), 2), "stake": round(_num(stake), 2), "due": now + max(0.5, float(due_h or 24)) * 3600,
               "src": src}
         d["open"] = d["open"][-60:] + [it]
         _save(d)
@@ -98,6 +110,11 @@ def _outcome(it, outcome, what, feel="", why="", now=None):
         d["done"] = (d.get("done") or [])[-299:] + [rec]
         _save(d)
     _log("%s %s | guessed: %s | came: %s | surprise %.2f %s" % (outcome.upper(), it["id"], it["guess"], rec["came"], surprise, rec["feel"]))
+    try:                                     # 2026-11-29 (KINO V7 world model): what came teaches his model of how things go
+        import threading as _thw
+        _thw.Thread(target=__import__("kino_world").learn, args=(rec,), daemon=True).start()
+    except Exception:
+        pass
     try:
         import kino_inner as KI
         if outcome == "as_expected":

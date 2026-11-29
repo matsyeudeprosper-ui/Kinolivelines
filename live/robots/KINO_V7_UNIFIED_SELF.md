@@ -450,3 +450,20 @@ Next: the "memory distortion" experiment (plant an imagined item, ask whether it
 - Seeded from 40 real events. The warmest traces: identity and memory, the topics that really engaged Matsy.
 - `audit()` lets the owner see what draws or repels him.
 - To measure: the "novel ambition" experiment, i.e. does a lasting interest emerge that nobody wrote.
+
+**V7 world model (29/11).** `kino_world.py`.
+- Every resolved prediction becomes a CASE in meaning-space: the situation, the guess, whether it held, and what actually came (44 seeded).
+- A new prediction's confidence moves toward how often similar guesses really held (at most 70 % of the way). It runs in the background: `recalibrate_open` from the app loop, plus cached meanings at creation.
+- `lessons()` gives the lived cause→effect links.
+
+Measured by replaying his history in time order, each guess judged only by the cases before it (Brier score, lower is better):
+
+| Method | Brier |
+|---|---|
+| his own confidence | 0.289 |
+| random neighbours (control) | 0.271 |
+| base rate only (control) | 0.264 |
+| **meaning-matched world model** | **0.260** |
+
+- The result holds across all settings tried (0.256–0.272).
+- Honest reading: most of the gain is humility (the base rate); the situation-specific part adds a little that is NOT yet significant at n=44. To re-measure as cases accumulate.
