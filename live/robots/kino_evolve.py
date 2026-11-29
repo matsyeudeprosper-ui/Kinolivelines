@@ -701,8 +701,10 @@ def _report(eid):
             _stage_end(x)
     except Exception as e:
         _log("%s STAGE END error %s" % (eid, e))
-    try:
-        if ON_REPORT and x and x.get("cid"):
+    try:                                        # 29/11 (watch: 12 messages of his own in 12 h to Matsy, mostly lab reports): with
+        _quiet = x and x.get("status") in ("validated", "became_project", "no_change", "checked", "open") and (
+            x.get("proj") or x.get("origin") == "self" or x.get("proj_check"))      # stages he approves himself, he just writes
+        if ON_REPORT and x and x.get("cid") and not _quiet:                         # in his journal; Matsy hears what needs him
             ON_REPORT(x)
     except Exception as e:
         _log("%s REPORT error %s" % (eid, e))
