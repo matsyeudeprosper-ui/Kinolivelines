@@ -115,13 +115,16 @@ def run(cmd, timeout=120, max_out=12000):
 def _rload():
     try:
         return json.load(open(REQ, encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return []
 
 
 def _rsave(R):
     tmp = REQ + ".tmp"
-    open(tmp, "w", encoding="utf-8").write(json.dumps(R, ensure_ascii=False, indent=1))
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(R, fh, ensure_ascii=False, indent=1, allow_nan=False)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, REQ)
 
 
@@ -130,6 +133,10 @@ ON_TELL = None                  # set by the app: (what, why) -> he says it to M
 
 def request(what, why, command="", kind="admin", extra=None):
     """a request for something outside his world (the owner decides)"""
+    reserved = {"id", "t", "what", "why", "command", "kind", "status", "by",
+                "note", "decided_t", "done_t", "result", "code"}
+    if extra is not None and (not isinstance(extra, dict) or reserved.intersection(extra)):
+        raise ValueError("Invalid request metadata")
     # 2026-11-28 (owner: "lots of permission cards, as if he was doing nothing but asking - he should have some sense of
     # autonomy"): an admin request with NO command runs nothing when approved - it was never a permission ("Salut Matsy, je
     # pense à toi", "can you provide synchronised BTC series"). It is something he wants to SAY or ASK: it goes to Matsy's
@@ -143,17 +150,13 @@ def request(what, why, command="", kind="admin", extra=None):
             _log("ON_TELL error %s" % e)
     with _LK:
         R = _rload()
-        if any(r["status"] == "waiting" and r["what"] == what for r in R):
-            return None
-        # 2026-11-13 (watch: 23 cards "send email to Trattoria Don Vito" in 2 h, worded a little differently each time): a
-        # request that looks like one already waiting is the same request; and at most 6 new ones reach Matsy in 2 h
-        _w = lambda t: {x for x in re.findall(r"[\w@.]{4,}", str(t).lower())}
-        _me = _w(what)
+        # Approval is bound to the exact proposed operation, not overlapping prose.
         for r0 in R:
-            if r0["status"] == "waiting" and _me:
-                _o = _w(r0["what"])
-                if _o and len(_me & _o) / float(min(len(_me), len(_o))) >= 0.6:
-                    return None
+            if (r0.get("status") == "waiting" and r0.get("kind") == kind
+                    and r0.get("command") == str(command)[:2000]
+                    and r0.get("what") == str(what)[:300]
+                    and all(r0.get(k) == v for k, v in (extra or {}).items())):
+                return None
         if sum(1 for r0 in R if time.time() - float(r0.get("t") or 0) < 7200) >= 6 and kind not in ("buy", "paycheck"):
             _log("REQUEST HELD (6 in 2 h already): %s" % str(what)[:150])
             return None
@@ -161,7 +164,9 @@ def request(what, why, command="", kind="admin", extra=None):
              "command": str(command)[:2000], "kind": kind, "status": "waiting"}
         r.update(extra or {})
         R.append(r)
-        _rsave(R[-200:])
+        waiting = [x for x in R if x.get("status") == "waiting"]
+        history = [x for x in R if x.get("status") != "waiting"][-200:]
+        _rsave(sorted(waiting + history, key=lambda x: x["t"]))
     _log("REQUEST %s %s | %s" % (r["id"], r["what"], r["command"][:200]))
     try:
         if ON_REQUEST:
@@ -185,7 +190,9 @@ def requests(status=None):
 
 
 def decide(rid, yes, by="owner", note=""):
-    """the owner's answer; an approved admin command is run by the app (as administrator) and the result kept"""
+    """Trusted app entry point; caller authentication remains at the app boundary."""
+    if type(yes) is not bool:
+        return None
     with _LK:
         R = _rload()
         r = next((x for x in R if x["id"] == rid), None)
@@ -291,7 +298,7 @@ def decide(rid, yes, by="owner", note=""):
             except Exception as e:
                 mark(rid, result=str(e)[:200])
         return r
-    if yes and r.get("command"):
+    if yes and r.get("command") and r.get("kind") == "admin":
         import subprocess
         try:
             p = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", r["command"]],
