@@ -211,13 +211,6 @@ def step(W, log=None, now=None):
                           stake=0.3 + 0.5 * dep, due_h=j.get("expect_hours", 24), src="meditation")
         except Exception:
             pass
-        try:                                                 # an "aha": it settles in his spirit now, not on a weekly timer
-            if len(str(j.get("insight") or "")) > 20 and not it.get("person"):
-                # Store the candidate as reflection, not a proven skill or fact.
-                # Independent review must establish what was learned before promotion.
-                pass
-        except Exception:
-            pass
         try:                                                 # a question he wants answered becomes one of his own to look into
             if rec["question"] and dep >= 0.4 and not it.get("person"):
                 import kino_preocc as KP
