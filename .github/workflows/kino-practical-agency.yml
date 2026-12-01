@@ -1,0 +1,39 @@
+name: Kino practical agency
+on:
+  push:
+    branches: [staging, 'chatgpt/**', 'claude/**']
+    paths:
+      - '.github/workflows/kino-practical-agency.yml'
+      - 'live/robots/kino_hands.py'
+      - 'live/robots/kino_toolbox.py'
+      - 'live/robots/kino_work.py'
+      - 'live/review/test_kino_practical_agency.py'
+  pull_request:
+    branches: [staging, main]
+    paths:
+      - '.github/workflows/kino-practical-agency.yml'
+      - 'live/robots/kino_hands.py'
+      - 'live/robots/kino_toolbox.py'
+      - 'live/robots/kino_work.py'
+      - 'live/review/test_kino_practical_agency.py'
+permissions:
+  contents: read
+jobs:
+  agency:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile
+        run: python -m py_compile live/robots/kino_hands.py live/robots/kino_toolbox.py live/robots/kino_work.py live/review/test_kino_practical_agency.py
+      - name: Offline agency regressions
+        run: python live/review/test_kino_practical_agency.py -v
