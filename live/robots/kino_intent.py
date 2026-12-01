@@ -16,7 +16,7 @@ less (learn) - read by the harvest, never a rule. Field-agnostic: nothing here k
 Store robots/kino_intents.json {person: {"items": [...], "learn": {kind: {"good", "flat"}}, "harvest_t", "harvest_lu"}}.
 Log robots/kino_intent.log.
 """
-import json, os, re, threading, time
+import json, math, os, re, threading, time, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_intents.json")
@@ -184,18 +184,21 @@ def _birth(W, person, system, msg, tag, log, now):
                     continue
                 k = str(x.get("kind") or "").strip()
                 t = " ".join(str(x.get("text") or "").split())[:300]
-                if k not in KINDS or len(t) < 12:
+                if k not in KINDS or not t:
                     continue
-                w = _words(t)
-                if any(len(w & _words(y["text"])) >= max(3, len(w) // 2) for y in cur + p["items"][-12:]):
-                    continue                          # already in mind, or already said
+                # The model sees existing intentions and judges semantic overlap.
+                # This exact identity check only prevents literal replay.
+                if any(y.get("kind") == k and y.get("text") == t for y in cur + p["items"][-12:]):
+                    continue
                 if len(cur) >= MAX_OPEN:
                     break
                 try:
-                    ah = max(0.0, min(96.0, float(x.get("after_h") or 0)))
-                except Exception:
-                    ah = 0.0
-                it = {"id": "i%d%03d" % (int(now), len(p["items"]) % 1000), "kind": k, "text": t,
+                    ah = float(x.get("after_h") or 0)
+                    if not math.isfinite(ah) or not 0 <= ah < LIFE_H:
+                        continue
+                except (ValueError, TypeError):
+                    continue
+                it = {"id": "i" + uuid.uuid4().hex, "kind": k, "text": t,
                       "why": " ".join(str(x.get("why") or "").split())[:200], "t": now, "ripe_t": now + ah * 3600,
                       "state": "waiting"}
                 if tag:
@@ -350,42 +353,40 @@ def after_wish(event, said, now=None):
 
 # ------------------------------------------------------------------ how the person answered (felt, then read by the harvest)
 def on_member(person, text, t=None):
-    """their message: an intention he voiced lately was welcomed (they answered with something) or not"""
+    """Record a reply as an observation, not approval of any intention.
+
+    Reply length, language and silence cannot establish whether an initiative
+    was welcome. A future scoped semantic assessment may attribute evidence
+    to a specific intention. Never send private relationship text into the
+    global associative store from here.
+    """
     t = t or time.time()
-    words = len(str(text or "").split())
+    if not str(text or "").strip():
+        return
     with _LK:
         d = _load()
-        p = _P(d, person)
-        ch = False
-        for x in p["items"]:
-            if x.get("state") == "voiced" and not x.get("outcome") and 0 <= t - float(x.get("voiced_t") or 0) <= 3 * 3600:
-                x["outcome"] = "good" if words >= 3 else "flat"
-                L = p["learn"].setdefault(x["kind"], {})
-                L[x["outcome"]] = int(L.get(x["outcome"]) or 0) + 1
-                ch = True
-                _log("%s OUTCOME %s (%s) %s | they wrote: %s" % (person, x["outcome"], x["kind"], x["text"][:80], str(text)[:80]))
-                try:                                   # 2026-11-29 (subconscious): what landed leaves warmth, what fell flat a chill
-                    __import__("kino_implicit").learn(x["text"], 0.6 if x["outcome"] == "good" else -0.3)
-                except Exception:
-                    pass
-        if ch:
+        p = d.get(person) or {}
+        pending = [x for x in p.get("items", []) if x.get("state") == "voiced"
+                   and not x.get("outcome") and not x.get("reply_observed_t")
+                   and 0 <= t - float(x.get("voiced_t") or 0) <= 3 * 3600]
+        if len(pending) == 1:
+            pending[0]["reply_observed_t"] = t
             _save(d)
 
 
 def settle(person, now=None):
-    """voiced and no answer within 3 h: it fell flat"""
+    """An observation window elapsed; this is not evidence of rejection."""
     now = now or time.time()
     with _LK:
         d = _load()
-        p = _P(d, person)
-        ch = False
-        for x in p["items"]:
-            if x.get("state") == "voiced" and not x.get("outcome") and now - float(x.get("voiced_t") or 0) > 3 * 3600:
-                x["outcome"] = "flat"
-                L = p["learn"].setdefault(x["kind"], {})
-                L["flat"] = int(L.get("flat") or 0) + 1
-                ch = True
-        if ch:
+        p = d.get(person) or {}
+        changed = False
+        for x in p.get("items", []):
+            if (x.get("state") == "voiced" and not x.get("outcome")
+                    and now - float(x.get("voiced_t") or 0) > 3 * 3600):
+                x["outcome"] = "unassessed"
+                changed = True
+        if changed:
             _save(d)
 
 
@@ -448,7 +449,7 @@ if __name__ == "__main__":
     ev = "WISH TO TALK ... 1) " + urge_text(r[0])
     after_wish(ev, "Want to look together at why this morning's trades kept losing?", now + 120)
     on_member("p", "yes good idea let's do it", now + 600)
-    assert weight("p", "invite") > 0.75 and weight("p", "ask") == 0.75
+    assert weight("p", "invite") == 0.75 and weight("p", "ask") == 0.75
     assert "bedtime" in block("p", now + 700)
     assert ripe("p", now + 11 * 3600)[0]["kind"] == "follow_up"
     # life harvest: someone he knows crosses his mind while away - not during a warm talk, not right after a harvest

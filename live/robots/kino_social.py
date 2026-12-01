@@ -16,7 +16,7 @@ availability". So nothing here hides a number or slows a reply; each piece is a 
 
 Store robots/kino_social.json (git-ignored).
 """
-import json, os, re, threading, time
+import json, math, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_social.json")
@@ -314,8 +314,8 @@ ALWAYS_D = ALWAYS + ("SUR LA SCÈNE DE TA TÊTE", "ON THE STAGE OF YOUR MIND", "
 def memfocus(mem, cue, keep=12, gist=150, tier2=6):
     """round 6 (working memory): people recall what fits the moment; the rest is a vague awareness. What touches the
     moment (his words, the event) and what is always with him (his read of him, the two of them, his state) stay whole.
-    2026-11-21 (v4 step 4 D): recall by MEANING in any language (kino_recall, multilingual embeddings; word overlap when no
-    embedding answers), the inner state folded into one, and only the next `tier2` blocks as a gist - the rest of what he
+    Recall by meaning in any language (kino_recall, multilingual embeddings). When embeddings are unavailable, preserve
+    structural priorities and original order; no lexical fallback. Only the next `tier2` blocks become a gist - the rest of what he
     knows waits for a moment it fits (a person does not hold 60 things in mind at once)."""
     blocks, cur = [], []
     for ln in str(mem or "").split("\n"):
@@ -330,7 +330,6 @@ def memfocus(mem, cue, keep=12, gist=150, tier2=6):
     blocks = [b for b in blocks if b.strip()]
     if any(b.startswith(("SUR LA SCÈNE DE TA TÊTE", "ON THE STAGE OF YOUR MIND")) for b in blocks):
         blocks = [b for b in blocks if not b.startswith(INNER_FOLD)]
-    cw = _w(cue)
     sim = None
     try:
         import kino_recall as _KR
@@ -339,9 +338,10 @@ def memfocus(mem, cue, keep=12, gist=150, tier2=6):
         sim = None
     sc = []
     for i, b in enumerate(blocks):
-        s = 2.0 * min(4, len(cw & _w(b)))
-        if sim and i in sim:                           # meaning: 0.35 -> 0, 0.80 -> 9 (comparable to 4 shared words)
-            s = max(s, 20.0 * max(0.0, sim[i] - 0.35))
+        # A missing semantic observation is not evidence of relevance.
+        # Keep existing structural priorities and stable order, not word overlap.
+        value = (sim or {}).get(i)
+        s = 20.0 * max(0.0, value - 0.35) if isinstance(value, (int, float)) and math.isfinite(value) else 0.0
         if b.startswith(ALWAYS_D):
             s += 100
         sc.append((s - 0.01 * i, i))
