@@ -16,7 +16,7 @@ Execution rule: code Kino changed only ever RUNS as the Windows user kino, in hi
 no keys). This side compiles and reads the AST (nothing executes) and judges what his code PRINTED.
 Authority rule: origin "admin" only from is_admin on the server; anyone else's words are impressions he weighs.
 """
-import difflib, hashlib, json, os, re, shutil, subprocess, sys, threading, time, uuid
+import difflib, hashlib, json, os, re, shutil, stat, subprocess, sys, threading, time, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIVE = os.path.dirname(HERE)
@@ -37,6 +37,7 @@ PROTECTED = {
     "kino_x.py", "kino_postcard.py", "kino_clients.py", "kino_zernio.py", "robot_warm.py",
     "kino_dna.py",                        # 29/11: his father's blessing - only Matsy changes it
     "kino_whop.py",                       # 29/11: card payments (Whop) - trusted financial side
+    "kino_core.py",                       # Unified Self kernel: enforces cross-faculty privacy scopes
 }
 _SECRET_RE = re.compile(r"(?i)(sk-[a-z0-9_-]{16,}|ghp_[a-z0-9]{20,}|xox[abp]-[a-z0-9-]{10,}|AKIA[0-9A-Z]{16}|"
                         r"(?:api[_-]?key|token|secret|password|passwd)\s*[=:]\s*['\"][^'\"]{8,}['\"])")
@@ -93,7 +94,8 @@ def journal(eid, kind, text):
 
 
 def editable(name):
-    return bool(re.match(r"^kino_[a-z0-9_]+\.py$", name)) and name not in PROTECTED
+    # This is filename/protocol validation, not conversational matching.
+    return isinstance(name, str) and bool(re.fullmatch(r"kino_[a-z0-9_]+\.py", name)) and name not in PROTECTED
 
 
 # ------------------------------------------------------------------ the lab (his world)
@@ -196,10 +198,21 @@ def apply_edits(root, edits, dry=False):
     """edits [(file, old, new)] / new files [(file, None, text)] on root -> (ok, why); all or nothing"""
     staged = {}
     for f, old, new in edits:
-        f = os.path.basename(f.strip())
+        # Validate the original filename: never silently turn a path into
+        # an authorized basename. Reject filesystem aliases as well.
         if not editable(f):
             return False, "%s is not his to change" % f
         p = os.path.join(root, f)
+        try:
+            info = os.lstat(p)
+        except FileNotFoundError:
+            info = None
+        except OSError:
+            return False, "%s cannot be safely inspected" % f
+        if info is not None and (
+                not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                or getattr(info, "st_file_attributes", 0) & 0x400):
+            return False, "%s is not an ordinary independent file" % f
         cur = staged.get(f)
         if cur is None:
             cur = open(p, encoding="utf-8").read() if os.path.exists(p) else None
