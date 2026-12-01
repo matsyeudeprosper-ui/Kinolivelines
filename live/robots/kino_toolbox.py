@@ -58,7 +58,7 @@ def _log(line):
 def _load():
     try:
         return json.load(open(STORE, encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return {"tools": {}, "proposals": [], "runs": []}
 
 
@@ -67,7 +67,10 @@ def _mut(fn):
         d = _load()
         fn(d)
         tmp = STORE + ".tmp"
-        json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(d, fh, ensure_ascii=False, indent=1, allow_nan=False)
+            fh.flush()
+            os.fsync(fh.fileno())
         os.replace(tmp, STORE)
         return d
 
@@ -101,7 +104,7 @@ def propose(name, path, purpose, W=None, log=None):
         return {"ok": False, "why": "too long (%d characters, max %d) - keep a tool small, one job" % (len(b), MAX_SIZE)}
     code = b.decode("utf-8", "replace")
     old = (d.get("tools") or {}).get(name)
-    if old and old.get("sha") == _sha(b):
+    if old and old.get("sha") == _sha(b) and old.get("purpose") == purpose:
         return {"ok": True, "why": "already approved, unchanged"}
     hits = [r for r in _BANNED if re.search(r, code, re.I)]
     if hits:
@@ -114,9 +117,9 @@ def propose(name, path, purpose, W=None, log=None):
                            models=("sonnet",), timeout=150, log=log, warm=False)
         except Exception as e:
             _log("REVIEW-ERR %s %s" % (name, e))
-        if not isinstance(v, dict) or "ok" not in v:
+        if not isinstance(v, dict) or type(v.get("ok")) is not bool:
             return {"ok": False, "why": "the review did not answer - try again later"}
-    rec = {"t": time.time(), "day": _today(), "name": name, "sha": _sha(b), "purpose": purpose, "ok": bool(v.get("ok")),
+    rec = {"t": time.time(), "day": _today(), "name": name, "sha": _sha(b), "purpose": purpose, "ok": v.get("ok") is True,
            "why": str(v.get("why") or "")[:400], "fix": str(v.get("fix") or "")[:400]}
     if rec["ok"]:
         dst = os.path.join(NET, "approved", name + ".py")
