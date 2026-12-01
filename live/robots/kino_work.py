@@ -187,6 +187,25 @@ MISSION_TIME = ("CLIENT MISSIONS - Kino s'en occupe (Matsy 08/11: people come to
 # 2026-11-12 (owner: "like the Claude Code terminal - even while we wait there is a line saying what he is doing; make it
 # more interesting"): each mission step leaves a live line for the person's chat - robots/kino_doing.json {cid: {...}}
 DOING = os.path.join(HERE, "kino_doing.json")
+_DOING_LK = threading.Lock()
+_SESSION_LK = threading.Lock()
+
+
+def _doing_load():
+    try:
+        with open(DOING, encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return {}
+
+
+def _doing_save(d):
+    tmp = DOING + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, DOING)
 _DOING_ICON = {"search": "🔎", "find": "📍", "fetch": "🌐", "browse": "🌐", "read": "📄", "run": "⚙️", "write": "✍️",
                "email": "✉️", "outreach": "✉️", "toot": "💬", "skeet": "💬", "xpost": "💬", "mission": "📨", "help_task": "🙋",
                "help_ask": "🙋", "card": "💌", "delegate": "👥", "note": "🗒️", "site": "🏗️", "deploy": "🚀", "preview": "🎨",
@@ -195,29 +214,28 @@ _DOING_ICON = {"search": "🔎", "find": "📍", "fetch": "🌐", "browse": "�
 
 def doing_set(cid, mid, action, text, step):
     try:
-        try:
-            D = json.load(open(DOING, encoding="utf-8"))
-        except Exception:
-            D = {}
-        now = time.time()
-        D = {k: v for k, v in D.items() if now - float(v.get("t") or 0) < 3600}
-        x = D.get(cid) or {}
-        trail = ([x.get("text")] + (x.get("trail") or []))[:2] if x.get("text") and x.get("mid") == mid else []
-        D[cid] = {"t": now, "since": x.get("since") if x.get("mid") == mid else now, "mid": mid, "icon": _DOING_ICON.get(action, "✨"),
-                  "text": str(text)[:120], "trail": [t for t in trail if t], "step": step}
-        tmp = DOING + ".tmp"
-        json.dump(D, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
-        os.replace(tmp, DOING)
+        with _DOING_LK:
+            D = _doing_load()
+            now = time.time()
+            D = {k: v for k, v in D.items() if now - float(v.get("t") or 0) < 3600}
+            x = D.get(cid) or {}
+            trail = ([x.get("text")] + (x.get("trail") or []))[:2] if x.get("text") and x.get("mid") == mid else []
+            D[cid] = {"t": now, "since": x.get("since") if x.get("mid") == mid else now,
+                      "mid": mid, "icon": _DOING_ICON.get(action, "✨"), "text": str(text)[:120],
+                      "trail": [t for t in trail if t], "step": step}
+            _doing_save(D)
     except Exception:
         pass
 
 
 def doing_end(cids=None):
-    """the session is over: their live line goes (all of this session's chats)"""
+    """Clear only explicitly identified chats; never accidentally clear everyone."""
+    if cids is None:
+        return
     try:
-        D = json.load(open(DOING, encoding="utf-8"))
-        D = {k: v for k, v in D.items() if cids is not None and k not in cids}
-        json.dump(D, open(DOING, "w", encoding="utf-8"), ensure_ascii=False)
+        with _DOING_LK:
+            D = _doing_load()
+            _doing_save({k: v for k, v in D.items() if k not in cids})
     except Exception:
         pass
 
@@ -1822,9 +1840,10 @@ def _step(W, ctx, log):
 
 def session(W, person, uid, log=None, task=None, project="", lane="on", care=None, why=None):
     """one work session -> summary dict or None (lane "on" = the main one, "lab" = the trading lab, side by side)"""
-    if _BUSY[lane]:
-        return None
-    _BUSY[lane] = True
+    with _SESSION_LK:
+        if _BUSY.get(lane, False):
+            return None
+        _BUSY[lane] = True
     t0 = time.time()
     _WIF = os.path.join(HERE, "work_inflight.json" if lane == "on" else "work_inflight_%s.json" % lane)   # restart.ps1 waits
     try:
@@ -2093,7 +2112,6 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             pass
         return rec
     finally:
-        _BUSY[lane] = False
         try:
             os.remove(_WIF)
         except Exception:
@@ -2103,6 +2121,9 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 _BR.pop("b").close()
         except Exception:
             pass
+        finally:
+            with _SESSION_LK:
+                _BUSY[lane] = False
 
 
 def block(lang="fr", sessions=True):
