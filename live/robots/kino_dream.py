@@ -110,12 +110,5 @@ def night(W, log=None, now=None, reviewed_fragments=None):
 
 
 def woke_now(now=None):
-    """what he woke with, while it is still with him (it competes for the stage of his mind)"""
-    now = now or time.time()
-    D = _load().get("dreams") or []
-    if D and D[-1].get("scope") == "reviewed_shared" and D[-1].get("woke_with") and 0 <= now - float(D[-1]["t"]) < WOKE_H * 3600:
-        # Existing consumers expect a waking experience, not a hypothesis.
-        # Keep simulation results in the review record until callers support provenance.
-        return None
+    """Legacy experience channel: simulations never enter it as memories."""
     return None
-
