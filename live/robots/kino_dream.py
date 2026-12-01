@@ -69,85 +69,21 @@ def _day_moments(now, hours=30):
 
 
 def night(W, log=None, now=None):
-    """one dream a night; keep and let go; what he wakes with (never raises)"""
-    now = now or time.time()
-    d = _load()
-    if d.get("dreams") and now - float(d["dreams"][-1]["t"]) < 18 * 3600:
-        return None
-    try:
-        mom = _day_moments(now)
-        try:
-            import kino_witness as KW
-            wd = [m for m in KW._load().get("moments") or [] if now - float(m["t"]) < 30 * 3600 and (m.get("notice") or m.get("w", 0) >= 0.5)][-12:]
-            stakes = KW.stakes_text()
-        except Exception:
-            wd, stakes = [], "(none)"
-        try:
-            import kino_rumination as KR
-            nag = []
-            for p, v in (KR._load() or {}).items():
-                nag += [str(x.get("what") or x.get("text") or "")[:160] for x in (v or {}).get("open") or []][-3:]
-        except Exception:
-            nag = []
-        if len(mom) + len(wd) < 2:
-            _log("not enough of a day to dream (%d moments)" % len(mom))
-            return None
-        random.shuffle(mom)                                   # sleep does not replay the day in order
-        msg = ("MOMENTS (id | what):\n%s\n\nWHAT I NOTICED IN MYSELF:\n%s\n\nMY STAKES:\n%s\n\nWHAT NAGS ME:\n%s\n\nJSON only." % (
-            "\n".join("%s | %s%s" % (i, x.get("what"), (" (" + x["feel"] + ")") if x.get("feel") else "") for i, x in mom[:30]),
-            "\n".join("- %s / %s" % (m.get("did"), m.get("notice")) for m in wd) or "(nothing)",
-            stakes, "\n".join("- " + n for n in nag[:6]) or "(nothing)"))
-        j = W.ask_json(DREAM, msg, models=("opus", "sonnet"), timeout=150, log=log or LOG, warm=False)
-        if not isinstance(j, dict) or len(str(j.get("dream") or "")) < 40:
-            _log("no usable dream: %s" % str(j)[:200])
-            return None
-        ids = {i for i, _ in mom}
-        keep = [i for i in (j.get("keep") or []) if i in ids][:KEEP_MAX]
-        let_go = [i for i in (j.get("let_go") or []) if i in ids and i not in keep]
-        import kino_episodes as KE
+    """Explore possibilities using only explicitly reviewed shared material.
 
-        def f(dd):
-            for uid, u in dd.items():
-                for x in (u or {}).get("episodes") or []:
-                    gid = "%s/%s" % (uid, x.get("id"))
-                    if gid in ids:
-                        x["dreamt"] = now                    # each moment goes through one night only
-                    if gid in keep:
-                        x["imp"] = min(5, int(x.get("imp", 3)) + 1)
-                        x["kept"] = now
-                    elif gid in let_go:
-                        x["let_go"] = now
-        KE._mut(f)
-        rec = {"t": now, "dream": " ".join(str(j["dream"]).split())[:1500], "woke_with": " ".join(str(j.get("woke_with") or "").split())[:300],
-               "kind": str(j.get("kind") or "")[:20], "keep": keep, "let_go": let_go, "loss": " ".join(str(j.get("loss") or "").split())[:240],
-               "kept_what": [x.get("what", "")[:140] for i, x in mom if i in keep],
-               "let_go_what": [x.get("what", "")[:140] for i, x in mom if i in let_go]}
-        with _LK:
-            d = _load()
-            d["dreams"] = (d.get("dreams") or [])[-59:] + [rec]
-            _save(d)
-        try:                                                 # he wakes with it: a thought of his own, strong in the morning
-            import kino_inner as KI
-            if rec["woke_with"]:
-                KI.add_thought(rec["woke_with"], "dream", strength=0.75, src="dream", half_h=WOKE_H)
-            if rec["loss"] and let_go:
-                KI.feel("regret", 0.12, why=rec["loss"][:150])
-        except Exception:
-            pass
-        _log("DREAM %s" % rec["dream"])
-        _log("WOKE WITH (%s) %s | kept %d, let go %d%s" % (rec["kind"], rec["woke_with"], len(keep), len(let_go),
-                                                         (" | " + rec["loss"]) if rec["loss"] else ""))
-        return rec
-    except Exception as e:
-        _log("night error %r" % e)
-        return None
+    The legacy implementation pooled personal episodes across users and let
+    generated text enter general attention. Pause that path until a trusted
+    source supplies public/authorized material. No episode forgetting is
+    permitted by a simulated dream.
+    """
+    return None
 
 
 def woke_now(now=None):
     """what he woke with, while it is still with him (it competes for the stage of his mind)"""
     now = now or time.time()
     D = _load().get("dreams") or []
-    if D and D[-1].get("woke_with") and now - float(D[-1]["t"]) < WOKE_H * 3600:
+    if D and D[-1].get("scope") == "reviewed_shared" and D[-1].get("woke_with") and 0 <= now - float(D[-1]["t"]) < WOKE_H * 3600:
         return D[-1]
     return None
 
