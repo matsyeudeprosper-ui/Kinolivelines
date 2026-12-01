@@ -47,7 +47,7 @@ HUMAN_Q = [
 def _load():
     try:
         return json.load(open(F, encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return {}
 
 
@@ -55,7 +55,10 @@ def _mut(fn):
     with _LOCK:
         d = _load()
         out = fn(d)
-        json.dump(d, open(F + ".tmp", "w", encoding="utf-8"), ensure_ascii=False)
+        with open(F + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(d, fh, ensure_ascii=False, allow_nan=False)
+            fh.flush()
+            os.fsync(fh.fileno())
         os.replace(F + ".tmp", F)
         return out
 
@@ -65,12 +68,11 @@ def add_entry(text, kind, uid=None, data=None):
     text = str(text or "").strip()[:400]
     if not text:
         return False
-    import re as _re0
-    text = _re0.sub(r"(\d)\.(\d)", r"\1,\2", text)        # French decimals, like the rest of what he says
+    # Preserve the actual text and numeric notation, regardless of language.
 
     def f(d):
         J = d.setdefault("journal", [])
-        if any(x["text"] == text for x in J[-30:]):
+        if any(x.get("uid") == uid and x.get("kind") == kind and x["text"] == text for x in J[-30:]):
             return False
         J.append({"t": int(time.time()), "kind": kind, "uid": uid, "text": text, "data": data or None})
         d["journal"] = J[-120:]
@@ -170,18 +172,32 @@ def human_asked(uid, hid, cid):
 
 
 def human_answer_maybe(uid, cid, text):
-    """their next message after his question (within an hour, same conversation) is their answer - kept in his journal"""
-    d = _load()
-    p = ((d.get("human") or {}).get(uid) or {}).get("pending")
-    if not p or p.get("cid") != cid or time.time() - float(p.get("t") or 0) > 3600 or len(str(text or "").strip()) < 8:
+    """Retain a possible reply privately; do not turn proximity into knowledge.
+
+    A future semantic review must establish whether the reply answered the
+    question before it becomes a lesson. Keep existing API compatibility:
+    False means no confirmed answer was journaled.
+    """
+    if not uid or not cid or not str(text or "").strip():
         return False
 
-    def f(dd):
-        dd["human"][uid]["pending"] = None
-        dd["human"][uid].setdefault("answers", []).append({"i": p["i"], "a": str(text)[:300], "t": int(time.time())})
-    _mut(f)
-    add_entry("Je lui ai demandé « %s » - il m'a répondu : « %s »" % (HUMAN_Q[p["i"]][0], str(text).strip()[:220]), "human", uid)
-    return True
+    def f(d):
+        h = (d.get("human") or {}).get(uid)
+        p = (h or {}).get("pending")
+        if not p or p.get("cid") != cid:
+            return False
+        now = time.time()
+        if not 0 <= now - float(p.get("t") or 0) <= 3600:
+            return False
+        candidate = {"i": p["i"], "cid": cid, "text": str(text)[:300],
+                     "t": int(now), "status": "unassessed"}
+        candidates = h.setdefault("reply_candidates", [])
+        if not any(x.get("i") == candidate["i"] and x.get("cid") == cid
+                   and x.get("text") == candidate["text"] for x in candidates[-10:]):
+            candidates.append(candidate)
+            h["reply_candidates"] = candidates[-20:]
+        return False
+    return _mut(f)
 
 
 # ---------------------------------------------------------------- 4 heads-up: the hours when markets usually move
