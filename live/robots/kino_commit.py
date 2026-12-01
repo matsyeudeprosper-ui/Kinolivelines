@@ -82,6 +82,20 @@ def _same(a, b):
     return bool(A and B) and len(A & B) >= 0.5 * min(len(A), len(B))
 
 
+def _same_open_commitment(x, uid, cid, kind, what):
+    """Conservative deduplication for ordinary promises.
+
+    Shared vocabulary is not proof of the same obligation (e.g. train
+    booking versus train refund). Retain the legacy matching for trading
+    and chart actions until their dispatch/idempotency paths are reviewed.
+    """
+    if x["cid"] != cid or x["uid"] != uid or x["status"] != "open":
+        return False
+    if kind in ("test", "build", "show"):
+        return x["what"] == what or _same(x["what"], what)
+    return x["kind"] == kind and " ".join(x["what"].split()) == " ".join(what.split())
+
+
 def add(uid, cid, items, src="text", said=""):
     """items: [{what, kind, minutes}] -> the ids added (an open commitment saying the same thing in this chat is not doubled)"""
     now = time.time()
@@ -93,7 +107,7 @@ def add(uid, cid, items, src="text", said=""):
             what = str(it.get("what") or "").strip()[:120]
             if not what:
                 continue
-            if any(x["cid"] == cid and x["status"] == "open" and (x["what"] == what or _same(x["what"], what)) for x in d["items"]):
+            if any(_same_open_commitment(x, uid, cid, kind, what) for x in d["items"]):
                 continue
             try:
                 mins = max(1, min(2880, int(it.get("minutes") or DEFAULT_MIN[kind])))
