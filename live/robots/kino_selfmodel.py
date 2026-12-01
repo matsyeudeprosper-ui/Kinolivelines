@@ -37,7 +37,7 @@ METRICS = {
     "share_pct": ("sharing something of your own (vs asking)", "partager quelque chose de toi (plutôt que demander)"),
     "disagree": ("daring to disagree", "oser ne pas être d'accord"),
     "laughs_per_100_replies": ("making him laugh", "le faire rire"),
-    "member_one_word_pct": ("his one-word answers (a sign he drifts off)", "ses réponses d'un mot (signe qu'il décroche)"),
+    # Reply length is not evidence of engagement across languages.
     "own_msgs": ("messages of your own initiative", "messages de ta propre initiative"),
     "slips_pct": ("mistakes he or you noticed in your messages (wrong number, wrong robot...), per 100 replies",
                   "erreurs remarquées dans tes messages (mauvais chiffre, mauvais robot...), pour 100 réponses"),
@@ -269,8 +269,8 @@ yourself honestly, the way a person decides to work on one thing about themselve
 numbers from your own day card. Choose ONE thing YOU want to change (your choice, from what matters to you - not to please),
 and the number that will tell you if it worked. The number must really measure that change: if what you would like to change
 has no number below, choose something else that does - a change you cannot check is only a wish. JSON only:
-{"change": "what you want to change, first person, one sentence, in French", "metric": "one key from METRICS", "want": "up|down",
- "why": "why it matters to you, one sentence, French"}"""
+{"change": "what you want to change, first person, one sentence, in the language appropriate to this relationship", "metric": "one key from METRICS", "want": "up|down",
+ "why": "why it matters to you, one sentence"}"""
 
 
 def growth_night(W, person, self_text, log=None):
@@ -279,6 +279,15 @@ def growth_night(W, person, self_text, log=None):
     G = P0.get("project")
     now = time.time()
     if G:
+        if G.get("metric") not in METRICS or G.get("want") not in ("up", "down"):
+            def retire(d):
+                p = _P(d, person)
+                if p.get("project") == G:
+                    old = p.pop("project")
+                    old.update(verdict="unclear", end=now, reason="unsupported metric or direction")
+                    p["past"] = (p.get("past") or [])[-9:] + [old]
+            _mut(retire)
+            return None
         day = time.strftime("%Y-%m-%d", time.gmtime(now - 86400))
         m = _measure(person, [day])
         if G["metric"] in m and m.get("_replies", 0) >= 2:
@@ -306,15 +315,14 @@ def growth_night(W, person, self_text, log=None):
                 g.update(after=None if after is None else round(after, 1), verdict=verdict, end=now)
                 P.setdefault("past", []).append(g)
                 P["past"] = P["past"][-10:]
-                if verdict == "kept":
-                    P["kept"].append({"t": now, "text": g["change"]})
-                    P["kept"] = P["kept"][-8:]
+                # Observational metric change is not proof that the
+                # project caused an improvement; retain it for review only.
         _mut(f2)
         _log("GROWTH-END %s %s base %s after %s (%s)" % (person, G["change"][:80], b, after, verdict))
         try:
             import kino_inner as KI
-            KI.feel("proud" if verdict == "kept" else "regret", 0.35 if verdict == "kept" else 0.2,
-                    why=("j'ai réussi à changer : " if verdict == "kept" else "je n'ai pas réussi à changer : ") + G["change"][:100])
+            if verdict != "unclear":
+                KI.feel("careful", 0.15, why="Observed metric change; causal effect unverified: " + G["change"][:100])
         except Exception:
             pass
         return None
@@ -328,10 +336,12 @@ def growth_night(W, person, self_text, log=None):
             self_text[:8000], nums, past or "-"), models=("opus", "sonnet"), timeout=120, log=log, warm=False)
     except Exception:
         return None
-    if not isinstance(j, dict) or j.get("metric") not in base or not j.get("change"):
+    if (not isinstance(j, dict) or j.get("metric") not in METRICS
+            or j.get("metric") not in base or not j.get("change")
+            or j.get("want") not in ("up", "down")):
         return None
     g = {"t": now, "change": str(j["change"])[:240], "why": str(j.get("why") or "")[:240], "metric": j["metric"],
-         "want": "down" if str(j.get("want")).lower().startswith("d") else "up", "base": base[j["metric"]], "series": []}
+         "want": j["want"], "base": base[j["metric"]], "series": []}
     _mut(lambda d: _P(d, person).__setitem__("project", g))
     _log("GROWTH-START %s %s [%s %s from %s]" % (person, g["change"][:100], g["metric"], g["want"], g["base"]))
     return g
