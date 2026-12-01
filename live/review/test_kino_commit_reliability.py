@@ -93,6 +93,21 @@ class CommitmentReliability(unittest.TestCase):
         ]), [])
         self.assertEqual(len(kc.open_for()), 1)
 
+    def test_unrelated_result_does_not_keep_tell_promise(self):
+        import time
+        row = dict(self.row(1, "report train refund", kind="tell"),
+                   t=time.time()-100, due=time.time()+3600)
+        self.seed([row])
+        kc.tick({"chat": lambda cid: {"msgs": [{"role": "result", "t": time.time()}]}})
+        self.assertEqual(len(kc.open_for()), 1)
+
+    def test_corrupted_ledger_preserved(self):
+        p = pathlib.Path(kc.LEDGER)
+        p.write_text("{", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            kc.add("user-a", "chat-a", [{"what": "fixture"}])
+        self.assertEqual(p.read_text(encoding="utf-8"), "{")
+
 
 if __name__ == "__main__":
     unittest.main()
