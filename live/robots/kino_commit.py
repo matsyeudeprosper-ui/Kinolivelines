@@ -44,13 +44,16 @@ Reply with JSON only: {"items": [{"what": "...", "kind": "...", "minutes": n}]}"
 def _load():
     try:
         return json.load(open(LEDGER, encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return {"items": [], "n": 0}
 
 
 def _save(d):
     tmp = LEDGER + ".%d.tmp" % threading.get_ident()
-    io.open(tmp, "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=1))
+    with io.open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1, allow_nan=False)
+        fh.flush()
+        os.fsync(fh.fileno())
     for i in range(40):
         try:
             os.replace(tmp, LEDGER)
@@ -392,15 +395,11 @@ def tick(H):
     except Exception:
         pass
     for x in open_for():
-        if x["kind"] == "tell":                           # kept when a result came after the promise; still waiting = not due
-            try:
-                c = H["chat"](x["cid"]) or {}
-                if any(m.get("role") == "result" and float(m.get("t") or 0) > x["t"] for m in c.get("msgs") or []):
-                    resolve(x["cid"], x["id"], "kept", "the result came")
-                elif now > x["due"] and not (c.get("test") or {}).get("state") in ("queued", "running"):
-                    resolve(x["cid"], x["id"], "broken", "no result, no test running after the due time")
-            except Exception:
-                pass
+        if x["kind"] == "tell":
+            # A result arriving in the chat is not proof this specific
+            # promise was fulfilled or that the person received a report.
+            # Leave it pending for explicit evidence or the existing lapse
+            # policy; do not infer completion from an unrelated result.
             continue
         if x["kind"] not in ("test", "build") or now < x["due"]:
             continue
