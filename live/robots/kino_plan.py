@@ -198,7 +198,7 @@ def discover_source(source, approved_adapters, now=None):
         if any(not isinstance(r, dict) or r.get("source") != source for r in records):
             raise ValueError("Mismatched discovery source")
         for record in records:
-            observed = observe_opportunity(record, now=now_)
+            observed = observe_opportunity(record, now=time.time() if now is None else now_)
             if observed is not None:
                 count += 1
     except Exception:
