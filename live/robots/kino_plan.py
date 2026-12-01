@@ -10,7 +10,8 @@ Turns "earn money" into a plan he keeps and corrects himself:
          Ahead of the time elapsed -> pride; falling behind -> worry (kino_inner.feel, with the real numbers); reached -> joy.
 Store robots/kino_plan.json.
 """
-import calendar, json, os, threading, time
+import calendar, json, math, os, threading, time
+from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_plan.json")
@@ -22,14 +23,100 @@ _LK = threading.Lock()
 def _load():
     try:
         return json.load(open(STORE, encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return {"leads": [], "goals": [], "measure_cache": {}}
+
 
 
 def _save(d):
     tmp = STORE + ".tmp"
-    open(tmp, "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=1))
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1, allow_nan=False)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, STORE)
+
+
+# ------------------------------------------------------------------------------------------------ opportunity reservoir
+# Discovery is evidence, not permission to contact, spend, or take a job.
+# Private/consenting customer opportunities require their own scoped adapter;
+# never add private relationship memory to this global store.
+RADAR_DIVISIONS = ("funded_work", "human_demand", "business_problem",
+                   "partnership", "product_demand", "emerging_market")
+RADAR_MAX = 500
+
+
+def _radar_text(value, size):
+    if not isinstance(value, str) or not value.strip() or len(value) > size:
+        raise ValueError("Invalid opportunity field")
+    return value.strip()
+
+
+def _radar_time(value):
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or value <= 0):
+        raise ValueError("Invalid opportunity timestamp")
+    return float(value)
+
+
+def observe_opportunity(record, now=None):
+    """Record a source-supplied public candidate, never activate a lead.
+
+    Called by future reviewed discovery adapters; this is not a scanner,
+    permission verifier or autonomous qualification decision. Source IDs
+    must be stable opaque IDs supplied by the adapter.
+    """
+    now = time.time() if now is None else _radar_time(now)
+    if record.get("visibility") != "public":
+        raise ValueError("Only public discovery evidence belongs in this reservoir")
+    source = _radar_text(record.get("source"), 80)
+    external_id = _radar_text(record.get("external_id"), 300)
+    division = record.get("division")
+    if division not in RADAR_DIVISIONS:
+        raise ValueError("Unknown opportunity division")
+    url = _radar_text(record.get("url"), 1000)
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Source must be a public reference URL, not credentials")
+    observed = _radar_time(record.get("observed_t"))
+    expires = _radar_time(record.get("expires_t"))
+    if observed > now or expires <= observed:
+        raise ValueError("Invalid observation/expiry ordering")
+    candidate = {"source": source, "external_id": external_id,
+                 "division": division, "url": url,
+                 "summary": _radar_text(record.get("summary"), 600),
+                 "language": _radar_text(record.get("language"), 40),
+                 "observed_t": observed, "expires_t": expires,
+                 "visibility": "public", "qualification": "unreviewed"}
+    # Whitelist fields: arbitrary payloads, private records and claims of
+    # authority or verification must not become executable instructions.
+    with _LK:
+        d = _load()
+        rows = d.setdefault("opportunities", [])
+        old = next((r for r in rows if (r["source"], r["external_id"]) == (source, external_id)), None)
+        if old is not None and observed <= old["observed_t"]:
+            return dict(old)
+        # Keep active candidates. Expired entries may be pruned, but an
+        # overflowing active reservoir must be reviewed, not silently evicted.
+        rows[:] = [r for r in rows if r is old or r["expires_t"] > now]
+        if expires <= now:
+            return None
+        if old is None:
+            if len(rows) >= RADAR_MAX:
+                raise ValueError("Opportunity reservoir full; review before adding")
+            rows.append(candidate)
+        else:
+            old.update(candidate)
+        _save(d)
+        return dict(candidate)
+
+
+def opportunity_candidates(now=None):
+    """Read current, unqualified evidence for a trusted reviewer; no I/O beyond the store."""
+    now = time.time() if now is None else _radar_time(now)
+    with _LK:
+        rows = _load().get("opportunities", [])
+        return [dict(r) for r in rows if r["expires_t"] > now]
 
 
 # ------------------------------------------------------------------------------------------------ leads
