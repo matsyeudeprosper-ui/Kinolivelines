@@ -61,6 +61,38 @@ class CommitmentReliability(unittest.TestCase):
         kc.resolve_ids("chat-a", ["c1", "c2", "c3", "c99"])
         self.assertEqual([x["id"] for x in kc.open_for()], ["c1", "c2"])
 
+    def test_distinct_ordinary_promises_are_not_deduplicated(self):
+        for what in ("check train booking", "check train refund"):
+            self.assertEqual(len(kc.add("user-a", "chat-a", [
+                {"what": what, "kind": "check", "minutes": 10}
+            ])), 1)
+        self.assertEqual(len(kc.open_for("user-a", "chat-a")), 2)
+
+    def test_repeated_ordinary_promise_is_deduplicated(self):
+        self.assertEqual(len(kc.add("user-a", "chat-a", [
+            {"what": "check train refund", "kind": "check"}
+        ])), 1)
+        self.assertEqual(kc.add("user-a", "chat-a", [
+            {"what": "check  train refund", "kind": "check"}
+        ]), [])
+        self.assertEqual(len(kc.open_for()), 1)
+
+    def test_distinct_ordinary_kinds_are_preserved(self):
+        for kind in ("check", "tell"):
+            self.assertEqual(len(kc.add("user-a", "chat-a", [
+                {"what": "train refund", "kind": kind}
+            ])), 1)
+        self.assertEqual(len(kc.open_for()), 2)
+
+    def test_legacy_trading_action_deduplication_is_preserved(self):
+        self.assertEqual(len(kc.add("user-a", "chat-a", [
+            {"what": "test robot strategy", "kind": "test"}
+        ])), 1)
+        self.assertEqual(kc.add("user-a", "chat-a", [
+            {"what": "test robot strategy again", "kind": "test"}
+        ]), [])
+        self.assertEqual(len(kc.open_for()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
