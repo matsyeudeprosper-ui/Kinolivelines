@@ -14,7 +14,7 @@ What is fixed here (law and decency, not a sales script - how he finds, judges, 
 Stores: robots/kinoverse_offer.json (the offer and rules, owner's), robots/kino_prospects.json, robots/kino_optout.json.
 Previews: published under kinoverse26-byte.github.io/previews/<slug>/ (his blog's GitHub Pages).
 """
-import email.utils, json, os, re, threading, time
+import email.utils, json, math, os, re, threading, time, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OFFER = os.path.join(HERE, "kinoverse_offer.json")
@@ -858,6 +858,22 @@ def block():
 JOB_STATES = ("agreed", "deposit_paid", "in_progress", "in_review", "delivered", "paid", "closed", "cancelled")
 
 
+def _delivery_binding(j):
+    """Technical revision identity, not a judgment of the client's language."""
+    return {"job_t": j.get("t"), "revision": j.get("delivery_revision", 0),
+            "site": j.get("site"), "scope": j.get("scope")}
+
+
+def _delivery_ready(j, now):
+    qa = j.get("qa") or {}
+    t = qa.get("t")
+    return (bool(j.get("site")) and qa.get("ok") is True
+            and qa.get("binding") == _delivery_binding(j)
+            and qa.get("url") == j["site"]
+            and isinstance(t, (int, float)) and not isinstance(t, bool)
+            and math.isfinite(t) and 0 <= now - t < 86400)
+
+
 def job(ref, **kw):
     """create or update the job of a won prospect. kw: scope, price, currency, deposit, due ("YYYY-MM-DD"), status, note,
     site (where it lives), client_update (True when he just updated the client)"""
@@ -868,16 +884,21 @@ def job(ref, **kw):
         if not p:
             return None
         j = p.setdefault("job", {"t": time.time(), "status": "agreed", "notes": []})
+        before = _delivery_binding(j)
         for k in ("scope", "price", "currency", "deposit", "site"):
             if kw.get(k) not in (None, ""):
                 j[k] = str(kw[k])[:2000]
+        if _delivery_binding(j) != before:
+            j["delivery_revision"] = j.get("delivery_revision", 0) + 1
+            j.pop("qa", None)
+            j.pop("qa_attempt", None)
         if kw.get("due"):
             try:
                 j["due_t"] = time.mktime(time.strptime(str(kw["due"])[:10], "%Y-%m-%d"))
             except Exception:
                 pass
-        if kw.get("status") == "delivered" and not ((j.get("qa") or {}).get("ok") and time.time() - float(j["qa"].get("t") or 0) < 86400):
-            return {"error": "not delivered yet: run the delivery check (qa) on the live site first - it must pass within the last day",
+        if kw.get("status") == "delivered" and not _delivery_ready(j, time.time()):
+            return {"error": "not delivered yet: save the current job scope and site, then pass QA on that exact site within the last day",
                     "name": p["name"]}
         if kw.get("status") in JOB_STATES:
             j["status"] = kw["status"]
@@ -944,6 +965,34 @@ def qa(ref, url=None, expect=None):
     url = url or j.get("site") or (p or {}).get("preview")
     if not url:
         return {"ok": False, "issues": ["no site address - set the job's site first"]}
+    binding = _delivery_binding(j)
+    attempt = uuid.uuid4().hex
+    # Invalidate prior readiness before a new check of this deliverable.
+    # An unrelated preview check must not replace the live site's receipt.
+    tracked = bool(p and p.get("job") and url == j.get("site"))
+    if tracked:
+        with _LK:
+            d = _j(STORE, {"items": []})
+            current = next((x.get("job") for x in d["items"] if x["id"] == p["id"]), None)
+            if current is None or _delivery_binding(current) != binding:
+                return {"ok": False, "issues": ["job changed before QA"]}
+            current["qa_attempt"] = attempt
+            current.pop("qa", None)
+            _w(STORE, d)
+
+    def finish(res):
+        if tracked:
+            with _LK:
+                d = _j(STORE, {"items": []})
+                current = next((x.get("job") for x in d["items"] if x["id"] == p["id"]), None)
+                if (current is None or _delivery_binding(current) != binding
+                        or current.get("qa_attempt") != attempt):
+                    return dict(res, ok=False, issues=res["issues"] + ["job or QA attempt changed"])
+                current["qa"] = dict(res, binding=binding)
+                current.pop("qa_attempt", None)
+                _w(STORE, d)
+        return res
+
     issues = []
 
     def get(u, method="GET"):
@@ -953,7 +1002,8 @@ def qa(ref, url=None, expect=None):
         r = get(url)
         html = r.read(3_000_000).decode("utf-8", "replace")
     except Exception as e:
-        return {"ok": False, "issues": ["the site does not open: %s" % str(e)[:150]]}
+        return finish({"t": time.time(), "url": url, "ok": False,
+                       "issues": ["the site does not open: %s" % str(e)[:150]], "notes": []})
     if not url.startswith("https://"):
         issues.append("not served over https")
     if not re.search(r"<meta[^>]+name=[\"']viewport", html, re.I):
@@ -995,25 +1045,18 @@ def qa(ref, url=None, expect=None):
         _pq = subprocess.run(["node", os.path.join(os.path.dirname(HERE), "review", "page_qa.mjs"), url + ("&" if "?" in url else "?") + "qa=%d" % int(time.time())],
                              capture_output=True, text=True, timeout=150, encoding="utf-8", errors="replace")
         _r = json.loads((_pq.stdout or "").strip().splitlines()[-1])
-        if any("could not start" in i for i in _r.get("issues") or []):
-            notes.append("the browser test could not run this time - look at it yourself before sending")
-        elif any("did not finish in 90 s" in i for i in _r.get("issues") or []) and len(_r.get("issues") or []) == 1:
-            # 06/11: a busy server, not a slow page, blocked Les Vignes' email - the rest of the check passed
-            notes.append("the browser test did not finish (busy server) - the other checks passed")
+        if (_pq.returncode != 0 or not isinstance(_r, dict)
+                or not isinstance(_r.get("issues"), list)
+                or not isinstance(_r.get("notes"), list)
+                or not all(isinstance(s, str) for s in _r["issues"] + _r["notes"])):
+            issues.append("browser QA returned no valid result")
         else:
-            issues += _r.get("issues") or []
-            notes += _r.get("notes") or []
+            issues += _r["issues"]
+            notes += _r["notes"]
     except Exception as e:
-        notes.append("the browser test failed (%s) - look at it yourself before sending" % str(e)[:80])
-    res = {"t": time.time(), "url": url, "ok": not issues, "issues": issues, "notes": notes}
-    if p and p.get("job"):
-        with _LK:
-            d = _j(STORE, {"items": []})
-            for x in d["items"]:
-                if x["id"] == p["id"]:
-                    x["job"]["qa"] = res
-            _w(STORE, d)
-    _log("QA %s %s %s" % ((p or {}).get("name"), url, "ok" if not issues else "; ".join(issues)[:200]))
+        issues.append("browser QA incomplete (%s)" % str(e)[:80])
+    res = finish({"t": time.time(), "url": url, "ok": not issues, "issues": issues, "notes": notes})
+    _log("QA %s %s %s" % ((p or {}).get("name"), url, "ok" if res["ok"] else "; ".join(res["issues"])[:200]))
     return res
 
 
