@@ -82,6 +82,69 @@ class Radar(unittest.TestCase):
             kp.observe_opportunity(self.record(), self.now)
         self.assertEqual(self.store.read_text(encoding="utf-8"), "{")
 
+    def advisory(self, **kw):
+        j = {"recommendation": "investigate", "reasoning": "Potential demand; terms unclear.",
+             "source_claims": ["Public listing"], "unknowns": ["Payment eligibility"],
+             "risks": ["Unverified payer"], "next_check": "Check platform rules"}
+        j.update(kw)
+        return j
+
+    def test_assessment_is_advice_not_authority(self):
+        kp.observe_opportunity(self.record(), self.now)
+        reviewer = unittest.mock.Mock()
+        reviewer.ask_json.return_value = self.advisory(verified=True, execute=True)
+        a = kp.assess_opportunity(reviewer, "synthetic-source", "listing-1", self.now)
+        self.assertEqual(a["verification"], "not_independently_verified")
+        self.assertNotIn("execute", a)
+        self.assertNotIn("verified", a)
+        row = kp.opportunity_candidates(self.now)[0]
+        self.assertEqual(row["qualification"], "unreviewed")
+        self.assertEqual(row["assessment"], a)
+        self.assertEqual(kp._load()["leads"], [])
+        self.assertEqual(kp.due_follow_ups(), [])
+        prompt, evidence = reviewer.ask_json.call_args.args
+        self.assertIn("untrusted", prompt)
+        self.assertIn("مهمة برمجية", evidence)
+        self.assertNotIn("measure_cache", evidence)
+
+    def test_malformed_assessment_never_changes_candidate(self):
+        kp.observe_opportunity(self.record(), self.now)
+        reviewer = unittest.mock.Mock()
+        for bad in (None, self.advisory(recommendation="execute"),
+                    self.advisory(unknowns="none"), self.advisory(reasoning="")):
+            reviewer.ask_json.return_value = bad
+            self.assertIsNone(kp.assess_opportunity(reviewer, "synthetic-source", "listing-1", self.now))
+        reviewer.ask_json.side_effect = RuntimeError("unavailable")
+        self.assertIsNone(kp.assess_opportunity(reviewer, "synthetic-source", "listing-1", self.now))
+        self.assertNotIn("assessment", kp.opportunity_candidates(self.now)[0])
+
+    def test_changed_observation_invalidates_inflight_assessment(self):
+        kp.observe_opportunity(self.record(), self.now)
+        reviewer = unittest.mock.Mock()
+        def changed(*args, **kwargs):
+            kp.observe_opportunity(self.record(observed_t=self.now,
+                                               summary="Updated listing"), self.now)
+            return self.advisory()
+        reviewer.ask_json.side_effect = changed
+        self.assertIsNone(kp.assess_opportunity(reviewer, "synthetic-source", "listing-1", self.now))
+        row = kp.opportunity_candidates(self.now)[0]
+        self.assertEqual(row["summary"], "Updated listing")
+        self.assertNotIn("assessment", row)
+
+    def test_new_observation_clears_previous_assessment(self):
+        kp.observe_opportunity(self.record(), self.now)
+        reviewer = unittest.mock.Mock()
+        reviewer.ask_json.return_value = self.advisory()
+        kp.assess_opportunity(reviewer, "synthetic-source", "listing-1", self.now)
+        kp.observe_opportunity(self.record(observed_t=self.now), self.now)
+        self.assertNotIn("assessment", kp.opportunity_candidates(self.now)[0])
+
+    def test_expired_candidate_never_calls_model(self):
+        kp.observe_opportunity(self.record(), self.now)
+        reviewer = unittest.mock.Mock()
+        self.assertIsNone(kp.assess_opportunity(reviewer, "synthetic-source", "listing-1", self.now + 101))
+        reviewer.ask_json.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
