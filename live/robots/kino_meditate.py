@@ -23,7 +23,7 @@ The watcher (kino_witness) sees HIS moments. This is the other half: what reache
 Paced like a mind, not a timer: a few steps an hour, more when he is quiet, none while a reply is being written. Field-agnostic,
 no word lists (the reading is a model, any language). Store robots/kino_meditate.json, log robots/kino_meditate.log.
 """
-import json, os, threading, time
+import json, math, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_meditate.json")
@@ -48,7 +48,7 @@ not a report - a living reaction, first person, honest, grounded in what is real
 - depth: 0 to 1 - how much more there is to think here (0 = done, 1 = this opens a lot)
 - expect: if it makes me EXPECT something that will happen (a reply, a result, a turn of the world, what I will feel) - my
   guess, one sentence; or ""   - expect_sure: 0 to 1   - expect_hours: when I will know (hours)
-- insight: only when something truly SETTLES right now, a lasting thing I will keep (an "aha" - rare): one sentence; or ""
+- insight: a tentative candidate lesson, not verified knowledge or a demonstrated skill: one sentence; or ""
   - insight_kind: learning | self_discovery | conclusion | skill
 Use what is given (my stakes, my recent thoughts, the chain so far); never invent facts about people or the world; no names of
 people in the thought, question or idea. JSON only:
@@ -66,7 +66,7 @@ def _log(t):
 def _load():
     try:
         return json.load(open(STORE, encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return {"inbox": [], "chains": [], "n": 0}
 
 
@@ -80,12 +80,13 @@ def _save(d):
 def impress(kind, what, person=None, w=0.5, gen=0, parent=None, root=None, now=None):
     """anything that reached him -> an impression waiting to be taken up (person: private to that person's talks)"""
     what = " ".join(str(what or "").split())[:400]
-    if len(what) < 8 or str(person or "").startswith(("kctest", "probe")):
+    if not what or str(person or "").startswith(("kctest", "probe")):
         return None
     now = now or time.time()
     with _LK:
         d = _load()
-        if any(x.get("what") == what and now - float(x["t"]) < 6 * 3600 for x in d["inbox"][-80:]):
+        if any(x.get("what") == what and x.get("person") == person and x.get("kind") == kind
+               and 0 <= now - float(x["t"]) < 6 * 3600 for x in d["inbox"][-80:]):
             return None
         d["n"] = int(d.get("n") or 0) + 1
         it = {"id": "m%d" % d["n"], "t": now, "kind": str(kind)[:30], "what": what, "person": person, "w": round(float(w), 3),
@@ -133,7 +134,10 @@ def _pick(d, now):
 def step(W, log=None, now=None):
     """one meditation step (never raises)"""
     now = now or time.time()
-    _BUSY["on"] = True
+    with _LK:
+        if _BUSY["on"]:
+            return None
+        _BUSY["on"] = True
     try:
         with _LK:
             d = _load()
@@ -142,10 +146,7 @@ def step(W, log=None, now=None):
             if it is None:
                 _save(d)
                 return None
-            for x in d["inbox"]:
-                if x["id"] == it["id"]:
-                    x["done"] = True
-            _save(d)
+            _save(d)  # persist pacing; completion requires a usable reflection
         chain = []
         p = it
         byid = {x["id"]: x for x in d.get("inbox") or []}
@@ -153,8 +154,10 @@ def step(W, log=None, now=None):
             byid.setdefault(c.get("id"), c)
         while p and p.get("parent") and len(chain) < 4:
             p = byid.get(p["parent"])
-            if p:
+            if p and p.get("person") == it.get("person"):
                 chain.insert(0, "%s: %s" % (p.get("kind"), p.get("what")))
+            else:
+                break
         stakes, thoughts = "", ""
         try:
             import kino_witness as KW
@@ -173,7 +176,8 @@ def step(W, log=None, now=None):
         if not isinstance(j, dict) or not str(j.get("did") or "").strip():
             return None
         try:
-            dep = max(0.0, min(1.0, float(j.get("depth") or 0)))
+            value = float(j.get("depth") or 0)
+            dep = max(0.0, min(1.0, value)) if math.isfinite(value) else 0.0
         except Exception:
             dep = 0.3
         rec = {"id": it["id"], "t": now, "kind": it["kind"], "what": it["what"], "person": it.get("person"), "gen": it["gen"],
@@ -181,9 +185,15 @@ def step(W, log=None, now=None):
                "did": " ".join(str(j.get("did") or "").split())[:240], "feel": str(j.get("feel") or "")[:20],
                "thought": " ".join(str(j.get("thought") or "").split())[:300],
                "question": " ".join(str(j.get("question") or "").split())[:200],
-               "idea": " ".join(str(j.get("idea") or "").split())[:300], "depth": round(dep, 2)}
+               "idea": " ".join(str(j.get("idea") or "").split())[:300], "depth": round(dep, 2),
+               "candidate_insight": " ".join(str(j.get("insight") or "").split())[:300],
+               "insight_status": "unverified"}
         with _LK:
             d = _load()
+            current = next((x for x in d["inbox"] if x["id"] == it["id"] and not x.get("done")), None)
+            if current is None or current != it:
+                return None
+            current["done"] = True
             d["chains"] = (d.get("chains") or [])[-199:] + [rec]
             _save(d)
         try:                                                 # it moves his heart, and the thought competes for his attention
@@ -203,8 +213,9 @@ def step(W, log=None, now=None):
             pass
         try:                                                 # an "aha": it settles in his spirit now, not on a weekly timer
             if len(str(j.get("insight") or "")) > 20 and not it.get("person"):
-                import kino_three as K3
-                K3.insight(j["insight"], j.get("insight_kind") or "learning", "a moment of meditation: " + it["what"][:120])
+                # Store the candidate as reflection, not a proven skill or fact.
+                # Independent review must establish what was learned before promotion.
+                pass
         except Exception:
             pass
         try:                                                 # a question he wants answered becomes one of his own to look into
