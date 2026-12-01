@@ -11,6 +11,7 @@ Store robots/kino_missions.json {"missions": [...]}:
   {id, uid, cid, name, lang, what, ref, eur, paid, status open|working|waiting|watching|done|stuck|cancelled, t, next_t,
    repeat_h, log:[{t, kind note|tell|status, text}]}
 """
+import hashlib
 import json
 import os
 import threading
@@ -416,10 +417,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
         return "no mission %s" % mid
     if tell:
         with _LK:
-            try:
-                Q = json.load(open(OUTBOX, encoding="utf-8"))
-            except Exception:
-                Q = []
+            Q = _read_reports(OUTBOX)
             Q = [q for q in Q if not (q.get("mid") == mid and out.get("_replace"))]      # not delivered yet: the newer one wins
             _cards = None
             if cards:                          # 15/11 (owner): what the desk found, shown as cards under its message
@@ -435,61 +433,98 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 tell = _KOt.local_times(tell, out.get("uid"))
             except Exception:
                 pass
-            Q.append({"uid": out["uid"], "cid": out["cid"], "mid": mid, "text": str(tell)[:2000], "status": out["status"],
+            Q.append({"delivery_id": os.urandom(16).hex(), "uid": out["uid"], "cid": out["cid"], "mid": mid, "text": str(tell)[:2000], "status": out["status"],
                       "ref": out.get("ref") or "", "t": time.time(), "replace": bool(out.get("_replace")),
                       "cards": (choices(choices_) if choices_ else ((_cards or {}).get("items")[:6] if _cards else None)),
                       "cards_kind": "choice" if choices_ else (_cards or {}).get("kind"),
                       "cards_dates": (_cards or {}).get("dates")})
-            json.dump(Q, open(OUTBOX, "w", encoding="utf-8"), ensure_ascii=False)
+            _write_reports(OUTBOX, Q)
         if _shown:                             # 15/11: the options he showed stay with the job (links, prices) - when they pick,
             remember_options(mid, _shown)      # the job knows WHICH listing (outside the outbox lock: 22/11 deadlock)
     return "mission %s: %s%s" % (mid, out["status"], (" - %s has your message in their chat" % (out.get("name") or "they")) if tell else _dupmsg)
 
 
+def _read_reports(path):
+    """Missing is empty; malformed or inaccessible is not."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        return []
+    if not isinstance(data, list) or not all(isinstance(q, dict) for q in data):
+        raise ValueError("Invalid mission report queue")
+    return data
+
+
+def _write_reports(path, reports):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(reports, fh, ensure_ascii=False)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+
+
+def _identified_report(q):
+    """Stable technical identity; no semantic comparison of message text."""
+    q = dict(q)
+    if not q.get("delivery_id"):
+        encoded = json.dumps(q, sort_keys=True, ensure_ascii=False,
+                             separators=(",", ":")).encode("utf-8")
+        q["delivery_id"] = "legacy-" + hashlib.sha256(encoded).hexdigest()
+    return q
+
+
+def _merge_reports(*queues):
+    """The same report may exist in both files after an interrupted transfer."""
+    seen = set()
+    merged = []
+    for queue in queues:
+        for record in queue:
+            q = _identified_report(record)
+            key = (q.get("uid"), q.get("cid"), q.get("mid"), q["delivery_id"])
+            if key not in seen:
+                seen.add(key)
+                merged.append(q)
+    return merged
+
+
 def requeue(q):
-    """a report the app could not put in the chat goes back in the outbox (tried again on the next drain)"""
+    """Preserve the report identity when the consumer needs to retry."""
     with _LK:
-        try:
-            Q = json.load(open(OUTBOX, encoding="utf-8"))
-        except Exception:
-            Q = []
-        Q.append(q)
-        json.dump(Q, open(OUTBOX, "w", encoding="utf-8"), ensure_ascii=False)
+        Q = _merge_reports(_read_reports(OUTBOX), [q])
+        _write_reports(OUTBOX, Q)
 
 
 INFLIGHT = OUTBOX + ".inflight"
 
 
 def drain():
-    """the app takes the reports to deliver. 2026-11-22 (watch: Pekos's 17:12 report vanished - the app was restarted between
-    taking it and putting it in the chat): what is taken waits in an in-flight file until done() - a report taken by a
-    process that died is delivered by the next one"""
+    """Recover durable pending reports, then transfer queued reports safely.
+
+    A crash between persisting INFLIGHT and unlinking OUTBOX can leave a
+    copy in both files. Merge by delivery identity, not language or wording.
+    This remains at-least-once delivery: the consumer must use the identity
+    to prevent duplicate external effects after a crash before done().
+    """
     with _LK:
-        Q = []
-        try:                                   # a previous process died mid-delivery: its reports come first
-            Q = json.load(open(INFLIGHT, encoding="utf-8")) or []
-        except Exception:
-            Q = []
-        try:
-            Q += json.load(open(OUTBOX, encoding="utf-8")) or []
-        except Exception:
-            pass
+        Q = _merge_reports(_read_reports(INFLIGHT), _read_reports(OUTBOX))
         if not Q:
             return []
-        json.dump(Q, open(INFLIGHT, "w", encoding="utf-8"), ensure_ascii=False)
+        _write_reports(INFLIGHT, Q)
         try:
             os.remove(OUTBOX)
-        except Exception:
+        except FileNotFoundError:
             pass
         return Q
 
 
 def done():
-    """every report of the last drain has landed or been requeued"""
+    """Every report of the last drain has landed or been requeued."""
     with _LK:
         try:
             os.remove(INFLIGHT)
-        except Exception:
+        except FileNotFoundError:
             pass
 
 
