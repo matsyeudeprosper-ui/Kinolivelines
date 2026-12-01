@@ -64,7 +64,11 @@ def _mut(fn):
     with _LOCK:
         d = _load()
         out = fn(d)
-        d["items"] = d["items"][-400:]
+        # Unfinished promises must not disappear when history grows.
+        # Keep all open commitments plus the 400 most recent closed records.
+        closed = [i for i, x in enumerate(d["items"]) if x["status"] != "open"]
+        discard = set(closed[:-400])
+        d["items"] = [x for i, x in enumerate(d["items"]) if i not in discard]
         _save(d)
         return out
 
@@ -107,11 +111,21 @@ def add(uid, cid, items, src="text", said=""):
 def resolve(cid, what_or_id, status, how=""):
     """close the open commitment of this chat named by id or by its words -> the item or None"""
     def f(d):
-        for x in reversed(d["items"]):
-            if x["cid"] == cid and x["status"] == "open" and (x["id"] == what_or_id or x["what"] == what_or_id or _same(x["what"], what_or_id)):
-                x.update(status=status, done_t=time.time(), how=str(how or "")[:160])
-                return x
-        return None
+        candidates = [x for x in d["items"] if x["cid"] == cid and x["status"] == "open"]
+        # A supplied ledger ID is exact, never a fuzzy description. A stale
+        # ID must not close a different promise. For text callers, prefer an
+        # exact description and refuse ambiguous matches.
+        if re.fullmatch(r"c[0-9]+", str(what_or_id or "")):
+            matches = [x for x in candidates if x["id"] == what_or_id]
+        else:
+            matches = [x for x in candidates if x["what"] == what_or_id]
+            if not matches:
+                matches = [x for x in candidates if _same(x["what"], what_or_id)]
+        if len(matches) != 1:
+            return None
+        x = matches[0]
+        x.update(status=status, done_t=time.time(), how=str(how or "")[:160])
+        return x
     return _mut(f)
 
 
@@ -121,9 +135,9 @@ def resolve_ids(cid, ids, how="said kept"):
     O = {x["id"]: x for x in open_for(None, cid)}
     for i in ids or []:
         x = O.get(str(i))
-        if x and x["kind"] in ("test", "build"):
+        if not x or x["kind"] in ("test", "build"):
             continue
-        resolve(cid, str(i), "kept", how)
+        resolve(cid, x["id"], "kept", how)
 
 
 def open_for(uid=None, cid=None):
