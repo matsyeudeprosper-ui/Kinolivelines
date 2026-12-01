@@ -37,11 +37,21 @@ def _save(d):
     os.replace(tmp, STORE)
 
 
+def _valid_vector(v):
+    return (isinstance(v, (list, tuple)) and bool(v)
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool)
+                    and math.isfinite(x) for x in v)
+            and any(v))
+
+
 def _cos(a, b):
-    s = sum(x * y for x, y in zip(a, b))
-    na = math.sqrt(sum(x * x for x in a)) or 1.0
-    nb = math.sqrt(sum(y * y for y in b)) or 1.0
-    return s / (na * nb)
+    # Different dimensions or malformed vectors are not comparable.
+    if not _valid_vector(a) or not _valid_vector(b) or len(a) != len(b):
+        return None
+    na, nb = math.hypot(*a), math.hypot(*b)
+    if not na or not nb or not math.isfinite(na) or not math.isfinite(nb):
+        return None
+    return max(-1.0, min(1.0, sum((x / na) * (y / nb) for x, y in zip(a, b))))
 
 
 def _fade(t, now):
@@ -51,27 +61,37 @@ def _fade(t, now):
 def _learn(text, valence, now=None):
     now = now or time.time()
     text = " ".join(str(text or "").split())[:300]
-    if len(text) < 8:
+    if not text:
         return None
     try:
         import kino_recall as R
         m = R.backend()
         if not m:
             return None
-        _, vec = R.embed([text], model=m, timeout=20)
-        if not vec or not vec[0]:
+        actual_model, vec = R.embed([text], model=m, timeout=20)
+        if actual_model != m or not vec or not _valid_vector(vec[0]):
             return None
         v0 = list(vec[0])
     except Exception:
         return None
-    val = max(-1.0, min(1.0, float(valence)))
+    try:
+        val = float(valence)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(val):
+        return None
+    val = max(-1.0, min(1.0, val))
     with _LK:
         d = _load()
         T = d.setdefault("traces", [])
         best, bc = None, 0.0
         for x in T:
-            c = _cos(v0, x["vec"])
-            if c > bc:
+            # Unknown legacy provenance cannot be inferred from dimension
+            # alone. Keep the record, but do not merge incompatible spaces.
+            if x.get("model") != actual_model:
+                continue
+            c = _cos(v0, x.get("vec"))
+            if c is not None and c > bc:
                 best, bc = x, c
         if best is not None and bc >= MERGE:
             n = int(best.get("n") or 1)
@@ -79,7 +99,8 @@ def _learn(text, valence, now=None):
             best["v"] = round((best["v"] * n * w + val) / (n * w + 1), 4)
             best["n"], best["t"] = n + 1, now
         else:
-            T.append({"label": text[:120], "vec": [round(x, 5) for x in v0], "v": round(val, 4), "n": 1, "t": now})
+            T.append({"label": text[:120], "model": actual_model, "vec": v0,
+                      "v": round(val, 4), "n": 1, "t": now})
             if len(T) > MAX:                   # the weakest (faded, mild) go first
                 T.sort(key=lambda x: abs(x["v"]) * _fade(x["t"], now) * math.log(1 + x.get("n", 1)))
                 del T[:len(T) - MAX]
@@ -113,8 +134,10 @@ def pulls(texts, now=None):
     for i, v in known.items():
         num = den = 0.0
         for x in T:
-            c = _cos(v, x["vec"])
-            if c >= NEAR:
+            if x.get("model") != m:
+                continue
+            c = _cos(v, x.get("vec"))
+            if c is not None and c >= NEAR:
                 w = (c - NEAR) / (1 - NEAR) * _fade(x["t"], now) * math.log(1 + x.get("n", 1)) / math.log(2)
                 num += w * x["v"]
                 den += w
