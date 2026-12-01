@@ -306,7 +306,7 @@ def growth_night(W, person, self_text, log=None):
         verdict = "unclear"
         if after is not None and b is not None and n >= 10:
             moved = (after - b) * (1 if G["want"] == "up" else -1)
-            verdict = "kept" if moved >= max(3.0, 0.2 * abs(b)) else "let go"
+            verdict = "observed_target_change" if moved >= max(3.0, 0.2 * abs(b)) else "target_change_not_demonstrated"
 
         def f2(d):
             P = _P(d, person)
