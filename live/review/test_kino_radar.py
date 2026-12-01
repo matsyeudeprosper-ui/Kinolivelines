@@ -145,6 +145,65 @@ class Radar(unittest.TestCase):
         self.assertIsNone(kp.assess_opportunity(reviewer, "synthetic-source", "listing-1", self.now + 101))
         reviewer.ask_json.assert_not_called()
 
+    def register_fixture_source(self):
+        return kp.propose_source("synthetic-source", "https://example.test/jobs",
+                                 "Public fixture source", self.now)
+
+    def test_source_proposal_cannot_authorize_scan(self):
+        self.register_fixture_source()
+        self.assertEqual(kp.discover_source("synthetic-source", {}, self.now)["status"],
+                         "not_authorized")
+        self.assertEqual(kp.source_candidates()["synthetic-source"]["attempts"], 0)
+
+    def test_reviewed_adapter_ingests_without_creating_leads(self):
+        self.register_fixture_source()
+        adapter = unittest.mock.Mock(return_value=[self.record()])
+        approved = {"synthetic-source": adapter}
+        result = kp.discover_source("synthetic-source", approved, self.now)
+        self.assertEqual(result, {"status": "ok", "observed": 1})
+        adapter.assert_called_once_with(limit=kp.RADAR_BATCH_MAX)
+        self.assertEqual(len(kp.opportunity_candidates(self.now)), 1)
+        self.assertEqual(kp._load()["leads"], [])
+        self.assertEqual(kp.discover_source("synthetic-source", approved, self.now)["status"],
+                         "cooldown")
+        self.assertEqual(adapter.call_count, 1)
+        self.assertEqual(kp.source_candidates()["synthetic-source"]["observed"], 1)
+
+    def test_adapter_failure_persists_backoff(self):
+        self.register_fixture_source()
+        adapter = unittest.mock.Mock(side_effect=RuntimeError("fixture failure"))
+        approved = {"synthetic-source": adapter}
+        self.assertEqual(kp.discover_source("synthetic-source", approved, self.now)["status"],
+                         "error")
+        row = kp.source_candidates()["synthetic-source"]
+        self.assertEqual(row["failures"], 1)
+        self.assertEqual(row["next_scan_t"], self.now + kp.RADAR_FAILURE_GAP)
+        self.assertEqual(kp.discover_source("synthetic-source", approved, self.now + 1)["status"],
+                         "cooldown")
+
+    def test_wrong_source_and_oversized_batches_rejected(self):
+        self.register_fixture_source()
+        batches = [[self.record(), self.record(source="other")],
+                   [self.record()] * (kp.RADAR_BATCH_MAX + 1)]
+        for i, batch in enumerate(batches):
+            adapter = unittest.mock.Mock(return_value=batch)
+            result = kp.discover_source("synthetic-source", {"synthetic-source": adapter},
+                                        self.now + i * (kp.RADAR_FAILURE_GAP + 1))
+            self.assertEqual(result["status"], "error")
+            self.assertEqual(result["observed"], 0)
+        self.assertEqual(kp.opportunity_candidates(self.now), [])
+
+    def test_reservation_prevents_reentrant_scan(self):
+        self.register_fixture_source()
+        approved = {}
+        def adapter(limit):
+            result = kp.discover_source("synthetic-source", approved, self.now)
+            self.assertEqual(result["status"], "cooldown")
+            return [self.record()]
+        approved["synthetic-source"] = adapter
+        self.assertEqual(kp.discover_source("synthetic-source", approved, self.now)["status"], "ok")
+        self.assertEqual(kp.source_candidates()["synthetic-source"]["attempts"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
