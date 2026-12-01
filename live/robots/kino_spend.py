@@ -14,6 +14,7 @@ Payment rails plug in here: Merci Facteur (pre-paid credit), and later a phone s
 Card and account details live in C:\\ProgramData\\kino_secret - never shown to his model, never in a message.
 """
 import json, os, threading, time
+from decimal import Decimal, InvalidOperation
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_spend.json")
@@ -34,21 +35,51 @@ NOTIFY = None                    # set by the app: a push to Matsy's phone
 _LK = threading.Lock()
 
 
+def _cents(value, allow_zero=False):
+    """Money validation in exact cents, independent of language."""
+    if isinstance(value, bool):
+        raise ValueError("Invalid amount")
+    try:
+        amount = Decimal(str(value))
+        if not amount.is_finite() or amount < 0 or amount > Decimal("1000000000"):
+            raise ValueError("Invalid amount")
+        cents = amount * 100
+        if cents != cents.to_integral_value() or (not allow_zero and not cents):
+            raise ValueError("Invalid cent amount")
+        return int(cents)
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError("Invalid amount") from None
+
+
 def _j():
     try:
-        return json.load(open(STORE, encoding="utf-8"))
-    except Exception:
+        with open(STORE, encoding="utf-8") as fh:
+            d = json.load(fh)
+    except FileNotFoundError:
         return {"spends": [], "frozen": False}
+    if not isinstance(d, dict) or not isinstance(d.get("spends"), list):
+        raise ValueError("Invalid spending ledger")
+    for row in d["spends"]:
+        if not isinstance(row, dict) or not isinstance(row.get("day"), str):
+            raise ValueError("Invalid spending record")
+        _cents(row.get("eur"))
+    return d
 
 
 def _w(d):
     tmp = STORE + ".tmp"
-    json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1, allow_nan=False)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, STORE)
 
 
 def frozen():
-    return os.path.exists(OFF) or _j().get("frozen")
+    try:
+        return bool(os.path.exists(OFF) or _j().get("frozen"))
+    except (OSError, ValueError, TypeError):
+        return True
 
 
 def freeze(on=True):
@@ -63,8 +94,8 @@ def totals(now=None):
     day, month = time.strftime("%Y-%m-%d", time.gmtime(now)), time.strftime("%Y-%m", time.gmtime(now))
     S = _j().get("spends") or []
     S = [x for x in S if x.get("kind") != "client_job"]          # the client's money is not Kino's budget
-    return {"day": round(sum(x["eur"] for x in S if x["day"] == day), 2),
-            "month": round(sum(x["eur"] for x in S if x["day"][:7] == month), 2)}
+    return {"day": sum(_cents(x["eur"]) for x in S if x["day"] == day) / 100,
+            "month": sum(_cents(x["eur"]) for x in S if x["day"][:7] == month) / 100}
 
 
 def job_left(mission):
@@ -78,12 +109,21 @@ def job_left(mission):
         return None, "no such client job (mission id)"
     if not m.get("paid"):
         return None, "the client has not paid this job yet"
-    spent = sum(x["eur"] for x in (_j().get("spends") or []) if x.get("kind") == "client_job" and x.get("mission") == mission)
-    return round(float(m.get("budget_eur") or 0) - spent, 2), m
+    try:
+        budget = _cents(m.get("budget_eur") or 0, allow_zero=True)
+        spent = sum(_cents(x["eur"]) for x in _j()["spends"]
+                    if x.get("kind") == "client_job" and x.get("mission") == mission)
+    except (OSError, ValueError, TypeError):
+        return None, "client budget evidence unavailable"
+    return (budget - spent) / 100, m
 
 
 def check(eur, kind, what, mission=""):
-    eur = float(eur or 0)
+    try:
+        cents = _cents(eur)
+        eur = cents / 100
+    except ValueError:
+        return False, "amount must be positive, finite and expressed in cents"
     if frozen():
         return False, "spending is switched off by Matsy"
     if kind not in KINDS:
@@ -94,31 +134,34 @@ def check(eur, kind, what, mission=""):
         left, m = job_left(mission)
         if left is None:
             return False, m
-        if eur > left + 0.005:
+        if left < 0 or cents > _cents(left, allow_zero=True):
             return False, "over what the client prepaid for this job (%.2f EUR left) - ask the client first" % left
-        if len(str(what or "").strip()) < 8:
+        if not str(what or "").strip():
             return False, "say what it is for"
         return True, ""
     if eur > PER_PURCHASE:
         return False, "over %.0f EUR for one purchase - ask Matsy (notify)" % PER_PURCHASE
-    t = totals()
-    if t["day"] + eur > PER_DAY:
+    try:
+        t = totals()
+    except (OSError, ValueError, TypeError):
+        return False, "spending ledger unavailable"
+    if _cents(t["day"], allow_zero=True) + cents > _cents(PER_DAY):
         return False, "today's limit (%.0f EUR) would be passed - %.2f already spent" % (PER_DAY, t["day"])
-    if t["month"] + eur > PER_MONTH:
+    if _cents(t["month"], allow_zero=True) + cents > _cents(PER_MONTH):
         return False, "this month's limit (%.0f EUR) would be passed - %.2f already spent" % (PER_MONTH, t["month"])
-    if len(str(what or "").strip()) < 8:
+    if not str(what or "").strip():
         return False, "say what it is for"
     return True, ""
 
 
 def record(eur, kind, what, ref="", mission=""):
     now = time.time()
-    rec = {"t": now, "day": time.strftime("%Y-%m-%d", time.gmtime(now)), "eur": round(float(eur), 2), "kind": kind,
+    rec = {"t": now, "day": time.strftime("%Y-%m-%d", time.gmtime(now)), "eur": _cents(eur) / 100, "kind": kind,
            "what": str(what)[:200], "ref": str(ref)[:120], "mission": str(mission or "")[:20]}
     with _LK:
         d = _j()
         d.setdefault("spends", []).append(rec)
-        d["spends"] = d["spends"][-2000:]
+        # Do not discard financial records: old client budgets may still rely on them.
         _w(d)
     t = totals(now)
     msg = "Kino spent %.2f EUR (%s): %s - today %.2f / %.0f, month %.2f / %.0f" % (
