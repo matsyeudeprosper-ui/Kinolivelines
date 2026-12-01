@@ -95,11 +95,14 @@ def observe_opportunity(record, now=None):
         rows = d.setdefault("opportunities", [])
         old = next((r for r in rows if (r["source"], r["external_id"]) == (source, external_id)), None)
         if old is not None and observed <= old["observed_t"]:
-            return dict(old)
+            return dict(old) if old["expires_t"] > now else None
         # Keep active candidates. Expired entries may be pruned, but an
         # overflowing active reservoir must be reviewed, not silently evicted.
         rows[:] = [r for r in rows if r is old or r["expires_t"] > now]
         if expires <= now:
+            if old is not None:
+                rows.remove(old)
+                _save(d)
             return None
         if old is None:
             if len(rows) >= RADAR_MAX:
