@@ -1,0 +1,41 @@
+name: Kino financial integrity
+on:
+  push:
+    branches: [staging, 'chatgpt/**', 'claude/**']
+    paths:
+      - '.github/workflows/kino-financial-integrity.yml'
+      - 'live/robots/kino_spend.py'
+      - 'live/robots/kino_wallet.py'
+      - 'live/robots/kino_whop.py'
+      - 'live/robots/kino_pay.py'
+      - 'live/review/test_kino_financial_integrity.py'
+  pull_request:
+    branches: [staging, main]
+    paths:
+      - '.github/workflows/kino-financial-integrity.yml'
+      - 'live/robots/kino_spend.py'
+      - 'live/robots/kino_wallet.py'
+      - 'live/robots/kino_whop.py'
+      - 'live/robots/kino_pay.py'
+      - 'live/review/test_kino_financial_integrity.py'
+permissions:
+  contents: read
+jobs:
+  financial:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile
+        run: python -m py_compile live/robots/kino_spend.py live/robots/kino_wallet.py live/robots/kino_whop.py live/robots/kino_pay.py live/review/test_kino_financial_integrity.py
+      - name: Offline financial integrity regressions
+        run: python live/review/test_kino_financial_integrity.py -v

@@ -28,7 +28,7 @@ Credentials: C:\\ProgramData\\kino_secret\\whop.json (never git, never Kino's re
    "sandbox":    {"api_key": "...", "webhook_secret": "ws_...", "account_id": "biz_..."},
    "production": {"api_key": "...", "webhook_secret": "ws_...", "account_id": "biz_..."}}
 """
-import base64, hashlib, hmac, json, os, threading, time, urllib.error, urllib.parse, urllib.request, uuid
+import base64, hashlib, hmac, json, math, os, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SECRET = r"C:\ProgramData\kino_secret\whop.json"
@@ -74,13 +74,16 @@ def _store(e):
 def _load(e):
     try:
         return json.load(open(_store(e), encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return {"checkouts": [], "payments": [], "events": [], "ledger": []}
 
 
 def _save(e, d):
     tmp = _store(e) + ".tmp"
-    json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1, allow_nan=False)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, _store(e))
 
 
@@ -130,11 +133,33 @@ def mission_paid(mid):
 
 def _over_cap(amt, ccy):
     """the owner's limit on one checkout (whop.json max_amount_eur, default 2000; other currencies get 1.5x room for rates)"""
-    m = float(cfg().get("max_amount_eur") or 2000)
-    return amt > (m if ccy == "eur" else m * 1.5)
+    m = _checkout_amount(cfg().get("max_amount_eur", 2000))
+    return m is None or amt > (m if ccy == "eur" else m * 1.5)
+
+
+def _checkout_amount(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        v = float(value)
+        if not math.isfinite(v) or v <= 0 or round(v, 2) != v:
+            return None
+        return v
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+# Serialize both entry points inside the process. This does not substitute
+# for a provider idempotency key or durable uncertain-request reconciliation.
+_CHECKOUT_LK = threading.RLock()
 
 
 def checkout(mid, amount=None, currency=None, title=None, redirect_url=None):
+    with _CHECKOUT_LK:
+        return _checkout(mid, amount, currency, title, redirect_url)
+
+
+def _checkout(mid, amount=None, currency=None, title=None, redirect_url=None):
     """a private, single-purchase checkout for this mission's agreed price -> {"ok", "url", "id"} or {"ok": False, "err"}.
     The price comes from the mission (its 'eur' field) unless the owner's side passes the agreed amount explicitly."""
     e = env()
@@ -146,8 +171,8 @@ def checkout(mid, amount=None, currency=None, title=None, redirect_url=None):
     if mission_paid(mid):
         return {"ok": False, "err": "this mission is already paid (%s) - no second payment" % mission_paid(mid)}
     ccy = (currency or m.get("currency") or DEFAULT_CCY).lower()
-    amt = float(amount if amount is not None else (m.get("eur") or 0))
-    if amt <= 0:
+    amt = _checkout_amount(amount if amount is not None else m.get("eur"))
+    if amt is None:
         return {"ok": False, "err": "the mission has no agreed price"}
     if _over_cap(amt, ccy):
         return {"ok": False, "err": "above the owner's limit for one payment - Matsy has to approve this price"}
@@ -193,6 +218,11 @@ def offer_to(uid, admin=False):
 
 
 def checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_url=None, local=None):
+    with _CHECKOUT_LK:
+        return _checkout_ref(ref, amount, currency, title, redirect_url, local)
+
+
+def _checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_url=None, local=None):
     """a chat pay card (its ref and its server-stored price) -> a single-purchase checkout. Same rules as checkout():
     nothing if already paid by Whop or NOWPayments; one open checkout reused"""
     e = env()
@@ -201,8 +231,8 @@ def checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_
     ref = str(ref)
     if mission_paid(ref):
         return {"ok": False, "err": "already paid (%s)" % mission_paid(ref)}
-    amt, ccy = round(float(amount or 0), 2), str(currency or DEFAULT_CCY).lower()
-    if amt <= 0:
+    amt, ccy = _checkout_amount(amount), str(currency or DEFAULT_CCY).lower()
+    if amt is None:
         return {"ok": False, "err": "no price"}
     if _over_cap(amt, ccy):
         return {"ok": False, "err": "above the owner's limit for one payment"}

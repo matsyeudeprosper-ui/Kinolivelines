@@ -10,7 +10,7 @@ His own money, kept as a ledger (the real money sits in the owner's NOWPayments 
 It is felt (kino_body "wallet": worried when his money does not cover his life, a relief when a payment lands) and it is
 what he reads about himself. Store robots/kino_wallet.json; settings robots/kino_wallet_cfg.json {share, vps_month_usd}.
 """
-import calendar, json, os, threading, time
+import calendar, json, math, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_wallet.json")
@@ -34,25 +34,35 @@ def cfg():
 def _load():
     try:
         return json.load(open(STORE, encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return {"income": [], "days": {}}
 
 
 def _save(d):
     tmp = STORE + ".tmp"
-    open(tmp, "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=1))
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1, allow_nan=False)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, STORE)
 
 
 def income(usd, what, ref):
     """a payment landed: his share is added (called by kino_pay.paid)"""
     c = cfg()
-    usd = float(usd or 0)
+    if isinstance(usd, bool) or not isinstance(ref, str) or not ref.strip():
+        raise ValueError("Invalid wallet entry")
+    usd = float(usd)
+    if not math.isfinite(usd) or not math.isfinite(c["share"]) or not 0 <= c["share"] <= 1:
+        raise ValueError("Invalid wallet amount or share")
     mine = round(usd * c["share"], 2)
     with _LK:
         d = _load()
-        if any(x.get("ref") == ref for x in d["income"]):
-            return mine
+        old = next((x for x in d["income"] if x.get("ref") == ref), None)
+        if old is not None:
+            if float(old["usd"]) != usd:
+                raise ValueError("Conflicting amount for existing wallet reference")
+            return float(old["mine"])
         d["income"].append({"t": time.time(), "usd": usd, "mine": mine, "owner": round(usd - mine, 2), "what": str(what)[:150], "ref": ref})
         _save(d)
     _CACHE["v"] = None
@@ -76,8 +86,11 @@ def _ai_by_day(days):
         with open(COSTS, "rb") as f:
             f.seek(0, 2)
             n = f.tell()
-            f.seek(max(0, n - 25_000_000))
-            lines = f.read().decode("utf-8", "replace").splitlines()[1:]
+            offset = max(0, n - 25_000_000)
+            f.seek(offset)
+            if offset:
+                f.readline()
+            lines = f.read().decode("utf-8", "replace").splitlines()
     except Exception:
         return out
     for l in lines:
@@ -111,7 +124,7 @@ def _status():
     today = time.strftime("%Y-%m-%d", time.gmtime())
     with _LK:
         d = _load()
-        days, t = [], time.mktime(time.strptime(START, "%Y-%m-%d"))
+        days, t = [], calendar.timegm(time.strptime(START, "%Y-%m-%d"))
         while time.strftime("%Y-%m-%d", time.gmtime(t)) <= today:
             days.append(time.strftime("%Y-%m-%d", time.gmtime(t)))
             t += 86400
