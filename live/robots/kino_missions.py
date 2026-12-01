@@ -26,14 +26,23 @@ MAX_OPEN_PER_PERSON = 6
 
 def _load():
     try:
-        return json.load(open(STORE, encoding="utf-8"))
-    except Exception:
+        with open(STORE, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
         return {"missions": []}
+    # A corrupt or inaccessible ledger is not an empty ledger. Propagate
+    # the failure so a subsequent mutation cannot overwrite recoverable data.
+    if not isinstance(data, dict) or not isinstance(data.get("missions"), list):
+        raise ValueError("Invalid mission ledger structure")
+    return data
 
 
 def _save(d):
     tmp = STORE + ".tmp"
-    json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, STORE)
 
 
@@ -87,7 +96,10 @@ def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repe
         M.append({"id": mid, "uid": uid, "cid": cid, "name": str(name)[:60], "lang": lang, "what": what, "ref": ref,
                   "eur": float(eur or 0), "paid": bool(paid), "status": "open", "t": time.time(), "next_t": time.time(),
                   "repeat_h": float(repeat_h) if repeat_h else None, "log": [], "budget_eur": float(budget or 0)})
-        d["missions"] = M[-500:]
+        # Retention is for history, never for outstanding obligations.
+        closed = [i for i, m in enumerate(M) if m["status"] not in OPEN]
+        discard = set(closed[:-500])
+        d["missions"] = [m for i, m in enumerate(M) if i not in discard]
         return mid
     mid = _mut(f)
     if mid:
@@ -241,9 +253,9 @@ def restage(mid, convo, lang="fr"):
             return
         import robot_warm as RW
         raw = RW.ask_text("A job card in a chat app shows where a job stands. From the job and the latest messages, reply ONLY "
-                          "JSON {\"stage\": \"2-6 words, where it stands NOW, from the client's side\"} in %s - e.g. waiting for "
+                          "JSON {\"stage\": \"2-6 words, where it stands NOW, from the client's side\"} in the person's language (%s), inferred from their current words if uncertain - e.g. waiting for "
                           "their choice, chosen - waiting for payment, paid - booking it, booked - confirmation sent." % (
-                              "French" if lang != "en" else "English"),
+                              str(lang or "infer from the person's own words")),
                           "JOB: %s\nCURRENT STAGE: %s\nLATEST MESSAGES:\n%s" % (m["what"][:400], m.get("stage") or "-", str(convo)[-1500:]),
                           model="haiku", timeout=40)
         i = str(raw or "").find("{")
@@ -264,8 +276,8 @@ def _name_it(mid, what, lang):
             return
         import robot_warm as RW
         raw = RW.ask_text("You name a task for its card in a chat app. Reply ONLY JSON {\"title\": \"3-7 words\", \"stage\": "
-                          "\"2-5 words, what is happening now\"} in %s, friendly, no ids, no 'for <name>'." % (
-                              "French" if lang != "en" else "English"), str(what)[:500], model="haiku", timeout=40)
+                          "\"2-5 words, what is happening now\"} in the person's language (%s), inferred from their request if uncertain, friendly, no ids, no 'for <name>'." % (
+                              str(lang or "infer from the person's own words")), str(what)[:500], model="haiku", timeout=40)
         i = str(raw or "").find("{")
         j = json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else {}
         if j.get("title"):
