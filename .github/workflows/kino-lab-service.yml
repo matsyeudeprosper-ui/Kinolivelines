@@ -38,6 +38,22 @@ jobs:
               finally { [Array]::Clear($bytes,0,$bytes.Length); $rng.Dispose() }
               $account = New-LocalUser -Name kinolab -Password $password -Description 'Disposable CI test account'
               $created = $true
+              # Disposable CI runner only: preserve existing batch-logon assignments.
+              $policy = Join-Path $env:RUNNER_TEMP 'lab-batch-policy.inf'
+              $db = Join-Path $env:RUNNER_TEMP 'lab-batch-policy.sdb'
+              & secedit /export /cfg $policy /areas USER_RIGHTS /quiet
+              if ($LASTEXITCODE -ne 0) { throw 'CI policy export failed' }
+              $current = Get-Content -LiteralPath $policy
+              $existing = @($current | Where-Object { $_ -match '^SeBatchLogonRight\s*=' })
+              if ($existing.Count -gt 1) { throw 'Ambiguous batch-logon policy' }
+              $members = @()
+              if ($existing.Count -eq 1) { $members = @(($existing[0] -split '=',2)[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+              $members += '*' + $account.SID.Value
+              $rights = @('[Unicode]','Unicode=yes','[Version]','signature="$CHICAGO$"','Revision=1','[Privilege Rights]',('SeBatchLogonRight = ' + (($members | Select-Object -Unique) -join ',')))
+              $rights | Set-Content -LiteralPath $policy -Encoding Unicode
+              & secedit /configure /db $db /cfg $policy /areas USER_RIGHTS /quiet
+              if ($LASTEXITCODE -ne 0) { throw 'CI batch-logon grant failed' }
+              Write-Host 'CI dedicated batch-logon right added'
               $users = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
               if (-not (Get-LocalGroupMember -SID $users | Where-Object { $_.SID -eq $account.SID })) { Add-LocalGroupMember -SID $users -Member $account }
               New-Item -ItemType Directory -Path $root | Out-Null
