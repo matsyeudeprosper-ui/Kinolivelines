@@ -33,6 +33,8 @@ jobs:
       - run: python live/robots/kino_lab_launcher.py --offline-smoke
       - run: node --check live/robots/kinolab_web/lab.js
       - run: python live/review/kino_lab_release.py live/robots lab-source-release ${{ github.sha }}
+      - name: Smoke-test only the packaged files with no site packages
+        run: python -I -S -B -c "import runpy,sys; from pathlib import Path; p=Path('lab-source-release').resolve(); sys.path.insert(0,str(p)); sys.argv=[str(p/'kino_lab_launcher.py'),'--offline-smoke']; runpy.run_path(str(p/'kino_lab_launcher.py'),run_name='__main__')"
       - uses: actions/upload-artifact@v4
         with:
           name: lab-source-${{ matrix.os }}
