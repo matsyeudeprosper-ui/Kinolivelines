@@ -419,3 +419,22 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
         except Exception:
             pass
     return r
+
+def _driver_evidence(j, latest):
+    """Retain a tentative reading only with literal source provenance.
+
+    Exact quotation validation is an evidence check, not a semantic classifier.
+    The model decides what the quotation may mean; even stated goals are not
+    verified authority, and may change.
+    """
+    driver = j.get("driver")
+    if not isinstance(driver, dict) or driver.get("basis") not in ("stated", "inferred"):
+        return None
+    interpretation = driver.get("interpretation")
+    evidence = driver.get("evidence")
+    if not isinstance(interpretation, str) or not interpretation.strip() or len(interpretation) > 240:
+        return None
+    if not isinstance(evidence, str) or not evidence.strip() or len(evidence) > 300 or evidence not in latest:
+        return None
+    return {"interpretation": interpretation.strip(), "evidence": evidence,
+            "basis": driver["basis"], "status": "tentative"}
