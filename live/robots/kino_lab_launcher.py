@@ -15,6 +15,7 @@ import threading
 import urllib.request
 
 from kino_lab_model import LabModel
+from kino_lab_pipe import PipeModel
 from kino_lab_server import create_server, PORT
 
 ROOT = Path(r"C:\KinoLab\runtime")
@@ -28,9 +29,15 @@ def read_config(path):
     if len(raw) > 16384:
         raise ValueError("Lab configuration too large")
     config = json.loads(raw)
-    if not isinstance(config, dict) or set(config) != {
-        "token", "api_key", "model", "timezone", "max_calls", "reader"
-    }:
+    if not isinstance(config, dict):
+        raise ValueError("Unexpected Lab configuration fields")
+    if config.get("provider") == "local_free_broker":
+        if set(config) != {"token", "provider", "broker_key", "timezone", "reader"}:
+            raise ValueError("Unexpected Lab broker configuration fields")
+        key = config["broker_key"]
+        if not isinstance(key, str) or len(key) != 64 or any(c not in "0123456789abcdefABCDEF" for c in key):
+            raise ValueError("Invalid Lab IPC credential")
+    elif set(config) != {"token", "api_key", "model", "timezone", "max_calls", "reader"}:
         raise ValueError("Unexpected Lab configuration fields")
     if (not isinstance(config["token"], str) or not 32 <= len(config["token"]) <= 256
             or not config["token"].isascii() or not config["token"].isalnum()):
@@ -104,8 +111,11 @@ def run(config_path, root=ROOT):
     if not data.is_dir() or data.is_symlink() or root.is_symlink():
         raise RuntimeError("Dedicated Lab data path is missing or linked")
     c = read_config(config_path)
-    adapter = LabModel(c["api_key"], c["model"], max_calls=c["max_calls"],
-                       attempt_store=data / "model-attempts.sqlite")
+    if c.get("provider") == "local_free_broker":
+        adapter = PipeModel(bytes.fromhex(c["broker_key"]))
+    else:
+        adapter = LabModel(c["api_key"], c["model"], max_calls=c["max_calls"],
+                           attempt_store=data / "model-attempts.sqlite")
     with create_server(c["token"], adapter, PORT, state_path=data / "history.json",
                        timezone=c["timezone"], reader=adapter if c["reader"] else None) as http:
         http.serve_forever()
