@@ -5,7 +5,7 @@ import pathlib
 import sys
 import threading
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "robots"))
 from kino_lab_model import LabModel, NoRedirect
@@ -15,7 +15,7 @@ from kino_lab_server import create_server
 class LabInterface(unittest.TestCase):
     def model(self, limit=2):
         m = LabModel("fixture-key", "fixture-model", max_calls=limit)
-        r = m._opener = Mock()
+        r = m._opener = MagicMock()
         r.open.return_value.__enter__.return_value.read.return_value = json.dumps({
             "type": "message", "stop_reason": "end_turn",
             "content": [{"type": "text", "text": "Bonjour"}]}).encode()
