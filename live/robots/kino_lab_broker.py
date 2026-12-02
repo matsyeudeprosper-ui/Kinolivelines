@@ -69,6 +69,8 @@ def broker_exchange(channel, key, adapter):
     if len(payload) > MAX_REPLY:
         raise ValueError("Broker response too large")
     channel.send(_tag(key, b"reply", client, server, payload) + payload, 5)
+    # Confirm the client received the complete response before the pipe resets.
+    _equal(channel.receive(32, 5), _tag(key, b"received", client, server, payload))
 
 
 def client_exchange(channel, key, system, history):
@@ -92,6 +94,7 @@ def client_exchange(channel, key, system, history):
         raise ValueError("Invalid broker response")
     payload = signed[32:]
     _equal(signed[:32], _tag(key, b"reply", client, server, payload))
+    channel.send(_tag(key, b"received", client, server, payload), 5)
     row = _json(payload, MAX_REPLY)
     if not isinstance(row, dict) or set(row) != {"reply"}:
         raise RuntimeError("Lab model unavailable")
