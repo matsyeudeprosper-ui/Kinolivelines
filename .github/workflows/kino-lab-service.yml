@@ -1,0 +1,105 @@
+name: Kino Lab scheduled service verification
+on:
+  push:
+    branches: ['lab-validation/combined-20261202']
+    paths:
+      - '.github/workflows/kino-lab-service.yml'
+      - 'live/robots/kino_lab_*.py'
+permissions:
+  contents: read
+jobs:
+  service:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Register and start limited Lab service on disposable Windows runner
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:SystemDrive ('LabServiceCI-' + [guid]::NewGuid().ToString('N'))
+          $taskName = 'KinoLab-Dialogue-CI-' + [guid]::NewGuid().ToString('N')
+          $created = $false
+          $registered = $false
+          $password = $null
+          try {
+              if (Get-LocalUser -Name kinolab -ErrorAction SilentlyContinue) { throw 'Unexpected existing test account' }
+              $bytes = New-Object byte[] 32
+              $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+              try { $rng.GetBytes($bytes); $password = ConvertTo-SecureString (([Convert]::ToBase64String($bytes)) + 'aA1!') -AsPlainText -Force }
+              finally { [Array]::Clear($bytes,0,$bytes.Length); $rng.Dispose() }
+              $account = New-LocalUser -Name kinolab -Password $password -Description 'Disposable CI test account'
+              $created = $true
+              $users = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
+              if (-not (Get-LocalGroupMember -SID $users | Where-Object { $_.SID -eq $account.SID })) { Add-LocalGroupMember -SID $users -Member $account }
+              New-Item -ItemType Directory -Path $root | Out-Null
+              $py = (Get-Command python -CommandType Application | Select-Object -First 1).Source
+              $base = (& $py -I -S -B -c 'import sys; print(sys.base_prefix)').Trim()
+              $dest = Join-Path $root 'python'
+              & robocopy $base $dest /E /XJ /R:0 /W:0 /COPY:DAT /XD site-packages __pycache__ Scripts Doc tcl Tools /NFL /NDL /NJH /NJS /NP | Out-Host
+              if ($LASTEXITCODE -ge 8) { throw 'CI Python copy failed' }
+              $src = Join-Path $root 'src'
+              $data = Join-Path $root 'data'
+              New-Item -ItemType Directory -Path $src,$data | Out-Null
+              Copy-Item live/robots/kino_lab_launcher.py,live/robots/kino_lab_dialogue.py,live/robots/kino_lab_model.py,live/robots/kino_lab_server.py,live/robots/kino_lab_assets.py,live/robots/kino_one.py,live/robots/kino_places.py,live/robots/kino_read.py -Destination $src
+              Copy-Item live/robots/kinolab_web -Destination $src -Recurse
+              $probe = Join-Path $src 'probe.py'
+              @'
+          import pathlib, sys
+          root = pathlib.Path(__file__).parent.parent
+          sys.path.insert(0,str(root/"src"))
+          from kino_lab_launcher import require_windows_lab
+          from kino_lab_server import create_server
+          require_windows_lab()
+          with create_server("f"*64,lambda *_:"fixture",port=18787,state_path=root/"data"/"history.json") as server:
+              server.serve_forever()
+          '@ | Set-Content -LiteralPath $probe -Encoding UTF8
+              $ace = '*' + $account.SID.Value + ':(OI)(CI)RX'
+              & icacls $root /grant $ace | Out-Host
+              if ($LASTEXITCODE -ne 0) { throw 'CI ACL failed' }
+              $ace = '*' + $account.SID.Value + ':(OI)(CI)M'
+              & icacls $data /grant $ace | Out-Host
+              if ($LASTEXITCODE -ne 0) { throw 'CI data ACL failed' }
+              $python = Join-Path $dest 'python.exe'
+              $action = New-ScheduledTaskAction -Execute $python -Argument ('-I -S -B "' + $probe + '"') -WorkingDirectory $data
+              $trigger = New-ScheduledTaskTrigger -AtStartup
+              $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+              $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
+              try { $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+              finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+              try { Register-ScheduledTask -TaskName $taskName -TaskPath '\' -Action $action -Trigger $trigger -Settings $settings -User ($env:COMPUTERNAME + '\kinolab') -Password $plain -RunLevel Limited | Out-Null; $registered = $true }
+              finally { $plain = $null }
+              $task = Get-ScheduledTask -TaskName $taskName -TaskPath '\'
+              $taskSid = (New-Object Security.Principal.NTAccount($task.Principal.UserId)).Translate([Security.Principal.SecurityIdentifier]).Value
+              if ($taskSid -ne $account.SID.Value -or $task.Principal.RunLevel -ne 'Limited' -or $task.Actions.Count -ne 1 -or $task.Actions[0].Execute -ne $python) { throw 'Unexpected task identity or action' }
+              Start-ScheduledTask -TaskName $taskName -TaskPath '\'
+              $headers = @{Authorization='Bearer ' + ('f'*64)}
+              $health = $null
+              for ($i=0; $i -lt 20; $i++) {
+                  try { $health = Invoke-RestMethod -Uri 'http://127.0.0.1:18787/health' -Headers $headers -TimeoutSec 2; break }
+                  catch { Start-Sleep -Seconds 1 }
+              }
+              if (-not $health -or $health.ok -ne $true -or $health.production_actions -ne $false) {
+                  Write-Host ('Task result: ' + (Get-ScheduledTaskInfo -TaskName $taskName -TaskPath '\').LastTaskResult)
+                  throw 'CI health failed'
+              }
+              $bound = @(Get-NetTCPConnection -State Listen -LocalPort 18787)
+              if ($bound.Count -ne 1 -or $bound[0].LocalAddress -ne '127.0.0.1') { throw 'Unexpected listener' }
+              $proc = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $bound[0].OwningProcess)
+              $owner = Invoke-CimMethod -InputObject $proc -MethodName GetOwnerSid
+              if ($owner.ReturnValue -ne 0 -or $owner.Sid -ne $account.SID.Value -or $proc.ExecutablePath -ne $python) { throw 'Listener identity mismatch' }
+              $reply = Invoke-RestMethod -Uri 'http://127.0.0.1:18787/api/chat' -Method Post -Headers $headers -ContentType 'application/json' -Body '{"message":"fixture"}' -TimeoutSec 5
+              if ($reply.reply -ne 'fixture' -or $reply.external_actions -ne 0) { throw 'Synthetic chat failed' }
+              if (-not (Test-Path -LiteralPath (Join-Path $data 'history.json'))) { throw 'History was not saved' }
+              Write-Host 'LIMITED_SCHEDULED_LAB_SERVICE_OK'
+          } finally {
+              if ($registered) { Stop-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $taskName -TaskPath '\' -Confirm:$false }
+              if ($created) { Disable-LocalUser -Name kinolab; Remove-LocalUser -Name kinolab }
+              if ($password) { $password.Dispose() }
+              if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+          }
