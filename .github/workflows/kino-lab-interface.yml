@@ -1,0 +1,30 @@
+name: Kino Lab interface
+on:
+  push:
+    branches: ['lab-validation/combined-20261202']
+    paths:
+      - 'live/robots/kino_lab_*.py'
+      - 'live/robots/kinolab_web/**'
+      - 'live/review/test_kino_lab_*.py'
+      - '.github/workflows/kino-lab-interface.yml'
+permissions:
+  contents: read
+jobs:
+  interface:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile live/robots/kino_lab_dialogue.py live/robots/kino_lab_server.py live/robots/kino_lab_model.py live/review/test_kino_lab_interface.py
+      - run: python live/review/test_kino_lab_boundary.py -v
+      - run: python live/review/test_kino_lab_interface.py -v
+      - run: node --check live/robots/kinolab_web/lab.js
