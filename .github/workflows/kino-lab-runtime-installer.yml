@@ -8,6 +8,7 @@ on:
       - 'live/apk_kinolab/Activate-KinoLabLocal.ps1'
       - 'live/apk_kinolab/Inspect-KinoLabRouter.ps1'
       - 'live/apk_kinolab/Inspect-KinoLabChain.ps1'
+      - 'live/apk_kinolab/Stage-KinoLabBrokerRelease.ps1'
       - 'live/apk_kinolab/Publish-KinoRouterDashboard.ps1'
       - 'live/apk_kinolab/kino_lab_android.py'
       - 'live/apk_kinolab/test_kino_lab_android.py'
@@ -103,3 +104,11 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'live/apk_kinolab/Inspect-KinoLabChain.ps1').Path,[ref]$tokens,[ref]$errors)
           if ($errors.Count) { $errors | Out-String | Write-Host; throw 'Chain inventory parser errors' }
           Write-Host 'Read-only chain inventory parsed.'
+      - name: Parse pinned broker release staging
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'live/apk_kinolab/Stage-KinoLabBrokerRelease.ps1').Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { $errors | Out-String | Write-Host; throw 'Broker release staging parser errors' }
+          Write-Host 'Broker release staging parsed; no local changes executed.'
