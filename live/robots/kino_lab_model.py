@@ -146,6 +146,28 @@ class FreeRouterBroker(LabModel):
             raise ValueError("Persistent broker attempt ledger required")
         super().__init__(key, model, max_calls=max_calls, attempt_store=attempt_store)
 
+    def verify_named_chain(self):
+        """Read-only startup check: verify the exact route is advertised.
+
+        Catalog presence is not proof of free quotas, configured members,
+        or failover restrictions. Never fall back to another route here.
+        """
+        req = urllib.request.Request(
+            "http://127.0.0.1:3001/v1/models",
+            headers={"Authorization": "Bearer " + self._key},
+            method="GET",
+        )
+        with self._opener.open(req, timeout=10) as response:
+            raw = response.read(2000001)
+        if len(raw) > 2000000:
+            raise RuntimeError("Router catalog too large")
+        catalog = json.loads(raw)
+        rows = catalog.get("data") if isinstance(catalog, dict) else None
+        if not isinstance(rows, list) or not any(
+            isinstance(row, dict) and row.get("id") == self._model for row in rows
+        ):
+            raise RuntimeError("Reviewed named chain unavailable")
+
     def __call__(self, system, history):
         data = free_router_payload(system, history, self._model)
         self._reserve()
