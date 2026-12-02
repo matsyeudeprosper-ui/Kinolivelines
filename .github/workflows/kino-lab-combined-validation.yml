@@ -1,0 +1,46 @@
+name: Kino Lab combined validation
+on:
+  push:
+    branches: ['lab-validation/combined-20261202']
+permissions:
+  contents: read
+jobs:
+  combined:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 01fa957fec6a2f25a134dad6cde2189ac2f7eeac
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install timezone data
+        run: python -m pip install tzdata
+      - name: Compile all changed Python modules
+        run: python -m py_compile live/robots/kino_commit.py live/robots/kino_missions.py live/robots/kino_evolve.py live/robots/kino_core.py live/robots/kino_implicit.py live/robots/kino_cases.py live/robots/kino_plan.py live/robots/kino_wallet.py live/robots/kino_sales.py live/robots/kino_pay.py live/robots/kino_spend.py live/robots/kino_whop.py live/robots/kino_intent.py live/robots/kino_person.py live/robots/kino_read.py live/robots/kino_social.py live/robots/kino_trust.py live/robots/kino_expect.py live/robots/kino_human3.py live/robots/kino_life.py live/robots/kino_places.py live/robots/kino_hands.py live/robots/kino_toolbox.py live/robots/kino_work.py live/robots/kino_dream.py live/robots/kino_meditate.py live/robots/kino_selfmodel.py live/robots/kino_wisdom.py live/review/kino_eval.py live/review/test_kino_commit_reliability.py live/review/test_kino_mission_continuity.py live/review/test_kino_evolve_boundary.py live/review/test_kino_core_feedback.py live/review/test_kino_implicit_provenance.py live/review/test_kino_case_transfer.py live/review/test_kino_eval.py live/review/test_kino_radar.py live/review/test_kino_resource_evidence.py live/review/test_kino_delivery_evidence.py live/review/test_kino_financial_integrity.py live/review/test_kino_social_intelligence.py live/review/test_kino_connected_life.py live/review/test_kino_practical_agency.py live/review/test_kino_higher_cognition.py
+      - name: Run explicit offline regression suite
+        shell: bash
+        run: |
+          failed=0
+          python live/review/test_kino_commit_reliability.py -v || failed=1
+          python live/review/test_kino_mission_continuity.py -v || failed=1
+          python live/review/test_kino_evolve_boundary.py -v || failed=1
+          python live/review/test_kino_core_feedback.py -v || failed=1
+          python live/review/test_kino_implicit_provenance.py -v || failed=1
+          python live/review/test_kino_case_transfer.py -v || failed=1
+          python live/review/test_kino_eval.py -v || failed=1
+          python live/review/test_kino_radar.py -v || failed=1
+          python live/review/test_kino_resource_evidence.py -v || failed=1
+          python live/review/test_kino_delivery_evidence.py -v || failed=1
+          python live/review/test_kino_financial_integrity.py -v || failed=1
+          python live/review/test_kino_social_intelligence.py -v || failed=1
+          python live/review/test_kino_connected_life.py -v || failed=1
+          python live/review/test_kino_practical_agency.py -v || failed=1
+          python live/review/test_kino_higher_cognition.py -v || failed=1
+          exit "$failed"
