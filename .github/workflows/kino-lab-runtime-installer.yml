@@ -5,6 +5,7 @@ on:
     paths:
       - 'live/apk_kinolab/Prepare-KinoLabRuntime.ps1'
       - 'live/apk_kinolab/Test-KinoLabServer.ps1'
+      - 'live/apk_kinolab/Activate-KinoLabLocal.ps1'
       - '.github/workflows/kino-lab-runtime-installer.yml'
 permissions:
   contents: read
@@ -55,3 +56,18 @@ jobs:
           python -m py_compile $p
           if ($LASTEXITCODE -ne 0) { throw 'Python probe syntax failed' }
           Write-Host 'Smoke script and embedded Python parsed. No runtime or firewall changes executed.'
+      - name: Parse local activation script and embedded launcher
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tokens = $null
+          $errors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'live/apk_kinolab/Activate-KinoLabLocal.ps1').Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { $errors | Out-String | Write-Host; throw 'Activation script parser errors' }
+          $embedded = @($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $n.StringConstantType -eq 'SingleQuotedHereString'},$true))
+          if ($embedded.Count -ne 1) { throw 'Unexpected embedded script inventory' }
+          $p = Join-Path $env:RUNNER_TEMP 'lab-local-launcher.py'
+          [IO.File]::WriteAllText($p,$embedded[0].Value,(New-Object Text.UTF8Encoding($false)))
+          python -m py_compile $p
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded launcher syntax failed' }
+          Write-Host 'Activation script and embedded launcher parsed without execution.'
