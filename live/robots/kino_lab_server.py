@@ -5,12 +5,18 @@ filesystem and network isolation have been independently verified.
 """
 import hmac
 import json
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from kino_lab_dialogue import LabDialogue
 
 PORT = 18787
 MAX_BODY = 32768
+WEB = Path(__file__).resolve().parent / "kinolab_web"
+STATIC = {"/kinochat": ("index.html", "text/html; charset=utf-8"),
+          "/kinochat?v=1": ("index.html", "text/html; charset=utf-8"),
+          "/lab.css": ("lab.css", "text/css; charset=utf-8"),
+          "/lab.js": ("lab.js", "text/javascript; charset=utf-8")}
 
 
 def create_server(token, adapter, port=PORT):
@@ -29,11 +35,17 @@ def create_server(token, adapter, port=PORT):
 
         def respond(self, status, data):
             body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self.respond_bytes(status, body, "application/json; charset=utf-8")
+
+        def respond_bytes(self, status, body, content_type):
             self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -45,6 +57,17 @@ def create_server(token, adapter, port=PORT):
             return True
 
         def do_GET(self):
+            # Public shell contains no conversation, keys or account state.
+            # Only exact fixed assets are served, never a supplied file path.
+            if self.path in STATIC:
+                filename, mime = STATIC[self.path]
+                try:
+                    body = (WEB / filename).read_bytes()
+                except OSError:
+                    self.respond(503, {"error": "Lab interface unavailable"})
+                    return
+                self.respond_bytes(200, body, mime)
+                return
             if not self.authorized():
                 return
             if self.path == "/health":
