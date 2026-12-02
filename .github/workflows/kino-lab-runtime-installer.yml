@@ -1,0 +1,41 @@
+name: Kino Lab runtime installer checks
+on:
+  push:
+    branches: ['chatgpt/staging-infrastructure']
+    paths:
+      - 'live/apk_kinolab/Prepare-KinoLabRuntime.ps1'
+      - '.github/workflows/kino-lab-runtime-installer.yml'
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Parse installer and embedded diagnostics without execution
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tokens = $null
+          $errors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'live/apk_kinolab/Prepare-KinoLabRuntime.ps1').Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { $errors | Out-String | Write-Host; throw 'Installer parser errors' }
+          $embedded = @($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $n.StringConstantType -eq 'SingleQuotedHereString'},$true))
+          $child = @($embedded | Where-Object { $_.Value.StartsWith('param(') })
+          $wrapper = @($embedded | Where-Object { $_.Value.StartsWith('import runpy, sys') })
+          if ($child.Count -ne 1 -or $wrapper.Count -ne 1) { throw 'Embedded script inventory mismatch' }
+          $ct = $null
+          $ce = $null
+          [void][System.Management.Automation.Language.Parser]::ParseInput($child[0].Value,[ref]$ct,[ref]$ce)
+          if ($ce.Count) { $ce | Out-String | Write-Host; throw 'Child parser errors' }
+          $p = Join-Path $env:RUNNER_TEMP 'lab-network-wrapper.py'
+          [IO.File]::WriteAllText($p,$wrapper[0].Value,(New-Object Text.UTF8Encoding($false)))
+          python -m py_compile $p
+          if ($LASTEXITCODE -ne 0) { throw 'Python wrapper syntax check failed' }
+          Write-Host 'Installer and both embedded scripts parsed successfully. No Windows ACL or firewall changes executed.'
