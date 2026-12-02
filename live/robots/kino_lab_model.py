@@ -4,6 +4,7 @@ The owner must supply a Lab-only project key and configure a provider spending
 limit separately. The optional persistent attempt cap is not a monetary budget.
 No calls at import time, no retries, no tools, no subscription session.
 """
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -32,7 +33,7 @@ class LabModel:
         if self._attempt_store is not None:
             if not self._attempt_store.is_absolute() or not self._attempt_store.parent.is_dir() or self._attempt_store.is_symlink():
                 raise ValueError("Invalid dedicated attempt store")
-            with sqlite3.connect(self._attempt_store, timeout=5) as db:
+            with closing(sqlite3.connect(self._attempt_store, timeout=5)) as db, db:
                 db.execute("CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY CHECK(id=1), count INTEGER NOT NULL CHECK(count>=0))")
                 db.execute("INSERT OR IGNORE INTO attempts VALUES (1,0)")
         self._lock = threading.Lock()
@@ -63,7 +64,7 @@ class LabModel:
             else:
                 # Reserve before network access. A timeout still counts.
                 # This persistent limit is not a monetary budget.
-                with sqlite3.connect(self._attempt_store, timeout=5) as db:
+                with closing(sqlite3.connect(self._attempt_store, timeout=5)) as db, db:
                     db.execute("BEGIN IMMEDIATE")
                     changed = db.execute("UPDATE attempts SET count=count+1 WHERE id=1 AND count>=0 AND count<?",
                                          (self._limit,)).rowcount
