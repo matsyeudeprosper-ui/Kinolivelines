@@ -8,10 +8,10 @@ import json
 import os
 import tempfile
 import threading
+import time
 from pathlib import Path
 
-# kino_one.voice() is the existing shared conversational identity accessor.
-# Do not call its production turn(), prompt(), or local_times() here.
+# Reuse the common production turn through the explicit isolated adapter.
 from kino_lab_shared_turn import shared_turn
 from kino_places import local_context
 from kino_read import _driver_evidence
@@ -31,10 +31,11 @@ def _load_history(path):
         raise ValueError("Invalid Lab history")
     for i, row in enumerate(rows):
         role = "user" if i % 2 == 0 else "assistant"
-        if (not isinstance(row, dict) or set(row) != {"role", "text"}
+        if (not isinstance(row, dict) or set(row) not in ({"role", "text"}, {"role", "text", "t"})
                 or row["role"] != role or not isinstance(row["text"], str)
                 or (role == "user" and not row["text"].strip())
-                or len(row["text"]) > (4000 if role == "user" else 12000)):
+                or len(row["text"]) > (4000 if role == "user" else 12000)
+                or ("t" in row and (type(row["t"]) is not int or row["t"] < 0))):
             raise ValueError("Invalid Lab history record")
     return rows
 
@@ -84,6 +85,10 @@ class LabDialogue:
         self._lock = threading.Lock()
         self._history = _load_history(self._state_path)
 
+    def snapshot(self):
+        with self._lock:
+            return [dict(row) for row in self._history]
+
     def reset(self):
         with self._lock:
             _save_history(self._state_path, [])
@@ -93,7 +98,7 @@ class LabDialogue:
         if not isinstance(message, str) or not message.strip() or len(message) > 4000:
             raise ValueError("Invalid Lab message")
         with self._lock:
-            history = self._history[-18:] + [{"role": "user", "text": message}]
+            history = self._history[-18:] + [{"role": "user", "text": message, "t": int(time.time())}]
             # Trim whole exchanges, not individual messages. Stay below the
             # model adapter's request-byte limit even for multibyte languages.
             while len(history) > 1 and len(json.dumps(history, ensure_ascii=False).encode("utf-8")) > 140000:
@@ -104,7 +109,7 @@ class LabDialogue:
             driver = None
             if self._reader is not None:
                 try:
-                    candidate = json.loads(self._reader(DRIVER_PROMPT, json.dumps(history, ensure_ascii=False)))
+                    candidate = json.loads(self._reader(DRIVER_PROMPT, json.dumps([{"role": r["role"], "text": r["text"]} for r in history], ensure_ascii=False)))
                     if isinstance(candidate, dict):
                         driver = _driver_evidence(candidate, message)
                 except (ValueError, TypeError, RuntimeError, OSError):
@@ -114,7 +119,7 @@ class LabDialogue:
             if not isinstance(reply, str) or len(reply) > 12000:
                 raise RuntimeError("Model did not return a usable reply")
             # Action syntax was parsed by the common production turn, never dispatched.
-            updated = history + [{"role": "assistant", "text": reply}]
+            updated = history + [{"role": "assistant", "text": reply, "t": int(time.time())}]
             _save_history(self._state_path, updated)
             self._history = updated
             return {"reply": reply, "mode": "lab_dialogue", "external_actions": 0,
