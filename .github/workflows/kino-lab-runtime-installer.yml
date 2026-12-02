@@ -7,6 +7,7 @@ on:
       - 'live/apk_kinolab/Test-KinoLabServer.ps1'
       - 'live/apk_kinolab/Activate-KinoLabLocal.ps1'
       - 'live/apk_kinolab/Inspect-KinoLabRouter.ps1'
+      - 'live/apk_kinolab/Publish-KinoRouterDashboard.ps1'
       - 'live/apk_kinolab/kino_lab_android.py'
       - 'live/apk_kinolab/test_kino_lab_android.py'
       - 'live/apk_kinolab/twa-manifest.json'
@@ -85,3 +86,11 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'live/apk_kinolab/Inspect-KinoLabRouter.ps1').Path,[ref]$tokens,[ref]$errors)
           if ($errors.Count) { $errors | Out-String | Write-Host; throw 'Router inventory parser errors' }
           Write-Host 'Read-only inventory parsed; no local credentials or router requests used in CI.'
+      - name: Parse protected dashboard setup
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'live/apk_kinolab/Publish-KinoRouterDashboard.ps1').Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { $errors | Out-String | Write-Host; throw 'Dashboard setup parser errors' }
+          Write-Host 'Dashboard setup parsed; no Caddy configuration changes executed.'
