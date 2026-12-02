@@ -142,7 +142,8 @@ def run(config_path, root=ROOT):
         _save_history(state, _load_history(data / "history.json"))
     with create_server(c["token"], adapter, PORT, state_path=state,
                        timezone=c["timezone"], reader=adapter if c["reader"] else None,
-                       production_ui=ProductionUI(WEB), receipt_path=data / "parity-receipts-v1.json") as http:
+                       production_ui=ProductionUI(WEB), receipt_path=data / "parity-receipts-v1.json",
+                       episode_path=data / "episodes-parity-v1.json") as http:
         http.serve_forever()
 
 

@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 
 FILES = (
-    "kino_one.py", "kino_places.py", "kino_read.py",
+    "kino_one.py", "kino_places.py", "kino_read.py", "kino_episodes.py",
     "kino_lab_dialogue.py", "kino_lab_server.py", "kino_lab_model.py",
     "kino_lab_launcher.py", "kino_lab_assets.py",
     "kino_lab_broker.py", "kino_lab_pipe.py", "kino_lab_broker_host.py",

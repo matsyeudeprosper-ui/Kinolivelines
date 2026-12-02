@@ -21,10 +21,10 @@ STATIC = {"/kinochat": ("index.html", "text/html; charset=utf-8"),
           "/lab.js": ("lab.js", "text/javascript; charset=utf-8")}
 
 
-def create_server(token, adapter, port=PORT, *, state_path=None, timezone=None, reader=None, production_ui=None, receipt_path=None):
+def create_server(token, adapter, port=PORT, *, state_path=None, timezone=None, reader=None, production_ui=None, receipt_path=None, episode_path=None):
     if not isinstance(token, str) or not 32 <= len(token) <= 256 or not token.isascii():
         raise ValueError("A separate strong Lab token is required")
-    dialogue = LabDialogue(adapter, state_path=state_path, timezone=timezone, reader=reader)
+    dialogue = LabDialogue(adapter, state_path=state_path, timezone=timezone, reader=reader, episode_path=episode_path)
     contract = LabChatContract(dialogue, receipt_path) if production_ui is not None else None
     big_icon = icon(512)
     assets = {"/kinolab.webmanifest": (manifest(), "application/manifest+json"),
