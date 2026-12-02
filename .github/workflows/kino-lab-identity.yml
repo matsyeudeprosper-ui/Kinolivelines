@@ -125,6 +125,7 @@ jobs:
           sys.path.insert(0,str(pathlib.Path(__file__).parent))
           from kino_lab_pipe import LocalBrokerPipe, PipeModel
           from kino_lab_launcher import require_windows_lab, require_windows_identity
+          from kino_lab_server import create_server
           private = pathlib.Path(__file__).parent.parent / "broker-private" / "fixture.txt"
           if sys.argv[1] == "server":
               if require_windows_identity("kinolabbroker") != sys.argv[3]:
@@ -133,7 +134,8 @@ jobs:
                   raise RuntimeError("Broker fixture inaccessible")
               with LocalBrokerPipe(sys.argv[2],sys.argv[3],"ci-cross-account") as pipe:
                   print("PIPE_READY",flush=True)
-                  pipe.serve_one(b"x"*32,lambda *_:"fixture",timeout=30)
+                  for _ in range(2):
+                      pipe.serve_one(b"x"*32,lambda *_:"fixture",timeout=30)
               print("BROKER_OK",flush=True)
           else:
               require_windows_lab()
@@ -147,6 +149,9 @@ jobs:
               if PipeModel(b"x"*32,"ci-cross-account")("Kino",history)!="fixture":
                   raise RuntimeError("Unexpected broker reply")
               print("LAB_PIPE_CLIENT_OK",flush=True)
+              with create_server("f"*64,PipeModel(b"x"*32,"ci-cross-account"),port=18787) as http:
+                  print("LAB_HTTP_READY",flush=True)
+                  http.serve_forever()
           '@ | Set-Content -LiteralPath $brokerProbe -Encoding UTF8
               $brokerSid = $broker.SID.Value
               $bpsi = New-Object Diagnostics.ProcessStartInfo
@@ -170,11 +175,22 @@ jobs:
               $psi.Arguments = '-I -S -B "' + $brokerProbe + '" client'
               $process = [Diagnostics.Process]::Start($psi)
               $handle = $process.Handle
-              $out = $process.StandardOutput.ReadToEndAsync()
               $err = $process.StandardError.ReadToEndAsync()
-              if (-not $process.WaitForExit(30000)) { throw 'CI Lab pipe client timeout' }
-              if (-not $out.Wait(3000) -or -not $err.Wait(3000)) { throw 'CI pipe client output unavailable' }
-              if ($process.ExitCode -ne 0 -or $out.Result.Trim() -ne 'LAB_PIPE_CLIENT_OK') { Write-Host $err.Result; throw 'CI Lab pipe client failed' }
+              $first = $process.StandardOutput.ReadLineAsync()
+              if (-not $first.Wait(15000) -or $first.Result -ne 'LAB_PIPE_CLIENT_OK') { throw 'CI Lab pipe client failed' }
+              $httpReady = $process.StandardOutput.ReadLineAsync()
+              if (-not $httpReady.Wait(15000) -or $httpReady.Result -ne 'LAB_HTTP_READY') { throw 'CI Lab HTTP startup failed' }
+              $bound = @(Get-NetTCPConnection -State Listen -LocalPort 18787)
+              if ($bound.Count -ne 1 -or $bound[0].LocalAddress -ne '127.0.0.1' -or $bound[0].OwningProcess -ne $process.Id) { throw 'Unexpected Lab HTTP listener' }
+              $headers = @{Authorization='Bearer ' + ('f'*64)}
+              $health = Invoke-RestMethod -Uri 'http://127.0.0.1:18787/health' -Headers $headers -TimeoutSec 5
+              if ($health.ok -ne $true -or $health.production_actions -ne $false) { throw 'CI HTTP health failed' }
+              $reply = Invoke-RestMethod -Uri 'http://127.0.0.1:18787/api/chat' -Method Post -Headers $headers -ContentType 'application/json' -Body '{"message":"fixture"}' -TimeoutSec 15
+              if ($reply.reply -ne 'fixture' -or $reply.external_actions -ne 0) { throw 'HTTP-to-broker dialogue failed' }
+              Write-Host 'HTTP_TO_PRIVATE_BROKER_OK'
+              if ($process.HasExited) { throw 'CI Lab HTTP process stopped prematurely' }
+              $process.Kill()
+              if (-not $process.WaitForExit(10000)) { throw 'CI Lab HTTP cleanup timed out' }
               if (-not $brokerProcess.WaitForExit(10000)) { throw 'CI broker did not complete exchange' }
               if (-not $brokerOut.Wait(3000) -or -not $brokerErr.Wait(3000)) { throw 'CI broker output unavailable' }
               if ($brokerProcess.ExitCode -ne 0 -or $brokerOut.Result.Trim() -ne 'BROKER_OK') { Write-Host $brokerErr.Result; throw 'CI broker exchange failed' }
