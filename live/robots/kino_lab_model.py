@@ -1,4 +1,4 @@
-"""Dedicated Anthropic test adapter; explicit configuration, no production fallback.
+"""Dedicated Lab test adapters; explicit configuration, no production fallback.
 
 The owner must supply a Lab-only project key and configure a provider spending
 limit separately. The optional persistent attempt cap is not a monetary budget.
@@ -15,6 +15,55 @@ import urllib.request
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise RuntimeError("Unexpected provider redirect")
+
+
+def dialogue_messages(system, history):
+    rows = json.loads(history)
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 19:
+        raise ValueError("Invalid dialogue history")
+    messages = []
+    for r in rows:
+        if not isinstance(r, dict) or set(r) != {"role", "text"} or r["role"] not in ("user", "assistant"):
+            raise ValueError("Invalid dialogue record")
+        if not isinstance(r["text"], str) or len(r["text"]) > 12000:
+            raise ValueError("Invalid dialogue text")
+        messages.append({"role": r["role"], "content": r["text"]})
+    if not isinstance(system, str) or len(system) > 50000:
+        raise ValueError("Invalid Lab system context")
+    return messages
+
+
+def free_router_payload(system, history, model="auto"):
+    """Build only a bounded OpenAI-compatible text request, no tools or URLs."""
+    if not isinstance(model, str) or not model.strip() or len(model) > 160:
+        raise ValueError("Explicit Lab model required")
+    messages = dialogue_messages(system, history)
+    raw = json.dumps({"model": model, "max_tokens": 1024, "stream": False,
+                      "messages": [{"role":"system","content":system}, *messages]},
+                     ensure_ascii=False).encode("utf-8")
+    if len(raw) > 250000:
+        raise ValueError("Lab input size limit")
+    return raw
+
+
+def free_router_reply(raw):
+    """Validate a completed text-only response. Model output never dispatches."""
+    if not isinstance(raw, bytes) or len(raw) > 1000000:
+        raise ValueError("Invalid router response size")
+    response = json.loads(raw)
+    choices = response.get("choices") if isinstance(response, dict) else None
+    if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
+        raise RuntimeError("Unexpected router response")
+    choice = choices[0]
+    message = choice.get("message")
+    if (choice.get("finish_reason") != "stop" or not isinstance(message, dict)
+            or message.get("role") != "assistant" or message.get("tool_calls")
+            or message.get("function_call")):
+        raise RuntimeError("Incomplete or non-text router response")
+    text = message.get("content")
+    if not isinstance(text, str) or not text.strip() or len(text) > 12000:
+        raise RuntimeError("Invalid router text")
+    return text.strip()
 
 
 class LabModel:
@@ -40,18 +89,7 @@ class LabModel:
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
     def __call__(self, system, history):
-        rows = json.loads(history)
-        if not isinstance(rows, list) or not 1 <= len(rows) <= 19:
-            raise ValueError("Invalid dialogue history")
-        messages = []
-        for r in rows:
-            if not isinstance(r, dict) or set(r) != {"role", "text"} or r["role"] not in ("user", "assistant"):
-                raise ValueError("Invalid dialogue record")
-            if not isinstance(r["text"], str) or len(r["text"]) > 12000:
-                raise ValueError("Invalid dialogue text")
-            messages.append({"role": r["role"], "content": r["text"]})
-        if not isinstance(system, str) or len(system) > 50000:
-            raise ValueError("Invalid Lab system context")
+        messages = dialogue_messages(system, history)
         data = json.dumps({"model": self._model, "max_tokens": 1024, "system": system,
                            "messages": messages}, ensure_ascii=False).encode("utf-8")
         if len(data) > 250000:
