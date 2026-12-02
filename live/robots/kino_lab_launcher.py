@@ -51,6 +51,8 @@ def require_windows_lab():
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     adv = ctypes.WinDLL("advapi32", use_last_error=True)
     kernel.GetCurrentProcess.restype = w.HANDLE
+    kernel.GetComputerNameW.argtypes = [w.LPWSTR, ctypes.POINTER(w.DWORD)]
+    kernel.GetComputerNameW.restype = w.BOOL
     kernel.CloseHandle.argtypes = [w.HANDLE]
     adv.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
     adv.GetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p,
@@ -71,16 +73,23 @@ def require_windows_lab():
         if not adv.GetTokenInformation(token, 1, buf, needed, ctypes.byref(needed)):
             raise RuntimeError("Cannot read token user")
         actual_sid = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
+        computer = ctypes.create_unicode_buffer(256)
+        size = w.DWORD(len(computer))
+        if not kernel.GetComputerNameW(computer, ctypes.byref(size)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        qualified = computer.value + "\\kinolab"
         sid_size, domain_size, use = w.DWORD(), w.DWORD(), w.DWORD()
-        adv.LookupAccountNameW(None, ".\\kinolab", None, ctypes.byref(sid_size),
+        adv.LookupAccountNameW(None, qualified, None, ctypes.byref(sid_size),
                                None, ctypes.byref(domain_size), ctypes.byref(use))
         if not sid_size.value or not domain_size.value:
-            raise RuntimeError("Cannot locate dedicated Lab account")
+            raise RuntimeError("Cannot locate dedicated Lab account (Windows error %d)" % ctypes.get_last_error())
         expected = ctypes.create_string_buffer(sid_size.value)
         domain = ctypes.create_unicode_buffer(domain_size.value)
-        if not adv.LookupAccountNameW(None, ".\\kinolab", expected, ctypes.byref(sid_size),
+        if not adv.LookupAccountNameW(None, qualified, expected, ctypes.byref(sid_size),
                                        domain, ctypes.byref(domain_size), ctypes.byref(use)):
             raise RuntimeError("Cannot resolve Lab identity")
+        if use.value != 1 or domain.value.casefold() != computer.value.casefold():
+            raise RuntimeError("Expected local Lab user account")
         if not adv.EqualSid(actual_sid, expected) or ctypes.windll.shell32.IsUserAnAdmin():
             raise RuntimeError("Refusing to run outside the non-admin kinolab identity")
     finally:
