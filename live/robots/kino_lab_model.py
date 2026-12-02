@@ -88,12 +88,7 @@ class LabModel:
         self._lock = threading.Lock()
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
-    def __call__(self, system, history):
-        messages = dialogue_messages(system, history)
-        data = json.dumps({"model": self._model, "max_tokens": 1024, "system": system,
-                           "messages": messages}, ensure_ascii=False).encode("utf-8")
-        if len(data) > 250000:
-            raise ValueError("Lab input size limit")
+    def _reserve(self):
         with self._lock:
             if self._attempt_store is None:
                 if self._attempts >= self._limit:
@@ -108,6 +103,14 @@ class LabModel:
                                          (self._limit,)).rowcount
                     if changed != 1:
                         raise RuntimeError("Lab attempt limit reached or invalid ledger")
+
+    def __call__(self, system, history):
+        messages = dialogue_messages(system, history)
+        data = json.dumps({"model": self._model, "max_tokens": 1024, "system": system,
+                           "messages": messages}, ensure_ascii=False).encode("utf-8")
+        if len(data) > 250000:
+            raise ValueError("Lab input size limit")
+        self._reserve()
         req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=data,
                     headers={"x-api-key": self._key, "anthropic-version": "2023-06-01",
                              "Content-Type": "application/json"}, method="POST")
@@ -128,3 +131,31 @@ class LabModel:
         if not text:
             raise RuntimeError("Empty provider response")
         return text
+
+
+class FreeRouterBroker(LabModel):
+    """Trusted-side adapter for the existing localhost FreeLLMAPI router.
+
+    Never instantiate with a production key inside the restricted Lab process.
+    The broker host must independently enforce caller identity, IPC ACLs and
+    a verified free-only upstream routing policy before enabling live calls.
+    No generic URL, request headers, tools, retry or model selection from callers.
+    """
+    def __init__(self, key, model, *, attempt_store, max_calls=20):
+        if attempt_store is None:
+            raise ValueError("Persistent broker attempt ledger required")
+        super().__init__(key, model, max_calls=max_calls, attempt_store=attempt_store)
+
+    def __call__(self, system, history):
+        data = free_router_payload(system, history, self._model)
+        self._reserve()
+        req = urllib.request.Request(
+            "http://127.0.0.1:3001/v1/chat/completions",
+            data=data,
+            headers={"Authorization": "Bearer " + self._key,
+                     "Content-Type": "application/json"},
+            method="POST",
+        )
+        with self._opener.open(req, timeout=45) as response:
+            raw = response.read(1000001)
+        return free_router_reply(raw)
