@@ -1,0 +1,23 @@
+# Owner-only FreeLLMAPI dashboard example. NOT deployed.
+# Confirm DNS, local-only backend, existing active Caddyfile, and TLS first.
+# Replace the placeholder with a bcrypt hash generated locally with
+# caddy hash-password. Do not put a plaintext password in the config.
+router.owltrader.duckdns.org {
+    route {
+        basic_auth {
+            routeradmin REPLACE_WITH_LOCAL_BCRYPT_HASH
+        }
+        # The public dashboard is not an inference API or a Caddy admin endpoint.
+        @inference path /v1 /v1/* /mcp /mcp/*
+        respond @inference 404
+        header {
+            Cache-Control "no-store"
+            X-Content-Type-Options "nosniff"
+            Referrer-Policy "no-referrer"
+            X-Frame-Options "DENY"
+        }
+        reverse_proxy 127.0.0.1:3001 {
+            header_up -Authorization
+        }
+    }
+}

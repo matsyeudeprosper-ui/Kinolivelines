@@ -1,0 +1,16 @@
+# EXAMPLE ONLY. Do not import into the existing production Caddyfile until
+# DNS, local Lab health, actual APK certificate and proxy configuration are verified.
+lab.kinoverseai.com {
+    handle /.well-known/assetlinks.json {
+        root * C:/KinoLab/android-public
+        header Content-Type application/json
+        file_server
+    }
+    @lab path /kinochat /lab.js /lab.css /kinolab.webmanifest /kinolab.png /kinolab_round.png /kinolab_192.png /health /api/chat /api/reset
+    handle @lab {
+        reverse_proxy 127.0.0.1:18787
+    }
+    handle {
+        respond 404
+    }
+}
