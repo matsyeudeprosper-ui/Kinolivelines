@@ -28,6 +28,21 @@ class Runtime(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_config(p)
 
+    def test_broker_config_has_no_provider_key(self):
+        p = self.root / "config.json"
+        c = {"token":"x"*64,"provider":"local_free_broker","broker_key":"ab"*32,"timezone":None,"reader":False}
+        p.write_text(json.dumps(c),encoding="utf-8")
+        self.assertEqual(read_config(p),c)
+        c["api_key"]="forbidden"
+        p.write_text(json.dumps(c),encoding="utf-8")
+        with self.assertRaises(ValueError):
+            read_config(p)
+        del c["api_key"]
+        c["broker_key"]="x"*64
+        p.write_text(json.dumps(c),encoding="utf-8")
+        with self.assertRaises(ValueError):
+            read_config(p)
+
     def test_runtime_requires_identity_before_reading_secrets(self):
         with patch("kino_lab_launcher.require_windows_lab", side_effect=RuntimeError("not Lab")), patch("kino_lab_launcher.read_config") as read:
             with self.assertRaises(RuntimeError):
