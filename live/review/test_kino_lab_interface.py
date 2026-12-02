@@ -4,11 +4,12 @@ import json
 import pathlib
 import sys
 import threading
+import tempfile
 import unittest
 from unittest.mock import MagicMock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "robots"))
-from kino_lab_model import LabModel, NoRedirect, free_router_payload, free_router_reply
+from kino_lab_model import LabModel, NoRedirect, free_router_payload, free_router_reply, FreeRouterBroker
 from kino_lab_server import create_server
 
 
@@ -71,6 +72,26 @@ class LabInterface(unittest.TestCase):
         for raw in (response(msg,"length"), response(dict(msg,tool_calls=[{}])), response(dict(msg,role="user")), b'{}'):
             with self.assertRaises(RuntimeError):
                 free_router_reply(raw)
+
+    def test_broker_fixed_router_and_persistent_cap(self):
+        with tempfile.TemporaryDirectory() as temp:
+            ledger = pathlib.Path(temp) / "broker.sqlite"
+            broker = FreeRouterBroker("fixture-key", "fixture-free-model", attempt_store=ledger, max_calls=1)
+            broker._opener = MagicMock()
+            reply = {"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Bonjour"}}]}
+            broker._opener.open.return_value.__enter__.return_value.read.return_value = json.dumps(reply).encode()
+            history = '[{"role":"user","text":"fixture"}]'
+            self.assertEqual(broker("Kino",history),"Bonjour")
+            request = broker._opener.open.call_args.args[0]
+            self.assertEqual(request.full_url,"http://127.0.0.1:3001/v1/chat/completions")
+            self.assertEqual(json.loads(request.data)["model"],"fixture-free-model")
+            restarted = FreeRouterBroker("fixture-key","fixture-free-model",attempt_store=ledger,max_calls=1)
+            restarted._opener = MagicMock()
+            with self.assertRaises(RuntimeError):
+                restarted("Kino",history)
+            restarted._opener.open.assert_not_called()
+        with self.assertRaises(ValueError):
+            FreeRouterBroker("fixture-key","auto",attempt_store=None)
 
     def test_redirect_is_blocked(self):
         with self.assertRaises(RuntimeError):
