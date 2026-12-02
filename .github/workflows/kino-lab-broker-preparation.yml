@@ -1,0 +1,57 @@
+name: Kino Lab broker preparation execution
+on:
+  push:
+    branches: ['chatgpt/staging-infrastructure']
+    paths:
+      - 'live/apk_kinolab/Prepare-KinoLabBroker.ps1'
+      - '.github/workflows/kino-lab-broker-preparation.yml'
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute actual disabled broker preparation on disposable Windows runner
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path 'C:\KinoLab') { throw 'Unexpected fixture root' }
+          foreach ($name in @('kinolab','kinolabbroker')) {
+              if (Get-LocalUser -Name $name -ErrorAction SilentlyContinue) { throw 'Unexpected existing account' }
+          }
+          $created = $false
+          $password = ConvertTo-SecureString (([guid]::NewGuid().ToString('N')) + 'aA1!') -AsPlainText -Force
+          try {
+              $lab = New-LocalUser -Name kinolab -Password $password -Disabled -Description 'Disposable CI Lab'
+              $created = $true
+              New-Item -ItemType Directory -Path 'C:\KinoLab\runtime\python311' -Force | Out-Null
+              $acl = New-Object Security.AccessControl.DirectorySecurity
+              $acl.SetAccessRuleProtection($true,$false)
+              foreach ($id in @('S-1-5-18','S-1-5-32-544',$lab.SID.Value)) {
+                  $identity = New-Object Security.Principal.SecurityIdentifier($id)
+                  $rights = if ($id -eq $lab.SID.Value) { 'ReadAndExecute' } else { 'FullControl' }
+                  $rule = New-Object Security.AccessControl.FileSystemAccessRule($identity,$rights,'ContainerInherit,ObjectInherit','None','Allow')
+                  $acl.AddAccessRule($rule)
+              }
+              Set-Acl -LiteralPath 'C:\KinoLab\runtime' -AclObject $acl
+              function Read-Host { param($Prompt) return 'PREPARE' }
+              function Start-Process { param($FilePath,$ArgumentList) if ($FilePath -ne 'notepad.exe') { throw 'Unexpected child process' } }
+              & .\live\apk_kinolab\Prepare-KinoLabBroker.ps1
+              $broker = Get-LocalUser -Name kinolabbroker
+              if ($broker.Enabled) { throw 'Unexpected enabled broker' }
+              foreach ($dir in @('C:\KinoLab\broker','C:\KinoLab\broker\code','C:\KinoLab\broker\data','C:\KinoLab\broker\logs')) {
+                  $acl = Get-Acl -LiteralPath $dir
+                  $rules = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
+                  if (-not $acl.AreAccessRulesProtected -or $rules.Count -ne 3 -or @($rules | Where-Object { $_.IdentityReference.Value -notin @('S-1-5-18','S-1-5-32-544',$broker.SID.Value) }).Count) { throw 'Unexpected fixture ACL' }
+              }
+              Write-Host 'ACTUAL_DISABLED_BROKER_PREPARATION_OK'
+          } finally {
+              if (Get-LocalUser -Name kinolabbroker -ErrorAction SilentlyContinue) { Disable-LocalUser -Name kinolabbroker; Remove-LocalUser -Name kinolabbroker }
+              if ($created) { Remove-LocalUser -Name kinolab }
+              $password.Dispose()
+              if (Test-Path 'C:\KinoLab') { Remove-Item -LiteralPath 'C:\KinoLab' -Recurse -Force -ErrorAction SilentlyContinue }
+          }
