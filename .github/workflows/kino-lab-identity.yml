@@ -50,8 +50,18 @@ jobs:
           import pathlib, sys
           sys.path.insert(0,str(pathlib.Path(__file__).parent))
           from kino_lab_launcher import require_windows_lab
-          require_windows_lab()
-          print("REAL_WINDOWS_LAB_IDENTITY_OK")
+          if len(sys.argv) > 1 and sys.argv[1] == "--expect-denied":
+              try:
+                  require_windows_lab()
+              except RuntimeError as e:
+                  if str(e) != "Refusing to run outside the non-admin kinolab identity":
+                      raise
+                  print("WRONG_ACCOUNT_REJECTED")
+              else:
+                  raise AssertionError("Wrong account accepted")
+          else:
+              require_windows_lab()
+              print("REAL_WINDOWS_LAB_IDENTITY_OK")
           '@ | Set-Content -LiteralPath $probe -Encoding UTF8
               $ace = '*' + $account.SID.Value + ':(OI)(CI)RX'
               & icacls $root /grant $ace | Out-Host
@@ -76,11 +86,8 @@ jobs:
               if (-not $out.Wait(3000) -or -not $err.Wait(3000)) { throw 'CI probe output missing' }
               if ($process.ExitCode -ne 0 -or $out.Result.Trim() -ne 'REAL_WINDOWS_LAB_IDENTITY_OK') { Write-Host $err.Result; throw 'CI actual Lab identity test failed' }
               Write-Host 'REAL_WINDOWS_LAB_IDENTITY_OK'
-              $ErrorActionPreference = 'Continue'
-              & $py -I -S -B $probe 2>&1 | Out-Host
-              $rc = $LASTEXITCODE
-              $ErrorActionPreference = 'Stop'
-              if ($rc -eq 0) { throw 'Administrator unexpectedly accepted' }
+              $negative = @(& $py -I -S -B $probe --expect-denied)
+              if ($LASTEXITCODE -ne 0 -or ($negative -join "").Trim() -ne 'WRONG_ACCOUNT_REJECTED') { throw 'Wrong-account guard test failed' }
               Write-Host 'Wrong account rejected'
           } finally {
               if ($process) { if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }; $process.Dispose() }
