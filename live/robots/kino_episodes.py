@@ -16,10 +16,32 @@ by cue; with time the episodes become FACTS ("his father lives in Congo") and th
 Store: robots/kino_episodes.json (git-ignored with the chats).
 """
 import io, json, os, re, threading, time
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pathlib import Path
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_episodes.json")
 _LOCK = threading.Lock()
+_LAB_STORE = ContextVar('kino_episode_lab_store', default=None)
+
+
+@contextmanager
+def lab_store(path):
+    """Explicit isolated store for shared production algorithms; no implicit fallback."""
+    p = Path(path)
+    if (not p.is_absolute() or p.name != 'episodes-parity-v1.json' or not p.parent.is_dir()
+            or p.parent.resolve() != p.parent or p.is_symlink()):
+        raise ValueError('Dedicated Lab episode store required')
+    if p.exists() and (not p.is_file() or p.resolve() != p or p.stat().st_nlink != 1):
+        raise ValueError('Unexpected linked Lab episode store')
+    token = _LAB_STORE.set(p)
+    try:
+        yield
+    finally:
+        _LAB_STORE.reset(token)
+
 _STOP = set(("avec dans pour cette celui celle ceux elle elles nous vous leur leurs mais donc alors comme très plus moins tout tous toute toutes "
              "être avoir fait faire dire être aussi encore déjà quand même chose choses autre autres juste bien entre sans sous vers chez "
              "that this with from have been were they them their what when your will would could should about there here just like "
@@ -45,6 +67,21 @@ keeping as episodes (moments, lessons, turning points) - the others live on as f
 
 
 def _load():
+    lab = _LAB_STORE.get()
+    if lab is not None:
+        if lab.is_symlink() or (lab.exists() and (lab.resolve() != lab or lab.stat().st_nlink != 1)):
+            raise ValueError("Unexpected linked Lab episode store")
+        try:
+            with lab.open("rb") as f:
+                raw = f.read(2000001)
+        except FileNotFoundError:
+            return {}
+        if len(raw) > 2000000:
+            raise ValueError("Lab episode store exceeds limit")
+        value = json.loads(raw)
+        if not isinstance(value, dict) or set(value) - {"lab-owner"}:
+            raise ValueError("Unexpected identity in Lab episode store")
+        return value
     try:
         return json.load(open(STORE, encoding="utf-8"))
     except Exception:
@@ -52,6 +89,26 @@ def _load():
 
 
 def _save(d):
+    lab = _LAB_STORE.get()
+    if lab is not None:
+        if set(d) - {"lab-owner"}:
+            raise ValueError("Unexpected identity in Lab episode store")
+        raw = json.dumps(d, ensure_ascii=False, indent=1).encode("utf-8")
+        if len(raw) > 2000000:
+            raise ValueError("Lab episode store exceeds limit")
+        fd, tmp = tempfile.mkstemp(prefix=".lab-episodes-", dir=lab.parent)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(raw)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, lab)
+        finally:
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
+        return
     tmp = STORE + ".%d.tmp" % threading.get_ident()
     io.open(tmp, "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=1))
     for i in range(40):
@@ -164,6 +221,9 @@ def _val(feel):
 
 def _mood():
     """-1..1: his mood right now, from the feelings alive in kino_inner"""
+    if _LAB_STORE.get() is not None:
+        # Until the shared affect state is isolated, no production dependency.
+        return 0.0
     try:
         import kino_inner as KI
         F = KI.feelings()

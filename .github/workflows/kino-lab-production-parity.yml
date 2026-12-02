@@ -1,0 +1,77 @@
+name: Kino Lab production source parity
+on:
+  push:
+    branches: [chatgpt/lab-production-parity]
+    paths:
+      - 'live/kinochat_page.html'
+      - 'live/review/kino_lab_production_ui.py'
+      - 'live/review/test_kino_lab_shared_turn.py'
+      - 'live/review/test_kino_lab_parity_application.py'
+      - 'live/review/test_kino_lab_*.py'
+      - 'live/review/kino_lab_release.py'
+      - 'live/robots/kinolab_web/**'
+      - 'live/static/kino_avatar.png'
+      - 'live/static/kinochat_round.png'
+      - 'live/robots/kino_one.py'
+      - 'live/robots/kino_episodes.py'
+      - 'live/robots/kino_lab_*.py'
+      - '.github/workflows/kino-lab-production-parity.yml'
+  pull_request:
+    branches: [staging]
+    paths:
+      - 'live/review/kino_lab_production_ui.py'
+      - 'live/review/test_kino_lab_shared_turn.py'
+      - 'live/review/test_kino_lab_parity_application.py'
+      - 'live/review/test_kino_lab_*.py'
+      - 'live/review/kino_lab_release.py'
+      - 'live/robots/kinolab_web/**'
+      - 'live/static/kino_avatar.png'
+      - 'live/static/kinochat_round.png'
+      - 'live/robots/kino_one.py'
+      - 'live/robots/kino_episodes.py'
+      - 'live/robots/kino_lab_*.py'
+      - '.github/workflows/kino-lab-production-parity.yml'
+permissions:
+  contents: read
+jobs:
+  mobile-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify real shared production turn and broker contract
+        run: |
+          python live/review/test_kino_lab_shared_turn.py
+          python live/review/test_kino_lab_episodes.py
+      - name: Install isolated browser test dependency
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Verify actual shared-source Lab application in mobile Chromium
+        run: python live/review/test_kino_lab_parity_application.py
+      - name: Verify isolated HTTP, continuity, broker and runtime regressions
+        run: |
+          python live/review/test_kino_lab_boundary.py
+          python live/review/test_kino_lab_continuity.py
+          python live/review/test_kino_lab_interface.py
+          python live/review/test_kino_lab_broker.py
+          python live/review/test_kino_lab_runtime.py
+      - name: Verify unchanged production chat source in synthetic Lab
+        run: python live/review/kino_lab_production_ui.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-production-chat-mobile
+          path: |
+            kino-lab-production-fixture.png
+            kino-lab-integrated-parity.png
+          if-no-files-found: error
+      - name: Build exact source-only candidate
+        run: python live/review/kino_lab_release.py live/robots lab-parity-release "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kino-lab-parity-source-candidate
+          path: lab-parity-release/
+          if-no-files-found: error
