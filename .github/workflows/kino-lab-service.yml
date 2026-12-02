@@ -65,7 +65,7 @@ jobs:
               $src = Join-Path $root 'src'
               $data = Join-Path $root 'data'
               New-Item -ItemType Directory -Path $src,$data | Out-Null
-              Copy-Item live/robots/kino_lab_launcher.py,live/robots/kino_lab_dialogue.py,live/robots/kino_lab_model.py,live/robots/kino_lab_server.py,live/robots/kino_lab_assets.py,live/robots/kino_one.py,live/robots/kino_places.py,live/robots/kino_read.py -Destination $src
+              Copy-Item live/robots/kino_lab_launcher.py,live/robots/kino_lab_dialogue.py,live/robots/kino_lab_model.py,live/robots/kino_lab_server.py,live/robots/kino_lab_assets.py,live/robots/kino_one.py,live/robots/kino_places.py,live/robots/kino_read.py,live/robots/kino_lab_broker.py,live/robots/kino_lab_pipe.py -Destination $src
               Copy-Item live/robots/kinolab_web -Destination $src -Recurse
               $probe = Join-Path $src 'probe.py'
               @'
