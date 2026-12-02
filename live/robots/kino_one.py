@@ -587,7 +587,7 @@ def _lab_input(chat, event):
     for m in msgs:
         if (not isinstance(m, dict) or set(m) != {"role", "text", "t"} or
                 m.get("role") not in ("user", "ai") or not isinstance(m.get("text"), str)
-                or len(m["text"]) > 12000 or not isinstance(m.get("t"), (int, float))):
+                or len(m["text"]) > 12000 or (m["t"] is not None and not isinstance(m["t"], (int, float)))):
             raise ValueError("Only isolated text history is allowed")
 
 def prompt(chat, facts, memory, now_line, event=None, lang="fr", *, environment="production"):
