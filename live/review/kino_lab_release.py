@@ -16,7 +16,16 @@ FILES = (
     "kino_lab_launcher.py", "kino_lab_assets.py",
     "kino_lab_broker.py", "kino_lab_pipe.py", "kino_lab_broker_host.py",
     "kinolab_web/index.html", "kinolab_web/lab.css", "kinolab_web/lab.js",
+    "kino_lab_shared_turn.py", "kino_lab_chat_contract.py", "kino_lab_production_ui.py",
+    "kinolab_web/parity_index.html", "kinolab_web/parity_parent.js", "kinolab_web/parity.css",
+    "kinolab_web/production_child.js", "kinolab_web/production.html",
+    "kinolab_web/production-avatar.png", "kinolab_web/production-round.png",
 )
+SHARED_SOURCES = {
+    "kinolab_web/production.html": "kinochat_page.html",
+    "kinolab_web/production-avatar.png": "static/kino_avatar.png",
+    "kinolab_web/production-round.png": "static/kinochat_round.png",
+}
 MANIFEST = "release.json"
 
 
@@ -30,8 +39,9 @@ def build(source, target, revision):
     target.mkdir(parents=False, exist_ok=False)
     entries = {}
     for rel in FILES:
-        p = source / rel
-        if not p.is_file() or p.is_symlink() or p.resolve() != source.resolve() / rel:
+        root, name = (source.parent, SHARED_SOURCES[rel]) if rel in SHARED_SOURCES else (source, rel)
+        p = root / name
+        if not p.is_file() or p.is_symlink() or p.resolve() != root.resolve() / name:
             raise ValueError("Unexpected release file")
         raw = p.read_bytes()
         dest = target / rel

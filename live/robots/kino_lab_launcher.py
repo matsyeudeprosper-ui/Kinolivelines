@@ -16,7 +16,9 @@ import urllib.request
 
 from kino_lab_model import LabModel
 from kino_lab_pipe import PipeModel
-from kino_lab_server import create_server, PORT
+from kino_lab_server import create_server, PORT, WEB
+from kino_lab_production_ui import ProductionUI
+from kino_lab_dialogue import _load_history, _save_history
 
 ROOT = Path(r"C:\KinoLab\runtime")
 
@@ -133,8 +135,14 @@ def run(config_path, root=ROOT):
     else:
         adapter = LabModel(c["api_key"], c["model"], max_calls=c["max_calls"],
                            attempt_store=data / "model-attempts.sqlite")
-    with create_server(c["token"], adapter, PORT, state_path=data / "history.json",
-                       timezone=c["timezone"], reader=adapter if c["reader"] else None) as http:
+    # Keep the original v1 history intact for rollback. Copy only Lab state,
+    # never production memory. Subsequent candidate runs reuse their own state.
+    state = data / "history-parity-v1.json"
+    if not state.exists():
+        _save_history(state, _load_history(data / "history.json"))
+    with create_server(c["token"], adapter, PORT, state_path=state,
+                       timezone=c["timezone"], reader=adapter if c["reader"] else None,
+                       production_ui=ProductionUI(WEB), receipt_path=data / "parity-receipts-v1.json") as http:
         http.serve_forever()
 
 
