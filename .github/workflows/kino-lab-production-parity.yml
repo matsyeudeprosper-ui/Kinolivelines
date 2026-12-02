@@ -5,11 +5,17 @@ on:
     paths:
       - 'live/kinochat_page.html'
       - 'live/review/kino_lab_production_ui.py'
+      - 'live/review/test_kino_lab_shared_turn.py'
+      - 'live/robots/kino_one.py'
+      - 'live/robots/kino_lab_*.py'
       - '.github/workflows/kino-lab-production-parity.yml'
   pull_request:
     branches: [staging]
     paths:
       - 'live/review/kino_lab_production_ui.py'
+      - 'live/review/test_kino_lab_shared_turn.py'
+      - 'live/robots/kino_one.py'
+      - 'live/robots/kino_lab_*.py'
       - '.github/workflows/kino-lab-production-parity.yml'
 permissions:
   contents: read
@@ -21,6 +27,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify real shared production turn and broker contract
+        run: python live/review/test_kino_lab_shared_turn.py
       - name: Install isolated browser test dependency
         run: |
           python -m pip install playwright==1.51.0
