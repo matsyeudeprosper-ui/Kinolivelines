@@ -1,0 +1,28 @@
+name: Kino Lab runtime audit
+on:
+  push:
+    branches: ['lab-validation/combined-20261202']
+    paths:
+      - 'live/review/kino_lab_runtime_audit.py'
+      - '.github/workflows/kino-lab-runtime-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Static inventory
+        run: python live/review/kino_lab_runtime_audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kino-lab-static-inventory
+          path: kino_lab_runtime_audit.json
+          retention-days: 7
