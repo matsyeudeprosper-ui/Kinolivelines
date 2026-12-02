@@ -147,7 +147,7 @@ runpy.run_path(sys.argv[0],run_name="__main__")
     Enable-LocalUser -Name kinolab
     $action = New-ScheduledTaskAction -Execute $python -Argument ('-I -S -B "' + $entry + '"') -WorkingDirectory $data
     $trigger = New-ScheduledTaskTrigger -AtStartup
-    $taskSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+    $taskSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
     $plainPassword = To-Plain $password
     # Password is passed to the local Task Scheduler API, not a command line.
     Register-ScheduledTask -TaskName $taskName -TaskPath '\' -Action $action -Trigger $trigger -Settings $taskSettings -User ($env:COMPUTERNAME + '\kinolab') -Password $plainPassword -RunLevel Limited -Description 'Kino Lab local dialogue server only' | Out-Null
