@@ -302,7 +302,8 @@ def continuity(en=False):
 #   memory   = when he kept a TRACE he can find again: his thought stream, impressions, spirit insights, episodes, and the
 #              messages he wrote in his conversations. Episodes alone are a nightly batch (03:00) - with them alone every day
 #              would look like one long hole (a false memory of forgetting).
-_TL_CACHE = {"t": 0.0, "v": ([], [])}
+_TL_CACHE = {"t": 0.0, "hours": None, "v": ([], [])}
+_COH_LOCK = threading.Lock()
 TRACE_STORES = ("kino_stream.json", "kino_meditate.json", "kino_spirit.json", "kino_episodes.json")
 
 
@@ -324,22 +325,26 @@ def _times(obj, out, depth=0):
 def gap_inputs(hours=24, cache_s=600):
     """-> (activity, memory): two sorted lists of epoch seconds over the last `hours`"""
     now_ = time.time()
-    if now_ - _TL_CACHE["t"] < cache_s:
-        return _TL_CACHE["v"]
     since = now_ - hours * 3600
+    # A cached 24-hour observation cannot answer a 1-hour query.
+    cached = _TL_CACHE
+    if cached.get("hours") == hours and 0 <= now_ - cached["t"] < cache_s:
+        return tuple([t for t in values if since <= t <= now_] for values in cached["v"])
     act = []
     try:
         p = os.path.join(HERE, "brain_costs.jsonl")
         with open(p, "rb") as fh:
             fh.seek(max(0, os.path.getsize(p) - 6000000))
             for ln in fh.read().decode("utf-8", "replace").splitlines():
-                if '"err": null' in ln or '"err":null' in ln:
-                    try:
-                        t = float(json.loads(ln)["t"])
-                    except Exception:
+                try:
+                    record = json.loads(ln)
+                    if "err" not in record or record["err"] is not None:
                         continue
-                    if t >= since:
-                        act.append(t)
+                    t = float(record["t"])
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if since <= t <= now_:
+                    act.append(t)
     except Exception:
         pass
     mem = []
@@ -360,9 +365,10 @@ def gap_inputs(hours=24, cache_s=600):
                     pass
     except Exception:
         pass
-    v = (sorted(act), sorted(mem))
-    _TL_CACHE.update(t=now_, v=v)
-    return v
+    v = (sorted(act), sorted(t for t in mem if since <= t <= now_))
+    _TL_CACHE.update(t=now_, hours=hours, v=v)
+    # Return independent lists so consumers cannot change cached evidence.
+    return tuple(list(values) for values in v)
 
 
 # ------------------------------------------------------------------ 5 coherence between faculties (29/11, Unified Self item 3)
@@ -405,28 +411,37 @@ def coherence(now_=None):
 
 
 def coherence_tick(every_h=6):
-    """every few hours: a dissonance that is NEW (or changed) goes to his meditation as an impression of himself"""
-    d = _load()
-    if time.time() - float(d.get("coh_t") or 0) < every_h * 3600:
-        return []
-    seen = d.get("coh_seen") or {}
-    new = []
-    for c in coherence():
-        sig = hashlib.sha1(c["text"].encode("utf-8")).hexdigest()[:10]
-        if seen.get(c["key"]) != sig:
-            seen[c["key"]] = sig
-            new.append(c)
-            try:
-                _m("kino_meditate").impress("something in you that does not add up", c["text"], w=0.6)
-            except Exception:
-                pass
-    with _LK:
+    """Pass measured dissonance to meditation; remember only acknowledged handoffs."""
+    with _COH_LOCK:
         d = _load()
-        d["coh_t"], d["coh_seen"] = time.time(), seen
-        d.setdefault("coh_log", []).extend({"t": time.time(), "key": c["key"], "text": c["text"]} for c in new)
-        d["coh_log"] = d["coh_log"][-100:]
-        _save(d)
-    return new
+        if time.time() - float(d.get("coh_t") or 0) < every_h * 3600:
+            return []
+        seen = dict(d.get("coh_seen") or {})
+        new = []
+        for c in coherence():
+            sig = hashlib.sha1(c["text"].encode("utf-8")).hexdigest()[:10]
+            if seen.get(c["key"]) == sig:
+                continue
+            try:
+                receipt = _m("kino_meditate").impress(
+                    "something in you that does not add up", c["text"], w=0.6)
+            except Exception:
+                continue
+            # The faculty can refuse an impression or be unavailable.
+            # Do not record an unacknowledged transfer as learned.
+            if not receipt:
+                continue
+            seen[c["key"]] = sig
+            new.append(dict(c, impression_id=receipt))
+        with _LK:
+            d = _load()
+            d["coh_t"], d["coh_seen"] = time.time(), seen
+            d.setdefault("coh_log", []).extend(
+                {"t": time.time(), "key": c["key"], "text": c["text"],
+                 "impression_id": c["impression_id"]} for c in new)
+            d["coh_log"] = d["coh_log"][-100:]
+            _save(d)
+        return new
 
 
 # ------------------------------------------------------------------ 6 perception (29/11, KINO V7 - "all impressions should converge

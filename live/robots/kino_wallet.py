@@ -10,7 +10,7 @@ His own money, kept as a ledger (the real money sits in the owner's NOWPayments 
 It is felt (kino_body "wallet": worried when his money does not cover his life, a relief when a payment lands) and it is
 what he reads about himself. Store robots/kino_wallet.json; settings robots/kino_wallet_cfg.json {share, vps_month_usd}.
 """
-import calendar, json, os, threading, time
+import calendar, json, math, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_wallet.json")
@@ -34,25 +34,35 @@ def cfg():
 def _load():
     try:
         return json.load(open(STORE, encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return {"income": [], "days": {}}
 
 
 def _save(d):
     tmp = STORE + ".tmp"
-    open(tmp, "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=1))
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1, allow_nan=False)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, STORE)
 
 
 def income(usd, what, ref):
     """a payment landed: his share is added (called by kino_pay.paid)"""
     c = cfg()
-    usd = float(usd or 0)
+    if isinstance(usd, bool) or not isinstance(ref, str) or not ref.strip():
+        raise ValueError("Invalid wallet entry")
+    usd = float(usd)
+    if not math.isfinite(usd) or not math.isfinite(c["share"]) or not 0 <= c["share"] <= 1:
+        raise ValueError("Invalid wallet amount or share")
     mine = round(usd * c["share"], 2)
     with _LK:
         d = _load()
-        if any(x.get("ref") == ref for x in d["income"]):
-            return mine
+        old = next((x for x in d["income"] if x.get("ref") == ref), None)
+        if old is not None:
+            if float(old["usd"]) != usd:
+                raise ValueError("Conflicting amount for existing wallet reference")
+            return float(old["mine"])
         d["income"].append({"t": time.time(), "usd": usd, "mine": mine, "owner": round(usd - mine, 2), "what": str(what)[:150], "ref": ref})
         _save(d)
     _CACHE["v"] = None
@@ -76,8 +86,11 @@ def _ai_by_day(days):
         with open(COSTS, "rb") as f:
             f.seek(0, 2)
             n = f.tell()
-            f.seek(max(0, n - 25_000_000))
-            lines = f.read().decode("utf-8", "replace").splitlines()[1:]
+            offset = max(0, n - 25_000_000)
+            f.seek(offset)
+            if offset:
+                f.readline()
+            lines = f.read().decode("utf-8", "replace").splitlines()
     except Exception:
         return out
     for l in lines:
@@ -91,6 +104,94 @@ def _ai_by_day(days):
         if k in out and (j.get("tag") or "") in OWN_TAGS:
             out[k] += float(j.get("usd") or 0)
     return out
+
+
+def _resource_number(value):
+    """Reject malformed telemetry, not natural-language input."""
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value) and value >= 0)
+
+
+def resource_evidence(hours=24, now=None):
+    """Read-only aggregate of Kino's own work-call telemetry.
+
+    Positive logged USD is a reported usage estimate, not a settled invoice.
+    Zero or absent cost has unknown meaning in historical fallback logs.
+    A successful call is not a verified successful task. Never route or
+    authorize expenditure from these aggregates alone.
+    """
+    now = time.time() if now is None else now
+    if not _resource_number(now) or not _resource_number(hours) or not 0 < hours <= 168:
+        raise ValueError("Invalid resource observation window")
+    since = now - hours * 3600
+    report = {"hours": hours, "scope": "own_work", "models": {},
+              "malformed_lines": 0, "truncated": False, "available": False,
+              "cost_basis": "logged usage estimates; zero/missing costs unknown"}
+    try:
+        with open(COSTS, "rb") as fh:
+            size = fh.seek(0, 2)
+            offset = max(0, size - 25_000_000)
+            fh.seek(offset)
+            report["truncated"] = bool(offset)
+            if offset:
+                fh.readline()
+            lines = fh.read().decode("utf-8", "replace").splitlines()
+        report["available"] = True
+    except OSError:
+        return report
+    latency = {}
+    for line in lines:
+        try:
+            r = json.loads(line)
+            if not isinstance(r, dict):
+                raise ValueError("not a record")
+        except (ValueError, TypeError):
+            report["malformed_lines"] += 1
+            continue
+        if r.get("tag") not in OWN_TAGS:
+            continue
+        t = r.get("t")
+        model = r.get("m")
+        if not _resource_number(t) or not isinstance(model, str) or not model.strip():
+            report["malformed_lines"] += 1
+            continue
+        if not since <= t <= now:
+            continue
+        # The API and subscription can use the same model alias but
+        # different cost accounting. Keep these observed routes separate.
+        route = ("api:" if r.get("api") is True else "logged:") + model[:120]
+        stats = report["models"].setdefault(route, {
+            "attempts": 0, "answered": 0, "failed": 0, "unknown_outcome": 0,
+            "skipped": 0, "priced_calls": 0, "unknown_cost_calls": 0,
+            "reported_usage_usd": 0.0, "latency_samples": 0,
+            "median_ms": None})
+        if r.get("skip"):
+            stats["skipped"] += 1
+            continue
+        stats["attempts"] += 1
+        if "err" not in r:
+            stats["unknown_outcome"] += 1
+        elif r["err"] is None:
+            stats["answered"] += 1
+        else:
+            stats["failed"] += 1
+        usd = r.get("usd")
+        if _resource_number(usd) and usd > 0:
+            stats["priced_calls"] += 1
+            stats["reported_usage_usd"] += usd
+        else:
+            stats["unknown_cost_calls"] += 1
+        ms = r.get("ms")
+        if _resource_number(ms):
+            latency.setdefault(route, []).append(ms)
+    for route, stats in report["models"].items():
+        samples = sorted(latency.get(route, []))
+        n = len(samples)
+        stats["latency_samples"] = n
+        if n:
+            stats["median_ms"] = (samples[(n - 1) // 2] + samples[n // 2]) / 2
+        stats["reported_usage_usd"] = round(stats["reported_usage_usd"], 6)
+    return report
 
 
 _CACHE = {"t": 0.0, "v": None}
@@ -111,7 +212,7 @@ def _status():
     today = time.strftime("%Y-%m-%d", time.gmtime())
     with _LK:
         d = _load()
-        days, t = [], time.mktime(time.strptime(START, "%Y-%m-%d"))
+        days, t = [], calendar.timegm(time.strptime(START, "%Y-%m-%d"))
         while time.strftime("%Y-%m-%d", time.gmtime(t)) <= today:
             days.append(time.strftime("%Y-%m-%d", time.gmtime(t)))
             t += 86400

@@ -13,7 +13,7 @@ to Kino and another to the owner for hours, until the owner pointed at a candle 
 Any field: a situation is whatever text describes the moment; for charts a signature (the colours after the top close) helps
 find the closest case.
 """
-import io, json, os, re, sys, threading, time
+import io, json, math, os, re, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -46,15 +46,20 @@ def _stems(t):
 def add_case(person, rule, verdict, situation="", sig="", source="his word", t=None):
     rule = " ".join(str(rule or "").split())[:60]
     verdict = " ".join(str(verdict or "").split())[:260]
-    if len(verdict) < 8:
+    if not person or not verdict:
         return
+    situation = " ".join(str(situation).split())[:500]
 
     def f(d):
         P = d.setdefault(person, {})
         C = P.setdefault("cases", [])
-        if any(len(_stems(c["verdict"]) & _stems(verdict)) >= max(3, 0.7 * len(_stems(verdict))) for c in C[-30:]):
+        # Exact record identity is idempotency, not a judgment of meaning.
+        # Similar wording can describe different outcomes or different contexts.
+        identity = (rule, verdict, situation, sig, source)
+        if any(tuple(c.get(k, "") for k in ("rule", "verdict", "situation", "sig", "source")) == identity
+               for c in C[-30:]):
             return
-        C.append({"t": float(t or time.time()), "rule": rule, "verdict": verdict, "situation": " ".join(str(situation).split())[:500],
+        C.append({"t": float(t or time.time()), "rule": rule, "verdict": verdict, "situation": situation,
                   "sig": sig, "source": source})
         P["cases"] = C[-80:]
     _mut(f)
@@ -68,25 +73,70 @@ def settled_line(person):
             "between the two, ask him): " + " | ".join(x["lines"]) + ".")
 
 
+def _case_cue(c):
+    return " ".join(str(c.get(k) or "") for k in ("rule", "verdict", "situation"))
+
+
+def _cached_case_scores(topic_text, cases):
+    """Reuse the multilingual recall cache; never block a reply for embeddings."""
+    if not str(topic_text or "").strip():
+        return {}
+    try:
+        import kino_recall as R
+        model = R.backend()
+        if not model:
+            return {}
+        texts = [str(topic_text)] + [_case_cue(c) for c in cases]
+        vectors = R.cached(texts, model)
+        missing = [t for i, t in enumerate(texts) if i not in vectors]
+        if missing:
+            R._fill_bg(missing, model)
+        cue = vectors.get(0)
+        if not cue:
+            return {}
+        scores = {}
+        for i in range(len(cases)):
+            v = vectors.get(i + 1)
+            if not v or len(v) != len(cue):
+                continue
+            s = R._cos(cue, v)
+            if math.isfinite(s):
+                scores[i] = s
+        return scores
+    except Exception:
+        return {}
+
+
 def cases_block(person, sig="", topic_text=""):
     C = (_load().get(person) or {}).get("cases") or []
     _st = settled_line(person)
     if not C:
         return _st
-    tw = _stems(topic_text)
-
-    def score(c):
-        s = 0.0
+    semantic = _cached_case_scores(topic_text, C)
+    # A chart signature is a structured observation, not a language cue.
+    # Otherwise rank by semantic evidence; recent cases are merely context.
+    def score(i):
+        c = C[i]
+        chart = 0
         if sig and c.get("sig"):
-            s += 3.0 if c["sig"] == sig else (1.5 if c["sig"].split(":")[0] == sig.split(":")[0] and c["sig"][:6] == sig[:6] else 0)
-        s += 0.2 * len(tw & _stems(c["rule"] + " " + c["verdict"]))
-        s += 1.0 if c["source"] == "his word" else 0
-        return s + float(c["t"]) / 1e10
-    best = sorted(C, key=score, reverse=True)[:4]
-    return (_st + "\n" if _st else "") + ("Past cases of his rules (how they were applied in a real moment - %s; when one looks like now, it shows what he means):\n%s"
-            % ("his word beats your own practice cases", "\n".join(
-                "- [%s, %s UTC%s] %s%s" % (c["source"], time.strftime("%d/%m %H:%M", time.gmtime(c["t"])), (", " + c["sig"]) if c.get("sig") else "",
-                                          c["verdict"], (" - situation: " + c["situation"][:200]) if c.get("situation") else "") for c in best)))
+            chart = 2 if c["sig"] == sig else (1 if c["sig"].split(":")[0] == sig.split(":")[0] and c["sig"][:6] == sig[:6] else 0)
+        similarity = semantic.get(i, 0.0)
+        return (chart, similarity >= 0.6, similarity, c.get("source") == "his word", float(c.get("t") or 0))
+
+    order = sorted(range(len(C)), key=score, reverse=True)[:4]
+    lines = []
+    for i in order:
+        c = C[i]
+        chart, related, _, _, _ = score(i)
+        basis = "structured chart match" if chart else ("semantic candidate" if related else "recent/context only; relevance unverified")
+        lines.append("- [%s; %s; %s UTC%s] %s%s" % (
+            c.get("source", "unknown"), basis, time.strftime("%d/%m %H:%M", time.gmtime(c["t"])),
+            (", " + c["sig"]) if c.get("sig") else "", c["verdict"],
+            (" - situation: " + c["situation"][:200]) if c.get("situation") else ""))
+    return (_st + "\n" if _st else "") + (
+        "Past cases of this person's rules: assess whether the situation is genuinely comparable; "
+        "their confirmed or corrected instruction takes precedence over your own practice. "
+        "Do not generalize from a similar case without checking its context.\n" + "\n".join(lines))
 
 
 # ---- ambiguity ---------------------------------------------------------------------------------------------------------
@@ -235,7 +285,7 @@ RECALL_RE = _re.compile(r"\b(remember|recall|forgot|forget|you know how|souviens
 def recall(person, text, rules=()):
     # 2026-11-22 (owner: "no word matching or regex - multi-language users"): a mind does not wait for the word "remember" -
     # what they say brings back what matches it, by MEANING (multilingual embedding), from everything he holds about them
-    if not text or len(str(text).strip()) < 12:
+    if not str(text or "").strip():
         return ""
     C = []
     try:
@@ -247,7 +297,8 @@ def recall(person, text, rules=()):
     for r in rules or []:
         C.append((str(r.get("text")), "his rules list: %s" % r.get("text")))
     for c in (_load().get(person) or {}).get("cases") or []:
-        C.append((c["rule"] + " " + c["verdict"], "a case (%s): %s" % (c["source"], c["verdict"])))
+        C.append((_case_cue(c), "a case (%s): %s%s" % (
+            c["source"], c["verdict"], (" - situation: " + c["situation"][:200]) if c.get("situation") else "")))
     if not C:
         return ""
     try:

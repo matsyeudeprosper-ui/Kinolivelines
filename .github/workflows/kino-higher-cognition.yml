@@ -1,0 +1,41 @@
+name: Kino higher cognition
+on:
+  push:
+    branches: [staging, 'chatgpt/**', 'claude/**']
+    paths:
+      - '.github/workflows/kino-higher-cognition.yml'
+      - 'live/robots/kino_meditate.py'
+      - 'live/robots/kino_dream.py'
+      - 'live/robots/kino_wisdom.py'
+      - 'live/robots/kino_selfmodel.py'
+      - 'live/review/test_kino_higher_cognition.py'
+  pull_request:
+    branches: [staging, main]
+    paths:
+      - '.github/workflows/kino-higher-cognition.yml'
+      - 'live/robots/kino_meditate.py'
+      - 'live/robots/kino_dream.py'
+      - 'live/robots/kino_wisdom.py'
+      - 'live/robots/kino_selfmodel.py'
+      - 'live/review/test_kino_higher_cognition.py'
+permissions:
+  contents: read
+jobs:
+  cognition:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile
+        run: python -m py_compile live/robots/kino_meditate.py live/robots/kino_dream.py live/robots/kino_wisdom.py live/robots/kino_selfmodel.py live/review/test_kino_higher_cognition.py
+      - name: Offline cognitive regressions
+        run: python live/review/test_kino_higher_cognition.py -v

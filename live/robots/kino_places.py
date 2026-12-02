@@ -8,7 +8,9 @@ next_place(now)       -> {"cc", "country", "city", "lang", "local_hour", "rule"}
 lang_of(cc) / name_to_cc(name)
 Store robots/kino_places.json (git-ignored): when each country was last hunted.
 """
-import json, os, random, time
+import json, math, os, random, time
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_places.json")
@@ -108,6 +110,28 @@ def name_to_cc(name):
         if n in (w[0].lower(), cc.lower()):
             return cc
     return None
+
+
+def local_context(zone, now=None):
+    """Use an explicitly supplied IANA timezone; never infer a user's location.
+
+    The legacy country offset below is for rough commercial discovery only.
+    It cannot establish a person's timezone, business opening status or
+    permission to use their location. Missing timezone data means unknown.
+    """
+    now = time.time() if now is None else now
+    if (not isinstance(zone, str) or not zone.strip() or len(zone) > 128
+            or isinstance(now, bool) or not isinstance(now, (int, float))
+            or not math.isfinite(now)):
+        return None
+    try:
+        local = datetime.fromtimestamp(now, timezone.utc).astimezone(ZoneInfo(zone))
+    except (ValueError, TypeError, OverflowError, OSError, ZoneInfoNotFoundError):
+        return None
+    return {"timezone": zone, "local": local.isoformat(),
+            "utc": datetime.fromtimestamp(now, timezone.utc).isoformat(),
+            "offset_seconds": int(local.utcoffset().total_seconds()),
+            "fold": local.fold, "basis": "supplied_timezone"}
 
 
 def open_now(cc, now=None):

@@ -21,7 +21,7 @@ What a result does - like a person:
 
 Store robots/kino_expect.json, log robots/kino_expect.log. Every judgement is a model's (any language), no word lists.
 """
-import json, os, threading, time
+import json, math, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_expect.json")
@@ -54,7 +54,8 @@ def _save(d):
 
 def _num(x, lo=0.0, hi=1.0, dflt=0.5):
     try:
-        return max(lo, min(hi, float(x)))
+        v = float(x)
+        return max(lo, min(hi, v)) if math.isfinite(v) else dflt
     except Exception:
         return dflt
 
@@ -62,18 +63,20 @@ def _num(x, lo=0.0, hi=1.0, dflt=0.5):
 def expect(about, guess, kind="world", person=None, conf=0.5, stake=0.5, due_h=24.0, src="", now=None):
     """a guess about what comes (person: private to that person). A new guess about a person replaces the old one."""
     guess = " ".join(str(guess or "").split())[:300]
-    if len(guess) < 8 or str(person or "").startswith(("kctest", "probe")):
+    if not guess or str(person or "").startswith(("kctest", "probe")):
         return None
     now = now or time.time()
     with _LK:
         d = _load()
         if person and kind == "person":
             d["open"] = [x for x in d["open"] if not (x.get("person") == person and x.get("kind") == "person")]
-        if any(x.get("guess") == guess for x in d["open"]):
+        if any(x.get("guess") == guess and x.get("person") == person and x.get("kind") == kind for x in d["open"]):
             return None
         d["n"] = int(d.get("n") or 0) + 1
         _c0 = round(_num(conf), 2)
-        try:                                 # 2026-11-29 (KINO V7 world model, replayed on his history: Brier 0.289 -> 0.260): his
+        try:                                 # Only public-world guesses enter shared calibration.
+            if person is not None:
+                raise ValueError("private expectation")
             import kino_recall as _Rw, kino_world as _KWo        # confidence meets the record of similar past guesses -
             _m = _Rw.backend()                                   # cached meaning only (never a wait here; a new one is learned
             _kt = _KWo._key(about, guess)                        # in the background and counts next time)
@@ -100,19 +103,23 @@ def for_person(person):
 def _outcome(it, outcome, what, feel="", why="", now=None):
     """a guess met reality -> felt, impressed, remembered"""
     now = now or time.time()
-    outcome = outcome if outcome in OUT else "different"
+    if outcome not in OUT or not str(what or "").strip():
+        return None
     surprise = round(OUT[outcome] * (0.4 + 0.6 * it["conf"]) * (0.5 + 0.5 * it["stake"]), 2)
     rec = dict(it, outcome=outcome, came=" ".join(str(what or "").split())[:300], surprise=surprise,
                feel=feel if feel in FEELS else "", why=str(why or "")[:240], t_done=now)
     with _LK:
         d = _load()
+        if not any(x == it for x in d["open"]):
+            return None
         d["open"] = [x for x in d["open"] if x["id"] != it["id"]]
         d["done"] = (d.get("done") or [])[-299:] + [rec]
         _save(d)
     _log("%s %s | guessed: %s | came: %s | surprise %.2f %s" % (outcome.upper(), it["id"], it["guess"], rec["came"], surprise, rec["feel"]))
     try:                                     # 2026-11-29 (KINO V7 world model): what came teaches his model of how things go
-        import threading as _thw
-        _thw.Thread(target=__import__("kino_world").learn, args=(rec,), daemon=True).start()
+        if it.get("person") is None:
+            import threading as _thw
+            _thw.Thread(target=__import__("kino_world").learn, args=(rec,), daemon=True).start()
     except Exception:
         pass
     try:
@@ -157,7 +164,7 @@ def due_resolve(now=None):
     d = _load()
     if now - float(d.get("resolve_t") or 0) < 2 * 3600:
         return False
-    return any(x.get("kind") != "person" and float(x["due"]) <= now for x in d.get("open") or [])
+    return any(x.get("kind") != "person" and x.get("person") is None and float(x["due"]) <= now for x in d.get("open") or [])
 
 
 def resolve(W, log=None, now=None):
@@ -168,7 +175,7 @@ def resolve(W, log=None, now=None):
             d = _load()
             d["resolve_t"] = now
             _save(d)
-        due = [x for x in d.get("open") or [] if x.get("kind") != "person" and float(x["due"]) <= now][:8]
+        due = [x for x in d.get("open") or [] if x.get("kind") != "person" and x.get("person") is None and float(x["due"]) <= now][:8]
         if not due:
             return 0
         since = min(float(x["t"]) for x in due)
@@ -177,7 +184,7 @@ def resolve(W, log=None, now=None):
             import kino_meditate as KMd
             m = KMd._load()
             came = ["%s: %s" % (x.get("kind"), x.get("what")) for x in (m.get("inbox") or []) + (m.get("chains") or [])
-                    if float(x.get("t") or 0) >= since and not x.get("gen")][-40:]
+                    if float(x.get("t") or 0) >= since and not x.get("gen") and x.get("person") is None][-40:]
         except Exception:
             pass
         try:
@@ -196,8 +203,8 @@ def resolve(W, log=None, now=None):
             if not it:
                 continue
             if r.get("outcome") in OUT:
-                _outcome(it, r["outcome"], r.get("came"), r.get("feel", ""), r.get("why", ""), now)
-                n += 1
+                if _outcome(it, r["outcome"], r.get("came"), r.get("feel", ""), r.get("why", ""), now) is not None:
+                    n += 1
             elif now - float(it["due"]) > 3 * 86400:          # nothing ever told: the guess fades, like a person forgets it
                 with _LK:
                     d = _load()
@@ -223,10 +230,13 @@ def accuracy(person=None, kind=None, days=30, now=None):
 def material(now=None):
     """for the nightly settling of his spirit: how his guesses went"""
     now = now or time.time()
-    D = [x for x in _load().get("done") or [] if now - float(x["t_done"]) < 3 * 86400]
+    D = [x for x in _load().get("done") or [] if x.get("person") is None
+         and 0 <= now - float(x["t_done"]) < 3 * 86400]
     if not D:
         return ""
-    a = accuracy(days=14) or {"n": 0, "right": 0}
+    public = [x for x in _load().get("done") or [] if x.get("person") is None
+              and 0 <= now - float(x["t_done"]) < 14 * 86400]
+    a = {"n": len(public), "right": sum(x["outcome"] == "as_expected" for x in public)}
     return ("HOW MY GUESSES WENT (last 14 days: %d right out of %d):\n" % (a["right"], a["n"]) +
             "\n".join("- %s I guessed: %s -> %s: %s" % ("about someone," if x.get("person") else "", x["guess"], x["outcome"], x["came"])
                       for x in D[-12:]))

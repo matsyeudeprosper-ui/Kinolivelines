@@ -79,8 +79,17 @@ def react(person, reaction, said="", said_at=None):
     with _LOCK:
         d = _load()
         P = d.get(person) or {}
-        pend = [x for x in P.get("pending") or [] if now - x["t"] < WINDOW and (said_at is None or x["t"] <= float(said_at))]
-        if not pend:
+        # A reaction is not attributable merely because several actions
+        # happened nearby. Until the reader supplies exact action evidence,
+        # abstain on ambiguous attribution.
+        try:
+            when = float(said_at) if said_at is not None else now
+        except (ValueError, TypeError):
+            return []
+        if not math.isfinite(when) or when > now:
+            return []
+        pend = [x for x in P.get("pending") or [] if 0 <= when - x["t"] < WINDOW]
+        if len(pend) != 1:
             return []
         K = P.setdefault("kinds", {})
         hit = []
@@ -106,8 +115,8 @@ def undone(person, kinds, how=""):
     with _LOCK:
         d = _load()
         P = d.get(person) or {}
-        pend = [x for x in P.get("pending") or [] if now - x["t"] < WINDOW and x["kind"] in kinds]
-        if not pend:
+        pend = [x for x in P.get("pending") or [] if 0 <= now - x["t"] < WINDOW and x["kind"] in kinds]
+        if len(pend) != 1:
             return []
         K = P.setdefault("kinds", {})
         hit = []
@@ -149,5 +158,6 @@ def block(person, lang="en"):
         rows.append("%s: %s (%d reaction%s%s%s)" % (kd, word, n, "" if n == 1 else "s", ", an early read" if sure < 0.4 else "", ("; last: %s %s" % (last[0]["r"], ("\"%s\"" % last[0]["said"]) if last[0].get("said") else "")) if last else ""))
     if not rows:
         return ""
-    return ("How much room he has given you to act on your own, by kind of act - earned from how he reacted to what you did "
-            "(fades over weeks): " + " | ".join(rows))
+    return ("Tentative relationship feedback by kind of act, based on observed reactions (fades over weeks). "
+            "This is not consent, delegated authority, or permission to act, spend, share information, or override any limit: "
+            + " | ".join(rows))

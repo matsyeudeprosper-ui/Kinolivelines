@@ -18,7 +18,8 @@ each giving him information - never an instruction about what to say. Any field 
 12 threads    a talk about something else that a trade event cut into: where it was, until the talk comes back to it
 (closeness itself lives in kino_social.block - one measure, not two)
 """
-import io, json, os, re, sys, threading, time, calendar
+import io, json, os, re, sys, threading, time, calendar, math
+from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -92,11 +93,14 @@ def from_read(person, j, last_msg=None):
             P["why_moment"] = {"t": now, "what": ux, "w": wi, "guess": lr}
         if len(ra) >= 8:
             P["misreads"] = (P.get("misreads") or [])[-19:] + [{"t": now, "what": ra}]
-        if len(up) >= 6:
-            due = _due(when, now)
+        if up:
+            # Store a date as unknown unless the reader has a genuinely
+            # resolved absolute timestamp. Never infer one from keywords.
+            due = _due(j.get("upcoming_at"), now)
             U = P.setdefault("upcoming", [])
-            if not any(len(_stems(x["what"]) & _stems(up)) >= 2 and not x.get("asked") for x in U):
-                U.append({"what": up, "when": when, "due": due, "t": now, "asked": False})
+            if not any(x["what"] == up and x.get("when") == when and not x.get("asked") for x in U):
+                U.append({"what": up, "when": when, "due": due, "t": now, "asked": False,
+                          "timing_basis": "reported_estimate" if due is not None else "unknown"})
             P["upcoming"] = U[-12:]
         if len(term) >= 2:
             T = P.setdefault("terms", {})
@@ -193,47 +197,42 @@ def against_line(person):
 
 
 def _due(when, now):
-    g = time.gmtime(now)
-    day0 = calendar.timegm((g.tm_year, g.tm_mon, g.tm_mday, 0, 0, 0))
-    w = when or ""
-    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", w)
-    if m:
-        return calendar.timegm((int(m.group(1)), int(m.group(2)), int(m.group(3)), 18, 0, 0))
-    m = re.search(r"in (\d+) (day|hour)", w)
-    if m:
-        return now + int(m.group(1)) * (86400 if m.group(2) == "day" else 3600)
-    if "tomorrow" in w or "demain" in w:
-        return day0 + 86400 + 17 * 3600
-    if "tonight" in w or "evening" in w or "ce soir" in w:
-        return day0 + 21 * 3600
-    if "today" in w or "later" in w or "aujourd" in w:
-        return now + 3 * 3600
-    if "week" in w or "semaine" in w:
-        return now + 4 * 86400
-    return now + 86400
+    """Parse only an explicit timezone-aware ISO timestamp, not prose."""
+    if not isinstance(when, str) or not when.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(when.replace("Z", "+00:00"))
+        if dt.tzinfo is None or dt.utcoffset() is None:
+            return None
+        stamp = dt.timestamp()
+        return stamp if math.isfinite(stamp) else None
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
 
 
 def followup_line(person, ai_texts):
+    """Private advisory context only; no reminder delivery or completion claim."""
     now = time.time()
-    P = _load().get(person) or {}
-    said = _stems(" ".join(ai_texts[-6:]))
-    due = []
-
-    def mark(d):
-        for x in (d.get(person) or {}).get("upcoming") or []:
-            if not x.get("asked") and x["due"] <= now and len(_stems(x["what"]) & said) >= 2:
-                x["asked"] = True
-    _mut(mark)
-    for x in (P.get("upcoming") or []):
-        if not x.get("asked") and x["due"] <= now < x["due"] + 3 * 86400:
-            due.append(x)
-    soon = [x for x in (P.get("upcoming") or []) if not x.get("asked") and now < x["due"] < now + 2 * 86400]
+    items = (_load().get(person) or {}).get("upcoming") or []
+    pending = [x for x in items if not x.get("asked")]
+    # Old entries have guessed timestamps: treat as unconfirmed too.
+    timed = [x for x in pending if x.get("timing_basis") == "reported_estimate"
+             and isinstance(x.get("due"), (int, float)) and math.isfinite(x["due"])]
+    due = [x for x in timed if x["due"] <= now < x["due"] + 3 * 86400]
+    soon = [x for x in timed if now < x["due"] < now + 2 * 86400]
+    unknown = [x for x in pending if x not in timed]
     L = []
     if due:
-        L.append("In his life, something he told you about has happened by now and you have not asked how it went: %s. A friend asks, "
-                 "once, when it fits." % " | ".join("%s (he mentioned it %s UTC)" % (x["what"], time.strftime("%d/%m %H:%M", time.gmtime(x["t"]))) for x in due[-2:]))
+        L.append("Possible past events; timing is reported, not proof they happened: " +
+                 " | ".join(x["what"] for x in due[-2:]))
     if soon:
-        L.append("Coming up for him soon: %s." % " | ".join("%s (%s)" % (x["what"], x.get("when") or "") for x in soon[-2:]))
+        L.append("Possible upcoming events to prepare for, if still relevant: " +
+                 " | ".join(x["what"] for x in soon[-2:]))
+    if unknown:
+        L.append("Events with unconfirmed timing: " +
+                 " | ".join("%s (%s)" % (x["what"], x.get("when") or "?") for x in unknown[-2:]))
+    if L:
+        L.append("Use contextual judgment; do not assume completion or permission to schedule, contact or act. Avoid repeating a question already answered.")
     return " ".join(L)
 
 

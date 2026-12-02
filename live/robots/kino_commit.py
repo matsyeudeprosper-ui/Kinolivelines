@@ -44,13 +44,16 @@ Reply with JSON only: {"items": [{"what": "...", "kind": "...", "minutes": n}]}"
 def _load():
     try:
         return json.load(open(LEDGER, encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return {"items": [], "n": 0}
 
 
 def _save(d):
     tmp = LEDGER + ".%d.tmp" % threading.get_ident()
-    io.open(tmp, "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=1))
+    with io.open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1, allow_nan=False)
+        fh.flush()
+        os.fsync(fh.fileno())
     for i in range(40):
         try:
             os.replace(tmp, LEDGER)
@@ -64,7 +67,11 @@ def _mut(fn):
     with _LOCK:
         d = _load()
         out = fn(d)
-        d["items"] = d["items"][-400:]
+        # Unfinished promises must not disappear when history grows.
+        # Keep all open commitments plus the 400 most recent closed records.
+        closed = [i for i, x in enumerate(d["items"]) if x["status"] != "open"]
+        discard = set(closed[:-400])
+        d["items"] = [x for i, x in enumerate(d["items"]) if i not in discard]
         _save(d)
         return out
 
@@ -78,6 +85,20 @@ def _same(a, b):
     return bool(A and B) and len(A & B) >= 0.5 * min(len(A), len(B))
 
 
+def _same_open_commitment(x, uid, cid, kind, what):
+    """Conservative deduplication for ordinary promises.
+
+    Shared vocabulary is not proof of the same obligation (e.g. train
+    booking versus train refund). Retain the legacy matching for trading
+    and chart actions until their dispatch/idempotency paths are reviewed.
+    """
+    if x["cid"] != cid or x["uid"] != uid or x["status"] != "open":
+        return False
+    if kind in ("test", "build", "show"):
+        return x["what"] == what or _same(x["what"], what)
+    return x["kind"] == kind and " ".join(x["what"].split()) == " ".join(what.split())
+
+
 def add(uid, cid, items, src="text", said=""):
     """items: [{what, kind, minutes}] -> the ids added (an open commitment saying the same thing in this chat is not doubled)"""
     now = time.time()
@@ -89,7 +110,7 @@ def add(uid, cid, items, src="text", said=""):
             what = str(it.get("what") or "").strip()[:120]
             if not what:
                 continue
-            if any(x["cid"] == cid and x["status"] == "open" and (x["what"] == what or _same(x["what"], what)) for x in d["items"]):
+            if any(_same_open_commitment(x, uid, cid, kind, what) for x in d["items"]):
                 continue
             try:
                 mins = max(1, min(2880, int(it.get("minutes") or DEFAULT_MIN[kind])))
@@ -107,11 +128,21 @@ def add(uid, cid, items, src="text", said=""):
 def resolve(cid, what_or_id, status, how=""):
     """close the open commitment of this chat named by id or by its words -> the item or None"""
     def f(d):
-        for x in reversed(d["items"]):
-            if x["cid"] == cid and x["status"] == "open" and (x["id"] == what_or_id or x["what"] == what_or_id or _same(x["what"], what_or_id)):
-                x.update(status=status, done_t=time.time(), how=str(how or "")[:160])
-                return x
-        return None
+        candidates = [x for x in d["items"] if x["cid"] == cid and x["status"] == "open"]
+        # A supplied ledger ID is exact, never a fuzzy description. A stale
+        # ID must not close a different promise. For text callers, prefer an
+        # exact description and refuse ambiguous matches.
+        if re.fullmatch(r"c[0-9]+", str(what_or_id or "")):
+            matches = [x for x in candidates if x["id"] == what_or_id]
+        else:
+            matches = [x for x in candidates if x["what"] == what_or_id]
+            if not matches:
+                matches = [x for x in candidates if _same(x["what"], what_or_id)]
+        if len(matches) != 1:
+            return None
+        x = matches[0]
+        x.update(status=status, done_t=time.time(), how=str(how or "")[:160])
+        return x
     return _mut(f)
 
 
@@ -121,9 +152,9 @@ def resolve_ids(cid, ids, how="said kept"):
     O = {x["id"]: x for x in open_for(None, cid)}
     for i in ids or []:
         x = O.get(str(i))
-        if x and x["kind"] in ("test", "build"):
+        if not x or x["kind"] in ("test", "build"):
             continue
-        resolve(cid, str(i), "kept", how)
+        resolve(cid, x["id"], "kept", how)
 
 
 def open_for(uid=None, cid=None):
@@ -364,15 +395,11 @@ def tick(H):
     except Exception:
         pass
     for x in open_for():
-        if x["kind"] == "tell":                           # kept when a result came after the promise; still waiting = not due
-            try:
-                c = H["chat"](x["cid"]) or {}
-                if any(m.get("role") == "result" and float(m.get("t") or 0) > x["t"] for m in c.get("msgs") or []):
-                    resolve(x["cid"], x["id"], "kept", "the result came")
-                elif now > x["due"] and not (c.get("test") or {}).get("state") in ("queued", "running"):
-                    resolve(x["cid"], x["id"], "broken", "no result, no test running after the due time")
-            except Exception:
-                pass
+        if x["kind"] == "tell":
+            # A result arriving in the chat is not proof this specific
+            # promise was fulfilled or that the person received a report.
+            # Leave it pending for explicit evidence or the existing lapse
+            # policy; do not infer completion from an unrelated result.
             continue
         if x["kind"] not in ("test", "build") or now < x["due"]:
             continue

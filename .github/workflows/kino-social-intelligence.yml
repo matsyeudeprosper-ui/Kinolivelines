@@ -1,0 +1,43 @@
+name: Kino social intelligence
+on:
+  push:
+    branches: [staging, 'chatgpt/**', 'claude/**']
+    paths:
+      - '.github/workflows/kino-social-intelligence.yml'
+      - 'live/robots/kino_social.py'
+      - 'live/robots/kino_intent.py'
+      - 'live/robots/kino_trust.py'
+      - 'live/robots/kino_read.py'
+      - 'live/robots/kino_person.py'
+      - 'live/review/test_kino_social_intelligence.py'
+  pull_request:
+    branches: [staging, main]
+    paths:
+      - '.github/workflows/kino-social-intelligence.yml'
+      - 'live/robots/kino_social.py'
+      - 'live/robots/kino_intent.py'
+      - 'live/robots/kino_trust.py'
+      - 'live/robots/kino_read.py'
+      - 'live/robots/kino_person.py'
+      - 'live/review/test_kino_social_intelligence.py'
+permissions:
+  contents: read
+jobs:
+  social:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile
+        run: python -m py_compile live/robots/kino_social.py live/robots/kino_intent.py live/robots/kino_trust.py live/robots/kino_read.py live/robots/kino_person.py live/review/test_kino_social_intelligence.py
+      - name: Offline social regressions
+        run: python live/review/test_kino_social_intelligence.py -v

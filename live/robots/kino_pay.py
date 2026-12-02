@@ -8,7 +8,7 @@ owner's NOWPayments balance - Kino has no payout, no withdrawal, no card.
 
 robots/kino_earnings.json: every invoice (what, for whom, amount, link, status) - shown on his world page.
 """
-import json, os, re, threading, time, urllib.request, uuid
+import json, math, os, re, threading, time, urllib.request, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_earnings.json")
@@ -21,13 +21,16 @@ _LK = threading.Lock()
 def _load():
     try:
         return json.load(open(STORE, encoding="utf-8"))
-    except Exception:
+    except FileNotFoundError:
         return {"invoices": []}
 
 
 def _save(d):
     tmp = STORE + ".tmp"
-    open(tmp, "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=1))
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=1, allow_nan=False)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, STORE)
 
 
@@ -154,14 +157,25 @@ def status_of(ref):
 def paid(order_id, usd, pid):
     """called by the app's IPN for a finished payment of one of his invoices -> True if it was his"""
     m = re.match(r"kino\|earn-([0-9a-f]+)\|", str(order_id or ""))
-    if not m:
+    if not m or isinstance(usd, bool) or not str(pid or "").strip():
+        return False
+    try:
+        usd = float(usd)
+        if not math.isfinite(usd) or usd <= 0:
+            return False
+    except (ValueError, TypeError, OverflowError):
         return False
     with _LK:
         d = _load()
         x = next((i for i in d["invoices"] if i["ref"] == m.group(1)), None)
-        if x is None or x.get("status") == "paid":
-            return x is not None
-        x.update(status="paid", paid_usd=float(usd or 0), paid_t=time.time(), payment=str(pid))
+        if x is None:
+            return False
+        if x.get("status") == "paid":
+            return str(x.get("payment")) == str(pid) and float(x.get("paid_usd") or 0) == usd
+        if any(i.get("status") == "paid" and str(i.get("payment")) == str(pid)
+               for i in d["invoices"] if i is not x):
+            return False
+        x.update(status="paid", paid_usd=usd, paid_t=time.time(), payment=str(pid))
         _save(d)
     mine = 0.0
     try:                                       # 2026-11-01: half is his (kino_wallet)
