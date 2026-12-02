@@ -9,6 +9,7 @@ on:
       - 'live/apk_kinolab/Inspect-KinoLabRouter.ps1'
       - 'live/apk_kinolab/Inspect-KinoLabChain.ps1'
       - 'live/apk_kinolab/Stage-KinoLabBrokerRelease.ps1'
+      - 'live/apk_kinolab/Prepare-KinoLabBroker.ps1'
       - 'live/apk_kinolab/Publish-KinoRouterDashboard.ps1'
       - 'live/apk_kinolab/kino_lab_android.py'
       - 'live/apk_kinolab/test_kino_lab_android.py'
@@ -112,3 +113,11 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'live/apk_kinolab/Stage-KinoLabBrokerRelease.ps1').Path,[ref]$tokens,[ref]$errors)
           if ($errors.Count) { $errors | Out-String | Write-Host; throw 'Broker release staging parser errors' }
           Write-Host 'Broker release staging parsed; no local changes executed.'
+      - name: Parse disabled broker preparation
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'live/apk_kinolab/Prepare-KinoLabBroker.ps1').Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { $errors | Out-String | Write-Host; throw 'Broker preparation parser errors' }
+          Write-Host 'Broker preparation parsed; no accounts or permissions changed.'
