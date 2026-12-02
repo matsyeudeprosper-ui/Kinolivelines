@@ -18,8 +18,10 @@ $result = $null
 $writeProbe = $null
 $stdout = $null
 $stderr = $null
+$outTask = $null
+$errTask = $null
 try {
-    Note 'Kino Lab - effective identity access probe'
+    Note 'Kino Lab - effective identity access probe v3'
     $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrator required.' }
     $account = Get-LocalUser -Name kinolab
@@ -139,21 +141,51 @@ try {
         $password = ConvertTo-SecureString (([Convert]::ToBase64String($bytes)) + 'aA1!') -AsPlainText -Force
     } finally { [Array]::Clear($bytes,0,$bytes.Length); $rng.Dispose() }
     Set-LocalUser -Name kinolab -Password $password
-    $cred = New-Object Management.Automation.PSCredential(('.\kinolab'),$password)
     $activated = $true
     Enable-LocalUser -Name kinolab
     $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $childArgs = '-NoLogo -NoProfile -NonInteractive -File "' + $probe + '" -OutputPath "' + $result + '" -WritePath "' + $writeProbe + '"'
-    $process = Start-Process -FilePath $exe -Credential $cred -LoadUserProfile -ArgumentList $childArgs -WorkingDirectory $data -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+    # Process.Start retains the original process handle. Start-Process can
+    # return a Process object without an accessible exit code on Windows.
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $exe
+    $psi.Arguments = $childArgs
+    $psi.WorkingDirectory = $data
+    $psi.UseShellExecute = $false
+    $psi.UserName = 'kinolab'
+    $psi.Domain = $env:COMPUTERNAME
+    $psi.Password = $password
+    $psi.LoadUserProfile = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $process = [System.Diagnostics.Process]::Start($psi)
+    if ($null -eq $process) { throw 'Probe launch returned no process.' }
+    $handle = $process.Handle
+    $outTask = $process.StandardOutput.ReadToEndAsync()
+    $errTask = $process.StandardError.ReadToEndAsync()
     if (-not $process.WaitForExit(45000)) { throw 'Probe timed out.' }
-    $process.Refresh()
-    Note ('Child exit code: ' + $process.ExitCode)
-    if ($process.ExitCode -ne 0) { throw 'Probe process failed.' }
+    if ($outTask.Wait(3000)) { [IO.File]::WriteAllText($stdout,$outTask.Result) }
+    if ($errTask.Wait(3000)) { [IO.File]::WriteAllText($stderr,$errTask.Result) }
+    $exitCode = $process.ExitCode
+    Note ('Child exit code: ' + $exitCode)
+    Note ('Child result exists: ' + (Test-Path -LiteralPath $result -PathType Leaf))
+    if ($null -eq $exitCode) {
+        Note 'Exit code unavailable; no successful probe is claimed.'
+        throw 'Child exit status unavailable.'
+    }
+    if ($exitCode -ne 0) { throw 'Probe process failed.' }
     Disable-LocalUser -Name kinolab
     if ((Get-LocalUser -Name kinolab).Enabled) { throw 'Account still enabled.' }
     $stage = 'validate probe report'
     $r = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
     if ($r.Sid -ne $account.SID.Value -or $r.IsAdmin -ne $false) { throw 'Probe identity mismatch.' }
+    $reported = @($r.Checks)
+    $labels = @($reported | ForEach-Object { $_.Label })
+    if ($reported.Count -ne $existing.Count -or @($labels | Select-Object -Unique).Count -ne $existing.Count -or @($existing | Where-Object { $_.Label -notin $labels }).Count -ne 0) {
+        throw 'Incomplete probe result.'
+    }
+    if (@($reported | Where-Object { $_.Result -notin @('LIST_ALLOWED','LIST_DENIED','INCONCLUSIVE') }).Count -ne 0) { throw 'Unexpected probe result.' }
     Note 'Actual Lab user SID confirmed; non-administrator token.'
     Note ('Lab data write: ' + $r.DataWrite)
     Note ('Lab code write: ' + $r.CodeWrite)
