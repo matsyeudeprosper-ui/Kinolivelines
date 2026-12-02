@@ -30,6 +30,7 @@ jobs:
       - run: python live/review/test_kino_lab_interface.py -v
       - run: python live/review/test_kino_lab_continuity.py -v
       - run: python live/review/test_kino_lab_runtime.py -v
+      - run: python live/review/test_kino_lab_broker.py -v
       - run: python live/robots/kino_lab_launcher.py --offline-smoke
       - run: node --check live/robots/kinolab_web/lab.js
       - run: python live/review/kino_lab_release.py live/robots lab-source-release ${{ github.sha }}
