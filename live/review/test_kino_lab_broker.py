@@ -9,10 +9,12 @@ import subprocess
 import sys
 import threading
 import unittest
-from unittest.mock import Mock
-
+from unittest.mock import Mock, patch
+import tempfile
+ 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"robots"))
 from kino_lab_broker import broker_exchange, client_exchange
+from kino_lab_broker_host import read_broker_config, run as run_broker
 from kino_lab_pipe import LocalBrokerPipe, PipeModel
 
 KEY = b"k"*32
@@ -70,6 +72,25 @@ class BrokerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"^Lab model unavailable$"):
             self.pair(KEY,adapter)
         adapter.assert_called_once()
+
+    def test_broker_requires_reviewed_fixed_model_and_distinct_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)/"config.json"
+            config = {"lab_sid":"S-1-5-21-1-2-3-1234","broker_sid":"S-1-5-21-1-2-3-1235",
+                      "ipc_key":"ab"*32,"router_key":"fixture","model":"fixture-free",
+                      "max_calls":20,"free_only_reviewed":True}
+            p.write_text(json.dumps(config),encoding="utf-8")
+            self.assertEqual(read_broker_config(p),config)
+            for change in ({"model":"auto"},{"free_only_reviewed":False},{"broker_sid":config["lab_sid"]}):
+                p.write_text(json.dumps(dict(config,**change)),encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    read_broker_config(p)
+
+    def test_host_refuses_wrong_identity_before_reading_credentials(self):
+        with patch("kino_lab_broker_host.require_windows_identity",side_effect=RuntimeError("wrong account")), patch("kino_lab_broker_host.read_broker_config") as read:
+            with self.assertRaises(RuntimeError):
+                run_broker()
+            read.assert_not_called()
 
     @unittest.skipUnless(os.name=="nt","Windows transport only")
     def test_actual_windows_pipe(self):
