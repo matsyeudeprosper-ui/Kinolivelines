@@ -4,7 +4,8 @@ This host does not discover credentials or choose models. The owner must first
 verify a free-only route on the existing router, configure its upstream quota,
 and supply a separate router access credential in the private broker directory.
 The approval flag is an operator attestation, not proof of upstream pricing.
-No automatic provider fallback is implemented here.
+Only the dedicated named chain auto:kinolab is permitted. The upstream router
+may perform fallback inside that chain; Lab does not select individual providers.
 """
 import argparse
 import json
@@ -40,8 +41,8 @@ def read_broker_config(path):
     if config["free_only_reviewed"] is not True:
         raise ValueError("Owner must verify free-only router policy")
     model = config["model"]
-    if not isinstance(model, str) or not model.strip() or model.strip().casefold() == "auto" or len(model) > 160:
-        raise ValueError("Explicit reviewed model route required; automatic routing not approved")
+    if model != "auto:kinolab":
+        raise ValueError("Only the explicitly reviewed Kino Lab named chain is permitted")
     return config
 
 
