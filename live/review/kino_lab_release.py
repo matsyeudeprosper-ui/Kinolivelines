@@ -13,7 +13,7 @@ import re
 FILES = (
     "kino_one.py", "kino_places.py", "kino_read.py",
     "kino_lab_dialogue.py", "kino_lab_server.py", "kino_lab_model.py",
-    "kino_lab_launcher.py",
+    "kino_lab_launcher.py", "kino_lab_assets.py",
     "kinolab_web/index.html", "kinolab_web/lab.css", "kinolab_web/lab.js",
 )
 MANIFEST = "release.json"
