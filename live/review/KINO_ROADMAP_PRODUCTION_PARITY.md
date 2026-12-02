@@ -1,0 +1,28 @@
+# Kino roadmap addendum: production-first Lab parity
+
+Owner decision 2026-12-02: the Lab must use the latest production chat code as its baseline, not a separately designed imitation. Build future changes on top of that baseline. This is a sequencing amendment, not a replacement of the approved master roadmap (V1–V12, Economic Survival / Cognitive Evolution / Professional Evolution, Architecture of Genius, international design, ten professional pillars, Opportunity Radar and connected life). All prior approved decisions remain in force.
+
+## Gate 0 — production parity before cognitive development
+
+- Latest GitHub main and staging checked at d237f598080d116b8ec9c174f1fe6a0839ded824. Shared chat source live/kinochat_page.html blob c7e5162895aa224eabbe817a94f011668bff572c. Actual deployed production source revision is not yet independently attested; Claude may have unpublished VPS changes. Reconcile before release. Never copy production data, credentials, signing keys or private memory.
+- Use this one shared source file, including its existing CSS, animations, message rendering, layout, controls and localized UI. No parallel hand-recreated UI. Lab-specific changes belong in narrowly scoped environment/transport adapters, with an unmistakable LAB indicator and independent authentication and app identity. Use current production visual assets from the same revision.
+- First reproduce exact source bytes in a mobile browser with all network requests intercepted and synthetic chat contracts; the fixture is not a production or live Lab server. Record unsupported controls. Next implement real Lab-compatible chat_list, chat_get, chat_send and chat_open transport (auth, persistent state, concurrency, retry idempotency, exact route and payload validation). Preserve existing broker cap and restricted identities, fixed model routing and no production actions. Voice, payments, groups, helpers, uploads, push, missions and other controls must be visibly unavailable or safely simulated until their individual acceptance tests; never return fake successful real actions.
+- Current production page contains inline script/style, production URL references and endpoints for payments, missions, voice, notifications and files. Do not weaken existing CSP or blindly expose these routes. Review browser permissions, external navigations, origin checks, auth/session isolation, logout, client retries, persistence and data deletion. Match production UI where possible, explicitly document the necessary Lab differences.
+- Package a reviewed source-only release and test under existing restricted accounts. Preserve the existing working Lab release, APK identity, HTTPS, login token and rollback route. No production change. Live release requires authorized Lab-only deployment; existing bridge is not a privileged release channel. No model requests in UI fixture.
+- Acceptance: same source revision and visual assets as actual production, mobile screenshots and interaction comparison, authenticated real Lab dialogue and history, no production calls/credentials, independent state, blocked unsupported actions, unchanged production health. Owner phone approval before starting new cognitive implementation. Backend full parity is a separate integration task: production modules must be reused with explicit isolated adapters, not copied and executed with production defaults.
+- On every future release, compare latest production changes and reconcile through staging. Protect against regressions with source fingerprint and contract tests. No production promotion without review and owner approval.
+
+## Sequence after Gate 0
+
+1. Brain: contextual reasoning, semantic ambiguity, natural personality, judgment, emotional intelligence and intellectual honesty. Establish paired evaluation baseline first (PR #8); compare model alone, model+memory, full architecture with fixed model/settings and held-out multilingual tasks.
+2. Unified Self: protected core, continuity, reliability, feedback, memory, acquired intelligence and contextual cases (#1, #3–7). Keep separate synthetic test state and verify persistence, uncertainty, learning, provenance and privacy.
+3. Human relationships: social intelligence, initiative, trust, generosity with anti-manipulation and evidence boundaries (#13).
+4. Everyday life: Connected Life Companion (#14), transport, navigation, tickets, alarms, shopping, errands and international providers/fallbacks; France is an initial test, not the global default.
+5. Independent agency: professional QA, resource intelligence, opportunity radar, financial integrity and delegated practical agency (#9–12, #15), real-world tools only after separately authorized safe gates.
+6. Higher cognition: reflection, creativity, knowledge creation, anticipation, learning from mistakes and evaluation (#16), following approved Architecture of Genius.
+
+All 16 existing draft PRs remain reviewable; no merges or production deployment authorized by this addendum. The phases are test/integration order, not a claim that the existing draft changes are live. Safety and continuity regressions block each phase. Maintain three parallel approved evolution tracks and existing commercial roadmap. Claude and ChatGPT reconcile via GitHub branches and staging, never competing direct production edits. Nonblocking refinements remain deferred.
+
+## Current milestone
+
+Owner confirmed signed Lab APK and live dialogue on 2026-12-02. Existing minimal UI remains in service until parity gate passes. Current Lab dialogue does not exercise the full production turn pipeline; the broker has a persistent 20-attempt cap and upstream free-only billing remains owner-attested, not independently verified. Do not exhaust cap for UI validation.
