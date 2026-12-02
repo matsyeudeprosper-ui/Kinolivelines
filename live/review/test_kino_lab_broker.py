@@ -16,6 +16,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"robots"))
 from kino_lab_broker import broker_exchange, client_exchange
 from kino_lab_broker_host import read_broker_config, run as run_broker
 from kino_lab_pipe import LocalBrokerPipe, PipeModel
+from kino_lab_model import FreeRouterBroker
 
 KEY = b"k"*32
 HISTORY = json.dumps([{"role":"user","text":"こんにちは"}],ensure_ascii=False)
@@ -85,6 +86,31 @@ class BrokerTests(unittest.TestCase):
                 p.write_text(json.dumps(dict(config,**change)),encoding="utf-8")
                 with self.assertRaises(ValueError):
                     read_broker_config(p)
+
+    def test_named_chain_catalog_check_is_read_only_and_exact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = FreeRouterBroker("fixture","auto:kinolab",
+                attempt_store=Path(tmp)/"attempts.sqlite",max_calls=1)
+            response = Mock()
+            response.__enter__ = Mock(return_value=response)
+            response.__exit__ = Mock(return_value=False)
+            with patch.object(adapter._opener,"open",return_value=response) as request:
+                response.read.return_value = b'{"data":[{"id":"auto:default"},{"id":"auto:kinolab"}]}'
+                adapter.verify_named_chain()
+                req = request.call_args.args[0]
+                self.assertEqual(req.full_url,"http://127.0.0.1:3001/v1/models")
+                self.assertEqual(req.get_method(),"GET")
+                self.assertIsNone(req.data)
+                response.read.return_value = b'{"data":[{"id":"auto:default"}]}'
+                with self.assertRaisesRegex(RuntimeError,"named chain unavailable"):
+                    adapter.verify_named_chain()
+                response.read.return_value = b'{"data":[{"id":"AUTO:KINOLAB"}]}'
+                with self.assertRaises(RuntimeError):
+                    adapter.verify_named_chain()
+            # Catalog requests did not consume the one inference reservation.
+            adapter._reserve()
+            with self.assertRaises(RuntimeError):
+                adapter._reserve()
 
     def test_host_refuses_wrong_identity_before_reading_credentials(self):
         with patch("kino_lab_broker_host.require_windows_identity",side_effect=RuntimeError("wrong account")), patch("kino_lab_broker_host.read_broker_config") as read:
