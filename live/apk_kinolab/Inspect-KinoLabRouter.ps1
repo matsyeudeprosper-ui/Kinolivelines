@@ -36,21 +36,14 @@ try {
     $response = $null
     try {
         $client.Timeout = [TimeSpan]::FromSeconds(10)
+        $client.MaxResponseContentBufferSize = 2097152
         $client.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue('Bearer',$key)
-        $response = $client.GetAsync(($base + '/models'),[System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+        $response = $client.GetAsync(($base + '/models')).GetAwaiter().GetResult()
         Note ('Router model catalog HTTP status: ' + [int]$response.StatusCode)
         if (-not $response.IsSuccessStatusCode) { throw 'Catalog request failed.' }
-        $stream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
-        $buffer = New-Object byte[] 8192
-        $mem = New-Object IO.MemoryStream
-        try {
-            do {
-                $read = $stream.Read($buffer,0,$buffer.Length)
-                if ($mem.Length + $read -gt 2097152) { throw 'Model catalog too large.' }
-                $mem.Write($buffer,0,$read)
-            } while ($read -gt 0)
-            $catalog = [Text.Encoding]::UTF8.GetString($mem.ToArray()) | ConvertFrom-Json
-        } finally { $stream.Dispose(); $mem.Dispose() }
+        $body = $response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+        if ($body.Length -gt 2097152) { throw 'Model catalog too large.' }
+        $catalog = [Text.Encoding]::UTF8.GetString($body) | ConvertFrom-Json
         $ids = @($catalog.data | ForEach-Object { [string]$_.id } | Where-Object {
             $_ -match '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$' -and $_ -notmatch '^(freellmapi-|sk-|AIza)' -and $_ -notlike ('*' + $key + '*')
         } | Sort-Object -Unique)
