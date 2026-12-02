@@ -27,6 +27,11 @@ try {
     $sid = $account.SID.Value
     $administrators = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
     if (Get-LocalGroupMember -SID $administrators | Where-Object { $_.SID.Value -eq $sid }) { throw 'Lab must not be administrator.' }
+    foreach ($candidate in Get-CimInstance Win32_Process) {
+        $owner = $null
+        try { $owner = Invoke-CimMethod -InputObject $candidate -MethodName GetOwnerSid -ErrorAction Stop } catch { }
+        if ($owner -and $owner.ReturnValue -eq 0 -and $owner.Sid -eq $sid) { throw 'Existing Lab process; review before proceeding.' }
+    }
     $data = Join-Path $root 'data'
     $release = Join-Path $root 'release-7e8ed57295a0'
     $pythonDir = Join-Path $root 'python311'
@@ -41,6 +46,7 @@ try {
     if (-not $acl.AreAccessRulesProtected -or $rules.Count -ne 3 -or @($rules | Where-Object { $_.IdentityReference.Value -notin $expected -or $_.AccessControlType -ne 'Allow' }).Count -ne 0) { throw 'Unexpected runtime permissions.' }
     $mask = [Security.AccessControl.FileSystemRights]'WriteData,AppendData,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership'
     if (($rules | Where-Object {$_.IdentityReference.Value -eq $sid}).FileSystemRights -band $mask) { throw 'Lab can write runtime root.' }
+    if (@(Get-NetFirewallProfile -PolicyStore ActiveStore).Count -ne 3) { throw 'Firewall profile inventory incomplete.' }
     if ((Get-PSDrive C).Free -lt 8GB) { throw 'Less than 8 GB free.' }
     if ((Test-Path -LiteralPath $pythonDir) -or (Test-Path -LiteralPath $netDir)) { throw 'Preparation directories already exist; review before retrying.' }
     if (Get-NetFirewallRule -Name $fwName -ErrorAction SilentlyContinue) { throw 'Lab firewall rule already exists; review before retrying.' }
@@ -87,17 +93,19 @@ if len(ids) != 2 or not all(ids):
     raise RuntimeError("Expected two WFP filters")
 print("Lab WFP filter IDs:", *ids)
 '@
+    $wrapperFile = Join-Path $netDir 'apply_lab_loopback.py'
+    [IO.File]::WriteAllText($wrapperFile,$wrapper,(New-Object Text.UTF8Encoding($false)))
     $oldTemp = $env:TEMP
     $oldTmp = $env:TMP
     try {
         $env:TEMP = $netDir
         $env:TMP = $netDir
-        & $adminPython -I -S -B -c $wrapper $helper $sid
+        & $adminPython -I -S -B $wrapperFile $helper $sid
         if ($LASTEXITCODE -ne 0) { throw 'WFP setup stopped; partial filters may exist.' }
     } finally { $env:TEMP = $oldTemp; $env:TMP = $oldTmp }
     Note 'Lab-specific IPv4 and IPv6 loopback filters created.'
     $stage = 'private and host network restrictions'
-    $ranges = @('0.0.0.0/8','10.0.0.0/8','100.64.0.0/10','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.168.0.0/16','224.0.0.0/4','240.0.0.0/4','::1','::','fc00::/7','fe80::/10','ff00::/8')
+    $ranges = @('0.0.0.0/8','10.0.0.0/8','100.64.0.0/10','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.168.0.0/16','224.0.0.0/4','240.0.0.0/4','::1','fc00::/7','fe80::/10','ff00::/8')
     $ranges += @(Get-NetIPAddress | Where-Object { $_.IPAddress -and $_.IPAddress -notin @('0.0.0.0','::') } | Select-Object -ExpandProperty IPAddress)
     $ranges = @($ranges | Sort-Object -Unique)
     $rule = New-NetFirewallRule -Name $fwName -DisplayName 'KinoLab - no private or host networks' -Direction Outbound -Action Block -Profile Any -Enabled True -LocalUser ('D:(A;;CC;;;' + $sid + ')') -RemoteAddress $ranges
