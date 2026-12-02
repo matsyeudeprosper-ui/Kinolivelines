@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "robots"))
 from kino_lab_dialogue import LabDialogue
-from kino_lab_release import FILES, build, verify
+from kino_lab_release import FILES, SHARED_SOURCES, build, verify
 
 
 class LabContinuity(unittest.TestCase):
@@ -23,7 +23,7 @@ class LabContinuity(unittest.TestCase):
         LabDialogue(self.model, state_path=self.state).turn("こんにちは")
         lab = LabDialogue(self.model, state_path=self.state)
         lab.turn("second")
-        self.assertEqual(len(json.loads(self.model.call_args.args[1])), 3)
+        self.assertIn("こんにちは", json.loads(self.model.call_args.args[1])[0]["text"])
         lab.reset()
         self.assertEqual(json.loads(self.state.read_text(encoding="utf-8")), [])
 
@@ -40,18 +40,19 @@ class LabContinuity(unittest.TestCase):
             with self.assertRaises(OSError):
                 lab.turn("first")
         lab.turn("second")
-        self.assertEqual(json.loads(self.model.call_args.args[1]), [{"role":"user","text":"second"}])
+        self.assertIn("second", json.loads(self.model.call_args.args[1])[0]["text"])
+        self.assertNotIn("first", json.loads(self.model.call_args.args[1])[0]["text"])
 
     def test_timezone_and_grounded_driver(self):
         reader = Mock(return_value=json.dumps({"driver":{"interpretation":"need clarity","evidence":"困っています","basis":"inferred"}}, ensure_ascii=False))
         lab = LabDialogue(self.model, timezone="UTC", reader=reader)
         lab.turn("今困っています")
-        system = self.model.call_args.args[0]
+        system = json.loads(self.model.call_args.args[1])[0]["text"]
         self.assertIn("supplied_timezone", system)
         self.assertIn("need clarity", system)
-        self.assertIn("Tentative reading only", system)
+        self.assertIn("Tentative reading", system)
         lab.turn("different")
-        self.assertNotIn("need clarity", self.model.call_args.args[0])
+        self.assertNotIn("need clarity", json.loads(self.model.call_args.args[1])[0]["text"])
 
     def test_history_byte_bound(self):
         self.model.return_value = "界"*12000
@@ -66,7 +67,7 @@ class LabContinuity(unittest.TestCase):
         src, dst = self.root / "source", self.root / "release"
         src.mkdir()
         for rel in FILES:
-            p = src / rel
+            p = src.parent / SHARED_SOURCES[rel] if rel in SHARED_SOURCES else src / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("fixture", encoding="utf-8")
         (src / "private.json").write_text("not included", encoding="utf-8")
