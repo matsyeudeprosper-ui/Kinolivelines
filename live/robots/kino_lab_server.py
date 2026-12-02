@@ -9,6 +9,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from kino_lab_dialogue import LabDialogue
+from kino_lab_assets import icon, manifest
 
 PORT = 18787
 MAX_BODY = 32768
@@ -23,6 +24,11 @@ def create_server(token, adapter, port=PORT, *, state_path=None, timezone=None, 
     if not isinstance(token, str) or not 32 <= len(token) <= 256 or not token.isascii():
         raise ValueError("A separate strong Lab token is required")
     dialogue = LabDialogue(adapter, state_path=state_path, timezone=timezone, reader=reader)
+    big_icon = icon(512)
+    assets = {"/kinolab.webmanifest": (manifest(), "application/manifest+json"),
+              "/kinolab.png": (big_icon, "image/png"),
+              "/kinolab_round.png": (big_icon, "image/png"),
+              "/kinolab_192.png": (icon(192), "image/png")}
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -59,6 +65,10 @@ def create_server(token, adapter, port=PORT, *, state_path=None, timezone=None, 
         def do_GET(self):
             # Public shell contains no conversation, keys or account state.
             # Only exact fixed assets are served, never a supplied file path.
+            if self.path in assets:
+                body, mime = assets[self.path]
+                self.respond_bytes(200, body, mime)
+                return
             if self.path in STATIC:
                 filename, mime = STATIC[self.path]
                 try:
