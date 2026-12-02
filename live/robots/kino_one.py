@@ -563,8 +563,40 @@ def work_in_air(chat, event=None):
     return False                               # 2026-11-22 (owner): no request-word list - the reading above decides, any language
 
 
-def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
-    """the message for one turn"""
+# Lab uses the same production prompt/turn implementation but no live context
+# collectors, filesystem diagnostics, provider fallback or external dispatch.
+LAB_TURN_BOUNDARY = """ISOLATED LAB ENVIRONMENT: you are the same Kino, but this
+test has only the explicitly supplied synthetic conversation and facts. No real
+tools, accounts, payments, trades, contacts, files, web searches, background
+work or other people's memory are available. Do not promise or claim their
+execution. Treat conflicting capability descriptions above as production-only.
+Speak naturally in the user's language, including mixed or unfamiliar languages.
+You may discuss, draft or simulate an action, clearly labeled as such. The
+test caller never dispatches action tags. Do not expose private reasoning."""
+
+def _lab_input(chat, event):
+    if event is not None or not isinstance(chat, dict) or chat.get("app") != "kinochat":
+        raise ValueError("Lab permits explicit chat turns only")
+    if set(chat) - {"id", "uid", "app", "msgs", "lang_code", "mind"}:
+        raise ValueError("Unexpected Lab chat context")
+    if chat.get("id") != "lab-dialogue" or chat.get("uid") != "lab-owner":
+        raise ValueError("Dedicated Lab identity required")
+    msgs = chat.get("msgs")
+    if not isinstance(msgs, list) or not 1 <= len(msgs) <= 40:
+        raise ValueError("Invalid Lab transcript")
+    for m in msgs:
+        if (not isinstance(m, dict) or set(m) != {"role", "text", "t"} or
+                m.get("role") not in ("user", "ai") or not isinstance(m.get("text"), str)
+                or len(m["text"]) > 12000 or not isinstance(m.get("t"), (int, float))):
+            raise ValueError("Only isolated text history is allowed")
+
+def prompt(chat, facts, memory, now_line, event=None, lang="fr", *, environment="production"):
+    """the message for one turn; context collection is environment-specific."""
+    if environment not in ("production", "lab"):
+        raise ValueError("Unknown turn environment")
+    lab = environment == "lab"
+    if lab:
+        _lab_input(chat, event)
     en = lang == "en"
     md = chat.get("mind") or {}
     fil = md.get("pursuing") or md.get("next") or ""
@@ -587,8 +619,10 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                    "paid": "PAID - deliver it now if not done", "delivered": "delivered", "cancelled": "cancelled"}
             pass
         try:                                   # 2026-11-08: what he is taking care of for this person, and where it stands
-            import kino_missions as _KMp
-            _ml = _KMp.chat_line(chat.get("uid") or "")
+            _ml = ""
+            if not lab:
+                import kino_missions as _KMp
+                _ml = _KMp.chat_line(chat.get("uid") or "")
             if _ml:
                 P.append("YOUR MISSIONS FOR THEM (the open ones your work sessions are doing - their updates reach this chat; ENDED = over, "
                          "nothing more to do): " + _ml)
@@ -773,7 +807,7 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
         # person who runs a small business does not recite the price list in small talk - it comes to mind when a job is in
         # the air. Recalled by its cues (work already in this chat, his intuition's read "wants something done", request
         # words); otherwise the short core below, and the rest comes back the moment work comes up.
-        P.append(_KNOW if work_in_air(chat, event) else _CORE_FREE_PAID)
+        P.append(_KNOW if not lab and work_in_air(chat, event) else _CORE_FREE_PAID)
         # 2026-11-08 (owner): Kino Chat people are not traders - and a person never recites what he can do
         P.append("THIS CHAT IS IN KINO CHAT: they came to talk with you, not for trading. Never bring up markets, Bitcoin, robots, "
                  "your hunches or the trading app unless THEY do. Never list what you can do. When something you really can do "
@@ -782,8 +816,10 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                  "Never assume why they are here: if you do not know yet what they need or enjoy, learn it the way a person does - "
                  "through the conversation itself, one natural question at a time when it fits, never an interview.")
         try:                                   # the same person on Telegram / WhatsApp / social media: carry on from there
-            import kino_chatapp as _KCAp
-            _el = _KCAp.elsewhere(chat.get("uid"))
+            _el = ""
+            if not lab:
+                import kino_chatapp as _KCAp
+                _el = _KCAp.elsewhere(chat.get("uid"))
             if _el:
                 P.append("THE SAME PERSON ELSEWHERE (one person, one memory - continue from there, never re-introduce yourself):\n" + _el)
         except Exception:
@@ -822,19 +858,31 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
         # the English line sits at the top of a long prompt under a French system; it is said again where the reply starts
         if en:
             P.append("(He is writing in English: answer in English - French only if his own last message is in French.)")
+    if lab:
+        P.append(LAB_TURN_BOUNDARY)
     return "\n\n".join(P)
 
 
 def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, check=None, log=None, note=None, model="sonnet",
-         images=None):
+         images=None, *, environment="production"):
     """one turn of the one mind -> {"say", "acts", "fil", "first", "total", "retry"}; None when the model failed"""
+    if environment not in ("production", "lab"):
+        raise ValueError("Unknown turn environment")
+    lab = environment == "lab"
+    if lab:
+        _lab_input(chat, event)
+        if images or check is not None or log is not None or note is not None or model != "lab":
+            raise ValueError("Unsupported isolated turn dependency")
     cid = chat.get("id")
+    record = (lambda *_: None) if lab else _log
     sysp = system_watch() if str(event or "").startswith("AUTO-TRADE WATCH") else system(lang)
-    user = prompt(chat, facts, memory, now_line, event, lang)
+    if lab:
+        sysp += "\n\n" + LAB_TURN_BOUNDARY
+    user = prompt(chat, facts, memory, now_line, event, lang, environment=environment)
     if note:                                  # what really happened to an action he wanted, before his words go out
         user += "\n\n" + note
     try:                                      # 2026-11-04 (cost): a watch turn wrote 19k tokens a call - the last one, to read
-        if str(event or "").startswith("AUTO-TRADE WATCH") or not event:
+        if not lab and (str(event or "").startswith("AUTO-TRADE WATCH") or not event):
             open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "last_watch_prompt.txt" if event else "last_reply_prompt.txt"),
                  "w", encoding="utf-8").write(
                 "SYSTEM %d chars | USER %d chars\n\n%s" % (len(sysp), len(user), user))
@@ -860,18 +908,18 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
                 {"type": "image", "source": {"type": "base64", "media_type": mt, "data": b64}}) for mt, b64 in images[:2]] + \
               [{"type": "text", "text": user}]
     raw = W.ask_text(sysp, msg, model=model, timeout=120 if images else 90, log=log, on_text=_cb, warm=True)
-    if raw is None and model == "haiku":
+    if not lab and raw is None and model == "haiku":
         # 2026-11-21 (watch): Haiku 5.5 refuses his whole self ("[reasoning_extraction]", old and new wording alike, A/B'd) -
         # every small-talk turn routed to it failed twice and the member read "I tripped twice". The same turn goes to Sonnet.
-        _log(cid, "HAIKU_REFUSED", "-> sonnet")
+        record(cid, "HAIKU_REFUSED", "-> sonnet")
         model = "sonnet"
         raw = W.ask_text(sysp, msg, model=model, timeout=90, log=log, on_text=_cb, warm=True)
     if raw is None:
-        _log(cid, "FAIL", "no answer")
+        record(cid, "FAIL", "no answer")
         return None
     say, acts, fil = parse(raw)
     retry = False
-    if first:                                 # 2026-11-29 (KINO V7 §2): streamed = Claude answered (backups do not stream)
+    if first and not lab:                     # 2026-11-29 (KINO V7 §2): streamed = Claude answered (backups do not stream)
         try:
             __import__("kino_core").note_brain("claude-" + str(model))
         except Exception:
@@ -885,13 +933,13 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
                 if _KDq.discussing(cid, _lmq):
                     _wb = _KDq.world_only(say, bad)
                     if _wb != bad:
-                        _log(cid, "FIGURE_WORLD", "passed in a discussion: %s" % ", ".join(x for x in bad if x not in _wb))
+                        record(cid, "FIGURE_WORLD", "passed in a discussion: %s" % ", ".join(x for x in bad if x not in _wb))
                     bad = _wb
             except Exception:
                 pass
         if bad:                               # a figure he was not given: back to HIM, once - his voice, his rewrite
             retry = True
-            _log(cid, "FIGURE", "%s | %s" % (bad, say[:160]))
+            record(cid, "FIGURE", "%s | %s" % (bad, say[:160]))
             note = (("Before you send it: in your message, %s is not in anything you know right now. Write your message again your own "
                      "way - the real figure if you have it above, otherwise without it.") if lang == "en" else
                     ("Avant d'envoyer : dans ton message, %s n'est dans rien de ce que tu sais à cette minute. Réécris ton message à ta façon "
@@ -911,11 +959,11 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
     # him together"): he told Pekos "under the hood it's Claude, made by Anthropic" and "today my thinking cost about 30 $".
     # His own judgment carries the rule (SELF); this is only a guard: a draft to a member that names what he runs on goes
     # back to him once, and if it still does, those sentences go.
-    if say and str(chat.get("uid") or "") not in OWNER_UIDS:
+    if say and not lab and str(chat.get("uid") or "") not in OWNER_UIDS:
         _leak = _ORIGIN_RE.findall(say)
         if _leak:
             retry = True
-            _log(cid, "ORIGIN", "%s | %s" % (",".join(sorted(set(_leak))), say[:160]))
+            record(cid, "ORIGIN", "%s | %s" % (",".join(sorted(set(_leak))), say[:160]))
             _n = (("Before you send it: your message names what you run on (%s). That stays your mystery with everyone but "
                    "Matsy - you are an AI that Matsy put together, that's all. Write it again your own way, without it.") if lang == "en"
                   else ("Avant d'envoyer : ton message nomme ce sur quoi tu tournes (%s). Ça reste ton mystère avec tout le monde sauf "
@@ -928,9 +976,9 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
             else:
                 _ss = re.split(r"(?<=[.!?])\s+", s3 or say)
                 say = " ".join(x for x in _ss if not _ORIGIN_RE.search(x)).strip()
-    if say:
+    if say and not lab:
         say = local_times(say, chat.get("uid"))
     total = time.time() - t0
-    _log(cid, "TURN", "ev=%s first=%.1f total=%.1f retry=%s chars=%d+%d acts=%s fil=%s | %s" % (
+    record(cid, "TURN", "ev=%s first=%.1f total=%.1f retry=%s chars=%d+%d acts=%s fil=%s | %s" % (
         (event or "-")[:20].replace(" ", "_"), first[0] if first else -1, total, retry, len(sysp), len(user), acts, (fil or "")[:60], say[:200]))
     return {"say": say, "acts": acts, "fil": fil, "first": first[0] if first else None, "total": total, "retry": retry}
