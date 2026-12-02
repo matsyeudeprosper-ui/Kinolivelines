@@ -24,6 +24,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $root = Join-Path $env:SystemDrive ('LabServiceCI-' + [guid]::NewGuid().ToString('N'))
           $taskName = 'KinoLab-Dialogue-CI-' + [guid]::NewGuid().ToString('N')
+          & wevtutil sl Microsoft-Windows-TaskScheduler/Operational /e:true
+          if ($LASTEXITCODE -ne 0) { throw 'CI scheduler event log could not be enabled' }
+          $started = Get-Date
           $created = $false
           $registered = $false
           $password = $null
@@ -68,7 +71,7 @@ jobs:
               $python = Join-Path $dest 'python.exe'
               $action = New-ScheduledTaskAction -Execute $python -Argument ('-I -S -B "' + $probe + '"') -WorkingDirectory $data
               $trigger = New-ScheduledTaskTrigger -AtStartup
-              $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+              $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
               $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
               try { $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
               finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
@@ -78,6 +81,7 @@ jobs:
               $taskSid = (New-Object Security.Principal.NTAccount($task.Principal.UserId)).Translate([Security.Principal.SecurityIdentifier]).Value
               if ($taskSid -ne $account.SID.Value -or $task.Principal.RunLevel -ne 'Limited' -or $task.Actions.Count -ne 1 -or $task.Actions[0].Execute -ne $python) { throw 'Unexpected task identity or action' }
               Start-ScheduledTask -TaskName $taskName -TaskPath '\'
+              Write-Host ('Task state after start request: ' + (Get-ScheduledTask -TaskName $taskName -TaskPath '\').State)
               $headers = @{Authorization='Bearer ' + ('f'*64)}
               $health = $null
               for ($i=0; $i -lt 20; $i++) {
@@ -86,6 +90,8 @@ jobs:
               }
               if (-not $health -or $health.ok -ne $true -or $health.production_actions -ne $false) {
                   Write-Host ('Task result: ' + (Get-ScheduledTaskInfo -TaskName $taskName -TaskPath '\').LastTaskResult)
+                  Write-Host ('Task state: ' + (Get-ScheduledTask -TaskName $taskName -TaskPath '\').State)
+                  Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TaskScheduler/Operational';StartTime=$started} -ErrorAction SilentlyContinue | Where-Object { $_.Message -like ('*' + $taskName + '*') } | Select-Object -First 12 TimeCreated,Id,Message | Format-List | Out-Host
                   throw 'CI health failed'
               }
               $bound = @(Get-NetTCPConnection -State Listen -LocalPort 18787)
