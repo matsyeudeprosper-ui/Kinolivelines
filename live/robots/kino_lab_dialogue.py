@@ -103,6 +103,10 @@ class LabDialogue:
             raise ValueError("Invalid Lab message")
         with self._lock:
             history = self._history[-18:] + [{"role": "user", "text": message}]
+            # Trim whole exchanges, not individual messages. Stay below the
+            # model adapter's request-byte limit even for multibyte languages.
+            while len(history) > 1 and len(json.dumps(history, ensure_ascii=False).encode("utf-8")) > 140000:
+                history = history[2:]
             # The selected model receives dialogue only, not a production
             # context collector, account ID, data path, or action capability.
             system = kino_one.voice() + "\n\n" + LAB_BOUNDARY
