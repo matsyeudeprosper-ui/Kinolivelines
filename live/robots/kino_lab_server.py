@@ -19,10 +19,10 @@ STATIC = {"/kinochat": ("index.html", "text/html; charset=utf-8"),
           "/lab.js": ("lab.js", "text/javascript; charset=utf-8")}
 
 
-def create_server(token, adapter, port=PORT):
+def create_server(token, adapter, port=PORT, *, state_path=None, timezone=None, reader=None):
     if not isinstance(token, str) or not 32 <= len(token) <= 256 or not token.isascii():
         raise ValueError("A separate strong Lab token is required")
-    dialogue = LabDialogue(adapter)
+    dialogue = LabDialogue(adapter, state_path=state_path, timezone=timezone, reader=reader)
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -79,7 +79,7 @@ def create_server(token, adapter, port=PORT):
         def do_POST(self):
             if not self.authorized():
                 return
-            if self.path != "/api/chat":
+            if self.path not in ("/api/chat", "/api/reset"):
                 self.respond(404, {"error": "not found"})
                 return
             if self.headers.get_content_type() != "application/json" or self.headers.get("Transfer-Encoding"):
@@ -96,16 +96,24 @@ def create_server(token, adapter, port=PORT):
                 if len(raw) != length:
                     raise ValueError()
                 payload = json.loads(raw)
-                if not isinstance(payload, dict) or set(payload) != {"message"}:
-                    raise ValueError()
-                message = payload["message"]
-                if not isinstance(message, str) or not message.strip() or len(message) > 4000:
-                    raise ValueError()
+                if self.path == "/api/reset":
+                    if payload != {}:
+                        raise ValueError()
+                else:
+                    if not isinstance(payload, dict) or set(payload) != {"message"}:
+                        raise ValueError()
+                    message = payload["message"]
+                    if not isinstance(message, str) or not message.strip() or len(message) > 4000:
+                        raise ValueError()
             except (ValueError, TypeError, OSError):
                 self.respond(400, {"error": "invalid request"})
                 return
             try:
-                result = dialogue.turn(message)
+                if self.path == "/api/reset":
+                    dialogue.reset()
+                    result = {"ok": True, "mode": "lab_dialogue"}
+                else:
+                    result = dialogue.turn(message)
             except Exception:
                 self.respond(503, {"error": "Lab model unavailable"})
                 return
