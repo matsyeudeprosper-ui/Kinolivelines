@@ -77,11 +77,11 @@ class BrokerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)/"config.json"
             config = {"lab_sid":"S-1-5-21-1-2-3-1234","broker_sid":"S-1-5-21-1-2-3-1235",
-                      "ipc_key":"ab"*32,"router_key":"fixture","model":"fixture-free",
+                      "ipc_key":"ab"*32,"router_key":"fixture","model":"auto:kinolab",
                       "max_calls":20,"free_only_reviewed":True}
             p.write_text(json.dumps(config),encoding="utf-8")
             self.assertEqual(read_broker_config(p),config)
-            for change in ({"model":"auto"},{"free_only_reviewed":False},{"broker_sid":config["lab_sid"]}):
+            for change in ({"model":"auto"},{"model":"auto:default"},{"model":"auto:smart"},{"model":"auto:other"},{"model":"gemini-flash"},{"model":"fusion"},{"free_only_reviewed":False},{"broker_sid":config["lab_sid"]}):
                 p.write_text(json.dumps(dict(config,**change)),encoding="utf-8")
                 with self.assertRaises(ValueError):
                     read_broker_config(p)
