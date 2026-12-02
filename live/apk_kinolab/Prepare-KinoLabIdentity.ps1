@@ -14,6 +14,7 @@ function Note([string]$message) {
     Write-Host $message
 }
 $created = $false
+$stage = 'preflight'
 try {
     Note 'Kino Lab - disabled runtime identity preparation'
     $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -34,18 +35,20 @@ try {
     if (Test-Path -LiteralPath $runtime) {
         throw 'Lab runtime already exists; no existing directory will be changed.'
     }
+    $stage = 'disabled account creation'
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
     $bytes = New-Object byte[] 32
     try {
         $rng.GetBytes($bytes)
         $password = ConvertTo-SecureString (([Convert]::ToBase64String($bytes)) + 'aA1!') -AsPlainText -Force
         try {
-            $account = New-LocalUser -Name $name -Password $password -Disabled -Description 'Kino Lab dedicated test identity - disabled pending isolation review'
+            $account = New-LocalUser -Name $name -Password $password -Disabled -Description 'Kino Lab test identity (disabled)'
             $created = $true
         } finally { $password.Dispose() }
     } finally { [Array]::Clear($bytes, 0, $bytes.Length); $rng.Dispose() }
     if ($account.Enabled) { throw 'New account was unexpectedly enabled.' }
     Note 'Dedicated local account created: kinolab (disabled)'
+    $stage = 'verify account and administrator membership'
     $admin = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
     $system = New-Object Security.Principal.SecurityIdentifier('S-1-5-18')
     $sid = $account.SID
@@ -76,6 +79,7 @@ try {
         }).Count -ne 0) { throw 'Unexpected directory ACL; account remains disabled.' }
         Note ('Private directory prepared: ' + $path)
     }
+    $stage = 'private runtime directory creation'
     New-PrivateDirectory $runtime ([Security.AccessControl.FileSystemRights]::ReadAndExecute)
     foreach ($sub in @('data', 'logs')) {
         New-PrivateDirectory (Join-Path $runtime $sub) ([Security.AccessControl.FileSystemRights]::Modify)
@@ -87,6 +91,12 @@ try {
     Note 'Do not enable the identity or launch Kino yet.'
 } catch {
     Note ('STATUS: STOPPED - ' + $_.Exception.GetType().Name)
+    Note ('Stage: ' + $stage)
+    Note ('Error ID: ' + $_.FullyQualifiedErrorId)
+    Note ('Script line: ' + $_.InvocationInfo.ScriptLineNumber)
+    if ($_.Exception -is [System.Management.Automation.ParameterBindingException]) {
+        Note ('Parameter: ' + $_.Exception.ParameterName)
+    }
     if ($created) { Note 'New identity may exist; report for review before retrying.' }
 } finally {
     if ($created) {
