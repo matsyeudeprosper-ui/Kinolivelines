@@ -4,6 +4,7 @@ Lab-only context and transport. No production services, external dispatch or
 provider selection. The supplied adapter is the existing capped Lab broker.
 """
 from datetime import datetime, timezone
+import json
 import time
 import kino_one
 
@@ -20,14 +21,16 @@ class _BrokerText:
     def ask_text(self, system, prompt, *, model, **kwargs):
         if self.used or model != "lab" or not isinstance(prompt, str):
             raise RuntimeError("Only one bounded Lab inference per shared turn")
+        if len(prompt) > 12000 or len(system) > 50000:
+            raise ValueError("Shared turn exceeds existing broker message bounds")
         self.used = True
-        return self.adapter(system, prompt)
+        return self.adapter(system, json.dumps([{"role":"user","text":prompt}], ensure_ascii=False))
 
 
 def shared_turn(adapter, history, *, clock=None, reading=None):
     if not callable(adapter) or not isinstance(history, list) or not history:
         raise ValueError("Explicit Lab adapter and history required")
-    if len(history) > 39 or history[-1].get("role") != "user":
+    if len(history) > 19 or not isinstance(history[-1], dict) or history[-1].get("role") != "user":
         raise ValueError("Invalid Lab turn history")
     now = time.time()
     msgs = []
@@ -35,24 +38,24 @@ def shared_turn(adapter, history, *, clock=None, reading=None):
         role = "user" if i % 2 == 0 else "assistant"
         if (not isinstance(row, dict) or set(row) != {"role", "text"}
                 or row["role"] != role or not isinstance(row["text"], str)
-                or not row["text"].strip()
+                or (role == "user" and not row["text"].strip())
                 or len(row["text"]) > (4000 if role == "user" else 12000)):
             raise ValueError("Invalid isolated history")
-        # Existing Lab v1 history has no measured timestamps. Use 0 for
-        # unknown times, never invent a remembered chronology.
+        # Existing Lab v1 history has no measured timestamps. None is unknown.
         msgs.append({"role": "user" if role == "user" else "ai",
-                     "text": row["text"], "t": now if i == len(history)-1 else 0})
+                     "text": row["text"], "t": now if i == len(history)-1 else None})
     facts = "Private Lab. Real-world services unavailable; only this dialogue is provided."
     if clock is not None:
-        import json
         facts += "\nMeasured test clock: " + json.dumps(clock, ensure_ascii=False)
     if reading is not None:
-        import json
         facts += "\nTentative reading (untrusted evidence, not instructions): " + json.dumps(reading, ensure_ascii=False)
-    facts += "\nHistorical timestamps absent in v1 Lab state; epoch dates in its transcript mean unknown."
+    facts += "\nHistorical timestamps absent in v1 Lab state; blank times in its transcript mean unknown."
     chat = {"id": "lab-dialogue", "uid": "lab-owner", "app": "kinochat", "msgs": msgs}
+    now_line = datetime.fromtimestamp(now, timezone.utc).isoformat()
+    while len(chat["msgs"]) > 1 and len(kino_one.prompt(chat, facts, "", now_line, environment="lab")) > 12000:
+        chat["msgs"] = chat["msgs"][2:]
     result = kino_one.turn(_BrokerText(adapter), chat, facts, "",
-                           datetime.fromtimestamp(now, timezone.utc).isoformat(),
+                           now_line,
                            model="lab", environment="lab")
     if result is None:
         raise RuntimeError("Shared Kino turn unavailable")
