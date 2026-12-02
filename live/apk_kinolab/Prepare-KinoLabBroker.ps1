@@ -70,7 +70,7 @@ try {
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
     try { $rng.GetBytes($bytes); $password = ConvertTo-SecureString (([Convert]::ToBase64String($bytes)) + 'aA1!') -AsPlainText -Force }
     finally { [Array]::Clear($bytes,0,$bytes.Length); $rng.Dispose() }
-    $broker = New-LocalUser -Name kinolabbroker -Password $password -Disabled -Description 'Kino Lab dedicated model broker; disabled until reviewed activation'
+    $broker = New-LocalUser -Name kinolabbroker -Password $password -Disabled -Description 'Kino Lab private model broker (disabled)'
     $created = $true
     if ((Get-LocalUser -Name kinolabbroker).Enabled -or (Get-LocalGroupMember -SID $admins | Where-Object { $_.SID.Value -eq $broker.SID.Value })) { throw 'Unexpected broker account state.' }
     $users = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
