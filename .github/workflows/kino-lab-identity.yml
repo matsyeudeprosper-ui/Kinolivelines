@@ -4,6 +4,8 @@ on:
     branches: ['lab-validation/combined-20261202']
     paths:
       - 'live/robots/kino_lab_launcher.py'
+      - 'live/robots/kino_lab_pipe.py'
+      - 'live/robots/kino_lab_broker.py'
       - '.github/workflows/kino-lab-identity.yml'
 permissions:
   contents: read
@@ -25,6 +27,7 @@ jobs:
           $root = Join-Path $env:SystemDrive ('LabIdentityCI-' + [guid]::NewGuid().ToString('N'))
           $created = $false
           $process = $null
+          $brokerProcess = $null
           $password = $null
           try {
               if (Get-LocalUser -Name kinolab -ErrorAction SilentlyContinue) { throw 'Unexpected existing test account' }
@@ -44,7 +47,7 @@ jobs:
               if ($LASTEXITCODE -ge 8) { throw 'CI Python copy failed' }
               $src = Join-Path $root 'src'
               New-Item -ItemType Directory -Path $src | Out-Null
-              Copy-Item live/robots/kino_lab_launcher.py,live/robots/kino_lab_dialogue.py,live/robots/kino_lab_model.py,live/robots/kino_lab_server.py,live/robots/kino_lab_assets.py,live/robots/kino_one.py,live/robots/kino_places.py,live/robots/kino_read.py -Destination $src
+              Copy-Item live/robots/kino_lab_launcher.py,live/robots/kino_lab_dialogue.py,live/robots/kino_lab_model.py,live/robots/kino_lab_server.py,live/robots/kino_lab_assets.py,live/robots/kino_one.py,live/robots/kino_places.py,live/robots/kino_read.py,live/robots/kino_lab_pipe.py,live/robots/kino_lab_broker.py -Destination $src
               $probe = Join-Path $src 'probe.py'
               @'
           import pathlib, sys
@@ -89,7 +92,53 @@ jobs:
               $negative = @(& $py -I -S -B $probe --expect-denied)
               if ($LASTEXITCODE -ne 0 -or ($negative -join "").Trim() -ne 'WRONG_ACCOUNT_REJECTED') { throw 'Wrong-account guard test failed' }
               Write-Host 'Wrong account rejected'
+              # Cross-account IPC with a synthetic adapter, no API credentials.
+              $process.Dispose()
+              $process = $null
+              $brokerProbe = Join-Path $src 'broker_probe.py'
+              @'
+          import json, pathlib, sys
+          sys.path.insert(0,str(pathlib.Path(__file__).parent))
+          from kino_lab_pipe import LocalBrokerPipe, PipeModel
+          from kino_lab_launcher import require_windows_lab
+          if sys.argv[1] == "server":
+              with LocalBrokerPipe(sys.argv[2],sys.argv[3],"ci-cross-account") as pipe:
+                  print("PIPE_READY",flush=True)
+                  pipe.serve_one(b"x"*32,lambda *_:"fixture",timeout=30)
+              print("BROKER_OK",flush=True)
+          else:
+              require_windows_lab()
+              history = json.dumps([{"role":"user","text":"fixture"}])
+              if PipeModel(b"x"*32,"ci-cross-account")("Kino",history)!="fixture":
+                  raise RuntimeError("Unexpected broker reply")
+              print("LAB_PIPE_CLIENT_OK",flush=True)
+          '@ | Set-Content -LiteralPath $brokerProbe -Encoding UTF8
+              $brokerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+              $bpsi = New-Object Diagnostics.ProcessStartInfo
+              $bpsi.FileName = $py
+              $bpsi.Arguments = '-I -S -B "' + $brokerProbe + '" server ' + $account.SID.Value + ' ' + $brokerSid
+              $bpsi.UseShellExecute = $false
+              $bpsi.RedirectStandardOutput = $true
+              $bpsi.RedirectStandardError = $true
+              $brokerProcess = [Diagnostics.Process]::Start($bpsi)
+              $brokerErr = $brokerProcess.StandardError.ReadToEndAsync()
+              $ready = $brokerProcess.StandardOutput.ReadLineAsync()
+              if (-not $ready.Wait(10000) -or $ready.Result -ne 'PIPE_READY') { throw 'CI broker did not open pipe' }
+              $brokerOut = $brokerProcess.StandardOutput.ReadToEndAsync()
+              $psi.Arguments = '-I -S -B "' + $brokerProbe + '" client'
+              $process = [Diagnostics.Process]::Start($psi)
+              $handle = $process.Handle
+              $out = $process.StandardOutput.ReadToEndAsync()
+              $err = $process.StandardError.ReadToEndAsync()
+              if (-not $process.WaitForExit(30000)) { throw 'CI Lab pipe client timeout' }
+              if (-not $out.Wait(3000) -or -not $err.Wait(3000)) { throw 'CI pipe client output unavailable' }
+              if ($process.ExitCode -ne 0 -or $out.Result.Trim() -ne 'LAB_PIPE_CLIENT_OK') { Write-Host $err.Result; throw 'CI Lab pipe client failed' }
+              if (-not $brokerProcess.WaitForExit(10000)) { throw 'CI broker did not complete exchange' }
+              if (-not $brokerOut.Wait(3000) -or -not $brokerErr.Wait(3000)) { throw 'CI broker output unavailable' }
+              if ($brokerProcess.ExitCode -ne 0 -or $brokerOut.Result.Trim() -ne 'BROKER_OK') { Write-Host $brokerErr.Result; throw 'CI broker exchange failed' }
+              Write-Host 'CROSS_ACCOUNT_PIPE_OK'
           } finally {
+              if ($brokerProcess) { if (-not $brokerProcess.HasExited) { $brokerProcess.Kill(); $brokerProcess.WaitForExit() }; $brokerProcess.Dispose() }
               if ($process) { if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }; $process.Dispose() }
               if ($created) { Disable-LocalUser -Name kinolab; Remove-LocalUser -Name kinolab }
               if ($password) { $password.Dispose() }
