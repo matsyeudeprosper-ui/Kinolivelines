@@ -6,6 +6,9 @@ on:
       - 'live/apk_kinolab/Prepare-KinoLabRuntime.ps1'
       - 'live/apk_kinolab/Test-KinoLabServer.ps1'
       - 'live/apk_kinolab/Activate-KinoLabLocal.ps1'
+      - 'live/apk_kinolab/kino_lab_android.py'
+      - 'live/apk_kinolab/test_kino_lab_android.py'
+      - 'live/apk_kinolab/twa-manifest.json'
       - '.github/workflows/kino-lab-runtime-installer.yml'
 permissions:
   contents: read
@@ -71,3 +74,5 @@ jobs:
           python -m py_compile $p
           if ($LASTEXITCODE -ne 0) { throw 'Embedded launcher syntax failed' }
           Write-Host 'Activation script and embedded launcher parsed without execution.'
+      - name: Validate separate Android association
+        run: python live/apk_kinolab/test_kino_lab_android.py -v
