@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import MagicMock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "robots"))
-from kino_lab_model import LabModel, NoRedirect
+from kino_lab_model import LabModel, NoRedirect, free_router_payload, free_router_reply
 from kino_lab_server import create_server
 
 
@@ -52,6 +52,25 @@ class LabInterface(unittest.TestCase):
             r.read.return_value = json.dumps({"type":"message","stop_reason":stop,"content":content}).encode()
             with self.assertRaises(RuntimeError):
                 m("test", '[{"role":"user","text":"test"}]')
+
+    def test_free_router_text_only_payload(self):
+        payload = json.loads(free_router_payload("Kino", json.dumps([{"role":"user","text":"مرحبا"}], ensure_ascii=False)))
+        self.assertEqual(payload["model"], "auto")
+        self.assertEqual(payload["messages"], [{"role":"system","content":"Kino"},{"role":"user","content":"مرحبا"}])
+        self.assertEqual(payload["max_tokens"], 1024)
+        self.assertFalse(payload["stream"])
+        self.assertNotIn("tools", payload)
+        with self.assertRaises(ValueError):
+            free_router_payload("Kino", '[{"role":"tool","text":"invalid"}]')
+
+    def test_free_router_rejects_nontext_and_incomplete_replies(self):
+        msg = {"role":"assistant","content":"こんにちは"}
+        def response(message, reason="stop"):
+            return json.dumps({"choices":[{"finish_reason":reason,"message":message}]}, ensure_ascii=False).encode()
+        self.assertEqual(free_router_reply(response(msg)), "こんにちは")
+        for raw in (response(msg,"length"), response(dict(msg,tool_calls=[{}])), response(dict(msg,role="user")), b'{}'):
+            with self.assertRaises(RuntimeError):
+                free_router_reply(raw)
 
     def test_redirect_is_blocked(self):
         with self.assertRaises(RuntimeError):
