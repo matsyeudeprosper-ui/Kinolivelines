@@ -103,6 +103,19 @@ jobs:
               $negative = @(& $py -I -S -B $probe --expect-denied)
               if ($LASTEXITCODE -ne 0 -or ($negative -join "").Trim() -ne 'WRONG_ACCOUNT_REJECTED') { throw 'Wrong-account guard test failed' }
               Write-Host 'Wrong account rejected'
+              # A fake secret verifies file ACLs independently of pipe authentication.
+              $private = Join-Path $root 'broker-private'
+              New-Item -ItemType Directory -Path $private | Out-Null
+              $acl = New-Object Security.AccessControl.DirectorySecurity
+              $acl.SetAccessRuleProtection($true,$false)
+              foreach ($id in @('S-1-5-18','S-1-5-32-544',$broker.SID.Value)) {
+                  $identity = New-Object Security.Principal.SecurityIdentifier($id)
+                  $rights = if ($id -eq $broker.SID.Value) { 'ReadAndExecute' } else { 'FullControl' }
+                  $rule = New-Object Security.AccessControl.FileSystemAccessRule($identity,$rights,'ContainerInherit,ObjectInherit','None','Allow')
+                  $acl.AddAccessRule($rule)
+              }
+              Set-Acl -LiteralPath $private -AclObject $acl
+              [IO.File]::WriteAllText((Join-Path $private 'fixture.txt'),'synthetic-no-real-key')
               # Cross-account IPC with a synthetic adapter, no API credentials.
               $process.Dispose()
               $process = $null
@@ -112,15 +125,24 @@ jobs:
           sys.path.insert(0,str(pathlib.Path(__file__).parent))
           from kino_lab_pipe import LocalBrokerPipe, PipeModel
           from kino_lab_launcher import require_windows_lab, require_windows_identity
+          private = pathlib.Path(__file__).parent.parent / "broker-private" / "fixture.txt"
           if sys.argv[1] == "server":
               if require_windows_identity("kinolabbroker") != sys.argv[3]:
                   raise RuntimeError("Broker identity mismatch")
+              if private.read_text() != "synthetic-no-real-key":
+                  raise RuntimeError("Broker fixture inaccessible")
               with LocalBrokerPipe(sys.argv[2],sys.argv[3],"ci-cross-account") as pipe:
                   print("PIPE_READY",flush=True)
                   pipe.serve_one(b"x"*32,lambda *_:"fixture",timeout=30)
               print("BROKER_OK",flush=True)
           else:
               require_windows_lab()
+              try:
+                  private.read_text()
+              except PermissionError:
+                  pass
+              else:
+                  raise RuntimeError("Lab can read broker-only fixture")
               history = json.dumps([{"role":"user","text":"fixture"}])
               if PipeModel(b"x"*32,"ci-cross-account")("Kino",history)!="fixture":
                   raise RuntimeError("Unexpected broker reply")
