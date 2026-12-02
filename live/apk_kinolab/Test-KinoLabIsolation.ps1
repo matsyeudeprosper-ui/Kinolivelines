@@ -16,6 +16,8 @@ $password = $null
 $probe = $null
 $result = $null
 $writeProbe = $null
+$stdout = $null
+$stderr = $null
 try {
     Note 'Kino Lab - effective identity access probe'
     $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -63,10 +65,24 @@ try {
             $existing += @{ Label = $label; Path = $targets[$label] }
         } else { Note ($label + ': not found by Administrator; not tested') }
     }
+    # Do not start a second probe if any process from a prior attempt remains.
+    $stage = 'check previous Lab processes'
+    foreach ($candidate in Get-CimInstance Win32_Process) {
+        try {
+            $owner = Invoke-CimMethod -InputObject $candidate -MethodName GetOwnerSid -ErrorAction Stop
+            if ($owner.ReturnValue -eq 0 -and $owner.Sid -eq $account.SID.Value) {
+                throw 'An existing Lab process remains; review before starting a new probe.'
+            }
+        } catch {
+            if ($_.Exception.Message -like 'An existing Lab process remains*') { throw }
+        }
+    }
     $id = [guid]::NewGuid().ToString('N')
     $probe = Join-Path $root ('access-probe-' + $id + '.ps1')
     $result = Join-Path $data ('access-probe-' + $id + '.json')
     $writeProbe = Join-Path $data ('write-probe-' + $id + '.txt')
+    $stdout = Join-Path $root ('probe-stdout-' + $id + '.txt')
+    $stderr = Join-Path $root ('probe-stderr-' + $id + '.txt')
     # This fixed diagnostic enumerates at most one directory entry, discards
     # the name, and never opens a production file or writes to production.
     $child = @'
@@ -127,9 +143,11 @@ try {
     $activated = $true
     Enable-LocalUser -Name kinolab
     $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $args = '-NoLogo -NoProfile -NonInteractive -File "' + $probe + '" -OutputPath "' + $result + '" -WritePath "' + $writeProbe + '"'
-    $process = Start-Process -FilePath $exe -Credential $cred -ArgumentList $args -WorkingDirectory $data -PassThru
+    $childArgs = '-NoLogo -NoProfile -NonInteractive -File "' + $probe + '" -OutputPath "' + $result + '" -WritePath "' + $writeProbe + '"'
+    $process = Start-Process -FilePath $exe -Credential $cred -LoadUserProfile -ArgumentList $childArgs -WorkingDirectory $data -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
     if (-not $process.WaitForExit(45000)) { throw 'Probe timed out.' }
+    $process.Refresh()
+    Note ('Child exit code: ' + $process.ExitCode)
     if ($process.ExitCode -ne 0) { throw 'Probe process failed.' }
     Disable-LocalUser -Name kinolab
     if ((Get-LocalUser -Name kinolab).Enabled) { throw 'Account still enabled.' }
@@ -164,7 +182,21 @@ try {
         } catch { Note 'WARNING: could not verify account disabled. Disable kinolab manually before proceeding.' }
     }
     if ($password) { $password.Dispose() }
-    foreach ($file in @($probe,$result,$writeProbe)) {
+    foreach ($stream in @($stderr,$stdout)) {
+        if ($stream -and (Test-Path -LiteralPath $stream -PathType Leaf)) {
+            try {
+                $item = Get-Item -LiteralPath $stream -Force
+                if (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    $detail = @(Get-Content -LiteralPath $stream -TotalCount 20)
+                    if ($detail.Count) {
+                        Note ('Child diagnostic: ' + $item.Name.Split('-')[1])
+                        foreach ($line in $detail) { Note ($line.Substring(0,[Math]::Min(400,$line.Length))) }
+                    }
+                }
+            } catch { Note 'Child diagnostic could not be collected.' }
+        }
+    }
+    foreach ($file in @($probe,$result,$writeProbe,$stdout,$stderr)) {
         if ($file -and (Test-Path -LiteralPath $file -PathType Leaf)) {
             Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
         }
