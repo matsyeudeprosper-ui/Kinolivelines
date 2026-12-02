@@ -36,14 +36,15 @@ def shared_turn(adapter, history, *, clock=None, reading=None):
     msgs = []
     for i, row in enumerate(history):
         role = "user" if i % 2 == 0 else "assistant"
-        if (not isinstance(row, dict) or set(row) != {"role", "text"}
+        if (not isinstance(row, dict) or set(row) not in ({"role", "text"}, {"role", "text", "t"})
                 or row["role"] != role or not isinstance(row["text"], str)
                 or (role == "user" and not row["text"].strip())
-                or len(row["text"]) > (4000 if role == "user" else 12000)):
+                or len(row["text"]) > (4000 if role == "user" else 12000)
+                or ("t" in row and (type(row["t"]) is not int or row["t"] < 0))):
             raise ValueError("Invalid isolated history")
         # Existing Lab v1 history has no measured timestamps. None is unknown.
         msgs.append({"role": "user" if role == "user" else "ai",
-                     "text": row["text"], "t": now if i == len(history)-1 else None})
+                     "text": row["text"], "t": row.get("t") or (now if i == len(history)-1 else None)})
     facts = "Private Lab. Real-world services unavailable; only this dialogue is provided."
     if clock is not None:
         facts += "\nMeasured test clock: " + json.dumps(clock, ensure_ascii=False)
