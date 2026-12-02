@@ -28,6 +28,8 @@ jobs:
           $created = $false
           $process = $null
           $brokerProcess = $null
+          $brokerCreated = $false
+          $brokerPassword = $null
           $password = $null
           try {
               if (Get-LocalUser -Name kinolab -ErrorAction SilentlyContinue) { throw 'Unexpected existing test account' }
@@ -39,6 +41,14 @@ jobs:
               $created = $true
               $users = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
               if (-not (Get-LocalGroupMember -SID $users | Where-Object { $_.SID -eq $account.SID })) { Add-LocalGroupMember -SID $users -Member $account }
+              if (Get-LocalUser -Name kinolabbroker -ErrorAction SilentlyContinue) { throw 'Unexpected existing broker account' }
+              $bytes = New-Object byte[] 32
+              $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+              try { $rng.GetBytes($bytes); $brokerPassword = ConvertTo-SecureString (([Convert]::ToBase64String($bytes)) + 'aA1!') -AsPlainText -Force }
+              finally { [Array]::Clear($bytes,0,$bytes.Length); $rng.Dispose() }
+              $broker = New-LocalUser -Name kinolabbroker -Password $brokerPassword -Description 'Disposable CI broker account'
+              $brokerCreated = $true
+              if (-not (Get-LocalGroupMember -SID $users | Where-Object { $_.SID -eq $broker.SID })) { Add-LocalGroupMember -SID $users -Member $broker }
               New-Item -ItemType Directory -Path $root | Out-Null
               $py = (Get-Command python -CommandType Application | Select-Object -First 1).Source
               $base = (& $py -I -S -B -c 'import sys; print(sys.base_prefix)').Trim()
@@ -67,7 +77,8 @@ jobs:
               print("REAL_WINDOWS_LAB_IDENTITY_OK")
           '@ | Set-Content -LiteralPath $probe -Encoding UTF8
               $ace = '*' + $account.SID.Value + ':(OI)(CI)RX'
-              & icacls $root /grant $ace | Out-Host
+              $brokerAce = '*' + $broker.SID.Value + ':(OI)(CI)RX'
+              & icacls $root /grant $ace $brokerAce | Out-Host
               if ($LASTEXITCODE -ne 0) { throw 'CI ACL failed' }
               $psi = New-Object Diagnostics.ProcessStartInfo
               $psi.FileName = Join-Path $dest 'python.exe'
@@ -100,8 +111,10 @@ jobs:
           import json, pathlib, sys
           sys.path.insert(0,str(pathlib.Path(__file__).parent))
           from kino_lab_pipe import LocalBrokerPipe, PipeModel
-          from kino_lab_launcher import require_windows_lab
+          from kino_lab_launcher import require_windows_lab, require_windows_identity
           if sys.argv[1] == "server":
+              if require_windows_identity("kinolabbroker") != sys.argv[3]:
+                  raise RuntimeError("Broker identity mismatch")
               with LocalBrokerPipe(sys.argv[2],sys.argv[3],"ci-cross-account") as pipe:
                   print("PIPE_READY",flush=True)
                   pipe.serve_one(b"x"*32,lambda *_:"fixture",timeout=30)
@@ -113,14 +126,21 @@ jobs:
                   raise RuntimeError("Unexpected broker reply")
               print("LAB_PIPE_CLIENT_OK",flush=True)
           '@ | Set-Content -LiteralPath $brokerProbe -Encoding UTF8
-              $brokerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+              $brokerSid = $broker.SID.Value
               $bpsi = New-Object Diagnostics.ProcessStartInfo
-              $bpsi.FileName = $py
+              $bpsi.FileName = Join-Path $dest 'python.exe'
               $bpsi.Arguments = '-I -S -B "' + $brokerProbe + '" server ' + $account.SID.Value + ' ' + $brokerSid
               $bpsi.UseShellExecute = $false
+              $bpsi.UserName = 'kinolabbroker'
+              $bpsi.Domain = $env:COMPUTERNAME
+              $bpsi.Password = $brokerPassword
+              $bpsi.LoadUserProfile = $true
+              $bpsi.WorkingDirectory = $src
+              $bpsi.CreateNoWindow = $true
               $bpsi.RedirectStandardOutput = $true
               $bpsi.RedirectStandardError = $true
               $brokerProcess = [Diagnostics.Process]::Start($bpsi)
+              $brokerHandle = $brokerProcess.Handle
               $brokerErr = $brokerProcess.StandardError.ReadToEndAsync()
               $ready = $brokerProcess.StandardOutput.ReadLineAsync()
               if (-not $ready.Wait(10000) -or $ready.Result -ne 'PIPE_READY') { throw 'CI broker did not open pipe' }
@@ -136,11 +156,13 @@ jobs:
               if (-not $brokerProcess.WaitForExit(10000)) { throw 'CI broker did not complete exchange' }
               if (-not $brokerOut.Wait(3000) -or -not $brokerErr.Wait(3000)) { throw 'CI broker output unavailable' }
               if ($brokerProcess.ExitCode -ne 0 -or $brokerOut.Result.Trim() -ne 'BROKER_OK') { Write-Host $brokerErr.Result; throw 'CI broker exchange failed' }
-              Write-Host 'CROSS_ACCOUNT_PIPE_OK'
+              Write-Host 'TWO_NONADMIN_ACCOUNTS_PIPE_OK'
           } finally {
               if ($brokerProcess) { if (-not $brokerProcess.HasExited) { $brokerProcess.Kill(); $brokerProcess.WaitForExit() }; $brokerProcess.Dispose() }
               if ($process) { if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }; $process.Dispose() }
               if ($created) { Disable-LocalUser -Name kinolab; Remove-LocalUser -Name kinolab }
+              if ($brokerCreated) { Disable-LocalUser -Name kinolabbroker; Remove-LocalUser -Name kinolabbroker }
+              if ($brokerPassword) { $brokerPassword.Dispose() }
               if ($password) { $password.Dispose() }
               if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
           }
