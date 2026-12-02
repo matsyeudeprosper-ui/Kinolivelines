@@ -6,6 +6,7 @@ on:
       - 'live/apk_kinolab/Prepare-KinoLabRuntime.ps1'
       - 'live/apk_kinolab/Test-KinoLabServer.ps1'
       - 'live/apk_kinolab/Activate-KinoLabLocal.ps1'
+      - 'live/apk_kinolab/Inspect-KinoLabRouter.ps1'
       - 'live/apk_kinolab/kino_lab_android.py'
       - 'live/apk_kinolab/test_kino_lab_android.py'
       - 'live/apk_kinolab/twa-manifest.json'
@@ -76,3 +77,11 @@ jobs:
           Write-Host 'Activation script and embedded launcher parsed without execution.'
       - name: Validate separate Android association
         run: python live/apk_kinolab/test_kino_lab_android.py -v
+      - name: Parse read-only router inventory
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'live/apk_kinolab/Inspect-KinoLabRouter.ps1').Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { $errors | Out-String | Write-Host; throw 'Router inventory parser errors' }
+          Write-Host 'Read-only inventory parsed; no local credentials or router requests used in CI.'
