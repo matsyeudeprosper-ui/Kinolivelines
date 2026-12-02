@@ -25,14 +25,14 @@ $blobs = [ordered]@{
     'kino_lab_dialogue.py' = '8c4ed9453376d96dcaeb074525a6dc5d5bbfd951'
     'kino_lab_server.py' = '39239bbe2e82a903130631ccfdad0055c2f4a08f'
     'kino_lab_model.py' = 'cfee691a579722d7def75b91a1a238ea769fa8ac'
-    'kino_lab_launcher.py' = '0f6d2a204d7d795f6dea323c2267d00d903d5477'
+    'kino_lab_launcher.py' = '6a4113f4ba4180c40fcb4d1453130e3dc46a8ec4'
     'kino_lab_assets.py' = '865f658743f545b8ee7ef8012ca29467e477a776'
     'kinolab_web/index.html' = 'b731c584b6cdfa88894248c3f9427fe6a1fc0f9f'
     'kinolab_web/lab.css' = '06068557ed07790bc2c7bd5d8c619b5d2ebc88be'
     'kinolab_web/lab.js' = '74cc615c96c212f66b51f9b76aa85cdf5b709430'
 }
 try {
-    Note 'Kino Lab - restricted runtime end-to-end smoke'
+    Note 'Kino Lab - corrected identity and restricted server smoke v2'
     $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrator required.' }
     $account = Get-LocalUser -Name kinolab
@@ -45,13 +45,14 @@ try {
         try { $owner = Invoke-CimMethod -InputObject $candidate -MethodName GetOwnerSid -ErrorAction Stop } catch { }
         if ($owner -and $owner.ReturnValue -eq 0 -and $owner.Sid -eq $sid) { throw 'Existing Lab process; review before proceeding.' }
     }
-    $release = Join-Path $root 'release-7e8ed57295a0'
+    $release = Join-Path $root 'release-c3e9ca66f4ea'
     $data = Join-Path $root 'data'
     $pythonDir = Join-Path $root 'python311'
     $python = Join-Path $pythonDir 'python.exe'
+    $oldRelease = Join-Path $root 'release-7e8ed57295a0'
     $expected = @('S-1-5-32-544','S-1-5-18',$sid)
     $mask = [Security.AccessControl.FileSystemRights]'WriteData,AppendData,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership'
-    foreach ($dir in @('C:\KinoLab',$root,$release,$data,$pythonDir,(Join-Path $release 'kinolab_web'))) {
+    foreach ($dir in @('C:\KinoLab',$root,$oldRelease,$data,$pythonDir,(Join-Path $oldRelease 'kinolab_web'))) {
         $i = Get-Item -LiteralPath $dir -Force
         if (-not $i.PSIsContainer -or ($i.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected linked directory.' }
         if ($dir -ne 'C:\KinoLab') {
@@ -63,6 +64,37 @@ try {
         }
     }
     $git = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    # Verify the original release before constructing a new version.
+    $stage = 'verify original release'
+    foreach ($rel in $blobs.Keys) {
+        $p = Join-Path $oldRelease $rel
+        $item = Get-Item -LiteralPath $p -Force
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected original file.' }
+        $wanted = if ($rel -eq 'kino_lab_launcher.py') { '0f6d2a204d7d795f6dea323c2267d00d903d5477' } else { $blobs[$rel] }
+        $actual = (& $git hash-object --no-filters -- $p).Trim()
+        if ($LASTEXITCODE -ne 0 -or $actual -ne $wanted) { throw 'Original release fingerprint mismatch.' }
+    }
+    if (Test-Path -LiteralPath $release) { throw 'New release directory already exists; review before retrying.' }
+    Note 'This installs a separate corrected release, preserving the original, and starts a temporary synthetic server. It attempts a TLS handshake to api.anthropic.com without credentials or inference.'
+    if ((Read-Host 'Type TEST to install the correction and run the temporary test') -cne 'TEST') { Note 'STATUS: CANCELLED'; return }
+    $stage = 'install corrected launcher'
+    New-Item -ItemType Directory -Path $release | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $release 'kinolab_web') | Out-Null
+    foreach ($dir in @($release,(Join-Path $release 'kinolab_web'))) {
+        $acl = Get-Acl -LiteralPath $dir
+        $rules = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
+        $lab = @($rules | Where-Object { $_.IdentityReference.Value -eq $sid })
+        if ($rules.Count -ne 3 -or @($rules | Where-Object { $_.IdentityReference.Value -notin $expected -or $_.AccessControlType -ne 'Allow' }).Count -ne 0 -or $lab.Count -ne 1 -or ($lab[0].FileSystemRights -band $mask)) { throw 'Unexpected new release ACL.' }
+    }
+    foreach ($rel in $blobs.Keys) {
+        $dest = Join-Path $release $rel
+        if ($rel -eq 'kino_lab_launcher.py') {
+            Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/matsyeudeprosper-ui/Kinolivelines/c3e9ca66f4eab60aed1dac3457286b52e2212521/live/robots/kino_lab_launcher.py' -OutFile $dest -TimeoutSec 45
+        } else {
+            Copy-Item -LiteralPath (Join-Path $oldRelease $rel) -Destination $dest
+        }
+    }
+    $stage = 'verify corrected release'
     foreach ($rel in $blobs.Keys) {
         $p = Join-Path $release $rel
         $item = Get-Item -LiteralPath $p -Force
@@ -82,7 +114,6 @@ try {
     Note 'Required Lab firewall rules present.'
     Note 'This starts a temporary loopback-only Lab server using synthetic replies.'
     Note 'It also attempts a TLS handshake to api.anthropic.com:443 without credentials or inference.'
-    if ((Read-Host 'Type TEST to approve the temporary smoke test') -cne 'TEST') { Note 'STATUS: CANCELLED'; return }
     $stage = 'prepare synthetic listeners and test launcher'
     $listener4 = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback,0)
     $listener4.Start()
@@ -103,7 +134,7 @@ try {
     $child = @'
 import pathlib, socket, ssl, sys
 root = pathlib.Path(r"C:\KinoLab\runtime")
-release = root / "release-7e8ed57295a0"
+release = root / "release-c3e9ca66f4ea"
 sys.path.insert(0, str(release))
 from kino_lab_launcher import require_windows_lab
 from kino_lab_server import create_server
