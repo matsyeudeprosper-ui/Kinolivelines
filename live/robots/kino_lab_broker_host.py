@@ -57,6 +57,7 @@ def run(root=ROOT):
     adapter = FreeRouterBroker(c["router_key"], c["model"],
                                attempt_store=root / "data" / "attempts.sqlite",
                                max_calls=c["max_calls"])
+    adapter.verify_named_chain()
     with LocalBrokerPipe(c["lab_sid"], actual) as pipe:
         while True:
             try:
