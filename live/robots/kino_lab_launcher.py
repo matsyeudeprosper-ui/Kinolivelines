@@ -49,7 +49,9 @@ def read_config(path):
     return config
 
 
-def require_windows_lab():
+def require_windows_identity(account_name):
+    if account_name not in ("kinolab", "kinolabbroker"):
+        raise ValueError("Unexpected dedicated runtime identity")
     if os.name != "nt":
         raise RuntimeError("Real Lab runtime requires the prepared Windows identity")
     # Windows identity is checked through the process access token, not an
@@ -84,7 +86,7 @@ def require_windows_lab():
         size = w.DWORD(len(computer))
         if not kernel.GetComputerNameW(computer, ctypes.byref(size)):
             raise ctypes.WinError(ctypes.get_last_error())
-        qualified = computer.value + "\\kinolab"
+        qualified = computer.value + "\\" + account_name
         sid_size, domain_size, use = w.DWORD(), w.DWORD(), w.DWORD()
         adv.LookupAccountNameW(None, qualified, None, ctypes.byref(sid_size),
                                None, ctypes.byref(domain_size), ctypes.byref(use))
@@ -98,9 +100,24 @@ def require_windows_lab():
         if use.value != 1 or domain.value.casefold() != computer.value.casefold():
             raise RuntimeError("Expected local Lab user account")
         if not adv.EqualSid(actual_sid, expected) or ctypes.windll.shell32.IsUserAnAdmin():
-            raise RuntimeError("Refusing to run outside the non-admin kinolab identity")
+            raise RuntimeError("Refusing to run outside the non-admin " + account_name + " identity")
+        adv.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        adv.ConvertSidToStringSidW.restype = w.BOOL
+        kernel.LocalFree.argtypes = [ctypes.c_void_p]
+        kernel.LocalFree.restype = ctypes.c_void_p
+        sid_text = ctypes.c_void_p()
+        if not adv.ConvertSidToStringSidW(actual_sid, ctypes.byref(sid_text)):
+            raise RuntimeError("Cannot format dedicated account SID")
+        try:
+            return ctypes.wstring_at(sid_text.value)
+        finally:
+            kernel.LocalFree(sid_text)
     finally:
         kernel.CloseHandle(token)
+
+
+def require_windows_lab():
+    return require_windows_identity("kinolab")
 
 
 def run(config_path, root=ROOT):
