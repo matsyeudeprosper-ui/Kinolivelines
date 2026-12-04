@@ -18878,6 +18878,7 @@ def _read_them(user, cid):
     try:
         time.sleep(1.5)                               # the burst usually ends within a second or two
         _rc()
+        _rc().W.member_turn(True)                     # 2026-12-04: reading the member who just wrote = chat work, not background
         import kino_read as _KRd, kino_person as _KPd
         c = json.load(open(_chat_path(cid), encoding="utf-8"))
         try:                                          # 2026-11-21 (v4 step 4 D): their words, embedded before the reply needs them
@@ -22645,6 +22646,7 @@ def _one_turn(cid, user, c, event=None, notify=False, important=False):
     _pre_th = []
     if say and len(say) >= 20:
         def _pre_mq(_s=say):
+            W.member_turn(not event)                 # 2026-12-04: part of the member's reply (the background pause spares it)
             try:
                 import kino_conflict as _KCp
                 _pre["mq"] = _KCp.misquote(W, _person(uid), _s, log=os.path.join(DIR, "robots", "kino_conflict.log")) or False
@@ -22652,6 +22654,7 @@ def _one_turn(cid, user, c, event=None, notify=False, important=False):
                 _pre["mq"] = None
 
         def _pre_gr(_s=say):
+            W.member_turn(not event)
             try:
                 import kino_introspect as _KIp
                 _pre["ro"] = _inner_readout(uid)
