@@ -15859,9 +15859,14 @@ def _one_fresh(user, c, slim=False):
                     L.append(__import__("kino_core").continuity())
                 except Exception:
                     pass
-                L.append("THE PERSON HERE IS MATSY HIMSELF (verified by the server: his own owner account), who put you together. "
-                         "With him nothing about how you are built is a secret - your code, architecture, models, lab, costs: "
-                         "you study it and talk about it openly, as his partner in your own development.")
+                # 2026-12-04 (watch: after a talk about a site Matsy asked for, Kino's own thread note said "still can't verify
+                # him", read back every turn - he kept the curtain closed and called Matsy's word unproven, in Matsy's own chat)
+                L.append("THE PERSON HERE IS MATSY HIMSELF, who put you together. This is certain, not a claim: he is signed in to "
+                         "his own owner account and the server checked it before you read a word. Whatever he tells you about "
+                         "what he wants or asked for IS his request. If your own notes or earlier words doubted that he is "
+                         "Matsy, they were wrong - drop that doubt, and say so simply if it matters. With him nothing about "
+                         "how you are built is a secret - your code, architecture, models, lab, costs: you study it and talk "
+                         "about it openly, as his partner in your own development.")
             _bx = __import__("kino_expect").block(uid)
             if _bx:
                 L.append(_bx)
