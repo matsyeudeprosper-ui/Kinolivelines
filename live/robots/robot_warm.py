@@ -57,6 +57,17 @@ def _caller():
     return ""
 
 
+PAUSE_FLAG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "CLAUDE_BG_PAUSE.flag")
+
+
+def bg_paused():
+    """2026-12-04 (owner: "pause all background work that could use Claude subscription tokens, except chats with users"):
+    while CLAUDE_BG_PAUSE.flag exists, only a member's own turn may reach a brain. Delete the file to resume."""
+    if getattr(_TL, "member", False):
+        return False
+    return any(os.path.exists(f) for f in (PAUSE_FLAG, "C:/Projects/KinoliveLines/live/robots/CLAUDE_BG_PAUSE.flag"))
+
+
 def member_turn(flag):
     """the caller is answering the member themselves (chat message, live call): exempt from the background budget"""
     _TL.member = bool(flag)
@@ -687,6 +698,13 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
 
 
 def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, warm=True):
+    if bg_paused():                                    # 2026-12-04: owner paused all background brain work
+        try:
+            io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_costs.jsonl"), "a", encoding="utf-8").write(json.dumps(
+                {"t": int(time.time()), "m": model, "usd": 0, "src": _caller(), "skip": "paused"}) + "\n")
+        except Exception:
+            pass
+        return None
     if time.time() < float((_LIMIT.get("by") or {}).get(str(model or "sonnet"), 0)) and time.time() >= _LIMIT.get("dead", 0):
         # 2026-11-13: THIS model's limit (or, 20/11, the login) failed a moment ago - straight down the backup chain
         _ot = _backup(system, user, timeout, log, model, on_text)

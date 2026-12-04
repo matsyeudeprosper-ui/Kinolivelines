@@ -546,7 +546,7 @@ def check_proof(tid, text, path):
                 notes.append("the link is not a %s ad (%s)" % (site, urls[0][:80]))
             else:
                 notes.append("link looks like a real %s ad" % site)
-    if path and os.path.exists(path):
+    if path and os.path.exists(path) and not __import__("robot_warm").bg_paused():     # 2026-12-04 owner pause
         try:
             import subprocess
             exe = os.path.join(os.environ.get("USERPROFILE", r"C:\Users\Administrator"), ".local", "bin", "claude.exe")

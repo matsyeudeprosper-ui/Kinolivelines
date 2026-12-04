@@ -113,6 +113,8 @@ def search(q, n=8):
 
 
 def _claude_search(q, n=8):
+    if __import__("robot_warm").bg_paused():         # 2026-12-04 owner pause
+        return []
     import json as _j, os as _o, subprocess as _sp
     exe = _o.path.join(_o.environ.get("USERPROFILE", r"C:\Users\Administrator"), ".local", "bin", "claude.exe")
     prompt = ("Search the web for: %s\nReply ONLY with a JSON array of up to %d objects {\"title\", \"url\", \"snippet\"} taken "
