@@ -9,7 +9,7 @@ he wants done outside his world goes to the owner as a request card with the exa
 
 Log robots/kino_care.log (git-ignored).
 """
-import json, os, subprocess, threading, time
+import json, os, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORLD = r"C:\KinoWorld"
@@ -107,7 +107,15 @@ def write_checkup():
 
         def bg():
             try:
-                _S["sizes"] = _sizes()
+                # 2026-12-04 (owner: faster replies): walking the disks in the app's own process held the lock every reply
+                # thread needs (profile: ~5% of the app) - the walk now runs in its own process
+                try:
+                    _o = subprocess.run([sys.executable, "-X", "utf8", "-c", "import json,kino_care;print(json.dumps(kino_care._sizes()))"],
+                                        cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True, timeout=1800,
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    _S["sizes"] = [tuple(x) for x in json.loads(_o.stdout.strip().splitlines()[-1])]
+                except Exception:
+                    _S["sizes"] = _sizes()
                 _S["sizes_t"] = time.time()
             finally:
                 _S["busy"] = False

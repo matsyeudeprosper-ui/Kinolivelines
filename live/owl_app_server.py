@@ -22249,6 +22249,13 @@ def _one_turn(cid, user, c, event=None, notify=False, important=False):
             _KPsa.appraise(_rc().W, _person(uid), uid, str(event), log=os.path.join(DIR, "robots", "kino_psyche.log"))
         except Exception:
             pass
+    if event:                                          # 2026-12-04 (owner: faster replies): while his background thinking is
+        try:                                           # paused his own-initiative turn would be refused at the last step anyway -
+            if os.path.exists(_rc().W.PAUSE_FLAG):     # building its whole context first stole the processor from real replies
+                _CHAT_Q[cid] = max(0, _CHAT_Q.get(cid, 1) - 1)
+                return
+        except Exception:
+            pass
     lang, r, _tctx1 = c.get("lang") or "fr", None, 0.0
     # 2026-10-31 (owner: "a reply shows a few seconds, disappears, then the complete one comes"): the draft he streamed was
     # cleared and the chat marked ready the moment his first pass ended - while he still pictured their reaction (and maybe
@@ -22260,7 +22267,10 @@ def _one_turn(cid, user, c, event=None, notify=False, important=False):
             _held[0] = False
             _CHAT_DRAFT.pop(cid, None)
             _CHAT_Q[cid] = max(0, _CHAT_Q.get(cid, 1) - 1)
-    threading.Timer(240, _release).start()            # never stuck if something below fails silently
+    # never stuck if something below hangs (an error already releases in the finally below). 2026-12-04: was 240 s - a slow turn
+    # (284 s) was freed while still thinking, chat_get saw the chat "ready" with the message unanswered and started a SECOND
+    # turn: the owner got two answers to "And your friend circle?" a minute apart.
+    threading.Timer(900, _release).start()
     try:
         _rc()
         import kino_one as _KO

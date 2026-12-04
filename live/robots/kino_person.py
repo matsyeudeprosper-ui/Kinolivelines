@@ -78,6 +78,11 @@ def observe(uid, cid, text, t=None, last_ai_t=None):
 def silent_check(uid, cid, now=None):
     """no answer for 30 min: the prediction "silent" was right, the others wrong (called by the promise watcher)"""
     now = now or time.time()
+    # 2026-12-04 (owner: faster replies): called for every chat on every watcher pass, it rewrote the whole file each time
+    # (profile: ~11% of the app's CPU) - now only when a prediction is actually due
+    if not any(p.get("cid") == cid and not p.get("checked") and now - float(p.get("t") or 0) > 1800
+               for p in (_load().get(uid) or {}).get("preds") or []):
+        return
 
     def f(d):
         u = _u(d, uid)
@@ -214,6 +219,14 @@ def block_one(uid, cid):
         s += " Ton dernier message l'a laissé perplexe : il n'a pas suivi."
     if r.get("see"):                                   # 2026-11-03: he sees something you have not said - a person asks, looks again
         s += " Il semble voir quelque chose que toi tu n'as pas dit ou pas vu : %s." % r["see"]
+        # 2026-11-04 (owner list 11 item 2): "I see 2 reds already" / a top chart that redrew - his screen and your numbers can
+        # differ (the chart redraws, the feed lags); a person who suspects they are not looking at the same thing asks to see it
+        s += (" Son écran et tes chiffres peuvent ne pas montrer la même chose (le graphique se redessine, les données ont du "
+              "retard) : tu peux lui demander une capture d'écran plutôt que de défendre tes chiffres.")
+        # 2026-11-04 (owner list 11 item 2): "I see 2 reds already" / a top chart that redrew - his screen and your numbers can
+        # differ (the chart redraws, the feed lags); a person who suspects they are not looking at the same thing asks to see it
+        s += (" Son écran et tes chiffres peuvent ne pas montrer la même chose (le graphique se redessine, les données ont du "
+              "retard) : tu peux lui demander une capture d'écran plutôt que de défendre tes chiffres.")
         # 2026-11-04 (owner list 11 item 2): "I see 2 reds already" / a top chart that redrew - his screen and your numbers can
         # differ (the chart redraws, the feed lags); a person who suspects they are not looking at the same thing asks to see it
         s += (" Son écran et tes chiffres peuvent ne pas montrer la même chose (le graphique se redessine, les données ont du "

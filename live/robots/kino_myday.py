@@ -166,6 +166,9 @@ def emails(since, en):
              "session ne parle que de cette session)") % (sent, back))
 
 
+_TALK = {}
+
+
 def talks(since, uid, en):
     """who he talked with: this person by 'you' (uid = one id or all the ids of one person), the others only counted"""
     mine = {str(u) for u in (uid if isinstance(uid, (list, tuple, set)) else [uid])}
@@ -177,14 +180,18 @@ def talks(since, uid, en):
             p = os.path.join(CHATS, f)
             if os.path.getmtime(p) < since:
                 continue
-            c = _j(p, {})
-            n = sum(1 for m in c.get("msgs") or [] if m.get("role") == "user" and float(m.get("t") or 0) >= since)
+            mt = os.path.getmtime(p)
+            k = _TALK.get(p)
+            if not k or k[0] != mt:                              # 12-04: a chat is re-read only when it changed
+                c = _j(p, {})
+                k = _TALK[p] = (mt, str(c.get("uid")), [float(m.get("t") or 0) for m in c.get("msgs") or [] if m.get("role") == "user"])
+            n = sum(1 for t in k[2] if t >= since)
             if not n:
                 continue
-            if str(c.get("uid")) in mine:
+            if k[1] in mine:
                 me += n
             else:
-                others[str(c.get("uid"))] = others.get(str(c.get("uid")), 0) + n
+                others[k[1]] = others.get(k[1], 0) + n
     except Exception:
         pass
     bits = []
@@ -195,28 +202,68 @@ def talks(since, uid, en):
     return ("conversations: " if en else "conversations : ") + ", ".join(bits) if bits else ""
 
 
-def thinking(since, en):
-    """where his thinking went today, and the stretches when he could not think at all (last 10 days)"""
-    share, fails = {}, {}
-    ok_h, err_h = {}, {}
-    since10 = time.time() - 10 * 86400
-    for l in _tail(COSTS, 25_000_000):
+_TH = {"pos": None, "rest": b"", "ok": {}, "err": {}, "fam": []}
+_TH_LOCK = __import__("threading").Lock()
+
+
+def _costs_update():
+    """2026-12-04 (owner: faster replies): the 25 MB cost log was parsed again on every reply (the app's biggest CPU cost,
+    holding the lock every thread shares). Now read once, then only the new lines - same numbers."""
+    with _TH_LOCK:
         try:
-            j = json.loads(l)
+            n = os.path.getsize(COSTS)
         except Exception:
-            continue
-        t = float(j.get("t") or 0)
-        if t < since10:
-            continue
-        h = int(t // 3600)
-        if j.get("err") or j.get("skip"):
-            err_h[h] = err_h.get(h, 0) + 1
+            return
+        if _TH["pos"] is None or n < _TH["pos"]:                 # first read, or the log was cut: the last 25 MB again
+            _TH.update(pos=max(0, n - 25_000_000), rest=b"", ok={}, err={}, fam=[])
+            skip_first = _TH["pos"] > 0
         else:
-            ok_h[h] = ok_h.get(h, 0) + 1
-            if t >= since:
+            skip_first = False
+        with open(COSTS, "rb") as f:
+            f.seek(_TH["pos"])
+            data = _TH["rest"] + f.read()
+            _TH["pos"] = f.tell()
+        lines = data.split(b"\n")
+        _TH["rest"] = lines.pop()                                # an unfinished last line waits for the next read
+        if skip_first and lines:
+            lines.pop(0)
+        for l in lines:
+            try:
+                j = json.loads(l)
+                t = float(j.get("t") or 0)
+            except Exception:
+                continue
+            if j.get("skip") == "paused":                       # 12-04: the owner's pause is not an outage he lived
+                continue
+            h = int(t // 3600)
+            if j.get("err") or j.get("skip"):
+                _TH["err"][h] = _TH["err"].get(h, 0) + 1
+            else:
+                _TH["ok"][h] = _TH["ok"].get(h, 0) + 1
                 fam = FAMILY.get(str(j.get("src") or "").split(":")[0])
                 if fam:
-                    share[fam] = share.get(fam, 0.0) + float(j.get("usd") or 0) + 0.002
+                    _TH["fam"].append((t, fam, float(j.get("usd") or 0) + 0.002))
+        old = int((time.time() - 10 * 86400) // 3600)
+        for d in (_TH["ok"], _TH["err"]):
+            for h in [h for h in d if h < old]:
+                del d[h]
+        cut = time.time() - 2 * 86400
+        if _TH["fam"] and _TH["fam"][0][0] < cut:
+            _TH["fam"] = [x for x in _TH["fam"] if x[0] >= cut]
+
+
+def thinking(since, en):
+    """where his thinking went today, and the stretches when he could not think at all (last 10 days)"""
+    _costs_update()
+    since10 = time.time() - 10 * 86400
+    h10 = int(since10 // 3600)
+    with _TH_LOCK:
+        ok_h = {h: v for h, v in _TH["ok"].items() if h >= h10}
+        err_h = {h: v for h, v in _TH["err"].items() if h >= h10}
+        share = {}
+        for t, fam, w in _TH["fam"]:
+            if t >= since:
+                share[fam] = share.get(fam, 0.0) + w
     # outage = hours where he tried (>= 3 failures) and almost nothing answered, merged into stretches
     bad = sorted(h for h in err_h if err_h[h] >= 3 and ok_h.get(h, 0) <= max(1, err_h[h] // 10))
     runs = []
@@ -291,3 +338,9 @@ def block(uid, en=False, off_min=0):
 if __name__ == "__main__":
     import sys
     print(block(sys.argv[1] if len(sys.argv) > 1 else "pekos", en="--en" in sys.argv, off_min=-60))
+
+
+try:                                                   # 12-04: the first full read off the reply path
+    __import__("threading").Thread(target=_costs_update, daemon=True).start()
+except Exception:
+    pass
