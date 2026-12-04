@@ -21932,7 +21932,10 @@ def _one_prefetch(user, cid, chain=True):
         _ONE_PRE[cid] = (time.time(), _one_facts(user, c), _one_memory(user, c))
         # 2026-11-03 (speed, measured: 0.6-1 s of context with it ready, 4-5 s without): while he is trading for them or they
         # were in the app in the last 30 min, keep it ready - refreshed every 100 s, one chain per chat
-        if chain and (_auto_on(c) or time.time() - _LAST_SEEN.get(user.get("id"), 0) < 1800) and not _PRE_CHAIN.get(cid):
+        # 2026-12-04 (owner: "more than a minute, should be a few seconds"): the owner's chat never had it ready - he is seen
+        # under another login of the same person ("kino") than the chat's ("std"); any login of the person counts now
+        _seen = max([_LAST_SEEN.get(x, 0) for x in (_person_uids(user.get("id")) or []) + [user.get("id")]] or [0])
+        if chain and (_auto_on(c) or time.time() - _seen < 1800) and not _PRE_CHAIN.get(cid):
             _PRE_CHAIN[cid] = True
 
             def _again(u=user, k=cid):
@@ -22301,7 +22304,9 @@ def _one_turn(cid, user, c, event=None, notify=False, important=False):
         _tc0 = time.time()
         _pre = _ONE_PRE.get(cid)
         _split = "pre"
-        if _pre and time.time() - _pre[0] < 120:
+        # 2026-12-04 (owner: replies in seconds): prepared memory (his story, day, relationships - slow-moving) is used up to
+        # 10 min old instead of 2; what moves fast (facts, the conversation, his reading of them now) is still built live
+        if _pre and time.time() - _pre[0] < 600:
             _tf0 = time.time()
             _ff, _mm1 = _one_facts(user, c), _pre[2]          # facts (trades, balance) always fresh; the heavy memory prepared
             _split = "pre/facts%.1f" % (time.time() - _tf0)
@@ -26368,6 +26373,9 @@ def _inner_engine_loop():
 _MISS = {}            # cid -> [msg t, tries, first seen stuck]
 
 
+_CW_CACHE = {}
+
+
 def _chat_watch_once():
     """2026-10-20 (owner list 5): every 30 s over all conversations -
     (9) a member's message left without any answer (a crashed turn, a stuck counter): Kino is woken up again (twice), then
@@ -26380,8 +26388,14 @@ def _chat_watch_once():
         if not f.endswith(".json"):
             continue
         cid = f[:-5]
-        try:
-            c = json.load(open(os.path.join(CHAT_DIR, f), encoding="utf-8"))
+        try:                                          # 2026-12-04 (owner: faster replies): 700 chats were parsed every 30 s -
+            _p = os.path.join(CHAT_DIR, f)            # now only the ones that changed (read-only here; writes go via _chat_mut)
+            _st = os.stat(_p)
+            _k = (_st.st_mtime_ns, _st.st_size)
+            _cc = _CW_CACHE.get(f)
+            if not _cc or _cc[0] != _k:
+                _cc = _CW_CACHE[f] = (_k, json.load(open(_p, encoding="utf-8")))
+            c = _cc[1]
         except Exception:
             continue
         u = U_.get(c.get("uid"))
@@ -26398,7 +26412,7 @@ def _chat_watch_once():
             if not st or st[0] != lm.get("t"):
                 st = _MISS[cid] = [lm.get("t"), 0, now]
             if _CHAT_Q.get(cid):
-                if now - st[2] > 240:                 # a turn counted as running for 4 min with nothing coming: stuck
+                if now - st[2] > 900:                 # a turn counted as running for 15 min with nothing coming: stuck (12-04: was 4 min - a slow turn was not stuck)
                     _CHAT_Q[cid] = 0
                     alarm("stuck counter reset")
                 else:

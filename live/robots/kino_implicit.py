@@ -110,6 +110,23 @@ def pulls(texts, now=None):
     except Exception:
         return {}
     out = {}
+    try:                                       # 2026-12-04 (owner: faster replies): the same sums with numpy - the pure-Python
+        import numpy as np                     # loop (~50 texts x ~50 traces x 1024 numbers) held the app's lock every reply
+        A = np.array([known[i] for i in known], dtype=float)
+        B = np.array([x["vec"] for x in T], dtype=float)
+        na = np.linalg.norm(A, axis=1); na[na == 0] = 1.0
+        nb = np.linalg.norm(B, axis=1); nb[nb == 0] = 1.0
+        C = (A @ B.T) / np.outer(na, nb)
+        k = np.array([_fade(x["t"], now) * math.log(1 + x.get("n", 1)) / math.log(2) for x in T])
+        val = np.array([float(x["v"]) for x in T])
+        W = np.where(C >= NEAR, (C - NEAR) / (1 - NEAR), 0.0) * k
+        num, den = W @ val, W.sum(axis=1)
+        for r, i in enumerate(known):
+            if den[r] > 0:
+                out[i] = round(max(-1.0, min(1.0, float(num[r]) / max(float(den[r]), 1.0))), 3)
+        return out
+    except ImportError:
+        pass
     for i, v in known.items():
         num = den = 0.0
         for x in T:

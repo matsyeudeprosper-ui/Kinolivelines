@@ -1824,6 +1824,12 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
     """one work session -> summary dict or None (lane "on" = the main one, "lab" = the trading lab, side by side)"""
     if _BUSY[lane]:
         return None
+    try:                                       # 2026-12-04 (owner: faster replies): while his background thinking is paused the
+        import robot_warm as _RWp              # session's brain call would be refused anyway - its world view (disk walks,
+        if _RWp.bg_paused():                   # files, the day) was still built first, stealing time from real replies
+            return None
+    except Exception:
+        pass
     _BUSY[lane] = True
     t0 = time.time()
     _WIF = os.path.join(HERE, "work_inflight.json" if lane == "on" else "work_inflight_%s.json" % lane)   # restart.ps1 waits

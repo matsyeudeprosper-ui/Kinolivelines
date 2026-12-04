@@ -28,6 +28,21 @@ def _load():
         return {}
 
 
+_RO = [None, None]
+
+
+def _load_ro():
+    """2026-12-04 (speed): a read-only look, parsed again only when the file changed - never mutate what it returns"""
+    try:
+        mt = os.path.getmtime(STORE)
+    except Exception:
+        return {}
+    if _RO[0] != mt:
+        _RO[1] = _load()
+        _RO[0] = mt
+    return _RO[1] or {}
+
+
 def _save(d):
     tmp = STORE + ".%d.tmp" % threading.get_ident()
     io.open(tmp, "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=1))
@@ -81,7 +96,7 @@ def silent_check(uid, cid, now=None):
     # 2026-12-04 (owner: faster replies): called for every chat on every watcher pass, it rewrote the whole file each time
     # (profile: ~11% of the app's CPU) - now only when a prediction is actually due
     if not any(p.get("cid") == cid and not p.get("checked") and now - float(p.get("t") or 0) > 1800
-               for p in (_load().get(uid) or {}).get("preds") or []):
+               for p in (_load_ro().get(uid) or {}).get("preds") or []):
         return
 
     def f(d):
