@@ -22273,6 +22273,34 @@ def _one_turn(cid, user, c, event=None, notify=False, important=False):
     finally:
         if _W is not None:
             _W.reply_end(cid)
+            try:
+                _stage_write(cid, user, c, event, _W.stages_take())
+            except Exception:
+                pass
+
+
+STAGES_F = os.path.join(DIR, "robots", "kino_stages.jsonl")
+
+
+def _stage_write(cid, user, c, event, st):
+    """2026-12-04 (owner: "instrument every stage ... queue delays, context, provider, first token, generation, checks,
+    rewrites, delivery"): one line per reply. ms are counted from the member's last message; brain calls carry
+    [start, first words, end] so the queue, the context, each model call and the delivery can be read apart."""
+    if not st:
+        return
+    lm = max([float(m.get("t") or 0) for m in (c or {}).get("msgs") or [] if m.get("role") in ("user", "show", "image", "doc")] or [0])
+    lm = lm / 1000 if lm > 1e12 else lm
+    t0 = lm if 0 < lm <= st[0][1] and st[0][1] - lm < 3600 else st[0][1]
+    ms = lambda x: int((x - t0) * 1000)
+    out = {"t": int(time.time()), "cid": cid, "uid": (user or {}).get("id"),
+           "owner": (user or {}).get("id") in OWNER_UIDS or _person((user or {}).get("id")) in OWNER_UIDS,
+           "ev": (str(event)[:24] if event else None), "from_msg": t0 == lm, "marks": [], "brain": []}
+    for x in st:
+        if len(x) == 2:
+            out["marks"].append([x[0], ms(x[1])])
+        else:
+            out["brain"].append([x[0], ms(x[1]), ms(x[2]), ms(x[3])] + (["err"] if x[4] else []))
+    open(STAGES_F, "a", encoding="utf-8").write(json.dumps(out, ensure_ascii=False) + "\n")
 
 
 def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
@@ -22462,6 +22490,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     _mm1 = _one_memory(user, c)
         except Exception:
             pass
+        W.stage("context ready")
         r = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, on_text=_ot, check=_KO.unknown_figures, log=os.path.join(CHAT_DIR, cid + ".log"),
                      model=_mdl, images=None if event else _chat_images(c))   # 2026-10-31: their screenshot / PDF, seen
     except BaseException:
@@ -22966,7 +22995,9 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     if build:
         _CHAT_B.add(cid)
     try:
+        W.stage("checks done")
         _chat_mut(cid, put)
+        W.stage("shown")
     finally:
         _release()                                     # the draft becomes the message in the same moment
     try:                                               # 2026-11-14 (owner): the job card follows the conversation

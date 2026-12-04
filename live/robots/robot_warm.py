@@ -78,11 +78,25 @@ _REPLYING = {}
 def reply_begin(key):
     _REPLYING[key] = time.time()
     _TL.replying = True
+    _TL.stages = [("start", time.time())]
 
 
 def reply_end(key):
     _REPLYING.pop(key, None)
     _TL.replying = False
+
+
+# ---- 2026-12-04 (owner: "instrument every stage of the reply"): marks of this reply thread, and every brain call it made
+def stage(name):
+    st = getattr(_TL, "stages", None)
+    if st is not None:
+        st.append((str(name), time.time()))
+
+
+def stages_take():
+    st = getattr(_TL, "stages", None)
+    _TL.stages = None
+    return st or []
 
 
 def replies_busy():
@@ -841,7 +855,7 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
     cold = p is None
     if p is None:
         p = _spawn(sp, model)             # cold: ~12 s more
-    tm = {"t0": time.time(), "first": None, "src": _caller()}   # 2026-11-04: src read HERE (the reader thread cannot see who asked)  # 2026-10-23 (owner: "check response time"): where the seconds go, per call
+    tm = {"t0": time.time(), "first": None, "src": _caller(), "sink": getattr(_TL, "stages", None)}   # 2026-11-04: src read HERE (the reader thread cannot see who asked)  # 2026-10-23 (owner: "check response time"): where the seconds go, per call
     try:                                  # the one answering now goes back to normal priority
         import ctypes
         ctypes.windll.kernel32.SetPriorityClass(int(p._handle), 0x00000020)
@@ -884,6 +898,12 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
                              # 2026-11-04 (cost): what was paid in full, written to the cache, read from it
                              "tin": (j.get("usage") or {}).get("input_tokens"), "tcw": (j.get("usage") or {}).get("cache_creation_input_tokens"),
                              "tcr": (j.get("usage") or {}).get("cache_read_input_tokens"), "tout": (j.get("usage") or {}).get("output_tokens")}) + "\n")   # err (2026-10-23): 1 266 failures were logged as "(none)" - now we know why
+                    except Exception:
+                        pass
+                    try:                          # 2026-12-04: the reply's stage timeline gets this call
+                        if tm.get("sink") is not None:
+                            tm["sink"].append(("brain:%s:%s%s" % (tm.get("src") or "?", model, ":cold" if cold else ""), tm["t0"],
+                                               tm["first"] or time.time(), time.time(), bool(j.get("is_error"))))
                     except Exception:
                         pass
                     if j.get("is_error") and "safeguards flagged" in str(j.get("result") or ""):
