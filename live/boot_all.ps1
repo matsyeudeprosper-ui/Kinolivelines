@@ -1,4 +1,4 @@
-# boot_all.ps1 - revive the whole Kinolive stack after a reboot/logon.
+﻿# boot_all.ps1 - revive the whole Kinolive stack after a reboot/logon.
 # Idempotent: only starts what is not already running. Registered by the
 # USER as a scheduled task (auto-trading launch authority = user).
 $log = "C:\Projects\KinoliveLines\live\boot_all.log"
@@ -41,14 +41,19 @@ function BotRunning($v) {
 # is Valere's BOS bot (and its own market bots "valere@..."); app, Telegram and push notifier still come back.
 # Delete the flag to bring the whole fleet back.
 $VO = Test-Path "C:\Projects\KinoliveLines\live\VALERE_ONLY.flag"
+# 2026-12-04 (owner: "pause all MT5 trading activities for now and even close all MT5 terminal windows to free CPUs ... we will
+# resume later when Kino app is satisfying"): while live\MT5_PAUSED.flag exists, NO trading bot or terminal is revived, Valere
+# included. App, Telegram and push notifier still come back. Resume = delete the flag (owner's word only).
+$MP = Test-Path "C:\Projects\KinoliveLines\live\MT5_PAUSED.flag"
+if ($MP) { $VO = $true; Say "MT5_PAUSED: no trading bot or terminal is revived" }
 # 2026-11-20 (owner): the H1 opposite-candle bot on 223985697 auto-restarts too, in both modes
 # 2026-11-21 (owner: "pause the bot, I'm going manual until further notice"): live\H1_PAUSED.flag keeps it stopped
-if (-not (Test-Path "C:\Projects\KinoliveLines\live\H1_PAUSED.flag") -and -not (ProcRunning "h1_opposite_bot.py")) {
+if (-not $MP -and -not (Test-Path "C:\Projects\KinoliveLines\live\H1_PAUSED.flag") -and -not (ProcRunning "h1_opposite_bot.py")) {
     Say "starting H1 opposite bot (223985697)"
     Start-Process pythonw -ArgumentList "h1_opposite_bot.py" `
         -WorkingDirectory "C:\Projects\KinoliveLines\live" -WindowStyle Hidden
 }
-if ($VO) {
+if ($VO -and -not $MP) {
     Say "VALERE_ONLY: only Valere's bot is revived"
     if (-not (BotRunning "valere")) {
         Say "starting BOS bot (valere)"

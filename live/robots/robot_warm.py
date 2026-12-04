@@ -455,7 +455,7 @@ def _ollama(system, user, timeout=150, log=None, was=""):
         import urllib.request
         body = json.dumps({"model": cfg.get("model") or "gpt-oss:120b", "stream": False,
                            "messages": [{"role": "system", "content": str(system)},
-                                        {"role": "user", "content": user if isinstance(user, str) else json.dumps(user, ensure_ascii=False)}]}).encode("utf-8")
+                                        {"role": "user", "content": _flat_user(user)}]}).encode("utf-8")
         req = urllib.request.Request(OLLAMA_URL, data=body, headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         t0 = time.time()
         with urllib.request.urlopen(req, timeout=min(int(timeout or 150), 180)) as r:
@@ -504,6 +504,43 @@ def _bk_log(m, err, ms, was, log, txt):
             pass
 
 
+def _flat_user(user):
+    """2026-12-04 (watch: a member's CV PDF went unanswered 2 h - Claude at its limit, and the backups got the PDF as 1.4 MB
+    of base64 inside json.dumps: Codex refused in 3 s, the free router timed out). The backups take text: text blocks as they
+    are, a PDF as its extracted text (pdftotext), an image as an honest note that this line cannot see it."""
+    if isinstance(user, str):
+        return user
+    out = []
+    for b in (user if isinstance(user, list) else [user]):
+        if not isinstance(b, dict):
+            out.append(str(b))
+        elif b.get("type") == "text":
+            out.append(str(b.get("text") or ""))
+        elif b.get("type") == "document":
+            txt = ""
+            try:
+                import base64, shutil, subprocess, tempfile
+                exe = shutil.which("pdftotext") or next((x for x in ("C:/Program Files/Git/mingw64/bin/pdftotext.exe",)
+                                                         if os.path.exists(x)), None)
+                if exe:
+                    fd, pf = tempfile.mkstemp(suffix=".pdf")
+                    os.write(fd, base64.b64decode((b.get("source") or {}).get("data") or ""))
+                    os.close(fd)
+                    r = subprocess.run([exe, "-layout", pf, "-"], capture_output=True, timeout=30,
+                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    txt = r.stdout.decode("utf-8", "replace").strip()
+                    os.remove(pf)
+            except Exception:
+                txt = ""
+            out.append("[the PDF they sent - its text:]\n" + txt[:30000] if txt else
+                       "[they sent a PDF that cannot be opened on this line - say so plainly, do not pretend to have read it]")
+        elif b.get("type") == "image":
+            out.append("[they sent an image that cannot be seen on this line - say so plainly if it matters]")
+        else:
+            out.append(json.dumps(b, ensure_ascii=False)[:2000])
+    return "\n\n".join(x for x in out if x)
+
+
 def _codex(system, user, timeout=150, log=None, was=""):
     """Codex CLI on the owner's ChatGPT plan (only if `codex` is installed and logged in) -> text or None"""
     import shutil, subprocess, tempfile
@@ -522,7 +559,7 @@ def _codex(system, user, timeout=150, log=None, was=""):
         system = str(system) + _OLLAMA_STRICT          # conversation the backup gets the same strict note (language, no leaks)
     try:
         prompt = ("Answer the request below directly, as text only - do not run commands, read files or use tools.\n\n"
-                  "SYSTEM:\n%s\n\nUSER:\n%s" % (system, user if isinstance(user, str) else json.dumps(user, ensure_ascii=False)))
+                  "SYSTEM:\n%s\n\nUSER:\n%s" % (system, _flat_user(user)))
         subprocess.run([exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-o", outf, "-"], input=prompt,
                        text=True, encoding="utf-8", capture_output=True, timeout=min(int(timeout or 150), 240), cwd=_cwd,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -599,7 +636,7 @@ def _freellm(system, user, timeout=150, log=None, was=""):
         import urllib.request
         body = json.dumps({"model": cfg.get("model") or "auto", "stream": False,
                            "messages": [{"role": "system", "content": str(system) + _OLLAMA_STRICT},
-                                        {"role": "user", "content": user if isinstance(user, str) else json.dumps(user, ensure_ascii=False)}]}).encode("utf-8")
+                                        {"role": "user", "content": _flat_user(user)}]}).encode("utf-8")
         req = urllib.request.Request(str(cfg.get("url") or "http://localhost:3001/v1").rstrip("/") + "/chat/completions", data=body,
                                      headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=min(int(timeout or 150), 180)) as r:

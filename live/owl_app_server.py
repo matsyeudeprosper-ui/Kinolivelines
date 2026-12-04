@@ -19013,6 +19013,16 @@ def _missed_save():
         pass
 
 
+MISSED_EV = "YOU COULD NOT ANSWER"     # 2026-12-04: the start of the event that answers a member's missed message
+
+
+def _owed(event):
+    """2026-12-04 (watch: a member's CV waited 2 h+; the background pause dropped the catch-up turn because it is an event):
+    a reply OWED to a member - no event, or the catch-up of a message his mind could not answer - is chat work, never
+    background. Our own event constant, not reading the member's words."""
+    return not event or str(event).startswith(MISSED_EV)
+
+
 def _missed_tick():
     """when his mind is back (Claude answering again), what he missed is answered - once, like someone whose phone died"""
     if not _MISSED:
@@ -19038,9 +19048,9 @@ def _missed_tick():
             _u = _user_by_id(_m.get("uid")) or {}
             if not _u:
                 continue
-            _ev = ("YOU COULD NOT ANSWER - your mind was down when they wrote at %s UTC: «%s». It is back now: answer it, "
+            _ev = (MISSED_EV + " - your mind was down when they wrote at %s UTC: «%s». It is back now: answer it, "
                    "simply, with at most a few words about having been away, then the real answer." % (
-                       time.strftime("%H:%M", time.gmtime(_m["at"])), _m["text"]))
+                       time.strftime("%H:%M", time.gmtime(_m["at"])), _m["text"] or "(a file or a photo, without words - it is in the conversation)"))
             # 2026-11-21 (watch: Pekos's address for his washing machine, 00:05, never answered): the entry was popped BEFORE the
             # pickup turn ran; that turn hit the plan limit too and the message was lost. It comes back until a real answer exists.
             def _pick(cid=_cid, u=_u, ev=_ev, m=dict(_m)):
@@ -22247,7 +22257,7 @@ def _one_turn(cid, user, c, event=None, notify=False, important=False):
     """2026-12-04 (owner: replies in seconds): a member's own turn is marked while it runs - background loops wait for it
     (robot_warm.yield_to_replies) instead of sharing the one Python lane with it. The turn itself is unchanged."""
     _W = None
-    if not event:
+    if _owed(event):
         try:
             _W = _rc().W
             _W.reply_begin(cid)
@@ -22281,7 +22291,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _KPsa.appraise(_rc().W, _person(uid), uid, str(event), log=os.path.join(DIR, "robots", "kino_psyche.log"))
         except Exception:
             pass
-    if event:                                          # 2026-12-04 (owner: faster replies): while his background thinking is
+    if not _owed(event):                               # 2026-12-04 (owner: faster replies): while his background thinking is
         try:                                           # paused his own-initiative turn would be refused at the last step anyway -
             if os.path.exists(_rc().W.PAUSE_FLAG):     # building its whole context first stole the processor from real replies
                 _CHAT_Q[cid] = max(0, _CHAT_Q.get(cid, 1) - 1)
@@ -22325,7 +22335,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _CHAT_DRAFT[cid] = "…" if t else ""
         W = _rc().W
         W.set_brain(None)
-        W.member_turn(not event)
+        W.member_turn(_owed(event))
         try:                                     # 2026-11-01 (owner): customers run on the commercial API key; the owner and the
             W.set_api(not has(_person(user.get("id")), "family"))          # family stay on the owner's own setup
         except Exception:
@@ -22690,7 +22700,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     _pre_th = []
     if say and len(say) >= 20:
         def _pre_mq(_s=say):
-            W.member_turn(not event)                 # 2026-12-04: part of the member's reply (the background pause spares it)
+            W.member_turn(_owed(event))                 # 2026-12-04: part of the member's reply (the background pause spares it)
             try:
                 import kino_conflict as _KCp
                 _pre["mq"] = _KCp.misquote(W, _person(uid), _s, log=os.path.join(DIR, "robots", "kino_conflict.log")) or False
@@ -22698,7 +22708,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _pre["mq"] = None
 
         def _pre_gr(_s=say):
-            W.member_turn(not event)
+            W.member_turn(_owed(event))
             try:
                 import kino_introspect as _KIp
                 _pre["ro"] = _inner_readout(uid)
@@ -26412,6 +26422,10 @@ def _chat_watch_once():
         a short honest line rather than silence; every case is logged (robots/kino_alarm.log)
     (3) a promise Kino made ("laisse-moi 10 min", field "work") is due: it is kept, even if the talk moved on
     (8) an experiment agreed together ended: Kino measures it with them"""
+    try:                                              # 2026-12-04 (watch: a member's CV, queued "for when his mind is back",
+        _missed_tick()                                # never answered): the catch-up ran inside his companion loop - background,
+    except Exception:                                 # paused with it. Answering a member is chat work: it runs here now.
+        pass
     now = time.time()
     U_ = {x.get("id"): x for x in users()}
     for f in os.listdir(CHAT_DIR):
@@ -26882,8 +26896,6 @@ def _urge_tick():
                                          kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.LAB_TIME,
                                                  "project": "my trading lab", "lane": "lab", "care": "lab",
                                                  "why": "my trading lab"}, daemon=True).start()
-                    if pm == "kino":                             # 2026-11-15: what he missed while his mind was down
-                        _missed_tick()
                     if pm == "kino" and _KWk.reply_now(now):     # 2026-11-14 (owner): a notification, picked up at a human pace
                         threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),
                                          kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.reply_task(now),
