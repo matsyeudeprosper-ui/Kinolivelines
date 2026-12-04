@@ -68,6 +68,36 @@ def bg_paused():
     return any(os.path.exists(f) for f in (PAUSE_FLAG, "C:/Projects/KinoliveLines/live/robots/CLAUDE_BG_PAUSE.flag"))
 
 
+# ---- 2026-12-04 (owner: "a few seconds, like ChatGPT"; "any call not urgent can happen in the background"): replies first.
+# The app is one Python process - one thread runs at a time. While a member's reply is being built, background loops (his
+# inner life, watchers, prefetch of other chats) wait at their next step instead of taking turns with it. Same work, same
+# results, just after the reply. A reply never waits for itself (thread flag), and no loop waits more than max_wait.
+_REPLYING = {}
+
+
+def reply_begin(key):
+    _REPLYING[key] = time.time()
+    _TL.replying = True
+
+
+def reply_end(key):
+    _REPLYING.pop(key, None)
+    _TL.replying = False
+
+
+def replies_busy():
+    now = time.time()
+    return any(now - t < 300 for t in list(_REPLYING.values()))
+
+
+def yield_to_replies(max_wait=120):
+    if getattr(_TL, "replying", False):
+        return
+    t0 = time.time()
+    while replies_busy() and time.time() - t0 < max_wait:
+        time.sleep(0.3)
+
+
 def member_turn(flag):
     """the caller is answering the member themselves (chat message, live call): exempt from the background budget"""
     _TL.member = bool(flag)

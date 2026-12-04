@@ -17502,6 +17502,7 @@ def _reminder_add(user, cid, v):
 def _reminder_tick():
     _sw = 0
     while True:
+        _yield_bg()                                   # 2026-12-04: a member's reply goes first
         time.sleep(30)
         if time.time() - _sw > 3600:
             _sw = time.time()
@@ -19425,6 +19426,7 @@ def _commit_harvest_bg(cid, user, q, pa, event=None):
 def _commit_loop():
     time.sleep(150)
     while True:
+        _yield_bg()                                   # 2026-12-04: a member's reply goes first
         try:
             _rc()
             import kino_commit as _KC
@@ -21926,7 +21928,17 @@ def chat_order(user, body):
     return {"ok": True, "done": ok, "info": info}
 
 
-def _one_prefetch(user, cid, chain=True):
+def _yield_bg():
+    """2026-12-04 (owner: replies in seconds): background work waits while a member's reply is being built"""
+    try:
+        _rc().W.yield_to_replies()
+    except Exception:
+        pass
+
+
+def _one_prefetch(user, cid, chain=True, bg=False):
+    if bg:
+        _yield_bg()                      # only the 100 s refresh waits; the prefetch for a message just written never does
     try:
         c = json.load(open(_chat_path(cid), encoding="utf-8"))
         _ONE_PRE[cid] = (time.time(), _one_facts(user, c), _one_memory(user, c))
@@ -21940,7 +21952,7 @@ def _one_prefetch(user, cid, chain=True):
 
             def _again(u=user, k=cid):
                 _PRE_CHAIN.pop(k, None)
-                _one_prefetch(u, k)
+                _one_prefetch(u, k, bg=True)
             threading.Timer(100, _again).start()
     except Exception:
         _PRE_CHAIN.pop(cid, None)
@@ -22232,6 +22244,23 @@ def _ground(text, c, minutes=60, need=4):
 
 
 def _one_turn(cid, user, c, event=None, notify=False, important=False):
+    """2026-12-04 (owner: replies in seconds): a member's own turn is marked while it runs - background loops wait for it
+    (robot_warm.yield_to_replies) instead of sharing the one Python lane with it. The turn itself is unchanged."""
+    _W = None
+    if not event:
+        try:
+            _W = _rc().W
+            _W.reply_begin(cid)
+        except Exception:
+            _W = None
+    try:
+        return _one_turn_body(cid, user, c, event=event, notify=notify, important=important)
+    finally:
+        if _W is not None:
+            _W.reply_end(cid)
+
+
+def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     """one turn of the one mind: facts + memory + conversation -> his words -> posted as they are; actions done by code"""
     uid = user.get("id")
     # 2026-10-28 (owner: "build it properly"): a non-urgent reason to talk is not a message - it adds to his ONE wish to talk
@@ -26363,6 +26392,7 @@ def _inner_engine_once():
 def _inner_engine_loop():
     time.sleep(120)
     while True:
+        _yield_bg()                                   # 2026-12-04: a member's reply goes first
         try:
             _inner_engine_once()
         except Exception:
@@ -26388,6 +26418,7 @@ def _chat_watch_once():
         if not f.endswith(".json"):
             continue
         cid = f[:-5]
+        _yield_bg()
         try:                                          # 2026-12-04 (owner: faster replies): 700 chats were parsed every 30 s -
             _p = os.path.join(CHAT_DIR, f)            # now only the ones that changed (read-only here; writes go via _chat_mut)
             _st = os.stat(_p)
@@ -26561,6 +26592,7 @@ def _chat_watch_once():
 def _inner_clock_loop():
     time.sleep(60)
     while True:
+        _yield_bg()                                   # 2026-12-04: a member's reply goes first
         try:
             if INNER_ON:
                 _inner_clock_once()
@@ -27076,6 +27108,7 @@ def _companion_loop():
         pass
     time.sleep(90)
     while True:
+        _yield_bg()                                   # 2026-12-04: a member's reply goes first
         try:
             _companion_tick()
         except Exception:
@@ -33112,6 +33145,7 @@ def account_robot_set(user, body, admin=False):
 def _robot_pending_watch():
     """apply a waiting robot change the moment its account is flat"""
     while True:
+        _yield_bg()                                   # 2026-12-04: a member's reply goes first
         try:
             PK = json.load(open(os.path.join(DIR, "owl_packages.json"), encoding="utf-8"))
             for uid, pd in list((PK.get("robot_pending") or {}).items()):
@@ -33220,6 +33254,7 @@ def _no_custom_write():
 
 def _no_custom_loop():
     while True:
+        _yield_bg()                                   # 2026-12-04: a member's reply goes first
         _no_custom_write()
         time.sleep(600)
 
@@ -41768,6 +41803,7 @@ def _cand_watch():
     the text says so, no real money is involved."""
     prev, sent = None, {}
     while True:
+        _yield_bg()                                   # 2026-12-04: a member's reply goes first
         try:
             st = json.load(open(os.path.join(DIR, "scanner", "state.json"), encoding="utf-8"))
             now = {r.get("sym"): r for r in (st.get("symbols") or []) if r.get("sym") and r.get("sym") != "BTCUSD"}
