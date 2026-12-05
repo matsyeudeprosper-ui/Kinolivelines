@@ -19138,7 +19138,8 @@ def _owed(event):
     """2026-12-04 (watch: a member's CV waited 2 h+; the background pause dropped the catch-up turn because it is an event):
     a reply OWED to a member - no event, or the catch-up of a message his mind could not answer - is chat work, never
     background. Our own event constant, not reading the member's words."""
-    return not event or str(event).startswith(MISSED_EV)
+    # 2026-12-05 (watch): work or a look started FROM a chat and come back are owed to the person who asked, too
+    return not event or str(event).startswith((MISSED_EV, "YOUR WORK CAME BACK", "YOUR LOOK CAME BACK"))
 
 
 def _missed_tick():
@@ -20317,12 +20318,29 @@ def _one_memory(user, c):
             _lr = sum(1 for x in (_KIl.moments(uid, "joke") or []) if time.time() - float(x.get("t") or 0) < 3 * 86400)
             _pf = _KSm.playfulness(_en, _cw.group(1) if _cw else "", _rd.get("valence", 0), _lr)
             _pf -= 0.4 * float(locals().get("_cn") or 0)     # 2026-10-29: money at risk, a worry for him - less room to play
-            L.append("Ton envie de jouer, de taquiner en ce moment : %s." % ("grande" if _pf >= 0.65 else "moyenne" if _pf >= 0.4 else "faible"))
-            _hl = [str(x.get("text") or "")[:90] for x in (_KIl.moments(uid, "joke") or [])][-3:]
+            # 2026-12-05 (humour audit: 2 jokes in 17 serious moments): this is his mood from before their last message (the read of
+            # it is often not back yet) - said as such, so a serious new message is never met with yesterday's playfulness
+            L.append("Ton envie de jouer, de taquiner (ton humeur de fond, d'avant son dernier message) : %s - c'est son dernier "
+                     "message qui dit si c'est le moment." % ("grande" if _pf >= 0.65 else "moyenne" if _pf >= 0.4 else "faible"))
+            # 2026-12-05 (owner: humour from experience, judgement not rules): what really made THEM laugh (a polite 'haha' is
+            # not kept), a shared joke already brought back is marked so it rests, what fell flat, their own humour
+            _hl = []
+            for x in (_KIl.moments(uid, "joke") or [])[-3:]:
+                _n, _u = int(x.get("n") or 0), float(x.get("used") or 0)
+                _hl.append(str(x.get("text") or "")[:90] + (" (déjà ressortie %d fois, laisse-la reposer)" % _n
+                                                            if _n >= 2 or time.time() - _u < 2 * 86400 else ""))
             _hf = [str(x.get("text") or "")[:90] for x in (_KIl.moments(uid, "flat") or [])][-2:]
-            if _hl or _hf:
-                L.append("Ton humour avec lui - ce qui l'a fait rire : %s%s." % (" | ".join(_hl) or "-",
-                                                                             (" ; ce qui est tombé à plat : " + " | ".join(_hf)) if _hf else ""))
+            _hh = list(dict.fromkeys(str(x.get("text") or "")[:60] for x in (_KIl.moments(uid, "his_humour") or [])))[-2:]
+            if _hl or _hf or _hh:
+                L.append("Ton humour avec lui - ce qui l'a vraiment fait rire : %s%s%s." % (
+                    " | ".join(_hl) or "-", (" ; ce qui est tombé à plat : " + " | ".join(_hf)) if _hf else "",
+                    (" ; son humour à lui : " + ", ".join(_hh)) if _hh else ""))
+        except Exception:
+            pass
+        try:                                           # 2026-12-05: a joke that hurt him once is a line you keep, like anyone would
+            _nj = list(dict.fromkeys(str(x.get("text") or "")[:60] for x in (_KIl.moments(uid, "no_joke") or [])))[-5:]
+            if _nj:
+                L.append("Ne plaisante plus sur : %s (une de tes vannes l'a blessé là-dessus)." % " ; ".join(_nj))
         except Exception:
             pass
     except Exception:
@@ -22635,7 +22653,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         try:
             _rc()
             import kino_urge as _KUa
-            if _KUa.is_urge(event) and _person_main(uid):
+            if _KUa.is_urge(event) and _person_main(uid) and not _owed(event):
                 _KUa.add(_person(uid), event)
                 _CHAT_Q[cid] = max(0, _CHAT_Q.get(cid, 1) - 1)
                 return

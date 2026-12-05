@@ -32,7 +32,8 @@ WEIGHTS = (
     ("AN AFTERTHOUGHT", 0.55),           # 2026-10-31 kino_depth: an unfinished thread comes back (Zeigarnik)
     ("ON YOUR MIND", 0.3),
     ("AN EMAIL ARRIVED", 0.7), ("AN OPERATOR ANSWERED", 0.75), ("A HELPER ANSWERED", 0.8),   # 2026-11-13: a recruited operator replied
-    ("YOUR WORK", 0.45),
+    ("YOUR WORK -", 0.45),               # 2026-12-05 (watch): was "YOUR WORK" - it also swallowed "YOUR WORK CAME BACK" (an answer
+                                         # owed in the chat that asked) into a private wish; the owner waited twice for his inbox check
     # 2026-11-01 (watch): reasons from his life outside the app were silently dropped (no weight) - a payment, a reply
     ("MONEY ARRIVED", 0.9), ("A MISTAKE OF YOURS", 0.9), ("SOMEONE ANSWERED YOU", 0.7), ("SOMEONE MENTIONED YOU", 0.6),
     ("SOMEONE QUOTED YOU", 0.5), ("A NEW FOLLOWER", 0.4),
