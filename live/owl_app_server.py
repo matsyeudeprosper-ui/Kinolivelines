@@ -22105,7 +22105,7 @@ def _lane_log(line):
 
 
 _APP_STATE_F = os.path.join(WORKERS_DIR, "app_state.json")
-_OUTBOX_F = os.path.join(WORKERS_DIR, "outbox.json")
+_OUTBOX_F = os.path.join(WORKERS_DIR, "outbox.jsonl")   # append-only lines: no file swap (a swap refused by Windows held the lock 18 s)
 
 
 def _lane_any_worker():
@@ -22140,10 +22140,18 @@ def _lane_outbox_loop():
         try:
             if not os.path.exists(_OUTBOX_F):
                 continue
+            if not os.path.getsize(_OUTBOX_F):
+                continue
+            Q = []
             with _ks.xlock("worker_outbox"):
-                Q = _ks.read(_OUTBOX_F, []) or []
-                if Q:
-                    _ks.write(_OUTBOX_F, [])
+                with open(_OUTBOX_F, "r+", encoding="utf-8") as _of:
+                    for _ln in _of.read().splitlines():
+                        try:
+                            Q.append(json.loads(_ln))
+                        except Exception:
+                            pass
+                    _of.seek(0)
+                    _of.truncate()
             for it in Q:
                 try:
                     if it.get("id") in seen:
@@ -27659,8 +27667,9 @@ def _urge_tick():
 
 def _companion_loop():
     try:                                               # 2026-11-21 (v4 step 4 D): load the memory-by-meaning model at start
-        _rc()
-        __import__("kino_recall").warm()
+        if KINO_LANE in ("", "cognition"):             # 2026-12-05: not in the trading worker (it never recalls by meaning)
+            _rc()
+            __import__("kino_recall").warm()
     except Exception:
         pass
     time.sleep(90 if not KINO_LANE else 5)

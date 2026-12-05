@@ -41,7 +41,7 @@ import kino_state as K   # noqa: E402
 
 STOP_F = os.path.join(WD, LANE + ".stop")
 HEALTH_F = os.path.join(WD, LANE + ".health.json")
-OUTBOX_F = os.path.join(WD, "outbox.json")
+OUTBOX_F = os.path.join(WD, "outbox.jsonl")
 STATE_F = os.path.join(WD, "app_state.json")
 APP_F = os.path.join(DIR, "owl_app_server.py")
 T0 = time.time()
@@ -106,10 +106,12 @@ def _say(cid, user, event=None, notify=False, important=False):
     """in place of the app's _chat_quick: Kino's words are spoken by the app, from the outbox (taken once, in order)"""
     it = {"id": uuid.uuid4().hex, "t": time.time(), "lane": LANE, "cid": cid, "uid": (user or {}).get("id"),
           "event": event, "notify": bool(notify), "important": bool(important)}
+    t0 = time.time()
     with K.xlock("worker_outbox"):
-        Q = K.read(OUTBOX_F, []) or []
-        Q.append(it)
-        K.write(OUTBOX_F, Q[-300:])
+        with open(OUTBOX_F, "a", encoding="utf-8") as f:
+            f.write(json.dumps(it, ensure_ascii=False) + "\n")
+    if time.time() - t0 > 1:
+        log("OUTBOX_SLOW %.1fs" % (time.time() - t0))
     SENT["n"] += 1
     log("OUTBOX_PUT %s %s" % (cid, str(event or "(listen)")[:100]))
     # the caller counted this chat busy for a turn that, here, is only handed over: the app counts its own
