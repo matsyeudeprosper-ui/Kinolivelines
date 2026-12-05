@@ -15,7 +15,7 @@ import io, json, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_introspect.json")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_introspect")
 # a cheap ear for "this message talks about how I feel" - only then is the check worth a call
 FEEL_RE = re.compile(r"\b(i feel|i'm feeling|feeling|i felt|my mood|tired|drained|worried|uneasy|proud|sad|irritated|annoyed|restless|"
                      r"tender|glad|happy|sheepish|embarrassed|stung|frustrated|calm|nervous|excited|"

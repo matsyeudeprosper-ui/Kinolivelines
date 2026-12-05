@@ -19,7 +19,7 @@ import io, json, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LEDGER = os.path.join(HERE, "kino_commitments.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_commit")
 KINDS = ("test", "build", "show", "check", "tell", "other")
 DEFAULT_MIN = {"test": 3, "build": 10, "show": 2, "check": 10, "tell": 1440, "other": 30}
 # a message worth reading for commitments (the extraction call costs ~$0.002 - not on every "ok")

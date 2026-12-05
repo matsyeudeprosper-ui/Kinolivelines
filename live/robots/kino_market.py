@@ -28,7 +28,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_market.json")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_market")
 
 CHANNELS = {
     "bluesky":   {"status": "live", "note": "his own account - skeet"},

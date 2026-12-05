@@ -28,7 +28,7 @@ import json, os, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_meditate.json")
 LOG = os.path.join(HERE, "kino_meditate.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_meditate")
 _BUSY = {"on": False}
 STEP_GAP_S = 600                 # at most one meditation step every 10 min (cost - owner 27/11: the plan is precious)
 MAX_GEN = 3                      # a chain of thought goes up to 3 links past the first impression

@@ -19,7 +19,7 @@ import io, json, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_episodes.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_episodes")
 _STOP = set(("avec dans pour cette celui celle ceux elle elles nous vous leur leurs mais donc alors comme très plus moins tout tous toute toutes "
              "être avoir fait faire dire être aussi encore déjà quand même chose choses autre autres juste bien entre sans sous vers chez "
              "that this with from have been were they them their what when your will would could should about there here just like "

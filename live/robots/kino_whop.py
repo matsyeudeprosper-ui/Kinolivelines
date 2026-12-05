@@ -37,7 +37,7 @@ BASE = {"sandbox": "https://sandbox-api.whop.com/api/v1", "production": "https:/
 INBOX = os.path.join(HERE, "whop_inbox.jsonl")
 LOG = os.path.join(HERE, "kino_whop.log")
 DEFAULT_CCY = "eur"
-_LK = threading.RLock()
+_LK = __import__("kino_state").xlock("kino_whop")
 
 
 def _log(t):

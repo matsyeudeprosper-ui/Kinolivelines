@@ -17,7 +17,7 @@ import io, json, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_person.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_person")
 SHORT = 40            # chars: a short answer
 
 

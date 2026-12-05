@@ -30,7 +30,7 @@ def on():
         return bool(json.load(open(CFG, encoding="utf-8")).get("on"))
     except Exception:
         return False
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_postcard")
 
 
 def _log(line):

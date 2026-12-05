@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_plan.json")
 MEASURES = ("earned", "mine", "balance", "followers", "paid", "leads_won")
 STATUSES = ("idea", "tried", "waiting", "won", "lost", "dropped")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_plan")
 
 
 def _load():

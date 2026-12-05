@@ -45,6 +45,8 @@ def _replace_retry(src, dst, *a, **kw):
 os.replace = _replace_retry
 
 DIR = r"C:\Projects\KinoliveLines\live"
+if os.path.join(DIR, "robots") not in sys.path:      # 2026-12-05 (worker split): kino_state locks from the first lines
+    sys.path.insert(0, os.path.join(DIR, "robots"))
 TERMINAL = r"C:\Projects\MT5-KinoliveTrader\terminal64.exe"
 LOGIN = 223985697          # 2026-09-07: the Pro master account
                            # (was 134499778 - stale after the account
@@ -334,6 +336,7 @@ def queue_push(uid, title, body, path=None, sticky=False, urgent=False, tag=None
     """One line for the push notifier (it also writes the member's inbox). 2026-10-19: path = the page a tap opens,
     sticky = stays on screen until touched, tag = groups / replaces (the workshop AI uses "atelier")."""
     try:
+      with __import__("kino_state").xlock("push_queue"):     # 2026-12-05: the notifier and the workers write it too
         qf = os.path.join(DIR, "owl_push_queue.json")
         try:
             q = json.load(open(qf, encoding="utf-8"))
@@ -349,7 +352,7 @@ def queue_push(uid, title, body, path=None, sticky=False, urgent=False, tag=None
         if tag:
             it["tag"] = tag
         q.append(it)
-        json.dump(q, open(qf, "w", encoding="utf-8"), ensure_ascii=False)
+        _jsave(qf, q)
     except Exception:
         pass
 
@@ -570,7 +573,7 @@ FUNNEL_CLIENT = ("landing", "offers", "choose")
 # 2026-10-11 (owner): what visitors do on the landing (anonymous, one per session)
 LANDING_EVENTS = ("proof_seen", "proof_switch", "proof_open", "demo_open", "tg_open", "faq_more", "calc_use", "kino_pitch")
 FN_JS = "function fn(e){try{var k='fn_'+e;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');navigator.sendBeacon('/fn','e='+e);}catch(x){}}"
-_fn_lock = threading.Lock()
+_fn_lock = __import__("kino_state").xlock("app_funnel")
 
 
 def fn_count(ev):
@@ -625,7 +628,7 @@ def funnel_page():
 
 
 USAGE_FILE = os.path.join(DIR, "owl_usage.json")
-_us_lock = threading.Lock()
+_us_lock = __import__("kino_state").xlock("app_usage")
 _us_acct_day = {}
 USAGE_SKIP = ("demo", "fresh")
 
@@ -16696,7 +16699,7 @@ def _chat_save(c):
                     x["nochart"] = 1
     except Exception:
         pass
-    tmp = _chat_path(c["id"]) + ".%d.tmp" % threading.get_ident()
+    tmp = _chat_path(c["id"]) + ".%d.%d.tmp" % (os.getpid(), threading.get_ident())
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(c, f, ensure_ascii=False, separators=(",", ":"))
     for k in range(3):                   # Windows refuses the swap while the page's poll is reading the file (os.replace itself waits 4 s since 2026-10-23)
@@ -17562,7 +17565,7 @@ def _chat_deliver(cid, user, v):
 
 
 REMIND_FILE = os.path.join(DIR, "robots", "kino_reminders.json")
-_REMIND_LK = threading.Lock()
+_REMIND_LK = __import__("kino_state").xlock("app_remind")
 
 
 def _reminder_add(user, cid, v):
@@ -17595,6 +17598,9 @@ def _reminder_tick():
     while True:
         _yield_bg()                                   # 2026-12-04: a member's reply goes first
         time.sleep(30)
+        _lane_beat("reminders")
+        if not _lane_mine("operations"):              # 2026-12-05 (worker split): rings in one process only
+            continue
         if time.time() - _sw > 3600:
             _sw = time.time()
             def _sweep():                       # 2026-11-22 (owner: "I still don't see the images"): it ran outside any try
@@ -18104,8 +18110,16 @@ def _jload(p, d):
 
 
 def _jsave(p, o):
-    json.dump(o, open(p + ".tmp", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    os.replace(p + ".tmp", p)
+    tmp = "%s.%d.%d.tmp" % (p, os.getpid(), threading.get_ident())     # 2026-12-05: two processes never share a temp file
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(o, f, ensure_ascii=False, indent=1)
+    for _i in range(50):
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            time.sleep(0.02)
+    os.replace(tmp, p)
 
 
 def _rc_norm(x):
@@ -18861,7 +18875,12 @@ def _track_text(uid):
 
 
 def _chat_lock(cid):
-    return _CHAT_LOCKS.setdefault(cid, threading.Lock())
+    # 2026-12-05 (worker split): one chat, one writer at a time - across the app AND the workers (kino_state.xlock)
+    lk = _CHAT_LOCKS.get(cid)
+    if lk is None:
+        import hashlib as _hl
+        lk = _CHAT_LOCKS.setdefault(cid, __import__("kino_state").xlock("chat_" + _hl.sha1(str(cid).encode("utf-8")).hexdigest()[:16]))
+    return lk
 
 
 _CHAT_WAIT, _CHAT_TYPING, _CHAT_PENDING = set(), {}, {}
@@ -19536,10 +19555,12 @@ def _commit_loop():
     time.sleep(150)
     while True:
         _yield_bg()                                   # 2026-12-04: a member's reply goes first
+        _lane_beat("commit")
         try:
-            _rc()
-            import kino_commit as _KC
-            _KC.tick(_commit_H())
+            if _lane_mine("cognition"):
+                _rc()
+                import kino_commit as _KC
+                _KC.tick(_commit_H())
         except Exception:
             pass
         time.sleep(60)
@@ -19765,7 +19786,7 @@ ONE_TEST_UIDS = ("fresh", "demo", "std")    # test chats never feed his memory o
 # revenge trading" twice and quietly sent 0.01 after the owner had said "stick to the rules". His rules now live apart, per
 # person, numbered, and come first in what Kino knows: he may say once that he disagrees, his cards and orders follow them.
 RULES_FILE = os.path.join(DIR, "robots", "kino_rules.json")
-_RULES_LK = threading.Lock()
+_RULES_LK = __import__("kino_state").xlock("app_rules")
 
 
 def _rules_of(uid):
@@ -21751,6 +21772,8 @@ def _auto_watch_loop():
     _pinned = [0.0]
     while True:
         time.sleep(5)
+        if not _lane_mine("trading"):                 # 2026-12-05 (worker split)
+            continue
         try:
             m = _jload(os.path.join(DIR, "robots", "chart_chat.json"), {}) or {}
             if not m:
@@ -22037,8 +22060,186 @@ def chat_order(user, body):
     return {"ok": True, "done": ok, "info": info}
 
 
+# ---- 2026-12-05 (owner: "Conversation, Cognition, Operations and Trading as independent processes, with one shared memory";
+# "conversations get reserved capacity, but background work keeps living - genuine parallel operation, not pausing").
+# The same loops run in a worker process (live/kino_worker.py <lane>) that imports this file without its web server. Each
+# piece of background work belongs to one lane; _lane_mine(lane) says whether THIS process does it now:
+#   - a worker does its own lane only;
+#   - the app does a lane only while no worker holds that lane's lease (robots/.locks/lane_<lane>.lease, an OS lock: freed
+#     the instant the worker dies) - so stopping a worker, or it crashing, hands the lane straight back to the app.
+# Switch a lane to its worker: create robots/workers/<lane>.on (the app's supervisor starts and restarts it); delete the
+# file to roll back (the supervisor stops the worker, the app takes the lane again). Memory is shared through the same
+# files, now under kino_state's cross-process locks. A worker never answers a person itself: what it wants to say goes
+# through robots/workers/outbox.json and the app speaks it (one place streams, one place owns the chat page).
+KINO_LANE = os.environ.get("KINO_LANE") or ""
+WORKERS_DIR = os.path.join(DIR, "robots", "workers")
+LANES = ("cognition", "operations", "trading")
+_LEASES, _LANE_SEEN = {}, {}
+
+
+def _lane_mine(lane):
+    if lane == "conversation":
+        return not KINO_LANE
+    if KINO_LANE:
+        return KINO_LANE == lane
+    now = time.time()
+    c = _LANE_SEEN.get(lane)
+    if c and now - c[0] < 5:
+        return c[1]
+    try:
+        L = _LEASES.get(lane) or _LEASES.setdefault(lane, __import__("kino_state").lease("lane_" + lane))
+        mine = not L.held_elsewhere()
+    except Exception:
+        mine = True
+    _LANE_SEEN[lane] = (now, mine)
+    return mine
+
+
+def _lane_log(line):
+    try:
+        os.makedirs(WORKERS_DIR, exist_ok=True)
+        with open(os.path.join(WORKERS_DIR, "workers.log"), "a", encoding="utf-8") as f:
+            f.write("%s %s[%d] %s\n" % (time.strftime("%m-%d %H:%M:%S"), KINO_LANE or "app", os.getpid(), line))
+    except Exception:
+        pass
+
+
+_APP_STATE_F = os.path.join(WORKERS_DIR, "app_state.json")
+_OUTBOX_F = os.path.join(WORKERS_DIR, "outbox.json")
+
+
+def _lane_any_worker():
+    return any(not _lane_mine(l) for l in LANES)
+
+
+def _lane_state_pub():
+    """app -> workers: who is in a chat right now, which chats are busy. A worker's loops read the same names they read
+    when they lived in the app (in_talk, a reply running, a build going on) - from this snapshot, every 2 s."""
+    _ks = __import__("kino_state")
+    while True:
+        time.sleep(2)
+        try:
+            if not _lane_any_worker():
+                continue
+            _ks.write(_APP_STATE_F, {"t": time.time(), "pid": os.getpid(),
+                                     "CHAT_Q": dict(_CHAT_Q), "CHAT_B": list(_CHAT_B), "CHAT_WAIT": list(_CHAT_WAIT),
+                                     "CHAT_SEEN": {k: list(v) if isinstance(v, (list, tuple)) else v for k, v in list(_CHAT_SEEN.items())},
+                                     "LAST_SEEN": dict(_LAST_SEEN), "CHART_SEEN": dict(_CHART_SEEN),
+                                     "REPLYING": dict(_rc().W._REPLYING)})
+        except Exception as e:
+            _lane_log("STATE_PUB_ERR %s" % e)
+
+
+def _lane_outbox_loop():
+    """workers -> app: a turn a worker decided on (his wish to talk, a result to bring back, a report) is spoken here, in
+    the app - taken and emptied in one locked step, each id once (a crash between the two loses a line, never doubles it)"""
+    _ks = __import__("kino_state")
+    seen = []
+    while True:
+        time.sleep(1)
+        try:
+            if not os.path.exists(_OUTBOX_F):
+                continue
+            with _ks.xlock("worker_outbox"):
+                Q = _ks.read(_OUTBOX_F, []) or []
+                if Q:
+                    _ks.write(_OUTBOX_F, [])
+            for it in Q:
+                try:
+                    if it.get("id") in seen:
+                        continue
+                    seen.append(it.get("id"))
+                    del seen[:-500]
+                    age = time.time() - float(it.get("t") or 0)
+                    u = _user_by_id(it.get("uid")) if it.get("uid") else None
+                    if not u or not it.get("cid"):
+                        _lane_log("OUTBOX_DROP no user/chat %s" % str(it)[:200])
+                        continue
+                    if age > 1200:
+                        _lane_log("OUTBOX_STALE %.0fs %s %s" % (age, it.get("cid"), str(it.get("event") or "")[:80]))
+                        continue
+                    _CHAT_Q[it["cid"]] = _CHAT_Q.get(it["cid"], 0) + 1     # the turn releases it when it ends
+                    threading.Thread(target=_chat_quick, args=(it["cid"], u, it.get("event")),
+                                     kwargs={"notify": bool(it.get("notify")), "important": bool(it.get("important"))},
+                                     daemon=True).start()
+                    _lane_log("OUTBOX_SPEAK from %s after %.1fs %s %s" % (it.get("lane"), age, it["cid"],
+                                                                           str(it.get("event") or "(listen)")[:80]))
+                except Exception as e:
+                    _lane_log("OUTBOX_ERR %s" % e)
+        except Exception as e:
+            _lane_log("OUTBOX_LOOP_ERR %s" % e)
+
+
+_LANE_BEATS = {}
+
+
+def _lane_beat(name):
+    _LANE_BEATS[name] = time.time()
+
+
+_SUP = {}
+
+
+def _lane_app_services():
+    """what must live in the app whoever does the urge tick: his fediverse home (binds :8095), the WhatsApp client loop"""
+    try:
+        __import__("kino_fedi").start()
+    except Exception:
+        pass
+    try:
+        __import__("kino_whatsapp").start()
+    except Exception:
+        pass
+
+
+def _lane_supervisor():
+    """the app keeps each switched-on worker alive: started when its lane is free, restarted after a crash (60 s apart; after
+    5 crashes in 30 min it waits 30 min and the app keeps doing the lane meanwhile), stopped when its switch is removed"""
+    import subprocess
+    time.sleep(20)
+    while True:
+        if _lane_any_worker():
+            _lane_app_services()
+        for lane in LANES:
+            try:
+                on = os.path.exists(os.path.join(WORKERS_DIR, lane + ".on"))
+                L = _LEASES.get(lane) or _LEASES.setdefault(lane, __import__("kino_state").lease("lane_" + lane))
+                held = L.held_elsewhere()
+                st = _SUP.setdefault(lane, {"starts": [], "last": 0})
+                stopf = os.path.join(WORKERS_DIR, lane + ".stop")
+                if not on:
+                    if held and not os.path.exists(stopf):
+                        open(stopf, "w").write("switched off %s" % time.strftime("%H:%M:%S"))
+                        _lane_log("SUP %s switched off - asking the worker to stop" % lane)
+                    continue
+                if held:
+                    continue
+                now = time.time()
+                st["starts"] = [t for t in st["starts"] if now - t < 1800]
+                if now - st["last"] < 60 or (len(st["starts"]) >= 5 and now - st["last"] < 1800):
+                    continue
+                try:
+                    os.remove(stopf)
+                except Exception:
+                    pass
+                st["last"] = now
+                st["starts"].append(now)
+                lg = open(os.path.join(WORKERS_DIR, lane + ".out.log"), "a", encoding="utf-8")
+                pw = sys.executable.replace("pythonw.exe", "python.exe")
+                p = subprocess.Popen([pw, os.path.join(DIR, "kino_worker.py"), lane], cwd=DIR, stdout=lg, stderr=lg,
+                                     stdin=subprocess.DEVNULL, close_fds=True,
+                                     creationflags=0x00000008 | 0x00000200 | 0x08000000)   # detached, own group, no window
+                _lane_log("SUP %s started pid %d (start %d in 30 min)" % (lane, p.pid, len(st["starts"])))
+            except Exception as e:
+                _lane_log("SUP_ERR %s %s" % (lane, e))
+        time.sleep(15)
+
+
 def _yield_bg():
-    """2026-12-04 (owner: replies in seconds): background work waits while a member's reply is being built"""
+    """2026-12-04 (owner: replies in seconds): background work waits while a member's reply is being built.
+    2026-12-05 (worker split): only in the app - a worker is its own process, it goes on in parallel (owner: "not pausing")"""
+    if KINO_LANE:
+        return
     try:
         _rc().W.yield_to_replies()
     except Exception:
@@ -24268,19 +24469,44 @@ _NIGHT_DONE = {}     # job -> UTC day it ran (2026-10-24: the night mind restart
 
 
 def _night_once(job):
-    """True once per UTC day per job; marks it at the START so a crash cannot loop it"""
+    """True once per UTC day per job; marks it at the START so a crash cannot loop it. 2026-12-05 (worker split): the mark
+    is on disk and taken under one cross-process lock - an app restart, or the lane moving to a worker inside the night
+    window, no longer runs the night job a second time"""
     d = time.strftime("%Y-%m-%d", time.gmtime())
     if _NIGHT_DONE.get(job) == d:
         return False
-    _NIGHT_DONE[job] = d
-    return True
+    try:
+        _ks = __import__("kino_state")
+        _nf = os.path.join(DIR, "robots", "workers", "night_done.json")
+        os.makedirs(os.path.dirname(_nf), exist_ok=True)
+        _got = []
+
+        def _mark(D):
+            if D.get(job) != d:
+                D[job] = d
+                _got.append(1)
+        _ks.update(_nf, _mark)
+        _NIGHT_DONE[job] = d
+        return bool(_got)
+    except Exception:
+        _NIGHT_DONE[job] = d
+        return True
 
 
 def _mem_get(uid):
-    try:
-        return json.load(open(_mem_file(uid), encoding="utf-8"))
-    except Exception:
-        return {"notes": []}
+    # 2026-12-05 (worker split): a file caught mid-swap by another process (Windows refuses the open for an instant) is read
+    # again - an empty memory here, saved back by _mem_note_safe, would erase what Kino knows about the person
+    for _i in range(40):
+        try:
+            with open(_mem_file(uid), encoding="utf-8") as _f:
+                return json.load(_f)
+        except FileNotFoundError:
+            return {"notes": []}
+        except (PermissionError, ValueError):
+            time.sleep(0.05)
+        except Exception:
+            break
+    return {"notes": []}
 
 
 def _mem_put(uid, m):
@@ -26660,8 +26886,10 @@ def _inner_engine_loop():
     time.sleep(120)
     while True:
         _yield_bg()                                   # 2026-12-04: a member's reply goes first
+        _lane_beat("inner_engine")
         try:
-            _inner_engine_once()
+            if _lane_mine("cognition"):
+                _inner_engine_once()
         except Exception:
             pass
         time.sleep(60)
@@ -26864,17 +27092,20 @@ def _inner_clock_loop():
     time.sleep(60)
     while True:
         _yield_bg()                                   # 2026-12-04: a member's reply goes first
+        _lane_beat("inner_clock")
         try:
-            if INNER_ON:
+            if INNER_ON and _lane_mine("cognition"):
                 _inner_clock_once()
         except Exception:
             pass
         try:
-            _chat_watch_once()
+            if _lane_mine("conversation"):            # a stuck chat is retried where chats are answered: the app
+                _chat_watch_once()
         except Exception:
             pass
         try:
-            _pkg_watch()
+            if _lane_mine("trading"):
+                _pkg_watch()
         except Exception:
             pass
         time.sleep(30)
@@ -27023,11 +27254,12 @@ def _urge_tick():
                 except Exception:
                     pass
                 try:                                   # 2026-11-01: his own fediverse home (Caddy kino.owltrader.duckdns.org -> :8095)
-                    __import__("kino_fedi").start()
+                    if _lane_mine("conversation"):     # 2026-12-05: it binds :8095 - the app's
+                        __import__("kino_fedi").start()
                 except Exception:
                     pass
                 try:                                   # 2026-11-07: WhatsApp (clients, business only) - a 20 s loop, idempotent
-                    if pm == "kino":
+                    if pm == "kino" and _lane_mine("conversation"):   # 2026-12-05: clients' chats live in the app
                         __import__("kino_whatsapp").start()
                 except Exception:
                     pass
@@ -27375,29 +27607,36 @@ def _companion_loop():
         __import__("kino_recall").warm()
     except Exception:
         pass
-    time.sleep(90)
+    time.sleep(90 if not KINO_LANE else 5)
     while True:
         _yield_bg()                                   # 2026-12-04: a member's reply goes first
-        try:
-            _companion_tick()
-        except Exception:
-            pass
-        try:
-            _urge_tick()
-        except Exception:
-            pass
-        try:
-            _ghost_feed_refresh()
-        except Exception:
-            pass
-        try:
-            _kino_robot_tick()
-        except Exception:
-            pass
-        try:
-            _lab_news()
-        except Exception:
-            pass
+        _lane_beat("companion")
+        _cog = _lane_mine("cognition")                # 2026-12-05 (worker split): each piece runs in exactly one process
+        if _cog:
+            try:
+                _companion_tick()
+            except Exception:
+                pass
+            try:
+                _urge_tick()
+            except Exception:
+                pass
+        if _lane_mine("trading"):
+            try:
+                _ghost_feed_refresh()
+            except Exception:
+                pass
+            try:
+                _kino_robot_tick()
+            except Exception:
+                pass
+            try:
+                _lab_news()
+            except Exception:
+                pass
+        if not _cog:
+            time.sleep(120)
+            continue
         try:                 # 2026-10-19 (roadmap level 5): the night shift, 01:00-03:00 UTC, one member at a time
             if 1 <= time.gmtime().tm_hour < 3 and not _NIGHT_BUSY and _night_once("shift"):
                 def _ns():
@@ -33300,7 +33539,7 @@ def _restart_acct_bots(uid):
     return True
 
 
-_ACCT_LOCK = threading.Lock()
+_ACCT_LOCK = __import__("kino_state").xlock("app_accounts")
 
 
 def acct_robot_apply(uid, rid, by="member"):
@@ -42116,6 +42355,8 @@ if __name__ == "__main__":
     _hook_steps()
     threading.Thread(target=_inner_engine_loop, daemon=True).start()  # 2026-10-20: feelings, thoughts, daydreams   # 2026-10-20: Kino's intuition for when to write again     # 2026-10-19: the workshop AI reaches out on its own
     threading.Thread(target=_robot_pending_watch, daemon=True).start()
+    for _lt in (_lane_state_pub, _lane_outbox_loop, _lane_supervisor):   # 2026-12-05 (worker split): app <-> workers
+        threading.Thread(target=_lt, daemon=True, name=_lt.__name__).start()
     try:                                 # 2026-12-05: his own-gaps note is read at start, not on the first member's reply
         __import__("kino_brainhealth")
     except Exception:

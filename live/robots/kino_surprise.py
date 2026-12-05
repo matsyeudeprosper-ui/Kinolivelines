@@ -19,7 +19,7 @@ import io, json, math, os, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_surprise.json")
 CHATS = os.path.join(HERE, "chats")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_surprise")
 
 
 def _load():

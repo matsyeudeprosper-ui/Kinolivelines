@@ -21,7 +21,7 @@ import json, os, re, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_debate.json")
 LOG = os.path.join(HERE, "kino_debate.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_debate")
 _BUSY = set()
 LIVE_MIN = 45                    # a discussion is "on" while the last real exchange about it is this recent
 MAX_CHECKS = 4                   # searches per exchange: enough to have real facts, not a research paper

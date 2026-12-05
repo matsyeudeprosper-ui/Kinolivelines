@@ -16,7 +16,7 @@ import io, json, os, re, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 F = os.path.join(HERE, "kino_belief.json")
 LOG = os.path.join(HERE, "kino_belief.log")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_belief")
 WORDS = [(0.85, "sûr / certain"), (0.65, "je parie / je pense vraiment"), (0.5, "à vue de nez / je dirais"), (0.0, "je ne sais pas / pile ou face")]
 
 

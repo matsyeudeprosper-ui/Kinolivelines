@@ -21,7 +21,7 @@ import io, json, math, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_percept.json")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_percept")
 ALPHA = 0.06            # how fast drift and spread follow (scaled by attention)
 LR = 0.05               # how fast persistence and the trust in the prior are learned (scaled by attention)
 SURPRISE = 2.5          # |z| for a surprise at middle attention (2.0 attended .. 3.0 in the background)

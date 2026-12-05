@@ -19,7 +19,7 @@ import json, os, re, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_workspace.json")
 LOG = os.path.join(HERE, "kino_workspace.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_workspace")
 IGNITE = 0.35          # below this nothing reaches awareness
 MARGIN = 0.20          # a newcomer must beat what is on stage by this much (0.10 gave 27 switches in an hour of chat)
 FADE_MIN = 40.0        # half-life of salience while on stage (minutes) - habituation

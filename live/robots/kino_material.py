@@ -11,7 +11,7 @@ import io, json, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 F = os.path.join(HERE, "kino_material.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_material")
 REFRESH_S = 3 * 3600
 KINDS = ("robot", "lab", "market", "me", "them")
 

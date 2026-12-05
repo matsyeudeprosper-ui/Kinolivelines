@@ -16,7 +16,7 @@ import json, math, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_world.json")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_world")
 NEAR = 0.50            # bge-m3: a past case this close in meaning is evidence about this one
 MAX_PULL = 0.70        # never replace his own judgement entirely
 FULL_AT = 4.0          # evidence weight at which the record pulls fully (MAX_PULL)

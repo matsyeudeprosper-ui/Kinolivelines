@@ -17,7 +17,7 @@ import json, math, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_implicit.json")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_implicit")
 MERGE = 0.86          # two texts this close in meaning are one trace
 NEAR = 0.44           # below this a trace does not pull (bge-m3 measured 29/11: related 0.47-0.61, unrelated 0.30-0.40)
 HALF_LIFE_D = 30.0

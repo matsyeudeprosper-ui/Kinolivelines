@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 STORE = os.path.join(HERE, "kino_ways.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_ways")
 MAX = 40
 
 SYSTEM = """You keep Kino's notebook about ONE person: what this person has told him about how THEY do things and how they

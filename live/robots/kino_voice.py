@@ -31,7 +31,7 @@ import io, json, os, re, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOLD = os.path.join(HERE, "kino_told.json")
 LOG = os.path.join(HERE, "voice.log")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_voice")
 WINDOW = 120
 DUP_WIN = 1800
 FIX_WIN = 1800

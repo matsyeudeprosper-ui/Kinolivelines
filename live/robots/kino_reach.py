@@ -21,7 +21,7 @@ import unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_reach.json")
 LOG = os.path.join(HERE, "kino_reach.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_reach")
 
 OWNER_UID = "std"                    # the owner's gig account (his accounts: kino/std/expenses) - default remote helper for France
 OWNER_PROFILE = {"name": "Matsy", "kind": "remote", "langs": ["fr", "en"], "country": "france", "city": "",

@@ -13,7 +13,7 @@ import io, json, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 F = os.path.join(HERE, "kino_feedback.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_feedback")
 
 KINDS = {
     "repeat":   r"tu (te )?r[ée]p[èe]tes|tu radotes|tu (me )?l'as? d[ée]j[àa] di[ts]|encore (la|le|une|un) m[êe]me|toujours (la|le) m[êe]me|you('ve| have)? (already )?said|you repeat",

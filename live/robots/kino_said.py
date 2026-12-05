@@ -16,7 +16,7 @@ import io, json, os, re, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_said.json")
 LOG = os.path.join(HERE, "kino_said.log")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_said")
 KINDS = ("taste", "experience", "habit", "opinion", "trait")
 FIRST_PERSON = re.compile(r"\b(je|j['’]|moi|perso|mon|ma|mes)\b", re.I)
 # trading talk is handled by his opinions ledger (kino_self opinions) - not here

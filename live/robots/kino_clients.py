@@ -12,7 +12,7 @@ import json, os, re, threading, time, urllib.parse, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(HERE, "kino_clients")
 LOG = os.path.join(HERE, "kino_clients.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_clients")
 os.makedirs(DIR, exist_ok=True)
 
 ROLE = """You are Kino, an AI, the main worker of Kinoverse - a small studio that makes websites (with online booking and reminders),

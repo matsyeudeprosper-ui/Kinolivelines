@@ -14,7 +14,7 @@ KEY = r"C:\ProgramData\kino_secret\anthropic_api.txt"
 LOG = os.path.join(HERE, "kino_meet.log")
 MODEL = "claude-haiku-5-5"
 PER_IP, DAY_CAP = 5, 400
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_meet")
 _USE = {"day": "", "ip": {}, "n": 0}
 
 _SYS = {"t": 0.0, "v": None}

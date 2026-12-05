@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LEDGER = os.path.join(HERE, "kino_deeds.json")
 CANF = os.path.join(HERE, "kino_can.json")
 LOG = os.path.join(HERE, "deed.log")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_deed")
 RECENT_S = 120
 KINDS = ("test", "build", "luck", "ghost", "measure")
 _SENT = re.compile(r"(?<=[.!?])\s+")

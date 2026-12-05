@@ -15,7 +15,7 @@ STORE = os.path.join(HERE, "kino_earnings.json")
 CONFIG = os.path.join(os.path.dirname(HERE), "owl_nest_config.json")
 MAX_USD = 1000
 PER_DAY = 10
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_pay")
 
 
 def _load():

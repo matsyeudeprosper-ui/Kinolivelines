@@ -22,7 +22,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 LINKS = os.path.join(HERE, "kino_chatlinks.json")           # {"tok": {tok: channel key}, "uid": {uid: [channel keys]}}
 BASE = "https://chat.kinoverseai.com"   # 2026-11-12: chat.kinoverseai.com (was chat.owltrader.duckdns.org, still served)
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_chatapp")
 
 
 def _ld():

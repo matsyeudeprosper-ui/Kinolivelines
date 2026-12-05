@@ -17,7 +17,7 @@ STORE = os.path.join(HERE, "kino_shop.json")
 SHOP_DIR = r"C:\KinoWorld\shop"
 SECRET = r"C:\ProgramData\kino_secret\fedi_key.pem"      # any admin-only secret works as the HMAC key for delivery links
 BUYS_DAY, BUYS_HOUR_IP = 30, 3
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_shop")
 _IP = {}
 
 

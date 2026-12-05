@@ -23,7 +23,7 @@ SCOPES = "tweet.read tweet.write users.read offline.access like.read like.write 
 # 2026-11-05 (owner: "all abilities to manage freely the channels, he owns them"): likes and follows added - an account
 # authorized before that keeps posting; the new abilities need one more "Authorize" by the owner (auth_url)
 API = "https://api.x.com/2/"
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_x")
 
 
 def _log(t):

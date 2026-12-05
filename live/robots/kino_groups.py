@@ -14,7 +14,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 GDIR = os.path.join(HERE, "kino_groups")
 LOG = os.path.join(HERE, "kino_groups.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_groups")
 _PEND = {}                 # gid -> time of the last member message (Kino waits for the burst to end)
 KINO_DAY_CAP = 150         # Kino's turns per group per day (cost guard)
 MAX_MEMBERS = 12

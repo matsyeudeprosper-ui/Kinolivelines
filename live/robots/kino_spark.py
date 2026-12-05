@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 HERE = os.path.dirname(os.path.abspath(__file__))
 F = os.path.join(HERE, "kino_spark.json")
 LOG = os.path.join(HERE, "spark.log")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_spark")
 PRESENT = None            # set by the server: PRESENT(uid) -> bool (in the app < 2 min, or answered < 10 min)
 
 STOP = set("""le la les un une des du de et ou à au aux en pour par sur avec sans dans que qui quoi dont où ce cet cette ces son sa ses

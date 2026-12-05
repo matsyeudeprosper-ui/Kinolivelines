@@ -17,7 +17,7 @@ import json, math, os, random, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, "kino_inner.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_inner")
 HALF = {"excitement": 3, "worry": 6, "curiosity": 4, "boredom": 2, "pride": 5, "annoyance": 4,     # hours
         # 2026-10-23 (owner: "more human, real"): feelings born in the conversation itself, each with a lever on what he does
         "stung": 2, "warmth": 6, "tender": 3, "playful": 2, "glad": 3, "embarrassed": 1, "closeness": 8, "careful": 2,

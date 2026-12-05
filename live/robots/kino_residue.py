@@ -21,7 +21,7 @@ import json, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_residue.json")
-_LK = threading.RLock()
+_LK = __import__("kino_state").xlock("kino_residue")
 DIMS = ("ease", "warmth", "guard", "play", "depth")
 RATE = 0.06                      # one exchange moves a trait by about 6 % of the way
 FADE_DAYS = 45                   # without talking, the manner drifts halfway back to neutral in ~45 days

@@ -17,7 +17,7 @@ import json, os, random, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_dream.json")
 LOG = os.path.join(HERE, "kino_dream.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_dream")
 KEEP_MAX = 5                     # strong memories he can afford to keep from one day
 WOKE_H = 10                      # what he woke with stays with him through the morning
 

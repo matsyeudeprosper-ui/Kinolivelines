@@ -21,7 +21,7 @@ import hashlib, io, json, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PINS = os.path.join(HERE, "kino_pins.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_facts")
 _NUM = re.compile(r"([+\-−]?\d+(?:[.,]\d+)?)\s?(\$|%|R\b|trades?|tirages?|draws?|jours?|days?|min(?:utes)?|h\b)", re.I)
 
 

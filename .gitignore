@@ -387,3 +387,5 @@ live/robots/kino_whop.log
 live/robots/kino_earnings.json
 live/robots/kino_wallet.json
 live/robots/kino_creator_briefs.json
+live/robots/.locks/
+live/robots/*.json.lock

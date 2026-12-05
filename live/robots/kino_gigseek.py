@@ -23,7 +23,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_gigseek.json")
 LOG = os.path.join(HERE, "kino_gigseek.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_gigseek")
 LINK = "https://chat.kinoverseai.com/?gigs=1"
 SCAN_EVERY_H = 6
 FRESH_DAYS = 4

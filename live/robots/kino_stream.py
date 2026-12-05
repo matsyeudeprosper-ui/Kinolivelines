@@ -17,7 +17,7 @@ import json, os, random, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_stream.json")
 LOG = os.path.join(HERE, "kino_stream.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_stream")
 
 
 def _log(line):
