@@ -191,6 +191,10 @@ def _hooks():
     except Exception:
         pass
     try:
+        A._ops_hooks()
+    except Exception:
+        pass
+    try:
         import kino_pay as _KPh0
         if A._chat_job_paid not in _KPh0.ON_PAID:
             _KPh0.ON_PAID.append(A._chat_job_paid)
@@ -202,7 +206,7 @@ threading.Thread(target=_mirror, daemon=True, name="mirror").start()
 threading.Thread(target=_health, daemon=True, name="health").start()
 _hooks()
 LOOPS = {"cognition": [A._companion_loop, A._inner_clock_loop, A._inner_engine_loop, A._commit_loop],
-         "operations": [A._reminder_tick],
+         "operations": [A._ops_loop, A._reminder_tick],
          "trading": [A._companion_loop, A._inner_clock_loop, A._auto_watch_loop]}[LANE]
 A._REMIND_ON = True          # the urge tick must not start a second reminder loop here (reminders = the operations lane)
 for fn in LOOPS:

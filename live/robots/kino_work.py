@@ -1830,6 +1830,9 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             return None
     except Exception:
         pass
+    _ls = __import__("kino_state").lease("work_" + lane)    # 2026-12-05 (worker split): one session per lane across ALL processes
+    if not _ls.take(wait=0):                                # (the lane can move between the app and a worker mid-session)
+        return None
     _BUSY[lane] = True
     t0 = time.time()
     _WIF = os.path.join(HERE, "work_inflight.json" if lane == "on" else "work_inflight_%s.json" % lane)   # restart.ps1 waits
@@ -2100,6 +2103,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         return rec
     finally:
         _BUSY[lane] = False
+        _ls.drop()
         try:
             os.remove(_WIF)
         except Exception:
