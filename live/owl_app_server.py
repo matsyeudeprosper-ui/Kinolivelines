@@ -15859,14 +15859,32 @@ def _one_fresh(user, c, slim=False):
     except Exception:
         pass
     _mk(2)
-    try:                                               # 2026-11-04: asked to remember, he searches what he holds - first
-        _lu7 = next((m for m in reversed(c.get("msgs") or []) if m.get("role") == "user"), None)
-        if _lu7 and time.time() - float(_lu7.get("t") or 0) < 1800:
-            _rcl = __import__("kino_cases").recall(_person(uid), str(_lu7.get("text") or ""), _rules_of(uid))
-            if _rcl:
-                L.append(_rcl)
-    except Exception:
-        pass
+    # 2026-12-05 (owner: "do your recommendation for the speed reply"): what this message calls up - his recall and his views -
+    # each waits up to 2-2.5 s on the meaning model; they ran one after the other in front of the waiting person. Both start
+    # now, side by side with the rest of the read, and are picked up where they belong
+    _par = {}
+
+    def _par_recall():
+        try:
+            _lu7 = next((m for m in reversed(c.get("msgs") or []) if m.get("role") == "user"), None)
+            if _lu7 and time.time() - float(_lu7.get("t") or 0) < 1800:
+                _par["recall"] = __import__("kino_cases").recall(_person(uid), str(_lu7.get("text") or ""), _rules_of(uid))
+        except Exception:
+            pass
+
+    def _par_views():
+        try:
+            if not slim and c.get("id"):
+                _lmv = " ".join(str(m.get("text") or "") for m in (c.get("msgs") or [])[-3:] if m.get("role") in ("user", "ai"))
+                _par["views"] = __import__("kino_debate").views_block(_lmv)    # v6 item 10: his views, held across talks
+        except Exception:
+            pass
+    _par_th = [threading.Thread(target=_f, daemon=True) for _f in (_par_recall, _par_views)]
+    for _t in _par_th:
+        _t.start()
+    _par_th[0].join(timeout=15)                        # 2026-11-04: asked to remember, he searches what he holds - first
+    if _par.get("recall"):
+        L.append(_par["recall"])
     # 2026-12-05 (owner: speed step 1, "prepare what Kino knows, not what he will answer"): the blocks below depend on WHO
     # is here, not on the new message - kept ready (built beside the talk, at most F3_TTL old) instead of rebuilt in front
     # of a waiting person (measured 4-16 s). What the message itself calls up (his recall, his views) is still read live.
@@ -15972,14 +15990,9 @@ def _one_fresh(user, c, slim=False):
     _mk("3recall")
     L += _fresh3_ready((uid, c.get("id"), bool(slim)), _p3)
     _mk("3ready")
-    try:                                               # 2026-11-21 (kino_debate): his views, read against this message
-        if not slim and c.get("id"):
-            _lmv = " ".join(str(m.get("text") or "") for m in (c.get("msgs") or [])[-3:] if m.get("role") in ("user", "ai"))
-            _bvw = __import__("kino_debate").views_block(_lmv)        # v6 item 10: his views, held across talks
-            if _bvw:
-                L.append(_bvw)
-    except Exception:
-        pass
+    _par_th[1].join(timeout=15)                        # 2026-11-21 (kino_debate): his views, read against this message
+    if _par.get("views"):
+        L.append(_par["views"])
     _mk(3)
     try:                                               # kino_ways: how this person does and wants things, newest word
         import kino_ways as _KWy
@@ -23000,8 +23013,27 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     except Exception:
         pass
     _stg("names")
+    if say and _fast and _pre_th:
+        # 2026-12-05 (owner: "do your recommendation for the speed reply"): the misquote check held a waiting person's reply
+        # up to 17 s. It now runs after the words are shown; if he did restate their rule wrongly, he notices it and puts it
+        # right himself in a short next message - the way a person corrects himself, nothing already shown is rewritten
+        def _mq_after(_s=say, _u=user):
+            try:
+                _pre_th[0].join(timeout=120)
+                _mqa = _pre.get("mq")
+                if not _mqa:
+                    return
+                _KO._log(cid, "MISQUOTE_AFTER", "%s | %s" % (_mqa.get("why"), _s[:120]))
+                __import__("kino_rumination").stir(_person(uid), "misquote", "I restated their rule wrongly: " + str(_mqa.get("why")))
+                _chat_quick(cid, _u, event=("YOU MISQUOTED THEM - in the message you just sent you restated their instruction (%s) "
+                                            "differently from their newest word: %s. Their newest wording: \"%s\". Put it right now, "
+                                            "briefly and in your own words, then go on." % (_mqa.get("which"), _mqa.get("why"),
+                                                                                           _mqa.get("theirs"))), notify=True)
+            except Exception as _e_mq:
+                _KO._log(cid, "MISQUOTE_ERROR", "after: %s %s" % (type(_e_mq).__name__, _e_mq))
+        threading.Thread(target=_mq_after, daemon=True).start()
     try:                                               # 2026-11-03 (kino_conflict.misquote): he heard himself misquote them
-        if say:
+        if say and not _fast:
             import kino_conflict as _KCq
             _mq = _pre_get("mq")
             if _mq == "MISS":
@@ -23561,7 +23593,7 @@ def _chat_quick0(cid, user, event=None, notify=False, important=False):
                         if _mq.get("role") == "ai" and str(_mq.get("text") or "").strip() and _mq.get("event"):
                             _own += 1
                     _urg = str(event).startswith(("LIVE TRADE", "TEST RESULT", "MONEY ARRIVED", "KILL", "SOMEONE ANSWERED", "AN EMAIL ARRIVED",
-                                                    "YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER"))   # 15/11: they are waiting for that answer
+                                                    "YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER", "YOU MISQUOTED"))   # 15/11: they are waiting for that answer
                     if _own >= 3 and not _urg:
                         io.open(os.path.join(DIR, "robots", "pace.log"), "a", encoding="utf-8").write("%s %s %s HELD one-mind %s | %d of his own unanswered\n" % (
                             time.strftime("%m-%d %H:%M:%S"), user.get("id"), cid, str(event)[:30].replace(" ", "_"), _own))
