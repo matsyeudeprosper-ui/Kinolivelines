@@ -22818,8 +22818,10 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _cn = _chat_load(user, cid) or {}
             _M9 = _cn.get("msgs") or []
             _lu9 = max([float(x.get("t") or 0) for x in _M9 if x.get("role") in ("user", "show", "image", "doc")] or [0])
-            if _lu9 <= _seen_t and any(x.get("role") == "ai" and not x.get("event") and float(x.get("t") or 0) >= _seen_t
-                                       and x.get("text") for x in _M9[-6:]):
+            # 2026-12-05 (watch): a mission's news landing 1 s before his reply counted as "the answer" - kentowatoma's
+            # "prepare both" and its PDF were dropped. A mission delivery is not a reply to their message.
+            if _lu9 <= _seen_t and any(x.get("role") == "ai" and not x.get("event") and not x.get("mission")
+                                       and float(x.get("t") or 0) >= _seen_t and x.get("text") for x in _M9[-6:]):
                 _KO._log(cid, "DUP_TURN", "already answered - dropped: %s" % str(say)[:120])
                 _release()
                 return

@@ -38,7 +38,9 @@ kind: test = start a robot test | build = build or change a TRADING ROBOT only (
 something and come back | tell = tell them when something happens later | other.
 minutes = when it must be kept: as Kino said; else test 3, build 10, show 2, check 10, tell 1440, other 30.
 what: in the member's language, at most 12 words, the thing itself ("lancer le test du robot Nasdaq").
-Reply with JSON only: {"items": [{"what": "...", "kind": "...", "minutes": n}]}"""
+asked = true only if the member asked for this work or it answers a need they raised; false if it is Kino's own idea, curiosity
+or side interest (2026-12-05: Kino's own "I want to see if the gold spread widens" became a job pushed to a member who never asked).
+Reply with JSON only: {"items": [{"what": "...", "kind": "...", "minutes": n, "asked": true}]}"""
 
 
 def _load():
@@ -188,7 +190,7 @@ def from_fields(q, pa):
 _LASTX = {}
 
 
-def extract_text(say, W, log=None):
+def extract_text(say, W, log=None, their=""):
     """the small model lists the commitments of the text -> [{what, kind, minutes}] (never raises)"""
     try:
         say = str(say or "").strip()
@@ -197,7 +199,8 @@ def extract_text(say, W, log=None):
         if len(say) < 20 or time.time() - _LASTX.get(say[:60], 0) < 45:
             return []
         _LASTX[say[:60]] = time.time()
-        j = W.ask_json(EXTRACT_SYSTEM, "KINO'S MESSAGE:\n<<<\n%s\n>>>\nJSON only." % say[:1500], models=("haiku", "sonnet"), timeout=60, log=log, warm=False)
+        _th = ("WHAT THE MEMBER WROTE JUST BEFORE:\n<<<\n%s\n>>>\n" % str(their)[:800]) if their else ""
+        j = W.ask_json(EXTRACT_SYSTEM, _th + "KINO'S MESSAGE:\n<<<\n%s\n>>>\nJSON only." % say[:1500], models=("haiku", "sonnet"), timeout=60, log=log, warm=False)
         items = (j or {}).get("items") if isinstance(j, dict) else None
         out = []
         for it in items or []:
@@ -209,7 +212,7 @@ def extract_text(say, W, log=None):
                 if _mn >= 120 and it.get("kind") in ("test", "build", "show"):
                     continue                              # "demain je lance" is not for the next 3 minutes
                 out.append({"what": str(it["what"]).strip()[:120], "kind": it.get("kind") if it.get("kind") in KINDS else "other",
-                            "minutes": it.get("minutes")})
+                            "minutes": it.get("minutes"), "asked": it.get("asked") is not False})
         return out[:4]
     except Exception:
         return []
@@ -226,7 +229,13 @@ def harvest(uid, cid, say, q, pa, W, H, log=None):
         for x in F:                                       # a "work" field already feeds the promise watcher: only the ledger entry
             if x.get("_work"):
                 add(uid, cid, [x], "field", say)
-        T = extract_text(say, W, log)
+        try:
+            _their = next((str(m.get("text") or "") for m in reversed((H["chat"](cid) or {}).get("msgs") or [])
+                           if m.get("role") == "user"), "")
+        except Exception:
+            _their = ""
+        T = extract_text(say, W, log, their=_their)
+        _own = {t["what"] for t in T if not t.get("asked", True)}
         T = [t for t in T if not any(_same(t["what"], f["what"]) or (t["kind"] == f["kind"] and t["kind"] in ("test", "build")) for f in F)]
         try:                                              # 2026-10-24 13:16: a promise about the GOLD rebound launched the chat's BITCOIN test
             _c0 = H["chat"](cid) or {}
@@ -264,7 +273,8 @@ def harvest(uid, cid, say, q, pa, W, H, log=None):
                     # 2026-11-13 (watch: Pekos "can you deal with it" -> "I'll handle it" / "I'm finding a shop near Viry" and
                     # nothing ran for 2 h): in a Kino Chat client's chat a promise of work IS a job - with its card, in the
                     # missions lane (look-alike promises merge into the open job)
-                    if c.get("app") == "kinochat" and uid != "kino":
+                    # 2026-12-05 (owner: "a mission only if the person asks"): Kino's own idea stays his promise, never their job
+                    if c.get("app") == "kinochat" and uid != "kino" and x["what"] not in _own:
                         try:
                             import kino_missions as KMc
                             # 13/11 (watch): a 2nd job for the same toys ("check what Easy Cash buys") -> two reports in one
