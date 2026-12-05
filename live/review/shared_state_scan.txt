@@ -1,0 +1,58 @@
+FILES referenced by >1 module: 56 of 269
+11 brain_costs.jsonl kino_body.py kino_brainhealth.py kino_core.py kino_myday.py kino_scorecard.py kino_three.py kino_wallet.py owl_app_server.py
+6 persons.json kino_exec.py kino_read.py kino_rumination.py kino_scorecard.py kino_surprise.py owl_app_server.py
+5 meta.json ghost_feed.py kino_research.py owl_app_server.py robot_demo.py robot_reality.py
+4 m.json kino_blind.py kino_expect.py kino_meditate.py kino_three.py
+4 owl_chart_btc.json kino_cases.py kino_school.py owl_app_server.py robot_reality.py
+4 kino_work.json kino_human2.py kino_myday.py kino_work.py kino_worldpage.py
+4 kino_posts.json kino_post.py kino_promo.py kino_report.py owl_app_server.py
+4 robots.json kino_research.py owl_app_server.py robot_world.py test_robot_after.py
+3 kino_identity.json kino_conflict.py kino_identity.py kino_read.py
+3 kino_rumination.json kino_human3.py kino_rumination.py kino_wisdom.py
+3 kino_inner.json kino_inner.py kino_research.py owl_app_server.py
+3 owl_usage.json kino_promo.py kino_report.py owl_app_server.py
+3 owl_funnel.json kino_promo.py kino_report.py owl_app_server.py
+2 ghost_syms.json ghost_feed.py robot_ghost.py
+2 resend.json kino_cf.py kino_mail.py
+2 owl_telegram.json kino_clients.py owl_app_server.py
+2 kino_stream.json kino_core.py kino_stream.py
+2 kino_spirit.json kino_core.py kino_three.py
+2 kino_episodes.json kino_core.py kino_episodes.py
+2 kino_workspace.json kino_core.py kino_workspace.py
+2 kino_meditate.json kino_core.py kino_meditate.py
+2 d.json kino_debate.py kino_dream.py
+2 e.json kino_dream.py kino_expect.py
+2 kino_exam_history.json kino_exam.py owl_app_server.py
+2 kino_exam.json kino_exam.py kino_inner.py
+2 tts.json kino_guestcall.py owl_app_server.py
+2 kino_requests.json kino_hands.py kino_worldpage.py
+2 kino_trust.json kino_human2.py kino_trust.py
+2 kino_ways.json kino_human2.py kino_ways.py
+2 kino_social.json kino_human2.py kino_social.py
+2 kino_lab.json kino_lab.py kino_myday.py
+2 kino_life.json kino_life.py owl_app_server.py
+2 kino_mail.json kino_mail.py kino_worldpage.py
+2 kino_robot.json kino_mind.py owl_app_server.py
+2 kino_feed.json kino_mind.py owl_app_server.py
+2 owl_push_prefs.json kino_one.py owl_app_server.py
+2 owl_nest_config.json kino_pay.py owl_app_server.py
+2 kino_rules.json kino_read.py owl_app_server.py
+2 kino_followups.json kino_read.py owl_app_server.py
+2 kino_wallet.json kino_report.py kino_wallet.py
+2 kino_prospects.json kino_report.py kino_sales.py
+2 kino_team.json kino_report.py kino_team.py
+2 queue.json kino_research.py owl_app_server.py
+2 kino_lessons.json kino_research.py owl_app_server.py
+2 kino_factory.json kino_research.py owl_app_server.py
+2 kino_selfreview.json kino_research.py owl_app_server.py
+2 kino_scout.json kino_research.py owl_app_server.py
+2 kino_said.json kino_said.py owl_app_server.py
+2 kino_spark.json kino_scorecard.py kino_spark.py
+2 kino_scorecard.json kino_scorecard.py owl_app_server.py
+2 kino_tics.json kino_selfmodel.py owl_app_server.py
+2 kino_told.json kino_voice.py owl_app_server.py
+2 kino_doing.json kino_work.py owl_app_server.py
+2 cal_history.json robot_reality.py robot_tools.py
+2 owl_chart_htf.json owl_app_server.py robot_reality.py
+2 _htf.json owl_app_server.py robot_reality.py
+modules: 151 with locks: 97
