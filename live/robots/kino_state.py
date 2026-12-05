@@ -305,6 +305,25 @@ class Lease(object):
             return False
 
 
+    def drop(self):
+        """let it go (a session that ends); a process that dies lets it go by itself"""
+        f, self._f = self._f, None
+        if f is None:
+            return
+        try:
+            if msvcrt:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        except Exception:
+            pass
+        try:
+            f.close()
+        except Exception:
+            pass
+
+
 def lease(name):
     return Lease(name)
 

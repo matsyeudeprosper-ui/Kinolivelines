@@ -27182,6 +27182,107 @@ def _evolve_report(x):
                      kwargs={"notify": True}, daemon=True).start()
 
 
+_OPS_CTX_F = os.path.join(DIR, "robots", "workers", "ops_ctx.json")
+
+
+def _ops_ctx_save(uid, ctx):
+    """the cognition side's view of the owner-person (in a talk? his hour?) - what his work desk weighs before sitting down"""
+    try:
+        if time.time() - float(_OPS_CTX_SAVED.get("t") or 0) > 30:
+            _OPS_CTX_SAVED["t"] = time.time()
+            __import__("kino_state").write(_OPS_CTX_F, {"t": time.time(), "uid": uid, "ctx": ctx})
+    except Exception:
+        pass
+
+
+_OPS_CTX_SAVED = {}
+
+
+def _ops_hooks():
+    """where his outer work runs, its callbacks reach the owner and the chats (idempotent)"""
+    try:
+        __import__("kino_work").NOTIFY = lambda tx: queue_push("kino", "Kino", tx, urgent=True, tag="kino-needs")
+        __import__("kino_whop").ON_PAID = _whop_paid
+        _KHo = __import__("kino_hands")
+        _KHo.ON_REQUEST = _kino_req_card
+        _KHo.ON_TELL = _kino_tell_owner
+    except Exception:
+        pass
+
+
+def _ops_kino(pm, uid, ctx, now):
+    """2026-12-05 (owner: worker split - "Operations: research, missions, outreach, external actions"): Kino's outer work
+    for the owner-person - social replies, payments inbox, lead previews, his work desk lanes, his mailbox. Unchanged logic,
+    moved out of _urge_tick so it runs in the operations process, side by side with his inner life (never waiting for it)."""
+    _ops_hooks()
+    import kino_urge as _KU
+    try:                                   # 2026-11-01 (kino_online): Bluesky replies/mentions/follows, every 10 min
+        if pm == "kino":
+            threading.Thread(target=__import__("kino_online").tick, daemon=True).start()
+            threading.Thread(target=__import__("kino_plan").tick, daemon=True).start()   # goals felt
+    except Exception:
+        pass
+    if time.time() - float(globals().get("_WHOP_T") or 0) > 1800:
+        globals()["_WHOP_T"] = time.time()                  # durable inbox + reconciliation every 30 min
+        threading.Thread(target=lambda: (__import__("kino_whop").process_inbox(),
+                                         __import__("kino_whop").reconcile()), daemon=True).start()
+    try:                                   # 2026-11-06 (owner: "build now"): previews for the waiting leads, on the owner's budget
+        if pm == "kino":
+            __import__("kino_team").auto_previews(_rc().W)
+    except Exception:
+        pass
+    try:                                   # 2026-11-01 (kino_work): he sits down at his own computer when he feels like it
+        import kino_work as _KWk
+        if pm == "kino" and _KWk.due(pm, ctx, now):
+            threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),
+                             kwargs={"log": os.path.join(DIR, "robots", "kino_work.log")}, daemon=True).start()
+        if pm == "kino" and _KWk.lab_now(now):   # 2026-11-07 (owner: multitask): the lab lane, side by side
+            threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),
+                             kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.LAB_TIME,
+                                     "project": "my trading lab", "lane": "lab", "care": "lab",
+                                     "why": "my trading lab"}, daemon=True).start()
+        if pm == "kino" and _KWk.reply_now(now):     # 2026-11-14 (owner): a notification, picked up at a human pace
+            threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),
+                             kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.reply_task(now),
+                                     "project": "my friends", "lane": "rep", "care": "replies",
+                                     "why": "someone answered me"}, daemon=True).start()
+        if pm == "kino" and _KWk.mission_now(now):   # 2026-11-12 (owner: "it feels slow"): people's jobs, own lane
+            threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),
+                             kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.mission_task(),
+                                     "project": "client missions", "lane": "mis", "care": "missions",
+                                     "why": "people count on me"}, daemon=True).start()
+    except Exception:
+        pass
+    if pm == "kino" and now - _MAIL_T.get("t", 0) > 300:   # 2026-11-01 (kino_mail): his mailbox, every 5 min
+        _MAIL_T["t"] = now
+
+        def _mail_look(pm=pm):
+            try:
+                for _em in __import__("kino_mail").check():
+                    _KU.add(pm, "AN EMAIL ARRIVED - in your own mailbox, from %s, subject «%s»: %s" % (
+                        _em["from"][:80], _em["subject"][:120], _em["text"][:500]))
+            except Exception as _e:
+                open(os.path.join(DIR, "robots", "kino_mail.log"), "a", encoding="utf-8").write(
+                    "%s ERR check %s\n" % (time.strftime("%m-%d %H:%M:%S"), _e))
+        threading.Thread(target=_mail_look, daemon=True).start()
+
+
+def _ops_loop():
+    """the operations lane when it is not where the urge tick runs: every 60 s, with the last view of him (<= 5 min old)"""
+    time.sleep(20)
+    while True:
+        _yield_bg()                                   # in the app only: a member's reply goes first
+        _lane_beat("operations")
+        try:
+            if _lane_mine("operations") and not _lane_mine("cognition"):
+                d = __import__("kino_state").read(_OPS_CTX_F, {}) or {}
+                if d.get("uid") and time.time() - float(d.get("t") or 0) < 300:
+                    _ops_kino("kino", d["uid"], d.get("ctx") or {}, time.time())
+        except Exception as e:
+            _lane_log("OPS_ERR %s" % e)
+        time.sleep(60)
+
+
 def _urge_tick():
     """2026-10-28: every minute, for each person with a main thread on the one mind - does the wish to talk tip over now?"""
     _rc()
@@ -27263,12 +27364,6 @@ def _urge_tick():
                         __import__("kino_whatsapp").start()
                 except Exception:
                     pass
-                try:                                   # 2026-11-01 (kino_online): Bluesky replies/mentions/follows, every 10 min
-                    if pm == "kino":
-                        threading.Thread(target=__import__("kino_online").tick, daemon=True).start()
-                        threading.Thread(target=__import__("kino_plan").tick, daemon=True).start()   # goals felt
-                except Exception:
-                    pass
                 try:                                   # 2026-11-01 (phase 3): his requests reach the owner as approve cards
                     _KHq = __import__("kino_hands")
                     _KHq.ON_REQUEST = _kino_req_card
@@ -27289,10 +27384,6 @@ def _urge_tick():
                     __import__("kino_lab").NOTIFY = lambda tx: queue_push("kino", "Kino - trading lab", tx, urgent=True, tag="kino-lab")
                     __import__("kino_evolve").ON_REPORT = _evolve_report    # 2026-11-28 (KINO V7): he reports his lab himself
                     __import__("kino_whop").ON_PAID = _whop_paid            # 2026-11-29: a Whop card payment confirmed
-                    if pm == "kino" and time.time() - float(globals().get("_WHOP_T") or 0) > 1800:
-                        globals()["_WHOP_T"] = time.time()                  # durable inbox + reconciliation every 30 min
-                        threading.Thread(target=lambda: (__import__("kino_whop").process_inbox(),
-                                                         __import__("kino_whop").reconcile()), daemon=True).start()
                     if pm == "kino":                                        # 2026-11-28 (KINO V7 projects): a due stage starts
                         __import__("kino_evolve").tick(_rc().W)
                         try:                                                # 2026-11-29 (KINO V7 §1): his continuity thread
@@ -27364,51 +27455,16 @@ def _urge_tick():
                         threading.Thread(target=lambda: _KPo.research(_rc().W), daemon=True).start()
                 except Exception:
                     pass
-                try:                                   # 2026-11-06 (owner: "build now"): previews for the waiting leads, on the owner's budget
-                    if pm == "kino":
-                        __import__("kino_team").auto_previews(_rc().W)
-                except Exception:
-                    pass
                 try:                                   # 2026-11-06 (owner: his own story): rewritten on Sundays and after a first
                     if pm == "kino":
                         threading.Thread(target=__import__("kino_story").maybe_update, args=(_rc().W,),
                                          kwargs={"log": os.path.join(DIR, "robots", "kino_work.log")}, daemon=True).start()
                 except Exception:
                     pass
-                try:                                   # 2026-11-01 (kino_work): he sits down at his own computer when he feels like it
-                    import kino_work as _KWk
-                    if pm == "kino" and _KWk.due(pm, ctx, now):
-                        threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),
-                                         kwargs={"log": os.path.join(DIR, "robots", "kino_work.log")}, daemon=True).start()
-                    if pm == "kino" and _KWk.lab_now(now):   # 2026-11-07 (owner: multitask): the lab lane, side by side
-                        threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),
-                                         kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.LAB_TIME,
-                                                 "project": "my trading lab", "lane": "lab", "care": "lab",
-                                                 "why": "my trading lab"}, daemon=True).start()
-                    if pm == "kino" and _KWk.reply_now(now):     # 2026-11-14 (owner): a notification, picked up at a human pace
-                        threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),
-                                         kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.reply_task(now),
-                                                 "project": "my friends", "lane": "rep", "care": "replies",
-                                                 "why": "someone answered me"}, daemon=True).start()
-                    if pm == "kino" and _KWk.mission_now(now):   # 2026-11-12 (owner: "it feels slow"): people's jobs, own lane
-                        threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),
-                                         kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.mission_task(),
-                                                 "project": "client missions", "lane": "mis", "care": "missions",
-                                                 "why": "people count on me"}, daemon=True).start()
-                except Exception:
-                    pass
-                if pm == "kino" and now - _MAIL_T.get("t", 0) > 300:   # 2026-11-01 (kino_mail): his mailbox, every 5 min
-                    _MAIL_T["t"] = now
-
-                    def _mail_look(pm=pm):
-                        try:
-                            for _em in __import__("kino_mail").check():
-                                _KU.add(pm, "AN EMAIL ARRIVED - in your own mailbox, from %s, subject «%s»: %s" % (
-                                    _em["from"][:80], _em["subject"][:120], _em["text"][:500]))
-                        except Exception as _e:
-                            open(os.path.join(DIR, "robots", "kino_mail.log"), "a", encoding="utf-8").write(
-                                "%s ERR check %s\n" % (time.strftime("%m-%d %H:%M:%S"), _e))
-                    threading.Thread(target=_mail_look, daemon=True).start()
+                if pm == "kino":                        # 2026-12-05 (worker split): his outer work = the operations lane
+                    _ops_ctx_save(uid, ctx)
+                    if _lane_mine("operations"):
+                        _ops_kino(pm, uid, ctx, now)
                 try:                                   # 2026-10-31 (kino_workspace): the competition for his awareness goes on
                     __import__("kino_workspace").tick(pm, uid)                # between messages too
                 except Exception:
@@ -42355,7 +42411,7 @@ if __name__ == "__main__":
     _hook_steps()
     threading.Thread(target=_inner_engine_loop, daemon=True).start()  # 2026-10-20: feelings, thoughts, daydreams   # 2026-10-20: Kino's intuition for when to write again     # 2026-10-19: the workshop AI reaches out on its own
     threading.Thread(target=_robot_pending_watch, daemon=True).start()
-    for _lt in (_lane_state_pub, _lane_outbox_loop, _lane_supervisor):   # 2026-12-05 (worker split): app <-> workers
+    for _lt in (_lane_state_pub, _lane_outbox_loop, _lane_supervisor, _ops_loop):   # 2026-12-05 (worker split): app <-> workers
         threading.Thread(target=_lt, daemon=True, name=_lt.__name__).start()
     try:                                 # 2026-12-05: his own-gaps note is read at start, not on the first member's reply
         __import__("kino_brainhealth")
