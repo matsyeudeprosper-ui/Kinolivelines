@@ -943,7 +943,10 @@ def add_moment(uid, text, kind="moment"):
         if any(_similar(x["text"], text) for x in L if x.get("kind") == kind):
             return
         L.append({"t": time.time(), "text": text, "kind": kind})
-        d["moments"][uid] = [x for x in L if x["kind"] == "joke"][-8:] + [x for x in L if x["kind"] != "joke"][-30:]
+        # 2026-12-05 (humour): lines not to cross and their own humour keep their own place - everyday moments never push them out
+        d["moments"][uid] = ([x for x in L if x["kind"] == "joke"][-8:] + [x for x in L if x["kind"] == "no_joke"][-10:]
+                             + [x for x in L if x["kind"] == "his_humour"][-3:]
+                             + [x for x in L if x["kind"] not in ("joke", "no_joke", "his_humour")][-30:])
     _mut(f)
 
 

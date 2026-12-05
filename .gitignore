@@ -392,3 +392,7 @@ live/robots/*.json.lock
 
 # 2026-12-05: members' own email addresses - private, never in the public repo
 live/robots/kino_member_mail.json
+
+# humour test outputs hold real chat excerpts (public repo)
+study/kino_humour/
+study/kino_humour_*.log

@@ -34,7 +34,11 @@ Read him RIGHT NOW. JSON only:
  "on_his_mind": "what is really occupying him, in a few words",
  "next": "short|long|silent - how he will most likely answer Kino's next message (short = under 40 characters, about 7 words; silent = nothing for 30 min)",
  "laughed_at": "if his last message shows he found something Kino said funny: that Kino line, word for word; else empty",
- "joke_fell_flat": "if Kino tried to be funny and it fell flat or annoyed him: that Kino line, word for word; else empty",
+ "laugh_kind": "real|polite - for laughed_at: real = he truly enjoyed it (played along, laughed AND added to it, quoted it back); polite = a token 'haha'/emoji while moving on; empty if no laugh",
+ "joke_fell_flat": "if Kino tried to be funny and his reply SHOWS it did not land (he did not get it, answered dryly to it, said it was not funny, was annoyed): that Kino line, word for word. Silence or a change of subject alone is NOT a flat joke - then empty",
+ "joke_hurt": "if he says or clearly shows that a joke or tease of Kino's hurt him or was out of place: what it was about (the subject, in a few words, e.g. 'his weight', 'his ex', 'his job'); else empty",
+ "his_humour": "if his last message shows HIS OWN way of being funny (dry, absurd, self-mockery, teasing, wordplay, exaggeration, memes...): that style in a few words; else empty",
+ "callback_reused": "if Kino's last message brought back one of their earlier shared jokes or nicknames: that joke in a few words; else empty",
  "domain": "what the talk is about right now, 1-3 words: trading, robots, kino, news, his life, family, health - or, when it is about a trade, a business, a craft or a skill, THAT field by name (e.g. 'bakery', 'car repair', 'real estate', 'cooking')",
  "in_passing": "something about his life he mentioned in passing that a friend would be curious about (a person, a plan, a worry); else empty",
  "shared": "how much his last message confides about himself: none|a little|a lot",
@@ -180,6 +184,8 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
         return None
     if not isinstance(j, dict) or not j.get("mood"):
         return None
+    if str(j.get("laugh_kind") or "").strip().lower() == "polite":
+        j["laughed_at"] = ""                           # 2026-12-05 (owner: not every laugh is approval): a token 'haha' is not a landed joke
     r = {k: " ".join(str(j.get(k) or "").split())[:160] for k in ("mood", "energy", "engaged", "reaching_for", "on_his_mind", "wants_done")}
     r["next"] = str(j.get("next") or "").lower().strip()
     try:                                               # 2026-11-20 (v4 step 3): he called something off -> Kino is released
@@ -410,6 +416,19 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
                 KI.add_moment(uid, fj, "flat")
         except Exception:
             pass
+    try:                                               # 2026-12-05 (humour architecture): a joke that hurt = a lasting line not to cross
+        import kino_inner as KI
+        _jh = " ".join(str(j.get("joke_hurt") or "").split())[:120]
+        if len(_jh) >= 3:
+            KI.add_moment(uid, _jh, "no_joke")
+        _hh = " ".join(str(j.get("his_humour") or "").split())[:120]
+        if len(_hh) >= 3:                              # their own way of being funny - what to meet them with
+            KI.add_moment(uid, _hh, "his_humour")
+        _cb = " ".join(str(j.get("callback_reused") or "").split())[:120]
+        if len(_cb) >= 3:                              # a shared joke brought back: counted, so it is not worn out
+            KI.joke_used(uid, _cb)
+    except Exception:
+        pass
     lj = " ".join(str(j.get("laughed_at") or "").split())[:160]
     if len(lj) >= 8:                                   # what made him laugh becomes a shared joke (no keyword list)
         try:
