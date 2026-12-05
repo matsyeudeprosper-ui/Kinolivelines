@@ -45,8 +45,19 @@ def _log(line):
 
 def _db():
     c = sqlite3.connect(DB, timeout=10)
+    if not _WAL[0]:
+        # 2026-12-05 (speed: a reply's cue took 29.5 s = three reads each waiting 10 s on a writer's lock): WAL mode - readers
+        # never wait for a writer (the setting stays in the file; set once per process)
+        try:
+            c.execute("PRAGMA journal_mode=WAL")
+            _WAL[0] = True
+        except Exception:
+            pass
     c.execute("CREATE TABLE IF NOT EXISTS v (k TEXT PRIMARY KEY, model TEXT, dim INT, vec BLOB, t REAL)")
     return c
+
+
+_WAL = [False]
 
 
 def _norm(text):
