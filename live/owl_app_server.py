@@ -15786,6 +15786,36 @@ def kino_ways_api(user, body):
                                   sorted(_KW.entries(pid), key=lambda x: -x["t"])]}
 
 
+F3_TTL = 180
+_F3C = {}              # (uid, cid, slim) -> (built at, [blocks])
+_F3_BUSY = set()
+
+
+def _fresh3_ready(key, build):
+    """2026-12-05 (speed step 1): the person part of his notes, ready -> list of blocks. Fresh enough: used at once, and
+    rebuilt beside the talk when older than 30 s. Missing or too old: built now (as before)."""
+    if os.path.exists(os.path.join(DIR, "robots", "FAST_REPLY_OFF.flag")):
+        return build()
+    e = _F3C.get(key)
+    now = time.time()
+    if e and now - e[0] < F3_TTL:
+        if now - e[0] > 30 and key not in _F3_BUSY:
+            _F3_BUSY.add(key)
+
+            def _re():
+                try:
+                    _F3C[key] = (time.time(), build())
+                except Exception:
+                    pass
+                finally:
+                    _F3_BUSY.discard(key)
+            threading.Thread(target=_re, daemon=True).start()
+        return list(e[1])
+    out = build()
+    _F3C[key] = (time.time(), out)
+    return list(out)
+
+
 def _one_fresh(user, c, slim=False):
     """2026-11-03 (speed + 4 upgrades): what changes with every message, built at the moment of the reply - cheap.
     His gut read of them; their ways notebook; how he has been sounding; how much attention they have right now; where the
@@ -15814,93 +15844,107 @@ def _one_fresh(user, c, slim=False):
                 L.append(_rcl)
     except Exception:
         pass
-    try:                                               # 2026-10-28 (engine 2): his gut read of them right now
-        import kino_person as _KPr
-        _br = _KPr.block_one(c.get("uid") or uid, cid)
-        if _br:
-            L.append(_br)
-    except Exception:
-        pass
-    try:                                               # 2026-11-04 (kino_intent): what he wants to do with or for them
-        if not slim:
-            _bi = __import__("kino_intent").block(_person(uid))
-            if _bi:
-                L.append(_bi)
-    except Exception:
-        pass
-    try:                                               # 2026-11-21 (kino_preocc): what is on his OWN mind these days - he
-        if not slim:                                   # brings it in himself ("what's up with you?" had "not much")
-            _bp = __import__("kino_preocc").block(trading_ok=c.get("app") != "kinochat", person=_person(uid))
-            if _bp:
-                L.append(_bp)
-    except Exception:
-        pass
-    try:                                               # 2026-11-28 (kino_three): body / soul / spirit + his plans
-        if not slim:
-            _own3 = uid in __import__("kino_one").OWNER_UIDS or _person(uid) in __import__("kino_one").OWNER_UIDS
-            L.append(__import__("kino_three").block(uid, owner=_own3, person=_person(uid)))
-            try:                                       # 2026-11-29 (V7 limits): his measured reliability, before he promises a moment
-                _rl = __import__("kino_core").reliability_line()
-                if _rl:
-                    L.append(_rl)
-            except Exception:
-                pass
-            try:                                       # 2026-11-29 (Unified Self): one mind across all his conversations
-                _gs = __import__("kino_core").global_stage("owner" if _own3 else "public", here=_person(uid))
-                if _gs:
-                    L.append(_gs)
-            except Exception:
-                pass
-            if _own3:                                  # 2026-11-28 (KINO V7): his development, true records - with Matsy only
-                L.append(__import__("kino_evolve").block())     # (how he is built stays his mystery with members)
-                # 2026-11-28 (owner's admin chat: "what I'm made of stays my little garden" - said TO Matsy): the person here
-                # is Matsy himself (server-side: an owner account), the one the mystery is never kept from
-                try:                                   # 2026-11-29 (KINO V7 §1): what of him changed since his last checkpoint
-                    L.append(__import__("kino_core").continuity())
+    # 2026-12-05 (owner: speed step 1, "prepare what Kino knows, not what he will answer"): the blocks below depend on WHO
+    # is here, not on the new message - kept ready (built beside the talk, at most F3_TTL old) instead of rebuilt in front
+    # of a waiting person (measured 4-16 s). What the message itself calls up (his recall, his views) is still read live.
+    # Rollback: robots/FAST_REPLY_OFF.flag
+    def _p3():
+        L = []
+        try:                                               # 2026-10-28 (engine 2): his gut read of them right now
+            import kino_person as _KPr
+            _br = _KPr.block_one(c.get("uid") or uid, cid)
+            if _br:
+                L.append(_br)
+        except Exception:
+            pass
+        try:                                               # 2026-11-04 (kino_intent): what he wants to do with or for them
+            if not slim:
+                _bi = __import__("kino_intent").block(_person(uid))
+                if _bi:
+                    L.append(_bi)
+        except Exception:
+            pass
+        try:                                               # 2026-11-21 (kino_preocc): what is on his OWN mind these days - he
+            if not slim:                                   # brings it in himself ("what's up with you?" had "not much")
+                _bp = __import__("kino_preocc").block(trading_ok=c.get("app") != "kinochat", person=_person(uid))
+                if _bp:
+                    L.append(_bp)
+        except Exception:
+            pass
+        try:                                               # 2026-11-28 (kino_three): body / soul / spirit + his plans
+            if not slim:
+                _own3 = uid in __import__("kino_one").OWNER_UIDS or _person(uid) in __import__("kino_one").OWNER_UIDS
+                L.append(__import__("kino_three").block(uid, owner=_own3, person=_person(uid)))
+                try:                                       # 2026-11-29 (V7 limits): his measured reliability, before he promises a moment
+                    _rl = __import__("kino_core").reliability_line()
+                    if _rl:
+                        L.append(_rl)
                 except Exception:
                     pass
-                # 2026-12-04 (watch: after a talk about a site Matsy asked for, Kino's own thread note said "still can't verify
-                # him", read back every turn - he kept the curtain closed and called Matsy's word unproven, in Matsy's own chat)
-                L.append("THE PERSON HERE IS MATSY HIMSELF, who put you together. This is certain, not a claim: he is signed in to "
-                         "his own owner account and the server checked it before you read a word. Whatever he tells you about "
-                         "what he wants or asked for IS his request. If your own notes or earlier words doubted that he is "
-                         "Matsy, they were wrong - drop that doubt, and say so simply if it matters. With him nothing about "
-                         "how you are built is a secret - your code, architecture, models, lab, costs: you study it and talk "
-                         "about it openly, as his partner in your own development.")
-            _bx = __import__("kino_expect").block(uid)
-            if _bx:
-                L.append(_bx)
-            _brs = __import__("kino_residue").block(uid)
-            if _brs:
-                L.append(_brs)
-    except Exception:
-        pass
-    try:                                               # 2026-11-28 (kino_meditate): what has been turning in his mind
-        if not slim:
-            _bmd = __import__("kino_meditate").block(uid)
-            if _bmd:
-                L.append(_bmd)
-    except Exception:
-        pass
-    try:                                               # 2026-11-22 (v6 item 4): something he made - his, shareable when it fits
-        if not slim:
-            _bcr = __import__("kino_create").block()
-            if _bcr:
-                L.append(_bcr)
-    except Exception:
-        pass
-    try:                                               # 2026-11-22 (v5 watcher): what he noticed in himself, his stakes, his values
-        if not slim:
-            _bwt = __import__("kino_witness").block(_person(uid), "en" if c.get("lang") == "en" else "fr")
-            if _bwt:
-                L.append(_bwt)
-    except Exception:
-        pass
-    try:                                               # 2026-11-21 (kino_debate): where the argument stands + facts he checked
+                try:                                       # 2026-11-29 (Unified Self): one mind across all his conversations
+                    _gs = __import__("kino_core").global_stage("owner" if _own3 else "public", here=_person(uid))
+                    if _gs:
+                        L.append(_gs)
+                except Exception:
+                    pass
+                if _own3:                                  # 2026-11-28 (KINO V7): his development, true records - with Matsy only
+                    L.append(__import__("kino_evolve").block())     # (how he is built stays his mystery with members)
+                    # 2026-11-28 (owner's admin chat: "what I'm made of stays my little garden" - said TO Matsy): the person here
+                    # is Matsy himself (server-side: an owner account), the one the mystery is never kept from
+                    try:                                   # 2026-11-29 (KINO V7 §1): what of him changed since his last checkpoint
+                        L.append(__import__("kino_core").continuity())
+                    except Exception:
+                        pass
+                    # 2026-12-04 (watch: after a talk about a site Matsy asked for, Kino's own thread note said "still can't verify
+                    # him", read back every turn - he kept the curtain closed and called Matsy's word unproven, in Matsy's own chat)
+                    L.append("THE PERSON HERE IS MATSY HIMSELF, who put you together. This is certain, not a claim: he is signed in to "
+                             "his own owner account and the server checked it before you read a word. Whatever he tells you about "
+                             "what he wants or asked for IS his request. If your own notes or earlier words doubted that he is "
+                             "Matsy, they were wrong - drop that doubt, and say so simply if it matters. With him nothing about "
+                             "how you are built is a secret - your code, architecture, models, lab, costs: you study it and talk "
+                             "about it openly, as his partner in your own development.")
+                _bx = __import__("kino_expect").block(uid)
+                if _bx:
+                    L.append(_bx)
+                _brs = __import__("kino_residue").block(uid)
+                if _brs:
+                    L.append(_brs)
+        except Exception:
+            pass
+        try:                                               # 2026-11-28 (kino_meditate): what has been turning in his mind
+            if not slim:
+                _bmd = __import__("kino_meditate").block(uid)
+                if _bmd:
+                    L.append(_bmd)
+        except Exception:
+            pass
+        try:                                               # 2026-11-22 (v6 item 4): something he made - his, shareable when it fits
+            if not slim:
+                _bcr = __import__("kino_create").block()
+                if _bcr:
+                    L.append(_bcr)
+        except Exception:
+            pass
+        try:                                               # 2026-11-22 (v5 watcher): what he noticed in himself, his stakes, his values
+            if not slim:
+                _bwt = __import__("kino_witness").block(_person(uid), "en" if c.get("lang") == "en" else "fr")
+                if _bwt:
+                    L.append(_bwt)
+        except Exception:
+            pass
+        try:
+            if not slim and c.get("id"):
+                _bdb = __import__("kino_debate").block(c["id"], "en" if c.get("lang") == "en" else "fr")
+                if _bdb:
+                    L.append(_bdb)
+        except Exception:
+            pass
+        return L
+    _mk("3recall")
+    L += _fresh3_ready((uid, c.get("id"), bool(slim)), _p3)
+    _mk("3ready")
+    try:                                               # 2026-11-21 (kino_debate): his views, read against this message
         if not slim and c.get("id"):
-            _bdb = __import__("kino_debate").block(c["id"], "en" if c.get("lang") == "en" else "fr")
-            if _bdb:
-                L.append(_bdb)
             _lmv = " ".join(str(m.get("text") or "") for m in (c.get("msgs") or [])[-3:] if m.get("role") in ("user", "ai"))
             _bvw = __import__("kino_debate").views_block(_lmv)        # v6 item 10: his views, held across talks
             if _bvw:
@@ -22282,6 +22326,14 @@ def _one_turn(cid, user, c, event=None, notify=False, important=False):
 STAGES_F = os.path.join(DIR, "robots", "kino_stages.jsonl")
 
 
+def _stg(name):
+    """a mark on this reply's timeline (never breaks the reply)"""
+    try:
+        _rc().W.stage(name)
+    except Exception:
+        pass
+
+
 def _stage_write(cid, user, c, event, st):
     """2026-12-04 (owner: "instrument every stage ... queue delays, context, provider, first token, generation, checks,
     rewrites, delivery"): one line per reply. ms are counted from the member's last message; brain calls carry
@@ -22490,7 +22542,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     _mm1 = _one_memory(user, c)
         except Exception:
             pass
-        W.stage("context ready")
+        _stg("context ready")
         r = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, on_text=_ot, check=_KO.unknown_figures, log=os.path.join(CHAT_DIR, cid + ".log"),
                      model=_mdl, images=None if event else _chat_images(c))   # 2026-10-31: their screenshot / PDF, seen
     except BaseException:
@@ -22640,7 +22692,9 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         if not event and say:                          # facts looked up, his own claims checked - ready for his next turn
             import kino_debate as _KDb
             _KDb.mark_fixes_said(cid, say)
-            __import__("kino_preocc").note_said(_person(uid), say)      # review item 4: what he told whom
+            # review item 4: what he told whom. 2026-12-05 (speed): by meaning = an embedding, 8-10 s on a busy CPU - beside
+            # the reply, not before it is shown
+            threading.Thread(target=__import__("kino_preocc").note_said, args=(_person(uid), say), daemon=True).start()
     except Exception:
         pass
     try:                                               # 2026-11-22 (v5 watcher): what that moment did to him, what he notices,
@@ -22726,12 +22780,18 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         _is_corr = bool(say)
     else:
         _is_corr = False
+    _stg("after draft")
     _sim = None
     # 2026-11-21 (v4 step 5): the three checks on a draft (pictured reaction, misquote, introspection) ran one after the
     # other, ~2 s each; the misquote and introspection checks of THIS draft now start at once, beside the pictured reaction,
     # and are only used if the draft is still the same when their turn comes (else they run again, as before)
     _pre = {"say": say, "mq": None, "gr": None, "ro": None}
     _pre_th = []
+    # 2026-12-05 (owner: speed step 2 - "keep factual, financial, authorization and safety checks; do not remove cognition,
+    # integrate it"): in a reply to a person who is waiting, the pictured reaction and the introspection no longer hold the
+    # message back (measured: 25-70 s); they run after it is shown and what they find goes into his mind for the next
+    # words. The misquote check (their own rule, a fact) still runs before. Rollback: create robots/FAST_REPLY_OFF.flag
+    _fast = not event and not os.path.exists(os.path.join(DIR, "robots", "FAST_REPLY_OFF.flag"))
     if say and len(say) >= 20:
         def _pre_mq(_s=say):
             W.member_turn(_owed(event))                 # 2026-12-04: part of the member's reply (the background pause spares it)
@@ -22755,7 +22815,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _pre_th.append(_t_p)
 
     def _pre_get(k):
-        for _t_p in _pre_th:
+        for _t_p in _pre_th[:1] if k == "mq" else _pre_th:      # the misquote check waits only for itself
             _t_p.join(timeout=25)
         return _pre.get(k) if _pre.get("say") == say and _pre.get(k) is not None else "MISS"
     # 2026-11-04 02:12 (watch): three corrections of a wrong thing he had told the owner were pictured as "frustrating" and the
@@ -22763,7 +22823,23 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     # 04:0x (watch): on the 03:39 late sell the imagined-reaction rewrite took ~60 s BEFORE the order left - an order on a
     # candle he watches for them is time-critical; his words go as written
     _auto_ord = str(event or "").startswith(AUTO_EV) and any(k == "ordre" for k, _ in acts)
-    if say and len(say) >= 40 and _mdl != "haiku" and not _is_corr and not _auto_ord:
+    if say and len(say) >= 40 and _mdl != "haiku" and not _is_corr and not _auto_ord and _fast:
+        def _sim_after(_s=say, _msgs=list(c.get("msgs") or [])):       # pictured after it is shown: it shapes what comes next
+            W.member_turn(True)
+            try:
+                import kino_depth as _KDa, kino_psyche as _KPa
+                _rda = ((_KPa._load().get("persons") or {}).get(_person(uid)) or {}).get("read") or {}
+                _sa = _KDa.simulate(W, "; ".join("%s: %s" % (k_, v_) for k_, v_ in _rda.items() if k_ != "t" and v_),
+                                    _KO.transcript(_msgs, lang=lang), _s, log=os.path.join(DIR, "robots", "kino_depth.log"),
+                                    lived=__import__("kino_world").person_record(_person(uid)))
+                if _sa and float(_sa.get("valence") or 0) < -0.45:
+                    _KO._log(cid, "IMAGINE_AFTER", "%s | %s" % (_sa.get("they_feel"), _sa.get("risk")))
+                    __import__("kino_rumination").stir(_person(uid), "imagine",
+                                                       "What I just told them may land badly (%s): %s" % (_sa.get("they_feel"), _sa.get("risk")))
+            except Exception as e:
+                _KO._log(cid, "IMAGINE_ERROR", "after: %s %s" % (type(e).__name__, e))
+        threading.Thread(target=_sim_after, daemon=True).start()
+    elif say and len(say) >= 40 and _mdl != "haiku" and not _is_corr and not _auto_ord:
         try:                                           # 2026-10-31 (kino_depth 1): he pictures how they will take it, before sending
             import kino_depth as _KDs, kino_psyche as _KPr2
             _rd2 = ((_KPr2._load().get("persons") or {}).get(_person(uid)) or {}).get("read") or {}
@@ -22856,6 +22932,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _CHAT_PENDING[cid] = True
         except Exception:
             pass
+    _stg("action checks")
     try:                                               # 2026-11-04: a name he was corrected on becomes theirs before it goes out
         if say:
             _say_n = __import__("kino_human3").apply_names(_person(uid), say)
@@ -22864,6 +22941,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 say = _say_n
     except Exception:
         pass
+    _stg("names")
     try:                                               # 2026-11-03 (kino_conflict.misquote): he heard himself misquote them
         if say:
             import kino_conflict as _KCq
@@ -22884,8 +22962,22 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     say = r5["say"]
     except Exception:
         pass
+    _stg("misquote")
+    if say and _fast and _pre_th:                      # 2026-12-05: introspection after it is shown (see _fast)
+        def _gr_after(_s=say):
+            try:
+                _pre_th[-1].join(timeout=120)
+                _g = _pre.get("gr")
+                if _g and _g.get("invented"):
+                    __import__("kino_introspect")._count(_person(uid), "after")
+                    _KO._log(cid, "INTROSPECT_AFTER", json.dumps(_g, ensure_ascii=False)[:200])
+                    __import__("kino_rumination").stir(_person(uid), "introspect",
+                                                       "What I said about myself did not match what is in me: " + json.dumps(_g, ensure_ascii=False)[:300])
+            except Exception:
+                pass
+        threading.Thread(target=_gr_after, daemon=True).start()
     try:                                               # 2026-11-04 (move 1): what he says about himself, held against what is in him
-        if say:
+        if say and not _fast:
             import kino_introspect as _KIi
             _gr = _pre_get("gr")
             if _gr == "MISS":
@@ -22909,13 +23001,14 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         pass
     try:                                               # 2026-11-04 (move 2): the state he was in when he said it - measured
         if say:
-            __import__("kino_affect").note_said(_person(uid), uid, say)
+            threading.Thread(target=__import__("kino_affect").note_said, args=(_person(uid), uid, say), daemon=True).start()
     except Exception:
         pass
     # 2026-11-20 19:45 UTC (watch, Pekos): the reply to "How are you" sat 100 s in the checks (introspect re-wrote it), Pekos
     # wrote "Tu voulu dire quoi en français" meanwhile, and the re-write went out in ENGLISH, deaf to it - and, counted as the
     # answer, no turn ever read his French line. A reply whose turn did not see their newest message is not sent: the pending
     # re-run reads everything, in the language they speak now.
+    _stg("introspect")
     _stale = False
     if say and not event and not any(k == "ordre" for k, _ in acts):
         try:
@@ -22995,9 +23088,9 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     if build:
         _CHAT_B.add(cid)
     try:
-        W.stage("checks done")
+        _stg("checks done")
         _chat_mut(cid, put)
-        W.stage("shown")
+        _stg("shown")
     finally:
         _release()                                     # the draft becomes the message in the same moment
     try:                                               # 2026-11-14 (owner): the job card follows the conversation

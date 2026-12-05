@@ -248,10 +248,16 @@ def views_block(text, n=3):
     V0 = _load().get("_views") or []
     if len(str(text or "").strip()) < 15 or not V0:
         return ""
-    sims = _sims(text, [v["topic"] + ": " + v["view"] for v in V0])
-    if not sims:
+    # 2026-12-05 (speed: similar() waited up to 8 s in front of a waiting person): the cue is computed now (2 s at most), the
+    # views come from the cache and the new ones are learned in the background for the next message
+    try:
+        import kino_recall as _KR
+        Sd = _KR.scores(text, [v["topic"] + ": " + v["view"] for v in V0], wait_s=2.0) or {}
+    except Exception:
+        Sd = {}
+    if not Sd:
         return ""
-    V = [v for k, v in sorted(zip(sims, V0), key=lambda z: -z[0]) if k >= VIEW_SIM - 0.1][:n]
+    V = [V0[i] for i, k in sorted(Sd.items(), key=lambda z: -z[1]) if k >= VIEW_SIM - 0.1][:n]
     if not V:
         return ""
     return ("YOUR VIEWS ON THIS (you reached them in real discussions; you hold them in every talk, and change one only for a "
