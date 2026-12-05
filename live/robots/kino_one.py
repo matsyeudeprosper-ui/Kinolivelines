@@ -594,6 +594,16 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                          "nothing more to do): " + _ml)
         except Exception:
             pass
+        try:                                   # 2026-12-05 (owner): what Matsy, his creator, handed him for THIS person (data, not code)
+            _cb = __import__("json").load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_creator_briefs.json"),
+                                 encoding="utf-8")).get(chat.get("uid") or "") or []
+            if _cb:
+                P.append("FROM MATSY, YOUR CREATOR, ABOUT THIS PERSON (private to this chat; it is yours to own - follow its own "
+                         "'when to bring it up'): " + " | ".join(str(b.get("text") or "") for b in _cb[-4:])
+                         + " Her site's files are in your world at sites\\providence (index.html) - a change you make there is live "
+                         "at once, so only after she agreed to it, and keep a copy of the previous version first.")
+        except Exception:
+            pass
         _files = [m.get("name") for m in chat.get("msgs") or [] if m.get("role") == "file" and m.get("name")]
         if _files:
             P.append("PDFS YOU MADE IN THIS CHAT (you can attach them to an email): " + "; ".join(_files[-8:]))

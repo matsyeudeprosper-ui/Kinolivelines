@@ -22655,7 +22655,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                      for k_, q_ in _lk if q_ not in _asked]
             # 15/11 (watch: 4 flip-flopping messages in 2 min - each follow-up launched another background look): a turn that
             # IS a look coming back waits for its looks here, it never starts another one in the background
-            _back_turn = str(event or "").startswith(("YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER"))
+            _back_turn = str(event or "").startswith(("YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER", "YOUR WORK CAME BACK"))
             _cf.wait([f_ for _, f_ in _futs], timeout=60 if _back_turn else 15)
             if any(not f_.done() for _, f_ in _futs) and c.get("app") == "kinochat" and say and not _back_turn:
                 _KO._log(cid, "LOOKUP_LATER", " | ".join(q_[:80] for q_, _ in _futs))
@@ -23458,8 +23458,20 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 if _KWt._BUSY["on"]:
                     _KO._log(cid, "WORK", "busy - already at his computer: %s" % v[:150])
                 else:
-                    def _wrun(task=v, uid=uid):
+                    def _wrun(task=v, uid=uid, _cid=cid, _user=user, _say=(say or "")):
                         r_ = _KWt.session(_rc().W, "kino", uid, log=os.path.join(DIR, "robots", "kino_work.log"), task=task)
+                        # 2026-12-05 (watch: owner asked "did you check the mails / socials?", Kino said "I'll tell you what's
+                        # waiting", the job finished in 4 min - and the result only became a private urge; he never came back):
+                        # the person who asked is waiting - the result comes back into THAT chat, like a look that came back
+                        try:
+                            _sm = ((r_ or {}).get("summary") or "").strip()
+                            _ev = ("YOUR WORK CAME BACK - in this chat you said you would do this and come back: %s. What you said then: "
+                                   "« %s ». What it gave: %s. Come back to them with it now, naturally and briefly (they may "
+                                   "have talked about other things meanwhile - pick up from there)." % (
+                                       task[:300], _say[:400], (_sm or "it stopped without a result - say so plainly")[:2500]))
+                            _chat_quick(_cid, _user, event=_ev[:7000], notify=True)
+                        except Exception as _e6:
+                            _KO._log(_cid, "WORK_BACK_ERROR", str(_e6)[:200])
                         try:
                             import kino_urge as _KUt
                             _KUt.add("kino", "YOUR WORK - you finished what you started from the chat (%s): %s" % (
@@ -23593,7 +23605,7 @@ def _chat_quick0(cid, user, event=None, notify=False, important=False):
                         if _mq.get("role") == "ai" and str(_mq.get("text") or "").strip() and _mq.get("event"):
                             _own += 1
                     _urg = str(event).startswith(("LIVE TRADE", "TEST RESULT", "MONEY ARRIVED", "KILL", "SOMEONE ANSWERED", "AN EMAIL ARRIVED",
-                                                    "YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER", "YOU MISQUOTED"))   # 15/11: they are waiting for that answer
+                                                    "YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER", "YOU MISQUOTED", "YOUR WORK CAME BACK"))   # 15/11: they are waiting for that answer
                     if _own >= 3 and not _urg:
                         io.open(os.path.join(DIR, "robots", "pace.log"), "a", encoding="utf-8").write("%s %s %s HELD one-mind %s | %d of his own unanswered\n" % (
                             time.strftime("%m-%d %H:%M:%S"), user.get("id"), cid, str(event)[:30].replace(" ", "_"), _own))
