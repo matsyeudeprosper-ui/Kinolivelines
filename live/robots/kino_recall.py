@@ -140,6 +140,18 @@ def embed(texts, model=None, timeout=60):
             c.close()
         miss = [i for i, k in enumerate(keys) if k not in have]
         timeout = max(0.5, timeout - (time.time() - _t0w))
+    # 2026-12-05 (speed, measured: one line = ~2 s on this CPU; a reply's cue waited 28-65 s behind preocc / implicit / world
+    # / background learning): while a reply is being prepared (hold), a call that is not that reply's own waits its turn
+    try:
+        import sys as _sys
+        _rw = _sys.modules.get("robot_warm")
+        _in_reply = bool(_rw and (getattr(_rw._TL, "replying", False) or getattr(_rw._TL, "member", False)))
+    except Exception:
+        _in_reply = False
+    if miss and not getattr(_CUE, "on", False) and not _in_reply:
+        _hw = time.time()
+        while time.time() < _PRIO["until"] and time.time() - _hw < 30:
+            time.sleep(0.3)
     _mine = {}
     for i in miss:
         if keys[i] not in _INFL:
@@ -147,7 +159,16 @@ def embed(texts, model=None, timeout=60):
     if miss:
         try:
             fn = _ollama if model == OLLAMA_MODEL else _openai
+            _tq = time.time()
             E = fn([texts[i] for i in miss], timeout)
+            try:                                   # 2026-12-05 (speed: a 1-line cue took 28-65 s): who fills the model's queue
+                import traceback as _tb
+                _who = [f.name + "@" + os.path.basename(f.filename) for f in _tb.extract_stack()[:-1]
+                        if not f.filename.endswith("kino_recall.py")][-1:]
+                _log("CALL %d texts %d chars %.1fs by %s" % (len(miss), sum(len(texts[i]) for i in miss), time.time() - _tq,
+                                                            ",".join(_who) or "kino_recall"))
+            except Exception:
+                pass
             if not E:
                 raise RuntimeError("no vectors")
         except Exception as e:
@@ -191,7 +212,8 @@ def _cos(a, b):
     return sum(x * y for x, y in zip(a, b)) / (na * nb) if na and nb else 0.0
 
 
-_PRIO = {"until": 0.0}         # a reply is being prepared: the background learning waits (one model, one queue)
+_CUE = threading.local()      # this thread is computing a reply's cue (scores) - it never waits for the hold
+_PRIO = {"until": 0.0}        # a reply is being prepared: the background learning waits (one model, one queue)
 
 
 def hold(seconds=20):
@@ -223,7 +245,11 @@ def prime(cue):
     if not str(cue or "").strip():
         return
     hold(25)
-    threading.Thread(target=lambda: embed([cue], timeout=30), daemon=True).start()
+
+    def _p():
+        _CUE.on = True                         # the reply's own cue: never waits for the hold
+        embed([cue], timeout=30)
+    threading.Thread(target=_p, daemon=True).start()
 
 
 def similar(a, B, timeout=8.0):
@@ -247,7 +273,11 @@ def scores(cue, blocks, wait_s=3.0):
         return None
     t0 = time.time()
     hold(20)
-    m, cv = embed([cue], model=model, timeout=wait_s)
+    _CUE.on = True
+    try:
+        m, cv = embed([cue], model=model, timeout=wait_s)
+    finally:
+        _CUE.on = False
     if not cv:
         _fill_bg(list(blocks), model)              # warm the model and learn the blocks for the next turn
         return None
