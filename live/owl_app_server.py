@@ -19078,7 +19078,10 @@ def _usd_to_eur(t, rate):
             v_ = float(re.sub(r"[ ,]", "", s_))
         else:
             v_ = float(s_.replace(",", "."))
-        return "%d €" % round(v_ * rate)
+        e_ = v_ * rate
+        if e_ < 100 and (e_ < 10 or re.search(r"[.,]\d{1,2}$", s_)):   # 2026-12-05 (watch: a 0,45 $ gold spread reached
+            return ("%.2f €" % e_).replace(".", ",").replace(",00 €", " €")  # a member as '0 €'): small amounts keep cents
+        return "%d €" % round(e_)
     return _USD_RX.sub(_one, str(t))
 
 
