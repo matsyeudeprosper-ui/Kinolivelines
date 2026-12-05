@@ -26,7 +26,7 @@ import json, os, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_expect.json")
 LOG = os.path.join(HERE, "kino_expect.log")
-_LK = threading.RLock()
+_LK = __import__("kino_state").xlock("kino_expect")
 OUT = {"as_expected": 0.0, "different": 0.6, "opposite": 1.0}
 FEELS = ("surprised", "glad", "relief", "sad", "hurt", "curiosity", "worry", "warmth", "pride", "annoyance")
 

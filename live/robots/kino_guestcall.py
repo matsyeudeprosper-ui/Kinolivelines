@@ -16,7 +16,7 @@ BASE = "https://owltrader.duckdns.org/appel/"
 FREE_MIN = 5.0          # per person per month
 DAY_CAP = 60.0          # all guests together, minutes a day (~3 $)
 PRICE_MIN = 0.05
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_guestcall")
 
 
 def _log(t):

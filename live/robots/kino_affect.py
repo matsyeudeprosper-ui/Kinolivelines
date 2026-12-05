@@ -18,7 +18,7 @@ import io, json, os, re, statistics, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG = os.path.join(HERE, "kino_affect.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_affect")
 _CARE = {}                       # recent careful-mode turns: person -> [t]
 
 # feeling kind -> (valence, arousal); unknown kinds are read by their first letters below

@@ -16,7 +16,7 @@ import io, json, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_identity.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_identity")
 BAD = re.compile(r"(mot de passe|password|virement|withdraw|retrait|send money|devenir humain|become human|je suis humain|i am human|"
                  r"garantir|guarantee|promets|cacher|hide)", re.I)
 

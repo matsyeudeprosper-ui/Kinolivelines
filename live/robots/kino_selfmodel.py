@@ -24,7 +24,7 @@ import json, os, random, re, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_selfmodel.json")
 LOG = os.path.join(HERE, "kino_selfmodel.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_selfmodel")
 ASPECTS = ("competence", "reliability", "warmth")
 GROW_DAYS = 7
 

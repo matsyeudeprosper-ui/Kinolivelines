@@ -23,7 +23,7 @@ STORE = os.path.join(HERE, "kino_crawl.json")
 LOG = os.path.join(HERE, "kino_crawl.log")
 SECRET = r"C:\ProgramData\kino_secret\socialcrawl.json"
 DAY_CAP = 60                          # credits a day (free test pack: 100 in all; raise once the owner buys a pack)
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_crawl")
 
 
 def _log(line):

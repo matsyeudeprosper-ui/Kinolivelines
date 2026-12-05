@@ -27,7 +27,7 @@ INBOX_DIR = r"C:\KinoWorld\inbox"
 LOG = os.path.join(HERE, "kino_fedi.log")
 AS = "https://www.w3.org/ns/activitystreams"
 PUBLIC = AS + "#Public"
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_fedi")
 # 2026-11-01 (owner: reach): relays copy a subscriber's public posts to hundreds of servers, so his hashtags are seen far
 # beyond his followers. They also push everyone else's posts to him - those are dropped at the door, never processed.
 RELAYS = ["https://relay.intahnet.co.uk/inbox", "https://relay.toot.io/inbox", "https://relay.an.exchange/inbox"]

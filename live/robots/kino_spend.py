@@ -31,7 +31,7 @@ KINDS = {
     "client_job": "for a paid client job: the provider, helper or item the client prepaid for (give the mission id)",
 }
 NOTIFY = None                    # set by the app: a push to Matsy's phone
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_spend")
 
 
 def _j():

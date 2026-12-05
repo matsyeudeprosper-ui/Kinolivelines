@@ -24,7 +24,7 @@ LIVE = os.path.dirname(HERE)
 ARCH = os.path.join(os.path.dirname(LIVE), "study", "ticks_archive_BTCUSD")
 STORE = os.path.join(HERE, "kino_school.json")
 FEED = os.path.join(LIVE, "owl_chart_btc.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_school")
 _BARS = {}
 
 LEVELS = [("lire", "Lire", "Read"), ("voir", "Voir", "See"), ("decider", "Décider", "Decide"),

@@ -19,7 +19,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_missions.json")
 OUTBOX = os.path.join(HERE, "kino_missions_out.json")
-_LK = threading.RLock()   # 2026-11-22: re-entrant - remember_options() inside the outbox lock deadlocked every report with cards (since 15/11)
+_LK = __import__("kino_state").xlock("kino_missions")   # 2026-11-22: re-entrant - remember_options() inside the outbox lock deadlocked every report with cards (since 15/11)
 OPEN = ("open", "working", "waiting", "watching")
 MAX_OPEN_PER_PERSON = 6
 

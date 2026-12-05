@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 STORE = os.path.join(HERE, "kino_entries.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_entries")
 
 SYSTEM = """You review, in hindsight, ONE period of a trading session that Kino ran for a person by THEIR rules. The period starts
 when a top-chart candle closed and ends when the next one closed. Read their rules (their own words, newest wins), the candles,

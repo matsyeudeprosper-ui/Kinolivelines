@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 STORE = os.path.join(HERE, "kino_cases.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_cases")
 
 
 def _load():

@@ -18,7 +18,7 @@ CFG = os.path.join(HERE, "kino_wallet_cfg.json")
 COSTS = os.path.join(HERE, "brain_costs.jsonl")
 START = "2026-11-02"                       # the first day his life is charged to him
 OWN_TAGS = ("kino_work_calls.log", "kino_work.log", "kino_post_calls.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_wallet")
 
 
 def cfg():

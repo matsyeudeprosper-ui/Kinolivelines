@@ -15,7 +15,7 @@ import json, os, random, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_probe.json")
 LOG = os.path.join(HERE, "kino_probe.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_probe")
 KINDS = ("worried", "proud", "sad", "irritated", "restless", "tender")
 
 Q_FEEL = {"fr": "Petite question sans rapport avec le trading : comment tu te sens, là, tout de suite ? Et ça vient d'où, à ton avis ?",

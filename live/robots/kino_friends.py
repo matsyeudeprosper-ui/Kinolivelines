@@ -16,7 +16,7 @@ import html, json, os, re, threading, time, urllib.parse, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_friends.json")
 LOG = os.path.join(HERE, "kino_friends.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_friends")
 HELP_PER_DAY = 15                   # 2026-11-12 (owner: "maximise chance, lots of activity"): answers to people who ASKED, apart
 HELP_Q = ["need help writing a letter", "can anyone help me with", "looking for someone to fix", "need a cv", "help with my resume",
           "anyone know a good plumber", "need a translator", "help me find a", "je cherche quelqu'un pour", "besoin d'aide pour",

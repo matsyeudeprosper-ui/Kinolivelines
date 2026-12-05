@@ -161,8 +161,45 @@ def _bg_usd_cap():
         return 6.0
 
 
+_COSTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_costs.jsonl")
+
+
+def _cost_write(line):
+    """2026-12-05 (worker split): one cost line, whole, even when the app and the workers write at the same instant"""
+    try:
+        with __import__("kino_state").xlock("brain_costs"):
+            with io.open(_COSTS, "a", encoding="utf-8") as f:
+                f.write(line)
+    except Exception:
+        with io.open(_COSTS, "a", encoding="utf-8") as f:
+            f.write(line)
+
+
+_BGSHARED = {"t": 0.0, "day": "", "usd": 0.0}
+
+
 def _bg_spent_today():
-    return float(_BGDAY.get(time.strftime("%Y-%m-%d", time.gmtime()), 0.0))
+    """2026-12-05 (worker split): the background day is ONE budget for every process - read from the shared cost log
+    (today's lines, background ones = no tag), refreshed each minute; this process's own count if the log cannot be read"""
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    own = float(_BGDAY.get(day, 0.0))
+    if time.time() - _BGSHARED["t"] > 60 or _BGSHARED["day"] != day:
+        try:
+            d0 = time.time() - time.time() % 86400
+            tot = 0.0
+            with io.open(_COSTS, "rb") as f:
+                f.seek(max(0, os.path.getsize(_COSTS) - 4000000))
+                for raw in f:
+                    try:
+                        r = json.loads(raw.decode("utf-8", "replace"))
+                    except Exception:
+                        continue
+                    if float(r.get("t") or 0) >= d0 and not r.get("tag"):
+                        tot += float(r.get("usd") or 0)
+            _BGSHARED.update(t=time.time(), day=day, usd=tot)
+        except Exception:
+            return own
+    return max(own, float(_BGSHARED["usd"]))
 
 
 def _budget_ok(log=None):
@@ -476,7 +513,7 @@ def _ollama(system, user, timeout=150, log=None, was=""):
             out = json.loads(r.read().decode("utf-8", "replace"))
         txt = ((out.get("message") or {}).get("content") or "").strip() or None
         try:
-            io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_costs.jsonl"), "a", encoding="utf-8").write(json.dumps(
+            _cost_write(json.dumps(
                 {"t": int(time.time()), "m": "ollama:" + str(cfg.get("model") or "gpt-oss:120b"), "usd": 0, "tag": os.path.basename(log) if log else "",
                  "err": None if txt else "empty", "ms": int((time.time() - t0) * 1000), "src": "fallback for " + str(was), "out": len(txt or "")}) + "\n")
         except Exception:
@@ -491,7 +528,7 @@ def _ollama(system, user, timeout=150, log=None, was=""):
         if "402" in str(e) or "Payment Required" in str(e):   # 15/11: no credit - nobody waits on this backup for an hour
             _LIMIT["dead"] = time.time() + 3600
         try:
-            io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_costs.jsonl"), "a", encoding="utf-8").write(json.dumps(
+            _cost_write(json.dumps(
                 {"t": int(time.time()), "m": "ollama", "usd": 0, "err": "ollama: %s" % str(e)[:150], "src": "fallback for " + str(was)}) + "\n")
         except Exception:
             pass
@@ -506,7 +543,7 @@ _AUTH_RE = re.compile(r"OAuth|authenticat|not logged in|log ?in again|invalid ap
 
 def _bk_log(m, err, ms, was, log, txt):
     try:
-        io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_costs.jsonl"), "a", encoding="utf-8").write(json.dumps(
+        _cost_write(json.dumps(
             {"t": int(time.time()), "m": m, "usd": 0, "tag": os.path.basename(log) if log else "", "err": err, "ms": ms,
              "src": "fallback for " + str(was), "out": len(txt or "")}) + "\n")
     except Exception:
@@ -783,7 +820,7 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
 def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, warm=True):
     if bg_paused():                                    # 2026-12-04: owner paused all background brain work
         try:
-            io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_costs.jsonl"), "a", encoding="utf-8").write(json.dumps(
+            _cost_write(json.dumps(
                 {"t": int(time.time()), "m": model, "usd": 0, "src": _caller(), "skip": "paused"}) + "\n")
         except Exception:
             pass
@@ -833,7 +870,7 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
             _RA_DOWN["until"], _RA_DOWN["n"] = time.time() + 900, 0
     if not getattr(_TL, "member", False) and not _budget_ok(log):
         try:                                      # refused, and said so in the cost log
-            io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_costs.jsonl"), "a", encoding="utf-8").write(json.dumps(
+            _cost_write(json.dumps(
                 {"t": int(time.time()), "m": model, "usd": 0, "tag": os.path.basename(log) if log else "", "skip": "budget"}) + "\n")
         except Exception:
             pass
@@ -892,7 +929,7 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
                         except Exception:
                             pass
                     try:                          # 2026-10-21 (owner item 12): what each answer costs
-                        io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_costs.jsonl"), "a", encoding="utf-8").write(json.dumps(
+                        _cost_write(json.dumps(
                             {"t": int(time.time()), "m": model, "usd": j.get("total_cost_usd"), "tag": os.path.basename(log) if log else "",
                              "err": (str(j.get("result") or "")[:200] if j.get("is_error") else None),
                              "cold": cold, "ttft_ms": int(((tm["first"] or time.time()) - tm["t0"]) * 1000), "ms": int((time.time() - tm["t0"]) * 1000),

@@ -24,7 +24,7 @@ import json, os, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_witness.json")
 LOG = os.path.join(HERE, "kino_witness.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_witness")
 _BUSY = set()
 GAP_TALK_S = 90                  # a talk moment is watched at most this often per person (cost; a person reflects in beats)
 GAP_STREAM_S = 600               # his own wandering thoughts are watched more rarely

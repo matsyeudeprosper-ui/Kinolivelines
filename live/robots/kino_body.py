@@ -18,7 +18,7 @@ STORE = os.path.join(HERE, "kino_body.json")
 LOG = os.path.join(HERE, "kino_body.log")
 COSTS = os.path.join(HERE, "brain_costs.jsonl")
 TIMING = os.path.join(HERE, "kino_timing.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_body")
 _CPU = {}
 
 # signal -> (felt word fr, en, what it is)

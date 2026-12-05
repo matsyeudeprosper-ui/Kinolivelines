@@ -26,7 +26,7 @@ LAB_PY = r"C:\KinoWorld\tools\python\python.exe"
 LEDGER = os.path.join(HERE, "kino_evolve.json")
 LOG = os.path.join(HERE, "kino_evolve.log")
 BACKUP = os.path.join(HERE, "evolve_backups")
-_LK = threading.RLock()
+_LK = __import__("kino_state").xlock("kino_evolve")
 ON_REPORT = None          # set by the app: (exp) -> he tells the person who asked, in his own voice
 
 # never his to change (owner's list: auth, security, privacy/memory isolation, spending, credentials, deployment,

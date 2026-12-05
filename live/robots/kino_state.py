@@ -135,3 +135,197 @@ def append_line(path, obj):
     with locked(path):
         with io.open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(obj, ensure_ascii=False) + "\n")
+
+
+# ---- 2026-12-05 (worker split, step B): one lock object per engine that holds across processes.
+# Every engine does `with _LK: d = _load(); ...change...; _save(d)`. Swapping its `_LK = threading.Lock()` for
+# `_LK = kino_state.xlock("kino_psyche")` makes that whole step exclusive between the app AND the workers, with no change
+# to the engine's own logic. Re-entrant in one thread (a plain Lock would have frozen there anyway, so no code relied on it).
+LOCK_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".locks")
+XLOCK_WAIT = 180                              # longer than any engine holds its lock today (a brain call inside one)
+_XLOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_state.log")
+
+
+def _xlog(line):
+    try:
+        with io.open(_XLOG, "a", encoding="utf-8") as f:
+            f.write("%s %d %s\n" % (time.strftime("%m-%d %H:%M:%S"), os.getpid(), line))
+    except Exception:
+        pass
+
+
+class XLock(object):
+    def __init__(self, name, timeout=XLOCK_WAIT):
+        self.name, self.timeout = str(name), timeout
+        self._rl = threading.RLock()
+        self._depth = 0
+        self._f = None
+        self._solo = False                    # the lock file could not be opened: this process falls back to its thread lock
+
+    def _file(self):
+        if self._f is None and not self._solo:
+            try:
+                os.makedirs(LOCK_DIR, exist_ok=True)
+                self._f = open(os.path.join(LOCK_DIR, self.name + ".lock"), "a+b")
+            except Exception as e:
+                self._solo = True
+                _xlog("SOLO %s %s" % (self.name, e))
+        return self._f
+
+    def _flock(self):
+        f = self._file()
+        if f is None:
+            return
+        t0, warned = time.time(), False
+        while True:
+            try:
+                if msvcrt:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if warned:
+                    _xlog("GOT %s after %.1fs" % (self.name, time.time() - t0))
+                return
+            except OSError:
+                w = time.time() - t0
+                if w > 5 and not warned:
+                    warned = True
+                    _xlog("WAIT %s >5s (another process holds it)" % self.name)
+                if w > self.timeout:
+                    _xlog("TIMEOUT %s %ss" % (self.name, self.timeout))
+                    raise TimeoutError("kino_state: %s held elsewhere %ss" % (self.name, self.timeout))
+                time.sleep(0.005 if w < 0.2 else 0.03)
+
+    def _funlock(self):
+        f = self._f
+        if f is None:
+            return
+        if msvcrt:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+
+    def acquire(self, blocking=True, timeout=-1):
+        if not self._rl.acquire(blocking, timeout):
+            return False
+        if self._depth == 0:
+            try:
+                self._flock()
+            except BaseException:
+                self._rl.release()
+                raise
+        self._depth += 1
+        return True
+
+    def release(self):
+        self._depth -= 1
+        if self._depth == 0:
+            try:
+                self._funlock()
+            except Exception as e:
+                _xlog("UNLOCK_ERR %s %s" % (self.name, e))
+        self._rl.release()
+
+    def locked(self):
+        return self._depth > 0
+
+    __enter__ = acquire
+
+    def __exit__(self, *a):
+        self.release()
+
+
+_XL = {}
+
+
+def xlock(name, timeout=XLOCK_WAIT):
+    """the engine's lock, shared by every process of Kino (one object per name per process)"""
+    with _TL_LK:
+        x = _XL.get(name)
+        if x is None:
+            x = _XL[name] = XLock(name, timeout)
+        return x
+
+
+# ---- 2026-12-05 (worker split, step C): a lane lease. A worker process takes its lane ("cognition", "operations"...) for its
+# whole life; the app asks "is somebody holding it?" before doing that lane's work itself. The OS frees the lease the instant
+# the holder dies (crash, kill, restart), so the app takes the lane back by itself - that is the rollback, with no step to
+# forget. One holder at a time, guaranteed by the OS, not by a timestamp.
+class Lease(object):
+    def __init__(self, name):
+        self.name = str(name)
+        self.p = os.path.join(LOCK_DIR, self.name + ".lease")
+        self._f = None
+
+    def _try(self, f):
+        try:
+            if msvcrt:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            return False
+
+    def take(self, wait=None):
+        """hold the lease for good (a worker). wait=None: until it is free; else seconds -> True/False"""
+        os.makedirs(LOCK_DIR, exist_ok=True)
+        f = open(self.p, "a+b")
+        t0 = time.time()
+        while not self._try(f):
+            if wait is not None and time.time() - t0 > wait:
+                f.close()
+                return False
+            time.sleep(0.2)
+        self._f = f
+        return True
+
+    def held_elsewhere(self):
+        """True when another process holds it (never takes it for more than an instant)"""
+        if self._f is not None:
+            return False                       # it is ours
+        try:
+            os.makedirs(LOCK_DIR, exist_ok=True)
+            with open(self.p, "a+b") as f:
+                if self._try(f):
+                    try:
+                        if msvcrt:
+                            f.seek(0)
+                            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                        else:
+                            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+                    except Exception:
+                        pass
+                    return False
+                return True
+        except Exception:
+            return False
+
+
+def lease(name):
+    return Lease(name)
+
+
+_REPLACE0 = [None]
+
+
+def patch_replace():
+    """2026-12-05 (worker split): on Windows a swap fails while ANY process has the target open for reading - with several
+    processes reading Kino's memory, more engines' saves would be thrown away. os.replace retries for up to 2 s on that
+    one error, for every engine at once (idempotent; other errors pass through unchanged)."""
+    if _REPLACE0[0] is not None or not msvcrt:
+        return
+    _REPLACE0[0] = orig = os.replace
+
+    def _replace(src, dst, *a, **k):
+        for i in range(100):
+            try:
+                return orig(src, dst, *a, **k)
+            except PermissionError:
+                if i == 99:
+                    raise
+                time.sleep(0.02)
+    os.replace = _replace

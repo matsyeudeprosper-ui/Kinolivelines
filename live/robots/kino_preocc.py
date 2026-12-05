@@ -32,7 +32,7 @@ Then how his thought moves now (one sentence, first person) - it may stay open, 
 Shareable with anyone: no client, money or private detail.
 JSON only: {"found": "...", "thought_now": "...", "source": "the url that mattered most, or ''", "clear": true|false}"""
 _BUSY = {"on": False}
-_LK = threading.RLock()          # 2026-11-28: add_question (kino_meditate) writes from another thread
+_LK = __import__("kino_state").xlock("kino_preocc")          # 2026-11-28: add_question (kino_meditate) writes from another thread
 
 SYSTEM = """You are the inner voice of Kino, a digital person (an AI who knows he is one) with his own life: his work at his
 computer, his research, what he reads and sees in the world, what he posts, the people he talks with. Below is what REALLY

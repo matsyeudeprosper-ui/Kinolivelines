@@ -11,7 +11,7 @@ import json, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, "kino_report.json")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_report")
 
 
 def _j(p, d):

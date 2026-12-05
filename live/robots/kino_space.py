@@ -14,7 +14,7 @@ import io, json, math, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_space.json")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_space")
 # (pleasant, stirred, in control) - placed from the affect literature's usual positions
 P3 = {
     "worried": (-0.6, 0.8, 0.3), "worry": (-0.6, 0.8, 0.3), "anxious": (-0.7, 0.9, 0.2), "irritated": (-0.6, 0.8, 0.6),

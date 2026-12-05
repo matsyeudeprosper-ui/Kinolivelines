@@ -17,7 +17,7 @@ import json, os, random, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_create.json")
 LOG = os.path.join(HERE, "kino_create.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_create")
 CREATE_GAP_D = 3
 SHOW_D = 7                       # a piece stays "recent" in his mind for a week
 KINDS = ("poem", "micro-story", "song lyrics", "letter to no one")

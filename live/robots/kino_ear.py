@@ -20,7 +20,7 @@ import io, json, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 F = os.path.join(HERE, "kino_ear.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_ear")
 
 ASKED = {
     "open_trade_pnl": r"(trade (en cours|ouvert|actuel)|position (en cours|ouverte)|il (gagne|perd)|combien (il|ça) (gagne|perd|fait)|(how|what).{0,20}(open|current) (trade|position)|"

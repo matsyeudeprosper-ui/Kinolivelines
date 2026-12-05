@@ -20,7 +20,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_ledger.json")
 LOG = os.path.join(HERE, "kino_ledger.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_ledger")
 KINDS = ("client_in", "helper_out", "to_owner", "topup")
 XAF_EUR = 655.957                     # CFA franc is pegged to the euro (XAF central Africa, XOF west Africa)
 FIXED = {"xaf": XAF_EUR, "xof": XAF_EUR, "eur": 1.0}

@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 STORE = os.path.join(HERE, "kino_promises.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_promises")
 PROMISE = re.compile(r"[^.!?\n]*\b(from now on|i'll only|i will only|i'll always|i will always|i won't .{0,40} again|never again|"
                      r"désormais|à partir de maintenant|dorénavant|je ne .{0,30} plus que|je dirai .{0,30} seulement)\b[^.!?\n]*[.!?]?", re.I)
 

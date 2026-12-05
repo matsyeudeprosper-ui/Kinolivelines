@@ -21,7 +21,7 @@ OFFER = os.path.join(HERE, "kinoverse_offer.json")
 STORE = os.path.join(HERE, "kino_prospects.json")
 OPTOUT = os.path.join(HERE, "kino_optout.json")
 LOG = os.path.join(HERE, "kino_sales.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_sales")
 STAGES = ("found", "checked", "preview", "contacted", "opened", "followed_up", "replied", "quoted", "won", "delivered", "lost")
 _STOP_MEMO = {}
 

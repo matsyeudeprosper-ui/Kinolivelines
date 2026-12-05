@@ -16,7 +16,7 @@ import json, os, random, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 F = os.path.join(HERE, "kino_life.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_life")
 
 HUMAN_Q = [
     ("Comment tu sais qu'une journée de trading est finie pour toi - c'est l'heure, le résultat, ou une sensation ?",

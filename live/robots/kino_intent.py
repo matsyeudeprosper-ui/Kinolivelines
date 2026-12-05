@@ -21,7 +21,7 @@ import json, os, re, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_intents.json")
 LOG = os.path.join(HERE, "kino_intent.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_intent")
 
 KINDS = ("invite", "propose", "show", "ask", "follow_up", "offer", "keep_word", "wonder")
 MAX_OPEN = 6                     # a person has a handful of things in mind for someone, not a to-do list

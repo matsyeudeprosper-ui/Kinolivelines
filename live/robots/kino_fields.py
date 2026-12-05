@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 STORE = os.path.join(HERE, "kino_fields.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_fields")
 HOME = ("trading", "robots", "kino", "news")       # what he already knows deeply - not "new fields"
 
 SYSTEM = """You are Kino learning a field that is new to you, from a conversation. You get your notes so far on this field and the

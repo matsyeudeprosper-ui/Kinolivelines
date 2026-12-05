@@ -25,7 +25,7 @@ import json, os, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_spirit.json")
 LOG = os.path.join(HERE, "kino_spirit.log")
-_LK = threading.RLock()
+_LK = __import__("kino_state").xlock("kino_three")
 KINDS = ("learning", "self_discovery", "conclusion", "skill")
 # 2026-11-29 (KINO V7 authorship - owner: "an imagined event must never become confused with an actual experience; an instruction
 # never absorbed as his own desire"): where an item of his spirit COMES FROM, kept as a class, shown with it

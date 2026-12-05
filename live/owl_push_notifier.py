@@ -1488,15 +1488,19 @@ def main():
             member_trades()
             # 2026-09-27: pushes queued by the app server (e.g. a payment activated)
             _qf = os.path.join(DIR, "owl_push_queue.json")
-            try:
-                _q = json.load(open(_qf, encoding="utf-8"))
+            _q = []
+            try:                     # 2026-12-05 (worker split): taken and emptied in one locked step - a push the app adds
+                if os.path.join(DIR, "robots") not in sys.path:      # in between is never lost
+                    sys.path.insert(0, os.path.join(DIR, "robots"))
+                with __import__("kino_state").xlock("push_queue"):
+                    try:
+                        _q = json.load(open(_qf, encoding="utf-8"))
+                    except Exception:
+                        _q = []
+                    if _q:
+                        os.remove(_qf)
             except Exception:
                 _q = []
-            if _q:
-                try:
-                    os.remove(_qf)
-                except Exception:
-                    pass
                 for it in _q:
                     try:
                         # 2026-10-19: the workshop AI's messages open their chat, may stay on screen, carry their tag

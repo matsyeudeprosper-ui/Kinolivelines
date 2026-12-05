@@ -16,7 +16,7 @@ SECRET = r"C:\ProgramData\kino_secret\gmail.json"
 WORLD = r"C:\KinoWorld"
 STORE = os.path.join(HERE, "kino_mail.json")
 LOG = os.path.join(HERE, "kino_mail.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_mail")
 OWNER_EMAIL = "matsyeudeprosper@gmail.com"     # the owner: always allowed
 # 2026-11-12 (owner: "update all places where we have Gmail to point to the @kinoverse one"): Kino's public address is on his
 # own domain. Mail to it (and to any *@kinoverseai.com) is forwarded by Cloudflare Email Routing into the Gmail box, which IMAP

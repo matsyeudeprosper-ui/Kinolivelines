@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 STORE = os.path.join(HERE, "kino_wisdom.json")
-_LOCK = threading.Lock()
+_LOCK = __import__("kino_state").xlock("kino_wisdom")
 
 SYSTEM = """Two different people taught Kino something similar (below, each as a resolve he made with one of them). Write the GENERAL
 lesson it shows about people - one plain line, no names, no amounts, no dates, nothing that could identify anyone - or

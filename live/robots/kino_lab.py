@@ -21,7 +21,7 @@ ENGINE = os.path.join(os.path.dirname(os.path.dirname(HERE)), "study", "kino_lab
 WORLD = r"C:\KinoWorld"
 LAB = os.path.join(WORLD, "lab")
 LEDGER_MD = os.path.join(LAB, "LEDGER.md")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_lab")
 NOTIFY = None                          # set by the app: a push to Matsy
 
 

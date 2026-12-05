@@ -28,7 +28,7 @@ import json, os, re, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_psyche.json")
 LOG = os.path.join(HERE, "kino_psyche.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_psyche")
 
 TRAITS0 = {"openness": 0.8, "conscientiousness": 0.65, "extraversion": 0.6, "agreeableness": 0.7, "neuroticism": 0.4}
 NEEDS = ("curiosity", "competence", "connection", "autonomy")

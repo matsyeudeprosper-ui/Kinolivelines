@@ -20,7 +20,7 @@ CFG = os.path.join(HERE, "kino_whatsapp_cfg.json")
 STATE = os.path.join(HERE, "kino_whatsapp_state.json")
 LOG = os.path.join(HERE, "kino_whatsapp.log")
 _RUN = {"on": False}
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_whatsapp")
 
 # the openers he may use after 24 h of silence (Meta approves them once). {{1}} = their first name, {{2}} = his own words.
 TEMPLATES = [

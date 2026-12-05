@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_blind.json")
 LOG = os.path.join(HERE, "kino_blind.log")
 CHATS = os.path.join(HERE, "chats")
-_LK = threading.RLock()
+_LK = __import__("kino_state").xlock("kino_blind")
 
 
 def _log(t):

@@ -150,7 +150,7 @@ def embed(texts, model=None, timeout=60):
         _in_reply = False
     if miss and not getattr(_CUE, "on", False) and not _in_reply:
         _hw = time.time()
-        while time.time() < _PRIO["until"] and time.time() - _hw < 30:
+        while time.time() < _held_until() and time.time() - _hw < 30:
             time.sleep(0.3)
     _mine = {}
     for i in miss:
@@ -216,8 +216,32 @@ _CUE = threading.local()      # this thread is computing a reply's cue (scores) 
 _PRIO = {"until": 0.0}        # a reply is being prepared: the background learning waits (one model, one queue)
 
 
+HOLD_FILE = os.path.join(HERE, "workers", "recall_hold.txt")     # 2026-12-05 (worker split): the hold, seen by every process
+
+
 def hold(seconds=20):
     _PRIO["until"] = time.time() + seconds
+    try:
+        os.makedirs(os.path.dirname(HOLD_FILE), exist_ok=True)
+        with open(HOLD_FILE, "w") as f:
+            f.write("%.1f" % _PRIO["until"])
+    except Exception:
+        pass
+
+
+_HF = {"t": 0.0, "v": 0.0}
+
+
+def _held_until():
+    """this process's hold, or another process's (a reply being prepared in the app while a worker wants the model)"""
+    now = time.time()
+    if now - _HF["t"] > 0.25:
+        _HF["t"] = now
+        try:
+            _HF["v"] = float(open(HOLD_FILE).read().strip() or 0)
+        except Exception:
+            _HF["v"] = 0.0
+    return max(_PRIO["until"], _HF["v"])
 
 
 def _fill_bg(texts, model):
@@ -230,7 +254,8 @@ def _fill_bg(texts, model):
             # 2026-11-21 (live test: a Spanish question timed out behind 28 blocks being learned -> word fallback -> he
             # forgot his own film tastes): small batches, and never while a reply is being prepared
             for i in range(0, len(texts), 2):
-                while time.time() < _PRIO["until"]:
+                _hw = time.time()
+                while time.time() < _held_until() and time.time() - _hw < 60:
                     time.sleep(0.5)
                 embed(texts[i:i + 2], model=model, timeout=120)
         except Exception:

@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_online.json")
 INBOX = r"C:\KinoWorld\inbox"
 LOG = os.path.join(HERE, "kino_online.log")
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_online")
 _LAST = {"t": 0.0}
 
 

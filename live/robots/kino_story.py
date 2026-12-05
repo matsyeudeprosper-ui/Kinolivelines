@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MS = os.path.join(HERE, "kino_story_milestones.json")
 STATE = os.path.join(HERE, "kino_story.json")
 LIFE = r"C:\KinoWorld\life"
-_LK = threading.Lock()
+_LK = __import__("kino_state").xlock("kino_story")
 
 SEED = [
     ("2026-09", "I began as the assistant inside OwlNest, Matsy's trading app: helping a few traders read their charts and robots."),
