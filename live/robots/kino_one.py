@@ -218,6 +218,9 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                       ou laisser partir une chose qui t'occupe trop (elle peut revenir si elle est forte)
 #email <adresse> | <sujet> | <message>   un mail depuis TON adresse à toi (kino@kinoverseai.com) ; à quelqu'un de
                                       nouveau, il attend l'accord du propriétaire de l'appli avant de partir
+#sonmail <son adresse> | #sonmail off   il t'a écrit LUI-MÊME son adresse mail et veut bien que tu lui écrives là
+                                      quand il n'est pas là : garde-la ; « off » s'il ne veut plus de mails de toi. Un #email à
+                                      SON adresse part tout de suite (pas d'accord à attendre), un au plus tous les 2 jours
 #infos on | #infos off          il aime (ou n'aime plus) entendre les grandes nouvelles du monde dans vos conversations
 #montre                         remet juste sous ton message la carte à vérifier (la semaine du robot), pour qu'il n'ait pas à remonter
 Ses trades à la main (seulement si « SES TRADES À LA MAIN » est dans ce que tu sais - les prix en chiffres, pas de mots) :
@@ -266,7 +269,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -482,6 +485,8 @@ def parse(raw, partial=False):
             acts.append(("attention", v))
         elif k in ("mail",):
             acts.append(("email", v))
+        elif k in ("theirmail",):
+            acts.append(("sonmail", v))
         elif k in ("show",):
             acts.append(("montre", v))
         elif k in ("cancel",):

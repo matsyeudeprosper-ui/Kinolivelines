@@ -344,3 +344,61 @@ def block(lang="fr"):
         L.append(("Mail you sent: " if en else "Courriers que tu as envoyés : ") +
                  " | ".join("to %s: %s" % (x["to"], x["subject"][:80]) for x in S))
     return "\n".join(L)
+
+
+# 2026-12-05 (owner: "Kino can email the user if user absent if there's an important information ... like a human friend would
+# when we are not replying in the chat; Kino uses his best judgement"): a member's OWN address, only the one they typed to him
+# themselves (consent), never guessed. Whether to write is his call; the code only holds the walls: their own address, one mail
+# per 48 h, never to test accounts, never after they said stop.
+MEMBER_F = os.path.join(HERE, "kino_member_mail.json")
+MEMBER_GAP = 48 * 3600
+
+
+def _ks():
+    return __import__("kino_state")
+
+
+def member_addr(uid):
+    r = (_ks().read(MEMBER_F, {}) or {}).get(str(uid)) or {}
+    return "" if r.get("off") else str(r.get("addr") or "")
+
+
+def member_set(uid, addr, their_words):
+    """saved only when the address is literally in what THEY wrote (he never invents one)"""
+    a = email.utils.parseaddr(str(addr or ""))[1].lower().strip()
+    if "@" not in a or "." not in a.split("@")[-1] or a not in str(their_words or "").lower():
+        return False
+    def _f(d):                                     # update, never replace: "last" (the 2-day wall) must survive a re-save
+        r = d.setdefault(str(uid), {})
+        r.update({"addr": a, "t": time.time()})
+        r.pop("off", None)
+    _ks().update(MEMBER_F, _f)
+    return True
+
+
+def member_off(uid):
+    _ks().update(MEMBER_F, lambda d: d.setdefault(str(uid), {}).update({"off": True, "off_t": time.time()}))
+
+
+def member_can(uid):
+    """-> (address or "", why not)"""
+    if str(uid).startswith("kctest"):
+        return "", "test account"
+    r = (_ks().read(MEMBER_F, {}) or {}).get(str(uid)) or {}
+    if r.get("off"):
+        return "", "they asked for no emails"
+    if not r.get("addr"):
+        return "", "no address of theirs"
+    if time.time() - float(r.get("last") or 0) < MEMBER_GAP:
+        return "", "already wrote them an email in the last 2 days"
+    return r["addr"], ""
+
+
+def member_sent(uid, subject):
+    _ks().update(MEMBER_F, lambda d: d.setdefault(str(uid), {}).update({"last": time.time(), "last_subject": str(subject)[:120]}))
+
+
+def member_match(uid, to):
+    """is this the address they gave him (even if they later said stop - then member_can says why not)"""
+    r = (_ks().read(MEMBER_F, {}) or {}).get(str(uid)) or {}
+    return bool(r.get("addr")) and email.utils.parseaddr(str(to or ""))[1].lower().strip() == r["addr"]

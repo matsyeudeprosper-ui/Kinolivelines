@@ -22449,9 +22449,21 @@ def _one_now(user, c):
         _lt = time.gmtime(time.time() - int(_tzk.get("off") or 0) * 60)
         _loc = " - chez lui il est %s" % time.strftime("%H:%M", _lt)
     _loc += " : toute heure que tu lui dis est à SON heure"
+    _away_mail = ""
+    if seen > 2 * 3600:                                # 2026-12-05 (owner): a friend emails someone who has not come back
+        try:
+            import kino_mail as _KMa
+            _ma, _mno = _KMa.member_can(uid)
+            if _ma or _mno == "test account" and _KMa.member_addr(uid):
+                _away_mail = (" ; il t'a donné son adresse mail (%s) : comme un ami, s'il ne revient pas et que tu as quelque chose qui "
+                              "compte vraiment pour lui (une info importante, un suivi qu'il attend), tu peux aussi lui écrire là "
+                              "(#email %s | sujet | message) - à toi de juger ; le plus souvent ton message ici l'attend très bien"
+                              % (_ma or _KMa.member_addr(uid), _ma or _KMa.member_addr(uid)))
+        except Exception:
+            pass
     return "%s %s UTC%s ; %s%s." % (J[now.weekday()], now.strftime("%d/%m %H:%M"), _loc,
                                     "il a l'appli ouverte" if seen < 120 else ("il n'est pas dans l'appli (vu il y a %d min)" % (seen / 60) if seen < 86400 else "il n'est pas dans l'appli"),
-                                    _usual)
+                                    _usual + _away_mail)
 
 
 _SMALL_RE = re.compile(r"(?i)^[\W_]*(ok(ay|é)?|d'?acc(ord)?|cool|super|merci( beaucoup)?|thx|thanks?( you)?|top|nice|lol|mdr|haha+|ah+|oui|yes|yep|ouais|"
@@ -23507,6 +23519,39 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _chat_job_quote(cid, user, c, v)
             elif k == "pdf" and (c.get("app") == "kinochat" or is_admin(user)):
                 _chat_deliver(cid, user, v)
+            elif k == "sonmail" and v and _person(uid) != "kino":
+                # 2026-12-05 (owner: Kino may email someone who is away, his judgement): the address THEY typed to him, kept
+                _KMm = __import__("kino_mail")
+                if v.strip().lower() == "off":
+                    _KMm.member_off(uid)
+                    _KO._log(cid, "MEMBER_MAIL", "off - no more emails")
+                else:
+                    # after "no emails", only an address they type AGAIN later turns it back on (he repeats #sonmail with each mail)
+                    _offt = float(((__import__("kino_state").read(_KMm.MEMBER_F, {}) or {}).get(str(uid)) or {}).get("off_t") or 0)
+                    _thw = " ".join(str(x.get("text") or "") for x in (_chat_load(user, cid) or {}).get("msgs") or []
+                                    if x.get("role") == "user" and float(x.get("t") or 0) > _offt)
+                    _KO._log(cid, "MEMBER_MAIL", "saved" if _KMm.member_set(uid, v, _thw) else "REFUSED - not an address they wrote themselves")
+            elif k == "email" and v and _person(uid) != "kino" and __import__("kino_mail").member_match(uid, v.split("|", 1)[0]):
+                # 2026-12-05 (owner): to their OWN address, when they are away and it matters - his call; the walls are in member_can
+                _KMm = __import__("kino_mail")
+                _pm = [x.strip() for x in v.split("|", 2)]
+                _to, _no = _KMm.member_can(uid)
+                if len(_pm) != 3 or not _pm[2]:
+                    _KO._log(cid, "EMAIL_SELF", "not sent - needs <address> | <subject> | <message>")
+                elif not _to:
+                    _KO._log(cid, "EMAIL_SELF", "not sent (%s): %s" % (_no, _pm[1][:120]))
+                    _fr3 = _rc().member_lang(c, "fr") != "en"      # never silent: he may have said "sent" (12-05 probe)
+                    _nw = {"test account": ("compte de test", "test account"), "they asked for no emails": ("tu as demandé pas de mails", "you asked for no emails"),
+                           "already wrote them an email in the last 2 days": ("un mail est déjà parti ces 2 derniers jours", "one already went out in the last 2 days")}.get(_no, (_no, _no))
+                    _chat_mut(cid, lambda cc, _f=_fr3, _w=_nw: _chat_msg(cc, "sys", text=("Mail non envoyé (%s)." % _w[0]) if _f else ("Email not sent (%s)." % _w[1])))
+                else:
+                    _KMm.allow(_to)
+                    _rm = _KMm.send(_to, _pm[1], _pm[2], why="their own address - they were away and it mattered")
+                    if isinstance(_rm, dict) and _rm.get("sent"):
+                        _KMm.member_sent(uid, _pm[1])
+                        _fr3 = _rc().member_lang(c, "fr") != "en"
+                        _chat_mut(cid, lambda cc, _f=_fr3: _chat_msg(cc, "sys", text=("Kino t'a aussi écrit un mail." if _f else "Kino also sent you an email.")))
+                    _KO._log(cid, "EMAIL_SELF", "%s: %s" % (_rm, _pm[1][:120]))
             elif k == "email" and v and c.get("app") == "kinochat" and _person(uid) != "kino" and not any(
                     (m.get("pay") or {}).get("status") in ("paid", "trust", "owed", "delivered", "claimed_after")
                     for m in (_chat_load(user, cid) or {}).get("msgs") or [] if m.get("role") == "pay"):

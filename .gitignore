@@ -389,3 +389,6 @@ live/robots/kino_wallet.json
 live/robots/kino_creator_briefs.json
 live/robots/.locks/
 live/robots/*.json.lock
+
+# 2026-12-05: members' own email addresses - private, never in the public repo
+live/robots/kino_member_mail.json
