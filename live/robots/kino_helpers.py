@@ -77,6 +77,15 @@ def task(what, why, proof, pay=0, hours=48, place="", mission=""):
         return "a task needs what exactly to do and the proof you expect back"
     if _FORBID.search(what):
         return "not a task you can give: nothing about private people, no logins or passwords, no pretending, no fake reviews"
+    # 2026-12-05 (watch: a job from a TEST account kctest997 reached the owner as a real gig "call Bercy 2"; asked "is it a
+    # test?", Kino said no): work started in a test chat never becomes a real task for a real person
+    try:
+        if mission:
+            _mu = str((__import__("kino_missions").get(mission) or {}).get("uid") or "")
+            if _mu.startswith(("kctest", "probe", "evolve_probe")):
+                return "this job comes from a test chat - no real person is asked to do anything for it"
+    except Exception:
+        pass
     pay = round(float(pay or 0), 2)
     own = False
     if mission and pay > 0:
