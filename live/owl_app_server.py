@@ -15789,6 +15789,29 @@ def kino_ways_api(user, body):
 F3_TTL = 180
 _F3C = {}              # (uid, cid, slim) -> (built at, [blocks])
 _F3_BUSY = set()
+_STREAM_LAST = {}       # cid -> the last streamed draft (speed step 3 measure)
+_STREAM_T = {}          # cid -> when the first words went on screen
+_STREAM_SHOWN = {}      # cid -> the words already on the member's screen (speed step 3) - never taken back
+_SENT_END = re.compile(r"[.!?…]+[\"»)]*(?=\s)")
+
+
+def _stream_safe(t):
+    """speed step 3 (2026-12-05): the part of a draft that can be shown while he is still writing - whole sentences only,
+    and it stops before the first sentence the checks after him could change: a figure (the made-up-figure check) or what he
+    runs on (the origin guard). Everything else in ordinary talk came out unchanged in 10 of 10 measured replies."""
+    t = str(t or "")
+    try:
+        import kino_one as _KOs
+        _orx = getattr(_KOs, "_ORIGIN_RE", None)
+    except Exception:
+        _orx = None
+    end, prev = 0, 0
+    for m in _SENT_END.finditer(t):
+        seg = t[prev:m.end()]
+        if any(ch.isdigit() for ch in seg) or (_orx is not None and _orx.search(seg)) or "#" in seg:
+            break
+        end = prev = m.end()
+    return t[:end].rstrip()
 
 
 def _fresh3_ready(key, build):
@@ -18941,6 +18964,11 @@ def _read_them(user, cid):
             _lu_p = next((m for m in reversed(c.get("msgs") or []) if m.get("role") == "user"), None)
             if _lu_p:
                 __import__("kino_recall").prime(str(_lu_p.get("text") or "") + " ")
+            # 2026-12-05 (speed): the views cue too (his last 3 lines, read by kino_debate.views_block) - it timed out at
+            # 2 s on every reply (kino_recall.log "SLOW (2s)"), costing 2 s and finding no view
+            _lmv_p = " ".join(str(m.get("text") or "") for m in (c.get("msgs") or [])[-3:] if m.get("role") in ("user", "ai"))
+            if _lmv_p.strip():
+                __import__("kino_recall").prime(_lmv_p)
         except Exception:
             pass
         ow = c.get("uid") or user.get("id")
@@ -22423,7 +22451,20 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             # 2026-11-20 (owner: "many times it changes a message it has already written"): the live draft was shown word by
             # word, then the checks after it (introspect, misquote, a newer message) replaced it - a person never shows a
             # sentence and then swaps it. The page shows "Kino écrit…" until the finished message lands.
-            _CHAT_DRAFT[cid] = "…" if t else ""
+            # 2026-12-05 (owner, speed step 3: "real streaming; words already shown are never changed"): whole sentences go
+            # on screen as he writes them (_stream_safe); what is shown only ever grows. Off: robots/STREAM_OFF.flag
+            if t:
+                _STREAM_LAST[cid] = str(t)
+            _sh = _STREAM_SHOWN.get(cid, "")
+            if t and not event and not os.path.exists(os.path.join(DIR, "robots", "STREAM_OFF.flag"))                     and not os.path.exists(os.path.join(DIR, "robots", "FAST_REPLY_OFF.flag")):
+                _sf = _stream_safe(t)
+                if len(_sf) > len(_sh) and _sf.startswith(_sh):
+                    _sh = _STREAM_SHOWN[cid] = _sf
+                    _STREAM_T.setdefault(cid, time.time())
+            _CHAT_DRAFT[cid] = _sh or ("…" if t else "")
+        _STREAM_LAST.pop(cid, None)
+        _STREAM_SHOWN.pop(cid, None)
+        _STREAM_T.pop(cid, None)
         W = _rc().W
         W.set_brain(None)
         W.member_turn(_owed(event))
@@ -23037,6 +23078,19 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     except Exception:
         pass
 
+    try:                                               # speed step 3: the words already on screen are never taken back
+        _sp = _STREAM_SHOWN.pop(cid, "")
+        if _sp and not event:
+            _nz = lambda x: " ".join(str(x or "").split())
+            if not say:
+                say = _sp
+                _KO._log(cid, "STREAM_KEPT", "the checks emptied the reply - the shown words stay: " + _sp[:160])
+            elif not _nz(say).startswith(_nz(_sp)):
+                _KO._log(cid, "STREAM_CONFLICT", "shown: %s || final: %s" % (_sp[:160], say[:160]))
+                say = _sp + chr(10) + chr(10) + say
+    except Exception:
+        pass
+
     def put(cc):
         if say:
             _chat_msg(cc, "ai", text=say, chips=[], quick=True, one=True, event=bool(event), ekind=str(event or "")[:90])
@@ -23097,6 +23151,19 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         _stg("checks done")
         _chat_mut(cid, put)
         _stg("shown")
+        try:                                           # 2026-12-05 (speed step 3): would streaming have shown words that
+            _sl = " ".join(str(_STREAM_LAST.pop(cid, "") or "").split())   # the checks then changed? (decides the design)
+            _fin = " ".join(str(say or "").split())
+            if _sl and not event:
+                _kp = 0
+                while _kp < min(len(_sl), len(_fin)) and _sl[_kp] == _fin[_kp]:
+                    _kp += 1
+                open(os.path.join(DIR, "robots", "kino_stream_check.jsonl"), "a", encoding="utf-8").write(json.dumps(
+                    {"t": time.time(), "cid": cid, "same": _sl == _fin, "kept": _kp, "streamed": len(_sl), "final": len(_fin),
+                     "s_tail": _sl[_kp:_kp + 120], "f_tail": _fin[_kp:_kp + 120],
+                     "early_s": round(time.time() - _STREAM_T.pop(cid), 1) if cid in _STREAM_T else None}, ensure_ascii=False) + "\n")
+        except Exception:
+            pass
     finally:
         _release()                                     # the draft becomes the message in the same moment
     try:                                               # 2026-11-14 (owner): the job card follows the conversation
