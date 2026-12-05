@@ -150,7 +150,7 @@ def embed(texts, model=None, timeout=60):
         _in_reply = False
     if miss and not getattr(_CUE, "on", False) and not _in_reply:
         _hw = time.time()
-        while time.time() < _held_until() and time.time() - _hw < 30:
+        while time.time() < _held_until() and time.time() - _hw < (90 if _BGP else 30):
             time.sleep(0.3)
     _mine = {}
     for i in miss:
@@ -160,12 +160,27 @@ def embed(texts, model=None, timeout=60):
         try:
             fn = _ollama if model == OLLAMA_MODEL else _openai
             _tq = time.time()
-            E = fn([texts[i] for i in miss], timeout)
+            if _BGP and len(miss) > 1 and not getattr(_CUE, "on", False):
+                # 2026-12-05 (worker split, measured: a worker's 2-text call ran 12.5 s and a reply's views cue timed out
+                # behind it, twice in one probe): in a background worker, one text per call, the hold re-checked before each
+                # - a reply arriving waits at most one line (~2 s), never a whole batch
+                E = []
+                for i in miss:
+                    _hw2 = time.time()
+                    while time.time() < _held_until() and time.time() - _hw2 < 90:
+                        time.sleep(0.3)
+                    _e1 = fn([texts[i]], timeout)
+                    if not _e1:
+                        E = None
+                        break
+                    E += _e1
+            else:
+                E = fn([texts[i] for i in miss], timeout)
             try:                                   # 2026-12-05 (speed: a 1-line cue took 28-65 s): who fills the model's queue
                 import traceback as _tb
                 _who = [f.name + "@" + os.path.basename(f.filename) for f in _tb.extract_stack()[:-1]
                         if not f.filename.endswith("kino_recall.py")][-1:]
-                _log("CALL %d texts %d chars %.1fs by %s" % (len(miss), sum(len(texts[i]) for i in miss), time.time() - _tq,
+                _log("CALL %d texts %d chars %.1fs [%s] by %s" % (len(miss), sum(len(texts[i]) for i in miss), time.time() - _tq, os.environ.get("KINO_LANE") or "app",
                                                             ",".join(_who) or "kino_recall"))
             except Exception:
                 pass
@@ -174,7 +189,7 @@ def embed(texts, model=None, timeout=60):
         except Exception as e:
             # a slow answer (the model loading, a busy CPU) is not an outage: only a refused/failed call takes it out
             if "timed out" in str(e).lower() or "timeout" in type(e).__name__.lower():
-                _log("SLOW %s (%ds): %s" % (model, timeout, str(e)[:120]))
+                _log("SLOW %s (%ds) [%s]: %s" % (model, timeout, os.environ.get("KINO_LANE") or "app", str(e)[:120]))
             else:
                 _DOWN["ollama" if model == OLLAMA_MODEL else "openai"] = time.time() + 600
                 _log("DOWN %s: %s" % (model, str(e)[:160]))
@@ -216,6 +231,7 @@ _CUE = threading.local()      # this thread is computing a reply's cue (scores) 
 _PRIO = {"until": 0.0}        # a reply is being prepared: the background learning waits (one model, one queue)
 
 
+_BGP = bool(os.environ.get("KINO_LANE"))    # this process is a background worker (cognition/operations/trading): replies go first
 HOLD_FILE = os.path.join(HERE, "workers", "recall_hold.txt")     # 2026-12-05 (worker split): the hold, seen by every process
 
 

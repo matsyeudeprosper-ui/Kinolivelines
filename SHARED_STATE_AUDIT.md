@@ -43,3 +43,23 @@ write erases the first — Kino silently loses a memory. This has to be solved b
 ## Status log
 
 - 12-05: audit scan + `kino_state` foundation + concurrency test (PASS).
+- 12-05 (6cb015d6): steps 1-3 done in one pass - `kino_state.xlock(name)` (OS byte-range lock, re-entrant, freed on
+  process death) in 92 engines, app locks, chat writes, push queue, cost log. `kino_state.lease(name)` = lane ownership.
+- 12-05 (6cb015d6): step 4a **cognition worker LIVE** (`live/kino_worker.py cognition`).
+- 12-05 (8634fa5b): step 4b **operations worker LIVE** - social tick, Whop inbox, previews, work desk, mail, reminders.
+  Work desk sessions: one per lane across all processes (lease `work_<lane>`).
+- 12-05 (7e3e8c34): outbox made append-only (a file swap held the lock 18 s).
+- 12-05: step 4c **trading worker LIVE** (chart watch, robot tick, ghost feed, lab news, package watch). MT5_PAUSED
+  unchanged: same loops as before, only moved; no bot or terminal revived.
+- 12-05: meaning model (Ollama, one queue) - in a worker, one text per call with the reply hold re-checked before each
+  (a worker's 2-text call ran 12.5 s and two reply cues timed out behind it).
+
+### How it runs
+- `live/robots/workers/<lane>.on` = switch. The app's supervisor starts `kino_worker.py <lane>` (detached), restarts it
+  after a crash (60 s apart, 5 per 30 min then 30 min pause). **Rollback = delete `<lane>.on`** (the worker exits, the
+  app takes the lane back within 5 s). `<lane>.stop` = ask one worker to exit (it restarts if `.on` stays).
+- A worker exits by itself on: app code change, app state older than 10 min, memory over 2.5 GB.
+- Worker → member speech goes through `outbox.jsonl`; only the app speaks (one voice, one chat lock).
+- Health: `<lane>.health.json` every 10 s (pid, rss, beats = seconds since each loop last ran), `workers.log`.
+- Conversation stays in the app. Background is never paused for a reply; only the one shared local model
+  (embeddings) gives replies priority.
