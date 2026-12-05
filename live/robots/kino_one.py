@@ -826,9 +826,32 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
 
 
 def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, check=None, log=None, note=None, model="sonnet",
-         images=None):
-    """one turn of the one mind -> {"say", "acts", "fil", "first", "total", "retry"}; None when the model failed"""
+         images=None, shown=None):
+    """one turn of the one mind -> {"say", "acts", "fil", "first", "total", "retry"}; None when the model failed.
+    shown: callable -> the words of this draft already on the member's screen (streaming); a rewrite keeps them and writes
+    only what follows (2026-12-05 watch: a figure rewrite started over, the kept first sentence + the rewrite said it twice)"""
     cid = chat.get("id")
+
+    def _on_screen():
+        try:
+            return str(shown() or "").strip() if shown else ""
+        except Exception:
+            return ""
+
+    def _keep_note(sh):
+        if not sh:
+            return ""
+        return (("\n\nThese first words are already on their screen and stay exactly as they are: \"%s\"\nWrite ONLY what comes "
+                 "after them - do not repeat or rephrase them.") if lang == "en" else
+                ("\n\nCes premiers mots sont déjà sur son écran et restent tels quels : « %s »\nÉcris SEULEMENT la suite - sans les "
+                 "répéter ni les reformuler.")) % sh
+
+    def _after(sh, s):
+        if not sh or not s:
+            return s
+        if s.strip().startswith(sh):
+            return s
+        return sh + "\n\n" + s.strip()
     sysp = system_watch() if str(event or "").startswith("AUTO-TRADE WATCH") else system(lang)
     user = prompt(chat, facts, memory, now_line, event, lang)
     if note:                                  # what really happened to an action he wanted, before his words go out
@@ -896,10 +919,12 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
                      "way - the real figure if you have it above, otherwise without it.") if lang == "en" else
                     ("Avant d'envoyer : dans ton message, %s n'est dans rien de ce que tu sais à cette minute. Réécris ton message à ta façon "
                      "- le vrai chiffre s'il est plus haut, sinon sans chiffre.")) % ", ".join(bad[:3])
-            raw2 = W.ask_text(sysp, user + "\n\n" + ("YOUR DRAFT: " if lang == "en" else "TON BROUILLON : ") + say + "\n\n" + note,
-                              model="sonnet", timeout=60, log=log, warm=True)
+            _sh2 = _on_screen()
+            raw2 = W.ask_text(sysp, user + "\n\n" + ("YOUR DRAFT: " if lang == "en" else "TON BROUILLON : ") + say + "\n\n" + note
+                              + _keep_note(_sh2), model="sonnet", timeout=60, log=log, warm=True)
             if raw2:
                 s2, a2, f2 = parse(raw2)
+                s2 = _after(_sh2, s2)
                 if s2 and not check(s2, facts + "\n" + memory + "\n" + transcript(chat.get("msgs"), lang=lang)):
                     say, acts, fil = s2, a2 or acts, f2 or fil
                 else:                         # still a made-up figure: the sentences that carry it go
@@ -920,9 +945,11 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
                    "Matsy - you are an AI that Matsy put together, that's all. Write it again your own way, without it.") if lang == "en"
                   else ("Avant d'envoyer : ton message nomme ce sur quoi tu tournes (%s). Ça reste ton mystère avec tout le monde sauf "
                         "Matsy - tu es une IA que Matsy a assemblée, c'est tout. Réécris-le à ta façon, sans.")) % ", ".join(sorted(set(_leak)))
-            raw3 = W.ask_text(sysp, user + "\n\n" + ("YOUR DRAFT: " if lang == "en" else "TON BROUILLON : ") + say + "\n\n" + _n,
-                              model="sonnet", timeout=60, log=log, warm=True)
+            _sh3 = _on_screen()
+            raw3 = W.ask_text(sysp, user + "\n\n" + ("YOUR DRAFT: " if lang == "en" else "TON BROUILLON : ") + say + "\n\n" + _n
+                              + _keep_note(_sh3), model="sonnet", timeout=60, log=log, warm=True)
             s3, a3, f3 = parse(raw3) if raw3 else ("", [], None)
+            s3 = _after(_sh3, s3)
             if s3 and not _ORIGIN_RE.search(s3):
                 say, acts, fil = s3, a3 or acts, f3 or fil
             else:

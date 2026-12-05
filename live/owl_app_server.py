@@ -22595,7 +22595,8 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             pass
         _stg("context ready")
         r = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, on_text=_ot, check=_KO.unknown_figures, log=os.path.join(CHAT_DIR, cid + ".log"),
-                     model=_mdl, images=None if event else _chat_images(c))   # 2026-10-31: their screenshot / PDF, seen
+                     model=_mdl, images=None if event else _chat_images(c),   # 2026-10-31: their screenshot / PDF, seen
+                     shown=lambda: _STREAM_SHOWN.get(cid, ""))   # 2026-12-05: a rewrite continues after the words on screen
     except BaseException:
         _release()
         raise
