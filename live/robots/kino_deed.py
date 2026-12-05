@@ -90,8 +90,9 @@ PLAIN = {
     "PermissionError": ("L'app était occupée une seconde de mon côté ; je reprends.", "The app was busy for a second on my side; I'm picking it back up."),
     "TimeoutError": ("J'ai mis trop de temps à réfléchir ; je reprends.", "I took too long to think; I'm picking it back up."),
     "default": ("J'ai buté sur un bout de code de mon côté ; je reprends ta question.", "I tripped on a bit of code on my side; I'm taking your question again."),
-    "twice": ("J'ai buté deux fois de suite de mon côté, et je ne veux pas te faire attendre pour rien : redis-le moi en d'autres mots, ou plus tard.",
-              "I tripped twice in a row on my side, and I won't keep you waiting for nothing: say it again in other words, or later."),
+    # 2026-12-05 (owner: "something sounding human"): the message is kept (in _MISSED) and answered when his mind is back
+    "twice": ("J'ai un petit souci technique de mon côté, je m'en occupe. Je reviens vers toi dès que c'est réglé, ton message est bien noté.",
+              "Something technical is acting up on my side, I'm on it. I'll come back to you as soon as it's sorted - I've got your message."),
 }
 
 
