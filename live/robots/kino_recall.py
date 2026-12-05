@@ -30,6 +30,7 @@ OLLAMA_MODEL = "bge-m3"
 OPENAI_MODEL = "text-embedding-3-small"
 _LK = threading.Lock()
 _BG = {"busy": False}
+_INFL = {}                     # key -> Event: an embedding request already on its way
 _DOWN = {}                     # backend -> skipped until (a failing backend is not retried for 10 min)
 LOG = os.path.join(HERE, "kino_recall.log")
 
@@ -112,6 +113,26 @@ def embed(texts, model=None, timeout=60):
                 have[k] = _unpack(r[1], r[0])
         c.close()
     miss = [i for i, k in enumerate(keys) if k not in have]
+    # 2026-12-05 (speed): the same text already on its way (prime at message arrival) - wait for THAT answer instead of
+    # queueing a second identical request behind it (the views cue timed out at 2 s on every reply this way)
+    _wait = [_INFL[keys[i]] for i in miss if keys[i] in _INFL]
+    if _wait:
+        _t0w = time.time()
+        for ev in _wait:
+            ev.wait(max(0.05, timeout - (time.time() - _t0w)))
+        with _LK:
+            c = _db()
+            for i in miss:
+                r = c.execute("SELECT dim, vec FROM v WHERE k=?", (keys[i],)).fetchone()
+                if r:
+                    have[keys[i]] = _unpack(r[1], r[0])
+            c.close()
+        miss = [i for i, k in enumerate(keys) if k not in have]
+        timeout = max(0.5, timeout - (time.time() - _t0w))
+    _mine = {}
+    for i in miss:
+        if keys[i] not in _INFL:
+            _mine[keys[i]] = _INFL[keys[i]] = threading.Event()
     if miss:
         try:
             fn = _ollama if model == OLLAMA_MODEL else _openai
@@ -125,6 +146,8 @@ def embed(texts, model=None, timeout=60):
             else:
                 _DOWN["ollama" if model == OLLAMA_MODEL else "openai"] = time.time() + 600
                 _log("DOWN %s: %s" % (model, str(e)[:160]))
+            for k_, ev_ in _mine.items():
+                _INFL.pop(k_, None); ev_.set()
             return None, None
         with _LK:
             c = _db()
@@ -133,6 +156,8 @@ def embed(texts, model=None, timeout=60):
                 c.execute("INSERT OR REPLACE INTO v VALUES (?,?,?,?,?)", (keys[i], model, len(v), _pack(v), time.time()))
             c.commit()
             c.close()
+        for k_, ev_ in _mine.items():
+            _INFL.pop(k_, None); ev_.set()
     return model, [have[k] for k in keys]
 
 

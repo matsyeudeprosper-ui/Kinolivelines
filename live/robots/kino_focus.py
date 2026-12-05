@@ -20,7 +20,8 @@ BUDGET = 9500          # characters of the fresh part in focus (6500 left only t
 # the beginnings of lines that are never pushed out
 PINNED = ("He asks you to remember", "He asks you to remember. You searched", "Ta lecture de lui", "Your read of him",
           "WHAT HE TOLD YOU ABOUT HOW HE DOES", "CE QU'IL T'A DIT DE SA FAÇON", "Past cases of his rules", "How his older and newer",
-          "His attention right now", "Your own hindsight on this session", "Your attention is on")
+          "His attention right now", "Your own hindsight on this session", "Your attention is on",
+          "WHAT REALLY HAPPENED INSIDE YOU")   # 2026-12-05 (BUGS.md): his own gaps were folded away here every turn
 # urgency of the other kinds, by how their line begins (unknown lines get 0.4)
 URGENCY = (
     ("THINGS YOU WANT TO DO WITH OR FOR HIM", 0.7),     # 2026-11-04 kino_intent: his own intentions toward them

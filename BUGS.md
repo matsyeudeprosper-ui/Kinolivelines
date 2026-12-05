@@ -1,6 +1,10 @@
 # Bug log
 
-## OPEN - Kino does not use his own-gaps note (2026-12-05)
+## FIXED 2026-12-05 - Kino does not use his own-gaps note
+
+Cause: kino_focus.select (the 9500-char budget on his fresh notes) folded the note into the "Also in the back of your mind" list every turn, before memfocus ever saw it. Fix: the note is PINNED in kino_focus. Found by dumping his notes right before memfocus on a test chat.
+
+(original report below)
 Owner wish: Kino fully aware of what happens inside him (why he went silent), but with members say only
 "a technical problem on my side, being handled" - never plan / subscription / quota.
 

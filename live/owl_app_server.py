@@ -22506,8 +22506,9 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _fr = _one_fresh(user, c, slim=str(event or "").startswith(AUTO_EV))
             if _fr:
                 _mm1 = (_mm1 + "\n" + _fr) if _mm1 else _fr
-        except Exception:
-            pass
+        except Exception as _efr:                        # 2026-12-05 (BUGS.md): a silent failure here lost all his fresh notes
+            _KO._log(cid, "FRESH_FAIL", "%s %s" % (type(_efr).__name__, str(_efr)[:200]))
+            _fr = ""
         _split += "/now%.1f" % (time.time() - _ts2)
         if str(event or "").startswith(AUTO_EV):         # 2026-11-04 (cost): what a watch turn reads, part by part
             try:                                         # the untrimmed parts, for the A/B replay of the trim (review)
@@ -22612,6 +22613,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _chat_oops(cid, en, RuntimeError("one mind: no answer"), retry=lambda: _chat_quick(cid, user, event, notify, important))
         return
     say, acts, fil = r["say"], r["acts"], r["fil"]
+    _stg("brain back")
     try:                                               # 2026-10-31 (item 5): he looked something up - the answer, then his message
         # 2026-11-03 (owner: "think before speaking on hard questions"): he works it out the way a person does - look, see what
         # that tells him, look again where it points - up to 3 rounds, each round seeing everything found so far; the
@@ -22721,6 +22723,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 lm_["answered"] = True
         _chat_mut(cid, _rest)
         _KO._log(cid, "REST", "he chose not to answer")
+    _stg("lookups")
     try:                                               # 2026-11-04 (kino_intent): what became of his intentions this turn
         import kino_intent as _KIe
         if str(event or "").startswith("WISH TO TALK"):
@@ -22735,6 +22738,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _KIe.note_said_in_talk(_person(uid), say)
     except Exception:
         pass
+    _stg("intent")
     try:                                               # 2026-11-21 (kino_debate): between turns, where the argument stands,
         if not event and say:                          # facts looked up, his own claims checked - ready for his next turn
             import kino_debate as _KDb
@@ -22757,6 +22761,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             threading.Thread(target=_KDb.after_exchange, args=(_rc().W, cid, _tr, str(_lud.get("text") or "")), daemon=True).start()
     except Exception:
         pass
+    _stg("debate+witness")
     if str(event or "").startswith("WISH TO TALK") and not say:
         try:                                           # 2026-10-31 (will): he wanted to talk and held it in - that costs a little
             import kino_psyche as _KPsc
