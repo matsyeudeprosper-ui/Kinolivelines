@@ -574,11 +574,13 @@ def _codex(system, user, timeout=150, log=None, was=""):
     try:
         prompt = ("Answer the request below directly, as text only - do not run commands, read files or use tools.\n\n"
                   "SYSTEM:\n%s\n\nUSER:\n%s" % (system, _flat_user(user)))
-        subprocess.run([exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-o", outf, "-"], input=prompt,
-                       text=True, encoding="utf-8", capture_output=True, timeout=min(int(timeout or 150), 240), cwd=_cwd,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        _cp = subprocess.run([exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-o", outf, "-"], input=prompt,
+                             text=True, encoding="utf-8", capture_output=True, timeout=min(int(timeout or 150), 240), cwd=_cwd,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         txt = (io.open(outf, encoding="utf-8", errors="replace").read() or "").strip() or None
-        _bk_log("codex", None if txt else "empty", int((time.time() - t0) * 1000), was, log, txt)
+        # 2026-12-05: "empty" hid the cause (its ChatGPT plan at its usage limit until 10/12) - its own ERROR line is kept
+        _ce = next((l_.strip() for l_ in reversed(str(_cp.stderr or "").splitlines()) if l_.strip().startswith("ERROR")), "")
+        _bk_log("codex", None if txt else ("empty" + (": " + _ce[:200] if _ce else "")), int((time.time() - t0) * 1000), was, log, txt)
         return txt
     except Exception as e:
         _bk_log("codex", "codex: %s" % str(e)[:150], int((time.time() - t0) * 1000), was, log, None)

@@ -15881,6 +15881,12 @@ def _one_fresh(user, c, slim=False):
                         L.append(_rl)
                 except Exception:
                     pass
+                try:                                       # 2026-12-05 owner: fully aware of his own gaps (the real cause);
+                    _bh = __import__("kino_brainhealth").line(owner=_own3)  # with members it stays "a technical problem
+                    if _bh:                                                  # on my side, handled" - never plan/quota
+                        L.append(_bh)
+                except Exception:
+                    pass
                 try:                                       # 2026-11-29 (Unified Self): one mind across all his conversations
                     _gs = __import__("kino_core").global_stage("owner" if _own3 else "public", here=_person(uid))
                     if _gs:
@@ -41988,6 +41994,10 @@ if __name__ == "__main__":
     _hook_steps()
     threading.Thread(target=_inner_engine_loop, daemon=True).start()  # 2026-10-20: feelings, thoughts, daydreams   # 2026-10-20: Kino's intuition for when to write again     # 2026-10-19: the workshop AI reaches out on its own
     threading.Thread(target=_robot_pending_watch, daemon=True).start()
+    try:                                 # 2026-12-05: his own-gaps note is read at start, not on the first member's reply
+        __import__("kino_brainhealth")
+    except Exception:
+        pass
 
     def _one_warm():                     # 2026-10-26: the first green-chat reply after a restart met a cold process (15-17 s)
         for _k in range(5):              # 01:49 the first try failed silently: retry, and say so in kino_one.log
