@@ -435,7 +435,13 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 except Exception:
                     _cards = None
             _shown = (choices(choices_) if choices_ else ((_cards or {}).get("items")[:6] if _cards else None))
-            tell = _in_their_lang(tell, out.get("lang"))
+            _lg = out.get("lang")
+            try:                               # 06/12 (watch): job stored 'en', Pekos writes French now - the French update was
+                import robot_chat as RCl       # "translated" to English. The language they write in NOW wins here too.
+                _lg = RCl.member_lang(json.load(open(os.path.join(HERE, "chats", out["cid"] + ".json"), encoding="utf-8")), _lg or "fr")
+            except Exception:
+                pass
+            tell = _in_their_lang(tell, _lg)
             try:
                 import kino_one as _KOt
                 tell = _KOt.local_times(tell, out.get("uid"))
