@@ -29823,8 +29823,9 @@ def chat_react(user, body):
     def put(c):
         M = c.get("msgs") or []
         if 0 <= i < len(M) and M[i].get("role") == "ai":
-            M[i]["mreact"] = None if M[i].get("mreact") == e else e
-            return M[i].get("text") if M[i]["mreact"] in ("😂", "🔥", "❤️", "💚") else None
+            _k = "greact" if body.get("part") == "gif" else "mreact"   # 2026-12-06: a reaction on his GIF stays on the GIF
+            M[i][_k] = None if M[i].get(_k) == e else e
+            return M[i].get("text") if M[i][_k] in ("😂", "🔥", "❤️", "💚") else None
     jk = _chat_mut(c["id"], put)
     if jk:                       # 2026-10-19 (owner humanity item 3): a shared moment - Kino may come back to it, rarely
         _mem_note_safe(user.get("id"), lambda mm: mm.__setitem__("jokes", ((mm.get("jokes") or []) + [{"t": int(time.time()), "text": str(jk)[:160],

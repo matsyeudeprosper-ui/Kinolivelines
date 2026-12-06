@@ -367,6 +367,15 @@ def transcript(msgs, n=40, lang="fr"):
             # at a line they wish they had not sent
             if m.get("mreact"):                       # 2026-10-27 (owner: "does he see an emoji given to his message?")
                 L.append("   (%s : %s)" % ("they reacted to it" if lang == "en" else "il a réagi à ce message", m["mreact"]))
+            # 2026-12-06 (owner: GIFs live): what he showed under it, and a reaction given to the GIF itself
+            _shown = [("GIF « %s »" % x.get("title", "")) if x.get("kind") == "gif" else
+                      ("video « %s »" % x.get("title", "")) if x.get("kind") == "yt" else
+                      ("link « %s »" % (x.get("title") or x.get("site") or "")) for x in (m.get("media") or []) if isinstance(x, dict)]
+            _shown += ["diagram « %s »" % (x.get("title") or x.get("type")) for x in (m.get("charts") or []) if isinstance(x, dict)]
+            if _shown:
+                L.append("   (%s : %s)" % ("you showed" if lang == "en" else "tu as montré", " ; ".join(_shown)[:300]))
+            if m.get("greact"):
+                L.append("   (%s : %s)" % ("they reacted to your GIF" if lang == "en" else "il a réagi à ton GIF", m["greact"]))
         elif r == "image":                        # 2026-10-31: the close reading of the screenshot (m["read"]) is remembered
             rd = m.get("read") if isinstance(m.get("read"), dict) else {}
             rds = "; ".join("%s: %s" % (k, str(v)[:200]) for k, v in rd.items() if v not in (None, "", [], {}) and k != "broker_market")[:900]
