@@ -23497,7 +23497,8 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     _KO._log(cid, "DIAGRAM", " | ".join("%s %s" % (x["type"], x["title"]) for x in _dg))
                 elif any(k == "dessin" for k, _ in acts):
                     _KO._log(cid, "DIAGRAM_REFUSED", " | ".join(v[:160] for k, v in acts if k == "dessin"))
-                _gq = [v for k, v in acts if k == "gif" and v][:1]
+                _gq = ([("gif", v) for k, v in acts if k == "gif" and v][:1]
+                       + [("image", v) for k, v in acts if k == "image" and v][:1])
                 if isinstance(_m_ai, dict) and ("http" in str(_m_ai.get("text") or "") or _gq):
                     _put_t.append((_m_ai.get("t"), str(_m_ai.get("text") or ""), _gq))   # the text as shown (a judge may rewrite)
             except Exception:
@@ -23565,9 +23566,10 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     _rc()
                     import kino_cards as _KCl
                     _cd, _dead = _KCl.links_for(_say) if "http" in _say else ([], [])
-                    for _g in _gq:                     # 2026-12-06 (multimodal step 3): his GIF, from GIPHY, rating g only
-                        _gf = _KCl.gif(_g, lang)
-                        _KO._log(cid, "GIF" if _gf else "GIF_NONE", "%s -> %s" % (_g[:60], (_gf or {}).get("id", "")))
+                    for _gk, _g in _gq:                # 2026-12-06 (multimodal step 3): his GIF (GIPHY, rating g) / photo (Wikimedia)
+                        _gf = _KCl.gif(_g, lang) if _gk == "gif" else _KCl.image(_g, lang)
+                        _KO._log(cid, ("GIF" if _gk == "gif" else "IMAGE") + ("" if _gf else "_NONE"),
+                                 "%s -> %s" % (_g[:60], (_gf or {}).get("id") or (_gf or {}).get("page", "")))
                         if _gf:
                             _cd.append(_gf)
                     if _dead:

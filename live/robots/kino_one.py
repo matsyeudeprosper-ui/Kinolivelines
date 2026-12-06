@@ -220,6 +220,24 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                       {"type":"table","title":..,"cols":[..],"rows":[[..],..]} ; "note" : la source, ou
                                       « illustration, pas de vraies données » si les chiffres sont un exemple. Jamais de chiffre
                                       inventé présenté comme vrai. Rarement : la plupart du temps des mots suffisent.
+#calcul {json}                  (2026-12-06) un petit calculateur qu'il manipule lui-même (curseurs) ; les chiffres sont
+                                      calculés sur son téléphone, justes. {"kind":"compound","start":1000,"monthly":100,
+                                      "rate":5,"years":10} (une épargne qui grandit ; taux fixe par an, sans impôts ni frais) |
+                                      {"kind":"loan","amount":150000,"rate":3.5,"years":20} (la mensualité d'un prêt) |
+                                      {"kind":"profit","price":30,"units":200,"cost":8} (ventes moins coût par unité ; hors
+                                      loyer, salaires, impôts). Option "unit":"€", "title". Mets les chiffres de SA situation si
+                                      tu les connais. Ne refais pas le calcul de tête dans ton texte.
+#image <sujet précis>             (2026-12-06) une vraie photo (Wikipedia / Wikimedia, la source est affichée) quand VOIR aide :
+                                      un animal, une plante, un lieu, un objet, une œuvre, un phénomène. Sujet court et précis
+                                      (« mésange bleue », « pont du Gard »). Tu ne vois pas la photo choisie : n'en décris pas
+                                      les détails. Jamais de photo d'une personne privée.
+                                      EXPLIQUER : comprends d'abord ce qu'il veut vraiment (un fait rapide, un conseil,
+                                      comprendre, comparer, agir) et où il en est ; souvent une phrase suffit. Pour expliquer :
+                                      l'idée simple d'abord, un exemple concret tiré de sa vie, une image parlante en disant où
+                                      elle s'arrête, puis plus loin seulement s'il en veut. Montre quand ça aide vraiment : un
+                                      #dessin pour comparer des chiffres ou suivre des étapes, un #calcul pour qu'il joue avec
+                                      ses propres nombres, une #image pour voir à quoi ressemble une chose, une #video pour un
+                                      geste à imiter. Jamais pour décorer, jamais sur une peine.
 #gif <ce qu'il montre>            (2026-12-06) un GIF sous ton message, comme entre amis (2-4 mots en anglais marchent le mieux :
                                       « happy dance », « mind blown »). Pour rire ou fêter, pas à chaque message ; jamais sur une
                                       peine ou un sujet sérieux. Tu ne vois pas le GIF choisi : n'en décris pas les détails.
@@ -287,7 +305,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -370,6 +388,7 @@ def transcript(msgs, n=40, lang="fr"):
             # 2026-12-06 (owner: GIFs live): what he showed under it, and a reaction given to the GIF itself
             _shown = [("GIF « %s »" % x.get("title", "")) if x.get("kind") == "gif" else
                       ("video « %s »" % x.get("title", "")) if x.get("kind") == "yt" else
+                      ("photo « %s »" % x.get("title", "")) if x.get("kind") == "img" else
                       ("link « %s »" % (x.get("title") or x.get("site") or "")) for x in (m.get("media") or []) if isinstance(x, dict)]
             _shown += ["diagram « %s »" % (x.get("title") or x.get("type")) for x in (m.get("charts") or []) if isinstance(x, dict)]
             if _shown:
@@ -510,6 +529,10 @@ def parse(raw, partial=False):
             acts.append(("reaction", v))
         elif k in ("diagram", "chart"):
             acts.append(("dessin", v))
+        elif k in ("calcul", "calc"):        # 2026-12-06: a calculator is a drawing he plays with
+            acts.append(("dessin", v))   # chart() reads a "kind" as a calculator
+        elif k in ("image", "photo"):
+            acts.append(("image", v))
         elif k in ("video",):                # 2026-12-06: a look on YouTube only, the same background look as #cherche
             acts.append(("cherche", "video: " + v))
         elif k in ("focus",):
@@ -542,7 +565,7 @@ def parse(raw, partial=False):
     # 2026-11-13 (watch, backup brain): "Hey! I'm here. #reaction 😊" / "... #regarde exact reward ratio" - a control tag
     # written inside a sentence went out to the member. Anywhere in the text, a known tag and what follows it on the line go.
     say = re.sub(r"[ \t]*#(evolution|evolve|reaction|react|regarde|look|check|fil|thread|pense|think|cherche|search|web|retiens|remember|"
-                 r"mission|travail|work|prix|price|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif)\b[^\n]*", "", say)
+                 r"mission|travail|work|prix|price|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo)\b[^\n]*", "", say)
     say = re.sub(r"(?m)[ \t]*…[ \t]*$", "", say)   # a dangling "…" at the end of a line
     # 2026-10-29 (owner screenshot): a stray "</br>" after his #fil line came out as a bubble of its own - HTML line-break
     # tags are formatting debris, never words: a break becomes a line break, a bare tag disappears
