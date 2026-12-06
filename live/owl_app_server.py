@@ -30587,11 +30587,23 @@ def _initiative_tick(u, uid, m, ch, now, h0, busy):
         _mem_note_safe(uid, lambda mm2: mm2.__setitem__("tidy_ask_t", now))
     if pick[0] == "finding" and J:
         _mem_note_safe(uid, lambda mm2: mm2.__setitem__("init_journal_t", J[0]["t"]))
+    # 2026-12-06 (watch, Pekos 04:26 Paris): his mind had just noted "late, let him come, do not bring up the site or the agent";
+    # this nudge then forced send = true and he opened on the agent's sleep, a 7-day-old topic, with no reminder - Pekos asked
+    # three times what it was about. Now the nudge carries what he last decided for this chat and lets him stay quiet.
+    try:
+        _mdi = (json.load(open(_chat_path(cid), encoding="utf-8")).get("mind") or {})
+        _mdi = str(_mdi.get("pursuing") or "")[:240] if now - float(_mdi.get("t") or 0) < 6 * 3600 else ""
+    except Exception:
+        _mdi = ""
     _CHAT_Q[cid] = _CHAT_Q.get(cid, 0) + 1
-    threading.Thread(target=_chat_quick, args=(cid, u, "YOUR INITIATIVE - you start the conversation now (quiet for %d min%s). Like a friend who has "
+    threading.Thread(target=_chat_quick, args=(cid, u, "YOUR INITIATIVE - you could start the conversation now (quiet for %d min%s). Like a friend who has "
                      "something real for them, open with: %s. One to three short lines, concrete, numbers exactly as you know them, in "
-                     "your own voice; end with a statement or a light hook, not an interview question. send = true." % (
-                         (now - last_any) / 60, ", they are in the app" if in_app else "", pick[1])),
+                     "your own voice; end with a statement or a light hook, not an interview question. If you pick up something from days "
+                     "ago, say in a few words what it was (they will not remember it the way you do).%s Only if it really fits right now: "
+                     "send = true; otherwise stay quiet (send = false)." % (
+                         (now - last_any) / 60, ", they are in the app" if in_app else "", pick[1],
+                         (" A little earlier you decided for this conversation: \"%s\" - you can change your mind, but not by accident." % _mdi)
+                         if _mdi else "")),
                      kwargs={"notify": not in_app}, daemon=True).start()
 
 
