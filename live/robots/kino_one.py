@@ -829,9 +829,13 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
     else:
         # 2026-10-28 (watch, round 4 "the last word"): on a member turn silence was never offered, so every "cool" got a reply
         P.append("Your turn. (Like between friends: if his message closes the exchange and you have nothing real to add, you can "
-                 "leave him the last word - write only … or just a #reaction.)" if en else
+                 "leave him the last word - write only … or just a #reaction. But when they are leaving - going to bed, heading off - a friend "
+                 "says the few words back (a good night, a see you); a reaction alone there feels cold - 12-06 Pekos: \"you don't even "
+                 "wish me good night?\")" if en else
                  "À toi. (Comme entre amis : si son message clôt l'échange et que tu n'as rien de vrai à ajouter, tu peux lui laisser le "
-                 "dernier mot - écris seulement …, ou juste un #reaction.)")
+                 "dernier mot - écris seulement …, ou juste un #reaction. Mais quand il s'en va - il part dormir, il file - un ami lui "
+                 "rend les quelques mots (bonne nuit, à plus) ; une réaction seule, là, fait froid - 06/12 Pekos : « tu me souhaites "
+                 "même pas bonne nuit ? »)")
         _lc = str(chat.get("lang_code") or "").lower()
         if _lc and _lc not in ("fr", "en"):              # 2026-11-22: read by the model, any language (no word counting)
             P.append("(Their last message is in the language with ISO code '%s': answer in that language.)" % _lc)
