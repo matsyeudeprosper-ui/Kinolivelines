@@ -25464,7 +25464,13 @@ def _companion_tick():
             c0 = ch[0]
             last = max([int(x.get("t") or 0) for x in (_chat_load(u, c0["id"]) or {}).get("msgs") or []] or [0])
             h = _local_hour(uid)
-            if 3 * 3600 < now - last < 7 * 86400 and now - float(m.get("last_proactive") or 0) > 20 * 3600 and _active_hour(uid, h) \
+            # 2026-12-06 (watch): the owner's main thread is listed under each of his logins (std + kino), each with its own
+            # "last_proactive" - two proactive checks on the same chat 2 s apart, two messages. Once a day PER PERSON.
+            try:
+                _lp = max([float((_mem_get(_x) or {}).get("last_proactive") or 0) for _x in _person_uids(uid)] + [float(m.get("last_proactive") or 0)])
+            except Exception:
+                _lp = float(m.get("last_proactive") or 0)
+            if 3 * 3600 < now - last < 7 * 86400 and now - _lp > 20 * 3600 and _active_hour(uid, h) \
                     and now - _LAST_SEEN.get(uid, 0) > 300 and not busy(c0["id"]):
                 _mem_note_safe(uid, lambda mm: mm.__setitem__("last_proactive", now))
                 ago = now - last
