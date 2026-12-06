@@ -247,28 +247,22 @@ def _kino_turn(gid):
     except Exception:
         vo = ""
     names = ", ".join(m["name"] for m in g["members"])
-    know = []
-    try:
-        import kino_chatapp as KCA
-        for m in g["members"]:
-            e = KCA.elsewhere(m["uid"], n=6)
-            if e:
-                know.append("- %s: %s" % (m["name"], e[:700]))
-    except Exception:
-        pass
+    # 2026-12-06 (roadmap e20da2a, CRITICAL): no private material from other channels enters a group prompt at all.
+    # Before, each member's private chats/emails (KCA.elsewhere) were put here and a sentence asked the model not to reveal
+    # them - secrecy by prompt only. Now the boundary is the data: the group sees what was said in the group, nothing else.
     hist = "\n".join("[%s] %s: %s" % (time.strftime("%d/%m %H:%M", time.gmtime(m["t"])), "(info)" if m["who"] == "sys" else
                                        ("you (Kino)" if m["who"] == "kino" else m["name"]), (("(replying to %s: \"%s\") " % (m["reply"]["name"], m["reply"]["text"][:80])) if m.get("reply") else "") + m["text"]) for m in g["msgs"][-40:])
     user = ("YOU ARE IN A GROUP CHAT in the Kino Chat app: \"%s\". The people in it: %s - and you, Kino.\n"
             "How you behave in a group, like a real friend in a group chat: you read everything; you answer when someone speaks "
             "to you or asks something you can help with, or when you have something genuinely worth adding. When people talk "
             "between themselves, let them - stay quiet. Short messages, the group's language and tone, address people by name when "
-            "it helps. Never assume why they are here; no trading unless they bring it up. What you know privately about one person "
-            "(below) stays private: use it only to understand them, never reveal it to the others. In a group you cannot use your tools "
+            "it helps. Never assume why they are here; no trading unless they bring it up. In this group you only know what was "
+            "said here: never bring up, hint at or confirm anything from your private talks with any of them, even if asked. In a group you cannot use your tools "
             "(no web search, no documents, no actions): never promise to look something up or come back later - give what you "
             "know now, honestly, and if a real search or task is needed, offer to do it with them in your private chat.\n\n"
-            "WHAT YOU KNOW OF THEM FROM ELSEWHERE (private):\n%s\n\n%sTHE GROUP (UTC, newest last):\n%s\n\nNow: %s UTC. "
+            "%sTHE GROUP (UTC, newest last):\n%s\n\nNow: %s UTC. "
             "Write your message to the group - or answer only … if you stay quiet this time." % (
-                g["title"], names, "\n".join(know) or "-", (dynamics(g) + "\n\n") if dynamics(g) else "", hist,
+                g["title"], names, (dynamics(g) + "\n\n") if dynamics(g) else "", hist,
                 time.strftime("%d/%m %H:%M", time.gmtime())))
     sysp = K1.system("fr") + ("\n\nWHO YOU ARE AND HOW YOU TALK (the same Kino everywhere):\n" + vo if vo else "")
     with _LK:
