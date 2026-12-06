@@ -377,7 +377,19 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             m["log"].append({"t": now, "kind": "tell", "text": str(tell)[:2000], "step": m.get("step"), "stage": m.get("stage")})
         if status and status in OPEN + ("done", "stuck", "cancelled"):
             if status != m["status"]:
-                m["log"].append({"t": now, "kind": "status", "text": status})
+                # 2026-12-06 (agency audit: 19 member jobs ended "cancelled" with no trace of who or why - 5 of them after the
+                # work was delivered): a status change keeps who made it and the note that came with it
+                try:
+                    import sys as _sy
+                    _fr, _by = _sy._getframe(1), []
+                    while _fr is not None and len(_by) < 4:
+                        if _fr.f_code.co_name not in ("f", "_f", "update", "wrapper"):
+                            _by.append("%s:%s" % (os.path.basename(_fr.f_code.co_filename)[:-3], _fr.f_code.co_name))
+                        _fr = _fr.f_back
+                except Exception:
+                    _by = []
+                m["log"].append({"t": now, "kind": "status", "text": status, "by": " < ".join(_by),
+                                 "why": str(note or tell or "")[:200], "from": m.get("status")})
                 if status in ("done", "stuck", "cancelled"):
                     m["closed_t"] = now
                     if status == "done" and m.get("plan"):
