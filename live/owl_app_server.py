@@ -30909,6 +30909,76 @@ def _luck_detail(lk):
         return ""
 
 
+def _follow_page(name, frag=False):
+    """2026-12-06 (owner: "a page you update automatically as the member's conversation progresses, so I just follow
+    there - no more PDFs"): one member's Kino chats, live. OWNER ONLY (the route checks the owner's session or admin cookie);
+    the page re-reads itself every 20 s and keeps your place if you scrolled up."""
+    import glob as _gf, html as _hf
+    from datetime import datetime as _dtf, timezone as _tzf, timedelta as _tdf
+    try:
+        from zoneinfo import ZoneInfo as _ZI
+        _tz = _ZI("Europe/Paris")
+    except Exception:
+        _tz = _tzf(_tdf(hours=1))
+    key = "".join(ch for ch in str(name or "").lower() if ch.isalnum() or ch in "_-")[:60]
+    fs = sorted(_gf.glob(os.path.join(DIR, "robots", "chats", key + "*.json"))) if len(key) >= 3 else []
+    msgs = []
+    for f in fs:
+        try:
+            c = json.load(open(f, encoding="utf-8"))
+        except Exception:
+            continue
+        for m in c.get("msgs") or []:
+            if m.get("role") in ("user", "ai") and (m.get("text") or m.get("img") or m.get("file")):
+                msgs.append(m)
+    msgs.sort(key=lambda m: float(m.get("t") or 0))
+    rows, day = [], ""
+    for m in msgs:
+        dt = _dtf.fromtimestamp(float(m.get("t") or 0), _tz)
+        d = "%s %d %s %d" % (("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")[dt.weekday()], dt.day,
+                             ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+                              "novembre", "décembre")[dt.month - 1], dt.year)
+        if d != day:
+            day = d
+            rows.append("<div class=day>%s</div>" % d)
+        who = "me" if m.get("role") == "user" else "k"
+        tx = _hf.escape(str(m.get("text") or "")).replace("\n", "<br>")
+        if not tx and (m.get("img") or m.get("file")):
+            tx = "<i>[%s]</i>" % ("photo" if m.get("img") else "fichier")
+        rows.append("<div class='m %s'><div class=b>%s</div><div class=t>%s%s</div></div>" % (
+            who, tx, "Kino · " if who == "k" else "", dt.strftime("%H:%M")))
+    body = "".join(rows) or "<div class=day>Aucun message trouvé pour « %s ».</div>" % _hf.escape(key)
+    stamp = "%d messages · dernier : %s · mis à jour %s (heure de Paris)" % (
+        len(msgs), _dtf.fromtimestamp(float(msgs[-1].get("t") or 0), _tz).strftime("%d/%m %H:%M") if msgs else "-",
+        _dtf.now(_tz).strftime("%H:%M:%S"))
+    if frag:
+        return json.dumps({"n": len(msgs), "last": float(msgs[-1].get("t") or 0) if msgs else 0, "html": body, "stamp": stamp},
+                          ensure_ascii=False)
+    return ("<!doctype html><html lang=fr><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<meta name=robots content=noindex><title>Suivi · %s</title><style>"
+            "body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0f1115;color:#e8e8ea}"
+            "header{position:sticky;top:0;background:#171a21;padding:10px 14px;border-bottom:1px solid #2a2f3a;z-index:2}"
+            "header b{font-size:16px}header small{display:block;color:#9aa0aa;font-size:12px;margin-top:2px}"
+            "#c{max-width:760px;margin:0 auto;padding:10px 12px 70px}"
+            ".day{text-align:center;color:#9aa0aa;font-size:12px;margin:18px 0 8px;text-transform:capitalize}"
+            ".m{display:flex;flex-direction:column;margin:6px 0}.m.me{align-items:flex-end}.m.k{align-items:flex-start}"
+            ".b{max-width:82%%;padding:8px 11px;border-radius:14px;line-height:1.4;font-size:15px;white-space:normal;word-wrap:break-word}"
+            ".me .b{background:#2b5cd6;color:#fff;border-bottom-right-radius:4px}.k .b{background:#232833;border-bottom-left-radius:4px}"
+            ".t{font-size:11px;color:#8a909a;margin:2px 6px}"
+            "#new{display:none;position:fixed;bottom:16px;left:50%%;transform:translateX(-50%%);background:#2b5cd6;color:#fff;"
+            "border:0;border-radius:20px;padding:9px 16px;font-size:14px}"
+            "</style></head><body><header><b>%s</b><small id=st>%s</small></header><div id=c>%s</div>"
+            "<button id=new onclick='go()'>Nouveaux messages ↓</button><script>"
+            "var last=%s;function atEnd(){return innerHeight+scrollY>=document.body.scrollHeight-120}"
+            "function go(){scrollTo(0,document.body.scrollHeight);document.getElementById('new').style.display='none'}"
+            "go();setInterval(function(){fetch(location.pathname+'?frag=1&'+location.search.slice(1),{cache:'no-store',credentials:'same-origin'})"
+            ".then(function(r){return r.json()}).then(function(j){document.getElementById('st').textContent=j.stamp;"
+            "if(j.last!==last){var e=atEnd();document.getElementById('c').innerHTML=j.html;last=j.last;"
+            "if(e)go();else document.getElementById('new').style.display='block'}}).catch(function(){})},20000);"
+            "</script></body></html>") % (_hf.escape(key), _hf.escape(key), stamp, body,
+                                         json.dumps(float(msgs[-1].get("t") or 0) if msgs else 0))
+
+
 def _kino_tell_owner(what, why):
     """kino_hands.ON_TELL: something he wanted to say or ask Matsy from his desk - in his own voice, in Matsy's chat"""
     cid, u = _person_main("kino"), _user_by_id("kino")
@@ -40943,6 +41013,23 @@ class H(BaseHTTPRequestHandler):
             _b = _KEg.confirm_page(_qv.get("r", [""])[0], _qv.get("d", [""])[0], _qv.get("s", [""])[0])
             self._send("<!doctype html><meta name='viewport' content='width=device-width,initial-scale=1'><body style='font-family:"
                        "sans-serif;max-width:520px;margin:40px auto;padding:0 16px'>%s</body>" % _b, "text/html; charset=utf-8")
+            return
+        if len(parts) == 2 and parts[0] == "follow":    # 2026-12-06: owner-only live view of one member's chat
+            try:                                         # or the owner's private link key (owl_follow_key.txt, never in git)
+                _fk = open(os.path.join(DIR, "owl_follow_key.txt"), encoding="utf-8").read().strip()
+            except Exception:
+                _fk = ""
+            import urllib.parse as _upf
+            _fq = _upf.parse_qs((self.path.split("?") + [""])[1])
+            _fok = len(_fk) >= 20 and secrets.compare_digest(_fq.get("k", [""])[0], _fk)
+            if not (_fok or is_admin(sess_user(self.headers)) or admin_cookie_ok(self.headers)):
+                self._send("<!doctype html><meta charset=utf-8><p style='font-family:sans-serif;margin:40px'>Réservé au propriétaire : "
+                           "ouvre cette page sur le téléphone où ton compte Kino est connecté.</p>", "text/html; charset=utf-8")
+                return
+            if "frag=1" in (self.path.split("?") + [""])[1]:
+                self._send(_follow_page(parts[1], True), "application/json")
+            else:
+                self._send(_follow_page(parts[1]), "text/html; charset=utf-8")
             return
         if len(parts) == 1 and parts[0] in ("mentions-legales", "legal", "cgv", "terms", "confidentialite", "privacy"):
             # 2026-11-01 (owner: "draft all the bases needed"): the public legal pages (legal_pages.py)
