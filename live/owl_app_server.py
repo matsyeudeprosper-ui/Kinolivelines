@@ -22981,14 +22981,36 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _KO._log(cid, "LOOKUP_LATER", " | ".join(q_[:80] for q_, _ in _futs))
                 _asked.update(q_ for q_, _ in _futs)
 
+                # 2026-12-06 (watch, Pekos sky lookup): a second look on the same subject went out while the first was still
+                # out; each came back on its own -> two full reports 18 s apart. Looks out at the same time in one chat now come
+                # back together: the last one to return brings all the answers in one moment.
+                with _LOOKS_LK:
+                    _LOOKS_OUT[cid] = _LOOKS_OUT.get(cid, 0) + 1
+
                 def _later(_futs=_futs, _found0=list(_found)):
                     try:
                         _cf.wait([f_ for _, f_ in _futs], timeout=240)
                         _res = [(q_, (f_.result() if f_.done() else "nothing came back")) for q_, f_ in _futs]
                         _KO._log(cid, "LOOKUP_BACK", " | ".join("%s -> %s" % (q_[:60], str(a_)[:120]) for q_, a_ in _res))
+                        with _LOOKS_LK:
+                            _LOOKS_OUT[cid] = max(0, _LOOKS_OUT.get(cid, 1) - 1)
+                            _held = _LOOKS_HELD.setdefault(cid, [])
+                            _held.append((_found0, _res))
+                            if _LOOKS_OUT[cid] > 0:
+                                _KO._log(cid, "LOOKUP_HELD", "another look still out - one answer for both")
+                                return
+                            _all = _LOOKS_HELD.pop(cid, [])
+                            _LOOKS_OUT.pop(cid, None)
+                        _qs, _fd, _seen = [], [], set()
+                        for _f0, _r in _all:
+                            _qs += [q_ for q_, _ in _r]
+                            for q_, a_ in _f0 + _r:
+                                if q_ not in _seen:
+                                    _seen.add(q_)
+                                    _fd.append((q_, a_))
                         _ev = ("YOUR LOOK CAME BACK - a moment ago you said you were checking: %s. What you found: %s. Come back to "
                                "them with it now, naturally (they may have talked about other things meanwhile - pick up from there)." % (
-                                   " / ".join(q_ for q_, _ in _res), " ; ".join("« %s » : %s" % (q_, str(a_)[:2500]) for q_, a_ in _found0 + _res)))
+                                   " / ".join(_qs), " ; ".join("« %s » : %s" % (q_, str(a_)[:2500]) for q_, a_ in _fd)))
                         _chat_quick(cid, user, event=_ev[:7000], notify=True)
                     except Exception as _e5:
                         _KO._log(cid, "LOOKUP_BACK_ERROR", str(_e5)[:200])
@@ -30864,6 +30886,11 @@ def _report_extra(t0, CL, brain, tts):
     except Exception:
         pass
     return out
+
+
+_LOOKS_LK = threading.Lock()
+_LOOKS_OUT = {}        # cid -> background looks still out (2026-12-06: they come back together)
+_LOOKS_HELD = {}       # cid -> answers waiting for the last look
 
 
 def _away_card(user, c, prev_seen):
