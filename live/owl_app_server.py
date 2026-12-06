@@ -23618,6 +23618,14 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 if v.strip().lower() == "off":
                     _KMm.member_off(uid)
                     _KO._log(cid, "MEMBER_MAIL", "off - no more emails")
+                elif v.strip().lower() in ("oui", "yes", "ok", "on"):
+                    # 2026-12-06: the yes is kept apart from the address, with their own last words as the proof; after an
+                    # "off", only words they wrote since then can carry a new yes
+                    _offt = float(((__import__("kino_state").read(_KMm.MEMBER_F, {}) or {}).get(str(uid)) or {}).get("off_t") or 0)
+                    _lastw = [str(x.get("text") or "") for x in (_chat_load(user, cid) or {}).get("msgs") or []
+                              if x.get("role") == "user" and float(x.get("t") or 0) > _offt][-2:]
+                    _KO._log(cid, "MEMBER_MAIL", "consent saved" if _KMm.member_consent(uid, " / ".join(_lastw))
+                             else "consent REFUSED - nothing they said since their no")
                 else:
                     # after "no emails", only an address they type AGAIN later turns it back on (he repeats #sonmail with each mail)
                     _offt = float(((__import__("kino_state").read(_KMm.MEMBER_F, {}) or {}).get(str(uid)) or {}).get("off_t") or 0)
@@ -23635,7 +23643,8 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     _KO._log(cid, "EMAIL_SELF", "not sent (%s): %s" % (_no, _pm[1][:120]))
                     _fr3 = _rc().member_lang(c, "fr") != "en"      # never silent: he may have said "sent" (12-05 probe)
                     _nw = {"test account": ("compte de test", "test account"), "they asked for no emails": ("tu as demandé pas de mails", "you asked for no emails"),
-                           "already wrote them an email in the last 2 days": ("un mail est déjà parti ces 2 derniers jours", "one already went out in the last 2 days")}.get(_no, (_no, _no))
+                           "already wrote them an email in the last 2 days": ("un mail est déjà parti ces 2 derniers jours", "one already went out in the last 2 days"),
+                           "they never said yes to emails": ("tu n'as pas dit oui aux mails", "you never said yes to emails")}.get(_no, (_no, _no))
                     _chat_mut(cid, lambda cc, _f=_fr3, _w=_nw: _chat_msg(cc, "sys", text=("Mail non envoyé (%s)." % _w[0]) if _f else ("Email not sent (%s)." % _w[1])))
                 else:
                     _KMm.allow(_to)
