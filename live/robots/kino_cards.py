@@ -219,7 +219,7 @@ def chart(spec):
             return None
     if not isinstance(d, dict):
         return None
-    k = str(d.get("type") or "").lower()
+    k = str(d.get("type") or ("calc" if str(d.get("kind") or "").lower() in CALC_KINDS else "")).lower()
     out = {"type": k, "title": _clip(d.get("title"), 90), "unit": _clip(d.get("unit"), 28), "note": _clip(d.get("note"), 140)}
     if k == "bars":
         it = []
@@ -255,6 +255,99 @@ def chart(spec):
         if not rows:
             return None
         out["cols"], out["rows"] = cols, rows
+    elif k == "calc":                          # 2026-12-06 (Communication Excellence): a calculator he plays with - the
+        kind = str(d.get("kind") or "").lower()  # maths runs on the phone, from a fixed formula, never from the model
+        keys = CALC_KINDS.get(kind)
+        if not keys:
+            return None
+        vals = {}
+        for key in keys:
+            v = _num(d.get(key))
+            vals[key] = max(0.0, min(v, 1e9)) if v is not None else CALC_DEFAULT[kind][key]
+        out["kind"], out["vals"] = kind, vals
     else:
         return None
     return out
+
+
+CALC_KINDS = {"compound": ("start", "monthly", "rate", "years"), "loan": ("amount", "rate", "years"),
+              "profit": ("price", "units", "cost")}
+CALC_DEFAULT = {"compound": {"start": 1000.0, "monthly": 100.0, "rate": 5.0, "years": 10.0},
+                "loan": {"amount": 150000.0, "rate": 3.5, "years": 20.0},
+                "profit": {"price": 30.0, "units": 200.0, "cost": 8.0}}
+
+
+# ---------------------------------------------------------------- real pictures (Wikipedia / Wikimedia Commons)
+_IMG_N = {"day": "", "n": 0}
+_FREE = ("cc", "public domain", "pd", "gfdl", "attribution", "no restrictions")
+
+
+def _api(host, **q):
+    q.update(format="json", formatversion="2")
+    req = urllib.request.Request("https://%s/w/api.php?%s" % (host, urllib.parse.urlencode(q)),   # Wikimedia asks for a
+                                 headers={"User-Agent": "KinoChatImageLookup/1.0 (python-urllib)"})  # named client
+    for k in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=7) as r:
+                return json.loads(r.read(600000).decode("utf-8", "replace")) if r.status == 200 else {}
+        except urllib.error.HTTPError as e:      # a busy minute at Wikimedia: one short wait, then give up quietly
+            if e.code != 429 or k:
+                return {}
+            time.sleep(2)
+    return {}
+
+
+def _file(name):
+    """A Commons file -> picture dict when its licence is free (never 'fair use' pictures), else None."""
+    j = _api("commons.wikimedia.org", action="query", titles="File:" + name, prop="imageinfo",
+             iiprop="url|extmetadata|mime|size", iiurlwidth=640)
+    for p in (j.get("query") or {}).get("pages") or []:
+        ii = (p.get("imageinfo") or [{}])[0]
+        md = ii.get("extmetadata") or {}
+        lic = _clip(re.sub(r"<[^>]+>", " ", (md.get("LicenseShortName") or {}).get("value") or ""), 40)
+        src = (ii.get("thumburl") or "").split("?utm_")[0]
+        host = (urllib.parse.urlparse(src).hostname or "").lower()
+        if (not src.startswith("https://") or host not in ("upload.wikimedia.org", "thumb.wikimedia.org") or not lic or "fair" in lic.lower()
+                or not any(f in lic.lower() for f in _FREE) or not str(ii.get("mime") or "").startswith("image/")):
+            continue
+        return {"kind": "img", "url": src, "page": ii.get("descriptionurl") or "",
+                "by": _clip(re.sub(r"<[^>]+>", " ", (md.get("Artist") or {}).get("value") or ""), 60), "lic": lic,
+                "w": int(ii.get("thumbwidth") or 0), "h": int(ii.get("thumbheight") or 0)}
+    return None
+
+
+def image(q, lang="fr"):
+    """'#image <subject>' -> one real picture with its source and free licence, or None. The subject's Wikipedia picture
+    first (in his language, then English), else a Commons search. Capped at 300 a day."""
+    day = time.strftime("%Y-%m-%d")
+    if _IMG_N["day"] != day:
+        _IMG_N.update(day=day, n=0)
+    if _IMG_N["n"] >= 300:
+        return None
+    _IMG_N["n"] += 1
+    q = str(q or "")[:80]
+    try:
+        for wl in dict.fromkeys([(lang or "fr")[:2], "en"]):
+            # the page named exactly like the subject first (« Tour Eiffel »), then the best search hits
+            j = _api(wl + ".wikipedia.org", action="query", titles=q, redirects=1, prop="pageimages", piprop="name")
+            P = [p for p in (j.get("query") or {}).get("pages") or [] if not p.get("missing")]
+            if not any(p.get("pageimage") for p in P):   # no page, or one without a picture (« Saturne » = a list)
+                j = _api(wl + ".wikipedia.org", action="query", generator="search", gsrsearch=q, gsrlimit=2,
+                         prop="pageimages", piprop="name")
+                P = sorted((j.get("query") or {}).get("pages") or [], key=lambda p: p.get("index", 9))
+            for p in P:
+                if p.get("pageimage"):
+                    f = _file(p["pageimage"])
+                    if f:
+                        f["title"] = _clip(p.get("title"), 80)
+                        return f
+        j = _api("commons.wikimedia.org", action="query", list="search", srsearch=q + " filetype:bitmap", srnamespace=6,
+                 srlimit=4)
+        for r in (j.get("query") or {}).get("search") or []:
+            f = _file(str(r.get("title") or "").split(":", 1)[-1])
+            if f:
+                f["title"] = _clip(q, 80)
+                return f
+    except Exception:
+        return None
+    return None

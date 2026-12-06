@@ -50,6 +50,14 @@ main{flex:1;overflow-y:auto;padding:12px 12px 8px;
 .gif small{position:absolute;left:8px;bottom:7px;font-size:8px;line-height:1;opacity:.75;color:#fff;background:#0008;padding:2px 4px;border-radius:4px}
 .b.gifb .t{position:absolute;right:9px;bottom:7px;line-height:1;color:#fff;background:#0008;padding:2px 6px;border-radius:8px;margin:0}
 .lkx{font-size:.8em;opacity:.85}
+.imc{position:relative;display:block;border-radius:12px;overflow:hidden;line-height:0;text-decoration:none!important}
+.b .imc img{display:block;width:100%;height:auto;max-height:360px;object-fit:cover;margin:0;border-radius:0;background:#ffffff10}
+.imc small{position:absolute;left:0;right:0;bottom:0;padding:14px 9px 5px;font-size:9px;line-height:1.2;color:#fff;opacity:.85;background:linear-gradient(transparent,#000a);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mx .dg{margin:0;max-width:none;animation:none;font-size:inherit;border:0;background:rgba(0,0,0,.28)}
+.calc .cres{display:flex;flex-direction:column;gap:3px;margin:6px 0 10px}
+.calc .cr{display:flex;justify-content:space-between;gap:10px;font-size:.88em;opacity:.85}.calc .cr1{font-size:1.15em;opacity:1}.calc .cr1 b{color:var(--acc)}
+.calc .csl{display:block;margin:6px 0 2px;font-size:.82em}.calc .csl span{display:flex;justify-content:space-between;opacity:.9}
+.calc input[type=range]{width:100%;margin:4px 0 0;accent-color:var(--acc);height:26px}
 #ytbox{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.94);display:flex;flex-direction:column;justify-content:center;gap:12px;padding:12px}
 .ytbar{display:flex;align-items:center;gap:8px;color:#fff;font-weight:600}.ytbar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ytbar button{background:#ffffff22;color:#fff;border:0;border-radius:50%;width:38px;height:38px;font-size:16px}
@@ -535,7 +543,29 @@ function shown(m){if(m.role==='user'||m.role==='image'||m.role==='doc'||(m.role=
 // plays only after a tap, in a player above the chat so a repaint never cuts it), a checked link, his own diagrams (numbers and
 // short texts only, drawn here; nothing he writes runs as code)
 function nfmt(v){v=Number(v);if(!isFinite(v))return '';var a=Math.abs(v);return a>=100?Math.round(v).toLocaleString():(Math.round(v*100)/100).toLocaleString()}
-function chartHtml(d){if(!d||!d.type)return '';var o='<div class="dg">'+(d.title?'<b class="dgt">'+esc(d.title)+'</b>':'')+(d.unit?'<small class="dgu">'+esc(d.unit)+'</small>':''),u='';
+// 2026-12-06 (Communication Excellence): calculators - fixed formulas run here, he only gives the starting numbers
+var CALC={compound:[['start',T('Départ','Start'),'u'],['monthly',T('Chaque mois','Each month'),'u'],['rate',T('Taux par an','Rate a year'),'%'],['years',T('Années','Years'),'']],
+ loan:[['amount',T('Montant','Amount'),'u'],['rate',T('Taux par an','Rate a year'),'%'],['years',T('Années','Years'),'']],
+ profit:[['price',T('Prix de vente','Price'),'u'],['units',T('Ventes','Sales'),''],['cost',T('Coût par vente','Cost per sale'),'u']]};
+function calcMax(k,v){var b=k==='rate'?15:k==='years'?50:k==='amount'?500000:k==='start'?100000:k==='monthly'?2000:k==='units'?1000:200;return Math.max(b,Math.ceil(v*2))}
+function calcRes(kind,v,u){var r,o=[],f=function(x){return nfmt(Math.round(x))+(u?' '+u:'')};
+ if(kind==='compound'){var m=v.rate/1200,b=v.start,n=Math.round(v.years*12);for(var i=0;i<n;i++)b=b*(1+m)+v.monthly;var dep=v.start+v.monthly*n;
+  o=[[T('Au bout de '+Math.round(v.years)+' ans','After '+Math.round(v.years)+' years'),f(b),1],[T('Tu as versé','You put in'),f(dep)],[T('Gagné en intérêts','Earned in interest'),f(b-dep)]]}
+ else if(kind==='loan'){var m2=v.rate/1200,n2=Math.max(1,Math.round(v.years*12)),p=m2?v.amount*m2/(1-Math.pow(1+m2,-n2)):v.amount/n2;
+  o=[[T('Par mois','Per month'),f(p),1],[T('Total remboursé','Total repaid'),f(p*n2)],[T('Coût du crédit','Cost of the loan'),f(p*n2-v.amount)]]}
+ else if(kind==='profit'){var rv=v.price*v.units,cv=v.cost*v.units;
+  o=[[T('Marge','Margin'),f(rv-cv)+(rv?' ('+Math.round((rv-cv)/rv*100)+' %)':''),1],[T('Ventes','Sales'),f(rv)],[T('Coûts par vente','Cost of sales'),f(cv)]]}
+ return o.map(function(x){return '<div class="cr'+(x[2]?' cr1':'')+'"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>'}).join('')}
+var CALC_NOTE={compound:T('Taux fixe, sans impôts ni frais.','Fixed rate, no tax or fees.'),loan:T('Taux fixe, sans assurance ni frais.','Fixed rate, no insurance or fees.'),profit:T('Hors loyer, salaires et impôts.','Rent, wages and tax not included.')};
+function calcHtml(d){var K=CALC[d.kind];if(!K)return '';var v=d.vals||{},u=d.unit||'';
+ var o='<div class="dg calc" data-kind="'+d.kind+'" data-u="'+esc(u)+'">'+(d.title?'<b class="dgt">'+esc(d.title)+'</b>':'')+'<div class="cres">'+calcRes(d.kind,v,u)+'</div>';
+ K.forEach(function(k){var x=+v[k[0]]||0,mx=calcMax(k[0],x),st=k[0]==='rate'?0.1:k[0]==='years'?1:Math.max(1,Math.pow(10,Math.floor(Math.log10(mx))-2));
+  o+='<label class="csl"><span>'+k[1]+'<b>'+nfmt(x)+(k[2]==='%'?' %':k[2]==='u'&&u?' '+esc(u):'')+'</b></span><input type="range" data-k="'+k[0]+'" data-s="'+k[2]+'" min="0" max="'+mx+'" step="'+st+'" value="'+x+'"></label>'});
+ return o+'<small class="dgn">'+CALC_NOTE[d.kind]+(d.note?' '+esc(d.note):'')+'</small></div>'}
+document.addEventListener('input',function(e){var c=e.target.closest&&e.target.closest('.calc');if(!c)return;var v={},u=c.dataset.u||'';
+ c.querySelectorAll('input[data-k]').forEach(function(x){v[x.dataset.k]=+x.value;x.previousElementSibling.querySelector('b').textContent=nfmt(+x.value)+(x.dataset.s==='%'?' %':x.dataset.s==='u'&&u?' '+u:'')});
+ c.querySelector('.cres').innerHTML=calcRes(c.dataset.kind,v,u)});
+function chartHtml(d){if(!d||!d.type)return '';if(d.type==='calc')return calcHtml(d);var o='<div class="dg">'+(d.title?'<b class="dgt">'+esc(d.title)+'</b>':'')+(d.unit?'<small class="dgu">'+esc(d.unit)+'</small>':''),u='';
  if(d.type==='bars'){var mx=0;(d.items||[]).forEach(function(x){mx=Math.max(mx,Math.abs(+x[1]||0))});
   (d.items||[]).forEach(function(x){var w=mx?Math.max(2,Math.round(Math.abs(+x[1]||0)/mx*100)):2;
    o+='<div class="dgr"><span class="dgl">'+esc(x[0])+'</span><span class="dgb"><i style="width:'+w+'%'+((+x[1]<0)?';background:#f87171':'')+'"></i></span><span class="dgv">'+nfmt(x[1])+u+'</span></div>'})}
@@ -554,7 +584,8 @@ function chartHtml(d){if(!d||!d.type)return '';var o='<div class="dg">'+(d.title
 function mediaParts(m){var R={pre:'',post:'',gif:'',items:[]};if(m.role!=='ai')return R;(m.charts||[]).forEach(function(d){R.post+=chartHtml(d)});
  (m.media||[]).forEach(function(x){if(!x||!/^https?:\/\//.test(x.url||''))return;
   if(x.kind==='gif'){if(/^https:\/\/[a-z0-9.]*giphy\.com\//.test(x.url))R.gif+='<span class="gif"><img src="'+esc(x.url)+'" alt="'+esc(x.title)+'" loading="lazy"'+(x.w&&x.h?' style="aspect-ratio:'+(+x.w)+'/'+(+x.h)+'"':'')+'><em>GIF</em><small>GIPHY</small></span>';return}
-  var h0=R.pre;if(x.kind==='yt'&&/^[A-Za-z0-9_-]{11}$/.test(x.id||''))R.pre+='<div class="ytc" data-yt="'+x.id+'" data-st="'+(+x.start||0)+'" data-ti="'+esc(x.title)+'"><span class="yti"><img src="https://i.ytimg.com/vi/'+x.id+'/hqdefault.jpg" loading="lazy" alt=""><i></i></span><span class="pvt"><b>'+esc(x.title)+'</b><small>youtube.com'+(x.by?' · '+esc(x.by):'')+'</small></span></div>';
+  var h0=R.pre;if(x.kind==='img'){if(/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(x.url))R.pre+='<a class="imc" href="'+esc(/^https:\/\/[a-z.]*wiki[mp]edia\.org\//.test(x.page||'')?x.page:x.url)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(x.url)+'" alt="'+esc(x.title)+'" loading="lazy"'+(x.w&&x.h?' style="aspect-ratio:'+(+x.w)+'/'+(+x.h)+'"':'')+'><small>'+esc((x.by?x.by+' · ':'')+(x.lic||'')+' · Wikimedia')+'</small></a>';R.items.push({key:x.url,html:R.pre.slice(h0.length)});return}
+  if(x.kind==='yt'&&/^[A-Za-z0-9_-]{11}$/.test(x.id||''))R.pre+='<div class="ytc" data-yt="'+x.id+'" data-st="'+(+x.start||0)+'" data-ti="'+esc(x.title)+'"><span class="yti"><img src="https://i.ytimg.com/vi/'+x.id+'/hqdefault.jpg" loading="lazy" alt=""><i></i></span><span class="pvt"><b>'+esc(x.title)+'</b><small>youtube.com'+(x.by?' · '+esc(x.by):'')+'</small></span></div>';
   else R.pre+='<a class="lkc" href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer"><span class="pvt"><b>'+esc(x.title||x.site||x.url)+'</b><small>'+esc(x.site)+'</small></span></a>';R.items.push({key:x.kind==='yt'?x.id:x.url,html:R.pre.slice(h0.length)})});
  if(R.pre)R.pre='<div class="pv">'+R.pre+'</div>';if(R.post)R.post='<div class="mx">'+R.post+'</div>';return R}
 function gifBubble(m,i){var g=mediaParts(m).gif,rx=m.greact||'';return g?'<div class="m gifm'+(rx?' rx':'')+'" data-i="'+i+'"><div class="b gifb" data-i="'+i+'">'+g+'<span class="t">'+hm(m.t)+'</span>'+(rx?'<span class="rxb">'+rx+'</span>':'')+'</div></div>':''}
@@ -847,7 +878,7 @@ function downPaint(){var far=ch0.scrollHeight-ch0.scrollTop-ch0.clientHeight>300
 ch0.addEventListener('scroll',downPaint,{passive:true});
 $('down').onclick=function(){ch0.scrollTo({top:ch0.scrollHeight,behavior:'smooth'});NEWN=0};
 // hold (or double tap) = the menu; swipe right = reply; tap a quote = jump to it
-function holdArm(e){var b=e.target.closest&&e.target.closest('#chat .b[data-i],#chat .b[data-t]');clearTimeout(LPT);
+function holdArm(e){var b=e.target.closest&&!e.target.closest('.calc')&&e.target.closest('#chat .b[data-i],#chat .b[data-t]');clearTimeout(LPT);
  var an=e.target.closest&&e.target.closest('a');if(b&&!e.target.closest('button,.qt')&&!(an&&!an.querySelector('img')))LPT=setTimeout(function(){if(!SWX.moved)lpOpen(b)},450)}
 var LTCH=0,LPO=0,SWAL=0;document.addEventListener('touchend',function(){if(LPO>LTCH)SWAL=Date.now()},{passive:true});document.addEventListener('touchstart',function(e){LTCH=Date.now();if(!e.target.closest('#lpm'))lpClose();holdArm(e)},{passive:true});
 document.addEventListener('mousedown',function(e){if(Date.now()-LTCH<1500)return;if(!e.target.closest('#lpm'))lpClose();holdArm(e)});
@@ -861,7 +892,7 @@ var TAP0={t:0,b:null};ch0.addEventListener('touchend',function(e){if(SWX.moved||
 ch0.addEventListener('contextmenu',function(e){if(e.target.closest('.b'))e.preventDefault()});
 ch0.addEventListener('click',function(e){var q=e.target.closest('.qt');if(!q)return;if(q.dataset.q!=null)jumpI(+q.dataset.q);else if(q.dataset.qt){var el=document.querySelector('#chat .m[data-t="'+q.dataset.qt+'"]');if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('hit');setTimeout(function(){el.classList.remove('hit')},1600)}}});
 (function(){var sx=0,sy=0,b=null;
- ch0.addEventListener('touchstart',function(e){var t=e.touches[0];b=e.target.closest('.b[data-i],.b[data-t]');sx=t.clientX;sy=t.clientY;SWX.moved=false},{passive:true});
+ ch0.addEventListener('touchstart',function(e){var t=e.touches[0];b=e.target.closest('.calc')?null:e.target.closest('.b[data-i],.b[data-t]');sx=t.clientX;sy=t.clientY;SWX.moved=false},{passive:true});
  ch0.addEventListener('touchmove',function(e){if(!b)return;var t=e.touches[0],dx=t.clientX-sx,dy=Math.abs(t.clientY-sy);if(dy>24&&!SWX.moved){b=null;return}
   if(dx>8){SWX.moved=true;clearTimeout(LPT);b.style.transform='translateX('+Math.min(70,dx*.6)+'px)'}},{passive:true});
  ch0.addEventListener('touchend',function(e){if(!b)return;var dx=e.changedTouches[0].clientX-sx,bb=b;bb.style.transition='transform .18s';bb.style.transform='';setTimeout(function(){bb.style.transition=''},200);
