@@ -17729,6 +17729,12 @@ def _reminder_tick():
                                                "LANDED" if _landed else "NOT LANDED - requeued", str(q.get("text"))[:100]))
                 except Exception:
                     pass
+                if _landed and q.get("status") == "done" and q.get("mid"):
+                    try:                                   # 2026-12-06: the promise behind this job is kept - the report is in their chat
+                        _rc()
+                        __import__("kino_commit").job_outcome(q["mid"], "kept", "done, report landed in their chat")
+                    except Exception:
+                        pass
                 if not _landed:
                     q["tries"] = int(q.get("tries") or 0) + 1
                     if q["tries"] <= 5:
