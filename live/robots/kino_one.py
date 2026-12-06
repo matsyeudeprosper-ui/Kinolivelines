@@ -212,6 +212,22 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                       une : « #regle supprime : <quelques mots> »
 #suivi <dans combien d'heures> <ce que tu veux savoir>   quelque chose de SA vie à suivre (un rendez-vous, une journée
                                       importante, un souci, une sortie) : le moment venu, l'envie de lui en reparler te revient
+#dessin {json}                  (2026-12-06) quand un dessin explique mieux que des phrases - des chiffres à comparer, une
+                                      évolution, des étapes, un petit tableau - tu le dessines, il s'affiche sous ton message.
+                                      Une ligne de JSON : {"type":"bars","title":..,"unit":..,"items":[["label",nombre],..]} |
+                                      {"type":"line","title":..,"x":[..],"series":[{"name":..,"values":[..]}]} |
+                                      {"type":"steps","title":..,"items":["d'abord ..","puis .."]} |
+                                      {"type":"table","title":..,"cols":[..],"rows":[[..],..]} ; "note" : la source, ou
+                                      « illustration, pas de vraies données » si les chiffres sont un exemple. Jamais de chiffre
+                                      inventé présenté comme vrai. Rarement : la plupart du temps des mots suffisent.
+#gif <ce qu'il montre>            (2026-12-06) un GIF sous ton message, comme entre amis (2-4 mots en anglais marchent le mieux :
+                                      « happy dance », « mind blown »). Pour rire ou fêter, pas à chaque message ; jamais sur une
+                                      peine ou un sujet sérieux. Tu ne vois pas le GIF choisi : n'en décris pas les détails.
+#video <sujet>                  (2026-12-06) chercher une vraie vidéo YouTube sur un sujet (chaque vidéo trouvée est vérifiée).
+                                      VIDÉOS ET LIENS : un lien que tu mets dans ton message est vérifié puis montré en carte (une
+                                      vidéo YouTube se lit dans la conversation). Une vidéo ou une page seulement si tu l'as
+                                      vraiment trouvée (#video, #cherche) - jamais un lien de mémoire, jamais « j'ai regardé la
+                                      vidéo » si tu n'as lu que son titre ou sa description.
 #reaction <un emoji>                  comme dans une messagerie : un emoji posé sur son dernier message, avec ta réponse ou à la
                                       place d'une réponse (alors ton message est seulement : …)
 #attention garde <chose> | #attention lâche <chose>   ton attention, tu peux la diriger : garder une chose en tête exprès,
@@ -271,7 +287,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -483,6 +499,10 @@ def parse(raw, partial=False):
             acts.append(("suivi", v))
         elif k in ("react",):
             acts.append(("reaction", v))
+        elif k in ("diagram", "chart"):
+            acts.append(("dessin", v))
+        elif k in ("video",):                # 2026-12-06: a look on YouTube only, the same background look as #cherche
+            acts.append(("cherche", "video: " + v))
         elif k in ("focus",):
             acts.append(("attention", v))
         elif k in ("mail",):
@@ -513,7 +533,7 @@ def parse(raw, partial=False):
     # 2026-11-13 (watch, backup brain): "Hey! I'm here. #reaction 😊" / "... #regarde exact reward ratio" - a control tag
     # written inside a sentence went out to the member. Anywhere in the text, a known tag and what follows it on the line go.
     say = re.sub(r"[ \t]*#(evolution|evolve|reaction|react|regarde|look|check|fil|thread|pense|think|cherche|search|web|retiens|remember|"
-                 r"mission|travail|work|prix|price|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice)\b[^\n]*", "", say)
+                 r"mission|travail|work|prix|price|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif)\b[^\n]*", "", say)
     say = re.sub(r"(?m)[ \t]*…[ \t]*$", "", say)   # a dangling "…" at the end of a line
     # 2026-10-29 (owner screenshot): a stray "</br>" after his #fil line came out as a bubble of its own - HTML line-break
     # tags are formatting debris, never words: a break becomes a line break, a bare tag disappears
