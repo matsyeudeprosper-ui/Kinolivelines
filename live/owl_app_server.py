@@ -22971,7 +22971,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                              ("🔎 je creuse…" if lang != "en" else "🔎 digging further…")
             # 2026-11-13 (owner: "a work in progress indicator for background tasks that are not paid missions"): the dock
             # shows the quick search while it runs
-            _CHAT_QUICK[cid] = {"t": time.time(), "text": " · ".join(q_[:60] for _, q_ in _lk)[:110], "round": _rounds}
+            _CHAT_QUICK[cid] = {"t": time.time(), "text": " · ".join((("🎬 " + q_[7:]) if q_.startswith("video: ") else q_)[:60] for _, q_ in _lk)[:110], "round": _rounds}
             # 2026-11-15 (owner: 'while he searches he can carry on the conversation, like someone who keeps talking and comes
             # back when he has the answer'): a look gets ~15 s; longer, his words go now, the look goes on beside the
             # conversation, and its answer comes back to him as YOUR LOOK CAME BACK
