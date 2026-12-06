@@ -126,13 +126,26 @@ def videos(q, n=4):
     """'#video <subject>' -> text for him: real YouTube videos on it, each checked with oEmbed (exists, plays here). Search
     results only - never a link from memory."""
     import kino_web
-    q2 = "YouTube video (youtube.com/watch links only): " + str(q or "")[:200]
-    try:                                       # the web search ignores site: - asked plainly for YouTube links, it finds them
-        res = kino_web._claude_search(q2, 8) or []
-    except Exception:
-        res = []
-    if not res:
-        res = kino_web.search(q2, 10) or []
+    res = []
+    for q2 in ("YouTube video (youtube.com/watch links only): " + str(q or "")[:200], str(q or "")[:200] + " youtube"):
+        try:                                   # the web search ignores site: - asked plainly for YouTube links, it finds them
+            res = kino_web._claude_search(q2, 8) or []
+        except Exception:
+            res = []
+        if any(_yt_id(r.get("url") or "") for r in res):
+            break
+    # 2026-12-06 (owner, tie knot: 0 YouTube results, the page he found had the video inside): videos embedded in the pages
+    # found are real videos too
+    _emb = []
+    for r in [r for r in res if not _yt_id(r.get("url") or "")][:4]:
+        try:
+            st, ct, body, _ = _get(r.get("url") or "", limit=400000, timeout=6)
+            for v in re.findall(r"(?:youtube(?:-nocookie)?\.com/(?:embed/|watch\?v=|shorts/)|youtu\.be/)([A-Za-z0-9_-]{11})",
+                                body.decode("utf-8", "replace"))[:3]:
+                _emb.append({"url": "https://www.youtube.com/watch?v=" + v, "snippet": "inside the page " + (r.get("url") or "")[:100]})
+        except Exception:
+            pass
+    res = [r for r in res if _yt_id(r.get("url") or "")] + _emb
     out, seen = [], set()
     for r in res:
         vid = _yt_id(r.get("url") or "")
