@@ -310,13 +310,13 @@ def _file(name):
         if (not src.startswith("https://") or host not in ("upload.wikimedia.org", "thumb.wikimedia.org") or not lic or "fair" in lic.lower()
                 or not any(f in lic.lower() for f in _FREE) or not str(ii.get("mime") or "").startswith("image/")):
             continue
-        return {"kind": "img", "url": src, "page": ii.get("descriptionurl") or "",
+        return {"kind": "img", "url": src, "page": ii.get("descriptionurl") or "", "file": name,
                 "by": _clip(re.sub(r"<[^>]+>", " ", (md.get("Artist") or {}).get("value") or ""), 60), "lic": lic,
                 "w": int(ii.get("thumbwidth") or 0), "h": int(ii.get("thumbheight") or 0)}
     return None
 
 
-def image(q, lang="fr"):
+def image(q, lang="fr", skip=()):
     """'#image <subject>' -> one real picture with its source and free licence, or None. The subject's Wikipedia picture
     first (in his language, then English), else a Commons search. Capped at 300 a day."""
     day = time.strftime("%Y-%m-%d")
@@ -326,6 +326,7 @@ def image(q, lang="fr"):
         return None
     _IMG_N["n"] += 1
     q = str(q or "")[:80]
+    skip = {str(x).replace(" ", "_") for x in (skip or ())}
     try:
         for wl in dict.fromkeys([(lang or "fr")[:2], "en"]):
             # the page named exactly like the subject first (« Tour Eiffel »), then the best search hits
@@ -336,7 +337,7 @@ def image(q, lang="fr"):
                          prop="pageimages", piprop="name")
                 P = sorted((j.get("query") or {}).get("pages") or [], key=lambda p: p.get("index", 9))
             for p in P:
-                if p.get("pageimage"):
+                if p.get("pageimage") and p["pageimage"].replace(" ", "_") not in skip:   # skip = pictures already shown in this chat
                     f = _file(p["pageimage"])
                     if f:
                         f["title"] = _clip(p.get("title"), 80)
@@ -344,6 +345,8 @@ def image(q, lang="fr"):
         j = _api("commons.wikimedia.org", action="query", list="search", srsearch=q + " filetype:bitmap", srnamespace=6,
                  srlimit=4)
         for r in (j.get("query") or {}).get("search") or []:
+            if str(r.get("title") or "").split(":", 1)[-1].replace(" ", "_") in skip:
+                continue
             f = _file(str(r.get("title") or "").split(":", 1)[-1])
             if f:
                 f["title"] = _clip(q, 80)

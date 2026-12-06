@@ -23566,8 +23566,15 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     _rc()
                     import kino_cards as _KCl
                     _cd, _dead = _KCl.links_for(_say) if "http" in _say else ([], [])
+                    def _shown_imgs():             # "another photo" = one not shown yet in this chat
+                        try:
+                            _c0 = json.load(open(_chat_path(cid), encoding="utf-8")) or {}
+                        except Exception:
+                            _c0 = {}
+                        return {str(x.get("file") or x.get("url", "").split("/")[-1].split("px-", 1)[-1])
+                                for mm in (_c0.get("msgs") or []) for x in (mm.get("media") or []) if isinstance(x, dict) and x.get("kind") == "img"}
                     for _gk, _g in _gq:                # 2026-12-06 (multimodal step 3): his GIF (GIPHY, rating g) / photo (Wikimedia)
-                        _gf = _KCl.gif(_g, lang) if _gk == "gif" else _KCl.image(_g, lang)
+                        _gf = _KCl.gif(_g, lang) if _gk == "gif" else _KCl.image(_g, lang, skip=_shown_imgs())
                         _KO._log(cid, ("GIF" if _gk == "gif" else "IMAGE") + ("" if _gf else "_NONE"),
                                  "%s -> %s" % (_g[:60], (_gf or {}).get("id") or (_gf or {}).get("page", "")))
                         if _gf:
