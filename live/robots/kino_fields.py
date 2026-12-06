@@ -73,7 +73,7 @@ def block(domain):
     F = d.get(dom)
     if not F:
         return ("This talk is about %s - a field you know little about. Like anyone new to it: say what you do not know, ask, and remember." % dom)
-    L = ["What you have learned so far about %s (your own notes, from people who taught you): %s." % (
+    L = ["What you have learned so far about %s (what you remember, from people who taught you): %s." % (
         dom, " | ".join(x["text"] for x in F.get("learned", [])[-8:]))]
     if F.get("unclear"):
         L.append("Still unclear to you: " + " | ".join(F["unclear"]) + ".")

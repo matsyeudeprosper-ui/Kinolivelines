@@ -400,7 +400,7 @@ def owner_report(force=False):
         return None
     convs = _day_conversations(time.time() - 7 * 86400)
     try:
-        convs = convs + ["WHAT YOU LACKED THIS WEEK (your own notes - put the most useful in \"suggestions\"): " + json.dumps(wishes()[:8], ensure_ascii=False)]
+        convs = convs + ["WHAT YOU LACKED THIS WEEK (what you felt you lacked - put the most useful in \"suggestions\"): " + json.dumps(wishes()[:8], ensure_ascii=False)]
     except Exception:
         pass
     R["last"] = time.time()

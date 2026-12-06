@@ -776,9 +776,9 @@ def memory_text(mem):
     if mem.get("facts"):            # 2026-10-23 (engine 2): consolidated from weeks of episodes (kino_episodes)
         L.append("WHAT YOU KNOW FOR SURE ABOUT THEM (your long-term memory, built from weeks of talks): " + " | ".join(str(x)[:200] for x in mem["facts"][:25]))
     if mem.get("notes"):
-        L.append("your notes: " + " | ".join(str(x)[:160] for x in mem["notes"][-30:]))
+        L.append("what else you remember about them: " + " | ".join(str(x)[:160] for x in mem["notes"][-30:]))
     if mem.get("_new_notes"):       # 2026-10-23: notes taken since the cached snapshot (see _mem_part)
-        L.append("YOUR NEWEST NOTES (taken since your facts above were written - as true as the rest): " + " | ".join(str(x)[:160] for x in mem["_new_notes"][-8:]))
+        L.append("WHAT YOU NOTICED MOST RECENTLY (since the above - as true as the rest): " + " | ".join(str(x)[:160] for x in mem["_new_notes"][-8:]))
     if mem.get("mem_fixes"):        # 2026-10-20 (list 8 item 6): they corrected your memory of them on the Kino page
         L.append("THEY CORRECTED WHAT YOU REMEMBERED (if it comes up, acknowledge it lightly once, like a friend: \"ah, noté, je "
                  "m'étais trompé\"): " + " | ".join("you had '%s' -> it is '%s'" % (x.get("old"), x.get("new")) for x in mem["mem_fixes"]))

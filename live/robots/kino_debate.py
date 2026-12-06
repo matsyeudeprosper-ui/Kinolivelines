@@ -171,7 +171,7 @@ def block(cid, lang="en", now=None):
     x = _load().get(cid) or {}
     if not x.get("discussion") or now - float(x.get("t") or 0) > LIVE_MIN * 60:
         return ""
-    L = ["THE DISCUSSION YOU ARE HAVING (your own notes of where the argument stands): topic: %s. You: %s. Them: %s. "
+    L = ["THE DISCUSSION YOU ARE HAVING (where the argument stands, as you remember it): topic: %s. You: %s. Them: %s. "
          "Your best point so far: %s. Theirs: %s.%s Still open: %s. Where it gets deeper: %s." % (
              x.get("topic"), x.get("his"), x.get("theirs"), x.get("best_his"), x.get("best_theirs"),
              (" Granted: %s." % x["conceded"]) if x.get("conceded") else "", x.get("open"), x.get("deeper"))]
