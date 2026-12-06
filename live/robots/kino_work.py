@@ -1154,8 +1154,30 @@ VOICED = {"email": ("body", "an email"), "xhand": ("text", "a reply Matsy will p
           "fbhand": ("text", "a Messenger message Matsy will send for you to a business"), "notify": ("text", "a short alert to Matsy's phone")}
 
 
+# 2026-12-05 (watch, 2nd time today): a mission opened in a TEST chat (kctest...) was worked like a real one - a helper task
+# to phone a real shop (H5, cancelled by hand) and a question to Matsy about a fake order. Owner: "ensure tests cannot contact
+# real people". For a test mission he may think, look things up and keep his notes; nothing leaves the machine and no one is asked.
+TEST_SAFE = ("run", "read", "write", "note", "search", "fetch", "download", "browse", "mission", "done", "find", "qa", "xsearch",
+             "domain_check", "bench_find", "bench_status", "lab_idea", "lab_board", "audit", "scan", "images", "photos")
+
+
+def _test_mission(j):
+    try:
+        import kino_missions as _KMt
+        for _k in ("for", "mission", "id"):
+            _m = _KMt.get(str(j.get(_k) or ""))
+            if _m:
+                return str(_m.get("uid") or "").startswith("kctest")
+    except Exception:
+        pass
+    return False
+
+
 def _act(j, person, W=None):
     _a = str(j.get("action") or "").lower()
+    if _a not in TEST_SAFE and _test_mission(j):
+        return ("NOT DONE - this mission belongs to a TEST account (kctest): nothing goes out to anyone and no one is asked for "
+                "it, not Matsy, not a helper. Work it on paper only (research, notes, the mission card), or close it.")
     if _a in VOICED and W is not None:                # 2026-11-06 (owner): what a person reads is written by the whole Kino
         _f, _k = VOICED[_a]
         if j.get(_f):
