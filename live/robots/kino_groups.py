@@ -98,7 +98,9 @@ def join(uid, name, inv):
         if not _member(g, uid):
             if len(g["members"]) >= MAX_MEMBERS:
                 return {"ok": False, "err": "full"}
-            g["members"].append({"uid": uid, "name": name or uid, "t": time.time()})
+            # 2026-12-06 (roadmap e20da2a, history authorization): a newcomer sees the group from the moment they join -
+            # what the others said before was not said to them
+            g["members"].append({"uid": uid, "name": name or uid, "t": time.time(), "clear_t": time.time() - 1})
             g["msgs"].append({"who": "sys", "name": "", "t": time.time(), "text": "%s a rejoint le groupe" % (name or uid)})
             _save(g)
             _log("JOIN %s %s" % (g["id"], uid))
@@ -149,7 +151,16 @@ def send(uid, gid, text, reply=None):
             return {"ok": False, "err": "missing"}
         m = {"who": uid, "name": _member(g, uid)["name"], "t": time.time(), "text": text}
         if isinstance(reply, dict) and reply.get("text"):      # 2026-11-08 (owner: swipe to reply, like the trading app)
-            m["reply"] = {"name": str(reply.get("name") or "")[:40], "text": str(reply["text"])[:200], "t": float(reply.get("t") or 0)}
+            # 2026-12-06 (roadmap e20da2a, sender attribution): the quoted message is the real one in this group - its real
+            # author and words - never the name/text the phone sent (could be wrong, or put words in someone's mouth)
+            try:
+                _rt = float(reply.get("t") or 0)
+            except Exception:
+                _rt = 0
+            _q = next((x for x in g["msgs"] if abs(float(x.get("t") or 0) - _rt) < 1e-3 and x.get("who") != "sys"), None)
+            if _q:
+                m["reply"] = {"name": "Kino" if _q.get("who") == "kino" else str(_q.get("name") or "")[:40],
+                              "text": str(_q.get("text") or "")[:200], "t": float(_q["t"]), "who": _q.get("who")}
         g["msgs"].append(m)
         g["msgs"] = g["msgs"][-1000:]
         _save(g)
@@ -180,6 +191,9 @@ def react(uid, gid, t, e):
     return {"ok": True}
 
 
+_RUN = {}                                         # gid -> a Kino turn is being written right now
+
+
 def _later(gid, wait):
     t0 = time.time()
     _PEND[gid] = t0
@@ -188,10 +202,22 @@ def _later(gid, wait):
         time.sleep(wait)
         if _PEND.get(gid) != t0:                  # someone wrote again: the newer burst decides
             return
+        # 2026-12-06 (roadmap e20da2a, single-flight): never two Kino turns at once in one group (two answers to the
+        # same moment); a burst that arrives while he is writing is picked up right after
+        with _LK:
+            if _RUN.get(gid):
+                _RUN[gid] = "again"
+                return
+            _RUN[gid] = "busy"
         try:
             _kino_turn(gid)
         except Exception as e:
             _log("turn error %s %r" % (gid, e))
+        finally:
+            with _LK:
+                again = _RUN.pop(gid, None) == "again"
+            if again:
+                _later(gid, 2)
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -246,6 +272,7 @@ def _kino_turn(gid):
         vo = KP._whole_kino()
     except Exception:
         vo = ""
+    seen_t = float(g["msgs"][-1]["t"])            # freshness: what he is answering
     names = ", ".join(m["name"] for m in g["members"])
     # 2026-12-06 (roadmap e20da2a, CRITICAL): no private material from other channels enters a group prompt at all.
     # Before, each member's private chats/emails (KCA.elsewhere) were put here and a sentence asked the model not to reveal
@@ -279,6 +306,14 @@ def _kino_turn(gid):
     with _LK:
         g = _load(gid)
         g.pop("kino_typing", None)
+        _newer = [x for x in g["msgs"] if float(x.get("t") or 0) > seen_t and x.get("who") not in ("kino", "sys")]
+        if _newer and out:                       # people wrote while he was thinking: this answer is late - the next turn decides
+            _log("stale %s (%d newer)" % (gid, len(_newer)))
+            out = ""
+            if not _RUN.get(gid):
+                _later(gid, 2)
+            else:
+                _RUN[gid] = "again"
         if out and out.strip(" .…") and len(out) > 1:
             g["msgs"].append({"who": "kino", "name": "Kino", "t": time.time(), "text": out[:3000]})
             g.setdefault("kday", {})
