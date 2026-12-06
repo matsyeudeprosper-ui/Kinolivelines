@@ -39,6 +39,7 @@ Read him RIGHT NOW. JSON only:
  "joke_hurt": "if he says or clearly shows that a joke or tease of Kino's hurt him or was out of place: what it was about (the subject, in a few words, e.g. 'his weight', 'his ex', 'his job'); else empty",
  "his_humour": "if his last message shows HIS OWN way of being funny (dry, absurd, self-mockery, teasing, wordplay, exaggeration, memes...): that style in a few words; else empty",
  "callback_reused": "if Kino's last message brought back one of their earlier shared jokes or nicknames: that joke in a few words; else empty",
+ "loose_end": "if one of Kino's last 2 messages said he has not checked / verified / does not know something that matters to the person, that public information could settle (a rule, a price, a supplier, a place, an address, a fact), and nobody has settled it since: a web search query for it, under 15 words, in the language that finds the best sources for their country; else empty",
  "domain": "what the talk is about right now, 1-3 words: trading, robots, kino, news, his life, family, health - or, when it is about a trade, a business, a craft or a skill, THAT field by name (e.g. 'bakery', 'car repair', 'real estate', 'cooking')",
  "in_passing": "something about his life he mentioned in passing that a friend would be curious about (a person, a plan, a worry); else empty",
  "shared": "how much his last message confides about himself: none|a little|a lot",
@@ -82,6 +83,9 @@ Read him RIGHT NOW. JSON only:
  "expect_stake": 0.0 to 1.0 (how much it matters to Kino if it goes otherwise),
  "register": "light | warm | deep | tense | practical - the register of these last exchanges between them"}
 Your read can be wrong; say what you honestly sense, not what is polite."""
+
+
+ON_LOOSE_END = None          # set by the app: (uid, chat, query) -> he goes and looks, then comes back
 
 
 def _transcript(M, n=14):
@@ -427,6 +431,12 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
         _cb = " ".join(str(j.get("callback_reused") or "").split())[:120]
         if len(_cb) >= 3:                              # a shared joke brought back: counted, so it is not worn out
             KI.joke_used(uid, _cb)
+    except Exception:
+        pass
+    try:                                               # 2026-12-06 (owner: "he says he has not verified - why not look it up in the
+        _le = " ".join(str(j.get("loose_end") or "").split())[:160]   # background and surprise them with what he found?")
+        if len(_le) >= 6 and ON_LOOSE_END:
+            ON_LOOSE_END(uid, chat, _le)
     except Exception:
         pass
     lj = " ".join(str(j.get("laughed_at") or "").split())[:160]
