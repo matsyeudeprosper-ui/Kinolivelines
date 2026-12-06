@@ -20082,6 +20082,13 @@ def _kino_domain(q, who=""):
 def _kino_websearch(q):
     """2026-11-01: his '#cherche <question>' in chat - the same reading-only web his work sessions use (kino_web: a search,
     then the first pages read). The owner asked him to check his daughter's school site; he answered he had no web search."""
+    if str(q or "").startswith("video: "):  # 2026-12-06 (multimodal step 1): his #video - YouTube results only, each checked
+        try:
+            _rc()
+            import kino_cards as _KCv
+            return _KCv.videos(q[7:])
+        except Exception as e:
+            return "the video search failed (%s) - no link from memory" % str(e)[:80]
     _in = None
     try:                                     # 2026-11-14 (owner: Airbnb Viry - 'mets Viry sur Airbnb et trie' was handed back):
         _rdc = os.path.join(DIR, "robots")   # inside the right site first when that is where the answer lives (SocialCrawl)
@@ -23476,9 +23483,25 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     except Exception:
         pass
 
+    _put_t = []
+
     def put(cc):
         if say:
-            _chat_msg(cc, "ai", text=say, chips=[], quick=True, one=True, event=bool(event), ekind=str(event or "")[:90])
+            _m_ai = _chat_msg(cc, "ai", text=say, chips=[], quick=True, one=True, event=bool(event), ekind=str(event or "")[:90])
+            try:                                       # 2026-12-06 (roadmap: multimodal step 2): his own diagrams, checked
+                _rc()                                  # (numbers and short texts only) and drawn by the page
+                import kino_cards as _KCd
+                _dg = [x for x in (_KCd.chart(v) for k, v in acts if k == "dessin" and v) if x][:2]
+                if _dg and isinstance(_m_ai, dict):
+                    _m_ai["charts"] = _dg
+                    _KO._log(cid, "DIAGRAM", " | ".join("%s %s" % (x["type"], x["title"]) for x in _dg))
+                elif any(k == "dessin" for k, _ in acts):
+                    _KO._log(cid, "DIAGRAM_REFUSED", " | ".join(v[:160] for k, v in acts if k == "dessin"))
+                _gq = [v for k, v in acts if k == "gif" and v][:1]
+                if isinstance(_m_ai, dict) and ("http" in str(_m_ai.get("text") or "") or _gq):
+                    _put_t.append((_m_ai.get("t"), str(_m_ai.get("text") or ""), _gq))   # the text as shown (a judge may rewrite)
+            except Exception:
+                pass
             try:                                       # 2026-10-31 (kino_depth 2): what kind of message went out, to learn from
                 import kino_depth as _KDl              # how they react to it
                 _KDl.sent(_person(uid), cid, time.time(), (_sim or {}).get("tags") or (["long"] if len(say) > 400 else []), _sim)
@@ -23536,6 +23559,29 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         _stg("checks done")
         _chat_mut(cid, put)
         _stg("shown")
+        if _put_t:                                     # 2026-12-06 (roadmap: multimodal step 1): his links, checked, become cards
+            def _cards(_t=_put_t[0][0], _say=_put_t[0][1], _gq=_put_t[0][2]):
+                try:
+                    _rc()
+                    import kino_cards as _KCl
+                    _cd, _dead = _KCl.links_for(_say) if "http" in _say else ([], [])
+                    for _g in _gq:                     # 2026-12-06 (multimodal step 3): his GIF, from GIPHY, rating g only
+                        _gf = _KCl.gif(_g, lang)
+                        _KO._log(cid, "GIF" if _gf else "GIF_NONE", "%s -> %s" % (_g[:60], (_gf or {}).get("id", "")))
+                        if _gf:
+                            _cd.append(_gf)
+                    if _dead:
+                        _KO._log(cid, "LINK_DEAD", " ".join(str(x)[:120] for x in _dead))
+                    if _cd:
+                        def _att(cc, _cd=_cd):
+                            mm = next((x for x in reversed(cc.get("msgs") or []) if x.get("role") == "ai" and x.get("t") == _t), None)
+                            if mm is not None:
+                                mm["media"] = _cd
+                        _chat_mut(cid, _att)
+                        _KO._log(cid, "LINK_CARDS", " ".join("%s:%s" % (x["kind"], x["url"][:80]) for x in _cd))
+                except Exception as _e7:
+                    _KO._log(cid, "LINK_CARDS_ERROR", str(_e7)[:160])
+            threading.Thread(target=_cards, daemon=True).start()
         try:                                           # 2026-12-05 (speed step 3): would streaming have shown words that
             _sl = " ".join(str(_STREAM_LAST.pop(cid, "") or "").split())   # the checks then changed? (decides the design)
             _fin = " ".join(str(say or "").split())
