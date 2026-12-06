@@ -392,6 +392,12 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                                  "why": str(note or tell or "")[:200], "from": m.get("status")})
                 if status in ("done", "stuck", "cancelled"):
                     m["closed_t"] = now
+                    if status in ("stuck", "cancelled"):   # 2026-12-06: the promise behind it was not kept (released if they asked)
+                        try:
+                            import kino_commit as _KCj
+                            _KCj.job_outcome(mid, "broken" if status == "stuck" else "released", "job %s" % status)
+                        except Exception:
+                            pass
                     if status == "done" and m.get("plan"):
                         m["step"] = len(m["plan"])
             m["status"] = status

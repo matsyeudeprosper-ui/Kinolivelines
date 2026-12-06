@@ -128,6 +128,22 @@ def resolve_ids(cid, ids, how="said kept"):
         resolve(cid, str(i), "kept", how)
 
 
+def job_outcome(mid, status, how=""):
+    """2026-12-06 (agency audit): a promise that became a job was parked as "blocked" for good - even when the job delivered,
+    the ledger never knew, so "kept" read 0 for a month. Now the job's real end decides: a job closed DONE with its report in
+    the member's chat (checked by the caller) -> kept, with that evidence; a job cancelled or stuck -> the promise was not kept."""
+    if status not in ("kept", "broken", "released"):
+        return 0
+    def f(d):
+        n = 0
+        for x in d["items"]:
+            if x["status"] == "blocked" and str(x.get("how") or "").endswith(" job %s" % mid):
+                x.update(status=status, done_t=time.time(), how=("job %s: %s" % (mid, how))[:160])
+                n += 1
+        return n
+    return _mut(f)
+
+
 def open_for(uid=None, cid=None):
     return [x for x in _load()["items"] if x["status"] == "open" and (uid is None or x["uid"] == uid) and (cid is None or x["cid"] == cid)]
 
