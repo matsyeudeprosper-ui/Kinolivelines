@@ -364,7 +364,9 @@ def member_addr(uid):
 
 
 def member_set(uid, addr, their_words):
-    """saved only when the address is literally in what THEY wrote (he never invents one)"""
+    """saved only when the address is literally in what THEY wrote (he never invents one). 2026-12-06 (owner: "store explicit
+    consent separately from possession of the email address"): this keeps the ADDRESS only - having it is not a yes to emails;
+    the yes is member_consent()"""
     a = email.utils.parseaddr(str(addr or ""))[1].lower().strip()
     if "@" not in a or "." not in a.split("@")[-1] or a not in str(their_words or "").lower():
         return False
@@ -377,7 +379,23 @@ def member_set(uid, addr, their_words):
 
 
 def member_off(uid):
-    _ks().update(MEMBER_F, lambda d: d.setdefault(str(uid), {}).update({"off": True, "off_t": time.time()}))
+    _ks().update(MEMBER_F, lambda d: d.setdefault(str(uid), {}).update(
+        {"off": True, "off_t": time.time(), "consent": {"yes": False, "t": time.time()}}))
+
+
+def member_consent(uid, their_words):
+    """2026-12-06: they said yes, in their own words, to him writing to their address when they are away. Kept apart from the
+    address, with when and what they said (the proof). After a "no more emails", only a yes said AFTER it counts - the caller
+    passes only their words since then; nothing they said -> nothing saved."""
+    w = str(their_words or "").strip()
+    if not w:
+        return False
+    def _f(d):
+        r = d.setdefault(str(uid), {})
+        r["consent"] = {"yes": True, "t": time.time(), "words": w[-300:]}
+        r.pop("off", None)
+    _ks().update(MEMBER_F, _f)
+    return True
 
 
 def member_can(uid):
@@ -389,6 +407,8 @@ def member_can(uid):
         return "", "they asked for no emails"
     if not r.get("addr"):
         return "", "no address of theirs"
+    if not (r.get("consent") or {}).get("yes"):
+        return "", "they never said yes to emails"
     if time.time() - float(r.get("last") or 0) < MEMBER_GAP:
         return "", "already wrote them an email in the last 2 days"
     return r["addr"], ""
