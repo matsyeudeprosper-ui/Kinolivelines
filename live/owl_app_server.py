@@ -30875,8 +30875,10 @@ def _away_card(user, c, prev_seen):
     res = [m.get("result") or {} for m in M if m.get("role") == "result" and float(m.get("t") or 0) > prev_seen and not (m.get("result") or {}).get("kino_variant")]
     kmsg = sum(1 for m in M if m.get("role") == "ai" and float(m.get("t") or 0) > prev_seen)
     tr, pnl = 0, 0.0
+    trader = False                     # 2026-12-06 (watch): Pekos (a barber site, never traded) got Kino's lab note "-18 R" here
     try:
         nd = json.load(open(os.path.join(DIR, "nest_data", user.get("id") + ".json"), encoding="utf-8"))
+        trader = bool(nd.get("trades"))
         for t in nd.get("trades") or []:
             try:
                 te = _trade_epoch(t.get("w")) + 60 * float(t.get("dur") or 0)
@@ -30891,7 +30893,8 @@ def _away_card(user, c, prev_seen):
     try:
         _rc()
         import kino_life as _KLw
-        fnd = [x["text"] for x in _KLw.journal(user.get("id"), 10) if x["t"] > prev_seen][:2]
+        if trader or res:              # his research notes are trading talk: only for people who trade or test robots
+            fnd = [x["text"] for x in _KLw.journal(user.get("id"), 10) if x["t"] > prev_seen][:2]
     except Exception:
         pass
     if not (res or tr or fnd or kmsg >= 2):
