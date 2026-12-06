@@ -26616,6 +26616,14 @@ def _inner_clock_once():
             if not st or st.get("last_t") != last_t:          # new silence: the first moment comes after an irregular pause
                 rh = _reply_rhythm(M)
                 st = {"last_t": last_t, "next": last_t + max(40, min(900, rh * random.uniform(1.2, 3.0))), "n": 0}
+                # 2026-12-06 (watch, Pekos 04:50-05:00 Paris): app restarts wiped this clock, so the same silence got a fresh
+                # "first moment" each time - 4 inner moments in 8 minutes, he chose quiet twice, the third one went out against
+                # his own "he may be asleep, don't push". The moments of this silence are kept in the chat; each one he lets
+                # pass pushes the next further away (30 min, 1 h, 2 h...)
+                _ifr = c.get("inner_fires") or {}
+                if int(_ifr.get("last_t") or 0) == last_t and int(_ifr.get("n") or 0) > 0:
+                    st["n"] = int(_ifr["n"])
+                    st["next"] = max(st["next"], float(_ifr.get("t") or 0) + 1800 * 2 ** (st["n"] - 1))
                 _CLOCK[cid] = st
             if now < st["next"]:
                 continue
@@ -26664,6 +26672,13 @@ def _inner_clock_once():
                 d = _KM.inner_decide(ctx)
             except Exception:
                 d = None
+            if d and d.get("now"):                       # 2026-12-06: this silence's moment, kept across restarts (see above)
+                try:
+                    _nfi = st["n"]
+                    _chat_mut(cid, lambda cc, _lt=last_t, _n=_nfi: cc.__setitem__("inner_fires", {"last_t": _lt, "n": _n, "t": time.time()}))
+                    st["next"] = max(st["next"], time.time() + 1800 * 2 ** (_nfi - 1))
+                except Exception:
+                    pass
             try:                                         # 2026-10-25: the timer initiative defers to this decision (one decider)
                 _INNER_LAST[cid] = {"t": time.time(), "now": bool(d and d.get("now")), "why": str((d or {}).get("why") or "")[:160]}
             except Exception:
