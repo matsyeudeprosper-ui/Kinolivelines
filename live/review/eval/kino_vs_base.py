@@ -36,14 +36,56 @@ def chat_msgs(cid):
     return c, [m for m in c.get("msgs") or [] if m.get("text") and m.get("role") in ("user", "ai") and not m.get("event")]
 
 
-def base_transcript(user_lines, lang):
+def free_gb():
+    """Free physical RAM in GB (Windows), None when unknown."""
+    try:
+        import ctypes
+
+        class MS(ctypes.Structure):
+            _fields_ = [("l", ctypes.c_ulong), ("load", ctypes.c_ulong), ("tot", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong),
+                        ("tp", ctypes.c_ulonglong), ("ap", ctypes.c_ulonglong), ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong),
+                        ("x", ctypes.c_ulonglong)]
+        m = MS()
+        m.l = ctypes.sizeof(MS)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return m.avail / 2.0 ** 30
+    except Exception:
+        return None
+
+
+def wait_memory(need_gb=3.0, max_wait_s=1800):
+    """12-07 (the first run died on VPS low memory): never start a model call while RAM is short - wait, then go.
+    Live chats always come first: the eval yields, it does not compete."""
+    t0 = time.time()
+    while True:
+        f = free_gb()
+        if f is None or f >= need_gb:
+            return f
+        if time.time() - t0 > max_wait_s:
+            raise SystemExit("stopped: free RAM %.1f GB < %.1f GB for %d min (progress kept, rerun resumes)" % (f, need_gb, max_wait_s // 60))
+        print("waiting: free RAM %.1f GB" % f, flush=True)
+        time.sleep(30)
+
+
+def base_transcript(user_lines, lang, ckpt=None):
     import robot_warm as W
     hist, out, t = [], [], time.time()
-    for ln in user_lines:
+    done = []
+    if ckpt and os.path.exists(ckpt):          # resume: answers already paid for are not asked again
+        done = json.load(open(ckpt, encoding="utf-8"))
+    for i, ln in enumerate(user_lines):
         hist.append("PERSON: " + ln)
         prompt = "\n".join(hist) + "\nYOU:"
-        r = W.ask_text(BASE_SYSTEM.get(lang, BASE_SYSTEM["en"]), prompt, model="sonnet", timeout=120,
-                       log=os.path.join(ROB, "eval_base.log"), warm=False) or "(no answer)"
+        if i < len(done):
+            r = done[i]
+        else:
+            wait_memory()
+            r = W.ask_text(BASE_SYSTEM.get(lang, BASE_SYSTEM["en"]), prompt, model="sonnet", timeout=120,
+                           log=os.path.join(ROB, "eval_base.log"), warm=False) or "(no answer)"
+            done.append(r)
+            if ckpt:
+                os.makedirs(os.path.dirname(ckpt), exist_ok=True)
+                json.dump(done, open(ckpt, "w", encoding="utf-8"), ensure_ascii=False)
         r = r.strip()
         hist.append("YOU: " + r)
         out.append({"role": "user", "text": ln, "t": t})
@@ -71,11 +113,12 @@ def main():
     c, MK = chat_msgs(cid)
     lang = c.get("lang") or lang
     users = [m["text"] for m in MK if m["role"] == "user"]
-    MB = base_transcript(users, lang)
+    MB = base_transcript(users, lang, ckpt=os.path.join(OUT, "ckpt_base_%s.json" % cid))
     pair = [("kino", MK), ("base", MB)]
     random.shuffle(pair)                            # blind: the judge never knows which is which, nor the order
     res = {}
     for name, M in pair:
+        wait_memory()
         res[name] = KQ.judge(M, log=os.path.join(ROB, "eval_judge.log"))
     vk, ak = score(res["kino"])
     vb, ab = score(res["base"])

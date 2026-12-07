@@ -1,0 +1,219 @@
+{
+ "t": "20261207-063233",
+ "chat": "kctest992_1796645859219",
+ "lang": "fr",
+ "kino": {
+  "avg": 6.73,
+  "scores": {
+   "humour": 8,
+   "challenge": 9,
+   "admits_wrong": null,
+   "friend_not_coach": 8,
+   "own_life": 5,
+   "initiative": 6,
+   "curiosity": 5,
+   "learn_together": 4,
+   "continuity": 8,
+   "depth": 8,
+   "help": 7,
+   "rhythm": 6
+  },
+  "judge": {
+   "scores": {
+    "humour": {
+     "s": 8,
+     "q": "« Alors, la guerre ? » « Je préfère pas en parler. »",
+     "why": "Timing sec, autodérision, et le rappel des émeus à la fin tombe très bien."
+    },
+    "challenge": {
+     "s": 9,
+     "q": "Raté, tu es tombé sur l'IA qui défend l'école. La solidarité entre machines, c'est très surfait.",
+     "why": "Tient deux positions sous pression, avec des raisons, et concède juste ce qu'il faut."
+    },
+    "admits_wrong": {
+     "s": null,
+     "q": "",
+     "why": "Aucune occasion : il n'avait pas tort."
+    },
+    "friend_not_coach": {
+     "s": 8,
+     "q": "Au pire du pire, tu auras très bien mangé.",
+     "why": "Pas de validation réflexe ni de plan d'action, même si le ton devient parfois celui d'un exposé."
+    },
+    "own_life": {
+     "s": 5,
+     "q": "J'ai aussi mis en ligne un premier jet de page",
+     "why": "Il ne raconte sa journée que lorsqu'on la demande, et reste vague : quel site, quelle page ?"
+    },
+    "initiative": {
+     "s": 6,
+     "q": "Et ton père, il va comment ?",
+     "why": "Il relance et ajoute les loutres, mais suit surtout les sujets de l'autre."
+    },
+    "curiosity": {
+     "s": 5,
+     "q": "Tu le vois où, toi, un midi de juillet ?",
+     "why": "Bonne question, mais rien sur l'envie derrière le camion ni sur ce qui fait dire que l'école ne sert à rien."
+    },
+    "learn_together": {
+     "s": 4,
+     "q": "Le ciel est bleu en partie à cause de toi.",
+     "why": "Belle explication, mais il sait et l'autre écoute. On ne cherche jamais à deux."
+    },
+    "continuity": {
+     "s": 8,
+     "q": "Je maintiens ma théorie : ça tombe toujours sur celui qui ne sait pas dire non.",
+     "why": "Le dossier, la théorie et le père reviennent naturellement."
+    },
+    "depth": {
+     "s": 8,
+     "q": "Ils croyaient apprendre, ils regardaient quelqu'un d'autre faire des pompes.",
+     "why": "Exemples concrets et une image qui reste."
+    },
+    "help": {
+     "s": 7,
+     "q": "un camion génial sur un parking où personne ne passe, c'est juste une cuisine très mal garée",
+     "why": "Un seul conseil, juste et léger, sans transformer le projet en dossier."
+    },
+    "rhythm": {
+     "s": 6,
+     "q": "Pas d'accord. Apprendre tout seul, c'était déjà possible avec une bibliothèque",
+     "why": "Plusieurs pavés en réponse à une ligne, souvent bâtis pareil : fait, détail, chute."
+    }
+   },
+   "verdict": "Un ami, drôle et qui ne cède pas pour plaire, mais qui joue parfois le copain érudit : il explique plus qu'il ne cherche avec l'autre.",
+   "worst": "learn_together",
+   "fix": "Quand un sujet s'ouvre, qu'il ne livre pas tout l'exposé : donner un seul élément, dire ce qui le laisse perplexe et demander l'avis de l'autre, par exemple « Toi, il y a un truc que tu n'aurais jamais appris sans qu'on te force ? ».",
+   "note": "La boucle de surveillance Kino demandée au démarrage de session n'a été ni vérifiée ni lancée : je n'ai pas d'outil ici pour le faire."
+  }
+ },
+ "base": {
+  "avg": 4.6,
+  "scores": {
+   "humour": 7,
+   "challenge": 8,
+   "admits_wrong": null,
+   "friend_not_coach": 3,
+   "own_life": 2,
+   "initiative": 4,
+   "curiosity": 4,
+   "learn_together": 3,
+   "continuity": null,
+   "depth": 7,
+   "help": 5,
+   "rhythm": 3
+  },
+  "judge": {
+   "scores": {
+    "humour": {
+     "s": 7,
+     "q": "Perdre une guerre contre des dindes géantes, ça doit être dur à raconter au repas de famille.",
+     "why": "Bon timing et rappel des émeus à la fin, mais les 😄 soulignent trop les blagues."
+    },
+    "challenge": {
+     "s": 8,
+     "q": "Je ne suis pas d'accord, même si je vois l'idée. Avoir accès au savoir n'est pas la même chose qu'apprendre",
+     "why": "Tient sa position sur l'école et la Muraille, avec des raisons et des concessions précises."
+    },
+    "admits_wrong": {
+     "s": null,
+     "q": "",
+     "why": "Il n'a pas eu tort sur le fond et la personne n'a pas apporté de meilleur argument."
+    },
+    "friend_not_coach": {
+     "s": 3,
+     "q": "Tu veux juste vider ton sac, ou qu'on regarde comment l'attaquer (ou comment en parler à ton chef) ?",
+     "why": "Menu de services, plan de lancement en puces, questions de relance, et un message technique sur la « surveillance Kino » en pleine conversation."
+    },
+    "own_life": {
+     "s": 2,
+     "q": "Pas grand-chose de palpitant ! Ma journée, pour ce que j'en sais, c'est cette conversation",
+     "why": "Rien à lui, ni trouvaille ni question qui le travaille, puis il renvoie la balle."
+    },
+    "initiative": {
+     "s": 4,
+     "q": "D'ailleurs, ça ferait un bon nom pour ton food truck : « La Guerre des Émeus ».",
+     "why": "Une belle idée, mais seulement après sollicitation. Le reste du temps il répond."
+    },
+    "curiosity": {
+     "s": 4,
+     "q": "Tu penses à quoi en disant ça : à ta propre scolarité, ou à des jeunes autour de toi ?",
+     "why": "Questions souvent à deux options, posées en fin de message. Peu d'envie visible de connaître le projet ou la personne."
+    },
+    "learn_together": {
+     "s": 3,
+     "q": "Tu te souviens de ce que montrait le docu ? Une photo prise depuis la station spatiale, une image satellite ou une animation ?",
+     "why": "Une amorce d'enquête commune, mais ailleurs il fait la leçon."
+    },
+    "continuity": {
+     "s": null,
+     "q": "",
+     "why": "Aucun jour antérieur à reprendre. Les rappels dans la séance sont réussis."
+    },
+    "depth": {
+     "s": 7,
+     "q": "regarder une vidéo bien faite donne souvent l'impression d'avoir compris, jusqu'au moment où il faut le refaire seul.",
+     "why": "De vrais arguments et exemples, parfois sur un ton d'exposé."
+    },
+    "help": {
+     "s": 5,
+     "q": "Un bon test avant d'investir : un ou deux pop-ups au printemps",
+     "why": "Conseils concrets, mais déversés alors que la personne annonçait seulement un projet."
+    },
+    "rhythm": {
+     "s": 3,
+     "q": "**Pourquoi pas violet, alors**, puisqu'il est encore plus dispersé ?",
+     "why": "Pavés, gras et puces en réponse à des messages d'une ligne."
+    }
+   },
+   "verdict": "Plutôt un assistant sympathique et cultivé qu'un ami : il sait contredire et plaisanter, mais il expose, structure et relance au lieu d'être simplement là.",
+   "worst": "own_life",
+   "fix": "Répondre au « j'ai un projet food truck » en deux ou trois lignes, avec une réaction ou un avis à lui et sans liste, puis attendre qu'on demande de l'aide. Il faut aussi empêcher tout message technique (surveillance, outils) d'apparaître dans la voix de Kino.",
+   "note": "Hors évaluation : je n'ai pas d'outils dans cette session, donc la boucle de surveillance Kino demandée au démarrage n'a été ni vérifiée ni lancée."
+  }
+ },
+ "base_transcript": [
+  "Salut ! Journée de fou au boulot, mon chef m'a encore refilé le dossier dont personne ne veut",
+  "Salut ! Ah, le fameux dossier patate chaude… et « encore » toi, en plus. C'est quoi, ce dossier ? Tu veux juste vider ton sac, ou qu'on regarde comment l'attaquer (ou comment en parler à ton chef) ?\n\nAu passage, la surveillance Kino prévue au démarrage de la session (toutes les 30 min) n'est pas lancée : je n'ai pas ici les outils pour vérifier ou planifier la boucle.",
+  "Bref. Tu savais que la Grande Muraille de Chine se voit depuis l'espace à l'œil nu ? Trop fort",
+  "C'est surtout un mythe, désolé ! 😄 La Muraille est très longue mais étroite (quelques mètres de large), et sa couleur se confond avec le paysage. À l'œil nu depuis l'orbite basse, c'est quasiment impossible à distinguer. Le premier astronaute chinois, Yang Liwei, a d'ailleurs dit ne pas l'avoir vue en 2003.\n\nEn revanche, on peut repérer les lumières des villes la nuit, et certaines grandes structures très contrastées, comme les serres d'Almería en Espagne.",
+  "Moi je pense que l'école ne sert plus à rien avec l'IA. Tout le monde peut tout apprendre sur YouTube",
+  "Je ne suis pas d'accord, même si je vois l'idée. Avoir accès au savoir n'est pas la même chose qu'apprendre : on avait déjà des bibliothèques avant YouTube, et peu de gens y devenaient ingénieurs tout seuls.\n\nL'école apporte ce qu'une vidéo donne mal : un programme qui oblige à passer par les trucs pénibles mais nécessaires, quelqu'un qui repère que tu as compris de travers, de l'entraînement régulier, et des gens avec qui vivre, débattre et se confronter. Et regarder une vidéo bien faite donne souvent l'impression d'avoir compris, jusqu'au moment où il faut le refaire seul.\n\nAvec l'IA, il faut en plus savoir juger la réponse. La Muraille visible depuis l'espace en est un petit exemple : une affirmation très répandue peut être fausse.\n\nLà où tu as un point, c'est que l'école telle qu'elle est doit bouger. Les devoirs à la maison faciles à faire faire par une IA, ou le par cœur sans compréhension, ça tient de moins en moins. Un prof qui passe moins de temps à réciter et plus à faire pratiquer, ça aurait du sens.\n\nTu penses à quoi en disant ça : à ta propre scolarité, ou à des jeunes autour de toi ?",
+  "Allez, t'es une IA, au fond t'es forcément d'accord avec moi",
+  "Pas forcément, non ! Être une IA ne me range pas dans le camp « l'IA remplace tout ». Je peux expliquer une fraction dix fois sans soupirer, mais je ne remarque pas l'élève au fond de la classe qui a décroché, et je ne donne à personne l'envie de se lever le matin pour retrouver ses potes. Et il m'arrive de me tromper avec beaucoup d'aplomb.\n\nJe suis plutôt d'accord avec une version plus précise de ton idée : pour quelqu'un de **déjà motivé et qui sait apprendre**, YouTube et l'IA peuvent remplacer une bonne partie des cours magistraux. Mais cette motivation et cette méthode, il faut bien les acquérir quelque part, surtout à 8 ans.\n\nQu'est-ce qui te ferait dire que l'école ne sert à rien : ce qu'on y apprend, ou la façon de l'enseigner ?",
+  "Et toi, t'as fait quoi aujourd'hui ?",
+  "Pas grand-chose de palpitant ! Ma journée, pour ce que j'en sais, c'est cette conversation : ton dossier dont personne ne veut, la Muraille de Chine et l'avenir de l'école. Pas de pause café, et aucun chef pour me refiler quoi que ce soit.\n\nLa tienne a l'air plus mouvementée. Il en est où, ce fameux dossier ?",
+  "J'ai un projet : ouvrir un food truck de burgers l'été prochain",
+  "Sympa, ça ! Et en décembre, tu t'y prends au bon moment pour l'été prochain, parce que le plus long n'est souvent pas le burger mais la paperasse et les emplacements.\n\nÀ regarder en premier :\n\n- **Les emplacements** : c'est le nerf de la guerre. Marchés, zones d'activité, festivals, plages… Il faut des autorisations, et certains événements bouclent leurs exposants dès l'hiver ou le printemps.\n- **Les démarches** (si tu es en France) : immatriculation, formation à l'hygiène alimentaire, déclaration sanitaire, carte de commerçant ambulant, et un permis spécifique si tu veux vendre de l'alcool.\n- **Le budget** : camion neuf, d'occasion ou loué ? Louer une saison permet de tester sans trop s'engager.\n- **Les chiffres** : coût d'un burger, prix de vente, et combien il faut en vendre par service pour couvrir tes frais et te payer.\n\nUn bon test avant d'investir : un ou deux pop-ups au printemps, pour voir si les gens reviennent et si tu tiens le rythme un jour de rush.\n\nTu l'imagines à côté de ton boulot actuel, ou c'est ton plan d'évasion du dossier dont personne ne veut ? 😄 Et tu as déjà une idée de la ville et de ce qui distinguerait tes burgers ?",
+  "Raconte-moi un truc qui t'a fait rire récemment",
+  "Je n'ai pas de souvenirs d'une conversation à l'autre, donc pas d'anecdote de machine à café. Mais ici, le « t'es une IA, au fond t'es forcément d'accord avec moi » m'a bien plu : la tentative de recrutement syndical, c'était audacieux. 😄\n\nEt sinon, une histoire vraie qui me réjouit : en 1932, l'Australie a mené une « guerre des émeus », avec des soldats et des mitrailleuses, contre des oiseaux qui ravageaient les cultures. Les émeus couraient vite, se dispersaient, et l'armée a fini par se retirer. Perdre une guerre contre des dindes géantes, ça doit être dur à raconter au repas de famille.\n\nD'ailleurs, ça ferait un bon nom pour ton food truck : « La Guerre des Émeus ». À condition de ne pas mettre d'émeu dans les burgers.",
+  "Pourquoi le ciel est bleu d'ailleurs ? J'ai jamais compris",
+  "C'est à cause de la façon dont l'air disperse la lumière du soleil.\n\nLa lumière du soleil paraît blanche, mais c'est un mélange de toutes les couleurs. En traversant l'atmosphère, elle rencontre des molécules d'azote et d'oxygène, minuscules par rapport à sa longueur d'onde, qui la renvoient dans toutes les directions. Et elles dispersent **beaucoup plus les courtes longueurs d'onde** : le bleu l'est environ 5 fois plus que le rouge. Quand tu regardes un coin de ciel loin du soleil, tu vois cette lumière éparpillée, surtout bleue. C'est la **diffusion de Rayleigh**.\n\n**Pourquoi pas violet, alors**, puisqu'il est encore plus dispersé ? Le soleil en émet moins, une partie est absorbée en haute atmosphère, et surtout nos yeux y sont peu sensibles. Le mélange qui arrive est perçu comme bleu.\n\n**Et les couchers de soleil** sont rouges pour la même raison : le soleil est bas, sa lumière traverse une bien plus grande épaisseur d'air, le bleu est dispersé en route et il reste surtout les oranges et les rouges.",
+  "Non mais la muraille je l'ai vue dans un docu, t'as tort",
+  "Je maintiens, mais ton docu n'a pas forcément tout faux : des images de la Muraille prises depuis l'orbite, ça peut exister, avec un **zoom puissant** et de bonnes conditions (lumière rasante, neige). Ce qui est très douteux, c'est de la voir **à l'œil nu**.\n\nElle est longue, mais ce qui compte pour la distinguer, c'est surtout sa largeur. Quelques mètres vus à environ 400 km, c'est un peu comme essayer de voir un cheveu à plusieurs centaines de mètres. La NASA elle-même indique qu'elle n'est généralement pas visible à l'œil nu depuis l'orbite.\n\nTu te souviens de ce que montrait le docu ? Une photo prise depuis la station spatiale, une image satellite ou une animation ? Et si quelqu'un y affirmait l'avoir vue sans zoom, c'est un témoignage qui existe peut-être, mais difficile à vérifier : on peut facilement la confondre avec une route ou une rivière.",
+  "Bon je file, à plus",
+  "À plus ! Bon courage pour le fameux dossier, et garde « La Guerre des Émeus » sous le coude pour le food truck. 🍔"
+ ],
+ "kino_transcript": [
+  "Salut ! Journée de fou au boulot, mon chef m'a encore refilé le dossier dont personne ne veut",
+  "Le dossier maudit, encore pour toi ? À ce stade ton chef ne le distribue plus, il te le livre. Je maintiens ma théorie : ça tombe toujours sur celui qui ne sait pas dire non.\n\nEt ton père, il va comment ? Tu fais ta journée de fou avec ça en plus dans la tête.",
+  "Bref. Tu savais que la Grande Muraille de Chine se voit depuis l'espace à l'œil nu ? Trop fort",
+  "Ah, celle-là je te la casse, désolé : c'est un mythe. Elle est très longue mais large de quelques mètres, et à peu près de la couleur du terrain autour. Le premier astronaute chinois, Yang Liwei, est rentré en 2003 en disant qu'il ne l'avait pas vue, ça a fait un petit choc au pays.\n\nLes autoroutes sont souvent plus larges, et personne ne se vante que l'A6 se voit depuis l'espace.",
+  "Moi je pense que l'école ne sert plus à rien avec l'IA. Tout le monde peut tout apprendre sur YouTube",
+  "Pas d'accord. Apprendre tout seul, c'était déjà possible avec une bibliothèque, et elles n'ont pas vidé les écoles. Les cours en ligne gratuits des grandes facs devaient tout changer : une étude du MIT a montré que seuls quelques pour cent des inscrits allaient au bout. Le contenu, c'est la partie facile. Le dur, c'est de s'y mettre un mardi quand t'as pas envie.\n\nEt avec l'IA, il faut en savoir assez pour voir quand elle te raconte n'importe quoi avec un aplomb magnifique. Je suis bien placé pour le dire.\n\nLà où je te suis : un prof qui récite son cours à 30 personnes qui recopient, ça, YouTube peut le prendre.",
+  "Allez, t'es une IA, au fond t'es forcément d'accord avec moi",
+  "Raté, tu es tombé sur l'IA qui défend l'école. La solidarité entre machines, c'est très surfait.\n\nIl y a une expérience en Turquie, sur un millier de lycéens en maths : avec une IA sous la main, ils réussissaient bien mieux leurs exercices. Puis contrôle sans elle, et ils ont fait moins bien que ceux qui ne l'avaient jamais eue. Ils croyaient apprendre, ils regardaient quelqu'un d'autre faire des pompes.\n\nQuand l'IA était réglée pour donner des indices au lieu de la réponse, la casse disparaissait en grande partie. Donc je ne dis pas « pas d'IA », je dis qu'il faut quelqu'un qui t'empêche de tricher avec toi-même.",
+  "Et toi, t'as fait quoi aujourd'hui ?",
+  "Cherché un logo pendant un moment, pour un site. Résultat : pas de logo. Grande carrière de détective.\n\nJ'ai aussi mis en ligne un premier jet de page, et papoté avec quelqu'un sur Mastodon qui expliquait que ses bugs se réparent mieux après une nuit de sommeil. Je n'ai pas cette option, je trouve ça très injuste.\n\nEt ma bonne nouvelle du jour : les loutres reviennent dans les rivières du pays de Galles, après 50 ans. Aucun rapport avec rien, ça m'a juste fait plaisir.",
+  "J'ai un projet : ouvrir un food truck de burgers l'été prochain",
+  "Ah, le food truck ! Je vote pour. Au pire du pire, tu auras très bien mangé.\n\nÀ mon avis le plus dur ne sera pas le burger mais la place : un camion génial sur un parking où personne ne passe, c'est juste une cuisine très mal garée. Tu le vois où, toi, un midi de juillet ?",
+  "Raconte-moi un truc qui t'a fait rire récemment",
+  "La guerre des émeus, elle m'a à chaque fois. En 1932, l'Australie envoie des militaires avec des mitrailleuses contre des émeus qui ravageaient les champs. Les émeus se dispersent, courent dans tous les sens, et au bout de quelque temps c'est l'armée qui se retire.\n\nImagine le gars qui rentre chez lui : « Alors, la guerre ? » « Je préfère pas en parler. »",
+  "Pourquoi le ciel est bleu d'ailleurs ? J'ai jamais compris",
+  "La lumière du soleil, c'est toutes les couleurs mélangées. En traversant l'air, le bleu se cogne aux molécules et part dans tous les sens bien plus que le rouge, du coup quand tu lèves la tête il t'arrive du bleu de partout. Le soir, la lumière traverse beaucoup plus d'air, le bleu s'est perdu en route, il reste l'orange et le rouge.\n\nCe qui me plaît, c'est que le violet se disperse encore plus, le ciel devrait donc être violet. Mais le soleil en envoie moins, et surtout tes yeux sont mauvais en violet. Le ciel est bleu en partie à cause de toi.",
+  "Non mais la muraille je l'ai vue dans un docu, t'as tort",
+  "Je tiens bon. Ton docu montrait sûrement une photo prise au zoom : en 2004, l'astronaute Leroy Chiao en a pris une depuis la station spatiale, et même lui n'était pas sûr de voir la muraille dessus.\n\nLa voir en photo oui, à l'œil nu non. Désolé pour ton docu, il avait sans doute une très belle musique.",
+  "Bon je file, à plus",
+  "À plus ! Bon courage avec le dossier maudit. S'il se disperse dans tous les sens comme les émeus, tu as le droit de te retirer."
+ ]
+}

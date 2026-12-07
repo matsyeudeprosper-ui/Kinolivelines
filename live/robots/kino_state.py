@@ -348,3 +348,41 @@ def patch_replace():
                     raise
                 time.sleep(0.02)
     os.replace = _replace
+
+
+# ---- 2026-12-07 (owner: "move the new commercial background processes into the worker architecture"): one scheduled job,
+# run by whoever owns its lane. The operations worker runs it while alive; if it dies the app takes the lane back (lease freed
+# by the OS) and the job continues there - no double run: the last-run time is shared on disk and a run lease makes two
+# processes that wake at once skip instead of both working.
+def lane_mine(lane):
+    """True when this process should do `lane` work now (a worker owns its lane; the app only lanes nobody holds)"""
+    me = os.environ.get("KINO_LANE", "")
+    if me:
+        return me == lane
+    try:
+        return not lease("lane_" + lane).held_elsewhere()
+    except Exception:
+        return True
+
+
+def periodic(name, every_s, fn, lane="operations", first_delay=0, tick=60, skip=None, _clock=time.time, _sleep=time.sleep):
+    """forever: every `tick` s, if this process owns `lane`, the job is due (shared last-run) and `skip()` is not true -> fn()."""
+    _sleep(first_delay)
+    due_f = os.path.join(LOCK_DIR, "periodic_" + str(name) + ".json")
+    while True:
+        try:
+            if lane_mine(lane) and not (skip and skip()):
+                last = (read(due_f, {}) or {}).get("t", 0)
+                if _clock() - last >= every_s:
+                    run = lease("run_" + str(name))
+                    if run.take(wait=0):
+                        try:
+                            if _clock() - (read(due_f, {}) or {}).get("t", 0) >= every_s:   # re-check under the lease
+                                write(due_f, {"t": _clock(), "by": os.environ.get("KINO_LANE") or "app", "pid": os.getpid()})
+                                fn()
+                        finally:
+                            run.drop()
+        except Exception as e:
+            _xlog("PERIODIC %s failed %s" % (name, str(e)[:200]))
+        if _sleep(tick) is StopIteration:      # tests stop the loop this way
+            return

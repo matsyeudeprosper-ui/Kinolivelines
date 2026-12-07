@@ -439,14 +439,16 @@ def run_once(brain=None):
 
 
 def loop(every_h=6, first_delay=600):
-    time.sleep(first_delay)
-    while True:
-        if not os.path.exists(os.path.join(HERE, "INCOME_PAUSED.flag")):
-            try:
-                run_once()
-            except Exception as e:
-                _log("RUN failed: %s" % str(e)[:200])
-        time.sleep(every_h * 3600)
+    """12-07: runs in the operations worker (the app only when that worker is down); one run per period across processes"""
+    import kino_state as KS
+
+    def go():
+        try:
+            run_once()
+        except Exception as e:
+            _log("RUN failed: %s" % str(e)[:200])
+    KS.periodic("income", every_h * 3600, go, lane="operations", first_delay=first_delay,
+                skip=lambda: os.path.exists(os.path.join(HERE, "INCOME_PAUSED.flag")))
 
 
 if __name__ == "__main__":

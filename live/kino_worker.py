@@ -207,8 +207,16 @@ def _hooks():
 threading.Thread(target=_mirror, daemon=True, name="mirror").start()
 threading.Thread(target=_health, daemon=True, name="health").start()
 _hooks()
+def _biz(mod):
+    """12-07: commercial background engines (income discovery, Opportunity Radar) live in the operations lane"""
+    def f():
+        __import__(mod).loop()
+    f.__name__ = mod + ".loop"
+    return f
+
+
 LOOPS = {"cognition": [A._companion_loop, A._inner_clock_loop, A._inner_engine_loop, A._commit_loop],
-         "operations": [A._ops_loop, A._reminder_tick],
+         "operations": [A._ops_loop, A._reminder_tick, _biz("kino_income"), _biz("kino_radar")],
          "trading": [A._companion_loop, A._inner_clock_loop, A._auto_watch_loop]}[LANE]
 A._REMIND_ON = True          # the urge tick must not start a second reminder loop here (reminders = the operations lane)
 for fn in LOOPS:

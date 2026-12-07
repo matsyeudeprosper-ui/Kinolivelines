@@ -496,17 +496,23 @@ def hunt(queries=None, brain=None, search=None):
 
 
 def loop(every_h=3, first_delay=900):
-    time.sleep(first_delay)
-    while True:
+    """12-07: runs in the operations worker (the app only when that worker is down); one run per period across processes"""
+    import kino_state as KS
+
+    def go():
         try:
-            import robot_warm as W
-            if not W.bg_paused():
-                sync()
-                if not os.path.exists(HUNT_PAUSE):
-                    hunt()
+            sync()
+            if not os.path.exists(HUNT_PAUSE):
+                hunt()
         except Exception as e:
             _log("LOOP failed %s" % str(e)[:200])
-        time.sleep(every_h * 3600)
+
+    def paused():
+        try:
+            return __import__("robot_warm").bg_paused()
+        except Exception:
+            return False
+    KS.periodic("radar", every_h * 3600, go, lane="operations", first_delay=first_delay, skip=paused)
 
 
 if __name__ == "__main__":
