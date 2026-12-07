@@ -194,7 +194,7 @@ check("server: admission runs before the outbox/send step and the marker loop re
 check("server: free plans take their room from kino_economy.free_allowance()", "_KEa.free_allowance()" in src)
 
 print("point 4 - a paid job's follow-up passes ordinary limits")
-check("server: the cap falls back to the paid-job care window", 'if _paid_job_care(user, _pu, c.get("id")):' in src)
+check("server: the cap falls back to the paid-job care window", 'if _paid_job_care(user, _pu, c.get("id")) and _paid_talk_ok(user, _pu, c, care=True):' in src)   # 12-07: + relevance
 check("server: media of a paid job pass the daily media limit (flood guard kept)", src.count("MEDIA_PAID_DAY or not _paid_job_care") == 2)
 
 print("point 8 - discontinued plans")

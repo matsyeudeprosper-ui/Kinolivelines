@@ -17544,6 +17544,7 @@ def _chat_job_quote(cid, user, c, v, renews=None):
                 for _x in _dd["invoices"]:
                     if _x["ref"] == _cr["ref"] and _x.get("status") == "waiting":
                         _x["status"] = "cancelled"
+                        _x["why"] = _x.get("why") or "withdrawn"      # 12-07: the funnel tells a withdrawn card from a replaced one
                 _KPj._save(_dd)
         return
     m = re.match(r"\s*(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur|euros?)?\s*\|?\s*(.*)$", str(v), re.I)
@@ -17570,10 +17571,22 @@ def _chat_job_quote(cid, user, c, v, renews=None):
     if not 2 <= eur <= 500:
         return
     try:                                              # 2026-12-07 MONETISATION V2: the floor is enforced in code, not only in his prompt
-        import kino_economy as _KEq
-        _qok, _qf = _KEq.check_quote(eur, third)
-    except Exception:
-        _qok, _qf = True, 0
+        import kino_economy as _KEq                   # 2026-12-07 (owner): execution + revisions + others + payment fee + margin;
+        _qok, _qf, _qest = _KEq.check_quote_full(eur, third, monthly=monthly)   # FAILS CLOSED - no validation, no card
+    except Exception as _qe:
+        _qok, _qf, _qest = False, None, {"error": str(_qe)[:200]}
+    if _qf is None:
+        _KO._log(cid, "QUOTE_UNVALIDATED", "%.2f EUR not created: %s" % (eur, (_qest or {}).get("error")))
+        _frq0 = _rc().member_lang(c, "fr") != "en"
+        _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Ce devis n'a pas pu être vérifié, il n'a pas été créé." if _frq0 else
+                                                              "This quote could not be checked, so it was not created.")))
+        try:
+            import kino_missions as _KMq0
+            _KMq0.feedback(user.get("id"), "My price card \"%s\" at %.2f EUR was NOT created: the price check could not run. Never "
+                           "say the card is there; offer to come back to the price." % (what[:80], eur))
+        except Exception:
+            pass
+        return
     _gift = 0.0
     if not _qok and _ge and eur + 1e-9 >= third and not monthly:
         try:
@@ -17628,6 +17641,7 @@ def _chat_job_quote(cid, user, c, v, renews=None):
         for _x in _dd["invoices"]:
             if _x["ref"] == ref:
                 _x["after"] = bool(after)
+                _x["cost_est"] = _qest                # 2026-12-07: the cost breakdown the price was validated against
         _KPj._save(_dd)
     _last = next((m for m in reversed((_chat_load(user, cid) or c).get("msgs") or []) if m.get("role") == "ai"), {})
     _done = after and len(str(_last.get("text") or "")) > 350      # he delivered it in the same message
@@ -17661,6 +17675,7 @@ def _chat_job_quote(cid, user, c, v, renews=None):
                 for _x in _dd["invoices"]:
                     if _x["ref"] in _old and _x.get("status") == "waiting":
                         _x["status"] = "cancelled"
+                        _x["why"], _x["replaced_by"] = "replaced", ref     # 12-07: a new card for the same job is not a lost sale
                 _KPj._save(_dd)
     except Exception:
         pass
@@ -23220,7 +23235,9 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         try:
             _lastm = next((x for x in reversed(c.get("msgs") or []) if x.get("role") in ("user", "image", "doc", "show")), {})
             if not event and _lastm.get("econ"):
-                _mdl, _jobtag = "haiku", "fairuse"
+                # 2026-12-07 (measured 30 d: 42 econ turns on haiku, 12 refused to play his self -> a second, Sonnet call = more
+                # cost, not less). The saving now comes from the cached know-how + the spend guard; the turn stays on Sonnet.
+                _jobtag = "fairuse"
             elif not event and _lastm.get("role") in ("image", "doc"):
                 _jobtag = "media"
             if _plan_now != "owner" and (_jload(KINO_MODEL, {}) or {}).get("lean_ok") and _mdl != "haiku":
@@ -30402,6 +30419,64 @@ def _paid_job_care(user, pu, cid):
 MEDIA_PAID_DAY = 200    # 2026-12-07 V2b: files for a paid job pass the ordinary media limit; this is only the flood guard
 
 
+PAID_TALK_DAY = 60           # 2026-12-07: project messages per paid job per day outside the ordinary limits (flood bound)
+PAID_TALK_SIM = 0.40         # measured on a real job: project talk 0.44-0.50, unrelated talk 0.30-0.34 (multilingual embedding)
+PAID_TALK_FILE = os.path.join(DIR, "robots", "kino_paid_talk.json")
+
+
+def _paid_talk_ok(user, pu, c, care=False):
+    """2026-12-07 (owner: "paid-mission conversation exemptions apply to legitimate project communication, not unlimited
+    unrelated conversations in a chat containing a paid mission"). The message passes outside the ordinary limits only when
+    it is ABOUT the paid job - closeness in meaning (kino_recall.similar, any language, never word lists) between the message
+    and the job; a short reply is read together with Kino's message it answers ("oui vas-y" to his job question) - and only up
+    to PAID_TALK_DAY such messages per job per day. Unrelated talk goes through the ordinary free room like everyone's.
+    No embedding backend -> the job's daily bound alone decides (a paying client is not cut off by an outage)."""
+    try:
+        import kino_missions as _KMt
+        ids = {user.get("id"), pu}
+        now = time.time()
+        jobs = [m for m in _KMt._load()["missions"] if m.get("paid") and m.get("uid") in ids and m.get("cid") == c.get("id")
+                and (m["status"] in _KMt.OPEN or (care and m["status"] == "done"
+                                                   and now - float(m.get("closed_t") or m["t"]) < _KMt.REVISION_DAYS * 86400))]
+        if not jobs:
+            return False
+        M = c.get("msgs") or []
+        last = next((x for x in reversed(M) if x.get("role") in ("user", "image", "doc", "show")), {})
+        txt = str(last.get("text") or "").strip()
+        if last.get("role") in ("image", "doc", "show"):
+            rel = 1.0                                  # a file sent into a paid job's chat is project material
+        elif not txt:
+            rel = 0.0
+        else:
+            import kino_recall as _KRt
+            J = [str(m.get("what") or m.get("title") or "")[:400] for m in jobs]
+            sims = _KRt.similar(txt, J, timeout=4.0)
+            if sims is None:
+                rel = None
+            else:
+                rel = max(sims)
+                if len(txt) < 40:                      # a short answer is read with the message of his it answers
+                    prev = next((x for x in reversed(M) if x.get("role") == "ai" and float(x.get("t") or 0) <= float(last.get("t") or now)), {})
+                    if prev.get("text"):
+                        s2 = _KRt.similar(str(prev.get("text"))[:600] + " || " + txt, J, timeout=4.0)
+                        if s2:
+                            rel = max(rel, max(s2))
+        if rel is not None and rel < PAID_TALK_SIM:
+            return False
+        day, key = time.strftime("%Y-%m-%d", time.gmtime()), str(c.get("id"))
+        with __import__("kino_state").xlock("paid_talk"):
+            d = _jload(PAID_TALK_FILE, {}) or {}
+            d = {k: v for k, v in d.items() if v.get("day") == day}
+            n = int((d.get(key) or {}).get("n") or 0)
+            if n >= PAID_TALK_DAY:
+                return False
+            d[key] = {"day": day, "n": n + 1}
+            json.dump(d, open(PAID_TALK_FILE, "w", encoding="utf-8"))
+        return True
+    except Exception:
+        return False
+
+
 def _reply_gate(user, c):
     """2026-12-07 MONETISATION V2 - may Kino answer this message, and how? Counts it.
       "paid"  - the chat has a paid job open: not counted (in the job's price)
@@ -30411,7 +30486,7 @@ def _reply_gate(user, c):
     _pn = plan_name(user)
     _tzo = int(_tz_of(user.get("id")).get("off") or 0)
     _pu = _person(user.get("id"))
-    if _paid_job_open(user, _pu, c.get("id")):
+    if _paid_job_open(user, _pu, c.get("id")) and _paid_talk_ok(user, _pu, c):
         return "paid"
     # 2026-12-07 V2b (owner point 1: the 30 a day is a temporary safeguard; in the end the free room follows real costs and the
     # budget): the free plans take their daily room from kino_economy.free_allowance() - "fixed" (30) while the experiment runs,
@@ -30436,7 +30511,7 @@ def _reply_gate(user, c):
     if ok:
         _PL.note_overflow(_pu, _tzo)
         return "econ"
-    if _paid_job_care(user, _pu, c.get("id")):           # V2b point 4: a paid job's follow-up never meets the ordinary cap
+    if _paid_job_care(user, _pu, c.get("id")) and _paid_talk_ok(user, _pu, c, care=True):   # V2b point 4 (+ relevance, 12-07)
         return "paid"
     return "cap"
 CAP_GRACE = 12          # 2026-11-08: replies past the allowance while a conversation is live (see chat_send)

@@ -563,6 +563,20 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             _qc_msg = (" - NOT closed: a PAID job is closed only after your quality check. Open the real result (the page, the file, "
                        "the answer you got) and check it against each thing they asked for, then send status done again with "
                        "\"verified\": what you checked and what you saw. Anything missing: fix it first.")
+        elif _mq.get("paid"):
+            # 2026-12-07 (owner: "actual deliverable checks, not just a verification statement"): the machine opens every link
+            # and file named in his check and his last reports (kino_deliverable) - a broken one keeps the job open
+            try:
+                import kino_deliverable as _KDv
+                _tx = [verified] if any(_KDv.find([verified])) else                     [x.get("text") for x in (_mq.get("log") or [])[-8:] if x.get("kind") == "tell"][-3:]   # his check first, else his last reports
+                _dv = _KDv.check(_tx, name=_mq.get("name"))
+                note = ((note + " | ") if note else "") + "deliverable check: " + _dv["summary"]
+                if not _dv["ok"]:
+                    status = None
+                    _qc_msg = (" - NOT closed: the deliverable check opened what you delivered and found a problem: %s. Fix it, "
+                               "then send status done again." % _dv["summary"])
+            except Exception as _e:
+                note = ((note + " | ") if note else "") + "deliverable check could not run: %s" % str(_e)[:120]
 
     def f(d):
         m = next((x for x in d["missions"] if x["id"] == mid), None)

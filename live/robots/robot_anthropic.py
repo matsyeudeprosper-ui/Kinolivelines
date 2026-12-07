@@ -44,6 +44,10 @@ def _cost(mid, u):
 def _write(row):
     try:
         io.open(COSTS, "a", encoding="utf-8").write(json.dumps(row) + "\n")
+        try:                                   # 2026-12-07: real money - booked in the shared day ledger at once
+            __import__("kino_spend_guard").account(row)
+        except Exception:
+            pass
     except Exception:
         pass
 

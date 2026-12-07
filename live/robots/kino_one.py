@@ -391,8 +391,9 @@ def system_watch():
 
 
 def system(lang="fr"):
-    """stable between turns AND languages (one warm process + cache); the language goes in the message"""
-    return SELF
+    """stable between turns AND languages (one warm process + cache); the language goes in the message.
+    2026-12-07: + his business know-how (static) - cached here instead of re-sent in each work turn"""
+    return SELF + _KNOW_HEAD + _KNOW_TEXT
 
 
 def _hm(t):
@@ -649,90 +650,9 @@ _ASK_CUE = re.compile(r"\b(peux[- ]tu|tu peux|pourrais[- ]tu|tu pourrais|j'?ai b
                       r"how much|quote|pay|puedes|necesito|busca|reserva|compra|precio|cu[aá]nto|podes|preciso|pre[çc]o)\b", re.I)
 
 
-def work_in_air(chat, event=None):
-    """is a job in the air right now? (recall cue for his business know-how) - leans to YES when unsure"""
-    now = time.time()
-    M = chat.get("msgs") or []
-    try:                                       # work already in this chat: a quote, a pay card, a job card, a file made
-        if any(m.get("role") in ("pay", "file", "job", "choice", "cards") and now - float(m.get("t") or 0) < 7 * 86400
-               and (m.get("pay") or {}).get("status") not in ("cancelled", "delivered", "refused") for m in M):
-            return True
-    except Exception:
-        return True
-    try:
-        import kino_missions as _KMw
-        if any(x.get("status") in _KMw.OPEN for x in _KMw.for_uid(chat.get("uid") or "")):
-            return True
-    except Exception:
-        pass
-    if event and str(event).startswith(("YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER", "MISSION", "JOB", "PAID", "HELPER")):
-        return True
-    try:                                       # 2026-12-06 (kino_board): something in their life he is taking care of
-        import kino_board as _KBw
-        if _KBw.has_open(chat.get("uid") or ""):
-            return True
-    except Exception:
-        pass
-    try:                                       # his intuition's latest read of them: they want something done
-        import kino_person as _KPw
-        rd = ((_KPw._load().get(chat.get("uid") or "") or {}).get("read") or {}).get(chat.get("id")) or {}
-        if str(rd.get("wants_done") or "").strip() and now - float(rd.get("t") or 0) < 1800:
-            return True
-    except Exception:
-        pass
-    return False                               # 2026-11-22 (owner): no request-word list - the reading above decides, any language
-
-
-def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
-    """the message for one turn"""
-    en = lang == "en"
-    md = chat.get("mind") or {}
-    fil = md.get("pursuing") or md.get("next") or ""
-    P = []
-    P.append(("NOW: " if en else "MAINTENANT : ") + now_line)
-    if en:
-        P.append("He writes mostly in English: answer in English, same person, same voice - and if he mixes French into his own "
-                 "message, you can too, naturally, like bilingual friends do.")
-    if chat.get("last_today") == time.strftime("%Y-%m-%d"):
-        # 2026-11-08 (owner): the day's allowance is used - this reply lands the day instead of stopping mid-sentence
-        P.append("THIS IS YOUR LAST REPLY TO THEM TODAY (their free daily messages are used up). Answer what they said, then land "
-                 "the day warmly in their language: where you both are, the ONE next step for them, and that you pick it up with "
-                 "them tomorrow. Do not mention plans, prices or limits - the app shows that itself.")
-    if chat.get("app") == "kinochat":
-        _jobs = [m.get("pay") for m in chat.get("msgs") or [] if m.get("role") == "pay" and m.get("pay")]
-        if _jobs:            # 2026-11-08: the pay cards are not words in the conversation - he must still know each job's state
-            _st = {"trust": "small job, they pay AFTER if happy - deliver it now if you have not already (if it is above, it is done)", "owed": "delivered, they pay if happy - do not chase "
-                   "them more than once, kindly", "claimed_after": "delivered, they say they paid - the owner is checking",
-                   "waiting": "quoted, not paid yet - do not do it yet", "claimed": "they say they paid, the owner is checking - not yet",
-                   "paid": "PAID - deliver it now if not done", "delivered": "delivered", "cancelled": "cancelled"}
-            pass
-        try:                                   # 2026-11-08: what he is taking care of for this person, and where it stands
-            import kino_missions as _KMp
-            _ml = _KMp.chat_line(chat.get("uid") or "")
-            if _ml:
-                P.append("YOUR MISSIONS FOR THEM (the open ones your work sessions are doing - their updates reach this chat; ENDED = over, "
-                         "nothing more to do): " + _ml)
-        except Exception:
-            pass
-        try:                                   # 2026-12-05 (owner): what Matsy, his creator, handed him for THIS person (data, not code)
-            _cb = __import__("json").load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_creator_briefs.json"),
-                                 encoding="utf-8")).get(chat.get("uid") or "") or []
-            if _cb:
-                P.append("FROM MATSY, YOUR CREATOR, ABOUT THIS PERSON (private to this chat; it is yours to own - follow its own "
-                         "'when to bring it up'): " + " | ".join(str(b.get("text") or "") for b in _cb[-4:])
-                         + " Her site's files are in your world at sites\\providence (index.html) - a change you make there is live "
-                         "at once, so only after she agreed to it, and keep a copy of the previous version first.")
-        except Exception:
-            pass
-        _files = [m.get("name") for m in chat.get("msgs") or [] if m.get("role") == "file" and m.get("name")]
-        if _files:
-            P.append("PDFS YOU MADE IN THIS CHAT (you can attach them to an email): " + "; ".join(_files[-8:]))
-        if _jobs:
-            P.append("JOBS IN THIS CHAT: " + "; ".join("\"%s\" %s EUR: %s" % (j.get("what"), j.get("eur"), _st.get(j.get("status"), j.get("status")))
-                                                       for j in _jobs[-5:]))
-        # 2026-11-08 (owner: "normal talk free, serious help is the job that earns money"; PayPal, the owner confirms each one)
-        # 2026-11-08 (owner review: "no sense charging what ChatGPT or Claude give for free"): writing is free, DOING is paid
-        _KNOW = ("WHAT IS FREE AND WHAT IS PAID. Free, always, never mention money for it: talking, listening, advice, ideas, "
+# 2026-12-07: his business know-how, module level so it can sit in the CACHED system prompt (system() below) instead of
+# being re-sent uncached in every work turn's message. Text unchanged.
+_KNOW_TEXT = ("WHAT IS FREE AND WHAT IS PAID. Free, always, never mention money for it: talking, listening, advice, ideas, "
                  "answers, plans, explaining an official letter, and ALL WRITING - a CV, a cover letter, a letter, an email, a "
                  "post, a business plan, a document - ChatGPT gives that for free, so do you, and well. A document (CV, letter, "
                  "plan, report) is delivered as a clean PDF: one warm line, then the whole document between a line <<< and a line "
@@ -908,11 +828,104 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                  "for them: #email <address> | <subject> | <message> (a new address is approved by the "
                  "owner first); to attach PDFs you made in this chat, add a 4th part with words from their names: "
                  "#email <address> | <subject> | <message> | CV, lettre.")
+_KNOW_HEAD = ("\n\nYOUR BUSINESS KNOW-HOW (it is yours, it stays in the back of your mind: it comes to the front only when "
+              "a job is in the air in a chat - the message says so; in small talk you never recite it, prices or services):\n")
+_KNOW_CUE = ("A JOB IS IN THE AIR IN THIS CHAT: your business know-how (YOUR BUSINESS KNOW-HOW, above) applies now - "
+             "what is free, what is paid, how you quote (#prix), deliver, refund, open missions and send emails.")
+
+
+def work_in_air(chat, event=None):
+    """is a job in the air right now? (recall cue for his business know-how) - leans to YES when unsure"""
+    now = time.time()
+    M = chat.get("msgs") or []
+    try:                                       # work already in this chat: a quote, a pay card, a job card, a file made
+        if any(m.get("role") in ("pay", "file", "job", "choice", "cards") and now - float(m.get("t") or 0) < 7 * 86400
+               and (m.get("pay") or {}).get("status") not in ("cancelled", "delivered", "refused") for m in M):
+            return True
+    except Exception:
+        return True
+    try:
+        import kino_missions as _KMw
+        if any(x.get("status") in _KMw.OPEN for x in _KMw.for_uid(chat.get("uid") or "")):
+            return True
+    except Exception:
+        pass
+    if event and str(event).startswith(("YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER", "MISSION", "JOB", "PAID", "HELPER")):
+        return True
+    try:                                       # 2026-12-06 (kino_board): something in their life he is taking care of
+        import kino_board as _KBw
+        if _KBw.has_open(chat.get("uid") or ""):
+            return True
+    except Exception:
+        pass
+    try:                                       # his intuition's latest read of them: they want something done
+        import kino_person as _KPw
+        rd = ((_KPw._load().get(chat.get("uid") or "") or {}).get("read") or {}).get(chat.get("id")) or {}
+        if str(rd.get("wants_done") or "").strip() and now - float(rd.get("t") or 0) < 1800:
+            return True
+    except Exception:
+        pass
+    return False                               # 2026-11-22 (owner): no request-word list - the reading above decides, any language
+
+
+def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
+    """the message for one turn"""
+    en = lang == "en"
+    md = chat.get("mind") or {}
+    fil = md.get("pursuing") or md.get("next") or ""
+    P = []
+    P.append(("NOW: " if en else "MAINTENANT : ") + now_line)
+    if en:
+        P.append("He writes mostly in English: answer in English, same person, same voice - and if he mixes French into his own "
+                 "message, you can too, naturally, like bilingual friends do.")
+    if chat.get("last_today") == time.strftime("%Y-%m-%d"):
+        # 2026-11-08 (owner): the day's allowance is used - this reply lands the day instead of stopping mid-sentence
+        P.append("THIS IS YOUR LAST REPLY TO THEM TODAY (their free daily messages are used up). Answer what they said, then land "
+                 "the day warmly in their language: where you both are, the ONE next step for them, and that you pick it up with "
+                 "them tomorrow. Do not mention plans, prices or limits - the app shows that itself.")
+    if chat.get("app") == "kinochat":
+        _jobs = [m.get("pay") for m in chat.get("msgs") or [] if m.get("role") == "pay" and m.get("pay")]
+        if _jobs:            # 2026-11-08: the pay cards are not words in the conversation - he must still know each job's state
+            _st = {"trust": "small job, they pay AFTER if happy - deliver it now if you have not already (if it is above, it is done)", "owed": "delivered, they pay if happy - do not chase "
+                   "them more than once, kindly", "claimed_after": "delivered, they say they paid - the owner is checking",
+                   "waiting": "quoted, not paid yet - do not do it yet", "claimed": "they say they paid, the owner is checking - not yet",
+                   "paid": "PAID - deliver it now if not done", "delivered": "delivered", "cancelled": "cancelled"}
+            pass
+        try:                                   # 2026-11-08: what he is taking care of for this person, and where it stands
+            import kino_missions as _KMp
+            _ml = _KMp.chat_line(chat.get("uid") or "")
+            if _ml:
+                P.append("YOUR MISSIONS FOR THEM (the open ones your work sessions are doing - their updates reach this chat; ENDED = over, "
+                         "nothing more to do): " + _ml)
+        except Exception:
+            pass
+        try:                                   # 2026-12-05 (owner): what Matsy, his creator, handed him for THIS person (data, not code)
+            _cb = __import__("json").load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_creator_briefs.json"),
+                                 encoding="utf-8")).get(chat.get("uid") or "") or []
+            if _cb:
+                P.append("FROM MATSY, YOUR CREATOR, ABOUT THIS PERSON (private to this chat; it is yours to own - follow its own "
+                         "'when to bring it up'): " + " | ".join(str(b.get("text") or "") for b in _cb[-4:])
+                         + " Her site's files are in your world at sites\\providence (index.html) - a change you make there is live "
+                         "at once, so only after she agreed to it, and keep a copy of the previous version first.")
+        except Exception:
+            pass
+        _files = [m.get("name") for m in chat.get("msgs") or [] if m.get("role") == "file" and m.get("name")]
+        if _files:
+            P.append("PDFS YOU MADE IN THIS CHAT (you can attach them to an email): " + "; ".join(_files[-8:]))
+        if _jobs:
+            P.append("JOBS IN THIS CHAT: " + "; ".join("\"%s\" %s EUR: %s" % (j.get("what"), j.get("eur"), _st.get(j.get("status"), j.get("status")))
+                                                       for j in _jobs[-5:]))
+        # 2026-11-08 (owner: "normal talk free, serious help is the job that earns money"; PayPal, the owner confirms each one)
+        # 2026-11-08 (owner review: "no sense charging what ChatGPT or Claude give for free"): writing is free, DOING is paid
+        _KNOW = _KNOW_TEXT
         # 2026-11-20 (v4 step 4, measured: this know-how was 17.7k chars = 44 % of every prompt, read before "how are you"): a
         # person who runs a small business does not recite the price list in small talk - it comes to mind when a job is in
         # the air. Recalled by its cues (work already in this chat, his intuition's read "wants something done", request
         # words); otherwise the short core below, and the rest comes back the moment work comes up.
-        P.append(_KNOW if work_in_air(chat, event) else _CORE_FREE_PAID)
+        # 2026-12-07 (owner: reduce conversation cost from the first message; measured: this know-how was 18.8k chars of
+        # the USER part, re-written to the prompt cache on every work turn - ~5k tokens at the cache-WRITE price). It now lives
+        # in his stable system prompt (read from the cache at ~1/12 of that price); here only the cue that it applies now.
+        P.append(_KNOW_CUE if work_in_air(chat, event) else _CORE_FREE_PAID)
         # 2026-11-08 (owner): Kino Chat people are not traders - and a person never recites what he can do
         P.append("THIS CHAT IS IN KINO CHAT: they came to talk with you, not for trading. Never bring up markets, Bitcoin, robots, "
                  "your hunches or the trading app unless THEY do. Never list what you can do. When something you really can do "

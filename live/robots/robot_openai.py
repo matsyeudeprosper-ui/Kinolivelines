@@ -92,3 +92,8 @@ def _log_cost(mid, tin, tout, cached, t0, first, log, err=None):
              "ttft_ms": int(((first or time.time()) - t0) * 1000), "ms": int((time.time() - t0) * 1000), "out": tout, "in": tin, "cached": cached}) + "\n")
     except Exception:
         pass
+    try:                                       # 2026-12-07: real money - booked in the shared day ledger at once
+        __import__("kino_spend_guard").account({"t": int(time.time()), "m": "openai:" + mid, "usd": round(usd, 6),
+                                                "tag": os.path.basename(log) if log else ""})
+    except Exception:
+        pass

@@ -23,6 +23,10 @@ OWNER_UIDS = ("kino", "std", "expenses")
 DEFAULTS = {
     # experimental starting numbers (owner decision 12-07: "the initial 30-reply allowance is experimental"); re-sized on
     # measured costs. All USD (the cost log is in USD; no exchange-rate guess on a budget).
+    # 2026-12-07 (owner: "Do not treat them as owner-approved spending commitments"): every number here is a PROPOSAL.
+    # Nothing in this block is approved until the owner writes it in kino_economy_config.json with "owner_approved": true.
+    # Review with measured use (30 d to 12-07): goodwill used 3.31 of 180 allowed; gestures 0; member Opus 6.69 (0.22/day of
+    # 3.0); fair-use overflow 1.34. Almost all of it is plan-equivalent, not cash. See KinoLab-Bridge roadmap BUDGET_REVIEW.
     "free_replies_day": 30,
     "overflow_usd_day": 3.0,             # all members together: economical replies past the 30, per day
     "overflow_replies_person_day": 60,   # one person: economical replies past the 30, per day (then the allowance renews)
@@ -43,6 +47,7 @@ DEFAULTS = {
     # owner point 6: his discretion for discounts and gestures under the floor - paid from the same goodwill budget
     "gesture_eur_person_month": 15.0,    # one person: discounts/gifts under the floor, per 30 days
     "set": "2026-12-07 defaults (owner decision: talk free, pay for work)",
+    "owner_approved": False,             # the numbers above are proposals; the owner approves them in the config file
 }
 
 
@@ -79,7 +84,7 @@ def _lines(path, since):
     hit = _LC.get(path)
     if hit and hit[1] <= since and now - hit[0] < 120:
         return [j for j in hit[2] if j["t"] >= since]
-    rows = [{"t": float(j.get("t") or 0), "usd": j.get("usd"), "tag": j.get("tag"), "job": j.get("job"), "m": j.get("m")} for j in _raw_lines(path, since)]
+    rows = [{"t": float(j.get("t") or 0), "usd": j.get("usd"), "tag": j.get("tag"), "job": j.get("job"), "m": j.get("m"), "api": j.get("api")} for j in _raw_lines(path, since)]
     _LC[path] = (now, since, rows)
     return rows
 
@@ -134,13 +139,21 @@ def _costs(days, now):
     now = now or time.time()
     since = now - days * 86400
     r = {"total": 0.0, "talk": 0.0, "jobs": 0.0, "engines": 0.0, "voice": 0.0, "fairuse": 0.0, "media": 0.0, "member_opus": 0.0, "per_member": {}, "per_job": {},
-         "calls": 0, "since": since}
+         "calls": 0, "since": since, "cash": 0.0, "plan_equiv": 0.0}
     for j in _lines(COSTS, since):
         u = float(j.get("usd") or 0)
         if not u:
             continue
         r["calls"] += 1
         r["total"] += u
+        # 2026-12-07 (owner point 1: "Distinguish real cash expenditure from theoretical token costs"): a row is cash only when
+        # it was paid per token (OpenAI, the Anthropic API key); the plan's claude.exe rows are an API-price ESTIMATE
+        try:
+            import kino_spend_guard as _SGc
+            _pay = _SGc.payer_of(j.get("m"), j.get("api"))
+        except Exception:
+            _pay = "plan"
+        r["cash" if _pay == "cash" else "plan_equiv"] += u
         job = str(j.get("job") or "")
         m = member_of(j.get("tag"))
         if job in ("fairuse", "media"):
@@ -161,7 +174,7 @@ def _costs(days, now):
         u = float(j.get("usd") or 0)
         r["voice"] += u
         r["total"] += u
-    for k in ("total", "talk", "jobs", "engines", "voice", "fairuse", "media", "member_opus"):
+    for k in ("total", "talk", "jobs", "engines", "voice", "fairuse", "media", "member_opus", "cash", "plan_equiv"):
         r[k] = round(r[k], 2)
     return r
 
@@ -297,10 +310,83 @@ def floor_eur(cost_usd=0.0, third_eur=0.0):
     return round(max(float(C["min_price_eur"]), own + third + (float(C["min_fee_over_third_eur"]) if third > 0 else 0)), 2)
 
 
-def check_quote(eur, third_eur=0.0, cost_usd=0.0):
-    """(ok, floor) - a price card under the floor is NOT created; he is told and re-quotes (never silently re-priced)"""
-    f = floor_eur(cost_usd, third_eur)
-    return float(eur) + 1e-9 >= f, f
+# 2026-12-07 (owner: "the live check_quote call does not supply estimated mission execution costs. Include execution,
+# external expenses, payment fees, revisions and a suitable profit margin. Financial validation must fail safely rather
+# than permit an unvalidated quote"). Every figure below is a PROPOSAL with its basis, not an owner-approved number; the
+# owner can set any of them in kino_economy_config.json "quote".
+QUOTE_DEFAULTS = {
+    "exec_usd_min": 2.0,          # AI work for one job, plan-equivalent USD: measured on the 6 jobs booked in 60 d - median 0.19,
+                                  # p75 0.94, max 1.84; most desk work is not yet booked to a job, so the floor of the estimate is 2.0
+    "payment_fee_pct": 3.5,       # PayPal-type card/wallet payment: percent of the price (verify on the first real statement)
+    "payment_fee_fixed_eur": 0.35,
+    "revision_share": 0.4,        # one revision costs ~40 % of the first execution (it re-reads, re-builds, re-checks)
+    "expected_revisions": 1.0,    # 3 are included; 1 is the expected use until revisions are measured
+    "tax_pct": 0.0,               # VAT / tax on the sale: NOT SET - the owner's status decides it (blocker, shown in the breakdown)
+}
+
+
+def _measured_exec_usd(cmap=None):
+    try:
+        v = sorted(x for x in (cmap if cmap is not None else costs(60)["per_job"]).values() if x > 0)
+        return (v[int(len(v) * 0.75)] if len(v) >= 3 else None), len(v)
+    except Exception:
+        return None, 0
+
+
+def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None):
+    """the floor of an honest price for this job, every part shown. Raises on bad input (the caller fails closed)."""
+    eur, third = float(eur), float(third_eur or 0)
+    if not eur > 0 or third < 0 or third > eur + 1e-9:
+        raise ValueError("bad price %.2f / third %.2f" % (eur, third))
+    C = cfg()
+    Q = dict(QUOTE_DEFAULTS)
+    try:
+        Q.update((json.load(open(CFG, encoding="utf-8")) or {}).get("quote") or {})
+    except Exception:
+        pass
+    usd_eur = 1.0 / (_usd(1, "EUR") or 1.08)
+    meas, n = _measured_exec_usd(cmap)
+    exec_usd = float(cost_usd) if cost_usd else max(float(Q["exec_usd_min"]), meas or 0.0)
+    exec_eur = exec_usd * usd_eur
+    rev_eur = exec_eur * float(Q["revision_share"]) * float(Q["expected_revisions"])
+    margin = float(C["min_margin_pct"]) / 100.0
+    own = (exec_eur + rev_eur) * (1 + margin)
+    min_fee = float(C["min_fee_over_third_eur"]) if third > 0 else 0.0
+    pct, fixed, tax = float(Q["payment_fee_pct"]) / 100.0, float(Q["payment_fee_fixed_eur"]), float(Q["tax_pct"]) / 100.0
+    # price P must cover: own work with margin + money for others + the minimum fee + the payment fee and tax taken from P
+    need = own + third + min_fee + fixed
+    floor = max(float(C["min_price_eur"]), need / max(0.05, 1 - pct - tax))
+    fee_at_price = eur * pct + fixed
+    tax_at_price = eur * tax
+    profit = eur - fee_at_price - tax_at_price - third - exec_eur - rev_eur
+    return {"price_eur": round(eur, 2), "floor_eur": round(floor, 2), "ok": eur + 1e-9 >= floor,
+            "execution_eur": round(exec_eur, 2), "revisions_eur": round(rev_eur, 2), "external_eur": round(third, 2),
+            "payment_fee_eur": round(fee_at_price, 2), "tax_eur": round(tax_at_price, 2), "margin_pct": C["min_margin_pct"],
+            "expected_profit_eur": round(profit, 2), "monthly": bool(monthly),
+            "basis": "execution %.2f USD (%s); revisions %.0f%% x %.1f; fee %.1f%% + %.2f; tax %s" % (
+                exec_usd, "given" if cost_usd else ("measured p75 of %d jobs, floor %.2f" % (n, Q["exec_usd_min"]) if meas else
+                                                    "default, %d jobs measured" % n),
+                float(Q["revision_share"]) * 100, float(Q["expected_revisions"]), pct * 100, fixed,
+                ("%.1f%%" % (tax * 100)) if tax else "NOT SET (owner)")}
+
+
+def check_quote(eur, third_eur=0.0, cost_usd=None, monthly=False):
+    """(ok, floor) - a price card under the floor is NOT created; he is told and re-quotes (never silently re-priced).
+    FAILS CLOSED: anything that prevents validation -> (False, None)."""
+    try:
+        b = quote_breakdown(eur, third_eur, cost_usd, monthly)
+        return bool(b["ok"]), b["floor_eur"]
+    except Exception:
+        return False, None
+
+
+def check_quote_full(eur, third_eur=0.0, cost_usd=None, monthly=False):
+    """(ok, floor, breakdown or {"error": ...}) - fails closed"""
+    try:
+        b = quote_breakdown(eur, third_eur, cost_usd, monthly)
+        return bool(b["ok"]), b["floor_eur"], b
+    except Exception as e:
+        return False, None, {"error": str(e)[:200]}
 
 
 # ---------------------------------------------------------------------------------------------------------- measures
@@ -319,6 +405,90 @@ def mission_profit(m, cmap=None):
         bought = 0.0
     return {"id": m["id"], "paid": bool(m.get("paid")), "revenue_usd": rev, "ai_usd": ai, "bought_eur": round(bought, 2),
             "profit_usd": round(rev - ai - (_usd(bought, "EUR") or bought), 2)}
+
+
+def funnel(days=30, now=None):
+    """2026-12-07 (owner point 10: "Economic intelligence must translate into actual opportunities, clients and paid work").
+    Where paid work is won or lost, counted from the real stores (test chats excluded), each step a subset of the one before:
+      talkers -> asked for something (a job opened) -> priced (a job card/invoice made) -> paid -> delivered (paid + done)
+    plus where the asks ended (cancelled / done free / still open) - the place to look when nothing reaches 'paid'."""
+    now = now or time.time()
+    since = now - days * 86400
+    M = [m for m in _missions() if float(m.get("t") or 0) >= since]
+    I0 = [x for x in invoices() if float(x.get("t") or 0) >= since and x.get("kind") in ("chatjob", "link", "shop")]
+    I = [x for x in I0 if x.get("why") != "replaced"]      # a card replaced by a new one for the same job = one offer
+    paid = [x for x in I if x.get("paid_usd") and x.get("status") in ("paid", "delivered", "refunded")]
+    try:
+        talkers = int(metrics_talkers(days, now))
+    except Exception:
+        talkers = None
+    return {"talkers": talkers, "asked": len(M), "priced": len(I), "paid": len(paid),
+            "delivered": len([m for m in M if m.get("paid") and m.get("status") == "done"]),
+            "asks_cancelled": len([m for m in M if m.get("status") == "cancelled"]),
+            "asks_done_free": len([m for m in M if not m.get("paid") and m.get("status") == "done"]),
+            "asks_open": len([m for m in M if m.get("status") not in ("done", "cancelled", "stuck")]),
+            "priced_cancelled": len([x for x in I if x.get("status") == "cancelled"]),
+            "priced_waiting": len([x for x in I if x.get("status") == "waiting"]),
+            "priced_replaced": len(I0) - len(I), "priced_cancelled_no_reason": len([x for x in I if x.get("status") == "cancelled" and not x.get("why")]),
+            "tip_cards": len([x for x in invoices() if float(x.get("t") or 0) >= since and x.get("kind") == "tip"])}
+
+
+def metrics_talkers(days, now):
+    c = costs(days) if now is None or abs(now - time.time()) < 60 else costs(days, now)
+    return len([m for m in c["per_member"] if m not in OWNER_UIDS and not _test(m)])
+
+
+def _quote_cfg():
+    Q = dict(QUOTE_DEFAULTS)
+    try:
+        Q.update((json.load(open(CFG, encoding="utf-8")) or {}).get("quote") or {})
+    except Exception:
+        pass
+    return Q
+
+
+def books(cmap=None):
+    """2026-12-07 (owner point 8: "Separate fees, taxes, refunds and actual profit in the financial records"). One line per
+    payment actually received (a monthly contract = one line per month paid), every part apart:
+      gross        what the client paid (paid_usd, as the rail recorded it)
+      payment_fee  the rail's fee - recorded on the invoice (fee_usd) when the owner enters it, else ESTIMATED from the quote
+                   settings (marked "estimated")
+      tax          tax on the sale at tax_pct - NOT SET until the owner gives his status (marked)
+      refunded     money sent back (done); refund_due is shown apart - owed, not yet out
+      external     money for others (third, the helpers/items part of the price)
+      ai_cost      AI cost booked to the job (plan-equivalent USD; a contract's cost is split over its paid months)
+      profit       gross - payment_fee - tax - refunded - external - ai_cost
+    The payment fee is kept on a refund (rails do not return it)."""
+    cmap = cmap if cmap is not None else costs(60)["per_job"]
+    Q = _quote_cfg()
+    pct, tax = float(Q["payment_fee_pct"]) / 100.0, float(Q["tax_pct"]) / 100.0
+    fixed = _usd(float(Q["payment_fee_fixed_eur"]), "EUR") or float(Q["payment_fee_fixed_eur"])
+    M = _missions()
+    rows = []
+    for x in invoices():
+        if x.get("status") not in ("paid", "delivered", "refunded") or not x.get("paid_usd"):
+            continue
+        ref, gross = x.get("ref"), float(x.get("paid_usd") or 0)
+        m = next((j for j in M if j.get("ref") == ref or ref in ((j.get("contract") or {}).get("paid_refs") or [])), None)
+        k = (m or {}).get("contract") or {}
+        months = max(1, len(k.get("paid_refs") or [])) if k else 1
+        ai = float(cmap.get((m or {}).get("id"), 0.0)) / months if m else 0.0
+        fee_rec = x.get("fee_usd") is not None
+        fee = float(x["fee_usd"]) if fee_rec else gross * pct + fixed
+        third = float(x.get("third") or 0)
+        ext = (_usd(third, x.get("cur") or "USD") or third) if third else 0.0
+        t = gross * tax
+        refd, due = _refund(x, "done"), _refund(x, "due")
+        rows.append({"ref": ref, "kind": "monthly" if k else "one-off", "mission": (m or {}).get("id"), "cur": x.get("cur") or "USD",
+                     "gross": round(gross, 2), "payment_fee": round(fee, 2), "fee_basis": "recorded" if fee_rec else "estimated",
+                     "tax": round(t, 2), "tax_basis": ("%.1f%%" % (tax * 100)) if tax else "NOT SET (owner)",
+                     "refunded": round(refd, 2), "refund_due": round(due, 2), "external": round(ext, 2), "ai_cost": round(ai, 2),
+                     "profit": round(gross - fee - t - refd - ext - ai, 2)})
+    keys = ("gross", "payment_fee", "tax", "refunded", "refund_due", "external", "ai_cost", "profit")
+    tot = {k: round(sum(r[k] for r in rows), 2) for k in keys}
+    tot.update(n=len(rows), monthly_n=len([r for r in rows if r["kind"] == "monthly"]),
+               estimated_fees=len([r for r in rows if r["fee_basis"] == "estimated"]), tax_set=bool(tax))
+    return {"rows": rows, "totals": tot}
 
 
 def metrics(now=None):
@@ -362,9 +532,11 @@ def metrics(now=None):
         "operating_profit_30d_usd": round(received_since(now - 30 * 86400) - c30["total"] - (_usd(spend()["month"], "EUR") or 0), 2),
         "refunds_done_usd": rv["refunds_done_usd"], "refunds_due_usd": rv["refunds_due_usd"],
         "free_talk": dict(allowance_from_budget(now), mode=str(cfg().get("free_talk_mode") or "fixed"), used_now=free_allowance(now)),
+        "ai_cash_30d_usd": c30.get("cash", 0.0), "ai_plan_equiv_30d_usd": c30.get("plan_equiv", 0.0),
+        "funnel_30d": funnel(30, now),
         "notes": "costs measured from the AI cost log; job costs only from 2026-12-07 (before that, work sessions were not booked "
-                 "to jobs); payment fees, refunds and taxes are inside paid_usd / the Whop net when the rail reports them - "
-                 "not measured separately yet",
+                 "to jobs); ai cost is mostly a plan-equivalent ESTIMATE (ai_cash_30d_usd = real money per call); fees, taxes, "
+                 "refunds and profit per payment: books()",
     }
 
 
@@ -539,7 +711,10 @@ def funds(now=None):
             "spent_own_usd": round(own_usd, 2),
             "available_usd": round(rv["received_usd"] - committed - own_usd, 2),
             "profit_30d_usd": round(r30 - c30["total"] - (_usd(spend()["month"], "EUR") or 0), 2),
-            "received_30d_usd": r30, "ai_cost_30d_usd": c30["total"]}
+            "received_30d_usd": r30, "ai_cost_30d_usd": c30["total"],
+            # 12-07: the AI figure above is mostly a plan-equivalent ESTIMATE (subscription use priced at API rates), not cash
+            "ai_cash_30d_usd": c30.get("cash", 0.0), "ai_plan_equiv_30d_usd": c30.get("plan_equiv", 0.0),
+            "cash_profit_30d_usd": round(r30 - c30.get("cash", 0.0) - (_usd(spend()["month"], "EUR") or 0), 2)}
 
 
 # ---- point 6: generosity he decides, inside a budget the code holds
@@ -688,6 +863,10 @@ def _member_business(uid):
 def snapshot():
     """one record a day (the trend the owner reads); history kept 400 days"""
     rec = {"day": time.strftime("%Y-%m-%d", time.gmtime()), "t": int(time.time()), "summary": summary(), "metrics": metrics()}
+    try:
+        rec["books"] = books()["totals"]
+    except Exception:
+        pass
     try:
         import kino_state as KS
 

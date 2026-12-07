@@ -186,6 +186,21 @@ def _cost_write(line):
     except Exception:
         with io.open(_COSTS, "a", encoding="utf-8") as f:
             f.write(line)
+    try:                                   # 2026-12-07 (owner: enforceable global limits): booked in the day's shared ledger
+        __import__("kino_spend_guard").account(line)
+    except Exception:
+        pass
+
+
+def _cash_ok():
+    """2026-12-07: may a REAL-MONEY call (Anthropic API key, OpenAI API) run now? No when the day's hard cash ceiling is
+    reached, or when this call was already refused by a ceiling and is going down the zero-cost chain."""
+    if getattr(_TL, "no_cash", False):
+        return False
+    try:
+        return __import__("kino_spend_guard").headroom("cash_usd_day") > 0.05
+    except Exception:
+        return True
 
 
 _BGSHARED = {"t": 0.0, "day": "", "usd": 0.0}
@@ -739,7 +754,7 @@ def _desk_offload(system, user, model, timeout, log, src):
         _DESK_FAILS["codex"] += 1
         if _DESK_FAILS["codex"] >= 3:                  # Codex down or its plan limit reached: rest it 30 min
             _DESK_FAILS["until_codex"], _DESK_FAILS["codex"] = now + 1800, 0
-    if now >= _DESK_FAILS["until_openai"]:
+    if now >= _DESK_FAILS["until_openai"] and _cash_ok():
         try:
             import robot_openai as _ROd
             r = _ROd.ask_text(system, user, model, timeout, log, None)
@@ -857,7 +872,9 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
         if _KCo.is_full_self(system):        # his word, interests, continuity, his voice) and the most recent part of the talk
             _full = True
             _en = "This person writes in English" in str(system)
-            system = _KCo.portable("en" if _en else "fr", scope="public")
+            _kh = str(system).find("\n\nYOUR BUSINESS KNOW-HOW")    # 2026-12-07: the know-how moved into the cached system;
+            _know = str(system)[_kh:] if _kh >= 0 and "A JOB IS IN THE AIR" in str(user) else ""   # a work turn keeps it
+            system = _KCo.portable("en" if _en else "fr", scope="public") + _know
             if isinstance(user, str) and len(user) > 14000:
                 user = "[...]\n" + user[-14000:]
     except Exception:
@@ -879,6 +896,8 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
     _unk = [n for n in PREFER if n not in _HEALTH]
     _bad = [n for n in PREFER if n in _HEALTH and not _HEALTH[n].get("ok")]
     chain = [(n, _fn[n]) for n in _ok + _unk] + ([(n, _fn[n]) for n in _bad] if not _ok else [])
+    if not _cash_ok():                       # 2026-12-07: the day's real-money ceiling is reached (or this call was refused by one)
+        chain = [(n, f) for n, f in chain if n not in ("claude_api", "openai")]
     if getattr(_TL, "code_only", False):
         # 2026-11-28 (owner: "when claude.exe is out don't use freellmapi for coding itself, let Claude tool and codex handle
         # that when Kino needs development"): his self-development lab (kino_evolve) uses only Claude (API) and Codex as
@@ -912,6 +931,52 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
 
 
 def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, warm=True):
+    """2026-12-07 (owner: "enforceable global spending limits with atomic reservations before expensive operations. The
+    minimum reply allowance must not override a hard financial ceiling"): every model call first RESERVES its estimated
+    cost in the shared day ledger (kino_spend_guard - one OS lock for all processes). Refused -> a member's reply goes down
+    the ZERO-COST chain (Codex, Ollama, free - no real money, no plan), so they are still answered; a background engine
+    skips its turn (they all handle "no answer"). The real cost is booked by _cost_write; the reservation is freed after."""
+    try:
+        import kino_spend_guard as _SG
+    except Exception:
+        return _ask_text_core(system, user, model, timeout, log, on_text, warm)
+    member = bool(getattr(_TL, "member", False))
+    src = _caller()
+    lane = _SG.lane_of(src, os.path.basename(log) if log else "", getattr(_TL, "job", "") or "", member)
+    cash = (getattr(_TL, "brain", None) == "openai") or (bool(getattr(_TL, "api", False)) and not hard_down("claude_api")
+                                                        and time.time() > _RA_DOWN["until"])
+    rid, why = _SG.reserve(lane, model, api=cash)
+    if rid is None and cash:                  # only the real-money route is full: the same call on the plan instead
+        _prev_api = getattr(_TL, "api", False)
+        rid, why2 = _SG.reserve(lane, model, api=False)
+        if rid is not None:
+            _TL.no_cash = True
+            try:
+                return _ask_text_core(system, user, model, timeout, log, on_text, warm)
+            finally:
+                _TL.no_cash = False
+                _SG.release(rid)
+        why = why2 or why
+    if rid is None:
+        try:
+            _cost_write(json.dumps({"t": int(time.time()), "m": model, "usd": 0, "tag": os.path.basename(log) if log else "",
+                                    "src": src, "skip": "ceiling", "why": why, "lane": lane}) + "\n")
+        except Exception:
+            pass
+        if lane == "talk" or member:          # a person is waiting: answered by the zero-cost chain, never left alone
+            _TL.no_cash = True
+            try:
+                return _backup(system, user, timeout, log, model, on_text)
+            finally:
+                _TL.no_cash = False
+        return None
+    try:
+        return _ask_text_core(system, user, model, timeout, log, on_text, warm)
+    finally:
+        _SG.release(rid)
+
+
+def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=None, warm=True):
     if bg_paused():                                    # 2026-12-04: owner paused all background brain work
         try:
             _cost_write(json.dumps(
@@ -932,7 +997,7 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
             if _od is not None:
                 return _od
     _wait_focus(log)
-    if getattr(_TL, "brain", None) == "openai" and time.time() > _OA_DOWN["until"]:   # 2026-10-24 (Kino-O): through OpenAI
+    if getattr(_TL, "brain", None) == "openai" and time.time() > _OA_DOWN["until"] and _cash_ok():   # 2026-10-24 (Kino-O): through OpenAI
         try:
             import robot_openai as _RO
             _r = _RO.ask_text(system, user, model, timeout, log, on_text)
@@ -947,7 +1012,7 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
         _OA_DOWN["n"] += 1
         if _OA_DOWN["n"] >= 2:
             _OA_DOWN["until"], _OA_DOWN["n"] = time.time() + 600, 0
-    if getattr(_TL, "api", False) and time.time() > _RA_DOWN["until"] and not hard_down("claude_api"):
+    if getattr(_TL, "api", False) and time.time() > _RA_DOWN["until"] and not hard_down("claude_api") and _cash_ok():
         _t0a = time.time()
         try:
             import robot_anthropic as _RA
@@ -1104,10 +1169,69 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
     return txt
 
 
+# 2026-12-07 (owner: "identify which background engines consume the most ... optimise them without sacrificing Kino's
+# intelligence, autonomy, personality or memory"). Measured 30 d: the readers that run on EVERY member turn and the most
+# frequent inner-life loops all asked Opus first (102 + 80 USD plan-equivalent). Their work is structured judgement on a
+# short input (a JSON readout), where Sonnet measured about half the cost per call on the same engines (kino_depth:simulate
+# 0.028 vs 0.013). They now ask Sonnet first, Opus as the fallback. Kept on Opus: the reading of the person (kino_read - his
+# social intuition), the nightly stakes/values, his story/incubation, dreams, self-model, debate - rare, identity-shaping.
+# The owner can change any line in kino_economy_config.json "engine_models" ({"kino_witness:watch": ["opus","sonnet"]}).
+# A share of the re-routed calls (engine_shadow_rate, default 5 %) ALSO runs the old model in the background and both
+# answers go to kino_tier_shadow.jsonl - review/tier_shadow_report.py measures whether the cheaper model agrees.
+ENGINE_MODELS = {
+    "kino_depth:simulate": ("sonnet", "opus"),
+    "kino_introspect:check": ("sonnet", "opus"),
+    "kino_beliefs:harvest": ("sonnet", "opus"),
+    "kino_stream:think": ("sonnet", "opus"),
+    "kino_witness:watch": ("sonnet", "opus"),
+    "kino_mind:inner_decide": ("sonnet", "opus"),
+    "kino_material:write": ("sonnet", "opus"),
+    "kino_meditate:step": ("sonnet", "opus"),
+    "kino_psyche:appraise": ("haiku", "sonnet"),
+}
+SHADOW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_tier_shadow.jsonl")
+
+
+def _engine_models(src, models):
+    try:
+        c = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_economy_config.json"), encoding="utf-8"))
+    except Exception:
+        c = {}
+    over = (c.get("engine_models") or {}).get(src)
+    if over:
+        return tuple(over), float(c.get("engine_shadow_rate", 0.05))
+    return ENGINE_MODELS.get(src, tuple(models)), float(c.get("engine_shadow_rate", 0.05))
+
+
+def _shadow(src, system, user, old_model, new_model, new_json, timeout, log):
+    """the old model answers the same question in the background; both answers are kept for the agreement report"""
+    def run():
+        try:
+            _TL.member = False
+            o = ask_text(system, user, old_model, timeout, log, None, warm=False) or ""
+            oj = IV.first_json(o)
+            with io.open(SHADOW, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"t": int(time.time()), "src": src, "new_model": new_model, "old_model": old_model,
+                                    "new": new_json, "old": oj}, ensure_ascii=False) + "\n")
+        except Exception:
+            pass
+    threading.Thread(target=run, daemon=True).start()
+
+
 def ask_json(system, user, models=("sonnet", "haiku"), timeout=150, log=None, on_text=None, salvage=False, warm=True):
     """the first JSON object of the answer; the next model if one fails; on_text(partial text) while it is written.
     salvage=True (2026-10-20, a 2 min 20 s reply: the quick answer came as plain text, was thrown away, and the slow turn
     had to answer): a plain chat message without JSON is kept as {"say": text} instead of trying another model"""
+    src = _caller()
+    asked = tuple(models)
+    models, rate = _engine_models(src, models)
+    j = _ask_json_models(system, user, models, timeout, log, on_text, salvage, warm)
+    if models[:1] != asked[:1] and isinstance(j, dict) and rate > 0 and __import__("random").random() < rate:
+        _shadow(src, system, user, asked[0], models[0], j, timeout, log)
+    return j
+
+
+def _ask_json_models(system, user, models, timeout, log, on_text, salvage, warm):
     for m in models:
         txt = ask_text(system, user, m, timeout, log, on_text, warm=warm) or ""
         j = IV.first_json(txt)

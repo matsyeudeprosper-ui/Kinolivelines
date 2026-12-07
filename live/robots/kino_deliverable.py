@@ -1,0 +1,188 @@
+"""kino_deliverable.py - 2026-12-07 (owner: "Strengthen quality verification with actual deliverable checks, not just a
+verification statement").
+
+A paid job used to close "done" on Kino's own sentence ("verified: I opened the page, it is fine"). Now the machine opens
+what he delivered before the job may close:
+
+  a web page (http/https link)   answers 200 within 15 s, is HTML with a <title>, has visible text, and every image it
+                                 shows loads (up to 12 checked); the client's name, when known, is looked for in the page
+                                 (a warning only - names are written many ways)
+  a local file (a path he gives) exists, is not empty, and really opens as what it claims: a PDF starts with %PDF and has
+                                 pages, an image decodes, an HTML file has a <title> and its local images exist, a text/doc
+                                 file has content
+Links and paths are found structurally (URL / path tokens) in his verification and his last reports - no meaning is read
+from words. Nothing found -> the result says "statement only" and the job log keeps that (honest: an email sent or a call
+made has no file to open); something found and broken -> the close is refused with the exact failure.
+"""
+import html.parser, io, os, re, time, urllib.parse, urllib.request
+
+URL = re.compile(r"https?://[^\s<>\"'()\[\]{}|]+")
+PATH = re.compile(r"(?:[A-Za-z]:\\|\\\\)[^\s<>\"'|*?]+|(?<![\w/])sites\\[^\s<>\"'|*?]+")
+WORLD = r"C:\KinoWorld"
+MAX_BYTES = 3000000
+UA = "Mozilla/5.0 (KinoDeliverableCheck)"
+
+
+class _Page(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.title, self.imgs, self.text, self._in = "", [], 0, None
+
+    def handle_starttag(self, tag, a):
+        a = dict(a)
+        if tag == "title":
+            self._in = "title"
+        elif tag in ("script", "style"):
+            self._in = "skip"
+        if tag == "img" and a.get("src"):
+            self.imgs.append(a["src"])
+
+    def handle_endtag(self, tag):
+        if tag in ("title", "script", "style"):
+            self._in = None
+
+    def handle_data(self, d):
+        if self._in == "title":
+            self.title += d
+        elif self._in != "skip":
+            self.text += len(d.strip())
+
+
+def _get(url, timeout=15):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.status, r.headers.get("Content-Type", ""), r.read(MAX_BYTES)
+
+
+def _img_ok(data):
+    try:
+        from PIL import Image
+        Image.open(io.BytesIO(data)).verify()
+        return True
+    except ImportError:
+        return data[:4] in (b"\x89PNG", b"GIF8") or data[:2] == b"\xff\xd8" or data[:4] == b"RIFF" or data.lstrip()[:4] == b"<svg"
+    except Exception:
+        return data.lstrip()[:4] == b"<svg" or data.lstrip()[:5] == b"<?xml"
+
+
+def check_url(url, name=None):
+    r = {"what": url, "kind": "page", "ok": False, "warn": []}
+    try:
+        st, ct, body = _get(url)
+    except Exception as e:
+        r["why"] = "does not open: %s" % str(e)[:120]
+        return r
+    if st != 200:
+        r["why"] = "answers %s" % st
+        return r
+    if "html" not in ct.lower():
+        r["kind"] = "file"
+        if "pdf" in ct.lower():
+            r["ok"] = body[:4] == b"%PDF"
+        elif ct.lower().startswith("image/"):
+            r["ok"] = _img_ok(body)
+        else:
+            r["ok"] = len(body) > 0
+        r["why"] = "" if r["ok"] else "%s does not open as %s" % (url, ct)
+        return r
+    p = _Page()
+    try:
+        p.feed(body.decode("utf-8", "replace"))
+    except Exception:
+        pass
+    bad = []
+    for src in p.imgs[:12]:
+        u = urllib.parse.urljoin(url, src)
+        if u.startswith("data:"):
+            continue
+        try:
+            s2, c2, b2 = _get(u, 10)
+            if s2 != 200 or not _img_ok(b2):
+                bad.append(src)
+        except Exception:
+            bad.append(src)
+    if not p.title.strip():
+        r["why"] = "the page has no title"
+    elif p.text < 80:
+        r["why"] = "the page is almost empty (%d characters of text)" % p.text
+    elif bad:
+        r["why"] = "%d image(s) do not load: %s" % (len(bad), ", ".join(bad[:3]))
+    else:
+        r["ok"] = True
+    if name and str(name).strip() and str(name).strip().lower() not in body.decode("utf-8", "replace").lower():
+        r["warn"].append("the client's name does not appear on the page")
+    r["title"] = p.title.strip()[:80]
+    return r
+
+
+def check_path(path):
+    p = path.rstrip(".,;:)")
+    if p.startswith("sites\\"):
+        p = os.path.join(WORLD, p)
+    r = {"what": p, "kind": "file", "ok": False, "warn": []}
+    if os.path.isdir(p):
+        idx = os.path.join(p, "index.html")
+        if not os.path.exists(idx):
+            r["why"] = "folder without index.html"
+            return r
+        p = idx
+    if not os.path.exists(p):
+        r["why"] = "file not found"
+        return r
+    n = os.path.getsize(p)
+    if n == 0:
+        r["why"] = "empty file"
+        return r
+    ext = os.path.splitext(p)[1].lower()
+    data = open(p, "rb").read(MAX_BYTES)
+    if ext == ".pdf":
+        ok = data[:4] == b"%PDF" and b"/Page" in data
+        r.update(ok=ok, why="" if ok else "not a readable PDF")
+    elif ext in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"):
+        ok = _img_ok(data)
+        r.update(ok=ok, why="" if ok else "image does not decode")
+    elif ext in (".html", ".htm"):
+        pg = _Page()
+        pg.feed(data.decode("utf-8", "replace"))
+        missing = [s for s in pg.imgs[:30] if not s.startswith(("http", "data:", "//"))
+                   and not os.path.exists(os.path.join(os.path.dirname(p), urllib.parse.unquote(s.split("?")[0]).replace("/", os.sep)))]
+        if not pg.title.strip():
+            r["why"] = "the page has no title"
+        elif missing:
+            r["why"] = "%d image(s) missing next to the page: %s" % (len(missing), ", ".join(missing[:3]))
+        else:
+            r["ok"] = True
+    else:
+        r["ok"] = bool(data.strip())
+        r["why"] = "" if r["ok"] else "no content"
+    return r
+
+
+def find(texts):
+    urls, paths = [], []
+    for t in texts:
+        t = str(t or "")
+        for u in URL.findall(t):
+            u = u.rstrip(".,;:!?)")
+            if u not in urls:
+                urls.append(u)
+        for p in PATH.findall(t):
+            p = p.rstrip(".,;:!?)")
+            if p not in paths:
+                paths.append(p)
+    return urls[:8], paths[:8]
+
+
+def check(texts, name=None):
+    """-> {"ok": bool, "artifacts": n, "results": [...], "summary": "..."}; ok when nothing found (statement only)"""
+    urls, paths = find(texts if isinstance(texts, (list, tuple)) else [texts])
+    R = [check_url(u, name) for u in urls] + [check_path(p) for p in paths]
+    failed = [x for x in R if not x["ok"]]
+    if not R:
+        summ = "statement only - no link or file to open"
+    elif failed:
+        summ = "FAILED: " + "; ".join("%s (%s)" % (x["what"][-90:], x.get("why")) for x in failed[:4])
+    else:
+        summ = "opened %d: " % len(R) + "; ".join("%s ok%s" % (x["what"][-70:], (" - " + ", ".join(x["warn"])) if x["warn"] else "")
+                                               for x in R[:4])
+    return {"ok": not failed, "artifacts": len(R), "results": R, "summary": summ[:700], "t": int(time.time())}

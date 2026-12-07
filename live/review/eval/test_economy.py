@@ -82,8 +82,14 @@ check("careful Opus for members stops when today's member Opus spend passes the 
 os.remove(E.CFG)
 check("careful Opus allowed under the default budget", E.careful_ok())
 
-check("floor: 2 EUR refused, 3 ok", not E.check_quote(2)[0] and E.check_quote(3)[0])
-check("floor with money for others: 52 for 50 tiers refused, 55 ok", not E.check_quote(52, 50)[0] and E.check_quote(55, 50)[0])
+# 2026-12-07 (owner: the quote check includes execution, revisions, payment fee and margin): 3 EUR now loses money
+# (execution ~1.85 + revision 0.74 + fee 0.45 > 3) -> refused; ~3.86 is the floor; 55 for 50 tiers left 0.13 EUR -> refused
+check("floor: 3 EUR refused (loses money), 4 ok", not E.check_quote(3)[0] and E.check_quote(4)[0])
+check("floor with money for others: 55 for 50 tiers refused, 61 ok", not E.check_quote(55, 50)[0] and E.check_quote(61, 50)[0])
+check("quote check fails closed on bad input", E.check_quote("x") == (False, None) and E.check_quote(10, 20) == (False, None))
+_b = E.check_quote_full(29)[2]
+check("breakdown has execution, revisions, others, fee, tax, profit", all(k in _b for k in (
+    "execution_eur", "revisions_eur", "external_eur", "payment_fee_eur", "tax_eur", "expected_profit_eur")))
 check("floor with a measured cost: 10 USD cost -> floor above 12 EUR", E.floor_eur(10) > 12)
 
 E.invoices = lambda: [{"ref": "a", "uid": "x", "status": "paid", "paid_usd": 59.0, "usd": 59, "cur": "EUR", "kind": "chatjob"},
