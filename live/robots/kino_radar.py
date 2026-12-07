@@ -185,7 +185,25 @@ def feed_sales():
     return out
 
 
-FEEDERS = {"income": feed_income, "growth": feed_growth, "sales": feed_sales}
+def feed_100k():
+    """12-07: Project 100K research records (search only - owner never cleared anyone: may stays False)"""
+    import kino_100k as H
+    out = []
+    for k, it in (H._j().get("items") or {}).items():
+        if it.get("research") not in ("qualified", "candidate"):
+            continue
+        out.append({
+            "source": "100k:research", "url": it.get("site", ""), "title": "%s (%s)" % (it.get("sector") or "business", it.get("country") or "?"),
+            "division": "business_problem", "intent": "inferred", "evidence": str(it.get("opportunity") or "")[:300],
+            "budget": None, "funding": "", "payout": "", "net": None, "expires": 0, "posted": it.get("found_t"),
+            "eligible": True, "src_status": "found", "contact": "none (research only)",
+            "may": False, "may_why": "research only - nobody cleared to contact", "ref": "kino_100k:" + k, "test": False,
+            "suspicious": "",
+        })
+    return out
+
+
+FEEDERS = {"income": feed_income, "growth": feed_growth, "sales": feed_sales, "100k": feed_100k}
 
 DEMAND_SYS = (
     "You read public search results for Kino, an AI who does digital work himself (code, websites, research, writing, "

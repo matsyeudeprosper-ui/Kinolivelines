@@ -216,7 +216,7 @@ def _biz(mod):
 
 
 LOOPS = {"cognition": [A._companion_loop, A._inner_clock_loop, A._inner_engine_loop, A._commit_loop],
-         "operations": [A._ops_loop, A._reminder_tick, _biz("kino_income"), _biz("kino_radar")],
+         "operations": [A._ops_loop, A._reminder_tick, _biz("kino_income"), _biz("kino_radar"), _biz("kino_100k")],
          "trading": [A._companion_loop, A._inner_clock_loop, A._auto_watch_loop]}[LANE]
 A._REMIND_ON = True          # the urge tick must not start a second reminder loop here (reminders = the operations lane)
 for fn in LOOPS:
