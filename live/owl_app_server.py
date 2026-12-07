@@ -6490,8 +6490,7 @@ function renderPlan(d){
   if(R.voice)parts.push((en?'Calls with Kino: ':'Appels avec Kino : ')+R.voice+' min');
   let h='<div>'+parts.join(' \u00b7 ')+'</div>';
   if(R.name==='decouverte_trial'&&R.trial_end)h+='<div style="margin-top:6px">'+(en?'Your trial: Kino at full speed until ':'Votre essai : Kino \u00e0 fond jusqu\u2019au ')+fd(R.trial_end)+(en?', then 5 replies a day - he stays with you.':', puis 5 r\u00e9ponses par jour \u2014 il reste avec vous.')+'</div>';
-  if(until){h+='<div style="margin-top:6px">'+(en?'No auto-renewal: your plan simply ends on ':'Pas de renouvellement automatique : votre formule s\u2019arr\u00eate seule le ')+fd(until)+(en?'. Nothing to cancel; Kino and your memory stay (at least 90 days).':'. Rien \u00e0 r\u00e9silier ; Kino et votre m\u00e9moire restent (au moins 90 jours).')+'</div>'+
-   '<button class="shbtn shghost" style="margin:10px 0 0;padding:10px" onclick="noRemind('+(R.no_remind?0:1)+')">'+(R.no_remind?(en?'Remind me before it ends':'Me pr\u00e9venir avant la fin'):(en?'Stop renewal reminders':'Ne plus me rappeler de renouveler'))+'</button>';}
+  if(until){h+='<div style="margin-top:6px">'+(en?'Plans have stopped and cannot be renewed: what you bought runs to ':'Les formules sont arr\u00eat\u00e9es et ne se renouvellent plus : ce que vous avez achet\u00e9 va jusqu\u2019au ')+fd(until)+(en?', then ends by itself. Nothing is charged, nothing to cancel. Talking to Kino stays free after that; your memory stays.':', puis s\u2019arr\u00eate seul. Rien n\u2019est pr\u00e9lev\u00e9, rien \u00e0 r\u00e9silier. Parler avec Kino reste gratuit ensuite ; votre m\u00e9moire reste.')+'</div>';}
   else h+='<div style="margin-top:6px">'+(en?'Kino stays with you whatever you choose; your memory and conversations are kept at least 90 days.':'Kino reste avec vous quoi que vous choisissiez ; votre m\u00e9moire et vos conversations sont gard\u00e9es au moins 90 jours.')+'</div>';
   sub.innerHTML=h;})();
  // 2026-10-03 (owner): the one-time opening fee, until it is paid
@@ -9496,9 +9495,9 @@ function renewBanner(d){
  if(best.k==='family'){document.getElementById('renew-s').textContent=en?'Ask for your code on Telegram, enter it here, and your robot trades again.':'Demandez votre code sur Telegram, entrez-le ici, et votre robot reprend.';
   b.textContent=en?'Enter the code':'Entrer le code';b.onclick=()=>{window._showAct=true;const c=document.getElementById('actcard');if(c){c.style.display='block';c.scrollIntoView({block:'center'});const i=document.getElementById('actcode');if(i)i.focus();}};}
  else{document.getElementById('renew-s').textContent=best.u<=now
-   ?(en?'Renewing brings the signals back right away, for 30 days.':'Renouveler relance vos signaux tout de suite, pour 30 jours.')
-   :(en?'Renewing adds 30 days from the current end \u2014 no interruption.':'Renouveler ajoute 30 jours \u00e0 la fin actuelle \u2014 sans coupure.');
-  b.textContent=en?'Renew':'Renouveler';b.onclick=()=>buyPkg(best.k);}
+   ?(en?'Plans have stopped, so nothing renews and nothing was charged. Talking to Kino stays free; a job has its own price when you need one.':'Les formules sont arr\u00eat\u00e9es : rien ne se renouvelle et rien n\u2019a \u00e9t\u00e9 pr\u00e9lev\u00e9. Parler avec Kino reste gratuit ; un travail a son propre prix quand vous en avez besoin.')
+   :(en?'Plans have stopped: yours runs to its end date, then stops by itself. Nothing renews, nothing is charged. Talking to Kino stays free.':'Les formules sont arr\u00eat\u00e9es : la v\u00f4tre va jusqu\u2019\u00e0 sa date, puis s\u2019arr\u00eate seule. Rien ne se renouvelle, rien n\u2019est pr\u00e9lev\u00e9. Parler avec Kino reste gratuit.');
+  b.textContent='OK';b.onclick=()=>{el.style.display='none';};}
  el.style.display='block';
  {const ec=document.getElementById('expcard');if(ec)ec.style.display='none';}
 }
@@ -17563,6 +17562,11 @@ def _chat_job_quote(cid, user, c, v, renews=None):
     monthly = bool(_mo) or bool(renews)
     if _mo:
         what = (what[:_mo.start()] + what[_mo.end():]).strip(" |")[:120] or "Kino"
+    # 2026-12-07 V2b (owner point 6: discretion for discounts and gifts, balanced with financial responsibility):
+    # "#prix 20 | logo | geste" = his chosen price under his floor - allowed only inside his goodwill room (kino_economy.gesture_ok)
+    _ge = re.search(r"\|\s*(?:geste|gesture|remise|discount|cadeau|gift)\s*(?=\||$)", what, re.I)
+    if _ge:
+        what = (what[:_ge.start()] + what[_ge.end():]).strip(" |")[:120] or "Kino"
     if not 2 <= eur <= 500:
         return
     try:                                              # 2026-12-07 MONETISATION V2: the floor is enforced in code, not only in his prompt
@@ -17570,6 +17574,16 @@ def _chat_job_quote(cid, user, c, v, renews=None):
         _qok, _qf = _KEq.check_quote(eur, third)
     except Exception:
         _qok, _qf = True, 0
+    _gift = 0.0
+    if not _qok and _ge and eur + 1e-9 >= third and not monthly:
+        try:
+            _gok, _gwhy = _KEq.gesture_ok(user.get("id"), _qf - eur)
+        except Exception:
+            _gok, _gwhy = False, "no economy"
+        if _gok:
+            _qok, _gift = True, round(_qf - eur, 2)
+        else:
+            _KO._log(cid, "GESTURE_REFUSED", "%.2f EUR under floor %.2f: %s" % (eur, _qf, _gwhy))
     if not _qok:
         _KO._log(cid, "QUOTE_UNDER_FLOOR", "%.2f EUR < floor %.2f (tiers %.2f): %s" % (eur, _qf, third, what[:80]))
         try:
@@ -17592,6 +17606,12 @@ def _chat_job_quote(cid, user, c, v, renews=None):
         return
     ref = _KPj.manual(eur, what, kind="chatjob", method="paypal", cur="EUR", uid=user.get("id"), cid=cid, third=third,
                       lang=_rc().member_lang(c, "fr"), name=user.get("name") or user.get("id"), monthly=monthly, renews=renews or "")
+    if _gift > 0:
+        try:
+            _KEq.gesture_book(user.get("id"), _gift, "discount under floor on \"%s\"" % what[:80], ref)
+            _KO._log(cid, "GESTURE", "%.2f EUR under floor on %s (%s)" % (_gift, ref, what[:80]))
+        except Exception:
+            pass
     url = "https://kino.owltrader.duckdns.org/pay/%s/%s" % (ref, _KSj._token(ref))
     # 2026-11-08 (owner: "pay only if satisfied" for small jobs): up to 9 EUR, Kino delivers first - unless this person
     # already has a delivered small job left unpaid
@@ -18035,6 +18055,28 @@ def chat_paid(user, body):
     except Exception:
         pass
     return {"ok": True}
+
+
+def _chat_job_refunded(x):
+    """kino_pay.ON_REFUND (2026-12-07 V2b): the owner recorded a refund -> the card says so and Kino tells the person in one line"""
+    if x.get("kind") != "chatjob" or not x.get("cid") or not x.get("uid"):
+        return
+    full = x.get("status") == "refunded"
+
+    def put(cc):
+        for m in cc.get("msgs") or []:
+            if m.get("role") == "pay" and (m.get("pay") or {}).get("ref") == x["ref"]:
+                if full:
+                    m["pay"]["status"] = "refunded"
+                m["pay"]["refund_usd"] = (x.get("refund") or {}).get("usd")
+        return True
+    _chat_mut(x["cid"], put)
+    u = _user_by_id(x["uid"])
+    if u:
+        threading.Thread(target=_chat_quick, args=(x["cid"], u, "REFUND SENT - %s of the %s paid for \"%s\" has been sent back to them "
+                         "on the payment they used (it can take a few days to show). Tell them in one short honest line. send = true." % (
+                             (x.get("refund") or {}).get("usd"), x.get("paid_usd"), x.get("what"))),
+                         kwargs={"notify": True}, daemon=True).start()
 
 
 def _chat_job_paid(x):
@@ -23643,6 +23685,47 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _KO._log(cid, "ACT_CHECK_ERROR", "%s %s" % (type(e).__name__, e))
         except Exception:
             pass
+    _pre_ad = {}                                       # 2026-12-07 V2b (owner point 9: "verify that a mission has been accepted by
+    try:                                               # the execution system before Kino promises"): every new job he opens in this
+        if _person(uid) != "kino":                     # reply is admitted NOW; a refusal goes back to him before sending
+            import kino_missions as _KMa
+            _refused = []
+            for k, v in acts:
+                if not v or k not in ("travail", "mission"):
+                    continue
+                if k == "mission":
+                    if re.match(r"\s*(stop|fin|done|annule|cancel)\s+m[0-9a-f]{8}\b", str(v), re.I) or \
+                            not (c.get("app") == "kinochat" or is_admin(user)):
+                        continue
+                    _w9, _, _r9 = str(v).partition("|")
+                    if re.search(r"(\d+)\s*h", _r9):
+                        continue                       # a recurring watch is admitted in its own branch
+                    _w9 = _w9.strip()
+                else:
+                    _w9 = str(v).strip()
+                if (k, v) in _pre_ad:
+                    continue
+                _a9 = _KMa.admit(uid, cid, _w9, name=user.get("name") or "", lang=_rc().member_lang(c, "fr"))
+                _pre_ad[(k, v)] = _a9
+                if not _a9.get("ok"):
+                    _refused.append((_w9, _a9.get("why")))
+            if _refused:
+                _KO._log(cid, "ADMIT_REFUSED", " ; ".join("%s (%s)" % (w[:80], y) for w, y in _refused))
+                r9 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, shown=(lambda: _STREAM_SHOWN.get(cid, "")),
+                              log=os.path.join(CHAT_DIR, cid + ".log"),
+                              note=("BEFORE SENDING: the job system did NOT accept %s. Your draft was: \"%s\". Write your real message: "
+                                    "do not say you are on it or that it is coming. Say it plainly and kindly, and give what fits - "
+                                    "a fair quote (#prix), a smaller free part now, or when you can do it.") % (
+                                  " ; ".join("\"%s\" (%s)" % (w[:120], y) for w, y in _refused), say[:400]))
+                if r9 and r9.get("say"):
+                    _bad = {(k, v) for (k, v), a in _pre_ad.items() if not a.get("ok")}
+                    say, fil = r9["say"], r9["fil"] or fil
+                    acts = [(k, v) for k, v in r9["acts"] if (k, v) not in _bad]
+    except Exception as e:
+        try:
+            _KO._log(cid, "ADMIT_CHECK_ERROR", "%s %s" % (type(e).__name__, e))
+        except Exception:
+            pass
     if say and event and not any(k == "ordre" for k, _ in acts):   # they wrote while he was thinking: their message first -
         try:                                           # but never drop the words of a turn that sends an order (09:33 UTC: the
                                                        # flip buy went out and its explanation was dropped)
@@ -23660,7 +23743,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             pass
     if say and event and "[SEEN YOUR LAST]" not in str(event) and \
             not str(event).startswith((MISSED_EV, HELD_EV, "LIVE TRADE", "AUTO-TRADE", "IN THE LIVE CALL")) and \
-            not any(k in ("ordre", "pdf", "prix", "mission", "urgent", "email") for k, _ in acts):
+            not any(k in ("ordre", "pdf", "prix", "mission", "travail", "urgent", "email") for k, _ in acts):
         try:                                           # 2026-12-06: the one outbox (see _outbox_hold)
             _why_h = _outbox_hold(cid, event)
             if _why_h:
@@ -24096,7 +24179,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     import kino_missions as _KMs
                     # 2026-12-07 MONETISATION V2: one door (kino_missions.admit) - same project joins the open job, the
                     # 3-free-jobs cap is gone (technical workload + goodwill budget instead), every refusal reaches his journal
-                    _ad = _KMs.admit(uid, cid, v.strip(), name=user.get("name") or "", lang=_rc().member_lang(c, "fr"))
+                    _ad = _pre_ad.get((k, v)) or _KMs.admit(uid, cid, v.strip(), name=user.get("name") or "", lang=_rc().member_lang(c, "fr"))
                     _mid = _ad.get("mid") if _ad.get("ok") and not _ad.get("joined") else None
                     _KO._log(cid, "MISSION", "%s <- #travail %s" % (_ad.get("mid") if _ad.get("ok") else "REFUSED (%s)" % _ad.get("why"), v[:150]))
                     if _ad.get("ok"):              # 2026-12-07: the images this person sent lately, where the desk can open them
@@ -24153,6 +24236,36 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         _KEv.impression(v, by=uid, by_kind="a member")
                 except Exception as _e:
                     _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text="évolution : erreur %s" % str(_e)[:120]))
+            elif k in ("rembourse", "refund") and v:
+                try:
+                    import kino_pay as _KPr
+                    _rm9 = re.match(r"\s*([A-Za-z0-9_-]{4,40})?\s*(\d+(?:[.,]\d{1,2})?)?\s*\|?\s*(.*)$", str(v))
+                    if _rm9:
+                        _rref = _rm9.group(1)
+                        _ramt = float(_rm9.group(2).replace(",", ".")) if _rm9.group(2) else None
+                        _rinv = next((x for x in _KPr._load()["invoices"] if x.get("ref") == _rref), None)
+                        if _rinv is None and not (is_admin(user) and _person(uid) == "kino"):
+                            # Kino rarely sees order refs: no ref = the latest paid order of this chat
+                            _rm9 = re.match(r"\s*()(\d+(?:[.,]\d{1,2})?)?\s*\|?\s*(.*)$", str(v))
+                            _ramt = float(_rm9.group(2).replace(",", ".")) if _rm9.group(2) else None
+                            _rinv = next((x for x in reversed(_KPr._load()["invoices"]) if x.get("cid") == cid
+                                          and x.get("kind") == "chatjob" and x.get("paid_usd")), None)
+                            _rref = (_rinv or {}).get("ref") or ""
+                        if is_admin(user) and _person(uid) == "kino":
+                            _rr = _KPr.refund_done(_rref, _ramt, note=_rm9.group(3))
+                            _chat_mut(cid, lambda cc, _r=_rr: _chat_msg(cc, "sys", text=(
+                                "Remboursement enregistré : %s USD." % _r.get("usd")) if _r.get("ok") else "Remboursement : %s" % _r.get("why")))
+                        elif _rinv and _rinv.get("uid") in (user.get("id"), uid) and _rinv.get("cid") == cid:
+                            _rr = _KPr.refund_due(_rref, _ramt, why=_rm9.group(3) or "asked by Kino in the chat", by="kino")
+                            _KO._log(cid, "REFUND_DUE", "%s %s" % (_rref, _rr))
+                            __import__("kino_missions").feedback(uid, (
+                                "Refund on order %s: %s. It is ASKED to Matsy (only he can send money back); tell them it is on its way, "
+                                "never that it is done." % (_rref, _rr.get("why"))) if _rr.get("ok") else (
+                                "Refund on order %s NOT possible: %s." % (_rref, _rr.get("why"))))
+                        else:
+                            _KO._log(cid, "REFUND_REFUSED", "%s: not this person's order" % _rref)
+                except Exception as _e_r:
+                    _KO._log(cid, "REFUND_ERROR", str(_e_r)[:200])
             elif k == "mission" and v and re.match(r"\s*(stop|fin|done|annule|cancel)\s+m[0-9a-f]{8}\b", str(v), re.I):
                 # 2026-11-12 (Pekos: "no need" -> Kino "I'm dropping the hunt" while the job stayed open and its card kept
                 # asking for his number): the chat can close a job - #mission stop <id> (dropped) / #mission done <id>
@@ -24171,35 +24284,38 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     import kino_missions as _KMs
                     _mw, _, _mr = str(v).partition("|")
                     _rh = re.search(r"(\d+)\s*h", _mr)
-                    # 2026-11-14 (owner: 'is he searching for the restaurant? nothing happening'): Pekos had the toys job
-                    # waiting on a helper's proof and the Airbnb waiting on his payment - both counted as 'free work' and
-                    # the restaurant job was dropped in silence while Kino promised options by 23:00. Only work Kino is
-                    # actually doing counts; a job waiting on someone else, or with its pay card out, does not
-                    _payrefs = {(x.get("pay") or {}).get("what") for x in (c.get("msgs") or []) if x.get("role") == "pay"
-                                and (x.get("pay") or {}).get("status") in ("waiting", "claimed")}
-                    _free = [m for m in _KMs.for_uid(uid) if m["status"] in ("open", "working") and not m.get("paid")
-                             and not m.get("ref") and not any(p and _KMs._alike(p, m["what"], 0.4) for p in _payrefs)]
-                    _new_m = None
-                    # 2026-11-15 (watch: Pekos sent his details for the Massy flat, Kino said 'total + link in 10 min' and
-                    # opened a NEW job - refused at 3 free jobs - while the Massy job slept 24 h): work on an existing job
-                    # wakes that job, it never opens another
-                    try:
-                        _same_j = _KMs.which_job(uid, cid, _mw)
-                    except Exception:
-                        _same_j = None
-                    if _same_j:
-                        _KMs.update(_same_j, note="asked in the chat: %s" % _mw[:300])
-                        _KMs.wake(_same_j)
-                        _new_m = _same_j
-                    elif len(_free) < 3 or is_admin(user):
-                        _new_m = _KMs.create(uid, cid, _mw.strip(), name=user.get("name") or "", lang=_rc().member_lang(c, "fr"),
-                                             repeat_h=max(24, int(_rh.group(1))) if _rh else None)
-                    if not _new_m:                      # never in silence: the person knows it waits
-                        _KO._log(cid, "MISSION_BLOCKED", "%d free jobs open: %s" % (len(_free), _mw[:120]))
+                    # 2026-12-07 V2b (owner point 2: the commercial three-free-jobs limit goes; technical limits stay): a one-off
+                    # job goes through kino_missions.admit (same deliverable joins, workload limit, goodwill budget) - already
+                    # decided before his words went out (_pre_ad); a recurring watch wakes its job or opens one within the limits
+                    _new_m, _why_m = None, ""
+                    if _rh:
+                        try:
+                            _same_j = _KMs.which_job(uid, cid, _mw)
+                        except Exception:
+                            _same_j = None
+                        if _same_j:
+                            _KMs.update(_same_j, note="asked in the chat: %s" % _mw[:300])
+                            _KMs.wake(_same_j)
+                            _new_m = _same_j
+                        elif sum(1 for m in _KMs.for_uid(uid) if _KMs.active(m)) >= _KMs.MAX_OPEN_PER_PERSON and not is_admin(user):
+                            _why_m = "workload limit"
+                        else:
+                            try:
+                                import kino_economy as _KEm
+                                _gok, _why_m = _KEm.goodwill_ok(uid)
+                            except Exception:
+                                _gok = True
+                            if _gok or is_admin(user):
+                                _new_m = _KMs.create(uid, cid, _mw.strip(), name=user.get("name") or "", lang=_rc().member_lang(c, "fr"),
+                                                     repeat_h=max(24, int(_rh.group(1))))
+                    else:
+                        _ad = _pre_ad.get((k, v)) or _KMs.admit(uid, cid, _mw.strip(), name=user.get("name") or "",
+                                                                lang=_rc().member_lang(c, "fr"))
+                        _new_m, _why_m = (_ad.get("mid") if _ad.get("ok") else None), _ad.get("why") or ""
+                    if not _new_m:                      # never in silence: the person knows it has not started
+                        _KO._log(cid, "MISSION_BLOCKED", "%s: %s" % (_why_m, _mw[:120]))
                         _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=(
-                            "Kino a déjà plusieurs tâches gratuites en cours pour toi : celle-ci attend qu'une se termine."
-                            if _rc().member_lang(c, "fr") != "en" else
-                            "Kino already has several free tasks running for you: this one waits for one to finish.")))
+                            "Ce travail n'a pas encore démarré." if _rc().member_lang(c, "fr") != "en" else "This job has not started yet.")))
                 except Exception as _e_m:
                     try:
                         _KO._log(cid, "MISSION_ERROR", str(_e_m)[:200])
@@ -28022,6 +28138,9 @@ def _urge_tick():
                         import kino_pay as _KPh
                         if _chat_job_paid not in _KPh.ON_PAID:
                             _KPh.ON_PAID.append(_chat_job_paid)
+                        if _chat_job_refunded not in _KPh.ON_REFUND:            # 2026-12-07 V2b: refunds
+                            _KPh.ON_REFUND.append(_chat_job_refunded)
+                        _KPh.NOTIFY = lambda tx: queue_push("kino", "Kino - a refund", tx, urgent=True, tag="kino-refund")
                     except Exception:
                         pass
                     # 2026-11-05 (owner: "whenever he needs me he can contact me by email or a push notification"): his
@@ -30039,7 +30158,8 @@ def chat_image(user, body):
     if not is_admin(user):                           # 2026-12-07 V2 (owner: "Do not automatically count uploaded images as conversation
         _tzo = int(_tz_of(user.get("id")).get("off") or 0)       # replies. Track their actual processing costs separately"):
         _pu = _person(user.get("id"))                            # not a reply; their cost is booked "media" (_one_turn_body);
-        if _PL.media_today(_pu, _tzo) >= MEDIA_DAY:              # only a technical daily limit against floods
+        if _PL.media_today(_pu, _tzo) >= MEDIA_DAY and (       # only a technical daily limit against floods - V2b: a paid
+                _PL.media_today(_pu, _tzo) >= MEDIA_PAID_DAY or not _paid_job_care(user, _pu, c.get("id"))):   # job's files pass
             return {"ok": False, "err": "media_day", "cap": MEDIA_DAY}
         _PL.note_media(_pu, _tzo)
     d = str(body.get("data") or "")
@@ -30143,7 +30263,8 @@ def chat_doc(user, body):
     if not is_admin(user):                           # 2026-12-07 V2 (owner: "Do not automatically count uploaded images as conversation
         _tzo = int(_tz_of(user.get("id")).get("off") or 0)       # replies. Track their actual processing costs separately"):
         _pu = _person(user.get("id"))                            # not a reply; their cost is booked "media" (_one_turn_body);
-        if _PL.media_today(_pu, _tzo) >= MEDIA_DAY:              # only a technical daily limit against floods
+        if _PL.media_today(_pu, _tzo) >= MEDIA_DAY and (       # only a technical daily limit against floods - V2b: a paid
+                _PL.media_today(_pu, _tzo) >= MEDIA_PAID_DAY or not _paid_job_care(user, _pu, c.get("id"))):   # job's files pass
             return {"ok": False, "err": "media_day", "cap": MEDIA_DAY}
         _PL.note_media(_pu, _tzo)
     d = str(body.get("data") or "")
@@ -30260,6 +30381,27 @@ def _paid_job_open(user, pu, cid):
         return False
 
 
+def _paid_job_care(user, pu, cid):
+    """2026-12-07 V2b (owner point 4: "communication, file exchanges and agreed revisions related to a paid mission must remain
+    available regardless of ordinary conversation limits"): a paid job open in this chat, or one delivered within its revision
+    window with revisions left"""
+    if _paid_job_open(user, pu, cid):
+        return True
+    try:
+        import kino_missions as _KMp
+        ids = {user.get("id"), pu}
+        now = time.time()
+        return any(m.get("paid") and m["status"] == "done" and m.get("uid") in ids and m.get("cid") == cid
+                   and int(m.get("revisions") or 0) < _KMp.REVISIONS_INCLUDED
+                   and now - float(m.get("closed_t") or m["t"]) < _KMp.REVISION_DAYS * 86400
+                   for m in _KMp._load()["missions"])
+    except Exception:
+        return False
+
+
+MEDIA_PAID_DAY = 200    # 2026-12-07 V2b: files for a paid job pass the ordinary media limit; this is only the flood guard
+
+
 def _reply_gate(user, c):
     """2026-12-07 MONETISATION V2 - may Kino answer this message, and how? Counts it.
       "paid"  - the chat has a paid job open: not counted (in the job's price)
@@ -30271,7 +30413,19 @@ def _reply_gate(user, c):
     _pu = _person(user.get("id"))
     if _paid_job_open(user, _pu, c.get("id")):
         return "paid"
-    if _PL.kino_left(_pu, _pn, _tzo) != 0:
+    # 2026-12-07 V2b (owner point 1: the 30 a day is a temporary safeguard; in the end the free room follows real costs and the
+    # budget): the free plans take their daily room from kino_economy.free_allowance() - "fixed" (30) while the experiment runs,
+    # "budget" = free-talk budget / people talking / measured cost per reply. Credits already owned are always added.
+    if _pn in ("decouverte", "decouverte_trial"):
+        try:
+            import kino_economy as _KEa
+            _allow = int(_KEa.free_allowance())
+        except Exception:
+            _allow = 30
+        _left = max(0, _allow - _PL.replies_today(_pu, _tzo)) + _PL.extra(_pu)
+    else:
+        _left = _PL.kino_left(_pu, _pn, _tzo)
+    if _left != 0:
         _PL.note_reply(_pu, _tzo, _pn)
         return "std"
     try:
@@ -30282,6 +30436,8 @@ def _reply_gate(user, c):
     if ok:
         _PL.note_overflow(_pu, _tzo)
         return "econ"
+    if _paid_job_care(user, _pu, c.get("id")):           # V2b point 4: a paid job's follow-up never meets the ordinary cap
+        return "paid"
     return "cap"
 CAP_GRACE = 12          # 2026-11-08: replies past the allowance while a conversation is live (see chat_send)
 CHAT_REACTS = ("👍", "❤️", "😂", "😮", "😢", "👎", "🔥", "🙏", "💚")
@@ -43303,6 +43459,9 @@ if __name__ == "__main__":
         import kino_pay as _KPh0
         if _chat_job_paid not in _KPh0.ON_PAID:
             _KPh0.ON_PAID.append(_chat_job_paid)
+        if _chat_job_refunded not in _KPh0.ON_REFUND:
+            _KPh0.ON_REFUND.append(_chat_job_refunded)
+        _KPh0.NOTIFY = lambda tx: queue_push("kino", "Kino - a refund", tx, urgent=True, tag="kino-refund")
     except Exception:
         pass
 

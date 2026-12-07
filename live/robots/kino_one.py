@@ -347,7 +347,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|mains|hands|preuve|proof)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|mains|hands|preuve|proof)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -611,13 +611,15 @@ def parse(raw, partial=False):
             acts.append(("domaine", v))
         elif k in ("work",):
             acts.append(("travail", v))
+        elif k in ("refund",):                # 2026-12-07 V2b: a refund is ASKED (only the owner sends money back)
+            acts.append(("rembourse", v))
         else:
             acts.append((k, v))
     say = ACT_RE.sub("", raw)
     # 2026-11-13 (watch, backup brain): "Hey! I'm here. #reaction 😊" / "... #regarde exact reward ratio" - a control tag
     # written inside a sentence went out to the member. Anywhere in the text, a known tag and what follows it on the line go.
     say = re.sub(r"[ \t]*#(evolution|evolve|reaction|react|regarde|look|check|fil|thread|pense|think|cherche|search|web|retiens|remember|"
-                 r"mission|travail|work|prix|price|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|mains|hands|preuve|proof)\b[^\n]*", "", say)
+                 r"mission|travail|work|prix|price|rembourse|refund|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|mains|hands|preuve|proof)\b[^\n]*", "", say)
     say = re.sub(r"(?m)[ \t]*…[ \t]*$", "", say)   # a dangling "…" at the end of a line
     # 2026-10-29 (owner screenshot): a stray "</br>" after his #fil line came out as a bubble of its own - HTML line-break
     # tags are formatting debris, never words: a break becomes a line break, a bare tag disappears
@@ -760,6 +762,10 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                  "A monthly service (running their site, their social media) is one card a month: #prix 29 | site management | "
                  "mensuel - the work goes on while each month is paid, and simply stops if a month stays unpaid (no pressure). "
                  "Changes they ask on a paid job you delivered are included (up to 3) - more scope is a new quote they agree to. "
+                 "A GESTURE is yours to choose (2026-12-07): a price under your floor for someone it is right for - add | geste at the "
+                 "end (#prix 20 | logo | geste); the app allows it only inside your goodwill room, otherwise the card is not made. "
+                 "If a paid job fails or a complaint is fair, write #rembourse [amount] | why (the latest paid order of this chat; no amount = all of it) - that ASKS Matsy to send "
+                 "the money back (you cannot move money); say it is on its way, never that it is done, until the app tells you. "
                  "Up to 9 EUR they pay AFTER, only if happy: do it right away. Above, do it once the app says it is paid; until "
                  "then keep helping for free (the writing, the advice) so they could do it themselves. One clear price first; if "
                  "it is too much for them, adapt like a fair craftsman (a smaller scope, a cheaper road, later) down to your floor, "

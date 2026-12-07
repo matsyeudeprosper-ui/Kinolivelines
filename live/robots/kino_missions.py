@@ -77,8 +77,11 @@ def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repe
             return next(m["id"] for m in M if m.get("ref") == ref)
         # 2026-11-08 (owner's screenshot: two reports for one job): the price card and his "#travail" in the SAME reply opened
         # two missions. A mission for the same person opened in the last 3 minutes is the same work - merge into it.
-        _same = next((m for m in reversed(M) if m["uid"] == uid and m["cid"] == cid and m["status"] in OPEN
-                      and time.time() - m["t"] < 180 and not (ref and m.get("ref"))), None)
+        # 2026-12-07 V2b (owner point 3: "two requests from the same chat are not necessarily related"): by time alone only a
+        # PAID card landing on the job just opened from the same reply merges; two different asks minutes apart stay two jobs
+        # (kino_missions.admit already asked the project judge before creating)
+        _same = next((m for m in reversed(M) if ref and m["uid"] == uid and m["cid"] == cid and m["status"] in OPEN
+                      and time.time() - m["t"] < 180 and not m.get("ref")), None)
         # 2026-11-12 (Pekos chat): the same "find the two replies, word for word" was opened 4 min apart (outside the 3-min
         # merge), both waited 3.5 h for a work session and BOTH delivered. An open, unpaid mission in this chat asking the
         # same thing (most of its words) is that mission, whatever its age.
@@ -200,11 +203,34 @@ def feedback(uid, text):
         pass
 
 
+def _refund_failed(m, status, why=""):
+    """2026-12-07 V2b (owner point 10, failure handling): a paid job closed stuck/cancelled with nothing delivered -> the full
+    price is owed back. Kino only asks (kino_pay.refund_due tells the owner); he tells the person honestly."""
+    try:
+        # delivered = its quality check passed (a "verify" in its history) or it was closed done before - a progress report
+        # that landed ("still waiting") is not a delivery
+        if any(x.get("kind") == "verify" or (x.get("kind") == "status" and x.get("text") == "done") for x in m.get("log") or []):
+            feedback(m.get("uid"), "The paid job \"%s\" closed %s after its delivery landed: no automatic refund. If they are not "
+                                   "satisfied, a fair partial or full refund is possible - write #rembourse with what and why."
+                                   % (str(m.get("title") or m.get("what"))[:80], status))
+            return None
+        import kino_pay as KP
+        r = KP.refund_due(m["ref"], None, "paid job %s closed %s before delivery: %s" % (m["id"], status, str(why or "")[:120]), by="kino_missions")
+        if r.get("ok") and not r.get("again"):
+            feedback(m.get("uid"), "The paid job \"%s\" closed %s before I delivered it: a full refund (%.2f) is owed to them and "
+                                   "Matsy is told to send it. Tell them plainly and kindly; never say it is refunded until it is."
+                                   % (str(m.get("title") or m.get("what"))[:80], status, float(r.get("usd") or 0)))
+        return r
+    except Exception:
+        return None
+
+
 def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None):
     """2026-12-07 MONETISATION V2 (owner: "Never promise execution unless the mission has actually been accepted by the execution
     system"; "replace the three-free-mission restriction with intelligent resource-based management"): the ONE door a job
     promised in chat goes through.
-      1. the same project (her logo, her colours, her bottle) -> joins the open job of this chat, reopened and woken;
+      1. the same deliverable (her logo and its colours; NOT her logo and her bottle - V2b: separate projects keep their own
+         scope) -> joins that open job of this chat, reopened and woken;
       2. the technical workload limit (jobs active at once) -> held, he is told;
       3. an unpaid job needs the goodwill budget (kino_economy.goodwill_ok) -> if spent, he is told to quote or wait;
       4. otherwise a new job.
@@ -324,7 +350,14 @@ def which_job(uid, cid, text, delivered_paid=False):
     try:
         import robot_warm as RW
         lines = "\n".join("%s: %s - %s" % (m["id"], m.get("title") or "", m["what"][:220]) for m in J)
-        raw = RW.ask_text("Which of these open jobs is the new item about? The same subject or a continuation of it (details may differ: a restaurant list and booking that restaurant are one job) - but a different need is null even in the same town or day. "
+        # 2026-12-07 V2b (owner: "use semantic project understanding. Two requests from the same chat are not necessarily
+        # related. Preserve independent projects and their respective scopes"): one job = one deliverable and its own scope
+        raw = RW.ask_text("You file a client's requests into projects. Is the NEW ITEM part of one of these open jobs - the SAME "
+                          "deliverable: a change, a correction, a detail, a next step or a continuation of it (a restaurant list "
+                          "and booking that restaurant are one job; new colours for the logo being made is that logo job)? "
+                          "A DIFFERENT deliverable is a separate project even for the same person, the same brand, the same town "
+                          "or the same day (a logo and a bottle design are two jobs; a website and its social posts are two jobs) "
+                          "- its scope and price are its own. When unsure, it is separate. "
                           "Reply ONLY JSON {\"id\": \"<job id>\" or null}.", "JOBS:\n%s\n\nNEW ITEM: %s" % (lines, str(text)[:400]),
                           model="sonnet", timeout=40)
         i = str(raw or "").find("{")
@@ -563,6 +596,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                                  "why": str(note or tell or "")[:200], "from": m.get("status")})
                 if status in ("done", "stuck", "cancelled"):
                     m["closed_t"] = now
+                    if status in ("stuck", "cancelled") and m.get("paid") and m.get("ref"):
+                        out["_refund_check"] = status
                     if status in ("stuck", "cancelled"):   # 2026-12-06: the promise behind it was not kept (released if they asked)
                         try:
                             import kino_commit as _KCj
@@ -597,6 +632,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
     _mut(f)
     if not out:
         return "no mission %s" % mid
+    if out.get("_refund_check"):
+        _refund_failed(out, out["_refund_check"], note or tell)
     if _qc_msg:
         out["_qc"] = _qc_msg
     if tell:

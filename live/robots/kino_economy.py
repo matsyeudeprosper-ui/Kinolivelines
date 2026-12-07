@@ -33,6 +33,15 @@ DEFAULTS = {
     "min_margin_pct": 30,                # a quote never under cost x 1.3 ...
     "min_price_eur": 3,                  # ... nor under this floor (the old #prix allowed 2; small "pay after" jobs stay possible)
     "min_fee_over_third_eur": 5,         # when part of the price is paid to others (tiers), his own fee is at least this (gateway)
+    # 2026-12-07 V2b (owner point 1: "the 30 free replies per day is a temporary experimental safeguard ... ultimately Kino
+    # manages conversation resources according to actual operating costs, budgets and economical routing"):
+    "free_talk_mode": "fixed",           # "fixed" = the 30-reply experiment; "budget" = sized every day from measured costs
+    "free_talk_usd_day": 15.0,           # budget mode: what free standard talk may cost per day, all members together
+    "free_talk_min_people": 5,           # budget mode: the budget is shared as if at least this many people talk today
+    "free_replies_min": 20,              # budget mode: never fewer standard replies than this ...
+    "free_replies_max": 150,             # ... nor more (the economical model and fair use still follow)
+    # owner point 6: his discretion for discounts and gestures under the floor - paid from the same goodwill budget
+    "gesture_eur_person_month": 15.0,    # one person: discounts/gifts under the floor, per 30 days
     "set": "2026-12-07 defaults (owner decision: talk free, pay for work)",
 }
 
@@ -186,7 +195,7 @@ QUOTE_DAYS = 14                          # a card unanswered for 14 days counts 
 def revenue():
     """money actually received vs money only promised. Received = a verified payment (paid_usd set by kino_pay.paid)."""
     I = invoices()
-    rec = [x for x in I if x.get("status") in ("paid", "delivered") and x.get("paid_usd")]
+    rec = [x for x in I if x.get("status") in ("paid", "delivered", "refunded") and x.get("paid_usd")]
     pend = [x for x in I if x.get("status") in PENDING_ST]
     pend_usd = [_usd(x.get("usd"), x.get("cur") or "USD") for x in pend]
     ext, booked_jobs = {}, 0.0
@@ -205,11 +214,23 @@ def revenue():
         whop = round(sum(float(x.get("usd") or 0) for x in KW._load("production").get("ledger") or []), 2)
     except Exception:
         pass
-    return {"jobs_received_usd": round(sum(float(x["paid_usd"]) for x in rec), 2), "jobs_paid_n": len(rec),
+    jobs = round(sum(_net_paid(x) for x in rec), 2)          # 2026-12-07 V2b: a refund made is not revenue any more
+    return {"jobs_received_usd": jobs, "jobs_paid_n": len([x for x in rec if x.get("status") != "refunded"]),
+            "refunds_done_usd": round(sum(_refund(x, "done") for x in rec), 2),
+            "refunds_due_usd": round(sum(_refund(x, "due") for x in rec), 2),
             "jobs_pending_usd": round(sum(v for v in pend_usd if v is not None), 2), "jobs_pending_n": len(pend),
             "external_received_usd": float(ext.get("gross") or 0), "external_pending_usd": float(ext.get("pending") or 0),
             "whop_net_usd": whop,      # shown apart: a Whop card payment settles its invoice (paid_usd) - adding it would count it twice
-            "received_usd": round(sum(float(x["paid_usd"]) for x in rec) + float(ext.get("gross") or 0), 2)}
+            "received_usd": round(jobs + float(ext.get("gross") or 0), 2)}
+
+
+def _refund(x, st):
+    r = x.get("refund") or {}
+    return float(r.get("usd") or 0) if r.get("status") == st else 0.0
+
+
+def _net_paid(x):
+    return max(0.0, float(x.get("paid_usd") or 0) - _refund(x, "done"))
 
 
 def spend():
@@ -233,7 +254,8 @@ def goodwill_used(uid=None, days=1.0, now=None):
     """USD spent on FREE jobs (unpaid missions) - AI cost booked to them; one person's or everyone's"""
     free = {m["id"]: m.get("uid") for m in _missions() if not m.get("paid")}
     c = costs(days, now)
-    return round(sum(v for k, v in c["per_job"].items() if k in free and (uid is None or free[k] == uid)), 2)
+    ai = sum(v for k, v in c["per_job"].items() if k in free and (uid is None or free[k] == uid))
+    return round(ai + gestures_usd(uid, days, now), 2)
 
 
 def goodwill_ok(uid):
@@ -305,7 +327,8 @@ def metrics(now=None):
     c30 = costs(30, now)
     I = invoices()
     paid = [x for x in I if x.get("status") in ("paid", "delivered") and x.get("paid_usd")]
-    decided = [x for x in I if x.get("status") in ("paid", "delivered", "cancelled") or
+    Q = [x for x in I if x.get("kind") == "chatjob"]          # 2026-12-07 V2b: quotes are job cards only (tips are not quotes)
+    decided = [x for x in Q if x.get("status") in ("paid", "delivered", "cancelled") or
                (x.get("status") == "waiting" and now - float(x.get("t") or now) > QUOTE_DAYS * 86400)]
     M = _missions()
     closed = [m for m in M if m["status"] in ("done", "stuck", "cancelled") and now - float(m.get("closed_t") or m["t"]) < 30 * 86400]
@@ -326,7 +349,8 @@ def metrics(now=None):
         "conversion_free_to_paying": rate(len(buyers & talkers), len(talkers)),
         "avg_mission_value_usd": rate(sum(float(x["paid_usd"]) for x in paid), len(paid)),
         "quote_acceptance": rate(len([x for x in decided if x.get("status") in ("paid", "delivered")]), len(decided)),
-        "quotes_open": len([x for x in I if x.get("status") == "waiting" and now - float(x.get("t") or now) <= QUOTE_DAYS * 86400]),
+        "quotes_open": len([x for x in Q if x.get("status") == "waiting" and now - float(x.get("t") or now) <= QUOTE_DAYS * 86400]),
+        "tip_cards_open": len([x for x in I if x.get("kind") == "tip" and x.get("status") == "waiting"]),
         "repeat_buyers": len([u for u, n in per_buyer.items() if n >= 2]),
         "retention_week": rate(len(w0 & w1), len(w0)),
         "missions_closed_30d": len(closed),
@@ -334,7 +358,10 @@ def metrics(now=None):
         "failure_rate": rate(len([m for m in closed if m["status"] == "stuck"]), len(closed)),
         "external_revenue_usd": rv["external_received_usd"],
         "received_usd": rv["received_usd"], "pending_usd": rv["jobs_pending_usd"] + rv["external_pending_usd"],
-        "operating_profit_30d_usd": round(rv["received_usd"] - c30["total"] - (_usd(spend()["month"], "EUR") or 0), 2),
+        "received_30d_usd": received_since(now - 30 * 86400),
+        "operating_profit_30d_usd": round(received_since(now - 30 * 86400) - c30["total"] - (_usd(spend()["month"], "EUR") or 0), 2),
+        "refunds_done_usd": rv["refunds_done_usd"], "refunds_due_usd": rv["refunds_due_usd"],
+        "free_talk": dict(allowance_from_budget(now), mode=str(cfg().get("free_talk_mode") or "fixed"), used_now=free_allowance(now)),
         "notes": "costs measured from the AI cost log; job costs only from 2026-12-07 (before that, work sessions were not booked "
                  "to jobs); payment fees, refunds and taxes are inside paid_usd / the Whop net when the rail reports them - "
                  "not measured separately yet",
@@ -365,7 +392,8 @@ def block(uid=""):
                     "toward buying; if they cannot pay, keep helping for free with what you can give in the chat."
                     % (C["min_price_eur"], int(C["min_margin_pct"]),
                        "You can still do a small job free for this person if it is right." if ok else
-                       "Your free-help room for this person is used for now: a real job gets a fair quote (or say when you can do it free)."))
+                       "Your free-help room for this person is used for now: a real job gets a fair quote (or say when you can do it free).")) + \
+                _member_business(uid)
         s = summary()
         L = ["YOUR ECONOMY (real, measured - talk is free, work is what you are paid for):",
              "- Received so far (verified payments only): %.2f USD. Promised but not paid: %.2f USD - that is NOT money yet."
@@ -378,6 +406,15 @@ def block(uid=""):
             ok, why = goodwill_ok(uid)
             L.append("- For this person: " + ("you can still do a small job free if it is right." if ok else
                                               "free help is used for now (%s) - a real job gets a fair quote; talking stays free." % why))
+        F = funds()
+        L.append("- MONEY, five separate words: received %.2f USD (verified) | expected %.2f (quotes, contracts, pending - NOT money) | "
+                 "committed %.2f (clients' money for others, refunds owed) | available %.2f | profit over 30 days %.2f (AI cost %.2f). "
+                 "Never spend from expected money; your own spending has hard limits in code whatever you decide."
+                 % (F["received_usd"], F["expected_usd"], F["committed_usd"], F["available_usd"], F["profit_30d_usd"], F["ai_cost_30d_usd"]))
+        _ol = _opp_lines(opportunities(), member=False)
+        if _ol:
+            L.append("- Business openings (yours to judge, never a push):\n" + "\n".join(_ol))
+        L.append("- " + BUSINESS_SENSE)
         L.append("- Free vs paid is YOUR judgement: what it really costs you (time, AI, money to others), the responsibility, the value "
                  "to them, their means. Talk, advice, small help = free. Work that takes real resources = a clear quote, their yes, "
                  "verified payment, then the work. Price adapts to them (smaller scope, cheaper option) but never under %s EUR or "
@@ -386,6 +423,266 @@ def block(uid=""):
         return "\n".join(L)
     except Exception:
         return ""
+
+# ---------------------------------------------------------------------------------------------------------- 2026-12-07 V2b
+# Owner, ten points after V2: the 30 replies are an experiment (resource management is the goal); money in five separate
+# words (received, expected, committed, available, profit) that the model's judgement can never override; controlled
+# generosity; commercial sense beyond accounting; refunds. Everything below is measured or enforced in code.
+
+USAGE = os.path.join(HERE, "plan_usage.json")
+
+
+def _replies(days, now=None):
+    """standard replies answered, all members (plan_usage.json day counters), over the last `days` days"""
+    now = now or time.time()
+    keys = {time.strftime("%Y-%m-%d", time.gmtime(now - i * 86400)) for i in range(int(days) + 1)}
+    try:
+        d = json.load(open(USAGE, encoding="utf-8"))
+    except Exception:
+        return 0
+    return sum(int(n or 0) for u, r in d.items() if isinstance(r, dict) and not _test(u) and u not in OWNER_UIDS
+               for k, n in (r.get("days") or {}).items() if k in keys)
+
+
+def allowance_from_budget(now=None):
+    """what the daily free allowance would be if sized by resources: the free-talk budget / today's talkers / measured cost of
+    one reply, bounded. Shown in the metrics in both modes, so the switch from the experiment is decided on numbers."""
+    C = cfg()
+    c7 = costs(7, now)
+    n7 = _replies(7, now)
+    talk7 = sum(v for u, v in c7["per_member"].items() if not _test(u) and u not in OWNER_UIDS)
+    cpr = round(talk7 / n7, 4) if n7 >= 50 and talk7 > 0 else None
+    act = len([u for u in costs(1, now)["per_member"] if not _test(u) and u not in OWNER_UIDS])
+    share = max(act, int(C["free_talk_min_people"]))
+    if cpr is None:
+        a, basis = int(C["free_replies_day"]), "too few replies measured yet - the experiment number"
+    else:
+        a, basis = int(float(C["free_talk_usd_day"]) / share / cpr), "budget / people / measured cost per reply"
+    a = max(int(C["free_replies_min"]), min(int(C["free_replies_max"]), a))
+    return {"allowance": a, "basis": basis, "cost_per_reply_usd": cpr, "replies_7d": n7, "talkers_today": act,
+            "budget_usd_day": float(C["free_talk_usd_day"])}
+
+
+def free_allowance(now=None):
+    """the free standard replies a day for one person (legacy paid plans keep their own until they end)"""
+    C = cfg()
+    if str(C.get("free_talk_mode") or "fixed") != "budget":
+        return int(C["free_replies_day"])
+    return allowance_from_budget(now)["allowance"]
+
+
+def received_since(since):
+    """verified money that arrived after `since` (jobs net of refunds, plus external confirmed revenue)"""
+    tot = 0.0
+    for x in invoices():
+        if x.get("paid_usd") and float(x.get("paid_t") or x.get("t") or 0) >= since:
+            tot += _net_paid(x)
+    try:
+        import kino_income as KI
+        for e in KI._j()["ledger"]:
+            if e.get("real") and e.get("kind") == "revenue" and e.get("status") == "confirmed" and float(e.get("t") or 0) >= since \
+                    and not str(e.get("src") or "").startswith("chatjob"):
+                tot += float(e.get("usd") or 0)
+    except Exception:
+        pass
+    return round(tot, 2)
+
+
+def _contracts_expected():
+    """active monthly contracts: next month's price - EXPECTED (a card not yet paid), never available"""
+    out = 0.0
+    for m in _missions():
+        k = m.get("contract") or {}
+        if k.get("active"):
+            out += _usd(k.get("eur") or 0, "EUR") or 0
+    return round(out, 2)
+
+
+def _client_money_held():
+    """money clients prepaid for others (helpers, items) and not spent yet - it is THEIRS, committed, never his"""
+    held = 0.0
+    try:
+        import kino_spend as KS
+        S = KS._j().get("spends") or []
+    except Exception:
+        S = []
+    for m in _missions():
+        if m.get("paid") and float(m.get("budget_eur") or 0) > 0 and m["status"] not in ("cancelled",):
+            used = sum(float(x.get("eur") or 0) for x in S if x.get("kind") == "client_job" and x.get("mission") == m["id"])
+            held += max(0.0, float(m["budget_eur"]) - used)
+    return round(_usd(held, "EUR") or held, 2)
+
+
+def funds(now=None):
+    """point 7 - the five words, kept apart:
+      received   verified money in (net of refunds made)
+      expected   open quotes he was told are coming, external pending, next month of active contracts - NOT money
+      committed  what is already owed out of it: clients' prepaid money for others, refunds owed, spend holds
+      available  received - committed - what he spent of his own; expected never enters it
+      profit     30 days: received in those 30 days - measured AI cost - his own spend
+    His own spending is ALSO capped by the owner's hard limits in kino_spend (per purchase / day / month) whatever this says."""
+    now = now or time.time()
+    rv = revenue()
+    try:
+        import kino_spend as KS
+        d = KS._j()
+        own = sum(float(x.get("eur") or 0) for x in d.get("spends") or [] if x.get("kind") != "client_job")
+        holds = sum(float(h.get("eur") or 0) for h in KS._live_holds(d, now))
+    except Exception:
+        own, holds = 0.0, 0.0
+    own_usd, holds_usd = _usd(own, "EUR") or own, _usd(holds, "EUR") or holds
+    expected = round(rv["jobs_pending_usd"] + rv["external_pending_usd"] + _contracts_expected(), 2)
+    committed = round(_client_money_held() + rv["refunds_due_usd"] + holds_usd, 2)
+    c30 = costs(30, now)
+    r30 = received_since(now - 30 * 86400)
+    return {"received_usd": rv["received_usd"], "expected_usd": expected, "committed_usd": committed,
+            "spent_own_usd": round(own_usd, 2),
+            "available_usd": round(rv["received_usd"] - committed - own_usd, 2),
+            "profit_30d_usd": round(r30 - c30["total"] - (_usd(spend()["month"], "EUR") or 0), 2),
+            "received_30d_usd": r30, "ai_cost_30d_usd": c30["total"]}
+
+
+# ---- point 6: generosity he decides, inside a budget the code holds
+def _gest_store():
+    try:
+        return json.load(open(STORE, encoding="utf-8")).get("gestures") or []
+    except Exception:
+        return []
+
+
+def gestures_usd(uid=None, days=30.0, now=None):
+    now = now or time.time()
+    return round(sum(float(g.get("usd") or 0) for g in _gest_store()
+                     if now - float(g.get("t") or 0) < days * 86400 and (uid is None or g.get("uid") == uid)), 2)
+
+
+def gesture_ok(uid, eur):
+    """may he give this much under his floor (a discount, a gift) to this person now? -> (ok, why). Paid from the goodwill
+    budget (today, everyone) and a per-person monthly room; the owner and test chats are never blocked."""
+    if uid in OWNER_UIDS or _test(uid):
+        return True, ""
+    C = cfg()
+    usd = _usd(eur, "EUR") or float(eur)
+    pm = _usd(gestures_usd(uid, 30.0), "USD") or 0.0
+    room_p = (_usd(float(C["gesture_eur_person_month"]), "EUR") or float(C["gesture_eur_person_month"])) - pm
+    if usd > room_p + 1e-9:
+        return False, "gestures for this person this month: %.2f USD left" % max(0.0, room_p)
+    day = goodwill_used(None, 1.0)
+    if day + usd > float(C["goodwill_usd_day"]) + 1e-9:
+        return False, "today's goodwill budget: %.2f of %.2f USD used" % (day, float(C["goodwill_usd_day"]))
+    return True, ""
+
+
+def gesture_book(uid, eur, why, ref=""):
+    usd = round(_usd(eur, "EUR") or float(eur), 2)
+    rec = {"t": time.time(), "uid": str(uid), "eur": round(float(eur), 2), "usd": usd, "why": str(why)[:160], "ref": str(ref)[:20]}
+    try:
+        import kino_state as KS
+
+        def f(d):
+            d["gestures"] = (d.get("gestures") or [])[-1999:] + [rec]
+            return d
+        KS.update(STORE, f, default=lambda: {"days": []})
+    except Exception:
+        try:
+            d = json.load(open(STORE, encoding="utf-8"))
+        except Exception:
+            d = {"days": []}
+        d["gestures"] = (d.get("gestures") or [])[-1999:] + [rec]
+        json.dump(d, open(STORE, "w", encoding="utf-8"))
+    return rec
+
+
+# ---- point 5: commercial sense - the facts a good business person keeps in mind; the judgement (and the restraint) is his
+def opportunities(uid=None, now=None):
+    """-> [{kind, uid, what, ...}] real commercial openings, from his own records only:
+      quote_open        a price card unanswered 3-14 days (one warm follow-up is already planned - never a second push)
+      past_client       someone who paid before, nothing bought for 21+ days (repeat business = being useful again, not selling)
+      delivered_one_off a paid job delivered in the last 60 days with no follow-on (would ongoing care truly help them?)
+      revisions_left    a delivered paid job with included revisions they have not used (service, not sales)
+      external_pending  external paid work waiting for its money"""
+    now = now or time.time()
+    I = invoices() if uid is None or not _test(uid) else [x for x in __import__("kino_pay")._load()["invoices"] if x.get("uid") == uid]
+    if uid is not None:
+        I = [x for x in I if x.get("uid") == uid]
+    out = []
+    for x in I:
+        age = (now - float(x.get("t") or now)) / 86400
+        if x.get("status") == "waiting" and x.get("kind") == "chatjob" and 3 <= age <= QUOTE_DAYS:
+            out.append({"kind": "quote_open", "uid": x.get("uid"), "what": str(x.get("what") or "")[:80], "eur": x.get("usd"), "age_d": int(age)})
+    last_paid = {}
+    for x in I:
+        if x.get("paid_usd") and x.get("status") in ("paid", "delivered"):
+            last_paid[x.get("uid")] = max(last_paid.get(x.get("uid"), 0), float(x.get("paid_t") or x.get("t") or 0))
+    waiting = {x.get("uid") for x in I if x.get("status") == "waiting" and x.get("kind") == "chatjob"}
+    for u, t in last_paid.items():
+        if now - t >= 21 * 86400 and u not in waiting:
+            out.append({"kind": "past_client", "uid": u, "days_since": int((now - t) / 86400)})
+    M = _missions() if uid is None or not _test(uid) else [m for m in __import__("kino_missions")._load()["missions"] if m.get("uid") == uid]
+    try:
+        import kino_missions as KMi
+        RI, RD = KMi.REVISIONS_INCLUDED, KMi.REVISION_DAYS
+    except Exception:
+        RI, RD = 3, 30
+    for m in M:
+        if uid is not None and m.get("uid") != uid:
+            continue
+        if m.get("paid") and m["status"] == "done" and not (m.get("contract") or {}).get("active"):
+            age = (now - float(m.get("closed_t") or m["t"])) / 86400
+            if age <= 60:
+                out.append({"kind": "delivered_one_off", "uid": m.get("uid"), "what": str(m.get("title") or m.get("what"))[:80], "age_d": int(age)})
+            if age <= RD and int(m.get("revisions") or 0) < RI:
+                out.append({"kind": "revisions_left", "uid": m.get("uid"), "what": str(m.get("title") or m.get("what"))[:80],
+                            "left": RI - int(m.get("revisions") or 0)})
+    if uid is None:
+        rv = revenue()
+        if rv["external_pending_usd"]:
+            out.append({"kind": "external_pending", "usd": rv["external_pending_usd"]})
+    return out
+
+
+BUSINESS_SENSE = ("HOW YOU EARN (your judgement, the way a good independent professional thinks): people hire you for results, "
+                  "so the best sales are work done well, delivered on time and checked. Keep clients by being useful after the job "
+                  "(the included revisions, a quick check that it works for them), and repeat business comes from that - never from "
+                  "pushing. Notice real needs in what people tell you; offer only when it truly helps them, once, plainly, with a "
+                  "clear price and a smaller option. Negotiate honestly: adapt the scope, not the quality; never under your floor "
+                  "unless you choose a gesture. Look for paid work outside too (your public work, your helpers' network, client "
+                  "referrals) inside the owner's rules - no spam, no mass outreach, no contact without his approval. Generosity is "
+                  "yours to give: a free small job, a discount, a gift, when it is right for the person and the relationship - "
+                  "within your goodwill room; the code holds the limits, your judgement never overrides them.")
+
+
+def _opp_lines(O, member):
+    L = []
+    for o in O[:6]:
+        k = o["kind"]
+        if k == "quote_open":
+            L.append("- the price card \"%s\" (%s EUR) is unanswered for %d days%s" % (o["what"], o["eur"], o["age_d"],
+                     "" if member else " (%s)" % o.get("uid")))
+        elif k == "past_client":
+            L.append("- %s paid you before, nothing new for %d days" % ("this person" if member else o.get("uid"), o["days_since"]))
+        elif k == "delivered_one_off":
+            L.append("- you delivered \"%s\" %d days ago%s" % (o["what"], o["age_d"], "" if member else " (%s)" % o.get("uid")))
+        elif k == "revisions_left":
+            L.append("- \"%s\": %d included change(s) still theirs" % (o["what"], o["left"]))
+        elif k == "external_pending":
+            L.append("- external work waiting for its money: %.2f USD (not money yet)" % o["usd"])
+    return L
+
+
+
+def _member_business(uid):
+    try:
+        ol = _opp_lines(opportunities(uid), member=True)
+        g_ok, _g = gesture_ok(uid, 5)
+    except Exception:
+        return ""
+    s = ("\n" + BUSINESS_SENSE + (" A gesture (a discount or a gift under your floor) is possible for this person now if it is right."
+                                   if g_ok else " Your gesture room for this person is used for now."))
+    if ol:
+        s += ("\nWITH THIS PERSON (facts from your records; mention one ONLY if it truly fits the conversation - never when they came "
+              "to talk about something personal, are struggling, or lonely; never twice):\n" + "\n".join(ol))
+    return s
 
 
 def snapshot():

@@ -482,8 +482,11 @@ def maybe_renewals():
                              kind="instant", only_uid="kino")
                 else:
                     send_all("\u23f8 " + ("Subscription ended" if en else "Abonnement termin\u00e9"),
-                             ((label_en + " has ended. Renew in Settings \u203a Subscription to keep the signals.")
-                              if en else (label_fr + " est termin\u00e9. Renouvelez dans R\u00e9glages \u203a Abonnement pour garder les signaux.")),
+                             ((label_en + " has ended, as planned. Plans have stopped, so nothing renews and nothing is charged. "
+                               "Talking to Kino stays free; a job is priced on its own when you need one.")
+                              if en else (label_fr + " est termin\u00e9, comme pr\u00e9vu. Les formules sont arr\u00eat\u00e9es : rien ne se "
+                                          "renouvelle et rien n'est pr\u00e9lev\u00e9. Parler avec Kino reste gratuit ; un travail a son "
+                                          "propre prix quand vous en avez besoin.")),
                              kind="instant", only_uid=uid)
             else:
                 d_ = int(step)
@@ -496,8 +499,9 @@ def maybe_renewals():
                              "Pensez au r\u00e8glement et au code de renouvellement.", kind="instant", only_uid="kino")
                 else:
                     send_all("\u23f3 " + (f"{label_en} ends in {d_} days" if en else f"{label_fr} expire dans {d_} jours"),
-                             ("Renew in Settings \u203a Subscription to keep the signals without a break."
-                              if en else "Renouvelez dans R\u00e9glages \u203a Abonnement pour garder les signaux sans coupure."),
+                             ("It ends by itself - plans have stopped, nothing renews and nothing is charged. Talking to Kino stays free."
+                              if en else "Elle s'arr\u00eate seule : les formules sont arr\u00eat\u00e9es, rien ne se renouvelle et rien "
+                                         "n'est pr\u00e9lev\u00e9. Parler avec Kino reste gratuit."),
                              kind="instant", only_uid=uid)
     if changed:
         try:

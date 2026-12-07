@@ -86,10 +86,11 @@ check("floor: 2 EUR refused, 3 ok", not E.check_quote(2)[0] and E.check_quote(3)
 check("floor with money for others: 52 for 50 tiers refused, 55 ok", not E.check_quote(52, 50)[0] and E.check_quote(55, 50)[0])
 check("floor with a measured cost: 10 USD cost -> floor above 12 EUR", E.floor_eur(10) > 12)
 
-E.invoices = lambda: [{"ref": "a", "uid": "x", "status": "paid", "paid_usd": 59.0, "usd": 59, "cur": "EUR"},
-                      {"ref": "b", "uid": "y", "status": "waiting", "usd": 120, "cur": "EUR", "t": now},
-                      {"ref": "c", "uid": "y", "status": "claimed", "usd": 30, "cur": "USD"},
-                      {"ref": "d", "uid": "z", "status": "cancelled", "usd": 40, "cur": "EUR"}]
+E.invoices = lambda: [{"ref": "a", "uid": "x", "status": "paid", "paid_usd": 59.0, "usd": 59, "cur": "EUR", "kind": "chatjob"},
+                      {"ref": "b", "uid": "y", "status": "waiting", "usd": 120, "cur": "EUR", "t": now, "kind": "chatjob"},
+                      {"ref": "c", "uid": "y", "status": "claimed", "usd": 30, "cur": "USD", "kind": "chatjob"},
+                      {"ref": "d", "uid": "z", "status": "cancelled", "usd": 40, "cur": "EUR", "kind": "chatjob"},
+                      {"ref": "e", "uid": "w", "status": "waiting", "usd": 5, "cur": "EUR", "t": now, "kind": "tip"}]   # V2b: a tip is no quote
 rv = E.revenue()
 check("received = verified payments only (59.0, not the 120 quote)", rv["jobs_received_usd"] == 59.0)
 check("an unanswered quote is not pending money; a 'claimed' payment is (30)", rv["jobs_pending_usd"] == 30.0)

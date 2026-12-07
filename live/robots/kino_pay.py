@@ -189,6 +189,83 @@ def paid(order_id, usd, pid):
     return True
 
 
+# ------------------------------------------------------------------ 2026-12-07 V2b (owner point 10): refunds
+# Kino can only ASK for a refund (refund_due). The money is moved back by the owner on the payment rail - Kino has no
+# withdrawal or transfer power - and the owner records it (refund_done, "#rembourse <ref>" in his chat with Kino).
+ON_REFUND = []        # the app hangs a callback here: the chat card turns "refunded" and Kino tells the person
+NOTIFY = None         # the app sets a push to the owner's phone
+
+
+def _owner_note(line, uid=""):
+    if str(uid or "").startswith("kctest"):          # test chats never reach the owner's phone or mailbox
+        return
+    try:
+        if NOTIFY:
+            NOTIFY(line)
+    except Exception:
+        pass
+    try:
+        import kino_urge as KU
+        KU.add("kino", line)
+    except Exception:
+        pass
+
+
+def refund_due(ref, usd=None, why="", by="kino"):
+    """a refund is OWED on a paid order (a paid job that failed, a fair complaint) -> {"ok", "usd", "why"}; idempotent"""
+    with _LK:
+        d = _load()
+        x = next((i for i in d["invoices"] if i["ref"] == ref), None)
+        if x is None:
+            return {"ok": False, "why": "no such order"}
+        if x.get("status") not in ("paid", "delivered") or not x.get("paid_usd"):
+            return {"ok": False, "why": "not paid - nothing to refund (cancel the card instead)"}
+        r = x.get("refund") or {}
+        if r.get("status") in ("due", "done"):
+            return {"ok": True, "usd": r.get("usd"), "why": "already " + r["status"], "again": True}
+        amt = round(min(float(x["paid_usd"]), float(x["paid_usd"] if usd is None else usd)), 2)
+        if amt <= 0:
+            return {"ok": False, "why": "no amount"}
+        x["refund"] = {"status": "due", "usd": amt, "why": " ".join(str(why).split())[:200], "by": str(by)[:30], "t": time.time()}
+        _save(d)
+    _owner_note("REFUND OWED - %.2f %s on \"%s\" (order %s): %s. Kino cannot move money: refund it on the payment rail, then "
+                "write #rembourse %s in your chat with Kino." % (amt, _sym(x), str(x.get("what"))[:80], ref, str(why)[:120], ref),
+                x.get("uid"))
+    return {"ok": True, "usd": amt, "why": "due"}
+
+
+def refund_done(ref, usd=None, note=""):
+    """the OWNER refunded it on the rail -> recorded once (kino_economy nets it out of revenue; kino_income gets an expense line)"""
+    with _LK:
+        d = _load()
+        x = next((i for i in d["invoices"] if i["ref"] == ref), None)
+        if x is None:
+            return {"ok": False, "why": "no such order"}
+        if not x.get("paid_usd"):
+            return {"ok": False, "why": "not paid"}
+        r = x.get("refund") or {}
+        if r.get("status") == "done":
+            return {"ok": True, "usd": r.get("usd"), "why": "already done", "again": True}
+        amt = round(min(float(x["paid_usd"]), float(usd if usd is not None else (r.get("usd") or x["paid_usd"]))), 2)
+        x["refund"] = dict(r, status="done", usd=amt, done_t=time.time(), note=str(note)[:200])
+        if amt >= float(x["paid_usd"]) - 0.005:
+            x["status"] = "refunded"
+        _save(d)
+        xx = dict(x)
+    try:
+        import kino_income as KI
+        KI.book("expense", amt, "USD", src="refund:%s" % (xx.get("kind") or "order"), ref="refund-" + ref,
+                real=not str(xx.get("uid") or "").startswith("kctest"), status="confirmed", note=str(xx.get("what") or "")[:120])
+    except Exception:
+        pass
+    for cb in ON_REFUND:
+        try:
+            cb(xx)
+        except Exception:
+            pass
+    return {"ok": True, "usd": amt, "why": "done"}
+
+
 def summary():
     I = _load()["invoices"]
     P = [i for i in I if i.get("status") == "paid"]
