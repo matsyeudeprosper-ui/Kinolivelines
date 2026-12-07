@@ -15,6 +15,14 @@ TALK_OVER_MIN = 15        # a talk is over when nobody wrote for this long - the
 HEARTBEAT_H = 4           # quiet this long: one look anyway (silence can be the bug - no own messages, a dead loop)
 ERR_WORDS = ("FAIL", "RuntimeError", "Traceback", "no answer")
 
+# 2026-12-07 (watch: GO "Kino wrote on his own" 3 times, kino_watch showed 0 new messages - the gate counted every member's
+# chat, the watch reads only the owner's logins + pekos): same people as kino_watch.py
+try:
+    _P = json.load(open(os.path.join(ROB, "persons.json"), encoding="utf-8"))
+except Exception:
+    _P = {}
+UIDS = {"kino", "pekos"} | {u for u, r in _P.items() if r == "kino"}
+
 now = time.time()
 try:
     since = float(json.load(open(STATE, encoding="utf-8")).get("t") or 0)
@@ -32,7 +40,7 @@ for f in glob.glob(os.path.join(ROB, "chats", "*.json")):
     except Exception:
         continue
     new = [m for m in c.get("msgs") or [] if float(m.get("t") or 0) > since and (m.get("text") or m.get("role") == "user")]
-    if not new:
+    if not new or c.get("uid") not in UIDS:
         continue
     # his own = not an answer: flagged as an event, or nobody wrote to him in the 30 min before (job news is not flagged)
     T = [m for m in c.get("msgs") or [] if m.get("text") and m.get("role") in ("user", "ai")]
