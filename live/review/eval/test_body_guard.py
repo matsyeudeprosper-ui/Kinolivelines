@@ -9,7 +9,8 @@ import kino_care as KC, robot_warm as W
 tmp = tempfile.mkdtemp()
 KC.REST_FILE = W.REST_FILE = os.path.join(tmp, "rest.json")
 KC._log = lambda *a: None
-KC.reflex_clean = lambda min_age=30: 0
+calls = []
+KC.reflex_clean = lambda min_age=30, pressure=False: calls.append(pressure) or 0
 told = []
 KC.NOTIFY = told.append
 G = [{"Name": "brave", "Count": 41, "MB": 7815}, {"Name": "claude", "Count": 21, "MB": 4222},
@@ -26,6 +27,7 @@ ck("healthy machine: nothing done", lv is None and did == [] and not W.body_rest
 lv, did = KC.guard(t0 + 60, {"free_gb": 1.9, "commit": 0.80}, G)
 ck("tight: rests his own side and tells the owner", lv == "tight" and "rest" in did and "tell" in did and W.body_rest(), (lv, did))
 ck("background thinking waits while resting", W.bg_paused())
+ck("tight: he closes his own leftovers in pressure mode", calls == [True], calls)
 ck("owner message names Brave and Terminal with numbers", told and "Brave" in told[0] and "7.6 GB" in told[0] and "Terminal" in told[0], told)
 ck("he says he does not close the owner's programs", told and "don't close your programs" in told[0], told)
 lv, did = KC.guard(t0 + 120, {"free_gb": 1.0, "commit": 0.96}, G)

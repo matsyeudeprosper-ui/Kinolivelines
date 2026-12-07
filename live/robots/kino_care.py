@@ -83,16 +83,16 @@ def _groups():
 _REFLEX = os.path.join(HERE, "kino_reflex.ps1")   # the reflex itself (a script file: no quoting traps)
 
 
-def reflex_clean(min_age=30):
+def reflex_clean(min_age=30, pressure=False):
     try:
-        out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", _REFLEX, "-MinAge", str(min_age)],
+        out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", _REFLEX, "-MinAge", str(min_age)] + (["-Pressure"] if pressure else []),
                              capture_output=True, text=True, timeout=120)
         n = int((out.stdout or "0").strip().splitlines()[-1] or 0)
     except Exception:
         n = 0
     if n:
         _S["reflex"] = (time.time(), n)
-        _log("REFLEX closed %d leftover hidden test browsers" % n)
+        _log("REFLEX closed %d of his own leftovers (test browsers, his work browser, his scripts)%s" % (n, " - memory pressure" if pressure else ""))
     return n
 
 
@@ -253,9 +253,9 @@ def guard(now=None, m=None, groups=None):
         _S["p_level"], _S["p_last"] = level, now
         _rest(True, "%s: %.1f GB free, commit %.2f" % (level, float(m.get("free_gb") or 0), float(m.get("commit") or 0)))
         did.append("rest")
-        if level == "critical" and now - _S.get("reflex_p", 0) > 600:
+        if now - _S.get("reflex_p", 0) > 600:          # 12-07 owner: he may close what HE opened (tight or critical)
             _S["reflex_p"] = now
-            if reflex_clean(min_age=5):
+            if reflex_clean(min_age=5, pressure=True):
                 did.append("reflex")
         if now - _S.get("told", 0) > TELL_EVERY_S:
             G = groups if groups is not None else _groups()
