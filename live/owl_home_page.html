@@ -369,7 +369,7 @@ function render(d){
  document.getElementById('hi').textContent=hr<5||hr>=18?T('Bonsoir','Good evening'):T('Bonjour','Hello');
  document.getElementById('nm').textContent=d.name||'';
  try{window.dispatchEvent(new HashChangeEvent('hashchange'));}catch(e){}   // the shell's bar re-reads the name
- const P=d.plan||{};document.getElementById('plan').textContent=EN?(P.label_en||'Plan'):(P.label||'Formule');
+ const P=d.plan||{};document.getElementById('plan').textContent=EN?(P.label_en||'Kino'):(P.label||'Kino');
  moneyCard();
  try{refNudge(d);}catch(e){}try{apkCheck();}catch(e){}
  /* without a trading account, Kino is the first thing on the page */
@@ -391,7 +391,7 @@ function render(d){
  document.querySelectorAll('.chip').forEach(el=>el.onclick=()=>{location.href=talk.href+(talk.href.includes('?')?'&':'?')+'ask='+encodeURIComponent(C[+el.dataset.i][1]);});
  const TL=[['robot',T('Construire','Build'),'atelier'+(d.cid?'?c='+encodeURIComponent(d.cid)+'&':'?')+'ask='+encodeURIComponent(T('J’aimerais construire un nouveau robot.','I’d like to build a new robot.'))],
   ['perf',T('Tester','Test'),'tests'],['live',T('La place','Marketplace'),'place'],
-  d.account?['wealth',T('Patrimoine','Wealth'),'wealth']:['wealth',T('Formules','Plans'),'compte#formules']];
+  d.account?['wealth',T('Patrimoine','Wealth'),'wealth']:['wealth',T('Sans abonnement','No subscription'),'compte#formules']];
  if(document.getElementById('tiles'))document.getElementById('tiles').innerHTML=TL.map(x=>'<a class="tile" href="'+B+x[2]+'">'+svg(x[0])+esc(x[1])+'</a>').join('');
  /* 2026-11-02 (owner): L'école de Kino - first the path question, then for learners one card: level, streak, today's moment */
  {const SC=d.school||{},el=document.getElementById('school');
@@ -437,11 +437,11 @@ function render(d){
   (p.trades?'<div class="rv num '+cls(p.net)+'">'+money(p.net)+'</div><div class="rs">'+p.trades+' trades · '+T('passé, pas une promesse','past, not a promise')+'</div>':'<div class="rs">'+esc(p.blurb)+'</div>')+
   (p.access==='active'?'<span class="tag on">'+T('Actif chez toi','Active for you')+'</span>':p.access==='invite'?'<span class="tag k">'+T('Sur invitation','By invitation')+'</span>':'<span class="tag">'+T('Ouvert','Open')+'</span>')+'</a>').join('')
   :'<div class="rc solo empty">'+T('La place s’ouvre bientôt.','The marketplace opens soon.')+'</div>';
- document.getElementById('h-plan').textContent=T('Ta formule','Your plan');
+ document.getElementById('h-plan').textContent='Kino';
  const left=P.replies_left,cap=P.month!=null?P.month:P.replies,per=P.month!=null?T('ce mois','this month'):T('aujourd’hui','today');
  document.getElementById('plancard').innerHTML='<div class="planrow"><div><div class="rn">'+esc(EN?P.label_en:P.label)+'</div><div class="rs">'+
   (cap==null?T('Kino sans limite','Kino without limit'):(T('Réponses de Kino ','Kino replies ')+per+' : '+(left==null?cap:left)+' / '+cap))+
-  '</div></div><a class="tag k" href="'+B+'compte#formules">'+T('Changer','Change')+'</a></div>'+
+  '</div></div><a class="tag k" href="'+B+'compte#formules">'+T('Comment ça marche','How it works')+'</a></div>'+
   (cap!=null&&left!=null?'<div class="bar"><i style="width:'+Math.max(2,Math.min(100,100*left/cap))+'%"></i></div>':'');
  document.getElementById('foot').innerHTML=T('Kino est une intelligence artificielle. Rien ici n’est un conseil en investissement ; le trading comporte un risque de perte.','Kino is an artificial intelligence. Nothing here is investment advice; trading carries a risk of loss.')+
   ' <a href="/cgv'+(EN?'?lang=en':'')+'">'+T('CGV','Terms')+'</a> · <a href="/confidentialite'+(EN?'?lang=en':'')+'">'+T('Confidentialité','Privacy')+'</a>';

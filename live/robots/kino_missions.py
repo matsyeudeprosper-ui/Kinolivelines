@@ -21,7 +21,10 @@ STORE = os.path.join(HERE, "kino_missions.json")
 OUTBOX = os.path.join(HERE, "kino_missions_out.json")
 _LK = __import__("kino_state").xlock("kino_missions")   # 2026-11-22: re-entrant - remember_options() inside the outbox lock deadlocked every report with cards (since 15/11)
 OPEN = ("open", "working", "waiting", "watching")
-MAX_OPEN_PER_PERSON = 6
+MAX_OPEN_PER_PERSON = 8          # 2026-12-07 V2: a TECHNICAL workload limit on jobs active at once (idle ones do not count)
+IDLE_RELEASE_S = 48 * 3600       # a job waiting on the person with no move for 48 h releases its place (resumes when they speak)
+REVISIONS_INCLUDED = 3           # 2026-12-07 V2: agreed revisions of a PAID job are in its price (owner: "included in the mission price")
+REVISION_DAYS = 30               # ... asked within 30 days of delivery
 
 
 def _load():
@@ -33,7 +36,14 @@ def _load():
 
 def _save(d):
     tmp = STORE + ".tmp"
-    json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    with open(tmp, "w", encoding="utf-8") as _f:    # closed before the rename (an open handle = "Access is denied")
+        json.dump(d, _f, ensure_ascii=False, indent=1)
+    for _i in range(8):                  # 2026-12-07: Windows can hold the file a moment (scanner, a reader) - retry, never lose a write
+        try:
+            os.replace(tmp, STORE)
+            return
+        except PermissionError:
+            time.sleep(0.05 * (_i + 1))
     os.replace(tmp, STORE)
 
 
@@ -81,7 +91,7 @@ def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repe
             if what not in _same["what"]:
                 _same["what"] = (_same["what"] + " | " + what)[:900]
             return _same["id"]
-        if sum(1 for m in M if m["uid"] == uid and m["status"] in OPEN) >= MAX_OPEN_PER_PERSON:
+        if sum(1 for m in M if m["uid"] == uid and active(m)) >= MAX_OPEN_PER_PERSON:
             return None
         mid = "m" + os.urandom(4).hex()
         M.append({"id": mid, "uid": uid, "cid": cid, "name": str(name)[:60], "lang": lang, "what": what, "ref": ref,
@@ -169,11 +179,146 @@ def wake(mid):
     _mut(f)
 
 
-def which_job(uid, cid, text):
+def last_touch(m):
+    """when anything last happened on a job (a note, a report, a status change, its creation)"""
+    return max([float(x.get("t") or 0) for x in m.get("log") or []] + [float(m.get("t") or 0)])
+
+
+def active(m, now=None):
+    """2026-12-07 V2: a job that holds a place - open and moved in the last 48 h, or being worked on right now"""
+    if m.get("status") not in OPEN:
+        return False
+    return m.get("status") == "working" or (now or time.time()) - last_touch(m) < IDLE_RELEASE_S
+
+
+def feedback(uid, text):
+    """what really happened to a job, in his own journal for this person - his next turn reads it (never a made-up progress)"""
+    try:
+        import kino_life as KL
+        KL.add_entry(str(text)[:380], "work", uid=uid)
+    except Exception:
+        pass
+
+
+def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None):
+    """2026-12-07 MONETISATION V2 (owner: "Never promise execution unless the mission has actually been accepted by the execution
+    system"; "replace the three-free-mission restriction with intelligent resource-based management"): the ONE door a job
+    promised in chat goes through.
+      1. the same project (her logo, her colours, her bottle) -> joins the open job of this chat, reopened and woken;
+      2. the technical workload limit (jobs active at once) -> held, he is told;
+      3. an unpaid job needs the goodwill budget (kino_economy.goodwill_ok) -> if spent, he is told to quote or wait;
+      4. otherwise a new job.
+    -> {"ok", "mid", "joined", "why"}. Every refusal reaches his journal; nothing is ever refused for being free alone."""
+    what = " ".join(str(what or "").split())
+    if not what:
+        return {"ok": False, "why": "empty"}
+    try:
+        same = (judge or (lambda u, c, t: which_job(u, c, t, delivered_paid=True)))(uid, cid, what)
+    except Exception:
+        same = None
+    if same:
+        m0 = get(same) or {}
+        if m0.get("status") == "done" and m0.get("paid"):        # 2026-12-07 V2: a change to a delivered PAID job = a revision
+            n = int(m0.get("revisions") or 0)
+            if n >= REVISIONS_INCLUDED:
+                feedback(uid, "A change was asked on the paid job \"%s\" but its %d included revisions are used: agree the new scope "
+                              "with them and quote it (their yes before any extra charge) - never say I am working on it before."
+                              % (str(m0.get("title") or m0.get("what"))[:80], REVISIONS_INCLUDED))
+                return {"ok": False, "mid": None, "joined": False, "why": "revisions used"}
+            _mut(lambda d: [x.update(revisions=n + 1, reopened_t=time.time()) for x in d["missions"] if x["id"] == same])
+            update(same, note="REVISION %d of %d (included in the price): %s" % (n + 1, REVISIONS_INCLUDED, what[:900]), status="open", next_h=0)
+            wake(same)
+            return {"ok": True, "mid": same, "joined": True, "why": "revision %d" % (n + 1)}
+        update(same, note="New request in the chat, same project: " + what[:900], status="open", next_h=0)
+        wake(same)
+        return {"ok": True, "mid": same, "joined": True, "why": "same project"}
+
+    def no(why):
+        feedback(uid, "I could NOT start a job I offered (%s): \"%s\". I must say so plainly and never say I am working on it."
+                 % (why, what[:160]))
+        return {"ok": False, "mid": None, "joined": False, "why": why}
+
+    if sum(1 for m in for_uid(uid) if active(m)) >= MAX_OPEN_PER_PERSON:
+        return no("%d jobs already active for this person - technical workload limit, one must finish first" % MAX_OPEN_PER_PERSON)
+    if goodwill is None:
+        try:
+            import kino_economy as KE
+            goodwill = KE.goodwill_ok
+        except Exception:
+            goodwill = lambda u: (True, "")
+    try:
+        ok, why = goodwill(uid)
+    except Exception:
+        ok, why = True, ""
+    if not ok:
+        return no("free-help budget used: %s - offer a fair quote for it, or say when I can do it free" % why)
+    mid = create(uid, cid, what, name=name, lang=lang)
+    if not mid:
+        return no("the job system did not accept it")
+    return {"ok": True, "mid": mid, "joined": False, "why": "new"}
+
+
+# ------------------------------------------------------------------ 2026-12-07 V2: monthly service contracts
+CONTRACT_DAYS = 30
+CONTRACT_GRACE_DAYS = 14
+
+
+def contract_open(mid, eur, what, ref):
+    t = time.time()
+    _mut(lambda d: [x.update(contract={"eur": float(eur), "what": str(what)[:120], "since": t, "next_t": t + CONTRACT_DAYS * 86400,
+                                       "paid_refs": [ref], "bill_t": 0, "active": True})
+                    for x in d["missions"] if x["id"] == mid])
+    update(mid, note="MONTHLY CONTRACT %.2f EUR a month - paid for the first month; the next card goes out in %d days" % (eur, CONTRACT_DAYS))
+
+
+def contract_paid(mid, ref):
+    def f(d):
+        for x in d["missions"]:
+            k = x.get("contract")
+            if x["id"] == mid and k and ref not in k["paid_refs"]:
+                k["paid_refs"].append(ref)
+                k["next_t"] = float(k["next_t"]) + CONTRACT_DAYS * 86400     # the month just paid -> the next one
+                k["bill_t"], k["active"] = 0, True
+    _mut(f)
+    update(mid, note="MONTHLY CONTRACT: this month is paid (%s) - the service goes on" % ref, status="open", next_h=0)
+    wake(mid)
+
+
+def contract_billed(mid):
+    _mut(lambda d: [x["contract"].update(bill_t=time.time()) for x in d["missions"] if x["id"] == mid and x.get("contract")])
+
+
+def contract_end(mid, why):
+    m = get(mid) or {}
+    _mut(lambda d: [x["contract"].update(active=False, ended_t=time.time(), why=why) for x in d["missions"] if x["id"] == mid and x.get("contract")])
+    update(mid, note="MONTHLY CONTRACT ENDED: %s" % why)
+    feedback(m.get("uid"), "The monthly service \"%s\" ended: %s. I stop that work and tell them simply, with no pressure - they can "
+                           "restart it any time." % (str(m.get("title") or m.get("what"))[:80], why))
+
+
+def contracts_due(now=None):
+    """-> [(mission, "bill" | "end")]: a month due with no card out yet -> bill; a card out and unpaid past the grace -> end"""
+    now = now or time.time()
+    out = []
+    for m in _load()["missions"]:
+        k = m.get("contract")
+        if not k or not k.get("active") or m["status"] == "cancelled":
+            continue
+        if k.get("bill_t") and now - float(k["bill_t"]) > CONTRACT_GRACE_DAYS * 86400:
+            out.append((m, "end"))
+        elif not k.get("bill_t") and now >= float(k["next_t"]):
+            out.append((m, "bill"))
+    return out
+
+
+def which_job(uid, cid, text, delivered_paid=False):
     """2026-11-15 (owner's panel: the restaurant promise joined the Airbnb job, the Airbnb order paired with the restaurant
     jobs - word matching mixes things that share a town): which open job of this chat a promise or an order is really about
-    -> its id, or None (a new thing). Decided the way a person files a note in the right folder."""
-    J = [m for m in for_uid(uid) if m.get("cid") == cid and m["status"] in OPEN and not m.get("repeat_h")]
+    -> its id, or None (a new thing). Decided the way a person files a note in the right folder.
+    delivered_paid (2026-12-07 V2): also the PAID jobs delivered in the last 30 days - a change to one is a revision of it."""
+    J = [m for m in for_uid(uid) if m.get("cid") == cid and not m.get("repeat_h") and (
+        m["status"] in OPEN or (delivered_paid and m.get("paid") and m["status"] == "done"
+                                and time.time() - float(m.get("closed_t") or m["t"]) < REVISION_DAYS * 86400))]
     if not J:
         return None
     try:
@@ -304,7 +449,7 @@ def delivered(mid):
 
 
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
-           choices_=None):
+           choices_=None, verified=""):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
@@ -372,11 +517,27 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
         except Exception:
             pass
 
+    # 2026-12-07 MONETISATION V2 (owner lifecycle: "... execution -> quality verification -> delivery"): a PAID job closes "done"
+    # only with its quality check - each thing the customer asked for, checked in the real result (the page opened, the file
+    # read). Without it the job stays open and he is told why; the check is kept in the job's history.
+    _qc_msg = ""
+    if status == "done":
+        _mq = get(mid) or {}
+        if _mq.get("paid") and not str(verified or "").strip() and not any(x.get("kind") == "verify" for x in _mq.get("log") or []
+                                                                         if float(x.get("t") or 0) > float(_mq.get("reopened_t") or 0)):
+            status = None
+            note = ((note + " | ") if note else "") + "close refused: no quality check yet"
+            _qc_msg = (" - NOT closed: a PAID job is closed only after your quality check. Open the real result (the page, the file, "
+                       "the answer you got) and check it against each thing they asked for, then send status done again with "
+                       "\"verified\": what you checked and what you saw. Anything missing: fix it first.")
+
     def f(d):
         m = next((x for x in d["missions"] if x["id"] == mid), None)
         if m is None:
             return
         now = time.time()
+        if str(verified or "").strip():
+            m["log"].append({"t": now, "kind": "verify", "text": " ".join(str(verified).split())[:800]})
         # 2026-11-08 (first real mission): three reports in one minute, the list twice - a new report within 15 min of the
         # last one REPLACES it in their chat (one message, one push)
         _lt = max([x["t"] for x in m["log"] if x["kind"] == "tell"] or [0])
@@ -436,6 +597,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
     _mut(f)
     if not out:
         return "no mission %s" % mid
+    if _qc_msg:
+        out["_qc"] = _qc_msg
     if tell:
         with _LK:
             try:
@@ -471,7 +634,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             json.dump(Q, open(OUTBOX, "w", encoding="utf-8"), ensure_ascii=False)
         if _shown:                             # 15/11: the options he showed stay with the job (links, prices) - when they pick,
             remember_options(mid, _shown)      # the job knows WHICH listing (outside the outbox lock: 22/11 deadlock)
-    return "mission %s: %s%s" % (mid, out["status"], (" - %s has your message in their chat" % (out.get("name") or "they")) if tell else _dupmsg)
+    return "mission %s: %s%s%s" % (mid, out["status"], (" - %s has your message in their chat" % (out.get("name") or "they")) if tell else _dupmsg,
+                                   out.get("_qc") or "")
 
 
 def requeue(q):

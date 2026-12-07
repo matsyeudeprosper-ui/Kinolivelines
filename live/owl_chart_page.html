@@ -642,7 +642,7 @@ function ctPaint(){const b=document.getElementById('cttype'),l=document.getEleme
 document.getElementById('cttype').onclick=()=>{try{localStorage.setItem('owlChartType',CTPB()?'silence':'pb');}catch(e){}
  viewOff=0;seen.first=true;ctPaint();toolsMenu(false);toolsDot();load();};
 if(!FULL){const cb=document.getElementById('cttype');if(cb)cb.style.display='none';}
-if(!CUSTOM&&!EQ){const cn=document.getElementById('custnote');if(cn){cn.href='/'+tok+'/compte#formules';cn.textContent=CL?'Normal candles · custom chart with Pro or Premium':'Bougies normales · graphique custom avec Pro ou Premium';cn.style.display='block';}}
+if(!CUSTOM&&!EQ){const cn=document.getElementById('custnote');if(cn){cn.href='/'+tok+'/compte#formules';cn.textContent=CL?'Normal candles':'Bougies normales';cn.style.display='block';}}
 (function(){const b=document.getElementById('legend');if(b)b.onclick=()=>{toolsMenu(false);lvLegend();};})();
 function toolsMenu(on){const m=document.getElementById('toolsmenu'),b=document.getElementById('tools');if(on===undefined)on=!m.classList.contains('on');m.classList.toggle('on',on);b.setAttribute('aria-expanded',on?'true':'false');}
 function toolsDot(){const d=document.getElementById('tools-dot');if(d)d.style.display=(RULER.on||PAST||HT.on||CTPB())?'block':'none';}

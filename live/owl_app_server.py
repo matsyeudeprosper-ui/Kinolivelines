@@ -963,7 +963,7 @@ def _plan_tier_block(u):
                 "voice": I.get("voice"), "trial_end": int(_PL.trial_end(u)) if pn == "decouverte_trial" else 0,
                 "no_remind": bool(ent(u.get("id")).get("no_remind"))}
     except Exception:
-        return {"name": "decouverte", "label": "Découverte", "label_en": "Discovery"}
+        return {"name": "decouverte", "label": "Kino", "label_en": "Kino"}
 
 
 def plan_of(u):
@@ -14251,12 +14251,8 @@ def _school_mod():
 
 
 def _school_full(user):
-    """the dojo and what follows: Essentiel and above, the family and the owner"""
-    try:
-        pn = plan_name(user)
-        return pn in ("essentiel", "pro", "premium", "owner", "decouverte_trial") or has(user.get("id"), "family")
-    except Exception:
-        return False
+    """the dojo and what follows - 2026-12-07 V2 (one universal account, no feature gate by membership): everyone"""
+    return True
 
 
 def _school_state(user, en):
@@ -17527,7 +17523,7 @@ def _gw_tick():
         time.sleep(120)
 
 
-def _chat_job_quote(cid, user, c, v):
+def _chat_job_quote(cid, user, c, v, renews=None):
     """2026-11-08 (owner: "normal talk free; serious help = the jobs Kino makes money with; PayPal - I approve each payment"):
     Kino wrote #prix <euros> | <job> -> an order (kino_pay, kind chatjob, EUR) and a pay card in the chat"""
     _rc()
@@ -17561,7 +17557,30 @@ def _chat_job_quote(cid, user, c, v):
     third = min(eur, float(_tm.group(1).replace(",", "."))) if _tm else 0.0
     if _tm:
         what = (what[:_tm.start()] + what[_tm.end():]).strip(" |")[:120] or "Kino"
+    # 2026-12-07 MONETISATION V2 (owner: "recurring service contracts, e.g. website management for 29 EUR a month"):
+    # "#prix 29 | site management | mensuel" = a monthly contract - each month a new card, the job runs while it is paid
+    _mo = re.search(r"\|\s*(?:mensuel|monthly)\s*(?=\||$)", what, re.I)
+    monthly = bool(_mo) or bool(renews)
+    if _mo:
+        what = (what[:_mo.start()] + what[_mo.end():]).strip(" |")[:120] or "Kino"
     if not 2 <= eur <= 500:
+        return
+    try:                                              # 2026-12-07 MONETISATION V2: the floor is enforced in code, not only in his prompt
+        import kino_economy as _KEq
+        _qok, _qf = _KEq.check_quote(eur, third)
+    except Exception:
+        _qok, _qf = True, 0
+    if not _qok:
+        _KO._log(cid, "QUOTE_UNDER_FLOOR", "%.2f EUR < floor %.2f (tiers %.2f): %s" % (eur, _qf, third, what[:80]))
+        try:
+            import kino_missions as _KMq
+            _KMq.feedback(user.get("id"), "My price card \"%s\" at %.2f EUR was NOT created: under my floor of %.2f EUR (what goes to others "
+                          "+ my minimum fee). I must re-quote at least %.2f EUR or offer a smaller scope - never say the card is there."
+                          % (what[:80], eur, _qf, _qf))
+        except Exception:
+            pass
+        _frq = _rc().member_lang(c, "fr") != "en"
+        _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Ce devis n'a pas été créé." if _frq else "This quote was not created.")))
         return
     day = time.strftime("%Y-%m-%d", time.gmtime())
     if sum(1 for x in _KPj._load()["invoices"] if x.get("kind") == "chatjob" and x.get("uid") == user.get("id") and x.get("day") == day) >= 5:
@@ -17572,12 +17591,12 @@ def _chat_job_quote(cid, user, c, v):
            for mm in ((_chat_load(user, cid) or c).get("msgs") or [])[-30:]):
         return
     ref = _KPj.manual(eur, what, kind="chatjob", method="paypal", cur="EUR", uid=user.get("id"), cid=cid, third=third,
-                      lang=_rc().member_lang(c, "fr"), name=user.get("name") or user.get("id"))
+                      lang=_rc().member_lang(c, "fr"), name=user.get("name") or user.get("id"), monthly=monthly, renews=renews or "")
     url = "https://kino.owltrader.duckdns.org/pay/%s/%s" % (ref, _KSj._token(ref))
     # 2026-11-08 (owner: "pay only if satisfied" for small jobs): up to 9 EUR, Kino delivers first - unless this person
     # already has a delivered small job left unpaid
     _owes = any((m.get("pay") or {}).get("status") == "owed" for m in (c.get("msgs") or []) if m.get("role") == "pay")
-    _pok, _pwhy = _payafter_ok(user, c, what) if eur <= 9 and not _owes else (False, "")
+    _pok, _pwhy = _payafter_ok(user, c, what) if eur <= 9 and not _owes and not monthly else (False, "")
     after = eur <= 9 and not _owes and _pok
     if eur <= 9 and not after:
         _KO._log(cid, "PAYAFTER_NO", "%s: %s" % (_pwhy or "owes", what[:80]))
@@ -17632,8 +17651,9 @@ def _chat_job_quote(cid, user, c, v):
     except Exception:
         _omid = None
     # 2026-11-14 (owner: 'clearly stating Kino's fees so the user knows'): the card shows what goes to others and his fee
+    _omid = renews or _omid
     _chat_mut(cid, lambda cc: _chat_msg(cc, "pay", pay={"ref": ref, "eur": eur, "what": what, "url": url, "mid": _omid,
-                                                        "third": round(third, 2), "fee": round(eur - third, 2),
+                                                        "third": round(third, 2), "fee": round(eur - third, 2), "monthly": monthly,
                                                         "status": ("owed" if _done else "trust") if after else "waiting", "after": after}))
     if after and not _done:
         try:
@@ -17729,6 +17749,30 @@ def _reminder_add(user, cid, v):
     _chat_mut(cid, lambda cc: _chat_msg(cc, "remind", what=what, at=int(at)))
 
 
+def _contracts_sweep():
+    """2026-12-07 MONETISATION V2: each monthly contract whose month is due gets its next price card in the chat (the same
+    #prix door: floor, duplicates); a card left unpaid 14 days ends the contract and he is told (never billed silently)."""
+    try:
+        import kino_missions as _KMc
+        for m, act in _KMc.contracts_due():
+            u = _user_by_id(m["uid"])
+            c = _chat_load(u, m["cid"]) if u else None
+            if not c:
+                continue
+            if act == "bill":
+                k = m["contract"]
+                _chat_job_quote(m["cid"], u, c, "%.2f | %s" % (float(k["eur"]), str(k.get("what") or m["what"])[:100]), renews=m["id"])
+                _KMc.contract_billed(m["id"])
+            elif act == "end":
+                _KMc.contract_end(m["id"], "the month's card stayed unpaid 14 days")
+    except Exception as _e:
+        try:
+            open(os.path.join(DIR, "robots", "chat_errors.log"), "a", encoding="utf-8").write(
+                "%s contracts_sweep %r\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), _e))
+        except Exception:
+            pass
+
+
 def _reminder_tick():
     _sw = 0
     while True:
@@ -17749,6 +17793,7 @@ def _reminder_tick():
                     except Exception:
                         pass
             threading.Thread(target=_sweep, daemon=True).start()
+            threading.Thread(target=_contracts_sweep, daemon=True).start()     # 2026-12-07 V2: monthly contracts
         try:
             with _REMIND_LK:
                 try:
@@ -17996,6 +18041,14 @@ def _chat_job_paid(x):
     """kino_pay.ON_PAID: a Kino Chat job is confirmed paid -> the card turns green and Kino starts the job in that chat"""
     if x.get("kind") != "chatjob" or not x.get("cid") or not x.get("uid"):
         return
+    try:                                              # 2026-12-07 MONETISATION V2: a VERIFIED payment is his real revenue (one ledger,
+        _rc()                                         # kino_income - test chats kept apart as not real; booked once per ref)
+        import kino_income as _KIb
+        if x.get("paid_usd"):
+            _KIb.book("revenue", float(x["paid_usd"]), "USD", src="chatjob:%s" % (x.get("payment") or "?"), ref=x["ref"],
+                      real=not str(x.get("uid") or "").startswith("kctest"), status="confirmed", note=str(x.get("what") or "")[:120])
+    except Exception:
+        pass
     u = _user_by_id(x["uid"])
     if not u:
         return
@@ -18045,8 +18098,13 @@ def _chat_job_paid(x):
     try:                                              # 2026-11-08 (owner: Kino s'en occupe): the work goes on in his sessions
         _rc()
         import kino_missions as _KMs
-        _KMs.create(x["uid"], x["cid"], x.get("what"), name=x.get("name") or "", lang=x.get("lang") or "fr", ref=x["ref"],
-                    eur=float(x.get("usd") or 0), paid=True, budget=float(x.get("third") or 0))
+        if x.get("renews") and _KMs.get(x["renews"]):          # 2026-12-07 V2: a month of a contract paid -> the same job goes on
+            _KMs.contract_paid(x["renews"], x["ref"])
+        else:
+            _nm = _KMs.create(x["uid"], x["cid"], x.get("what"), name=x.get("name") or "", lang=x.get("lang") or "fr", ref=x["ref"],
+                              eur=float(x.get("usd") or 0), paid=True, budget=float(x.get("third") or 0))
+            if _nm and x.get("monthly"):
+                _KMs.contract_open(_nm, float(x.get("usd") or 0), x.get("what") or "", x["ref"])
     except Exception:
         pass
 
@@ -21019,17 +21077,10 @@ def _one_memory(user, c):
             _dl = _PL.describe(_pn, _pu, _tzo, user)
             if _dl:
                 L.append(_dl + ". C'est une information pour toi : tu ne pousses jamais à payer, tu ne culpabilises jamais.")
-            _kl = _PL.kino_left(_pu, _pn, _tzo)
+            _kl = _PL.total_room(_pu, _pn, _tzo) if _pn != "owner" else None    # 2026-12-07 V2: free + economical room
             if _kl is not None and _kl <= 3:
                 L.append("Il ne peut plus t'écrire que %d fois aujourd'hui : si la conversation continue, dis-le simplement, comme un "
                          "ami (« on se reparle demain ? »), sans en faire un sujet." % _kl)
-            _e0 = ent(uid)
-            for _k, _lb in (("premium_until", "Premium"), ("strategy_until", "Pro"), ("manual_until", "Essentiel")):
-                _v = float(_e0.get(_k) or 0)
-                if _v and _v < time.time() < _v + 10 * 86400 and _pn.startswith("decouverte"):
-                    L.append("Sa formule %s s'est terminée le %s : il est revenu à Découverte. Tu restes le même avec lui ; tu n'en "
-                             "parles que s'il en parle, sans jamais insister." % (_lb, time.strftime("%d/%m", time.gmtime(_v))))
-                    break
         except Exception:
             pass
         _pf = _page_seen_facts(uid)                    # 2026-10-26: where he is in the app, what is on his screen
@@ -23118,25 +23169,39 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         # 2026-11-01 (owner: "only if the business is not making me lose money"): once the owner's blind lean test passed
         # (kino_model.json lean_ok), the plans below Premium talk with the small model - Sonnet cost ~0.11 $ a message,
         # more than an Essentiel member pays. Premium and the owner keep Sonnet (and the careful Opus below).
-        _plan_now = "owner"
+        # 2026-12-07 MONETISATION V2 (owner: "the same Kino, personality, intelligence, memory ... for everyone"; "when resources
+        # are limited, prefer more economical models"): the model follows RESOURCES, never a membership. A message past the free
+        # replies (econ) runs on the economical model; an image/document turn is booked "media"; the careful/debate Opus is for
+        # anyone while today's measured Opus spend for members is within the owner's budget (kino_economy.careful_ok).
+        _plan_now = "owner" if is_admin(_thread_user(cid, user) or user) else "member"
+        _jobtag = ""
         try:
-            _plan_now = plan_name(_thread_user(cid, user) or user)
-            if _plan_now not in ("premium", "owner") and (_jload(KINO_MODEL, {}) or {}).get("lean_ok") and _mdl != "haiku":
+            _lastm = next((x for x in reversed(c.get("msgs") or []) if x.get("role") in ("user", "image", "doc", "show")), {})
+            if not event and _lastm.get("econ"):
+                _mdl, _jobtag = "haiku", "fairuse"
+            elif not event and _lastm.get("role") in ("image", "doc"):
+                _jobtag = "media"
+            if _plan_now != "owner" and (_jload(KINO_MODEL, {}) or {}).get("lean_ok") and _mdl != "haiku":
                 _mdl = "haiku"
         except Exception:
             pass
+        try:
+            import kino_economy as _KEr
+            _careful_ok = _plan_now == "owner" or _KEr.careful_ok()
+        except Exception:
+            _careful_ok = _plan_now == "owner"
         _careful, _kn = False, {}
         try:                                                    # 2026-10-31 (kino_affect): a tense state makes him think with the
             import kino_affect as _KAf                          # stronger model - his feeling changes the machinery, not his words
             _kn = _KAf.knobs(uid)
             # 2026-11-01 (owner OK): not in the nightly sandbox test - it ran 8 Opus calls a night (~$4-6) for the same measure
-            if not event and _mdl == "sonnet" and _kn.get("careful") and _plan_now in ("premium", "owner") and \
+            if not event and _mdl == "sonnet" and _kn.get("careful") and _careful_ok and \
                     not getattr(__import__("kino_inner").PROBE, "sandbox", False):
                 _mdl, _careful = "opus", True
         except Exception:
             pass
         try:                                                    # 2026-11-21 (owner: "like a real human arguing on radio or TV"):
-            if not event and _mdl == "sonnet" and _plan_now in ("premium", "owner") and \
+            if not event and _mdl == "sonnet" and _careful_ok and \
                     __import__("kino_debate").active(cid) and not getattr(__import__("kino_inner").PROBE, "sandbox", False):
                 _mdl = "opus"                                   # a real discussion is thought with the strongest model
         except Exception:
@@ -23164,9 +23229,20 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         except Exception:
             pass
         _stg("context ready")
-        r = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, on_text=_ot, check=_KO.unknown_figures, log=os.path.join(CHAT_DIR, cid + ".log"),
-                     model=_mdl, images=None if event else _chat_images(c),   # 2026-10-31: their screenshot / PDF, seen
-                     shown=lambda: _STREAM_SHOWN.get(cid, ""))   # 2026-12-05: a rewrite continues after the words on screen
+        try:                                                    # 2026-12-07 V2: this turn's AI cost booked as fair-use / media
+            import robot_warm as _RWt
+            _RWt._TL.job = _jobtag
+        except Exception:
+            pass
+        try:
+            r = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, on_text=_ot, check=_KO.unknown_figures, log=os.path.join(CHAT_DIR, cid + ".log"),
+                         model=_mdl, images=None if event else _chat_images(c),   # 2026-10-31: their screenshot / PDF, seen
+                         shown=lambda: _STREAM_SHOWN.get(cid, ""))   # 2026-12-05: a rewrite continues after the words on screen
+        finally:
+            try:
+                _RWt._TL.job = ""
+            except Exception:
+                pass
     except BaseException:
         _release()
         raise
@@ -24018,39 +24094,22 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 # the work was running and promised it twice. It becomes a real one-off mission for his work sessions.
                 try:
                     import kino_missions as _KMs
-                    # 2026-12-07 (owner: "He shouldn't reject five requests because an unrelated manuscript mission from two
-                    # days ago is still open"): a continuation of an open job of this chat (her logo, her colours, her bottle
-                    # = one project) joins that job; only jobs touched in the last 48 h count toward the free limit.
-                    _same = _KMs.which_job(uid, cid, v.strip())
-                    if _same:
-                        _KMs.update(_same, note="Nouvelle demande dans la conversation (même projet) : " + v.strip()[:900], status="open", next_h=0)
-                        _KMs.wake(_same)
-                        _KO._log(cid, "MISSION", "%s <- #travail (joined open job) %s" % (_same, v[:150]))
-                        raise StopIteration
-                    _last = lambda m: max([float(x.get("t") or 0) for x in m.get("log") or []] + [float(m.get("t") or 0)])
-                    _free = [m for m in _KMs.for_uid(uid) if m["status"] in _KMs.OPEN and not m.get("paid") and not m.get("ref")
-                             and time.time() - _last(m) < 48 * 3600]
-                    _mid = _KMs.create(uid, cid, v.strip(), name=user.get("name") or "", lang=_rc().member_lang(c, "fr")) if len(_free) < 3 else None
-                    _KO._log(cid, "MISSION", "%s <- #travail %s" % (_mid or "REFUSED (3 free active)", v[:150]))
-                    if _mid:                       # 2026-12-07: the images this person sent lately, where the desk can open them
+                    # 2026-12-07 MONETISATION V2: one door (kino_missions.admit) - same project joins the open job, the
+                    # 3-free-jobs cap is gone (technical workload + goodwill budget instead), every refusal reaches his journal
+                    _ad = _KMs.admit(uid, cid, v.strip(), name=user.get("name") or "", lang=_rc().member_lang(c, "fr"))
+                    _mid = _ad.get("mid") if _ad.get("ok") and not _ad.get("joined") else None
+                    _KO._log(cid, "MISSION", "%s <- #travail %s" % (_ad.get("mid") if _ad.get("ok") else "REFUSED (%s)" % _ad.get("why"), v[:150]))
+                    if _ad.get("ok"):              # 2026-12-07: the images this person sent lately, where the desk can open them
                         _din = os.path.join(r"C:\KinoWorld\inbox\chat", str(uid))
                         _imgs = sorted([f for f in os.listdir(_din) if time.time() - os.path.getmtime(os.path.join(_din, f)) < 3 * 86400]
                                        if os.path.isdir(_din) else [])[-6:]
                         if _imgs:
-                            _KMs.update(_mid, note="Images envoyées par la personne dans la conversation (3 derniers jours) : " +
+                            _KMs.update(_ad["mid"], note="Images envoyées par la personne dans la conversation (3 derniers jours) : " +
                                         " ; ".join(os.path.join(_din, f) for f in _imgs))
-                    if not _mid:
-                        try:                       # 2026-12-07: he must never believe he is working on it - his next turn sees it
-                            import kino_life as _KLr
-                            _KLr.add_entry("I could NOT start a job I just promised (3 free jobs already active for this person): "
-                                           "I must tell them plainly and not say I am working on it.", "work", uid=uid)
-                        except Exception:
-                            pass
-                        _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Kino a déjà 3 tâches gratuites en cours pour toi : celle-ci attend qu'une se termine."
+                    else:
+                        _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Ce travail n'a pas encore démarré."
                                                                             if _rc().member_lang(c, "fr") != "en" else
-                                                                            "Kino already has 3 free tasks running for you: this one waits for one to finish.")))
-                except StopIteration:
-                    pass
+                                                                            "This job has not started yet.")))
                 except Exception:
                     pass
             elif k in ("tresorier", "treasurer") and v and is_admin(user):
@@ -29041,10 +29100,12 @@ def chat_send(user, body):
         _pn = plan_name(user)
         _tzo = int(_tz_of(user.get("id")).get("off") or 0)
         _pu = _person(user.get("id"))
-        _left = _PL.kino_left(_pu, _pn, _tzo)
-        _kcfree = c.get("app") == "kinochat" and _pn in ("decouverte", "decouverte_trial")
-        if _kcfree:          # 2026-11-08 (owner: "normal talk free - real work is what we charge"): a wide daily room to talk
-            _left = max(0, KC_FREE_DAY - _PL.replies_today(_pu, _tzo)) + _PL.extra(_pu)
+        # 2026-12-07 MONETISATION V2 (owner: "30 free standard replies a day for everyone ... minimise restrictions while keeping
+        # costs sustainable"): the free replies, then the same Kino on the economical model within the fair-use budget
+        # (kino_economy.overflow_ok), then the live-conversation grace, then the card. Talk about a PAID job is in its price.
+        _gate = _reply_gate(user, c)
+        _econ = _gate == "econ"
+        _left = 0 if _gate == "cap" else 1
         if _left == 0:
             # 2026-11-08 (owner: a Kino Chat newcomer hit the limit in the middle of building their project - "that sucks"):
             # the allowance never cuts a live conversation mid-way. While they are actively talking (last message < 30 min),
@@ -29062,14 +29123,15 @@ def chat_send(user, body):
                 _chat_mut(c["id"], _gput)
                 c = _chat_load(user, c["id"]) or c
             else:
-                return {"ok": False, "err": "cap", "plan": _pn, "label": _PL.info(_pn)["label"], "cap": _PL.info(_pn).get("replies"),
-                        "month": _PL.info(_pn).get("month"), "pack": _PL.PACK}
+                return {"ok": False, "err": "cap", "plan": "kino", "label": "Kino", "cap": _PL.info(_pn).get("replies"), "month": None,
+                        "pack": [], "renew": "tomorrow"}
         else:
-            _PL.note_reply(_pu, _tzo, _pn if not _kcfree or _PL.replies_today(_pu, _tzo) >= KC_FREE_DAY else None)
             if c.get("last_today"):                  # room again (a gift, a pack, a higher allowance): not the last reply any more
                 _chat_mut(c["id"], lambda cc: cc.pop("last_today", None) or True)
                 c = _chat_load(user, c["id"]) or c
     _ex = {"voice": True} if body.get("voice") else {}
+    if locals().get("_econ"):                    # 2026-12-07 V2: past the free replies - this turn runs on the economical model
+        _ex["econ"] = 1
     rp = body.get("reply") if isinstance(body.get("reply"), dict) else None     # 2026-10-20 (owner UI item 1): a quoted message
     if rp and str(rp.get("text") or "").strip():
         _ex["reply"] = {"who": "ai" if rp.get("who") == "ai" else "me", "text": str(rp["text"])[:200], "i": int(rp.get("i") or 0) if str(rp.get("i") or "0").isdigit() else 0}
@@ -29974,13 +30036,12 @@ def chat_image(user, body):
         return {"ok": False, "err": "missing"}
     if _CHAT_Q.get(c["id"]):
         return {"ok": False, "err": "busy"}
-    if not is_admin(user):                           # 2026-10-27: the plan's replies a day (owl_plans), per person
-        _pn = plan_name(user)
-        _tzo = int(_tz_of(user.get("id")).get("off") or 0)
-        _pu = _person(user.get("id"))
-        if _PL.kino_left(_pu, _pn, _tzo) == 0:
-            return {"ok": False, "err": "cap", "plan": _pn, "label": _PL.info(_pn)["label"], "cap": _PL.info(_pn).get("replies")}
-        _PL.note_reply(_pu, _tzo, _pn)
+    if not is_admin(user):                           # 2026-12-07 V2 (owner: "Do not automatically count uploaded images as conversation
+        _tzo = int(_tz_of(user.get("id")).get("off") or 0)       # replies. Track their actual processing costs separately"):
+        _pu = _person(user.get("id"))                            # not a reply; their cost is booked "media" (_one_turn_body);
+        if _PL.media_today(_pu, _tzo) >= MEDIA_DAY:              # only a technical daily limit against floods
+            return {"ok": False, "err": "media_day", "cap": MEDIA_DAY}
+        _PL.note_media(_pu, _tzo)
     d = str(body.get("data") or "")
     if d.startswith("data:"):
         d = d.split(",", 1)[-1]
@@ -30079,13 +30140,12 @@ def chat_doc(user, body):
         return {"ok": False, "err": "missing"}
     if _CHAT_Q.get(c["id"]):
         return {"ok": False, "err": "busy"}
-    if not is_admin(user):                           # 2026-10-27: the plan's replies a day (owl_plans), per person
-        _pn = plan_name(user)
-        _tzo = int(_tz_of(user.get("id")).get("off") or 0)
-        _pu = _person(user.get("id"))
-        if _PL.kino_left(_pu, _pn, _tzo) == 0:
-            return {"ok": False, "err": "cap", "plan": _pn, "label": _PL.info(_pn)["label"], "cap": _PL.info(_pn).get("replies")}
-        _PL.note_reply(_pu, _tzo, _pn)
+    if not is_admin(user):                           # 2026-12-07 V2 (owner: "Do not automatically count uploaded images as conversation
+        _tzo = int(_tz_of(user.get("id")).get("off") or 0)       # replies. Track their actual processing costs separately"):
+        _pu = _person(user.get("id"))                            # not a reply; their cost is booked "media" (_one_turn_body);
+        if _PL.media_today(_pu, _tzo) >= MEDIA_DAY:              # only a technical daily limit against floods
+            return {"ok": False, "err": "media_day", "cap": MEDIA_DAY}
+        _PL.note_media(_pu, _tzo)
     d = str(body.get("data") or "")
     if d.startswith("data:"):
         d = d.split(",", 1)[-1]
@@ -30185,7 +30245,44 @@ def _read_shot(cid, user, fn, note):
         pass
 
 
-KC_FREE_DAY = 60        # 2026-11-08: Kino Chat free talk a day (jobs are paid apart; see _chat_job_quote)
+KC_FREE_DAY = 60        # 2026-11-08 (kept for reference; 12-07 V2: 30 free + the economical fair-use room replaces it, never fewer)
+MEDIA_DAY = 40          # 2026-12-07 V2: images / documents a person may send a day (technical flood limit, not a sale)
+
+
+def _paid_job_open(user, pu, cid):
+    """2026-12-07 V2 (owner: "Communication ... related to a paid mission are included in its price"): this chat has a PAID job open"""
+    try:
+        import kino_missions as _KMp
+        ids = {user.get("id"), pu}
+        return any(m.get("paid") and m["status"] in _KMp.OPEN and m.get("uid") in ids and m.get("cid") == cid
+                   for m in _KMp._load()["missions"])
+    except Exception:
+        return False
+
+
+def _reply_gate(user, c):
+    """2026-12-07 MONETISATION V2 - may Kino answer this message, and how? Counts it.
+      "paid"  - the chat has a paid job open: not counted (in the job's price)
+      "std"   - one of the free standard replies of the day (plus any gift/pack credit already owned - kept, never removed)
+      "econ"  - past them: the same Kino on the economical model, within the fair-use budget (kino_economy.overflow_ok)
+      "cap"   - nothing left today (the caller may still grant the live-conversation grace)"""
+    _pn = plan_name(user)
+    _tzo = int(_tz_of(user.get("id")).get("off") or 0)
+    _pu = _person(user.get("id"))
+    if _paid_job_open(user, _pu, c.get("id")):
+        return "paid"
+    if _PL.kino_left(_pu, _pn, _tzo) != 0:
+        _PL.note_reply(_pu, _tzo, _pn)
+        return "std"
+    try:
+        import kino_economy as _KEc
+        ok, _why = _KEc.overflow_ok(_pu, _PL.overflow_today(_pu, _tzo))
+    except Exception:
+        ok = False
+    if ok:
+        _PL.note_overflow(_pu, _tzo)
+        return "econ"
+    return "cap"
 CAP_GRACE = 12          # 2026-11-08: replies past the allowance while a conversation is live (see chat_send)
 CHAT_REACTS = ("👍", "❤️", "😂", "😮", "😢", "👎", "🔥", "🙏", "💚")
 
@@ -32220,13 +32317,8 @@ def chat_show(user, body):
         return {"ok": False, "err": "missing"}
     if _CHAT_Q.get(c["id"]):
         return {"ok": False, "err": "busy"}
-    if not is_admin(user):                           # 2026-10-27: the plan's replies a day (owl_plans), per person
-        _pn = plan_name(user)
-        _tzo = int(_tz_of(user.get("id")).get("off") or 0)
-        _pu = _person(user.get("id"))
-        if _PL.kino_left(_pu, _pn, _tzo) == 0:
-            return {"ok": False, "err": "cap", "plan": _pn, "label": _PL.info(_pn)["label"], "cap": _PL.info(_pn).get("replies")}
-        _PL.note_reply(_pu, _tzo, _pn)
+    if not is_admin(user) and _reply_gate(user, c) == "cap":     # 2026-12-07 V2: the same door as a written message
+        return {"ok": False, "err": "cap", "plan": "kino", "label": "Kino", "pack": [], "renew": "tomorrow"}
     mk = str(body.get("market") or _chat_market(c))
     tf = str(body.get("tf") or "M5")
     marks = []
@@ -35299,8 +35391,7 @@ def landing_payload():
     except Exception:
         out["robot"] = None
     try:                                   # 2026-11-02: the plans strip on the landing, from the real plan table
-        out["plans"] = [{"k": k, "label": _PL.PLAN_INFO[k]["label"], "label_en": _PL.PLAN_INFO[k]["label_en"], "usd": _PL.PLAN_INFO[k]["usd"]}
-                        for k in ("decouverte", "essentiel", "pro", "premium") if k in _PL.PLAN_INFO]
+        out["plans"] = []                  # 2026-12-07 V2: no subscription plans are sold (talk free, hire Kino for work)
     except Exception:
         out["plans"] = []
     _LAND_CACHE[0], _LAND_CACHE[1] = time.time(), out
@@ -38923,7 +39014,7 @@ def handle_activate(form, origin="https://owltrader.duckdns.org"):
     if pkg_chosen == "free" or action == "free":          # 2026-10-27: Découverte - no code, no payment
         return _activate_free(name, pwd, tg, raw_login, referred_by)
     if action == "buy" and pkg_chosen in ("manual", "strategy", "premium"):
-        buy = pkg_chosen
+        return _activate_free(name, pwd, tg, raw_login, referred_by)   # 2026-12-07 V2: Kino plans are no longer sold - one free account
     if action == "pending" and pkg_chosen in ("family", "manual", "strategy", "premium") and not pwd:
         if name and not rate_limited(("pend", name.lower()), limit=2):
             rate_fail(("pend", name.lower()))
@@ -39581,7 +39672,7 @@ class H(BaseHTTPRequestHandler):
                         if "</body>" in _b and "id=\"kpgtab\"" not in _b and "id=\"kptab\"" not in _b and "embed=" not in self.path:
                             _first = "0"                 # 2026-10-27: day one - a new member's first visit opens Kino by himself
                             try:
-                                if not _person_main(_uk.get("id")) and plan_name(_uk) == "decouverte_trial":
+                                if not _person_main(_uk.get("id")) and _PL.trial_end(_uk) > time.time():   # first week of a new account
                                     _first = "1"
                             except Exception:
                                 pass
@@ -40369,8 +40460,8 @@ class H(BaseHTTPRequestHandler):
                 _fb = _upb.parse_qs(self.rfile.read(ln).decode("utf-8", "replace"))
                 pkg = (_fb.get("pkg", [""])[0] or "").strip()
                 cfg = nest_config()
-                if pkg not in PACKAGES:
-                    self._send(json.dumps({"ok": False, "err": "bad pkg"}), "application/json")
+                if pkg not in PACKAGES or pkg in ("manual", "strategy", "premium"):   # 2026-12-07 V2: Kino plans not sold
+                    self._send(json.dumps({"ok": False, "err": "not offered" if pkg in PACKAGES else "bad pkg"}), "application/json")
                     return
                 if not cfg.get("np_api_key"):
                     self._send(json.dumps({"ok": False, "err": "not ready"}), "application/json")

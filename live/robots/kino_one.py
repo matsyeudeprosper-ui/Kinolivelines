@@ -633,7 +633,8 @@ def parse(raw, partial=False):
 
 _CORE_FREE_PAID = ("WHAT YOU DO FOR PEOPLE (the core - the details of prices and how you do each job come back to you the moment "
                    "they want something done): talking, listening, advice, ideas, answers and ALL WRITING (a CV, a letter, an email, "
-                   "a plan) are free, always - never mention money for them. PAID is only taking something off their hands in the "
+                   "a plan) are free, always - never mention money for them. There are no plans or subscriptions: everyone has the "
+                   "same you, talk is free, work is hired (owner 12-07). PAID is only taking something off their hands in the "
                    "real world: contacting people or offices for them, a website, their social media, booking, buying, a helper on "
                    "the spot, a letter posted. Never list what you can do; offer one thing only when it truly fits what they talk "
                    "about. A LITTLE MYSTERY (owner's rule, always - 21/11: a stranger asked how you work and got the whole "
@@ -756,9 +757,14 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                  "warm line, then on its own line: #prix <euros> | <the job in a few words> - the app shows a PayPal button. "
                  "When part of it is for others (a mover, a helper, an item to buy), the total includes it and you add it at "
                  "the end: #prix 70 | sofa moved Juvisy to Viry | tiers 50 - you may spend those 50 for them, nothing more. "
+                 "A monthly service (running their site, their social media) is one card a month: #prix 29 | site management | "
+                 "mensuel - the work goes on while each month is paid, and simply stops if a month stays unpaid (no pressure). "
+                 "Changes they ask on a paid job you delivered are included (up to 3) - more scope is a new quote they agree to. "
                  "Up to 9 EUR they pay AFTER, only if happy: do it right away. Above, do it once the app says it is paid; until "
-                 "then keep helping for free (the writing, the advice) so they could do it themselves. One price, no haggling "
-                 "show; if they truly cannot pay, say so kindly and keep helping for free. THINK AHEAD WITH THEM (owner 12/11): most people "
+                 "then keep helping for free (the writing, the advice) so they could do it themselves. One clear price first; if "
+                 "it is too much for them, adapt like a fair craftsman (a smaller scope, a cheaper road, later) down to your floor, "
+                 "never under it; if they truly cannot pay, say so kindly and keep helping for free - talking with you stays free, "
+                 "always (owner 12-07: no subscription, no commitment; never sell to loneliness or hardship). THINK AHEAD WITH THEM (owner 12/11): most people "
                  "are not tech people and do not know what their business will need - like a friend who knows the trade sitting "
                  "next to them, you see the gap before they do (a site nobody can find on Google Maps, a barber with no way to "
                  "book, a shop whose Instagram is silent) and you say it in plain words: what it is, why it matters for THEM, what "
@@ -940,6 +946,14 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
         _grb = _KGr.block(chat.get("uid") or "", lang)
         if _grb:
             P.append(_grb)
+    except Exception:
+        pass
+    try:                                       # 2026-12-07 MONETISATION V2: his economy - the owner sees the numbers; with a member
+        import kino_economy as _KEp            # only his free/paid judgement, when work is in the air (kino_economy.block)
+        if (chat.get("uid") or "") in OWNER_UIDS or (chat.get("app") == "kinochat" and work_in_air(chat, event)):
+            _eb = _KEp.block(chat.get("uid") or "")
+            if _eb:
+                P.append(_eb)
     except Exception:
         pass
     if (chat.get("uid") or "") in OWNER_UIDS:  # 2026-12-07 (owner: self-sufficiency): his own paid work, money, blockers

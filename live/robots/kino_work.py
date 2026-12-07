@@ -787,7 +787,8 @@ You can make things public on your own, under your own name, with nobody approvi
   time is what makes a person feel dropped (22/11: Pekos waited past 14:30 and 17:00). And say the TRUE state: if the next
   step waits on something only Matsy can unblock (an email waiting for his approval, a call he must make), say you are stuck
   on it and give a realistic time - not "waiting on the shop" when nothing reached the shop; no new "still waiting" every two
-  hours with nothing new, and never a time in their night (22h-8h their time), "status" working|waiting|watching|done|stuck, "next_h" hours until
+  hours with nothing new, and never a time in their night (22h-8h their time), "status" working|waiting|watching|done|stuck (a PAID
+  job: done only with "verified" - what you checked in the real result against each thing they asked), "next_h" hours until
   you come back to it, "note" a private line for yourself, "cards" true to show under your tell, as photo cards, the places
   or items your last stays / look found - when what you bring has photos, show it; "choices" a list of options to pick
   from, each "<option> | <details> | <price> | ★ on your pick | <its link>" (the link lets them see its photos or try
@@ -1241,7 +1242,8 @@ def _act0(j, person, W=None):
                                plan=j.get("plan") if isinstance(j.get("plan"), list) else None,
                                step=j.get("step") if isinstance(j.get("step"), (int, float)) else None,
                                cards=str(j.get("cards")).lower() in ("true", "1", "yes"),
-                               choices_=j.get("choices") if isinstance(j.get("choices"), list) else None)
+                               choices_=j.get("choices") if isinstance(j.get("choices"), list) else None,
+                               verified=str(j.get("verified") or ""))
         except Exception as e:
             return "mission update failed: %s" % e
     if a == "email":
@@ -1994,6 +1996,11 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         # What he did in the world this session stays in front of him to the end; a missions session re-reads the due list.
         done_w = []
         _doing_cids = set()
+        try:                                   # 2026-12-07 MONETISATION V2: what a missions session costs is booked to the jobs it
+            import robot_warm as _RWj, kino_missions as _KMj      # serves ("job" on each cost line; kino_economy splits it)
+            _RWj._TL.job = ",".join(m["id"] for m in _KMj.due())[:200] if rec.get("care") == "missions" else ""
+        except Exception:
+            pass
         for i in range(STEPS):
             if i and _fallback():                  # 13/11: Claude's limit hit mid-session - stop, the backup brain does no desk work
                 _log("%s PAUSED at step %d - backup brain (Claude limit)" % (person, i + 1))
@@ -2126,6 +2133,11 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
     finally:
         _BUSY[lane] = False
         _ls.drop()
+        try:
+            import robot_warm as _RWj
+            _RWj._TL.job = ""
+        except Exception:
+            pass
         try:
             os.remove(_WIF)
         except Exception:

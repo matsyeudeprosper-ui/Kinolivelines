@@ -795,12 +795,12 @@ function sendImg(f){var url=URL.createObjectURL(f),im=new Image();im.onload=func
   cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);URL.revokeObjectURL(url);
   var q=.85,d=cv.toDataURL('image/jpeg',q);while(d.length>2500000&&q>.4){q-=.15;d=cv.toDataURL('image/jpeg',q)}
   var note=tx.value.trim();tx.value='';auto();toast(T('J’envoie ta photo…','Sending your photo…'));
-  post('chat_image',{id:CID,data:d,note:note}).then(function(j){if(j&&j.ok){FAST=Date.now()+90000;load(true).then(loop)}else{if(note){tx.value=note;auto()}toast(j&&j.err==='busy'?T('Kino répond encore, un instant…','Kino is still answering…'):T('Photo refusée.','Photo refused.'))}}).catch(function(){toast(T('Hors ligne.','Offline.'))})};
+  post('chat_image',{id:CID,data:d,note:note}).then(function(j){if(j&&j.ok){FAST=Date.now()+90000;load(true).then(loop)}else{if(note){tx.value=note;auto()}if(j&&j.err==='media_day'){capSh(j);return}toast(j&&j.err==='busy'?T('Kino répond encore, un instant…','Kino is still answering…'):T('Photo refusée.','Photo refused.'))}}).catch(function(){toast(T('Hors ligne.','Offline.'))})};
  im.onerror=function(){toast(T('Image illisible.','Unreadable image.'))};im.src=url}
 function sendDoc(f){var nm=f.name||'document';if(/\.doc$/i.test(nm)){toast(T('Ancien format Word : enregistre-le en .docx ou en PDF.','Old Word format: save it as .docx or PDF.'),4000);return}
  if(f.size>8000000){toast(T('Document trop lourd (8 Mo max).','Document too big (8 MB max).'));return}
  var r=new FileReader();r.onload=function(){var note=tx.value.trim();tx.value='';auto();toast(T('J’envoie ton document…','Sending your document…'));
-  post('chat_doc',{id:CID,data:r.result,name:nm,note:note}).then(function(j){if(j&&j.ok){FAST=Date.now()+90000;load(true).then(loop)}else toast(T('Document refusé (PDF, Word .docx ou texte).','Document refused (PDF, Word .docx or text).'),4000)}).catch(function(){toast(T('Hors ligne.','Offline.'))})};r.readAsDataURL(f)}
+  post('chat_doc',{id:CID,data:r.result,name:nm,note:note}).then(function(j){if(j&&j.ok){FAST=Date.now()+90000;load(true).then(loop)}else if(j&&j.err==='media_day')capSh(j);else toast(T('Document refusé (PDF, Word .docx ou texte).','Document refused (PDF, Word .docx or text).'),4000)}).catch(function(){toast(T('Hors ligne.','Offline.'))})};r.readAsDataURL(f)}
 
 // ---- 2026-11-08 (owner: "hold a message for a menu, swipe right to reply - like the trading app"): message features
 var RXL=['👍','💚','😂','😮','😢','👎'];
@@ -1075,10 +1075,11 @@ window.addEventListener('popstate',function(){GUARD=false;if(uiTop())guard();els
 
 // ---- 2026-11-08 (owner: a newcomer hit the limit mid-project): Kino already landed the day in his last reply; this card says
 // it kindly, keeps their words in the box, and shows the ways on
-function capSh(j){var lab=j.label||'';var month=!!j.month;
- shOpen('<div class="capc"><div class="ic">🌙</div><h3>'+T('On a bien avancé aujourd’hui','We got a lot done today')+'</h3><p>'+(month?
-  T('Ta formule '+esc(lab)+' compte '+j.month+' réponses par mois, et elles sont utilisées. Kino reprend le mois prochain : il n’oublie rien.','Your '+esc(lab)+' plan counts '+j.month+' replies a month, and they are used. Kino picks up next month: he forgets nothing.')
-  :T('Tes messages gratuits du jour sont utilisés. Kino reprend demain matin, exactement là où vous en étiez : ton message t’attend dans la case.','Your free messages for today are used. Kino picks up tomorrow morning, exactly where you left off: your message is waiting in the box.'))+'</p>'+
+function capSh(j){var lab=j.label||'';var month=!!j.month;   /* 2026-12-07 V2: no plans - the day's free talk is used; a paid job's talk is never counted */
+ shOpen('<div class="capc"><div class="ic">🌙</div><h3>'+T('On a bien avancé aujourd’hui','We got a lot done today')+'</h3><p>'+(j.err==='media_day'?
+  T('Assez de photos et de fichiers pour aujourd’hui. Envoie la suite demain, Kino n’oublie rien.','Enough photos and files for today. Send the rest tomorrow, Kino forgets nothing.')
+  :T('Tes messages gratuits du jour sont utilisés. Kino reprend demain matin, exactement là où vous en étiez : ton message t’attend dans la case.','Your free messages for today are used. Kino picks up tomorrow morning, exactly where you left off: your message is waiting in the box.')+' '+
+  T('Un travail payé avec lui continue, lui, sans limite.','A paid job with him goes on, without limit.'))+'</p>'+
   '<button class="btn g" onclick="this.closest(\'.sh\').classList.remove(\'on\')">'+T('À demain','See you tomorrow')+'</button></div>');
  var b=$('cpk');if(b)b.onclick=function(){b.disabled=true;post('msg_pack_buy',{pack:'msgs-300'}).then(function(r){if(r&&r.ok&&r.url)window.open(r.url,'_blank');else b.disabled=false})}}
 

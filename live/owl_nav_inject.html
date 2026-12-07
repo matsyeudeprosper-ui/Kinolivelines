@@ -113,7 +113,7 @@ body.k-sec .hero{display:none!important}
     home; what it was going for opens in the new design */
  if(sub==='home'){var OLD={offres:'compte#formules',set:'compte',marche:'robot?id=owl&tab=live',robot:'robot?id=owl&tab=live',hist:'robot?id=owl&tab=perf'}[(location.hash||'').slice(1)];
   if(OLD){location.replace('/'+tok+'/'+OLD);return;}}
- var TITLES={home:[T('Accueil','Home'),''],compte:[T('Compte','Account'),T('Ta formule, ton compte, tes réglages','Your plan, account and settings')],
+ var TITLES={home:[T('Accueil','Home'),''],compte:[T('Compte','Account'),T('Ton compte, tes réglages','Your account and settings')],
   mesrobots:[T('Mes robots','My robots'),T('Construits avec Kino · leurs résultats','Built with Kino · their results')],
   robots:[T('Robots','Robots'),T('Le robot de ton compte · tests · labo','Your account’s robot · tests · lab')],
   place:[T('La place','Marketplace'),T('Les robots créés par Kino et les membres','Robots made by Kino and members')],
@@ -123,8 +123,8 @@ body.k-sec .hero{display:none!important}
  var DT={home:[T('Aujourd’hui','Today'),T('Ton compte et ton robot en ce moment','Your account and robot right now')],
   marche:[T('Marché','Market'),T('En direct · ce que voient tes robots','Live · what your robots see')],robot:[T('Marché','Market'),T('En direct','Live')],
   hist:[T('Performance · L’Owl','Performance · the Owl'),T('Le robot de ton compte, jour par jour','Your account’s robot, day by day')],
-  set:[T('Réglages','Settings'),T('Notifications, application, abonnement','Notifications, app, plan')],nid:[T('Le Nid','The Nest'),T('Tous les comptes','All accounts')],
-  offres:[T('Formules','Plans'),'']};
+  set:[T('Réglages','Settings'),T('Notifications, application','Notifications, app')],nid:[T('Le Nid','The Nest'),T('Tous les comptes','All accounts')],
+  offres:[T('Sans abonnement','No subscription'),'']};
  function sec(){return (location.hash||'').slice(1)||'home';}
  function key(){if(dash){var h=sec();return {marche:'home',robot:'home',hist:'home',set:'compte',nid:'compte',offres:'compte'}[h]||'home';}
   return ({tests:'mesrobots',wealth:'compte',parrainage:'compte',kino:'compte',rentabilite:'home',robot:'mesrobots',ecole:'home'}[sub])||sub||'home';}

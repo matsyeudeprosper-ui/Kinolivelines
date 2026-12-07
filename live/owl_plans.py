@@ -34,16 +34,17 @@ _LOCK = threading.Lock()
 # "custom_tests" = robot tests a month that use the pullback chart (its states are the slow part of a test: ~50 ms a bar).
 # 2026-11-07 (owner: Kino Chat / Telegram calls): free plans get 5 call minutes a month (~0.25 $ each).
 PLAN_INFO = {
-    # 2026-12-07 (owner: "Talk for free. Pay for work." - no mandatory subscription): everyone gets the same 30 free replies a
-    # day (experimental fair-use allowance, to be re-sized on real costs); paid plans are no longer sold, current ones run out.
-    "decouverte":       {"label": "Découverte", "label_en": "Discovery", "usd": 0, "replies": 30, "tests": 2, "voice": 5,
-                         # 2026-11-28 (owner): "new users need to get hooked by the full power of Kino" - his own life
-                         # (writing first, missing them, night mind) is on for the free plan too
-                         "markets": False, "background": True, "auto_h": 0, "custom_chart": False, "custom_tests": 0},
-    "decouverte_trial": {"label": "Découverte · essai", "label_en": "Discovery · trial", "usd": 0, "replies": 30, "tests": 2,
-                         "voice": 5, "markets": False, "background": True, "auto_h": 1, "custom_chart": False, "custom_tests": 0},
+    # 2026-12-07 MONETISATION V2 (owner: "Don't sell access to Kino. Sell what Kino can accomplish."): ONE universal account.
+    # Every feature is ON for everyone (no membership gate); the numbers below are only fair-use quantities sized on cost
+    # (experimental, to be re-sized on measured costs - kino_economy). 30 replies a day; past them the chat moves to the
+    # economical model while the budget allows (owl_app_server _fair_use), it never forces a purchase. The key stays
+    # "decouverte" so old records keep working; "decouverte_trial" is the same thing (no trial any more).
+    "decouverte":       {"label": "Kino", "label_en": "Kino", "usd": 0, "replies": 30, "tests": 5, "voice": 5,
+                         "markets": True, "background": True, "auto_h": 1, "custom_chart": True, "custom_tests": 2},
+    "decouverte_trial": {"label": "Kino", "label_en": "Kino", "usd": 0, "replies": 30, "tests": 5, "voice": 5,
+                         "markets": True, "background": True, "auto_h": 1, "custom_chart": True, "custom_tests": 2},
     "essentiel":        {"label": "Essentiel", "label_en": "Essential", "usd": 19, "replies": None, "month": 400, "tests": 5, "voice": 5,
-                         "markets": False, "background": True, "auto_h": 0, "custom_chart": False, "custom_tests": 0},
+                         "markets": True, "background": True, "auto_h": 1, "custom_chart": True, "custom_tests": 2},   # 12-07: never below the free account
     "pro":              {"label": "Pro", "label_en": "Pro", "usd": 49, "replies": None, "month": 1200, "tests": None, "voice": 30,
                          "markets": True, "background": True, "auto_h": 10, "custom_chart": True, "custom_tests": 10},
     "premium":          {"label": "Premium", "label_en": "Premium", "usd": 119, "replies": None, "month": 600, "tests": None, "voice": 60,
@@ -52,7 +53,11 @@ PLAN_INFO = {
                          "markets": True, "background": True, "auto_h": None, "custom_chart": True, "custom_tests": None},
 }
 ORDER = ("decouverte", "decouverte_trial", "essentiel", "pro", "premium", "owner")
-PACK = {"msgs-300": {"usd": 9, "n": 300}}       # 2026-11-01: a top-up when the month runs out
+# 2026-12-07 V2: no plan and no pack is SOLD any more (SOLD empty). The paid entries stay only so a member who already paid keeps
+# exactly what they bought until it ends, and an invoice paid before the switch is still credited (PACK).
+SOLD = ()
+LEGACY_PAID = ("essentiel", "pro", "premium")
+PACK = {"msgs-300": {"usd": 9, "n": 300}}       # legacy: credited if an old invoice is paid, never offered
 
 
 def _start(user):
@@ -88,9 +93,7 @@ def plan_of(user, e, now=None, owner=False, family=False):
         return "pro"
     if float(e.get("manual_until") or 0) > now:
         return "essentiel"
-    if trial_end(user) > now:
-        return "decouverte_trial"
-    return "decouverte"
+    return "decouverte"                   # 2026-12-07 V2: one universal account (no trial tier any more)
 
 
 def info(plan):
@@ -224,6 +227,40 @@ def note_reply(uid, tz_off_min=0, plan=None):
         return D[k]
 
 
+def overflow_today(uid, tz_off_min=0):
+    """2026-12-07 V2: replies answered today past the free ones, on the economical model (kino_economy.overflow_ok)"""
+    return int(((_load().get(uid) or {}).get("over") or {}).get(_day(tz_off_min), 0))
+
+
+def note_overflow(uid, tz_off_min=0):
+    with _LOCK:
+        d = _load()
+        O = d.setdefault(uid, {}).setdefault("over", {})
+        k = _day(tz_off_min)
+        O[k] = int(O.get(k, 0)) + 1
+        for old in sorted(O)[:-8]:
+            O.pop(old, None)
+        _save(d)
+        return O[k]
+
+
+def media_today(uid, tz_off_min=0):
+    """2026-12-07 V2: images / documents sent today - not replies (owner); only a technical daily limit"""
+    return int(((_load().get(uid) or {}).get("media") or {}).get(_day(tz_off_min), 0))
+
+
+def note_media(uid, tz_off_min=0):
+    with _LOCK:
+        d = _load()
+        O = d.setdefault(uid, {}).setdefault("media", {})
+        k = _day(tz_off_min)
+        O[k] = int(O.get(k, 0)) + 1
+        for old in sorted(O)[:-8]:
+            O.pop(old, None)
+        _save(d)
+        return O[k]
+
+
 def kino_left(uid, plan, tz_off_min=0):
     I = info(plan)
     if I.get("month") is not None:
@@ -259,37 +296,33 @@ def tests_left(uid, plan):
 
 
 def describe(plan, uid=None, tz_off_min=0, user=None, lang="fr"):
-    """one plain sentence for Kino's facts: the plan, what is left today - never a sales line"""
-    I = info(plan)
-    lab = I["label_en"] if lang == "en" else I["label"]
-    if plan == "owner":
+    """2026-12-07 MONETISATION V2: one plain sentence for Kino's facts - no plan (one account for all), what is left of today's
+    talk. Never a sales line."""
+    if plan == "owner" or not uid:
         return ""
-    parts = []
-    kl = kino_left(uid, plan, tz_off_min) if uid else None
-    if kl is not None:
-        if I.get("month") is not None:
-            parts.append(("%d replies left this month" if lang == "en" else "encore %d réponses ce mois") % kl)
-        else:
-            parts.append(("he can still write to you %d times today" if lang == "en" else "il peut encore t'écrire %d fois aujourd'hui") % kl)
-    tl = tests_left(uid, plan) if uid else None
-    if tl is not None:
-        parts.append(("%d robot tests left this month" if lang == "en" else "encore %d tests de robot ce mois") % tl)
-    # 2026-11-04 (owner: the custom chart is a paid add-on): so Kino can say why a member sees plain candles or why a test on the
-    # pullback chart is refused - never as a bug
-    if not I.get("custom_chart"):
-        parts.append(("normal candles only - the custom chart (quiet filter, pullback chart, higher charts, structure) and robot "
-                      "tests on it come with Pro and Premium" if lang == "en" else
-                      "bougies normales seulement - le graphique custom (filtre silence, graphique des reculs, graphiques plus "
-                      "longs, structure) et les tests de robot dessus viennent avec Pro et Premium"))
-    else:
-        ct = custom_tests_left(uid, plan) if uid else None
-        if ct is not None:
-            parts.append(("%d robot tests on the custom chart left this month" if lang == "en" else
-                          "encore %d tests de robot sur le graphique custom ce mois") % ct)
-    if plan == "decouverte_trial" and user:
-        dleft = max(0, int((trial_end(user) - time.time()) // 86400) + 1)
-        parts.append(("trial: %d days left" if lang == "en" else "essai : encore %d jours") % dleft)
-    return ("Plan: %s" if lang == "en" else "Sa formule : %s") % lab + (" (" + ", ".join(parts) + ")" if parts else "")
+    kl = kino_left(uid, plan, tz_off_min) or 0
+    try:
+        import sys as _s
+        _s.path.insert(0, os.path.join(HERE, "robots")) if os.path.join(HERE, "robots") not in _s.path else None
+        import kino_economy as _KE
+        room = max(0, int(_KE.cfg()["overflow_replies_person_day"]) - overflow_today(uid, tz_off_min))
+    except Exception:
+        room = 0
+    if lang == "en":
+        return ("Talking with you is free for everyone (no subscription; work is hired apart). Today: %d standard replies left, "
+                "then about %d more on a lighter model" % (kl, room))
+    return ("Parler avec toi est gratuit pour tout le monde (pas d'abonnement ; le travail se paie à part). Aujourd'hui : encore "
+            "%d réponses normales, puis environ %d sur un modèle plus léger" % (kl, room))
+
+
+def total_room(uid, plan, tz_off_min=0):
+    """replies he can still answer today, free + economical (the global budget may end it sooner)"""
+    try:
+        import kino_economy as _KE
+        room = max(0, int(_KE.cfg()["overflow_replies_person_day"]) - overflow_today(uid, tz_off_min))
+    except Exception:
+        room = 0
+    return (kino_left(uid, plan, tz_off_min) or 0) + room
 
 
 if __name__ == "__main__":
@@ -298,15 +331,12 @@ if __name__ == "__main__":
     now = time.time()
     u_new = {"created": now - 86400}
     u_old = {"created": now - 30 * 86400}
-    assert plan_of(u_new, {}) == "decouverte_trial"
+    # 2026-12-07 V2: one universal account - everyone is the same "decouverte" record (30 free replies); the owner stays owner
+    assert plan_of(u_new, {}) == "decouverte"
     assert plan_of(u_old, {}) == "decouverte"
-    assert plan_of(u_old, {"manual_until": now + 100}) == "essentiel"
-    assert plan_of(u_old, {"strategy_until": now + 100, "manual_until": now + 100}) == "pro"
-    assert plan_of(u_old, {"premium_until": now + 100}) == "premium"
-    assert plan_of(u_old, {"strategy_until": now - 100}) == "decouverte"          # expired -> light, not cut off
-    assert plan_of(u_old, {}, family=True) == "pro"
+    assert plan_of(u_old, {"premium_until": now + 100}) == "premium"     # a paid legacy entitlement is kept until it ends
     assert plan_of(u_old, {}, owner=True) == "owner"
-    assert kino_left("x", "decouverte") == 5
+    assert kino_left("x", "decouverte") == 30
     assert kino_left("x", "essentiel") == 400
     for _ in range(400):
         note_reply("y", 0, "essentiel")
@@ -317,11 +347,13 @@ if __name__ == "__main__":
     assert kino_left("y", "essentiel") == 299
     for _ in range(3):
         note_reply("x")
-    assert kino_left("x", "decouverte") == 2 and kino_left("x", "owner") is None
+    assert kino_left("x", "decouverte") == 27 and kino_left("x", "owner") is None
     note_test("x")
-    assert tests_left("x", "decouverte") == 1 and tests_left("x", "pro") is None
-    assert custom_tests_left("x", "essentiel") == 0 and custom_tests_left("x", "owner") is None
+    assert tests_left("x", "decouverte") == 4 and tests_left("x", "pro") is None
+    assert custom_tests_left("x", "essentiel") == 2 and custom_tests_left("x", "owner") is None
     note_custom_test("x")
     assert custom_tests_left("x", "pro") == 9
-    print(describe("decouverte_trial", "x", user=u_new))
+    assert overflow_today("x") == 0 and note_overflow("x") == 1 and overflow_today("x") == 1
+    assert note_media("x") == 1 and media_today("x") == 1 and kino_left("x", "decouverte") == 27   # media never a reply
+    print(describe("decouverte", "x", user=u_new))
     print("ok")
