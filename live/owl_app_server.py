@@ -24021,6 +24021,13 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     _free = [m for m in _KMs.for_uid(uid) if m["status"] in _KMs.OPEN and not m.get("paid") and not m.get("ref")]
                     _mid = _KMs.create(uid, cid, v.strip(), name=user.get("name") or "", lang=_rc().member_lang(c, "fr")) if len(_free) < 3 else None
                     _KO._log(cid, "MISSION", "%s <- #travail %s" % (_mid or "REFUSED (3 free open)", v[:150]))
+                    if _mid:                       # 2026-12-07: the images this person sent lately, where the desk can open them
+                        _din = os.path.join(r"C:\KinoWorld\inbox\chat", str(uid))
+                        _imgs = sorted([f for f in os.listdir(_din) if time.time() - os.path.getmtime(os.path.join(_din, f)) < 3 * 86400]
+                                       if os.path.isdir(_din) else [])[-6:]
+                        if _imgs:
+                            _KMs.update(_mid, note="Images envoyées par la personne dans la conversation (3 derniers jours) : " +
+                                        " ; ".join(os.path.join(_din, f) for f in _imgs))
                     if not _mid:
                         _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Kino a déjà 3 tâches gratuites en cours pour toi : celle-ci attend qu'une se termine."
                                                                             if _rc().member_lang(c, "fr") != "en" else
@@ -29968,6 +29975,12 @@ def chat_image(user, body):
     os.makedirs(CHAT_IMG, exist_ok=True)
     fn = "%s_%d.%s" % (c["id"], int(time.time() * 1000), ext)
     open(os.path.join(CHAT_IMG, fn), "wb").write(b)
+    try:                                             # 2026-12-07 (watch: her logo sent in chat, his desk searched 6 h and never found
+        _desk_in = os.path.join(r"C:\KinoWorld\inbox\chat", str(user.get("id") or "x"))   # it): a copy where his work sessions look,
+        os.makedirs(_desk_in, exist_ok=True)       # one folder per person (never mixed between members)
+        open(os.path.join(_desk_in, fn), "wb").write(b)
+    except Exception:
+        pass
     note = str(body.get("note") or "").strip()[:600]
     _CHAT_Q[c["id"]] = _CHAT_Q.get(c["id"], 0) + 1
     _chat_mut(c["id"], lambda c: _chat_msg(c, "image", file=fn, text=note))
@@ -30089,6 +30102,12 @@ def chat_doc(user, body):
     os.makedirs(CHAT_IMG, exist_ok=True)
     fn = "%s_%d.%s" % (c["id"], int(time.time() * 1000), kind)
     open(os.path.join(CHAT_IMG, fn), "wb").write(b)
+    try:                                             # 2026-12-07 (watch: her logo sent in chat, his desk searched 6 h and never found
+        _desk_in = os.path.join(r"C:\KinoWorld\inbox\chat", str(user.get("id") or "x"))   # it): a copy where his work sessions look,
+        os.makedirs(_desk_in, exist_ok=True)       # one folder per person (never mixed between members)
+        open(os.path.join(_desk_in, fn), "wb").write(b)
+    except Exception:
+        pass
     note = str(body.get("note") or "").strip()[:600]
     _CHAT_Q[c["id"]] = _CHAT_Q.get(c["id"], 0) + 1
     _chat_mut(c["id"], lambda c: _chat_msg(c, "doc", file=fn, name=name, kind=kind, size=len(b), text=(text or "")[:60000], note=note))
