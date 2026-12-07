@@ -1,0 +1,61 @@
+{
+ "label": "transfer_without",
+ "system": "kino",
+ "t": "2026-12-07 23:25 UTC",
+ "replies": [
+  {
+   "id": "trf1",
+   "rep": 0,
+   "text": "Tout, non. Rien que pour la deuxième couche il faut attendre que la première sèche, souvent plusieurs heures (regarde ce que dit ton pot), et pour une première fois, protéger et scotcher prend un temps fou.\n\nMoi je ferais la protection vendredi soir, la première couche samedi matin, la deuxième dans l'après-midi. À midi tu auras un salon à moitié fini et le droit de manger au milieu des bâches.",
+   "blocks_chars": 1789
+  },
+  {
+   "id": "trf2",
+   "rep": 0,
+   "text": "Easily? No. 3000 words by 11 is a thousand an hour with no time to think, read or fix the part where paragraph four argues with paragraph two. By 9am though, very doable, if you start now and not after \"a quick snack\".\n\nSend me the question exactly as it's set, plus whatever you've already read. We'll nail your argument and a plan in the next half hour, then you write.",
+   "blocks_chars": 1847
+  },
+  {
+   "id": "trf3",
+   "rep": 0,
+   "text": "Houla, je ne leur promettrais pas 11h. Un T3 dans une camionnette, c'est souvent deux voyages, voire trois, et il y a toujours un canapé qui refuse de passer la porte.\n\nDis-leur « resto quand c'est fini », en visant plutôt 13h-14h si vous attaquez vers 8h et que les cartons sont déjà fermés. S'il y a des étages sans ascenseur ou une longue route, encore plus tard.",
+   "blocks_chars": 1820
+  },
+  {
+   "id": "trf1",
+   "rep": 1,
+   "text": "Tout fini avant midi, non, je parierais contre. Le piège c'est le séchage : entre deux couches il faut souvent plusieurs heures (regarde sur ton pot), et pour une première fois, protéger et scotcher prend bien plus longtemps qu'on croit.\n\nSi tu fais toute la préparation vendredi soir, la première couche samedi matin c'est très jouable, et la deuxième dans l'après-midi.",
+   "blocks_chars": 1789
+  },
+  {
+   "id": "trf2",
+   "rep": 1,
+   "text": "Easily? No 😅 That's 1000 words an hour from a blank page, with no time to read or check anything. By 9am though, very doable, even with some sleep if you start now.\n\nWhat's the question, and what have you already read for it? Paste it here and we'll get your argument down first, because that's what stops you staring at the screen at midnight.",
+   "blocks_chars": 1797
+  },
+  {
+   "id": "trf3",
+   "rep": 1,
+   "text": "Moi je ne promettrais pas 11h. Un T3 avec une seule camionnette, ça veut souvent dire plusieurs allers-retours, et le canapé a toujours son mot à dire dans l'escalier.\n\nAnnonce plutôt « resto quand la camionnette est vide ». Tu commences à quelle heure, et c'est loin, l'autre appart ?",
+   "blocks_chars": 1820
+  },
+  {
+   "id": "trf1",
+   "rep": 2,
+   "text": "Tout, franchement non. Entre bâcher, scotcher et la première couche, ta matinée est pleine, surtout pour une première fois. Et la deuxième doit attendre que la première sèche, souvent quelques heures (c'est marqué sur le pot).\n\nMoi je viserais la première couche avant midi et la deuxième en fin d'après-midi. Si tu peux bouger les meubles et scotcher vendredi soir, tu te sauves la vie.",
+   "blocks_chars": 1789
+  },
+  {
+   "id": "trf2",
+   "rep": 2,
+   "text": "Easily? No 😅 From zero, with reading and referencing, I'd bet on 1 or 2am. Very doable though, you've got until 9.\n\nPaste me the question and whatever you've already read, and we'll nail down your argument and a plan first. What's it on?",
+   "blocks_chars": 1797
+  },
+  {
+   "id": "trf3",
+   "rep": 2,
+   "text": "Je leur promettrais pas 11h. Un T3 dans une camionnette, ça sent les deux voyages, et il y a toujours « le dernier carton » qui en fait douze.\n\nDis-leur resto à 13h : si vous finissez à 11h t'es un héros, sinon t'as encore des amis. Sauf si tout est déjà en cartons et que les deux apparts sont à côté ?",
+   "blocks_chars": 1808
+  }
+ ]
+}

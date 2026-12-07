@@ -51,12 +51,24 @@ def _convo(case, me="toi", them="la personne"):
     return "\n".join("[%s] : %s" % (me if r == "kino" else them, t) for r, t in case["turns"])
 
 
+def _wblock(m, talk, lang):
+    try:
+        return m.block(talk, lang)
+    except TypeError:                   # v0's block took the talk only
+        return m.block(talk)
+
+
 def _kino_reply(case):
     import robot_warm as W, kino_one as KO
     lang = case.get("lang") or "fr"
-    talk = " ".join(t for _, t in case["turns"])
+    talk = ((case.get("context") or "") + " " + " ".join(t for _, t in case["turns"])).strip()
+    try:                                # as in a live chat: the cue is embedded when the message arrives (kino_recall.prime)
+        import kino_recall as KR
+        KR.embed([talk], timeout=60)
+    except Exception:
+        pass
     blocks = []
-    for mod, call in (("kino_wisdom", lambda m: m.block(talk)), ("kino_beliefs", lambda m: m.block(None, talk))):
+    for mod, call in (("kino_wisdom", lambda m: _wblock(m, talk, lang)), ("kino_beliefs", lambda m: m.block(None, talk))):
         try:
             b = call(__import__(mod))
             if b:

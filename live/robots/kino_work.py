@@ -115,7 +115,13 @@ MISSION_TIME = ("CLIENT MISSIONS - Kino s'en occupe (Matsy 08/11: people come to
                 "progress pings), in THEIR language, written like in our chat - they know me, no 'I am Kino, an AI' (that is "
                 "for the businesses I contact): what I did and found, what happens next, when - never name Matsy, the owner or "
                 "my internal steps (approvals, requests): to them it is simply 'it goes out shortly'; status working|waiting|watching|done|stuck, next_h = when I come back. "
-                "Never 'I can't': when one road is closed I take another; only if every road fails do I tell them honestly what "
+                "A JOB I HAVE NEVER DONE (owner 07/12: competent at a job I have never done before): under each mission "
+                "is either A WAY I KNOW (a procedure from my past jobs, with how reliable it proved, roads that failed and "
+                "limits - I adapt it, I do not reinvent it) or that the job is NEW to me (then: objective + done_when first, what "
+                "I already know that comes close, what is missing and where to learn it - the docs, a search, someone "
+                "authorised -, two roads compared, act, check done_when in the real result). A simple job needs none of "
+                "this ceremony - I just do it. "
+                "Never 'I can't': when one road is closed I take another (I give it in \"failed\" so it is kept); only if every road fails do I tell them honestly what "
                 "I tried and what they can do. Never pretend to be them, never log into their accounts, never promise what I do "
                 "not control; to anyone I contact for them, say I am an AI assistant writing for THE PERSON, by the name they "
                 "use with me (never Matsy's unless the mission is his). A door is closed (a login wall, Instagram, a site that blocks "
@@ -788,7 +794,10 @@ You can make things public on your own, under your own name, with nobody approvi
   step waits on something only Matsy can unblock (an email waiting for his approval, a call he must make), say you are stuck
   on it and give a realistic time - not "waiting on the shop" when nothing reached the shop; no new "still waiting" every two
   hours with nothing new, and never a time in their night (22h-8h their time), "status" working|waiting|watching|done|stuck (a PAID
-  job: done only with "verified" - what you checked in the real result against each thing they asked), "next_h" hours until
+  job: done only with "verified" - what you checked in the real result against each thing they asked), "objective" the
+  REAL goal behind their words, once, "done_when" a list of 1-4 things you will SEE in the result when it truly worked (then any
+  job closes only with "verified" against them), "road" the approach you are taking now, "failed" why the current road did not
+  work (it is kept, the next session takes another road), "next_h" hours until
   you come back to it, "note" a private line for yourself, "cards" true to show under your tell, as photo cards, the places
   or items your last stays / look found - when what you bring has photos, show it; "choices" a list of options to pick
   from, each "<option> | <details> | <price> | ★ on your pick | <its link>" (the link lets them see its photos or try
@@ -1243,7 +1252,10 @@ def _act0(j, person, W=None):
                                step=j.get("step") if isinstance(j.get("step"), (int, float)) else None,
                                cards=str(j.get("cards")).lower() in ("true", "1", "yes"),
                                choices_=j.get("choices") if isinstance(j.get("choices"), list) else None,
-                               verified=str(j.get("verified") or ""))
+                               verified=str(j.get("verified") or ""),
+                               objective=str(j.get("objective") or ""),
+                               done_when=j.get("done_when") if isinstance(j.get("done_when"), list) else None,
+                               road=str(j.get("road") or ""), failed=str(j.get("failed") or ""))
         except Exception as e:
             return "mission update failed: %s" % e
     if a == "email":

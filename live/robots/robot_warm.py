@@ -6,6 +6,10 @@ robot_interview.call - no tools, no MCP, no session, empty folder), each one ans
 away, and a fresh one starts behind it. Nobody in the workshop for IDLE seconds = no process kept (each ~175 MB).
 """
 import collections, hashlib, io, json, os, queue, re, subprocess, threading, time
+for _k in ("KINO_BRAIN", "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"):
+    os.environ.setdefault(_k, "1")       # 12-07: + no git snapshot, no CLAUDE.md, no auto memory of the owner's sessions in his brain   # 2026-12-07: every claude.exe this process starts is Kino's brain, not the owner's
+# session - the owner's SessionStart hook (kino_watch_start.py) stays silent for it (it had put "start the watch loop" into
+# Kino's prompts; one eval reply ended "la surveillance périodique n'est pas lancée")
 
 import robot_interview as IV
 
@@ -1248,3 +1252,40 @@ def _ask_json_models(system, user, models, timeout, log, on_text, salvage, warm)
         if salvage and t and "{" not in t and len(t) < 1500 and t.lower() not in ("(none)", "none"):
             return {"say": t, "salvaged": True}
     return None
+
+
+# 2026-12-07 PRIVACY (adaptive-eval smoke run: the simulated world wrote "<owner's login name>@mailo.com"): Claude Code adds the
+# operator's ACCOUNT EMAIL to every claude -p call as a context note, and no documented switch removes it (tested: default,
+# --setting-sources "", disableAllHooks - all still show it; --bare needs an API key). So nothing Kino's brain writes may carry
+# it: the address and its login name are blanked out of every answer and every streamed partial, here, for every engine.
+# The address is read at run time from the local Claude login - it is never written in this repo.
+def _acct_secrets():
+    try:
+        e = str((json.load(open(os.path.join(os.path.expanduser("~"), ".claude.json"), encoding="utf-8")).get("oauthAccount")
+                 or {}).get("emailAddress") or "").strip()
+    except Exception:
+        e = ""
+    if "@" not in e:
+        return []
+    loc = e.split("@")[0]
+    return [e] + ([loc] if len(loc) >= 5 else [])
+
+
+_ACCT = _acct_secrets()
+
+
+def scrub_account(t):
+    if not t or not _ACCT or not isinstance(t, str):
+        return t
+    for s in _ACCT:
+        if s.lower() in t.lower():
+            t = re.sub(re.escape(s), "kino" if "@" not in s else "kino@kinoverseai.com", t, flags=re.I)
+    return t
+
+
+_ask_text_unscrubbed = ask_text
+
+
+def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, warm=True):
+    ot = (lambda p: on_text(scrub_account(p))) if on_text else None
+    return scrub_account(_ask_text_unscrubbed(system, user, model, timeout, log, ot, warm))

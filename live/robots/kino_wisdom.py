@@ -334,6 +334,20 @@ def observe(W, log=None, batch=8):
         if not isinstance(j, dict):
             return 0                                    # no judgement now (budget, outage): the inbox waits
         verdicts = [v for v in j.get("verdicts") or [] if isinstance(v, dict) and v.get("v") in ("for", "against")]
+    # 12-07: misfits that mean the same thing join ONE question (its evidence grows) instead of opening one each -
+    # decided by meaning, outside the lock (the embedding may take seconds)
+    oq0 = [q for q in d["questions"] if q.get("status") == "open"]
+    cand = [(q["id"], q["q"] + " " + " ".join(q.get("ev") or [])) for q in oq0]
+    plan = []                                           # (experience, existing question id | index into plan of a new one)
+    for e in newq:
+        sims = _close(e["what"], [c[1] for c in cand]) if cand else []
+        if sims is None:
+            return 0
+        if sims and max(sims) >= SIM:
+            plan.append((e, cand[sims.index(max(sims))][0]))
+        else:
+            plan.append((e, None))
+            cand.append((len(plan) - 1, e["what"]))
     with _LOCK:
         d = _load()
         by = {x["id"]: x for x in d["lessons"]}
@@ -360,12 +374,20 @@ def observe(W, log=None, batch=8):
                 except Exception:
                     pass
             _count(d, "evidence_%s_%s" % (e["src"], v["v"]))
-        for e in newq:
+        made, qby = {}, {x["id"]: x for x in d["questions"]}
+        for k, (e, to) in enumerate(plan):
+            tq = made.get(to) if isinstance(to, int) else qby.get(to)
+            if tq is not None:
+                tq["ev"] = (tq["ev"] + [e["what"][:200]])[-8:]
+                tq["fp"] = hashlib.sha256("|".join(tq["ev"]).encode()).hexdigest()[:12]
+                _log("JOINED %s (from %s): %s" % (tq["id"], e["kind"], e["what"][:160]))
+                continue
             q = {"id": "q%d" % (int(d.get("n") or 0) + 1), "q": "Why did this happen, and what am I missing? %s" % e["what"][:240],
                  "from": e["kind"], "src": e["src"], "t": time.time(), "status": "open", "ev": [e["what"][:200]], "fp": "", "studied_fp": None}
             d["n"] = int(d.get("n") or 0) + 1
             q["fp"] = hashlib.sha256("|".join(q["ev"]).encode()).hexdigest()[:12]
             d["questions"] = [x for x in d["questions"] if x.get("status") == "open"][-30:] + [x for x in d["questions"] if x.get("status") != "open"][-30:] + [q]
+            made[k] = q
             _count(d, "question_from_experience")
             _log("QUESTION %s (from %s): %s" % (q["id"], e["kind"], e["what"][:160]))
         # experiences close to an open question are new evidence for it: its fingerprint changes, it may be studied again
@@ -380,7 +402,7 @@ def observe(W, log=None, batch=8):
         d["inbox"] = [x for x in d["inbox"] if x["id"] not in done_ids]
         _count(d, "observed", len(E))
         _save(d)
-    _log("OBSERVED %d experiences, %d pairs checked, %d evidence, %d new questions" % (len(E), len(pairs), len(verdicts), len(newq)))
+    _log("OBSERVED %d experiences, %d pairs checked, %d evidence, %d misfits (%d new questions)" % (len(E), len(pairs), len(verdicts), len(newq), sum(1 for p in plan if p[1] is None)))
     return len(E)
 
 
@@ -468,7 +490,7 @@ def study(W, log=None):
         ev = [{"v": "for", "src": "imagined", "who": "", "note": "my thought experiment"}]
         if _clean(j.get("learned")):
             ev.append({"v": "for", "src": "learned", "who": "", "note": "what I know from outside (not checked against a source)"})
-        out = _add_lesson(ls, j.get("about"), src if q.get("src") == "lived" else "learned", "studied " + q["id"], ev, {
+        out = _add_lesson(ls, j.get("about"), "lived" if q.get("src") == "lived" else "learned", "studied " + q["id"], ev, {
             "why_believe": _clean(j.get("why_believe"), 300), "would_change": _clean(j.get("would_change"), 300),
             "confirm_if": _clean(j.get("confirm_if"), 200), "refute_if": _clean(j.get("refute_if"), 200), "q": q["id"]})
         if out and q.get("ev"):                         # the experience that raised it is lived evidence for it - once
@@ -556,12 +578,14 @@ def block(talk_text, lang="fr", limit=3):
         return ""
     try:                                                # a reply waits: only the cue is embedded now (primed when their message
         import kino_recall as KR                        # came); lessons not known yet are learned in the background for next time
-        sc = KR.scores(str(talk_text)[-1500:], [x["text"] + " - " + x.get("about", "") for x in L], wait_s=1.5)
+        # 12-07: the lesson AND its situation ("estimating how long a task will take") each matched, the closer one counts -
+        # a lesson learned on websites must reach a talk about painting a room (transfer); the whole text alone missed it
+        sc = KR.scores(str(talk_text)[-1500:], [t for x in L for t in (x["text"], x.get("about") or x["text"])], wait_s=1.5)
     except Exception:
         sc = None
     if not sc:
         return ""
-    sims = [sc.get(i, 0.0) for i in range(len(L))]
+    sims = [max(sc.get(2 * i, 0.0), sc.get(2 * i + 1, 0.0)) for i in range(len(L))]
     best = [x for s, x in sorted(zip(sims, L), key=lambda t: -t[0]) if s >= 0.42][:limit]
     if not best:
         return ""

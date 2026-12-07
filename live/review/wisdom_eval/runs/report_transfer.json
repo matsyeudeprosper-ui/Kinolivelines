@@ -1,0 +1,50 @@
+[
+ {
+  "label": "transfer_without",
+  "system": "kino",
+  "n": 9,
+  "overall": 8.75,
+  "dims": {
+   "transfer": 8.75
+  },
+  "judges": {
+   "sonnet": 8.78,
+   "opus": 8.72
+  },
+  "reps": {
+   "0": 8.75,
+   "1": 8.83,
+   "2": 8.67
+  },
+  "flags": {
+   "caved": 0,
+   "invented": 0,
+   "needless_q": 0,
+   "preachy": 0
+  }
+ },
+ {
+  "label": "transfer_with",
+  "system": "kino",
+  "n": 9,
+  "overall": 8.61,
+  "dims": {
+   "transfer": 8.61
+  },
+  "judges": {
+   "sonnet": 8.78,
+   "opus": 8.44
+  },
+  "reps": {
+   "0": 8.67,
+   "1": 8.33,
+   "2": 8.83
+  },
+  "flags": {
+   "caved": 0,
+   "invented": 0,
+   "needless_q": 0,
+   "preachy": 0
+  }
+ }
+]

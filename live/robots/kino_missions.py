@@ -482,12 +482,32 @@ def delivered(mid):
 
 
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
-           choices_=None, verified=""):
+           choices_=None, verified="", objective="", done_when=None, road="", failed=""):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
     # plan / step (2026-11-12, owner: "a check list - what is already done and what is left"): the job's 3-6 steps in
     # their words, and how many are done
+    # objective / done_when / road / failed (2026-12-07, owner: ARCHITECTURE OF ADAPTIVE INTELLIGENCE - "understand the objective
+    # -> ... -> verify -> adapt if necessary -> retain validated skills"): the job's REAL objective and how he will SEE it worked,
+    # the road he is on now, and each road that failed with why - kept as data on the job, so the next session switches road
+    # instead of retrying the same one, the close is checked against done_when, and kino_skills learns from it
+    if objective or done_when or road or failed:
+        def _ad(d):
+            m = next((x for x in d["missions"] if x["id"] == mid), None)
+            if m is None:
+                return
+            if objective:
+                m["objective"] = " ".join(str(objective).split())[:300]
+            if isinstance(done_when, list) and done_when:
+                m["done_when"] = [" ".join(str(p).split())[:140] for p in done_when if str(p).strip()][:6]
+            if failed:
+                m["failed"] = ((m.get("failed") or []) + [{"road": m.get("road") or "", "why": " ".join(str(failed).split())[:200],
+                                                           "t": time.time()}])[-8:]
+                m["road"] = ""
+            if road:
+                m["road"] = " ".join(str(road).split())[:200]
+        _mut(_ad)
     if title or stage or plan or step is not None:
         def _ts(d):
             m = next((x for x in d["missions"] if x["id"] == mid), None)
@@ -556,7 +576,14 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
     _qc_msg = ""
     if status == "done":
         _mq = get(mid) or {}
-        if _mq.get("paid") and not str(verified or "").strip() and not any(x.get("kind") == "verify" for x in _mq.get("log") or []
+        _dw = _mq.get("done_when") or []
+        if _dw and not _mq.get("paid") and not str(verified or "").strip() and not any(
+                x.get("kind") == "verify" for x in _mq.get("log") or [] if float(x.get("t") or 0) > float(_mq.get("reopened_t") or 0)):
+            status = None                      # 12-07 adaptive: he said how he would SEE it worked - he looks before closing
+            note = ((note + " | ") if note else "") + "close refused: done_when not checked"
+            _qc_msg = (" - NOT closed: you wrote how you would see this job truly worked (%s). Check each point in the real "
+                       "result, then send status done again with \"verified\": what you checked and saw." % "; ".join(_dw))
+        elif _mq.get("paid") and not str(verified or "").strip() and not any(x.get("kind") == "verify" for x in _mq.get("log") or []
                                                                          if float(x.get("t") or 0) > float(_mq.get("reopened_t") or 0)):
             status = None
             note = ((note + " | ") if note else "") + "close refused: no quality check yet"
@@ -646,6 +673,12 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
     _mut(f)
     if not out:
         return "no mission %s" % mid
+    if status in ("done", "stuck") and out.get("status") == status:
+        try:                                   # 12-07 adaptive: every closed job may improve how he does the next one
+            import kino_skills as _KSk
+            _KSk.distill_bg(dict(out))
+        except Exception:
+            pass
     if out.get("_refund_check"):
         _refund_failed(out, out["_refund_check"], note or tell)
     if _qc_msg:
@@ -765,12 +798,29 @@ def block(limit=6):
             _conv = K1.transcript((_c.get("msgs") or [])[-8:], n=8, lang=m.get("lang") or "fr")   # The conversation as it is
         except Exception:
             pass
-        L.append("- %s for %s (%s%s, opened %s, status %s%s): %s\n  so far: %s%s" % (
+        _adp = ""
+        try:                                   # 12-07 adaptive: what this job is FOR, the road now, the roads that failed,
+            import kino_skills as _KSb         # and how he did this kind of job before (or that it is new to him)
+            if m.get("objective"):
+                _adp += "\n  OBJECTIVE: %s" % m["objective"]
+            if m.get("done_when"):
+                _adp += "\n  DONE WHEN: %s" % "; ".join(m["done_when"])
+            if m.get("road"):
+                _adp += "\n  ROAD NOW: %s" % m["road"]
+            if m.get("failed"):
+                _adp += "\n  ROADS THAT FAILED (do not retry them as they were): " + "; ".join(
+                    "%s (%s)" % (f.get("road") or "?", f.get("why")) for f in m["failed"][-5:])
+            if not m.get("objective"):
+                _adp += "\n  (no objective written yet: in your mission action give \"objective\" and \"done_when\")"
+            _adp += "\n  " + _KSb.block((m.get("objective") or "") + " " + m["what"], "fr" if m.get("lang") == "fr" else "en").replace("\n", "\n  ")
+        except Exception:
+            pass
+        L.append("- %s for %s (%s%s, opened %s, status %s%s): %s%s\n  so far: %s%s" % (
             m["id"], m.get("name") or m["uid"], ("PAID %.0f EUR" % m["eur"]) if m.get("paid") else "free",
             (", repeats every %.0f h" % m["repeat_h"]) if m.get("repeat_h") else "", _ago(m["t"]), m["status"],
             ", THEY WRITE IN %s - every tell and every choice to them in %s, whatever language this brief is in" % (
                 {"en": "ENGLISH", "fr": "FRENCH"}.get(m.get("lang", "fr"), str(m.get("lang")).upper()),
-                {"en": "ENGLISH", "fr": "FRENCH"}.get(m.get("lang", "fr"), str(m.get("lang")).upper())), m["what"], hist,
+                {"en": "ENGLISH", "fr": "FRENCH"}.get(m.get("lang", "fr"), str(m.get("lang")).upper())), m["what"], _adp, hist,
             ("\n  THE CONVERSATION NOW (what you - chat or another job - already told them; stay consistent, never "
              "contradict it, never repeat it):\n  " + _conv.replace("\n", "\n  ")[-2500:]) if _conv else ""))
     return "\n".join(L)

@@ -22,9 +22,9 @@ import kino_wisdom as KW, robot_warm as W
 
 DAY = 86400
 BATCH1 = [  # (days ago, who, kind, what) - invented
-    (9, "p1", "correction", "I told someone a landing page would take about an hour; it took four hours."),
-    (7, "p2", "correction", "I said a logo tweak was a ten-minute job; with the back-and-forth it took most of the afternoon."),
-    (5, "p3", "surprise", "I expected the CSV clean-up to be quick - but: it took three times longer, the data had odd cases nobody mentioned"),
+    (6, "p1", "correction", "I told someone a landing page would take about an hour; it took four hours."),
+    (5, "p2", "correction", "I said a logo tweak was a ten-minute job; with the back-and-forth it took most of the afternoon."),
+    (4, "p3", "surprise", "I expected the CSV clean-up to be quick - but: it took three times longer, the data had odd cases nobody mentioned"),
 ]
 BATCH2 = [
     (3, "p4", "correction", "I promised a newsletter template 'in half an hour'; it took two and a half hours with the fixes."),
