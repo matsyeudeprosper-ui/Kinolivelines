@@ -43151,6 +43151,13 @@ if __name__ == "__main__":
             threading.Thread(target=_gw_tick, daemon=True).start()
     except Exception:
         pass
+    try:                                                               # 2026-12-07: income engine (6-hourly, read-only feeds, low priority)
+        import kino_income as _KIc
+        if not globals().get("_INC_ON"):
+            globals()["_INC_ON"] = True
+            threading.Thread(target=_KIc.loop, daemon=True).start()
+    except Exception:
+        pass
 
     def _hang_watch():
         """2026-11-12 (22:29-22:34 UTC the app stopped answering, 5th time since 11-06; boot_all killed it and nothing said

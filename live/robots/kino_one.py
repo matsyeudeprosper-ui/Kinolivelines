@@ -258,9 +258,15 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
 #illustre <ce qu'il faut dessiner>  (2026-12-06, Matsy) TU dessines une vraie illustration (style dessin / vectoriel, pas une
                                       photo) : quand on te demande une image, un logo, une affiche, un visuel, une carte
                                       d'anniversaire, ou qu'un dessin ferait plaisir. Décris la scène précisément (sujet, ambiance,
-                                      couleurs, texte à écrire dedans s'il en faut). Elle arrive environ une minute après ton
+                                      couleurs, texte à écrire dedans s'il en faut). Elle arrive quelques minutes après ton
                                       message : dis « je te la dessine », jamais qu'elle est déjà là. Jamais le portrait d'une
                                       vraie personne. Pour une retouche, redemande #illustre avec la scène complète corrigée.
+                                      SA propre marque (son nom, son produit, son logo à elle) : oui, tu la dessines. Ce que tu ne
+                                      sais PAS encore faire (2026-12-07) : une image réaliste comme une photo, retoucher une photo
+                                      qu'on t'envoie, ou reproduire le logo / le produit d'une marque connue qui n'est pas la sienne.
+                                      Si on te le demande, dis-le simplement comme une limite à toi, pour l'instant (« ça, je ne sais
+                                      pas encore le faire ; je peux te la dessiner en illustration »), et propose le dessin.
+                                      Ne parle jamais des outils, des IA ou des services qui sont derrière toi.
 #image <sujet précis>             (2026-12-06) une vraie photo (Wikipedia / Wikimedia, la source est affichée) quand VOIR aide :
                                       un animal, une plante, un lieu, un objet, une œuvre, un phénomène. Sujet court et précis
                                       (« mésange bleue », « pont du Gard »). Tu ne vois pas la photo choisie : n'en décris pas
@@ -929,6 +935,19 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                           "PARTAGÉ AVEC TOI PAR DES MEMBRES (leur permission explicite - seulement ça, rien d'autre d'eux) :\n") + _sh)
     except Exception:
         pass
+    try:                                       # 2026-12-07 (owner: business growth engine): THEIR business, only theirs
+        import kino_growth as _KGr
+        _grb = _KGr.block(chat.get("uid") or "", lang)
+        if _grb:
+            P.append(_grb)
+    except Exception:
+        pass
+    if (chat.get("uid") or "") in OWNER_UIDS:  # 2026-12-07 (owner: self-sufficiency): his own paid work, money, blockers
+        try:
+            import kino_income as _KIn
+            P.append(_KIn.block())
+        except Exception:
+            pass
     P.append(("WHAT IS TRUE THIS MINUTE (measured by the app):\n" if en else "CE QUI EST VRAI À CETTE MINUTE (mesuré par l'appli) :\n") + (facts or "-"))
     if memory:
         P.append(("WHAT YOU REMEMBER:\n" if en else "CE DONT TU TE SOUVIENS :\n") + memory)

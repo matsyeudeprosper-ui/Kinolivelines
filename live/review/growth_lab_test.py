@@ -1,0 +1,33 @@
+import os, sys, tempfile, json
+sys.path.insert(0, r"C:\Projects\KinoliveLines\live\robots"); sys.stdout.reconfigure(encoding="utf-8")
+import kino_growth as G
+tmp = tempfile.mkdtemp(); G.STORE = os.path.join(tmp, "g.json"); G.LOG = os.path.join(tmp, "g.log")
+F = []
+def ck(n, c, i=""):
+    print(("PASS " if c else "FAIL ") + n + ("" if c else "  <- %s" % i)); c or F.append(n)
+ck("create biz", G.upsert_business("b1", "kctest991", name="Salon T", trade="hair", city="Lyon", unconfirmed=["city: said Caen"]) == "ok")
+ck("other uid can't take it", G.upsert_business("b1", "kctest992", name="X") == "not your business")
+l1, n1 = G.add_lead("b1", "A", "fb", "https://x.com/p/1", "cherche tresses")
+ck("lead new", n1)
+ck("same url = same lead", G.add_lead("b1", "A", "other", "https://x.com/p/1/", "")[1] is False)
+ck("no consent -> no contact", not G.may_contact("b1", l1)[0])
+ck("confirm consent", G.confirm("b1", "consent.answer_requests", True, "kctest991") == "ok" and G.may_contact("b1", l1)[0])
+ck("confirm city clears unconfirmed", G.confirm("b1", "city", "Caen", "kctest991") == "ok" and G.business("b1")["unconfirmed"] == [])
+ck("illegal jump refused", "cannot" in G.move("b1", l1, "booked"))
+G.move("b1", l1, "qualified"); G.move("b1", l1, "contacted")
+ck("never contacted twice", G.may_contact("b1", l1) == (False, "already contacted"))
+r = G.import_signals("b1", [{"url": "https://x.com/p/1", "text": "dup"}, {"url": "https://x.com/p/2", "status": "contacted"}])
+ck("import dedupes", r == {"new": 1, "known": 1}, r)
+l2 = G._key("radar", "https://x.com/p/2")
+ck("radar-contacted lead blocked", G.may_contact("b1", l2)[1] == "already contacted", G.may_contact("b1", l2))
+t = 2000000000
+b1 = G.book("b1", t, 60, "tresses", "c1"); ck("held (not confirmed by kino)", b1["status"] == "held")
+ck("overlap refused", "err" in G.book("b1", t + 1800, 60, "x", "c2"))
+ck("adjacent ok", G.book("b1", t + 3600, 30, "x", "c2", confirmed_by="kctest991")["status"] == "confirmed")
+ck("kino can't complete", G.set_booking("b1", "k1", "completed", "kino") == "only the professional")
+G.set_booking("b1", "k1", "completed", "kctest991", price=35)
+G.book("b1", t + 9000, 60, "x", "c1", confirmed_by="kctest991"); G.set_booking("b1", "k3", "completed", "kctest991", price=35)
+m = G.metrics("b1"); ck("metrics", m.get("revenue") == 70 and m.get("repeat") == 1 and m.get("contacted") == 1, m)
+ck("isolation", G.block("kctest992") == "" and "Salon T" in G.block("kctest991"))
+ck("store dict", isinstance(json.load(open(G.STORE, encoding="utf-8")), dict))
+print("\nALL PASS" if not F else "%d FAIL" % len(F))

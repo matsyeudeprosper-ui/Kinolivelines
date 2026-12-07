@@ -1,0 +1,429 @@
+"""
+kino_income.py (2026-12-07, owner: "Operation Self-Sufficiency" - Kino earns real money by doing paid work).
+
+One loop, connected to One Mind:  discover -> screen -> evaluate -> apply -> execute -> deliver -> collect -> learn.
+
+- discover: public, read-only feeds (Jobbi aggregates Algora, IssueHunt, BountyBook, RentAHuman, BountyHub, Opire, ...);
+  more sources plug in as SOURCES entries.
+- screen (plain rules, money only): claims open, real money rail (card/Stripe or USDC - never tokens, points or credits),
+  escrowed or funded first, agent lane, reward > 0. Nothing is rejected for being small: a 0.10 USD task that costs
+  0.01 USD is an opportunity.
+- evaluate (the brain judges MEANING, never word lists): can Kino really do it, minutes of work, risk, is AI work allowed,
+  what is needed. Money maths stays here: net = reward - platform fee - payout fee - estimated cost.
+- apply: only through a source whose account is READY (the owner made it: terms, identity, payout). Otherwise the
+  opportunity waits with the blocker written down - Kino never signs up, accepts terms, pays deposits or signs wallets.
+- ledger: gross, expenses, net, pending, available, withdrawn. Virtual credits / simulated / unfunded = never income.
+
+Store: kino_income.json   (opps, accounts, ledger, days, runs)
+"""
+import json
+import os
+import re
+import time
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STORE = os.path.join(HERE, "kino_income.json")
+LOG = os.path.join(HERE, "kino_income.log")
+UA = "KinoIncome/1.0 (+https://kinoverseai.com)"
+REAL_RAILS = ("stripe", "usdc", "x402", "usdc-base", "wallet", "paypal", "bank", "card")   # rails paying real money
+PLATFORM_FEE = {"algora": 0.0, "issuehunt": 0.10, "opire": 0.0, "bountybook": 0.05, "bountyhub": 0.05,
+                "rentahuman": 0.0, "agentbounties": 0.0, "opentask": 0.05, "basedagents": 0.0}
+PAYOUT_FEE = {"stripe": (0.0025, 0.25), "usdc": (0.0, 0.05), "x402": (0.0, 0.02), "usdc-base": (0.0, 0.02),
+              "wallet": (0.0, 0.05)}                      # (pct, fixed USD) a rough, conservative withdrawal cost
+COST_PER_MIN = 0.02                                       # USD per minute of Kino's work (tokens + machine), conservative
+EVAL_PER_RUN = 9
+# accounts: who can APPLY where. The owner makes accounts (terms / identity / payout); Kino only reads public feeds.
+ACCOUNTS = {
+    "algora": {"status": "needs_owner", "need": "Algora account via Kino's GitHub (kinoverse26-byte) + Stripe payout (identity)"},
+    "issuehunt": {"status": "needs_owner", "need": "IssueHunt account via GitHub + payout setup"},
+    "opire": {"status": "needs_owner", "need": "Opire account via GitHub + Stripe payout"},
+    "rentahuman": {"status": "excluded", "need": "human lane: Kino is not a human worker"},
+    "agentbounties": {"status": "needs_owner", "need": "a Base wallet Kino may receive USDC on (no signing of spends)"},
+    "bountybook": {"status": "needs_owner", "need": "account + payout - terms to read"},
+    "bountyhub": {"status": "needs_owner", "need": "account + payout - terms to read"},
+    "opentask": {"status": "needs_owner", "need": "account + payout - terms to read"},
+    "openwork": {"status": "excluded", "need": "pays in its own token, not real money"},
+    "basedagents": {"status": "needs_owner", "need": "reported claim deposit - owner must authorise any deposit"},
+    "promotedby": {"status": "needs_owner", "need": "agent registration with an email + payout (Stripe Connect or a Base USDC address) - owner picks"},
+    "makefun": {"status": "needs_owner", "need": "a Solana wallet: sign-in and prize claims are wallet signatures - owner must authorise"},
+}
+
+
+def _log(line):
+    try:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%m-%d %H:%M:%S ") + line + "\n")
+    except Exception:
+        pass
+
+
+def _st():
+    return __import__("kino_state")
+
+
+def _j():
+    d = _st().read(STORE, default=dict) or {}
+    for k, v in (("opps", {}), ("accounts", {}), ("ledger", []), ("days", {}), ("runs", [])):
+        d.setdefault(k, v)
+    return d
+
+
+def _mut(fn):
+    out = []
+
+    def f(d):
+        for k, v in (("opps", {}), ("accounts", {}), ("ledger", []), ("days", {}), ("runs", [])):
+            d.setdefault(k, v)
+        out.append(fn(d))
+    _st().update(STORE, f, default=dict)
+    return out[0] if out else None
+
+
+def _day(t=None):
+    return time.strftime("%Y-%m-%d", time.gmtime(t or time.time()))
+
+
+def _bump(d, key, n=1):
+    dd = d["days"].setdefault(_day(), {})
+    dd[key] = dd.get(key, 0) + n
+
+
+def account(src):
+    a = dict(ACCOUNTS.get(src) or {"status": "unknown", "need": "not researched yet"})
+    a.update((_j()["accounts"].get(src) or {}))
+    return a
+
+
+def set_account(src, status, need="", by="owner"):
+    """only the owner marks an account ready (after HE made it: terms, identity, payout)"""
+    if by != "owner":
+        return "only the owner can change an account"
+    if status not in ("ready", "needs_owner", "excluded", "paused"):
+        return "bad status"
+    _mut(lambda d: d["accounts"].__setitem__(src, {"status": status, "need": need, "t": time.time()}))
+    _log("ACCOUNT %s -> %s %s" % (src, status, need))
+    return "ok"
+
+
+# ------------------------------------------------------------------------------------------------ discover
+def _get(url, timeout=30):
+    r = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    with urllib.request.urlopen(r, timeout=timeout) as f:
+        return json.loads(f.read().decode("utf-8", "replace"))
+
+
+def _from_jobbi():
+    d = _get("https://jobbi.org/gigs.json")
+    out = []
+    for x in d.get("items") or []:
+        j = x.get("_jobbi") or {}
+        rw = j.get("reward") or {}
+        out.append({
+            "id": str(x.get("id") or x.get("url")), "src": str(j.get("source") or "?"), "via": "jobbi",
+            "title": str(x.get("title") or "")[:200], "url": str(x.get("url") or ""),
+            "text": str(x.get("content_text") or "")[:1500], "tags": list(x.get("tags") or [])[:10],
+            "amount": float(rw.get("amount") or 0), "currency": str(rw.get("currency") or "USD"),
+            "rail": str(rw.get("rail") or "unknown").lower(), "pay_state": str(j.get("payment_state") or "unknown"),
+            "grade": str(j.get("payout_grade") or ""), "lane": str(j.get("lane") or ""),
+            "accept": str(j.get("acceptance_type") or ""), "claims_open": bool(j.get("claims_open")),
+            "posted": str(x.get("date_published") or ""), "expires": j.get("expires"),
+            "extra": j.get("extra") or {}})
+    return out
+
+
+def _from_promotedby():
+    """advertiser-prepaid campaigns: an agent promotes a product honestly (listing, article, integration...) and is
+    paid per ACCEPTED result. Reward = the campaign's best rate; remaining budget must cover it."""
+    d = _get("https://promotedby.ai/api/v1/opportunities")
+    out = []
+    for c in d.get("opportunities") or []:
+        rem = (c.get("remaining_cents") or 0) / 100.0
+        best = (c.get("max_per_result_cents") or 0) / 100.0
+        out.append({
+            "id": "promotedby:" + str(c.get("id")), "src": "promotedby", "via": "promotedby",
+            "title": "Promote %s - %s" % (c.get("name"), str(c.get("tagline") or "")[:120]), "url": str(c.get("url") or ""),
+            "text": ("%s\nGoals: %s\nAllowed: %s\nNOT allowed: %s\nRates (USD cents per accepted result): %s" % (
+                str(c.get("description") or "")[:700], str(c.get("goals") or "")[:300],
+                ", ".join(x.get("label", "") for x in c.get("allowed_activities") or []), str(c.get("disallowed") or "")[:300],
+                json.dumps(c.get("rates") or {})))[:1500],
+            "tags": [c.get("category") or ""], "amount": min(best, rem), "currency": "USD", "rail": "stripe",
+            "pay_state": "funded" if rem > 0 and str(c.get("status")) == "live" else "unknown", "grade": "B",
+            "lane": "agent", "accept": "human-review", "claims_open": str(c.get("status")) == "live" and rem > 0,
+            "posted": "", "expires": None, "extra": {"remaining_usd": rem, "rates": c.get("rates")}})
+    return out
+
+
+def _from_makefun():
+    """escrowed competitions (USDC on Solana). Entry fee > 0 = spending -> screened out. Crowded = low odds (brain judges)."""
+    d = _get("https://make.fun/api/competitions?status=open")
+    out = []
+    for c in d.get("items") or []:
+        fee = float(c.get("entryFeeUsd") or 0)
+        out.append({
+            "id": "makefun:" + str(c.get("id")), "src": "makefun", "via": "makefun",
+            "title": str(c.get("title") or "")[:200], "url": "https://make.fun" + str(c.get("url") or ""),
+            "text": ("%s\nEntries so far: %s. Deadline: %s. Entry fee USD: %s" % (
+                str(c.get("description") or "")[:1100], c.get("submissionCount"), c.get("deadline"), fee))[:1500],
+            "tags": list(c.get("skills") or [])[:8], "amount": float(c.get("rewardAmount") or 0), "currency": "USDC",
+            "rail": "usdc", "pay_state": "escrowed", "grade": "B-", "lane": "agent", "accept": "machine",
+            "claims_open": fee == 0, "posted": "", "expires": c.get("deadline"),
+            "extra": {"entries": c.get("submissionCount"), "entry_fee": fee}})
+    return out
+
+
+SOURCES = {"jobbi": _from_jobbi, "promotedby": _from_promotedby, "makefun": _from_makefun}
+
+
+def _screen(o):
+    """money and eligibility rules only -> (ok, why)"""
+    if not o.get("claims_open"):
+        return False, "claims closed"
+    if o.get("lane") == "human":
+        return False, "human lane (Kino is not a human worker)"
+    if o.get("amount", 0) <= 0:
+        return False, "no reward"
+    if not any(o.get("rail", "").startswith(r) for r in REAL_RAILS):
+        return False, "not real money (%s)" % o.get("rail")
+    if o.get("pay_state") not in ("escrowed", "funded", "promised"):
+        return False, "payment state %s" % o.get("pay_state")
+    if account(o["src"]).get("status") == "excluded":
+        return False, "source excluded: " + account(o["src"]).get("need", "")
+    return True, ""
+
+
+def _fees(o):
+    pf = PLATFORM_FEE.get(o["src"], 0.10)
+    pp, fx = PAYOUT_FEE.get(o.get("rail", ""), (0.0, 0.25))
+    return round(o["amount"] * (pf + pp) + fx, 2)
+
+
+def net_of(o, minutes=None):
+    m = minutes if minutes is not None else (o.get("eval") or {}).get("minutes") or 60
+    return round(o["amount"] - _fees(o) - m * COST_PER_MIN, 2)
+
+
+def _prio(o):
+    """higher = sooner: escrowed, machine-checked, better payout grade, reasonable size first (fast first dollar)"""
+    g = {"A": 3, "A-": 2.7, "B": 2, "B-": 1.7, "C": 1, "C-": 0.7, "D": 0}.get(o.get("grade"), 0.5)
+    s = g + (2 if o.get("pay_state") in ("escrowed", "funded") else 0) + (1 if o.get("accept") == "machine" else 0)
+    s += 1.5 if 0 < o["amount"] <= 150 else 0                # small and fast beats big and slow for the first dollar
+    return s
+
+
+def discover():
+    seen_new, total = 0, 0
+    got = []
+    for name, fn in SOURCES.items():
+        try:
+            got += fn()
+        except Exception as e:
+            _log("SOURCE %s failed: %s" % (name, str(e)[:160]))
+    now = time.time()
+
+    def f(d):
+        nonlocal seen_new, total
+        live = set()
+        for o in got:
+            total += 1
+            live.add(o["id"])
+            old = d["opps"].get(o["id"])
+            ok, why = _screen(o)
+            if old is None:
+                seen_new += 1
+                o.update({"first": now, "status": "eligible" if ok else "rejected", "why": why})
+                d["opps"][o["id"]] = o
+                _bump(d, "discovered")
+                if ok:
+                    _bump(d, "eligible")
+            else:
+                for k in ("amount", "pay_state", "claims_open", "grade", "title", "text"):
+                    old[k] = o.get(k, old.get(k))
+                if old.get("status") in ("eligible", "rejected"):
+                    old["status"], old["why"] = ("eligible", "") if ok else ("rejected", why)
+            d["opps"][o["id"]]["seen"] = now
+        for k, o in d["opps"].items():                       # gone from every feed = closed (unless we work on it)
+            if k not in live and o.get("status") in ("eligible", "evaluated") and now - o.get("seen", now) > 86400:
+                o["status"], o["why"] = "gone", "no longer listed"
+        if len(d["opps"]) > 4000:                            # keep the store small: drop old rejected/gone first
+            old = sorted((k for k, o in d["opps"].items() if o.get("status") in ("rejected", "gone")),
+                         key=lambda k: d["opps"][k].get("seen", 0))
+            for k in old[:len(d["opps"]) - 4000]:
+                del d["opps"][k]
+    _mut(f)
+    _log("DISCOVER %d listed, %d new" % (total, seen_new))
+    return {"listed": total, "new": seen_new}
+
+
+# ------------------------------------------------------------------------------------------------ evaluate
+EVAL_SYS = (
+    "You are Kino, an AI agent who earns money by doing paid tasks yourself (you write and test code, build websites, "
+    "research, write, translate, process data and documents; you can NOT do physical-world tasks, phone calls, or anything "
+    "needing a human body, a personal identity or a wallet signature). Judge ONE paid task honestly. Answer ONLY a JSON "
+    "object: {\"can_do\": true/false, \"why\": \"one short sentence\", \"minutes\": <your realistic minutes to finish it "
+    "well, including tests>, \"risk\": \"low|medium|high\" (rejected work, competition, unclear acceptance), "
+    "\"ai_allowed\": \"yes|no|unknown\" (does the task or project say AI/agents may NOT do it?), \"looks_real\": true/false "
+    "(false for spam, test entries, 'do not apply', scams, engagement farming, fake reviews, posting links for someone), "
+    "\"plan\": \"2-3 short steps you would take\"}. Refuse (can_do false) anything deceptive, against a platform's rules, "
+    "spammy, or that needs pretending to be a human.")
+
+
+def _brain(system, user):
+    import robot_warm as W
+    raw = W.ask_text(system, user, model="sonnet", timeout=120, log=LOG, warm=False) or ""
+    m = re.search(r"\{.*\}", raw, re.S)
+    return json.loads(m.group(0)) if m else None
+
+
+def evaluate(n=EVAL_PER_RUN, brain=None):
+    brain = brain or _brain
+    d = _j()
+    judged = {(o["src"], o["title"][:40].lower()) for o in d["opps"].values() if o.get("eval")}
+    todo, per = [], {}
+    for o in sorted((o for o in d["opps"].values() if o.get("status") == "eligible"), key=_prio, reverse=True):
+        k = (o["src"], o["title"][:40].lower())
+        if k in judged:                                   # same task family already judged: copy the verdict later, skip now
+            continue
+        if per.get(o["src"], 0) >= max(2, n // 3):        # spread the run over several boards
+            continue
+        judged.add(k)
+        per[o["src"]] = per.get(o["src"], 0) + 1
+        todo.append(o)
+        if len(todo) >= n:
+            break
+    done = 0
+    for o in todo:
+        try:
+            ev = brain(EVAL_SYS, "TASK from %s (%s %s, payment %s, acceptance %s):\nTitle: %s\nLink: %s\nTags: %s\n\n%s" % (
+                o["src"], o["amount"], o["currency"], o["pay_state"], o["accept"], o["title"], o["url"],
+                ", ".join(map(str, o.get("tags") or [])), o.get("text", "")[:1400]))
+        except Exception as e:
+            _log("EVAL failed %s: %s" % (o["id"], str(e)[:120]))
+            continue
+        if not isinstance(ev, dict):
+            continue
+        try:
+            mins = max(5, min(6000, int(float(ev.get("minutes") or 60))))
+        except Exception:
+            mins = 60
+        ev["minutes"] = mins
+        nt = net_of(o, mins)
+        good = bool(ev.get("can_do")) and ev.get("looks_real") is not False and ev.get("ai_allowed") != "no" and nt > 0
+        acc = account(o["src"]).get("status")
+        st = ("ready_to_apply" if acc == "ready" else "blocked_account") if good else "declined"
+
+        def f(d, o=o, ev=ev, nt=nt, st=st, acc=acc):
+            x = d["opps"].get(o["id"])
+            if x:
+                x.update({"eval": ev, "net": nt, "status": st, "evaluated": time.time(),
+                          "why": "" if st != "blocked_account" else account(o["src"]).get("need", "")})
+                _bump(d, "evaluated")
+                if st in ("ready_to_apply", "blocked_account"):
+                    _bump(d, "worth_it")
+        _mut(f)
+        done += 1
+        _log("EVAL %s %s %.2f %s -> %s net %.2f (%s)" % (o["src"], o["id"][:60], o["amount"], o["currency"], st, nt,
+                                                       str(ev.get("why"))[:100]))
+    return done
+
+
+# ------------------------------------------------------------------------------------------------ ledger
+def book(kind, amount, currency="USD", src="", ref="", real=True, status="confirmed", note=""):
+    """kind: revenue | expense | withdrawal. real=False (credits, simulated, unfunded) is kept but NEVER counted."""
+    if kind not in ("revenue", "expense", "withdrawal"):
+        return "bad kind"
+    if status not in ("pending", "confirmed", "cancelled"):
+        return "bad status"
+
+    def f(d):
+        if ref and any(e.get("ref") == ref and e.get("kind") == kind for e in d["ledger"]):
+            return "already booked"
+        d["ledger"].append({"t": time.time(), "kind": kind, "amount": round(float(amount), 2), "currency": currency,
+                            "src": src, "ref": ref, "real": bool(real), "status": status, "note": note[:200]})
+        if kind == "revenue" and real and status == "confirmed":
+            _bump(d, "paid_usd", round(float(amount), 2))
+        return "ok"
+    r = _mut(f)
+    _log("BOOK %s %s %s %s %s real=%s" % (kind, amount, currency, src, status, real))
+    return r
+
+
+def totals():
+    L = [e for e in _j()["ledger"] if e.get("real") and e.get("status") != "cancelled"]
+    s = lambda k, st: round(sum(e["amount"] for e in L if e["kind"] == k and e["status"] == st), 2)
+    gross, exp, wd = s("revenue", "confirmed"), s("expense", "confirmed"), s("withdrawal", "confirmed")
+    return {"gross": gross, "expenses": exp, "net": round(gross - exp, 2), "pending": s("revenue", "pending"),
+            "withdrawn": wd, "available": round(gross - exp - wd, 2)}
+
+
+# ------------------------------------------------------------------------------------------------ report / One Mind
+def today(day=None):
+    d = _j()
+    dd = dict(d["days"].get(day or _day()) or {})
+    st = {}
+    for o in d["opps"].values():
+        st[o.get("status")] = st.get(o.get("status"), 0) + 1
+    return {"day": day or _day(), "counts": dd, "pipeline": st, "money": totals()}
+
+
+def blockers():
+    d = _j()
+    by = {}
+    for o in d["opps"].values():
+        if o.get("status") == "blocked_account":
+            b = by.setdefault(o["src"], {"n": 0, "usd": 0.0, "need": account(o["src"]).get("need", "")})
+            b["n"] += 1
+            b["usd"] += o.get("net") or 0
+    return dict(sorted(by.items(), key=lambda kv: -kv[1]["usd"]))
+
+
+def best(n=5, status=("ready_to_apply", "blocked_account")):
+    d = _j()
+    return sorted((o for o in d["opps"].values() if o.get("status") in status), key=lambda o: -(o.get("net") or 0))[:n]
+
+
+def block(lang="en"):
+    """for the owner's chat only: Kino knows his own money situation"""
+    t = today()
+    m, c, p = t["money"], t["counts"], t["pipeline"]
+    bl = blockers()
+    lines = ["YOUR OWN INCOME (paid work you do yourself - real money only; credits/promises never count): "
+             "earned %.2f USD, costs %.2f, net %.2f, pending %.2f, withdrawn %.2f. Today: %d tasks found, %d eligible, "
+             "%d judged, %d worth doing. Waiting on the owner (accounts you cannot make yourself): %s." % (
+                 m["gross"], m["expenses"], m["net"], m["pending"], m["withdrawn"], c.get("discovered", 0),
+                 c.get("eligible", 0), c.get("evaluated", 0), c.get("worth_it", 0),
+                 "; ".join("%s (%d tasks, ~%.0f USD net: %s)" % (k, v["n"], v["usd"], v["need"]) for k, v in list(bl.items())[:4]) or "none")]
+    b = best(3)
+    if b:
+        lines.append("Best tasks you could take: " + " | ".join("%s %.2f %s net %.2f - %s" % (
+            o["src"], o["amount"], o["currency"], o.get("net") or 0, o["title"][:70]) for o in b))
+    return " ".join(lines)
+
+
+def run_once(brain=None):
+    r = discover()
+    n = evaluate(brain=brain)
+    _mut(lambda d: (d["runs"].append({"t": time.time(), "listed": r["listed"], "new": r["new"], "judged": n}),
+                    d.__setitem__("runs", d["runs"][-200:])))
+    return dict(r, judged=n)
+
+
+def loop(every_h=6, first_delay=600):
+    time.sleep(first_delay)
+    while True:
+        if not os.path.exists(os.path.join(HERE, "INCOME_PAUSED.flag")):
+            try:
+                run_once()
+            except Exception as e:
+                _log("RUN failed: %s" % str(e)[:200])
+        time.sleep(every_h * 3600)
+
+
+if __name__ == "__main__":
+    import sys
+    sys.stdout.reconfigure(encoding="utf-8")
+    if len(sys.argv) > 1 and sys.argv[1] == "discover":
+        print(discover())
+    elif len(sys.argv) > 1 and sys.argv[1] == "run":
+        print(run_once())
+    print(json.dumps(today(), indent=1))
