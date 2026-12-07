@@ -95,5 +95,24 @@ check("demand: a real ask still needs qualifying before contact (radar never say
       by["https://f.example/1"]["next"].startswith("qualify"))
 check("owner block mentions the pause rule only when paused", "paused" not in R.block())
 
+# work feeds the mind: a real result reported by the engine becomes a general lesson in Kino's own journal, once
+import kino_life as KL
+KL.F = os.path.join(tmp, "life.json")
+srow = lambda st: row(source="sales:prospects", url="https://g.example", division="business_problem", title="Boulangerie Dupont",
+                      src_status=st, net=59.0)
+R.sync({"sales": [srow("found")]})
+check("our own screening is not an attempt (no lesson)", not KL.journal())
+R.sync({"sales": [srow("contacted")]})
+R.sync({"sales": [srow("won")]})
+J = KL.journal()
+check("a real win becomes a lesson in Kino's journal", len(J) == 1 and J[0]["kind"] == "work" and "won" in J[0]["text"])
+check("the lesson names no business or person", "Dupont" not in J[0]["text"] and "Boulangerie" not in J[0]["text"])
+R.sync({"sales": [srow("won")]})
+check("the same result is learned once", len(KL.journal(n=20)) == 1)
+R.sync({"sales": [row(source="sales:prospects", url="https://h.example", division="business_problem", src_status="lost")]})
+check("a 'lost' never contacted is not a lesson", len(KL.journal(n=20)) == 1)
+R.sync({"growth": [row(source="growth:x", url="https://t.example", division="customer", test=True, src_status="booked")]})
+check("test-account results never reach his memory", len(KL.journal(n=20)) == 1)
+
 print("RESULT %s (%d ok, %d fail)" % ("OK" if not fail else "FAIL", ok, fail))
 sys.exit(1 if fail else 0)

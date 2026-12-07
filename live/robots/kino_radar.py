@@ -384,6 +384,15 @@ def sync(rows_by_source=None, now=None):
                 if o.get("feeder") == name and k not in listed and o["status"] == "open" and now - o.get("seen", now) > STALE_S:
                     o["status"] = "stale"
                     counts["stale"] += 1
+        for k, o in d["opps"].items():           # 12-07: a real result reported by the engine itself -> learned, once
+            if o.get("test") or o.get("result"):
+                continue
+            st = str(o.get("src_status") or "")
+            if st in TRY_ST:
+                o["tried"] = True
+            res = "won" if st in WIN_ST else "lost" if (st in LOSS_ST and o.get("tried")) else None
+            if res:
+                counts.setdefault("learned", []).append(_record(d, k, o, res, o.get("net") or 0.0, "reported by " + o["source"]))
         for o in d["opps"].values():
             if o["status"] == "open" and o.get("expires") and o["expires"] < now:
                 o["status"] = "expired"
@@ -396,11 +405,54 @@ def sync(rows_by_source=None, now=None):
             old = sorted((k for k, o in d["opps"].items() if o["status"] in CLOSED), key=lambda k: d["opps"][k].get("seen", 0))
             for k in old[:len(d["opps"]) - 6000]:
                 del d["opps"][k]
-        d["runs"] = (d["runs"] + [dict(counts, t=now)])[-200:]
+        d["runs"] = (d["runs"] + [dict({k: v for k, v in counts.items() if k != "learned"}, t=now, learned=len(counts.get("learned") or []))])[-200:]
         return counts
     r = _mut(f)
+    for lesson in r.pop("learned", []) or []:
+        _remember(lesson)
     _log("SYNC %s" % r)
     return r
+
+
+# 12-07 (owner: "his professional experiences should feed his memory, learning, judgment and self-evolution"): an attempt
+# is counted only after real contact or an application (TRY_ST); our own screening "rejected" is not a loss.
+TRY_ST = ("contacted", "opened", "followed_up", "replied", "quoted", "enquiry", "booked", "applied", "submitted")
+WIN_ST = ("won", "delivered", "booked", "completed", "paid", "accepted")
+LOSS_ST = ("lost", "rejected", "declined", "opted_out", "gone")
+DIV_WORDS = {"funded_work": "paid task", "asked_help": "request for help", "business_problem": "business offer",
+             "partnership": "partnership", "product_demand": "product idea", "emerging": "new-market bet", "customer": "customer lead"}
+
+
+def _record(d, oid, o, result, net, note):
+    """inside the store lock: one result -> stats for its source and division; returns the lesson to remember"""
+    before = _value(d, o)[0]
+    o["status"] = o["result"] = result
+    o["result_net"] = float(net or 0)
+    for k in ("src:" + o["source"], "div:" + o["division"]):
+        s = d["stats"].setdefault(k, {"tries": 0, "won": 0, "net": 0.0})
+        if result != "completed":                 # completed follows a win: no second try
+            s["tries"] += 1
+        if result == "won":
+            s["won"] += 1
+        if result == "refunded":
+            s["won"] = max(0, s["won"] - 1)
+        s["net"] = round(s["net"] + float(net or 0), 2)
+    d["outcomes"] = (d["outcomes"] + [{"t": time.time(), "id": oid, "result": result, "net": net, "note": str(note)[:160]}])[-2000:]
+    s = d["stats"]["src:" + o["source"]]
+    after = _value(d, o)[0]
+    # general and non-identifying: no title, no business or person name - the lesson is about the KIND of work and the source
+    return ("Work result: a %s from %s - %s%s. My record there is now %d won of %d tries; I now rate that kind of chance "
+            "about %d%% (was %d%%)." % (DIV_WORDS.get(o["division"], o["division"]), o["source"].split(":")[0], result,
+                                        (", %.0f USD net" % float(net)) if net and result == "won" else "", s["won"], s["tries"],
+                                        round(after * 100), round(before * 100)))
+
+
+def _remember(lesson):
+    """into his own journal (kino_life, shared, no member's data) - the one mind reads it on every turn"""
+    try:
+        __import__("kino_life").add_entry(lesson, "work")
+    except Exception as e:
+        _log("REMEMBER failed %s" % str(e)[:120])
 
 
 def outcome(oid, result, net=0.0, note=""):
@@ -411,21 +463,12 @@ def outcome(oid, result, net=0.0, note=""):
     def f(d):
         o = d["opps"].get(oid)
         if not o:
-            return "no such opportunity"
-        o["status"] = result
-        o["result_net"] = float(net or 0)
-        for k in ("src:" + o["source"], "div:" + o["division"]):
-            s = d["stats"].setdefault(k, {"tries": 0, "won": 0, "net": 0.0})
-            if result != "completed":                 # completed follows a win: no second try
-                s["tries"] += 1
-            if result == "won":
-                s["won"] += 1
-            if result == "refunded":
-                s["won"] = max(0, s["won"] - 1)
-            s["net"] = round(s["net"] + float(net or 0), 2)
-        d["outcomes"] = (d["outcomes"] + [{"t": time.time(), "id": oid, "result": result, "net": net, "note": note[:160]}])[-2000:]
-        return "ok"
-    r = _mut(f)
+            return "no such opportunity", None
+        lesson = _record(d, oid, o, result, net, note)
+        return "ok", (None if o.get("test") else lesson)
+    r, lesson = _mut(f)
+    if lesson:
+        _remember(lesson)
     _log("OUTCOME %s %s %s" % (oid, result, r))
     return r
 
