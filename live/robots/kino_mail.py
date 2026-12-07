@@ -86,6 +86,37 @@ def _text(msg):
         return str(msg.get_payload())
 
 
+KEY_DIR = r"C:\ProgramData\kino_secret"
+
+
+def _owner_key(item, mid):
+    """2026-12-07 (owner: "can I give you the key via email?"). A mail FROM the owner's Gmail (Gmail's own DMARC verdict
+    must pass - a forged From is ignored) whose subject is exactly "KEY <name>" carries a service key: its first line is
+    saved to C:\ProgramData\kino_secret\<name>.txt (administrators only), the mail is moved to the Gmail bin, and nothing
+    of it goes to his inbox folder, his stores or his log (only "KEY saved <name>"). True when handled."""
+    subj = str(item.get("subject") or "").strip()
+    if email.utils.parseaddr(item["from"])[1].lower() != OWNER_EMAIL or not subj.upper().startswith("KEY "):
+        return False
+    name = re.sub(r"[^a-z0-9_]", "", subj[4:].strip().lower())[:40]
+    val = next((ln.strip() for ln in str(item.get("text_lines") or "").splitlines() if ln.strip()), "")
+    if not item.get("auth_gmail") or not name or not re.fullmatch(r"[A-Za-z0-9_\-:.]{12,300}", val):
+        _log("KEY mail refused (%s)" % ("not verified" if not item.get("auth_gmail") else "bad name or value"))
+    else:
+        open(os.path.join(KEY_DIR, name + ".txt"), "w", encoding="utf-8").write(val)
+        _log("KEY saved %s" % name)
+    try:                                           # out of the mailbox too
+        c = _cred()
+        M2 = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=40)
+        M2.login(c["address"], c["app_password"])
+        M2.select("INBOX")
+        for i in M2.search(None, "HEADER", "Message-ID", mid)[1][0].split():
+            M2.store(i, "+X-GM-LABELS", "\\Trash")
+        M2.logout()
+    except Exception as e:
+        _log("KEY mail bin error %s" % type(e).__name__)
+    return True
+
+
 def check(first_run_quiet=True):
     """new mail since last time -> list of {id, from, subject, text, t}; copies saved in his inbox folder"""
     c = _cred()
@@ -113,6 +144,8 @@ def check(first_run_quiet=True):
         _ar = (msg.get_all("Authentication-Results") or [""])[0]
         item["auth_gmail"] = bool(str(_ar).strip().startswith("mx.google.com") and "dmarc=pass" in _ar and "header.from=gmail.com" in _ar)
         item["text_lines"] = _text(msg)[:6000]
+        if _owner_key(item, mid):                  # 2026-12-07: a key from the owner never reaches his inbox, files or mind
+            continue
         try:
             fn = os.path.join(WORLD, "inbox", "%s_%s.txt" % (time.strftime("%Y%m%d_%H%M%S"), re.sub(r"\W+", "", mid)[-12:]))
             open(fn, "w", encoding="utf-8").write("From: %s\nDate: %s\nSubject: %s\n\n%s\n" % (item["from"], item["date"], item["subject"], item["text"]))
