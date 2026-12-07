@@ -1,0 +1,77 @@
+{
+ "when": "2026-12-07T22:47:43.188Z",
+ "checks": 14,
+ "failed": 0,
+ "results": [
+  {
+   "name": "default @320",
+   "ok": true,
+   "info": "{\"tab\":\"tb-new\",\"newHidden\":false,\"inHidden\":true,\"focus\":\"\",\"msg\":\"\",\"over\":0,\"sw\":320,\"w\":320}"
+  },
+  {
+   "name": "default @360",
+   "ok": true,
+   "info": "{\"tab\":\"tb-new\",\"newHidden\":false,\"inHidden\":true,\"focus\":\"\",\"msg\":\"\",\"over\":0,\"sw\":360,\"w\":360}"
+  },
+  {
+   "name": "default @390",
+   "ok": true,
+   "info": "{\"tab\":\"tb-new\",\"newHidden\":false,\"inHidden\":true,\"focus\":\"\",\"msg\":\"\",\"over\":0,\"sw\":390,\"w\":390}"
+  },
+  {
+   "name": "default @430",
+   "ok": true,
+   "info": "{\"tab\":\"tb-new\",\"newHidden\":false,\"inHidden\":true,\"focus\":\"\",\"msg\":\"\",\"over\":0,\"sw\":430,\"w\":430}"
+  },
+  {
+   "name": "default @768",
+   "ok": true,
+   "info": "{\"tab\":\"tb-new\",\"newHidden\":false,\"inHidden\":true,\"focus\":\"\",\"msg\":\"\",\"over\":0,\"sw\":768,\"w\":768}"
+  },
+  {
+   "name": "default @1440",
+   "ok": true,
+   "info": "{\"tab\":\"tb-new\",\"newHidden\":false,\"inHidden\":true,\"focus\":\"\",\"msg\":\"\",\"over\":0,\"sw\":1440,\"w\":1440}"
+  },
+  {
+   "name": "#in opens sign-in + focus",
+   "ok": true,
+   "info": "{\"tab\":\"tb-in\",\"newHidden\":true,\"inHidden\":false,\"focus\":\"l-id\",\"msg\":\"\",\"over\":0,\"sw\":390,\"w\":390}"
+  },
+  {
+   "name": "#new opens create + focus",
+   "ok": true,
+   "info": "{\"tab\":\"tb-new\",\"newHidden\":false,\"inHidden\":true,\"focus\":\"f-name\",\"msg\":\"\",\"over\":0,\"sw\":390,\"w\":390}"
+  },
+  {
+   "name": "click tab -> sign in",
+   "ok": true,
+   "info": "{\"tab\":\"tb-in\",\"newHidden\":true,\"inHidden\":false,\"focus\":\"l-id\",\"msg\":\"\",\"over\":0,\"sw\":390,\"w\":390}"
+  },
+  {
+   "name": "arrow key switches tab",
+   "ok": true,
+   "info": "{\"tab\":\"tb-new\",\"newHidden\":false,\"inHidden\":true,\"focus\":\"tb-new\",\"msg\":\"\",\"over\":0,\"sw\":390,\"w\":390}"
+  },
+  {
+   "name": "eye shows then hides password",
+   "ok": true,
+   "info": "{\"a\":[\"password\",\"false\",\"Show password\"],\"c\":[\"text\",\"true\",\"Hide password\"],\"d\":[\"password\",\"false\"]}"
+  },
+  {
+   "name": "wrong password -> sign-in tab + message",
+   "ok": true,
+   "info": "{\"tab\":\"tb-in\",\"newHidden\":true,\"inHidden\":false,\"focus\":\"l-id\",\"msg\":\"Wrong username or password.\",\"over\":0,\"sw\":390,\"w\":390}"
+  },
+  {
+   "name": "taken username -> create tab + message",
+   "ok": true,
+   "info": "{\"tab\":\"tb-new\",\"newHidden\":false,\"inHidden\":true,\"focus\":\"f-name\",\"msg\":\"That username is taken, or a field is not valid.\",\"over\":0,\"sw\":390,\"w\":390}"
+  },
+  {
+   "name": "French page",
+   "ok": true,
+   "info": ""
+  }
+ ]
+}

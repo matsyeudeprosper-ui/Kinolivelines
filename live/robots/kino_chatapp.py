@@ -164,9 +164,11 @@ MANIFEST = {
 
 # 2026-11-12 (owner: a translate banner at start; a shared group link showed the OwlNest logo): no translation offer, and the
 # link preview (WhatsApp, Telegram, SMS) shows Kino Chat's own card
-def start_page(msg="", en=False):
+def start_page(msg="", en=False, tab=""):
+    """2026-12-07 (owner: calmer, professional, password eye): one card, two tabs (create account / sign in), one form
+    shown at a time; labels above fields; show/hide password; #new / #in pick the tab, as does `tab` after a failed post"""
     T = (lambda f, e: e) if en else (lambda f, e: f)
-    return """<!doctype html><html lang="%s" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1">
+    head = """<!doctype html><html lang="%s" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kino Chat</title><link rel="manifest" href="/kinochat.webmanifest"><meta name="theme-color" content="#0B0F14">
 <link rel="icon" type="image/png" href="/kinochat_round.png"><link rel="apple-touch-icon" href="/kinochat.png">
 <meta property="og:site_name" content="Kino Chat"><meta property="og:title" content="Kino Chat">
@@ -178,41 +180,75 @@ var NO=location.host==='chat.owltrader.duckdns.org'?'https://chat.kinoverseai.co
 try{var AQ=new URLSearchParams(location.search).get('ask');if(AQ)localStorage.setItem('kcAsk',JSON.stringify({t:Date.now(),v:AQ.slice(0,600)}))}catch(e){}
 try{var L=localStorage.getItem('kcLink');if(L&&/^\\/[A-Za-z0-9_-]+\\/kinochat$/.test(L)&&location.search.indexOf('out=1')<0)location.replace(NO+L+(KQ||GQ?'?'+(KQ?'k='+KQ:'')+(KQ&&GQ?'&':'')+(GQ?'g='+GQ:''):''));else if(NO)location.replace(NO+location.pathname+location.search)}catch(e){if(NO)location.replace(NO+location.pathname+location.search)}
 document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('form').forEach(function(f){[['k',KQ],['g',GQ]].forEach(function(x){if(!x[1])return;var i=document.createElement('input');i.type='hidden';i.name=x[0];i.value=x[1];f.appendChild(i)})});
-if(GQ){var s=document.querySelector('p.s');if(s)s.textContent=(document.documentElement.lang==='en'?'You are invited to a group with Kino. Create your free account, or sign in:':'Tu es invité dans un groupe avec Kino. Crée ton compte gratuit, ou connecte-toi :')}});</script>
-<style>:root{--bg:#0B0F14;--card:#141a22;--ink:#e9eef4;--mut:#93a1b1;--acc:#8b85ff;--line:#222c38}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-main{max-width:420px;margin:0 auto;padding:36px 16px 50px}.av{width:96px;height:96px;border-radius:50%%;margin:0 auto 14px;background:url(/kinochat.png) center/cover}
-h1{text-align:center;margin:0;font-size:28px}p.s{text-align:center;color:var(--mut);margin:6px 0 26px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}.card h2{font-size:17px;margin:0 0 4px}
-.card small{color:var(--mut);display:block;margin-bottom:10px}input{width:100%%;padding:12px;margin:5px 0;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:16px system-ui}
-button{width:100%%;margin-top:8px;padding:13px;border:0;border-radius:12px;background:var(--acc);color:#fff;font:600 16px system-ui;cursor:pointer}
-button.g{background:transparent;border:1px solid var(--acc);color:var(--acc)}.msg{background:#dc262622;border-radius:10px;padding:10px 12px;margin-bottom:8px}
-.f{color:var(--mut);font-size:13px;text-align:center;margin-top:26px}</style></head><body><main>
-<div class="av"></div><h1>Kino Chat</h1><p class="s">%s</p>%s
-<div class="card" id="new"><h2>%s</h2><small>%s</small><form method="post" action="/kinochat/join">
-<input name="name" placeholder="%s" required maxlength="40" autocomplete="given-name">
-<input name="ident" placeholder="%s" required maxlength="24" autocomplete="username" autocapitalize="none">
-<input name="password" type="password" placeholder="%s" required minlength="4" maxlength="64" autocomplete="new-password">
-<button>%s</button></form></div>
-<div class="card" id="in"><h2>%s</h2><small>%s</small><form method="post" action="/kinochat/login">
-<input name="login" placeholder="%s" required maxlength="40" autocomplete="username" autocapitalize="none">
-<input name="password" type="password" placeholder="%s" required maxlength="64" autocomplete="current-password">
-<button class="g">%s</button></form></div>
-<p class="f" id="apk" style="display:none"><a href="https://kinoverse26-byte.github.io/app/KinoChat.apk" style="color:var(--acc);font-weight:600">&#128241; KINOAPK</a></p>
-<script>if(/Android/i.test(navigator.userAgent)&&!matchMedia('(display-mode: standalone)').matches&&document.referrer.indexOf('android-app://')<0)document.getElementById('apk').style.display='block'
-/* 2026-12-07: kinoverseai.com "Sign in" / "Create account" land on the right form */
-try{var hc=document.getElementById(location.hash.slice(1));if(hc&&(hc.id==='in'||hc.id==='new')){hc.scrollIntoView({block:'center'});var hi=hc.querySelector('input');if(hi)hi.focus({preventScroll:true})}}catch(e){}</script>
-<p class="f">%s</p></main></body></html>""".replace("KINOAPK", "Installer l'app Kino Chat (Android)" if not en else "Install the Kino Chat app (Android)") % (
-        "en" if en else "fr",
-        T("Kino, une IA, toujours là pour parler : une idée, une question, ou juste discuter.",
-          "Kino, an AI, always there to talk: an idea, a question, or just a chat."),
-        ('<p class="msg">%s</p>' % _h.escape(msg)) if msg else "",
-        T("Nouveau ici", "New here"), T("Gratuit. Votre prénom, un identifiant et un mot de passe.",
-                                         "Free. Your first name, a username and a password."),
-        T("Votre prénom", "Your first name"), T("Identifiant (lettres et chiffres)", "Username (letters and digits)"),
-        T("Mot de passe (4 caractères au moins)", "Password (at least 4 characters)"), T("Commencer à parler avec Kino", "Start talking with Kino"),
-        T("J'ai déjà un compte", "I already have an account"),
-        T("Le même que l'app de trading OwlNest : vous retrouvez toutes vos conversations avec Kino.",
-          "The same as the OwlNest trading app: you find all your conversations with Kino."),
-        T("Identifiant", "Username"), T("Mot de passe", "Password"), T("Me connecter", "Sign in"),
-        T("Kino est une intelligence artificielle de Kinoverse.", "Kino is an artificial intelligence by Kinoverse."))
+if(GQ){var s=document.querySelector('p.s');if(s)s.textContent=(document.documentElement.lang==='en'?'You are invited to a group with Kino. Create your free account, or sign in:':'Tu es invité dans un groupe avec Kino. Crée ton compte gratuit, ou connecte-toi :')}});</script>""" % ("en" if en else "fr")
+    body = """<style>:root{--bg:#06080f;--card:rgba(255,255,255,.035);--ink:#eef1f8;--mu:#9aa3b8;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);--acc:#a99fff}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(600px 380px at 15% -5%,rgba(124,108,255,.16),transparent 70%),radial-gradient(520px 340px at 95% 105%,rgba(34,211,238,.09),transparent 70%)}
+main{position:relative;max-width:400px;margin:0 auto;padding:44px 20px 36px;min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+.brand{text-align:center;margin-bottom:26px}.av{width:64px;height:64px;border-radius:50%;margin:0 auto 14px;background:url(/kinochat.png) center/cover;box-shadow:0 0 0 1px var(--line2),0 0 34px rgba(124,108,255,.35)}
+h1{margin:0;font-size:24px;font-weight:700;letter-spacing:-.02em}p.s{margin:6px 0 0;color:var(--mu);font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:rgba(255,255,255,.05);border-radius:12px;margin-bottom:20px}
+.tabs button{border:0;background:transparent;color:var(--mu);font:600 14.5px system-ui,sans-serif;padding:10px 8px;border-radius:9px;cursor:pointer;transition:background .15s,color .15s}
+.tabs button[aria-selected=true]{background:rgba(255,255,255,.1);color:var(--ink)}
+.pane[hidden]{display:none}label{display:block;font-size:13.5px;font-weight:600;color:#cdd3e1;margin:0 0 6px}.fld{margin-bottom:14px}
+.hint{display:block;font-size:12.5px;color:var(--mu);margin-top:5px}
+input{width:100%;height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line2);background:rgba(0,0,0,.25);color:var(--ink);font:16px system-ui,sans-serif;transition:border-color .15s,box-shadow .15s}
+input::placeholder{color:#6b7488}input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(169,159,255,.2)}
+.pw{position:relative}.pw input{padding-right:50px}
+.eye{position:absolute;right:4px;top:4px;width:40px;height:40px;border:0;border-radius:9px;background:transparent;color:var(--mu);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.eye:hover{color:var(--ink)}.eye:focus-visible,.tabs button:focus-visible,.go:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.eye svg{width:20px;height:20px}.eye .off{display:none}.eye[aria-pressed=true] .on{display:none}.eye[aria-pressed=true] .off{display:block}
+.go{width:100%;height:50px;margin-top:6px;border:0;border-radius:12px;background:#fff;color:#0a0d18;font:650 15.5px system-ui,sans-serif;cursor:pointer;transition:transform .1s,box-shadow .2s;box-shadow:0 6px 24px rgba(124,108,255,.25)}
+.go:hover{box-shadow:0 8px 30px rgba(124,108,255,.4)}.go:active{transform:scale(.99)}
+.same{font-size:12.5px;color:var(--mu);text-align:center;margin:14px 0 0}
+.msg{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);color:#fecaca;border-radius:11px;padding:10px 12px;margin:0 0 16px;font-size:14px}
+.foot{text-align:center;color:var(--mu);font-size:12.5px;margin-top:22px}.foot a{color:var(--mu);text-decoration:none}.foot a:hover{color:var(--ink)}.foot p{margin:4px 0}
+#apk{display:none;margin-bottom:8px}#apk a{color:var(--acc);font-weight:600}</style></head><body><main data-tab="{{tab}}">
+<div class="brand"><div class="av" aria-hidden="true"></div><h1>Kino Chat</h1><p class="s">{{sub}}</p></div>
+<div class="card">{{msg}}
+<div class="tabs" role="tablist"><button type="button" role="tab" id="tb-new" aria-controls="new" aria-selected="true">{{t_new}}</button><button type="button" role="tab" id="tb-in" aria-controls="in" aria-selected="false">{{t_in}}</button></div>
+<div class="pane" id="new" role="tabpanel" aria-labelledby="tb-new"><form method="post" action="/kinochat/join">
+<div class="fld"><label for="f-name">{{l_name}}</label><input id="f-name" name="name" required maxlength="40" autocomplete="given-name"></div>
+<div class="fld"><label for="f-id">{{l_id}}</label><input id="f-id" name="ident" required maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="h-id"><span class="hint" id="h-id">{{h_id}}</span></div>
+<div class="fld"><label for="f-pw">{{l_pw}}</label><div class="pw"><input id="f-pw" name="password" type="password" required minlength="4" maxlength="64" autocomplete="new-password" aria-describedby="h-pw"><button type="button" class="eye" aria-label="{{show}}" aria-pressed="false"><svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div><span class="hint" id="h-pw">{{h_pw}}</span></div>
+<button class="go">{{b_new}}</button></form></div>
+<div class="pane" id="in" role="tabpanel" aria-labelledby="tb-in" hidden><form method="post" action="/kinochat/login">
+<div class="fld"><label for="l-id">{{l_id}}</label><input id="l-id" name="login" required maxlength="40" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+<div class="fld"><label for="l-pw">{{l_pw}}</label><div class="pw"><input id="l-pw" name="password" type="password" required maxlength="64" autocomplete="current-password"><button type="button" class="eye" aria-label="{{show}}" aria-pressed="false"><svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div></div>
+<button class="go">{{b_in}}</button><p class="same">{{same}}</p></form></div>
+</div>
+<div class="foot"><p id="apk"><a href="https://kinoverse26-byte.github.io/app/KinoChat.apk">{{apk}}</a></p><p>{{foot}}</p><p><a href="{{u_home}}">Kinoverse</a> &middot; <a href="{{u_privacy}}">{{privacy}}</a> &middot; <a href="{{u_terms}}">{{terms}}</a></p></div>
+</main>
+<script>(function(){
+if(/Android/i.test(navigator.userAgent)&&!matchMedia('(display-mode: standalone)').matches&&document.referrer.indexOf('android-app://')<0)document.getElementById('apk').style.display='block';
+var tabs={new:document.getElementById('tb-new'),in:document.getElementById('tb-in')};
+function show(t,focus){for(var k in tabs){var on=k===t;tabs[k].setAttribute('aria-selected',on);tabs[k].tabIndex=on?0:-1;document.getElementById(k).hidden=!on}
+if(focus){var i=document.getElementById(t).querySelector('input');if(i)i.focus({preventScroll:true})}}
+tabs.new.onclick=function(){show('new',true)};tabs.in.onclick=function(){show('in',true)};
+document.querySelector('.tabs').addEventListener('keydown',function(e){if(e.key==='ArrowLeft'||e.key==='ArrowRight'){var t=tabs.new.getAttribute('aria-selected')==='true'?'in':'new';show(t,false);tabs[t].focus()}});
+document.querySelectorAll('.eye').forEach(function(b){b.onclick=function(){var i=b.parentNode.querySelector('input'),on=i.type==='password';i.type=on?'text':'password';b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',on?'{{hide}}':'{{show}}');i.focus()}});
+var h=location.hash.slice(1),d=document.querySelector('main').getAttribute('data-tab');
+var t0=(h==='in'||h==='new')?h:(d||(location.search.indexOf('out=1')>=0?'in':''));if(t0){show(t0,false);addEventListener('load',function(){setTimeout(function(){if(h||d)show(t0,true)},60)})}
+})();</script></body></html>
+"""
+    lp = "https://kinoverseai.com/" + ("" if en else "fr/")
+    V = {
+        "tab": tab if tab in ("new", "in") else "",
+        "sub": T("Ton IA à qui parler. Gratuit.", "Your AI to talk to. Free."),
+        "msg": ('<p class="msg" role="alert">%s</p>' % _h.escape(msg)) if msg else "",
+        "t_new": T("Créer un compte", "Create account"), "t_in": T("Se connecter", "Sign in"),
+        "l_name": T("Prénom", "First name"), "l_id": T("Identifiant", "Username"),
+        "h_id": T("Lettres et chiffres, sans espace", "Letters and digits, no spaces"),
+        "l_pw": T("Mot de passe", "Password"), "h_pw": T("4 caractères au moins", "At least 4 characters"),
+        "b_new": T("Créer mon compte gratuit", "Create my free account"), "b_in": T("Se connecter", "Sign in"),
+        "same": T("Même compte que l'app OwlNest.", "Same account as the OwlNest app."),
+        "show": T("Afficher le mot de passe", "Show password"), "hide": T("Masquer le mot de passe", "Hide password"),
+        "apk": T("Installer l'app Android", "Install the Android app"),
+        "foot": T("Kino est une intelligence artificielle de Kinoverse.", "Kino is an artificial intelligence by Kinoverse."),
+        "privacy": T("Confidentialité", "Privacy"), "terms": T("Conditions", "Terms"),
+        "u_home": lp, "u_privacy": lp + "privacy.html", "u_terms": lp + "terms.html",
+    }
+    for k, v in V.items():
+        body = body.replace("{{%s}}" % k, v)
+    return head + body

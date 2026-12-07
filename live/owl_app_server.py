@@ -40005,8 +40005,11 @@ class H(BaseHTTPRequestHandler):
                     pass
                 self.end_headers()
             else:
-                self._send(_KCA.start_page(("Identifiant ou mot de passe incorrect, ou identifiant déjà pris." if not _en else
-                                            "Wrong username or password, or that username is taken."), _en), "text/html; charset=utf-8")
+                _jn = p.endswith("/join")                       # 2026-12-07: the error opens on the form that failed, says which problem
+                self._send(_KCA.start_page(((("Cet identifiant est déjà pris, ou un champ n'est pas valide." if not _en else
+                                              "That username is taken, or a field is not valid.") if _jn else
+                                             ("Identifiant ou mot de passe incorrect." if not _en else "Wrong username or password."))),
+                                           _en, tab="new" if _jn else "in"), "text/html; charset=utf-8")
             return
         if len(_parts) == 3 and _parts[0] == "appel" and _parts[2] in ("start", "end") and re.match(r"^[A-Za-z0-9_-]{12,40}$", _parts[1]):
             # 2026-11-07: a guest's live call with Kino (kino_guestcall: minutes, the OpenAI live line, his Telegram memory)
