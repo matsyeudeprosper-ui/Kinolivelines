@@ -106,7 +106,8 @@ def _owner_key(item, mid):
         name = re.sub(r"[^a-z0-9_]", "", subj.lower())[:40]
     else:
         return False
-    if not item.get("auth_gmail") or not name or not re.fullmatch(r"[A-Za-z0-9_\-:.]{12,300}", val):
+    # an explicit "KEY <name>" may carry a password too (any characters, no spaces); a one-word subject needs a key shape
+    if not item.get("auth_gmail") or not name or not (re.fullmatch(r"\S{8,300}", val) if subj.upper().startswith("KEY ") else keylike):
         _log("KEY mail refused (%s)" % ("not verified" if not item.get("auth_gmail") else "bad name or value"))
     else:
         open(os.path.join(KEY_DIR, name + ".txt"), "w", encoding="utf-8").write(val)
