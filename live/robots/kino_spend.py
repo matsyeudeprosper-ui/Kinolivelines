@@ -58,10 +58,21 @@ def freeze(on=True):
         _w(d)
 
 
+HOLD_TTL = 900                   # 2026-12-07: a check() holds its amount this long, until record() turns it into a spend
+
+
+def _live_holds(d, now=None):
+    now = now or time.time()
+    return [h for h in d.get("holds") or [] if now - float(h.get("t") or 0) < HOLD_TTL]
+
+
 def totals(now=None):
+    """spent + held (2026-12-07, master evaluation "spending-limit race": an amount approved by check() and not yet recorded
+    counts already - two purchases approved at the same moment cannot both pass a limit only one fits)"""
     now = now or time.time()
     day, month = time.strftime("%Y-%m-%d", time.gmtime(now)), time.strftime("%Y-%m", time.gmtime(now))
-    S = _j().get("spends") or []
+    d = _j()
+    S = (d.get("spends") or []) + _live_holds(d, now)
     S = [x for x in S if x.get("kind") != "client_job"]          # the client's money is not Kino's budget
     return {"day": round(sum(x["eur"] for x in S if x["day"] == day), 2),
             "month": round(sum(x["eur"] for x in S if x["day"][:7] == month), 2)}
@@ -78,11 +89,39 @@ def job_left(mission):
         return None, "no such client job (mission id)"
     if not m.get("paid"):
         return None, "the client has not paid this job yet"
-    spent = sum(x["eur"] for x in (_j().get("spends") or []) if x.get("kind") == "client_job" and x.get("mission") == mission)
+    _d = _j()
+    spent = sum(x["eur"] for x in (_d.get("spends") or []) + _live_holds(_d) if x.get("kind") == "client_job" and x.get("mission") == mission)
     return round(float(m.get("budget_eur") or 0) - spent, 2), m
 
 
 def check(eur, kind, what, mission=""):
+    """(ok, why). 2026-12-07: the check and the hold of the amount are one locked step across every process; record() with
+    the same amount and kind consumes the hold; an unused hold lapses after HOLD_TTL."""
+    with _LK:
+        ok, why = _check(eur, kind, what, mission)
+        if ok:
+            now = time.time()
+            d = _j()
+            d["holds"] = _live_holds(d, now) + [{"t": now, "day": time.strftime("%Y-%m-%d", time.gmtime(now)),
+                                                 "eur": round(float(eur), 2), "kind": kind, "mission": str(mission or "")[:20]}]
+            _w(d)
+        return ok, why
+
+
+def release(eur, kind, mission=""):
+    """the payment did not happen: free the amount check() held"""
+    with _LK:
+        d = _j()
+        H = _live_holds(d)
+        h = next((h for h in H if h["kind"] == kind and abs(h["eur"] - round(float(eur), 2)) < 0.005
+                  and h.get("mission", "") == str(mission or "")[:20]), None)
+        if h:
+            H.remove(h)
+        d["holds"] = H
+        _w(d)
+
+
+def _check(eur, kind, what, mission=""):
     eur = float(eur or 0)
     if frozen():
         return False, "spending is switched off by Matsy"
@@ -117,6 +156,11 @@ def record(eur, kind, what, ref="", mission=""):
            "what": str(what)[:200], "ref": str(ref)[:120], "mission": str(mission or "")[:20]}
     with _LK:
         d = _j()
+        H = _live_holds(d, now)                   # 2026-12-07: the amount check() held becomes this spend
+        h = next((h for h in H if h["kind"] == kind and abs(h["eur"] - rec["eur"]) < 0.005 and h.get("mission", "") == rec["mission"]), None)
+        if h:
+            H.remove(h)
+        d["holds"] = H
         d.setdefault("spends", []).append(rec)
         d["spends"] = d["spends"][-2000:]
         _w(d)

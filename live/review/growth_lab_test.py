@@ -28,6 +28,13 @@ ck("kino can't complete", G.set_booking("b1", "k1", "completed", "kino") == "onl
 G.set_booking("b1", "k1", "completed", "kctest991", price=35)
 G.book("b1", t + 9000, 60, "x", "c1", confirmed_by="kctest991"); G.set_booking("b1", "k3", "completed", "kctest991", price=35)
 m = G.metrics("b1"); ck("metrics", m.get("revenue") == 70 and m.get("repeat") == 1 and m.get("contacted") == 1, m)
+# 2026-12-07 master evaluation: completing twice never counts twice; a finished booking never reopens
+ck("second completion refused", G.set_booking("b1", "k3", "completed", "kctest991", price=35).startswith("already"))
+ck("finished booking cannot be cancelled", G.set_booking("b1", "k3", "cancelled", "kctest991").startswith("cannot"))
+m2 = G.metrics("b1"); ck("revenue not inflated", m2.get("revenue") == 70 and m2.get("repeat") == 1 and m2.get("completed") == 2, m2)
+bx = G.book("b1", t + 20000, 60, "x", "c3"); by = G.book("b1", t + 20000 + 3600, 60, "x", "c4")
+ck("ids never reused", bx["id"] != by["id"] and bx["id"] not in ("k1", "k2", "k3"), (bx["id"], by["id"]))
+ck("bad status refused", G.set_booking("b1", bx["id"], "paid", "kctest991").startswith("cannot"))
 ck("isolation", G.block("kctest992") == "" and "Salon T" in G.block("kctest991"))
 ck("store dict", isinstance(json.load(open(G.STORE, encoding="utf-8")), dict))
 print("\nALL PASS" if not F else "%d FAIL" % len(F))

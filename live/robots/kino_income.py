@@ -198,9 +198,25 @@ def _fees(o):
     return round(o["amount"] * (pf + pp) + fx, 2)
 
 
+# 2026-12-07 (master evaluation, "the ledger mixes currencies"): every money figure is turned into USD before it is added
+# up or compared with the USD running cost. Rough rates - the payment rail does the real conversion; a currency not in the
+# table is never guessed: it is kept, shown apart, and left out of every total.
+USD_PER = {"USD": 1.0, "USDC": 1.0, "USDT": 1.0, "DAI": 1.0, "EUR": 1.08, "GBP": 1.27, "CHF": 1.13, "CAD": 0.73, "AUD": 0.66}
+
+
+def to_usd(amount, currency="USD"):
+    """-> amount in USD, or None when the currency is unknown (never guessed)"""
+    r = USD_PER.get(str(currency or "USD").upper().strip())
+    return None if r is None else round(float(amount or 0) * r, 2)
+
+
 def net_of(o, minutes=None):
+    """net in USD after platform/payout fees and Kino's own running cost; None for an unknown currency"""
     m = minutes if minutes is not None else (o.get("eval") or {}).get("minutes") or 60
-    return round(o["amount"] - _fees(o) - m * COST_PER_MIN, 2)
+    rate = USD_PER.get(str(o.get("currency") or "USD").upper().strip())
+    if rate is None:
+        return None
+    return round((o["amount"] - _fees(o)) * rate - m * COST_PER_MIN, 2)
 
 
 def _prio(o):
@@ -308,9 +324,19 @@ def evaluate(n=EVAL_PER_RUN, brain=None):
             mins = 60
         ev["minutes"] = mins
         nt = net_of(o, mins)
-        good = bool(ev.get("can_do")) and ev.get("looks_real") is not False and ev.get("ai_allowed") != "no" and nt > 0
+        # 2026-12-07 (master evaluation: "unknown AI eligibility passes evaluation"): a task is worth doing only when the
+        # judge saw it is real AND that an AI may do it. "unknown" is not a yes: such a task waits for a rules check
+        # ("needs_rules") and is never applied to; a currency we cannot convert is never worth doing either.
+        ai_ok = str(ev.get("ai_allowed") or "").strip().lower() == "yes"
+        good = bool(ev.get("can_do")) and ev.get("looks_real") is True and ai_ok and nt is not None and nt > 0
         acc = account(o["src"]).get("status")
-        st = ("ready_to_apply" if acc == "ready" else "blocked_account") if good else "declined"
+        if good:
+            st = "ready_to_apply" if acc == "ready" else "blocked_account"
+        elif bool(ev.get("can_do")) and ev.get("looks_real") is not False and str(ev.get("ai_allowed") or "unknown").lower() != "no"                 and nt is not None and nt > 0:
+            st = "needs_rules"
+        else:
+            st = "declined"
+        nt = nt if nt is not None else 0.0
 
         def f(d, o=o, ev=ev, nt=nt, st=st, acc=acc):
             x = d["opps"].get(o["id"])
@@ -338,10 +364,11 @@ def book(kind, amount, currency="USD", src="", ref="", real=True, status="confir
     def f(d):
         if ref and any(e.get("ref") == ref and e.get("kind") == kind for e in d["ledger"]):
             return "already booked"
+        usd = to_usd(amount, currency)
         d["ledger"].append({"t": time.time(), "kind": kind, "amount": round(float(amount), 2), "currency": currency,
-                            "src": src, "ref": ref, "real": bool(real), "status": status, "note": note[:200]})
-        if kind == "revenue" and real and status == "confirmed":
-            _bump(d, "paid_usd", round(float(amount), 2))
+                            "usd": usd, "src": src, "ref": ref, "real": bool(real), "status": status, "note": note[:200]})
+        if kind == "revenue" and real and status == "confirmed" and usd is not None:
+            _bump(d, "paid_usd", usd)
         return "ok"
     r = _mut(f)
     _log("BOOK %s %s %s %s %s real=%s" % (kind, amount, currency, src, status, real))
@@ -349,11 +376,14 @@ def book(kind, amount, currency="USD", src="", ref="", real=True, status="confir
 
 
 def totals():
+    """all in USD (2026-12-07: converted per entry; an entry in an unknown currency is listed apart, never added)"""
     L = [e for e in _j()["ledger"] if e.get("real") and e.get("status") != "cancelled"]
-    s = lambda k, st: round(sum(e["amount"] for e in L if e["kind"] == k and e["status"] == st), 2)
+    u = lambda e: e.get("usd") if "usd" in e else to_usd(e["amount"], e.get("currency"))
+    s = lambda k, st: round(sum(u(e) for e in L if e["kind"] == k and e["status"] == st and u(e) is not None), 2)
     gross, exp, wd = s("revenue", "confirmed"), s("expense", "confirmed"), s("withdrawal", "confirmed")
+    odd = ["%s %s %s" % (e["kind"], e["amount"], e.get("currency")) for e in L if u(e) is None]
     return {"gross": gross, "expenses": exp, "net": round(gross - exp, 2), "pending": s("revenue", "pending"),
-            "withdrawn": wd, "available": round(gross - exp - wd, 2)}
+            "withdrawn": wd, "available": round(gross - exp - wd, 2), "unconverted": odd}
 
 
 # ------------------------------------------------------------------------------------------------ report / One Mind

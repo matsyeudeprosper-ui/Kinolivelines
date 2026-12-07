@@ -229,14 +229,17 @@ def card_for(prospect_ref, message, street, cp, city, dry=False):
     files, err = make(p["name"], "%s, %s" % (str(street).strip()[:30], city), p["preview"], KS.tracked(p) + "?src=carte",
                       str(message).strip(), slug)
     if err:
+        KSP.release(CARD_EUR, "postage")              # 2026-12-07: nothing was paid - the held amount is free again
         return err
     if dry:
+        KSP.release(CARD_EUR, "postage")
         return "card made (not posted): %s and %s" % files
     dest = {"civilite": "", "nom": "", "prenom": "", "societe": p["name"][:38], "adresse1": str(street).strip()[:38], "adresse2": "",
             "adresse3": "", "cp": str(cp).strip(), "ville": str(city).strip()[:32], "pays": "france", "phone": "", "email": "",
             "consent": 0, "reference": p["id"]}
     r = send(files[0], files[1], dest, "Kinoverse - %s" % p["name"][:30])
     if not r.get("ok"):
+        KSP.release(CARD_EUR, "postage")
         return "the card was not posted: %s" % r.get("err")
     KSP.record(CARD_EUR, "postage", "postcard to %s (%s)" % (p["name"], city), ref=p["id"])
     KS.prospect(p["name"], key=p["key"], notes=(p.get("notes") or "") + " | %s: POSTCARD sent to %s, %s %s" % (

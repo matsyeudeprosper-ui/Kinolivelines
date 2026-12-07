@@ -208,13 +208,18 @@ def book(bid, start, minutes, service, client_ref, confirmed_by=""):
             if x["status"] in ("held", "confirmed") and start < x["end"] and x["start"] < end:
                 return {"err": "overlaps %s" % x["id"]}
         ok = confirmed_by and confirmed_by == b.get("owner_uid")
-        x = {"id": "k%d" % (len(B) + 1), "start": start, "end": end, "service": service[:80], "client": client_ref[:80],
+        _n = max([int(str(y.get("id", "k0"))[1:] or 0) for y in B if str(y.get("id", "")).startswith("k")
+                  and str(y.get("id"))[1:].isdigit()] + [0]) + 1     # 2026-12-07: never reuses an id, even after a removal
+        x = {"id": "k%d" % _n, "start": start, "end": end, "service": service[:80], "client": client_ref[:80],
              "status": "confirmed" if ok else "held", "t": time.time()}
         B.append(x)
         if ok:
             _bump(d, bid, "confirmed")
         return x
     return _mut(f)
+
+
+BOOKING_NEXT = {"held": ("confirmed", "completed", "cancelled", "no_show"), "confirmed": ("completed", "cancelled", "no_show")}
 
 
 def set_booking(bid, bk, status, by_uid, price=0.0):
@@ -226,15 +231,25 @@ def set_booking(bid, bk, status, by_uid, price=0.0):
         x = next((x for x in d["bookings"].get(bid) or [] if x["id"] == bk), None)
         if not x:
             return "no such booking"
+        # 2026-12-07 (master evaluation: "repeated booking completion inflates revenue"): a booking moves forward once.
+        # Same status again = nothing counted twice; a finished booking (completed / cancelled / no_show) never reopens;
+        # a held booking is re-checked for overlaps before it is confirmed.
+        if status not in BOOKING_NEXT.get(x["status"], ()):
+            return "already %s" % x["status"] if status == x["status"] else "cannot go from %s to %s" % (x["status"], status)
+        if status == "confirmed":
+            for y in d["bookings"][bid]:
+                if y is not x and y["status"] in ("held", "confirmed") and x["start"] < y["end"] and y["start"] < x["end"]:
+                    return "overlaps %s" % y["id"]
         x["status"] = status
+        x.setdefault("history", []).append([time.time(), status])
         if status == "confirmed":
             _bump(d, bid, "confirmed")
         if status == "completed":
             _bump(d, bid, "completed")
-            if price:
-                x["price"] = price
-                _bump(d, bid, "revenue", price)
-            if sum(1 for y in d["bookings"][bid] if y["client"] == x["client"] and y["status"] == "completed") > 1:
+            if price and float(price) > 0:
+                x["price"] = round(float(price), 2)
+                _bump(d, bid, "revenue", x["price"])
+            if any(y is not x and y["client"] == x["client"] and y["status"] == "completed" for y in d["bookings"][bid]):
                 _bump(d, bid, "repeat")
         return "ok"
     return _mut(f)

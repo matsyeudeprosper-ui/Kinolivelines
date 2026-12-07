@@ -538,6 +538,77 @@ def _ollama(system, user, timeout=150, log=None, was=""):
 FREE_FILE = r"C:\ProgramData\kino_secret\freellmapi.json"   # {"url": "http://localhost:3001/v1", "key": "freellmapi-...", "model": "auto"}
 _BK_DOWN = {}                                                  # backup name -> skipped until (2 failures in a row = 15 min off)
 _BK_FAILS = {}
+# 2026-12-07 (master evaluation, fallback reliability - measured over 36 h: 216 calls to the Claude API on an invalid key (401),
+# 106 to OpenAI with no credit, 75 to Ollama "402 Payment Required", 77 to Codex over its plan limit - each retried every 15 min
+# and each costing a waiting person seconds). A failure that cannot heal by itself sets that backup aside for HARD_DOWN_S;
+# a changed key file brings it back at the next call.
+HARD_DOWN_S = 6 * 3600
+_HARD = {}                                                     # backup name -> {"until": t, "why": text, "key_mtime": m}
+KEY_FILES = {"claude_api": r"C:\ProgramData\kino_secret\anthropic_api.txt"}
+# provider error CODES (HTTP status / API error type), not language: these do not heal by retrying
+_HARD_CODES = ("401", "402", "403", "authentication_error", "permission_error", "insufficient_quota", "invalid_api_key",
+               "billing", "credit", "usage limit", "Payment Required", "weekly limit")
+
+
+def _last_err(name, since):
+    """the newest error row brain_costs.jsonl holds for this backup since `since` (its own adapter wrote it) -> text or ''"""
+    try:
+        with open(_COSTS, "rb") as f:
+            f.seek(0, 2)
+            n = f.tell()
+            f.seek(max(0, n - 24000))
+            rows = f.read().decode("utf-8", "replace").splitlines()[(1 if n > 24000 else 0):]   # a cut first line is skipped
+        for ln in reversed(rows):
+            try:
+                r = json.loads(ln)
+            except Exception:
+                continue
+            if float(r.get("t") or 0) < since - 1:
+                break
+            m = str(r.get("m") or "")
+            hit = {"claude_api": bool(r.get("api")), "openai": m.startswith("openai:"), "codex": m == "codex",
+                   "ollama": m == "ollama", "free": m == "free" or m.startswith("free:")}.get(name)
+            if hit and r.get("err"):
+                return str(r.get("err"))
+    except Exception:
+        pass
+    return ""
+
+
+def _key_mtime(name):
+    try:
+        return os.path.getmtime(KEY_FILES[name]) if name in KEY_FILES else None
+    except Exception:
+        return None
+
+
+def hard_down(name):
+    """True while this backup is set aside for a lasting reason (and its key file has not changed since)"""
+    h = _HARD.get(name)
+    if not h or time.time() >= h["until"]:
+        return False
+    if _key_mtime(name) != h.get("key_mtime"):
+        _HARD.pop(name, None)
+        return False
+    return True
+
+
+def _note_fail(name, since):
+    e = _last_err(name, since)
+    if e and any(c.lower() in e.lower() for c in _HARD_CODES):
+        _HARD[name] = {"until": time.time() + HARD_DOWN_S, "why": e[:160], "key_mtime": _key_mtime(name)}
+        try:
+            io.open(os.path.join(os.path.dirname(_COSTS), "brain_hard_down.log"), "a", encoding="utf-8").write(
+                "%s %s down %dh: %s\n" % (time.strftime("%m-%d %H:%M:%S", time.gmtime()), name, HARD_DOWN_S // 3600, e[:160]))
+        except Exception:
+            pass
+        return True
+    return False
+
+
+def hard_status():
+    """for his brain-health line and the evaluation: which backups are set aside, until when, why"""
+    return {n: dict(h) for n, h in _HARD.items() if hard_down(n)}
 _AUTH_RE = re.compile(r"OAuth|authenticat|not logged in|log ?in again|invalid api key|401", re.I)
 
 
@@ -713,6 +784,9 @@ PROBE_EVERY = {"codex": 900, "free": 300, "claude_api": 1800, "openai": 1800, "o
 
 
 def _probe(name):
+    if hard_down(name):
+        _HEALTH[name] = {"ok": False, "t": time.time(), "ms": 0, "hard": True}
+        return
     t0 = time.time()
     sysm, msg = "You answer with one word.", "Reply with exactly: OK"
     try:
@@ -731,6 +805,8 @@ def _probe(name):
     except Exception:
         r = None
     _HEALTH[name] = {"ok": bool(r), "t": time.time(), "ms": int((time.time() - t0) * 1000)}
+    if not r:
+        _note_fail(name, t0)
 
 
 def _health_loop():
@@ -794,8 +870,9 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
         chain = [(n, f) for n, f in chain if n in ("claude_api", "codex")] or \
                 [(n, _fn[n]) for n in ("claude_api", "codex")]
     for name, fn in chain:
-        if time.time() < _BK_DOWN.get(name, 0):
+        if time.time() < _BK_DOWN.get(name, 0) or hard_down(name):
             continue
+        _t0b = time.time()
         try:
             r = fn()
         except Exception:
@@ -810,6 +887,7 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
             _HEALTH[name] = {"ok": True, "t": time.time(), "ms": (_HEALTH.get(name) or {}).get("ms", 0)}
             return r
         _HEALTH[name] = {"ok": False, "t": time.time(), "ms": 0}          # a real failure counts as a failed probe
+        _note_fail(name, _t0b)
         _BK_FAILS[name] = _BK_FAILS.get(name, 0) + 1
         if _BK_FAILS[name] >= 2:
             _BK_DOWN[name], _BK_FAILS[name] = time.time() + 900, 0
@@ -853,7 +931,8 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
         _OA_DOWN["n"] += 1
         if _OA_DOWN["n"] >= 2:
             _OA_DOWN["until"], _OA_DOWN["n"] = time.time() + 600, 0
-    if getattr(_TL, "api", False) and time.time() > _RA_DOWN["until"]:
+    if getattr(_TL, "api", False) and time.time() > _RA_DOWN["until"] and not hard_down("claude_api"):
+        _t0a = time.time()
         try:
             import robot_anthropic as _RA
             if _RA.ready():
@@ -866,6 +945,7 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
         # 2026-11-06: the API failed (out of credit, down) - claude.exe answers; after two failures in a row the API is skipped
         # for 15 minutes so every call does not first wait on a dead API
         _RA_DOWN["n"] += 1
+        _note_fail("claude_api", _t0a)
         if _RA_DOWN["n"] >= 2:
             _RA_DOWN["until"], _RA_DOWN["n"] = time.time() + 900, 0
     if not getattr(_TL, "member", False) and not _budget_ok(log):

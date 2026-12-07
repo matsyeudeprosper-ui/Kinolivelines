@@ -293,6 +293,16 @@ def due(now=None):
     return [m for m in _load()["missions"] if m["status"] in OPEN and float(m.get("next_t") or 0) <= now]
 
 
+def delivered(mid):
+    """2026-12-07: True when a report of this job is proven in the member's chat (kino_missions_delivery.log says LANDED)"""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_missions_delivery.log"), encoding="utf-8",
+                  errors="replace") as f:
+            return any((" %s LANDED" % mid) in ln for ln in f)
+    except Exception:
+        return False
+
+
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
            choices_=None):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
@@ -396,6 +406,12 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                         try:
                             import kino_commit as _KCj
                             _KCj.job_outcome(mid, "broken" if status == "stuck" else "released", "job %s" % status)
+                        except Exception:
+                            pass
+                    if status == "done" and delivered(mid):     # 2026-12-07 (master evaluation, promise-to-delivery): a job
+                        try:                                       # closed done AFTER its report landed was never settled - its
+                            import kino_commit as _KCj             # promise stayed "blocked". Proof = the delivery log says LANDED.
+                            _KCj.job_outcome(mid, "kept", "done, report landed in their chat (closed later)")
                         except Exception:
                             pass
                     if status == "done" and m.get("plan"):

@@ -24,7 +24,12 @@ import json, os, time, threading, hashlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_gateway.json")
 AUDIT = os.path.join(HERE, "kino_gateway_audit.jsonl")
-_LK = threading.RLock()
+try:                                              # 2026-12-07 (master evaluation: "spending-limit race"): one lock for every
+    import kino_state as _KS                      # process (app + workers), not only this process's threads
+    _LK = _KS.xlock("kino_gateway")
+except Exception:
+    _LK = threading.RLock()
+RESERVE_TTL = 3600                                # a reservation whose send never came back is let go after an hour
 
 FLOW = ["requested", "understood", "quoted", "authorised", "funded", "dispatched", "in_progress", "evidence", "verified",
         "completed"]
@@ -63,6 +68,7 @@ def _j():
     d.setdefault("missions", {})
     d.setdefault("idem", {})
     d.setdefault("spent", {})
+    d.setdefault("reserved", {})                  # job key -> {"eur", "day", "mon", "t"}: money held while a send is in flight
     for k, v in DEFAULTS.items():
         if k not in d:
             d[k] = json.loads(json.dumps(v))
@@ -314,16 +320,22 @@ def fund_from_budget(mid, kind="ops", by="owner-budget"):
     m = d["missions"].get(mid)
     if not m or not m.get("price"):
         return "no priced mission"
-    cap = float(d["budget"]["ops_month_eur" if kind == "ops" else "free_help_month_eur"])
-    used = float(d["spent"].get(time.strftime("%Y-%m") + ":" + kind, 0))
     need = float(m["price"]["cost_out"])
-    if used + need > cap + 0.005:
-        return "the %s budget does not cover it (%.2f used of %.2f this month, needs %.2f) - the client pays, or ask the owner" % (
-            kind, used, cap, need)
+    bk = time.strftime("%Y-%m") + ":" + kind
 
-    def f(d2):
-        d2["spent"][time.strftime("%Y-%m") + ":" + kind] = round(used + need, 2)
-    _mut(f)
+    def f(d2):                                    # 2026-12-07: read, check and write in ONE locked step (two at once cannot
+        if "budget:%s:%s" % (kind, mid) in (d2["missions"][mid]["funds"].get("refs") or []):   # both pass the envelope)
+            return "already funded from the budget"
+        cap = float(d2["budget"]["ops_month_eur" if kind == "ops" else "free_help_month_eur"])
+        used = float(d2["spent"].get(bk, 0))
+        if used + need > cap + 0.005:
+            return "the %s budget does not cover it (%.2f used of %.2f this month, needs %.2f) - the client pays, or ask the owner" % (
+                kind, used, cap, need)
+        d2["spent"][bk] = round(used + need, 2)
+        return ""
+    why = _mut(f)
+    if why:
+        return why
     _audit(mid, "fund_budget", kind=kind, eur=need)
     if m["status"] == "quoted":
         move(mid, "authorised", by=by)
@@ -335,9 +347,12 @@ def _spend_ok(d, m, eur):
     day, mon = time.strftime("%Y-%m-%d"), time.strftime("%Y-%m")
     if eur > float(B["per_mission_eur"]) + 0.005:
         return "over the per-mission cap (%.0f EUR)" % float(B["per_mission_eur"])
-    if float(d["spent"].get(day, 0)) + eur > float(B["day_eur"]) + 0.005:
+    now = time.time()                             # 2026-12-07: money held for sends still in flight counts as spent
+    rd = sum(float(r["eur"]) for r in d.get("reserved", {}).values() if r.get("day") == day and now - r.get("t", 0) < RESERVE_TTL)
+    rm = sum(float(r["eur"]) for r in d.get("reserved", {}).values() if r.get("mon") == mon and now - r.get("t", 0) < RESERVE_TTL)
+    if float(d["spent"].get(day, 0)) + rd + eur > float(B["day_eur"]) + 0.005:
         return "over today's cap (%.0f EUR)" % float(B["day_eur"])
-    if float(d["spent"].get(mon, 0)) + eur > float(B["month_eur"]) + 0.005:
+    if float(d["spent"].get(mon, 0)) + rm + eur > float(B["month_eur"]) + 0.005:
         return "over this month's cap (%.0f EUR)" % float(B["month_eur"])
     return ""
 
@@ -381,7 +396,12 @@ def dispatch(mid, provider_name=None, attempt=None):
         old = next((j for j in m["jobs"] if j["key"] == key), None)
         if old:
             return {"ok": True, "job": old, "again": True}
+        if key in d["reserved"] and time.time() - d["reserved"][key].get("t", 0) < RESERVE_TTL:
+            return {"err": "already being sent"}
         _INFLIGHT.add(mid)
+        if not m["lab"]:                          # 2026-12-07: the cost is HELD inside the same locked step as the cap check
+            d["reserved"][key] = {"eur": cost, "day": time.strftime("%Y-%m-%d"), "mon": time.strftime("%Y-%m"), "t": time.time()}
+            _save(d)
     brief = _brief(m)
     try:
         r = p.dispatch(m, brief, key, q)
@@ -390,10 +410,12 @@ def dispatch(mid, provider_name=None, attempt=None):
     finally:
         _INFLIGHT.discard(mid)
     if not r.get("ok"):
+        _mut(lambda d2: d2["reserved"].pop(key, None))          # nothing was sent: the held money is free again
         _audit(mid, "dispatch_failed", provider=name, err=str(r.get("err"))[:200])
         return {"err": "%s refused: %s" % (name, r.get("err"))}
 
     def f(d2):
+        d2["reserved"].pop(key, None)             # held -> spent, in one step
         mm = d2["missions"][mid]
         job = {"key": key, "provider": name, "ext": r.get("ext"), "t": round(time.time()), "cost": cost, "state": "sent"}
         mm["jobs"].append(job)

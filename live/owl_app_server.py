@@ -15790,6 +15790,7 @@ def kino_ways_api(user, body):
 
 
 F3_TTL = 180
+F3_STALE_OK = 6 * 3600            # 2026-12-07: an older "who is here" copy is served while a fresh one is built beside the talk
 _F3C = {}              # (uid, cid, slim) -> (built at, [blocks])
 _F3_BUSY = set()
 _STREAM_LAST = {}       # cid -> the last streamed draft (speed step 3 measure)
@@ -15824,7 +15825,10 @@ def _fresh3_ready(key, build):
         return build()
     e = _F3C.get(key)
     now = time.time()
-    if e and now - e[0] < F3_TTL:
+    # 2026-12-07 (master evaluation, speed: "3ready" median 2.6 s, max 38 s - a rebuild in front of a waiting person every
+    # time a talk paused more than 3 min). These notes depend on WHO is here and move slowly: an older copy (up to 6 h) is
+    # used at once and rebuilt beside the talk; only a person never seen since the app started waits for a build.
+    if e and now - e[0] < max(F3_TTL, F3_STALE_OK):
         if now - e[0] > 30 and key not in _F3_BUSY:
             _F3_BUSY.add(key)
 
@@ -15885,9 +15889,33 @@ def _one_fresh(user, c, slim=False):
     _par_th = [threading.Thread(target=_f, daemon=True) for _f in (_par_recall, _par_views)]
     for _t in _par_th:
         _t.start()
-    _par_th[0].join(timeout=15)                        # 2026-11-04: asked to remember, he searches what he holds - first
+    # 2026-12-07 (speed: "3recall" median 2.7 s, max 49.8 s): the heavy person blocks start now too, side by side
+    def _par_h2():
+        try:
+            import kino_human2 as _KH2p
+            _par["h2"] = _KH2p.block(_person(uid), uid, cid, os.path.join(DIR, "nest_data"), c.get("msgs") or [])
+        except Exception:
+            _par["h2"] = ""
+
+    def _par_h3():
+        try:
+            import kino_person as _KP3p, kino_human3 as _KH3p
+            _rd3p = ((_KP3p._load().get(c.get("uid") or uid) or {}).get("read") or {}).get(cid) or {}
+            try:
+                _tzhp = (_local_hour(uid) - time.gmtime().tm_hour) % 24
+            except Exception:
+                _tzhp = 0
+            _par["h3"] = _KH3p.block(_person(uid), c.get("msgs") or [], _rd3p, _tzhp)
+        except Exception:
+            _par["h3"] = ""
+    _par_more = [threading.Thread(target=_f, daemon=True) for _f in (_par_h2, _par_h3)]
+    for _t in _par_more:
+        _t.start()
+    _par_t0 = time.time()
+    _par_th[0].join(timeout=3.0)                       # 2026-11-04: asked to remember, he searches what he holds - first
     if _par.get("recall"):
         L.append(_par["recall"])
+        _par["recall_used"] = True
     # 2026-12-05 (owner: speed step 1, "prepare what Kino knows, not what he will answer"): the blocks below depend on WHO
     # is here, not on the new message - kept ready (built beside the talk, at most F3_TTL old) instead of rebuilt in front
     # of a waiting person (measured 4-16 s). What the message itself calls up (his recall, his views) is still read live.
@@ -15993,7 +16021,7 @@ def _one_fresh(user, c, slim=False):
     _mk("3recall")
     L += _fresh3_ready((uid, c.get("id"), bool(slim)), _p3)
     _mk("3ready")
-    _par_th[1].join(timeout=15)                        # 2026-11-21 (kino_debate): his views, read against this message
+    _par_th[1].join(timeout=max(0.3, 3.5 - (time.time() - _par_t0)))   # 2026-11-21 (kino_debate): his views (12-07: <= 3.5 s)
     if _par.get("views"):
         L.append(_par["views"])
     _mk(3)
@@ -16006,8 +16034,8 @@ def _one_fresh(user, c, slim=False):
         pass
     _mk(4)
     try:                                               # 2026-11-03 (human map 1,2,3,4,6,10): trust earned, what he owes, today's
-        import kino_human2 as _KH2                     # timeline, patterns in their record, his felt tone, what he is busy with
-        _h2 = _KH2.block(_person(uid), uid, cid, os.path.join(DIR, "nest_data"), c.get("msgs") or [])
+        _par_more[0].join(timeout=max(0.3, 4.0 - (time.time() - _par_t0)))    # timeline, patterns in their record, his felt tone
+        _h2 = _par.get("h2") or ""                     # (12-07: built side by side since the start of the read)
         if _h2:
             L.append(_h2)
     except Exception:
@@ -16022,14 +16050,9 @@ def _one_fresh(user, c, slim=False):
         pass
     _mk(6)
     try:                                               # 2026-11-03 (kino_human3): their life ahead, your shared words, friction,
-        import kino_person as _KP3, kino_human3 as _KH3    # how your days go, how close you are, how long this stretch has been
-        _rd3 = ((_KP3._load().get(c.get("uid") or uid) or {}).get("read") or {}).get(cid) or {}
-        try:
-            _tzh = (_local_hour(uid) - time.gmtime().tm_hour) % 24
-        except Exception:
-            _tzh = 0
-        _mk("6tz")
-        _h3 = _KH3.block(_person(uid), c.get("msgs") or [], _rd3, _tzh)
+        _mk("6tz")                                     # how your days go, how close you are, how long this stretch has been
+        _par_more[1].join(timeout=max(0.3, 4.0 - (time.time() - _par_t0)))   # (12-07: built side by side)
+        _h3 = _par.get("h3") or ""
         _mk("6h3")
         if _h3:
             L.append(_h3)
@@ -16129,6 +16152,8 @@ def _one_fresh(user, c, slim=False):
     except Exception:
         pass
     _mk(11)
+    if _par.get("recall") and not _par.get("recall_used"):     # 2026-12-07: a recall that came in late still counts
+        L.insert(0, _par["recall"])
     try:
         if sum(d for _, d in _tkp) > 4:
             open(os.path.join(DIR, "robots", "kino_timing.log"), "a", encoding="utf-8").write("%s %s FRESH_SLOW %s\n" % (
@@ -23037,7 +23062,15 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             # his day and feelings stay out too - their rules list, trades, balance stay (19:3x: memory alone cut only ~24%)
             _ff = _light_facts(_ff)
         _ts2 = time.time()
-        _nn = _one_now(user, c)
+        _nnb = {}                              # 2026-12-07 (speed): "now" and the fresh notes are independent - side by side
+
+        def _nn_build():
+            try:
+                _nnb["v"] = _one_now(user, c)
+            except Exception as _enn:
+                _nnb["e"] = _enn
+        _nnt = threading.Thread(target=_nn_build, daemon=True)
+        _nnt.start()
         try:
             _fr = _one_fresh(user, c, slim=str(event or "").startswith(AUTO_EV))
             if _fr:
@@ -23045,6 +23078,10 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         except Exception as _efr:                        # 2026-12-05 (BUGS.md): a silent failure here lost all his fresh notes
             _KO._log(cid, "FRESH_FAIL", "%s %s" % (type(_efr).__name__, str(_efr)[:200]))
             _fr = ""
+        _nnt.join(timeout=20)
+        if "e" in _nnb:
+            raise _nnb["e"]
+        _nn = _nnb.get("v") or ""
         _split += "/now%.1f" % (time.time() - _ts2)
         if str(event or "").startswith(AUTO_EV):         # 2026-11-04 (cost): what a watch turn reads, part by part
             try:                                         # the untrimmed parts, for the A/B replay of the trim (review)
