@@ -27912,6 +27912,7 @@ def _urge_tick():
                     pass
                 try:                                   # 2026-11-01 (kino_care): his machine's check-up, written into his world
                     if pm == "kino":
+                        __import__("kino_care").guard()       # 2026-12-07: short of memory -> make room on his side, tell the owner
                         __import__("kino_care").write_checkup()
                 except Exception:
                     pass
@@ -27942,6 +27943,7 @@ def _urge_tick():
                     # work desk reaches the owner's phone; the work module falls back to an email
                     __import__("kino_work").NOTIFY = lambda tx: queue_push("kino", "Kino", tx, urgent=True, tag="kino-needs")
                     __import__("kino_spend").NOTIFY = lambda tx: queue_push("kino", "Kino - a spend", tx, urgent=False, tag="kino-spend")
+                    __import__("kino_care").NOTIFY = lambda tx: queue_push("kino", "Kino - my machine", tx, urgent=True, tag="kino-body")
                     __import__("kino_lab").NOTIFY = lambda tx: queue_push("kino", "Kino - trading lab", tx, urgent=True, tag="kino-lab")
                     __import__("kino_evolve").ON_REPORT = _evolve_report    # 2026-11-28 (KINO V7): he reports his lab himself
                     __import__("kino_whop").ON_PAID = _whop_paid            # 2026-11-29: a Whop card payment confirmed

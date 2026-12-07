@@ -134,6 +134,15 @@ def write_checkup():
         L.append("Your body cleaned itself at %s UTC: it closed %d hidden test browsers left open by a finished check "
                  "(they were eating the processor). Nothing for you to do - tell the owner if he asks why things were slow." % (
                      time.strftime("%H:%M", time.gmtime(_S["reflex"][0])), _S["reflex"][1]))
+    if _S.get("p_since"):
+        L.append("")
+        L.append("YOUR MACHINE IS SHORT OF MEMORY (%s since %s UTC). Your body already made room on your side (idle brains "
+                 "released, background thinking paused). What is not yours you never close - you told the owner: %s" % (
+                     _S.get("p_level"), time.strftime("%H:%M", time.gmtime(_S["p_since"])), _S.get("told_words") or "(not yet)"))
+    elif _S.get("p_recovered") and now - _S["p_recovered"][0] < 86400:
+        L.append("")
+        L.append("Your machine was short of memory for %d min today; it eased at %s UTC and your body is back to normal." % (
+            _S["p_recovered"][1], time.strftime("%H:%M", time.gmtime(_S["p_recovered"][0]))))
     G = _groups()
     if G:
         L.append("")
@@ -166,6 +175,106 @@ def write_checkup():
         _log("ERR write %s" % e)
         return False
     return True
+
+
+# ---- 2026-12-07 (owner: "the VPS is his home - when it runs low or anything critical happens he should notice, analyse and
+# deal with it with his judgement, like you do"). Two layers, like a body:
+#   1. reflex, every minute, no thinking needed (a brain call would itself cost memory): his OWN processes make room - idle
+#      brains go, no spare ones are kept warm, background thinking waits (robot_warm.body_rest), leftover test browsers close.
+#      It lifts by itself when the pressure is gone.
+#   2. judgement: what is not his (the owner's browser, terminal, the trading terminals, Windows) he never closes - he tells
+#      the owner what he sees, with numbers and what he suggests, at most once every 3 h; and his check-up shows it, so his
+#      work session can think about it.
+NOTIFY = None                                   # set by the app: a push to the owner's phone
+REST_FILE = os.path.join(HERE, "kino_body_rest.json")
+TIGHT = {"free_gb": 2.5, "commit": 0.88}        # free RAM below / commit charge above -> make room
+CRITICAL = {"free_gb": 1.2, "commit": 0.95}
+REST_S, TELL_EVERY_S = 900, 3 * 3600
+NOT_HIS = {"brave": "your Brave browser (open tabs)", "chrome": "Chrome (open tabs)", "msedge": "Edge (open tabs)",
+           "firefox": "Firefox (open tabs)", "windowsterminal": "Windows Terminal (old tabs keep their history in memory)",
+           "terminal64": "the MetaTrader terminals", "code": "VS Code"}
+
+
+def pressure(m=None):
+    """(level, numbers): level None / "tight" / "critical" from free RAM and the commit charge (what Windows has promised)"""
+    if m is None:
+        try:
+            import kino_body as KB
+            m = KB._mem_detail()
+        except Exception:
+            m = None
+    if not m:
+        return None, {}
+    f, c = float(m.get("free_gb") or 99), float(m.get("commit") or 0)
+    if f < CRITICAL["free_gb"] or c >= CRITICAL["commit"]:
+        return "critical", m
+    if f < TIGHT["free_gb"] or c >= TIGHT["commit"]:
+        return "tight", m
+    return None, m
+
+
+def _rest(on, why=""):
+    try:
+        if on:
+            json.dump({"until": time.time() + REST_S, "why": why}, open(REST_FILE, "w", encoding="utf-8"))
+        elif os.path.exists(REST_FILE):
+            os.remove(REST_FILE)
+    except Exception as e:
+        _log("ERR rest %s" % e)
+
+
+def _owner_words(level, m, G):
+    """what he tells the owner: numbers, what he already did, and what only the owner can do (programs that are not his)"""
+    theirs = []
+    for g in G or []:
+        n = str(g.get("Name") or "").lower()
+        if n in NOT_HIS and int(g.get("MB") or 0) >= 800:
+            theirs.append("%s: %.1f GB in %s processes" % (NOT_HIS[n], int(g["MB"]) / 1024.0, g.get("Count")))
+    mine = sum(int(g.get("MB") or 0) for g in G or [] if str(g.get("Name") or "").lower() in ("claude", "python", "pythonw"))
+    L = ["My machine is %s on memory: %.1f GB free, %d%% of what Windows can promise is taken." % (
+        "critically short" if level == "critical" else "getting short", float(m.get("free_gb") or 0), round(100 * float(m.get("commit") or 0)))]
+    L.append("I already made room on my side: idle brains released, no spares kept warm, background thinking paused until it eases "
+             "(my own part now: about %.1f GB)." % (mine / 1024.0))
+    if theirs:
+        L.append("What is not mine and weighs the most: " + "; ".join(theirs) + ". I don't close your programs - closing a few tabs "
+                 "would free the most (Brave also has Memory Saver in its settings, under Performance).")
+    return " ".join(L)
+
+
+def guard(now=None, m=None, groups=None):
+    """called every minute by the app. Returns what it did (for the log and the test)."""
+    now = now or time.time()
+    level, m = pressure(m)
+    did = []
+    if level:
+        if not _S.get("p_since"):
+            _S["p_since"] = now
+            _log("PRESSURE %s %s" % (level, json.dumps(m)))
+        _S["p_level"], _S["p_last"] = level, now
+        _rest(True, "%s: %.1f GB free, commit %.2f" % (level, float(m.get("free_gb") or 0), float(m.get("commit") or 0)))
+        did.append("rest")
+        if level == "critical" and now - _S.get("reflex_p", 0) > 600:
+            _S["reflex_p"] = now
+            if reflex_clean(min_age=5):
+                did.append("reflex")
+        if now - _S.get("told", 0) > TELL_EVERY_S:
+            G = groups if groups is not None else _groups()
+            words = _owner_words(level, m, G)
+            _S["told"], _S["told_words"] = now, words
+            _log("TELL " + words)
+            did.append("tell")
+            if NOTIFY:
+                try:
+                    NOTIFY(words)
+                except Exception as e:
+                    _log("ERR notify %s" % e)
+    elif _S.get("p_since") and now - _S.get("p_last", 0) > 600:   # 10 min fine in a row: back to normal
+        _log("RECOVERED after %d min" % ((now - _S["p_since"]) / 60))
+        _S["p_recovered"] = (now, int((now - _S["p_since"]) / 60))
+        _S["p_since"] = 0
+        _rest(False)
+        did.append("recovered")
+    return level, did
 
 
 def out_of_balance():

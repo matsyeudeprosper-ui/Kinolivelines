@@ -60,12 +60,25 @@ def _caller():
 PAUSE_FLAG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "CLAUDE_BG_PAUSE.flag")
 
 
+REST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_body_rest.json")
+
+
+def body_rest():
+    """2026-12-07 (owner: "his home is running low - he should notice and deal with it himself"): while his body is short of
+    memory (kino_care.guard writes kino_body_rest.json with an end time), every process lets idle brains go after 2 min,
+    keeps no spare ones warm, and background thinking waits - members' own turns still go through."""
+    try:
+        return time.time() < float(json.load(open(REST_FILE, encoding="utf-8")).get("until") or 0)
+    except Exception:
+        return False
+
+
 def bg_paused():
     """2026-12-04 (owner: "pause all background work that could use Claude subscription tokens, except chats with users"):
     while CLAUDE_BG_PAUSE.flag exists, only a member's own turn may reach a brain. Delete the file to resume."""
     if getattr(_TL, "member", False):
         return False
-    return any(os.path.exists(f) for f in (PAUSE_FLAG, "C:/Projects/KinoliveLines/live/robots/CLAUDE_BG_PAUSE.flag"))
+    return body_rest() or any(os.path.exists(f) for f in (PAUSE_FLAG, "C:/Projects/KinoliveLines/live/robots/CLAUDE_BG_PAUSE.flag"))
 
 
 # ---- 2026-12-04 (owner: "a few seconds, like ChatGPT"; "any call not urgent can happen in the background"): replies first.
@@ -379,10 +392,13 @@ def reap(idle=None):
 def _reaper():
     while True:
         time.sleep(60)
+        _rest = body_rest()
         try:
-            reap()
+            reap(120 if _rest else None)              # 2026-12-07: short of memory - idle brains go after 2 min
         except Exception:
             pass
+        if _rest:
+            continue                                  # and no spare brain is booted while the body rests
         try:                                  # 2026-10-24 (speed): keep the keys in use warm - a ready process older than MAX_AGE was
             now = time.time()                 # dropped at the next call and nothing replaced it, so the judge met a cold boot after
             with _LOCK:                       # every quiet spell. A refill for each key used in the last 30 min, two boots a minute at most.
