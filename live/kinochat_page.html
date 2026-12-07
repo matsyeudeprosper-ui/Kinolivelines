@@ -1077,10 +1077,8 @@ window.addEventListener('popstate',function(){GUARD=false;if(uiTop())guard();els
 // it kindly, keeps their words in the box, and shows the ways on
 function capSh(j){var lab=j.label||'';var month=!!j.month;
  shOpen('<div class="capc"><div class="ic">🌙</div><h3>'+T('On a bien avancé aujourd’hui','We got a lot done today')+'</h3><p>'+(month?
-  T('Ta formule '+esc(lab)+' compte '+j.month+' réponses par mois, et elles sont utilisées. Prends 300 messages de plus, ou attends le mois prochain : Kino n’oublie rien.','Your '+esc(lab)+' plan counts '+j.month+' replies a month, and they are used. Get 300 more messages, or wait for next month: Kino forgets nothing.')
+  T('Ta formule '+esc(lab)+' compte '+j.month+' réponses par mois, et elles sont utilisées. Kino reprend le mois prochain : il n’oublie rien.','Your '+esc(lab)+' plan counts '+j.month+' replies a month, and they are used. Kino picks up next month: he forgets nothing.')
   :T('Tes messages gratuits du jour sont utilisés. Kino reprend demain matin, exactement là où vous en étiez : ton message t’attend dans la case.','Your free messages for today are used. Kino picks up tomorrow morning, exactly where you left off: your message is waiting in the box.'))+'</p>'+
-  (month?'<button class="btn" id="cpk">'+T('300 messages · 9 $','300 messages · 9 $')+'</button>':'')+
-  '<a class="btn" style="text-decoration:none;box-sizing:border-box" target="_blank" href="'+B+'#offres">'+T('Parler plus : voir les formules','Talk more: see the plans')+'</a>'+
   '<button class="btn g" onclick="this.closest(\'.sh\').classList.remove(\'on\')">'+T('À demain','See you tomorrow')+'</button></div>');
  var b=$('cpk');if(b)b.onclick=function(){b.disabled=true;post('msg_pack_buy',{pack:'msgs-300'}).then(function(r){if(r&&r.ok&&r.url)window.open(r.url,'_blank');else b.disabled=false})}}
 

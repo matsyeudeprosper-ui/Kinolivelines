@@ -24018,9 +24018,20 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 # the work was running and promised it twice. It becomes a real one-off mission for his work sessions.
                 try:
                     import kino_missions as _KMs
-                    _free = [m for m in _KMs.for_uid(uid) if m["status"] in _KMs.OPEN and not m.get("paid") and not m.get("ref")]
+                    # 2026-12-07 (owner: "He shouldn't reject five requests because an unrelated manuscript mission from two
+                    # days ago is still open"): a continuation of an open job of this chat (her logo, her colours, her bottle
+                    # = one project) joins that job; only jobs touched in the last 48 h count toward the free limit.
+                    _same = _KMs.which_job(uid, cid, v.strip())
+                    if _same:
+                        _KMs.update(_same, note="Nouvelle demande dans la conversation (même projet) : " + v.strip()[:900], status="open", next_h=0)
+                        _KMs.wake(_same)
+                        _KO._log(cid, "MISSION", "%s <- #travail (joined open job) %s" % (_same, v[:150]))
+                        raise StopIteration
+                    _last = lambda m: max([float(x.get("t") or 0) for x in m.get("log") or []] + [float(m.get("t") or 0)])
+                    _free = [m for m in _KMs.for_uid(uid) if m["status"] in _KMs.OPEN and not m.get("paid") and not m.get("ref")
+                             and time.time() - _last(m) < 48 * 3600]
                     _mid = _KMs.create(uid, cid, v.strip(), name=user.get("name") or "", lang=_rc().member_lang(c, "fr")) if len(_free) < 3 else None
-                    _KO._log(cid, "MISSION", "%s <- #travail %s" % (_mid or "REFUSED (3 free open)", v[:150]))
+                    _KO._log(cid, "MISSION", "%s <- #travail %s" % (_mid or "REFUSED (3 free active)", v[:150]))
                     if _mid:                       # 2026-12-07: the images this person sent lately, where the desk can open them
                         _din = os.path.join(r"C:\KinoWorld\inbox\chat", str(uid))
                         _imgs = sorted([f for f in os.listdir(_din) if time.time() - os.path.getmtime(os.path.join(_din, f)) < 3 * 86400]
@@ -24029,9 +24040,17 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                             _KMs.update(_mid, note="Images envoyées par la personne dans la conversation (3 derniers jours) : " +
                                         " ; ".join(os.path.join(_din, f) for f in _imgs))
                     if not _mid:
+                        try:                       # 2026-12-07: he must never believe he is working on it - his next turn sees it
+                            import kino_life as _KLr
+                            _KLr.add_entry("I could NOT start a job I just promised (3 free jobs already active for this person): "
+                                           "I must tell them plainly and not say I am working on it.", "work", uid=uid)
+                        except Exception:
+                            pass
                         _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Kino a déjà 3 tâches gratuites en cours pour toi : celle-ci attend qu'une se termine."
                                                                             if _rc().member_lang(c, "fr") != "en" else
                                                                             "Kino already has 3 free tasks running for you: this one waits for one to finish.")))
+                except StopIteration:
+                    pass
                 except Exception:
                     pass
             elif k in ("tresorier", "treasurer") and v and is_admin(user):
@@ -33274,6 +33293,7 @@ def voice_wallet(user, body):
 def msg_pack_buy(user, body):
     """2026-11-01 (owner: plans that never lose money): 300 more replies with Kino for 9 $ - a NOWPayments invoice, the IPN
     credits the pack (owl_plans.add_extra), on top of the month, never expiring"""
+    return {"ok": False, "err": "not offered"}    # 2026-12-07 (owner: "No confusing message packages") - talk is free
     import urllib.request as _urq
     pk = str(body.get("pack") or "msgs-300")
     P = _PL.PACK.get(pk)

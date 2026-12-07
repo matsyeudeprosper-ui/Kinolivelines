@@ -34,7 +34,9 @@ _LOCK = threading.Lock()
 # "custom_tests" = robot tests a month that use the pullback chart (its states are the slow part of a test: ~50 ms a bar).
 # 2026-11-07 (owner: Kino Chat / Telegram calls): free plans get 5 call minutes a month (~0.25 $ each).
 PLAN_INFO = {
-    "decouverte":       {"label": "Découverte", "label_en": "Discovery", "usd": 0, "replies": 5, "tests": 2, "voice": 5,
+    # 2026-12-07 (owner: "Talk for free. Pay for work." - no mandatory subscription): everyone gets the same 30 free replies a
+    # day (experimental fair-use allowance, to be re-sized on real costs); paid plans are no longer sold, current ones run out.
+    "decouverte":       {"label": "Découverte", "label_en": "Discovery", "usd": 0, "replies": 30, "tests": 2, "voice": 5,
                          # 2026-11-28 (owner): "new users need to get hooked by the full power of Kino" - his own life
                          # (writing first, missing them, night mind) is on for the free plan too
                          "markets": False, "background": True, "auto_h": 0, "custom_chart": False, "custom_tests": 0},
