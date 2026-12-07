@@ -156,7 +156,7 @@ def opinion_line(msgs):
     people bring their opinions into a talk; he had them only when asked"""
     try:
         import kino_beliefs as KB
-        B = [x for x in (KB._load().get("items") or []) if x.get("alive", True) and not x.get("uid") and float(x.get("c") or 0) >= 0.6]
+        B = [x for x in (KB._load().get("items") or []) if x.get("alive", True) and not x.get("uid") and (float(x.get("c") or 0) >= 0.6 or int(x.get("n") or 1) >= 2)]   # 12-07: a view he keeps coming back to is HIS view to share - not a sure one (kino_beliefs: repetition no longer firms)
     except Exception:
         return ""
     w5 = lambda t: set(w[:6] for w in re.findall(r"[a-zà-ÿ]{5,}", str(t).lower()))

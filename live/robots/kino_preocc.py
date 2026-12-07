@@ -202,6 +202,11 @@ def research(W, search=None, fetch=None, log=None, now=None):
         except Exception:
             pass
         _log("LOOKED INTO %s -> %s%s | now: %s | %s" % (it["q"], "" if f["clear"] else "(not clear) ", f["found"], f["now"], f["src"]))
+        if f["clear"]:                                 # 2026-12-07 (ACCELERATED WISDOM): something LEARNED (read, not lived)
+            try:
+                __import__("kino_wisdom").experience("read", "I looked into: %s - and found: %s" % (it["q"], f["found"]), "learned", None, 0.5)
+            except Exception:
+                pass
         return f
     except Exception as e:
         _log("research error %r" % e)

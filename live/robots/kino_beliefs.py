@@ -11,7 +11,7 @@ stance kept in his history), new -> a fresh belief, unsure. The one mind sees wh
 how sure he is, and his recent changes of mind. Beliefs about one member's ways are kept under that member (never shown
 to another one). Store robots/kino_beliefs.json (git-ignored).
 """
-import json, os, re, threading, time
+import json, math, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_beliefs.json")
@@ -29,11 +29,53 @@ Compare each with HIS KNOWN BELIEFS (ids). JSON only:
 Empty lists if the message holds no opinion / no forecast. A fact he reads out is not a bet. At most 3 of each."""
 
 
+WEIGHT = {"lived": 1.0, "learned": 0.5, "imagined": 0.0}
+
+
+def _cert(x):
+    """2026-12-07 (ACCELERATED WISDOM, owner: "repetition alone must never turn an assumption into an established truth"):
+    how sure he may be = how firmly he first put it (an opinion, never above 0.6) moved ONLY by evidence, weighted by its
+    source - lived fully, learned half, imagined not at all. Saying it again changes nothing. Before this, a view said 12
+    times had climbed to 0.95 ("sûr") with no evidence at all."""
+    lo = math.log(x["p0"] / (1 - x["p0"]))
+    for e in x.get("ev") or []:
+        w = WEIGHT.get(e.get("src"), 0.0)
+        lo += 0.5 * w if e.get("for") else -0.8 * w
+    return round(min(0.95, max(0.05, 1 / (1 + math.exp(-lo)))), 3)
+
+
 def _load():
     try:
-        return json.load(open(STORE, encoding="utf-8"))
+        d = json.load(open(STORE, encoding="utf-8"))
     except Exception:
         return {"n": 0, "items": [], "shifts": []}
+    for x in d.get("items") or []:
+        if "p0" not in x:                    # 2026-12-07 migration: the certainty built by repetition is undone
+            x["c_old"] = x.get("c")
+            x["p0"] = min(0.6, float(x.get("c") or 0.5)) if int(x.get("n") or 1) <= 1 else 0.55
+            x["ev"] = []
+            x["c"] = _cert(x)
+    return d
+
+
+def general():
+    """his views that are about the world, not about one person - what experience can bear out or refute (kino_wisdom)"""
+    return [x for x in _load().get("items") or [] if x.get("alive", True) and not x.get("uid")]
+
+
+def evidence(bid, supports, src="lived", note=""):
+    """a real case (or something learned) bears on a view of his: the only thing that moves how sure he is"""
+    if src not in WEIGHT:
+        return None
+    with _LK:
+        d = _load()
+        for x in d.get("items") or []:
+            if x["id"] == bid:
+                x["ev"] = (x.get("ev") or [])[-30:] + [{"t": time.time(), "for": bool(supports), "src": src, "note": str(note)[:120]}]
+                x["c"] = _cert(x)
+                _save(d)
+                return x["c"]
+    return None
 
 
 def _save(d):
@@ -81,15 +123,16 @@ def harvest(W, uid, cid, say, about_member=None, log=None):
                 fm = max(0.1, min(1.0, float(s.get("firmness") or 0.5)))
                 same, opp = by.get(str(s.get("same") or "")), by.get(str(s.get("opposite") or ""))
                 if same is not None and _visible(same, uid):
-                    same["c"] = round(same["c"] + (1 - same["c"]) * 0.25 * fm, 3)      # said again: firmer, never certain
-                    same["n"] = int(same.get("n") or 1) + 1
+                    same["n"] = int(same.get("n") or 1) + 1          # said again: counted, but NOT surer (12-07: repetition
+                    same["c"] = _cert(same)                          # is not evidence - only real cases move it)
                     same["last"] = now
                     continue
                 d["n"] = int(d.get("n") or 0) + 1
                 x = {"id": "b%d" % d["n"], "claim": str(s["claim"]).strip()[:200], "topic": str(s.get("topic") or "")[:40],
-                     "c": round(0.35 + 0.3 * fm, 3), "n": 1, "since": time.strftime("%Y-%m-%d"), "t": now, "last": now,
+                     "p0": round(min(0.6, 0.35 + 0.3 * fm), 3), "ev": [], "src": "own view", "n": 1, "since": time.strftime("%Y-%m-%d"), "t": now, "last": now,
                      "uid": uid if re.search(r"\b(your|his|ton|ta|tes|son|sa|ses)\b", str(s["claim"]).lower()) else None,
                      "alive": True}
+                x["c"] = _cert(x)
                 if opp is not None and _visible(opp, uid) and opp.get("alive", True):
                     opp["alive"] = False                                                 # a change of mind: the old stance goes to history
                     d.setdefault("shifts", []).append({"t": now, "from": opp["claim"], "to": x["claim"], "topic": x["topic"],
@@ -111,16 +154,34 @@ def _words(t):
 def block(uid, context, limit=6):
     """what he believes near the current topic (word overlap with the live talk) + his recent changes of mind"""
     d = _load()
-    cw = _words(context)
     A = [x for x in d.get("items") or [] if x.get("alive", True) and _visible(x, uid)]
     if not A:
         return ""
-    sc = lambda x: len(cw & _words(x["claim"] + " " + (x.get("topic") or ""))) + 0.3 * x["c"] + 0.1 * min(5, int(x.get("n") or 1))
-    A = sorted(A, key=lambda x: -sc(x))[:limit]
-    word = lambda c: "sûr" if c >= 0.8 else "assez sûr" if c >= 0.6 else "pas très sûr"
-    L = ["Ce que tu penses (d'après ce que tu as dit toi-même ; ta certitude entre parenthèses) - tes vues à toi : comme n'importe qui, "
-         "tu les gardes, tu les défends quand on les conteste, et tu en changes pour une raison, pas pour faire plaisir : " + " | ".join(
-        "%s (%s, dit %d fois)" % (x["claim"], word(x["c"]), int(x.get("n") or 1)) for x in A)]
+    sims = None                                      # 2026-12-07: by MEANING, any language (owner: no word matching)
+    try:
+        import kino_recall as _KR
+        _sc = _KR.scores(str(context or "")[-1500:], [x["claim"] + " - " + (x.get("topic") or "") for x in A], wait_s=1.5)
+        sims = [_sc.get(i, 0.0) for i in range(len(A))] if _sc else None    # unknown claims: learned in the background
+    except Exception:
+        pass
+    if sims:
+        A = [x for s, x in sorted(zip(sims, A), key=lambda t: -t[0]) if s >= 0.40][:limit]
+    else:
+        cw = _words(context)
+        A = sorted(A, key=lambda x: -len(cw & _words(x["claim"] + " " + (x.get("topic") or ""))))[:limit]
+    if not A:
+        return ""
+    def word(x):
+        ev = x.get("ev") or []
+        if not ev:
+            return "ton avis, jamais mis à l'épreuve"
+        pro, con = sum(1 for e in ev if e.get("for")), sum(1 for e in ev if not e.get("for"))
+        lvl = "sûr" if x["c"] >= 0.8 else "assez sûr" if x["c"] >= 0.6 else "pas très sûr"
+        return "%s : %d fait%s pour, %d contre" % (lvl, pro, "s" if pro > 1 else "", con)
+    L = ["Ce que tu penses (tes vues à toi ; entre parenthèses, ce qui les soutient vraiment - le redire ne prouve rien) : "
+         "comme n'importe qui, tu les défends quand on les conteste sans argument, tu en changes devant une meilleure raison ou un "
+         "fait, jamais pour faire plaisir, et un avis jamais mis à l'épreuve reste un avis : " + " | ".join(
+        "%s (%s)" % (x["claim"], word(x)) for x in A)]
     sh = [s for s in d.get("shifts") or [] if s.get("uid") in (None, "", uid) and time.time() - float(s["t"]) < 14 * 86400][-3:]
     if sh:
         L.append("Tes changements d'avis récents : " + " | ".join(

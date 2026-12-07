@@ -16098,7 +16098,8 @@ def _one_fresh(user, c, slim=False):
             if _eb:
                 L.append(_eb)
         import kino_wisdom as _KWs                     # what many people taught him, nobody in it
-        _ws = _KWs.block(" ".join(str(m.get("text") or "") for m in (c.get("msgs") or [])[-6:]))
+        _ws = _KWs.block(str((next((m for m in reversed(c.get("msgs") or []) if m.get("role") == "user"), None) or {}).get("text") or "") + " ",
+                         "en" if c.get("lang") == "en" else "fr")     # 12-07: by meaning, on the primed cue (their last message)
         if _ws:
             L.append(_ws)
     except Exception:
@@ -20769,7 +20770,8 @@ def _one_memory(user, c):
     try:                                               # 2026-10-28 (engine 4): what he believes near this topic
         _rc()
         import kino_beliefs as _KBo
-        _ctx = " ".join(str(m.get("text") or "") for m in (c.get("msgs") or [])[-8:] if m.get("role") in ("user", "ai"))
+        # 2026-12-07: matched by meaning on their last message - the cue kino_recall.prime embedded when it arrived (no wait)
+        _ctx = str((next((m for m in reversed(c.get("msgs") or []) if m.get("role") == "user"), None) or {}).get("text") or "") + " "
         _bb = _KBo.block(_person(uid), _ctx)
         if _bb:
             L.append(_bb)
@@ -28242,6 +28244,13 @@ def _urge_tick():
                         threading.Thread(target=_po, daemon=True).start()
                     elif pm == "kino" and _KPo.research_due():      # owner 21/11 "Go": he looks into his own questions
                         threading.Thread(target=lambda: _KPo.research(_rc().W), daemon=True).start()
+                except Exception:
+                    pass
+                try:                                   # 2026-12-07 (ACCELERATED WISDOM): his wisdom cycle in a quiet moment -
+                    import kino_wisdom as _KWc         # observe what happened, revise what reality doubted, study one question
+                    if pm == "kino" and _KWc.due():
+                        threading.Thread(target=lambda: _KWc.cycle(_rc().W, log=os.path.join(DIR, "robots", "kino_wisdom.log")),
+                                         daemon=True).start()
                 except Exception:
                     pass
                 try:                                   # 2026-11-06 (owner: his own story): rewritten on Sundays and after a first

@@ -95,6 +95,12 @@ def resolve(uid, resolved, src="model"):
                     b["evidence"] = str(x.get("why") or "")[:200]
                     b["src"] = src
                     _log("RESOLVE %s %s -> %s (%s) | %s" % (uid, b["id"], b["status"], src, b["evidence"][:80]))
+                    if b["status"] in ("true", "false"):          # 2026-12-07 (ACCELERATED WISDOM): a bet settled is lived evidence
+                        try:
+                            __import__("kino_wisdom").experience("bet_won" if b["status"] == "true" else "bet_lost", "I bet (%s sure): %s - it came out %s: %s" % (
+                                b.get("p"), str(b.get("text"))[:200], "right" if b["status"] == "true" else "wrong", b["evidence"][:160]), "lived", uid, 0.6)
+                        except Exception:
+                            pass
     _mut(f)
 
 

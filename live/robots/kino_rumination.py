@@ -71,6 +71,10 @@ def stir(person, kind, what, w=None):
     """something that nags; if it resembles a resolve he already holds, that resolve is being tested - it is reinforced"""
     if not what:
         return None
+    try:                                               # 2026-12-07 (ACCELERATED WISDOM): a lived experience for his wisdom cycle
+        __import__("kino_wisdom").experience(kind, what, "lived", person, float(w if w is not None else W_KIND.get(kind, 0.5)))
+    except Exception:
+        pass
     now = time.time()
     hit = None
     with _LOCK:

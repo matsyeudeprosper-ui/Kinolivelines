@@ -127,6 +127,12 @@ def _outcome(it, outcome, what, feel="", why="", now=None):
                 KI.feel(rec["feel"], 0.1 + 0.4 * surprise, uid=it.get("person"), why=(rec["why"] or rec["came"])[:150])
     except Exception:
         pass
+    if outcome != "as_expected":                     # 2026-12-07 (ACCELERATED WISDOM): reality answered differently - lived evidence
+        try:
+            __import__("kino_wisdom").experience("surprise", "I expected: %s - but: %s%s" % (it["guess"], rec["came"], (
+                " (" + rec["why"] + ")") if rec["why"] else ""), "lived", it.get("person"), 0.3 + 0.6 * surprise)
+        except Exception:
+            pass
     if outcome != "as_expected" and surprise >= 0.25:
         try:                                       # the surprise is watched too: why was I wrong?
             import kino_meditate as KMd
