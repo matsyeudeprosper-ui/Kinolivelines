@@ -128,6 +128,8 @@ box-shadow:0 0 22px rgba(124,108,255,.55)}
 .navr{display:flex;align-items:center;gap:10px}
 .lang{font-size:13.5px;color:var(--mu);border:1px solid var(--line2);padding:7px 11px;border-radius:10px;font-weight:600}
 .lang:hover{color:var(--tx)}
+.signin{font-size:14.5px;color:var(--tx);font-weight:600;padding:8px 6px;border-radius:10px}.signin:hover{color:#a99fff}
+.links .mo{display:none}
 .burger{display:none;background:none;border:1px solid var(--line2);color:var(--tx);border-radius:10px;width:42px;height:42px;font-size:19px;cursor:pointer}
 /* hero */
 .hero{padding:132px 0 70px;overflow:hidden}
@@ -279,7 +281,7 @@ footer .trd{margin-top:8px}footer .trd a{text-decoration:underline}
 .links.open{display:flex;position:fixed;top:68px;left:0;right:0;bottom:0;flex-direction:column;align-items:stretch;gap:2px;padding:14px 18px 28px;
 background:#06080f;border-top:1px solid var(--line);overflow-y:auto}
 .links.open a{padding:15px 14px;font-size:17px;color:var(--tx);border-bottom:1px solid var(--line);border-radius:0}
-.links .mcta{display:none}.links.open .mcta{display:flex;margin-top:18px;border:0;border-radius:14px;justify-content:center;color:#0a0d18}
+.signin{display:none}.links.open .mo{display:block}.links .mcta{display:none}.links.open .mcta{display:flex;margin-top:18px;border:0;border-radius:14px;justify-content:center;color:#0a0d18}
 .hgrid{grid-template-columns:minmax(0,1fr);gap:34px}.meet{margin:0 auto}
 .areas{grid-template-columns:repeat(2,minmax(0,1fr))}.proc{grid-template-columns:repeat(2,minmax(0,1fr))}
 .svc,.samples,.plans{grid-template-columns:repeat(2,minmax(0,1fr))}.ex3{grid-template-columns:minmax(0,1fr)}}
@@ -368,7 +370,7 @@ T = {
  "en": dict(
   other_lbl="Français", other_set="fr", menu="Open the menu", close="Close the menu", skip="Skip to content",
   nav=[("index.html#meet", "Meet Kino"), ("index.html#areas", "What he does"), ("services.html", "Services & prices"), ("index.html#faq", "FAQ")],
-  navcta="Talk to Kino", sticky="Talk to Kino",
+  navcta="Talk to Kino", sticky="Talk to Kino", signin="Sign in", signup="Create a free account", acct="Members",
   title="Kinoverse · Meet Kino - an AI to talk to, and to hire when you need something done",
   desc="Kino is an AI companion and personal assistant. Talk to him for free, in your language. When you need something done - in your daily life, a personal project or your business - he gives you a clear price first. No subscription, no commitment.",
   ogt="Meet Kino - an AI to talk to. Much more than a chatbot.",
@@ -472,7 +474,7 @@ T = {
  "fr": dict(
   other_lbl="English", other_set="en", menu="Ouvrir le menu", close="Fermer le menu", skip="Aller au contenu",
   nav=[("index.html#meet", "Rencontrer Kino"), ("index.html#areas", "Ce qu'il fait"), ("services.html", "Services & prix"), ("index.html#faq", "Questions")],
-  navcta="Parler à Kino", sticky="Parler à Kino",
+  navcta="Parler à Kino", sticky="Parler à Kino", signin="Se connecter", signup="Créer un compte gratuit", acct="Membres",
   title="Kinoverse · Faites connaissance avec Kino - une IA à qui parler, et à engager quand il faut que ce soit fait",
   desc="Kino est une IA compagnon et assistant personnel. Parlez-lui gratuitement, dans votre langue. Quand il faut faire quelque chose - au quotidien, pour un projet perso ou votre entreprise - il vous donne d'abord un prix clair. Sans abonnement, sans engagement.",
   ogt="Faites connaissance avec Kino - une IA à qui parler. Bien plus qu'un chatbot.",
@@ -749,9 +751,11 @@ def header(L, page_file):
     for h, t in d["nav"]:
         cur = ' aria-current="page"' if h == page_file else ""
         o.append('<a href="%s"%s>%s</a>' % (h, cur, t))
+    # 2026-12-07 (owner): members need a visible way in - Kino Chat's entry page has both forms (#in = sign in, #new = register)
+    o.append('<a class="mo" href="%s">%s</a><a class="mo" href="%s">%s</a>' % (esc(chat("login") + "#in"), d["signin"], esc(chat("signup") + "#new"), d["signup"]))
     o.append('<a class="btn btn-p mcta" href="%s">%s &rarr;</a>' % (esc(chat("nav")), d["navcta"]))
-    o.append('</nav><div class="navr"><a class="lang" href="%s" hreflang="%s" lang="%s" onclick="try{localStorage.setItem(\'kvlang\',\'%s\')}catch(e){}">%s</a>'
-             % ((("../" if L == "fr" else "fr/") + page_file), d["other_set"], d["other_set"], d["other_set"], d["other_set"].upper()))
+    o.append('</nav><div class="navr"><a class="signin" href="%s">%s</a><a class="lang" href="%s" hreflang="%s" lang="%s" onclick="try{localStorage.setItem(\'kvlang\',\'%s\')}catch(e){}">%s</a>'
+             % (esc(chat("login") + "#in"), d["signin"], (("../" if L == "fr" else "fr/") + page_file), d["other_set"], d["other_set"], d["other_set"], d["other_set"].upper()))
     o.append('<a class="btn btn-p btn-s" href="%s">%s</a><button class="burger" type="button" aria-label="%s" aria-expanded="false" aria-controls="menu">&#9776;</button></div></div></header>\n'
              % (esc(chat("nav")), d["navcta"], d["menu"]))
     return "".join(o)
@@ -763,6 +767,7 @@ def footer(L, page_file):
          '<footer><div class="wrap"><div><div>%s</div><div>%s</div><div class="trd">%s</div></div><div class="fl">' % (d["foot"], esc(ADDRESS), d["trd"])]
     for h, t in d["f_links"]:
         o.append('<a href="%s">%s</a>' % (h, t))
+    o.append('<a href="%s">%s</a><a href="%s">%s</a>' % (esc(chat("login") + "#in"), d["signin"], esc(chat("signup") + "#new"), d["signup"]))
     o.append('<a href="mailto:%s">%s</a>' % (EMAIL, EMAIL))
     o.append('<a href="%s" onclick="try{localStorage.setItem(\'kvlang\',\'%s\')}catch(e){}">%s</a></div></div></footer>\n'
              % ((("../" if L == "fr" else "fr/") + page_file), d["other_set"], d["other_lbl"]))

@@ -189,17 +189,19 @@ button{width:100%%;margin-top:8px;padding:13px;border:0;border-radius:12px;backg
 button.g{background:transparent;border:1px solid var(--acc);color:var(--acc)}.msg{background:#dc262622;border-radius:10px;padding:10px 12px;margin-bottom:8px}
 .f{color:var(--mut);font-size:13px;text-align:center;margin-top:26px}</style></head><body><main>
 <div class="av"></div><h1>Kino Chat</h1><p class="s">%s</p>%s
-<div class="card"><h2>%s</h2><small>%s</small><form method="post" action="/kinochat/join">
+<div class="card" id="new"><h2>%s</h2><small>%s</small><form method="post" action="/kinochat/join">
 <input name="name" placeholder="%s" required maxlength="40" autocomplete="given-name">
 <input name="ident" placeholder="%s" required maxlength="24" autocomplete="username" autocapitalize="none">
 <input name="password" type="password" placeholder="%s" required minlength="4" maxlength="64" autocomplete="new-password">
 <button>%s</button></form></div>
-<div class="card"><h2>%s</h2><small>%s</small><form method="post" action="/kinochat/login">
+<div class="card" id="in"><h2>%s</h2><small>%s</small><form method="post" action="/kinochat/login">
 <input name="login" placeholder="%s" required maxlength="40" autocomplete="username" autocapitalize="none">
 <input name="password" type="password" placeholder="%s" required maxlength="64" autocomplete="current-password">
 <button class="g">%s</button></form></div>
 <p class="f" id="apk" style="display:none"><a href="https://kinoverse26-byte.github.io/app/KinoChat.apk" style="color:var(--acc);font-weight:600">&#128241; KINOAPK</a></p>
-<script>if(/Android/i.test(navigator.userAgent)&&!matchMedia('(display-mode: standalone)').matches&&document.referrer.indexOf('android-app://')<0)document.getElementById('apk').style.display='block'</script>
+<script>if(/Android/i.test(navigator.userAgent)&&!matchMedia('(display-mode: standalone)').matches&&document.referrer.indexOf('android-app://')<0)document.getElementById('apk').style.display='block'
+/* 2026-12-07: kinoverseai.com "Sign in" / "Create account" land on the right form */
+try{var hc=document.getElementById(location.hash.slice(1));if(hc&&(hc.id==='in'||hc.id==='new')){hc.scrollIntoView({block:'center'});var hi=hc.querySelector('input');if(hi)hi.focus({preventScroll:true})}}catch(e){}</script>
 <p class="f">%s</p></main></body></html>""".replace("KINOAPK", "Installer l'app Kino Chat (Android)" if not en else "Install the Kino Chat app (Android)") % (
         "en" if en else "fr",
         T("Kino, une IA, toujours là pour parler : une idée, une question, ou juste discuter.",

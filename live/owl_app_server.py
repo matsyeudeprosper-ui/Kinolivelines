@@ -576,7 +576,7 @@ LANDING_EVENTS = ("proof_seen", "proof_switch", "proof_open", "demo_open", "tg_o
 # gate counts which place brought the visit (same anonymous day counter: no cookie, no IP, no id); meet_kv_msg = a homepage
 # box reply
 SITE_EVENTS = ("meet_kv_msg", "site_hero", "site_meet", "site_area", "site_price", "site_services", "site_final", "site_sticky",
-               "site_nav", "site_page")
+               "site_nav", "site_page", "site_login", "site_signup")
 FN_JS = "function fn(e){try{var k='fn_'+e;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');navigator.sendBeacon('/fn','e='+e);}catch(x){}}"
 _fn_lock = __import__("kino_state").xlock("app_funnel")
 

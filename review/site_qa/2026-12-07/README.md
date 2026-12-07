@@ -21,3 +21,5 @@ Other checks done by hand:
 - Phone homepage height: old 16,217 px at 390 px; new about 6,500 px.
 
 Files: `*_first_screen.png` = what a visitor sees first; `*.jpg` = full page; `*_menu_390.png` = open menu; `results.json` = every check.
+
+Update (same day): "Sign in" and "Create a free account" added (header on desktop, phone menu, footer); they open Kino Chat on the matching form (#in / #new). Re-run on the deployed site: 72/72 OK.
