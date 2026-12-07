@@ -175,6 +175,7 @@ def start_page(msg="", en=False):
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://chat.kinoverseai.com/kinochat_og.png">
 <script>var KQ=(location.search.match(/[?&]k=([A-Za-z0-9]+)/)||[])[1]||'',GQ=(location.search.match(/[?&]g=([A-Za-z0-9]+)/)||[])[1]||'';
 var NO=location.host==='chat.owltrader.duckdns.org'?'https://chat.kinoverseai.com':'';
+try{var AQ=new URLSearchParams(location.search).get('ask');if(AQ)localStorage.setItem('kcAsk',JSON.stringify({t:Date.now(),v:AQ.slice(0,600)}))}catch(e){}
 try{var L=localStorage.getItem('kcLink');if(L&&/^\\/[A-Za-z0-9_-]+\\/kinochat$/.test(L)&&location.search.indexOf('out=1')<0)location.replace(NO+L+(KQ||GQ?'?'+(KQ?'k='+KQ:'')+(KQ&&GQ?'&':'')+(GQ?'g='+GQ:''):''));else if(NO)location.replace(NO+location.pathname+location.search)}catch(e){if(NO)location.replace(NO+location.pathname+location.search)}
 document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('form').forEach(function(f){[['k',KQ],['g',GQ]].forEach(function(x){if(!x[1])return;var i=document.createElement('input');i.type='hidden';i.name=x[0];i.value=x[1];f.appendChild(i)})});
 if(GQ){var s=document.querySelector('p.s');if(s)s.textContent=(document.documentElement.lang==='en'?'You are invited to a group with Kino. Create your free account, or sign in:':'Tu es invité dans un groupe avec Kino. Crée ton compte gratuit, ou connecte-toi :')}});</script>

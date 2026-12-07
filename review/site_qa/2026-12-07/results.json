@@ -1,0 +1,2093 @@
+{
+ "base": "https://kinoverseai.com/",
+ "when": "2026-12-07T22:23:38.478Z",
+ "live_meet": false,
+ "checks": 72,
+ "problems": [],
+ "results": [
+  {
+   "page": "index.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/?lang=en",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/index.html",
+   "lang_ok": true,
+   "h1": "An AI to talk to. Much more than a chatbot.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "index.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/?lang=en",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/index.html",
+   "lang_ok": true,
+   "h1": "An AI to talk to. Much more than a chatbot.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "index.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/?lang=en",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/index.html",
+   "lang_ok": true,
+   "h1": "An AI to talk to. Much more than a chatbot.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "meet": {
+    "box": true,
+    "replies": 1,
+    "last": "Hello! (QA mock reply) Tell me what you need.",
+    "note": null,
+    "cont": null
+   },
+   "overflow_after_meet": 0,
+   "ok": true
+  },
+  {
+   "page": "index.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/?lang=en",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/index.html",
+   "lang_ok": true,
+   "h1": "An AI to talk to. Much more than a chatbot.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "index.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/?lang=en",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/index.html",
+   "lang_ok": true,
+   "h1": "An AI to talk to. Much more than a chatbot.",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "index.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/?lang=en",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/index.html",
+   "lang_ok": true,
+   "h1": "An AI to talk to. Much more than a chatbot.",
+   "meet": {
+    "box": true,
+    "replies": 1,
+    "last": "Hello! (QA mock reply) Tell me what you need.",
+    "note": null,
+    "cont": null
+   },
+   "overflow_after_meet": 0,
+   "ok": true
+  },
+  {
+   "page": "services.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/services?lang=en",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/services.html",
+   "lang_ok": true,
+   "h1": "Talk for free. Hire Kino when you need something done.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "services.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/services?lang=en",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/services.html",
+   "lang_ok": true,
+   "h1": "Talk for free. Hire Kino when you need something done.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "services.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/services?lang=en",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/services.html",
+   "lang_ok": true,
+   "h1": "Talk for free. Hire Kino when you need something done.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "services.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/services?lang=en",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/services.html",
+   "lang_ok": true,
+   "h1": "Talk for free. Hire Kino when you need something done.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "services.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/services?lang=en",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/services.html",
+   "lang_ok": true,
+   "h1": "Talk for free. Hire Kino when you need something done.",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "services.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/services?lang=en",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/services.html",
+   "lang_ok": true,
+   "h1": "Talk for free. Hire Kino when you need something done.",
+   "ok": true
+  },
+  {
+   "page": "legal.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/legal?lang=en",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/legal.html",
+   "lang_ok": true,
+   "h1": "Legal notice",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "legal.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/legal?lang=en",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/legal.html",
+   "lang_ok": true,
+   "h1": "Legal notice",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "legal.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/legal?lang=en",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/legal.html",
+   "lang_ok": true,
+   "h1": "Legal notice",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "legal.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/legal?lang=en",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/legal.html",
+   "lang_ok": true,
+   "h1": "Legal notice",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "legal.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/legal?lang=en",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/legal.html",
+   "lang_ok": true,
+   "h1": "Legal notice",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "legal.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/legal?lang=en",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/legal.html",
+   "lang_ok": true,
+   "h1": "Legal notice",
+   "ok": true
+  },
+  {
+   "page": "privacy.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/privacy?lang=en",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/privacy.html",
+   "lang_ok": true,
+   "h1": "Privacy policy",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "privacy.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/privacy?lang=en",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/privacy.html",
+   "lang_ok": true,
+   "h1": "Privacy policy",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "privacy.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/privacy?lang=en",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/privacy.html",
+   "lang_ok": true,
+   "h1": "Privacy policy",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "privacy.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/privacy?lang=en",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/privacy.html",
+   "lang_ok": true,
+   "h1": "Privacy policy",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "privacy.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/privacy?lang=en",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/privacy.html",
+   "lang_ok": true,
+   "h1": "Privacy policy",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "privacy.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/privacy?lang=en",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/privacy.html",
+   "lang_ok": true,
+   "h1": "Privacy policy",
+   "ok": true
+  },
+  {
+   "page": "terms.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/terms?lang=en",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/terms.html",
+   "lang_ok": true,
+   "h1": "Terms of use and sale",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "terms.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/terms?lang=en",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/terms.html",
+   "lang_ok": true,
+   "h1": "Terms of use and sale",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "terms.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/terms?lang=en",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/terms.html",
+   "lang_ok": true,
+   "h1": "Terms of use and sale",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "terms.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/terms?lang=en",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/terms.html",
+   "lang_ok": true,
+   "h1": "Terms of use and sale",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "terms.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/terms?lang=en",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/terms.html",
+   "lang_ok": true,
+   "h1": "Terms of use and sale",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "terms.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/terms?lang=en",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/terms.html",
+   "lang_ok": true,
+   "h1": "Terms of use and sale",
+   "ok": true
+  },
+  {
+   "page": "refunds.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/refunds?lang=en",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/refunds.html",
+   "lang_ok": true,
+   "h1": "Cancellation and refunds",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "refunds.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/refunds?lang=en",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/refunds.html",
+   "lang_ok": true,
+   "h1": "Cancellation and refunds",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "refunds.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/refunds?lang=en",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/refunds.html",
+   "lang_ok": true,
+   "h1": "Cancellation and refunds",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "refunds.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/refunds?lang=en",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/refunds.html",
+   "lang_ok": true,
+   "h1": "Cancellation and refunds",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "refunds.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/refunds?lang=en",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/refunds.html",
+   "lang_ok": true,
+   "h1": "Cancellation and refunds",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "refunds.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/refunds?lang=en",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "fr/refunds.html",
+   "lang_ok": true,
+   "h1": "Cancellation and refunds",
+   "ok": true
+  },
+  {
+   "page": "fr/index.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/fr/",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../index.html",
+   "lang_ok": true,
+   "h1": "Une IA à qui parler. Bien plus qu'un chatbot.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/index.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/fr/",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../index.html",
+   "lang_ok": true,
+   "h1": "Une IA à qui parler. Bien plus qu'un chatbot.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/index.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/fr/",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../index.html",
+   "lang_ok": true,
+   "h1": "Une IA à qui parler. Bien plus qu'un chatbot.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "meet": {
+    "box": true,
+    "replies": 1,
+    "last": "Hello! (QA mock reply) Tell me what you need.",
+    "note": null,
+    "cont": null
+   },
+   "overflow_after_meet": 0,
+   "ok": true
+  },
+  {
+   "page": "fr/index.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/fr/",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../index.html",
+   "lang_ok": true,
+   "h1": "Une IA à qui parler. Bien plus qu'un chatbot.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/index.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/fr/",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../index.html",
+   "lang_ok": true,
+   "h1": "Une IA à qui parler. Bien plus qu'un chatbot.",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/index.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/fr/",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../index.html",
+   "lang_ok": true,
+   "h1": "Une IA à qui parler. Bien plus qu'un chatbot.",
+   "meet": {
+    "box": true,
+    "replies": 1,
+    "last": "Hello! (QA mock reply) Tell me what you need.",
+    "note": null,
+    "cont": null
+   },
+   "overflow_after_meet": 0,
+   "ok": true
+  },
+  {
+   "page": "fr/services.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/fr/services",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../services.html",
+   "lang_ok": true,
+   "h1": "Parlez gratuitement. Engagez Kino quand il faut que ce soit fait.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/services.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/fr/services",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../services.html",
+   "lang_ok": true,
+   "h1": "Parlez gratuitement. Engagez Kino quand il faut que ce soit fait.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/services.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/fr/services",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../services.html",
+   "lang_ok": true,
+   "h1": "Parlez gratuitement. Engagez Kino quand il faut que ce soit fait.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/services.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/fr/services",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../services.html",
+   "lang_ok": true,
+   "h1": "Parlez gratuitement. Engagez Kino quand il faut que ce soit fait.",
+   "sticky_before": false,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/services.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/fr/services",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../services.html",
+   "lang_ok": true,
+   "h1": "Parlez gratuitement. Engagez Kino quand il faut que ce soit fait.",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/services.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/fr/services",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../services.html",
+   "lang_ok": true,
+   "h1": "Parlez gratuitement. Engagez Kino quand il faut que ce soit fait.",
+   "ok": true
+  },
+  {
+   "page": "fr/legal.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/fr/legal",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../legal.html",
+   "lang_ok": true,
+   "h1": "Mentions légales",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/legal.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/fr/legal",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../legal.html",
+   "lang_ok": true,
+   "h1": "Mentions légales",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/legal.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/fr/legal",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../legal.html",
+   "lang_ok": true,
+   "h1": "Mentions légales",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/legal.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/fr/legal",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../legal.html",
+   "lang_ok": true,
+   "h1": "Mentions légales",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/legal.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/fr/legal",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../legal.html",
+   "lang_ok": true,
+   "h1": "Mentions légales",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/legal.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/fr/legal",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../legal.html",
+   "lang_ok": true,
+   "h1": "Mentions légales",
+   "ok": true
+  },
+  {
+   "page": "fr/privacy.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/fr/privacy",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../privacy.html",
+   "lang_ok": true,
+   "h1": "Politique de confidentialité",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/privacy.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/fr/privacy",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../privacy.html",
+   "lang_ok": true,
+   "h1": "Politique de confidentialité",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/privacy.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/fr/privacy",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../privacy.html",
+   "lang_ok": true,
+   "h1": "Politique de confidentialité",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/privacy.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/fr/privacy",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../privacy.html",
+   "lang_ok": true,
+   "h1": "Politique de confidentialité",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/privacy.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/fr/privacy",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../privacy.html",
+   "lang_ok": true,
+   "h1": "Politique de confidentialité",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/privacy.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/fr/privacy",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../privacy.html",
+   "lang_ok": true,
+   "h1": "Politique de confidentialité",
+   "ok": true
+  },
+  {
+   "page": "fr/terms.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/fr/terms",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../terms.html",
+   "lang_ok": true,
+   "h1": "Conditions d'utilisation et de vente",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/terms.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/fr/terms",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../terms.html",
+   "lang_ok": true,
+   "h1": "Conditions d'utilisation et de vente",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/terms.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/fr/terms",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../terms.html",
+   "lang_ok": true,
+   "h1": "Conditions d'utilisation et de vente",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/terms.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/fr/terms",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../terms.html",
+   "lang_ok": true,
+   "h1": "Conditions d'utilisation et de vente",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/terms.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/fr/terms",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../terms.html",
+   "lang_ok": true,
+   "h1": "Conditions d'utilisation et de vente",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/terms.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/fr/terms",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../terms.html",
+   "lang_ok": true,
+   "h1": "Conditions d'utilisation et de vente",
+   "ok": true
+  },
+  {
+   "page": "fr/refunds.html",
+   "width": 320,
+   "final_url": "https://kinoverseai.com/fr/refunds",
+   "overflow": {
+    "scrollW": 320,
+    "bodyW": 320,
+    "W": 320,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../refunds.html",
+   "lang_ok": true,
+   "h1": "Annulation et remboursement",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/refunds.html",
+   "width": 360,
+   "final_url": "https://kinoverseai.com/fr/refunds",
+   "overflow": {
+    "scrollW": 360,
+    "bodyW": 360,
+    "W": 360,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../refunds.html",
+   "lang_ok": true,
+   "h1": "Annulation et remboursement",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/refunds.html",
+   "width": 390,
+   "final_url": "https://kinoverseai.com/fr/refunds",
+   "overflow": {
+    "scrollW": 390,
+    "bodyW": 390,
+    "W": 390,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../refunds.html",
+   "lang_ok": true,
+   "h1": "Annulation et remboursement",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/refunds.html",
+   "width": 430,
+   "final_url": "https://kinoverseai.com/fr/refunds",
+   "overflow": {
+    "scrollW": 430,
+    "bodyW": 430,
+    "W": 430,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../refunds.html",
+   "lang_ok": true,
+   "h1": "Annulation et remboursement",
+   "sticky_before": true,
+   "sticky_after_hero": true,
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/refunds.html",
+   "width": 768,
+   "final_url": "https://kinoverseai.com/fr/refunds",
+   "overflow": {
+    "scrollW": 753,
+    "bodyW": 753,
+    "W": 768,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../refunds.html",
+   "lang_ok": true,
+   "h1": "Annulation et remboursement",
+   "menu": {
+    "shown": true,
+    "open": true,
+    "aria": "true",
+    "covers": true,
+    "focusIn": true,
+    "links": 5,
+    "overflow_open": 0,
+    "closed_by_esc": true,
+    "focus_back": true
+   },
+   "ok": true
+  },
+  {
+   "page": "fr/refunds.html",
+   "width": 1440,
+   "final_url": "https://kinoverseai.com/fr/refunds",
+   "overflow": {
+    "scrollW": 1425,
+    "bodyW": 1425,
+    "W": 1440,
+    "out": [],
+    "n": 0
+   },
+   "js_errors": [],
+   "chat_links_without_src": [],
+   "lang_link": "../refunds.html",
+   "lang_ok": true,
+   "h1": "Annulation et remboursement",
+   "ok": true
+  }
+ ]
+}

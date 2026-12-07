@@ -745,11 +745,14 @@ var BOOTED=false,BOOTN=0,BOOTH=null;
 function bootMsg(s){var ch=$('chat');if(!ch)return;var d=$('bootst');if(!s){if(d)d.remove();return}
  if(!d){d=document.createElement('div');d.id='bootst';d.style.cssText='margin:30vh auto 0;max-width:280px;text-align:center;opacity:.75;font-size:15px;line-height:1.5';ch.appendChild(d)}d.textContent=s}
 function withTO(p,ms){return Promise.race([p,new Promise(function(_,no){setTimeout(function(){no(new Error('timeout'))},ms)})])}
+function askFill(){try{var a=JSON.parse(localStorage.getItem('kcAsk')||'null'),q=new URLSearchParams(location.search).get('ask');
+ if(q)a={t:Date.now(),v:q};localStorage.removeItem('kcAsk');if(!a||!a.v||Date.now()-a.t>86400000)return;
+ var x=$('tx');if(x&&!x.value){x.value=String(a.v).slice(0,600);try{auto()}catch(e){}x.focus()}}catch(e){}}
 function boot(){if(BOOTED)return;clearTimeout(BOOTH);if(BOOTN>0)bootMsg(T('Je rejoins Kino…','Reaching Kino…'));
  withTO(getJ('chat_list'),12000).then(function(j){if(!j||j.err)throw new Error('bad');var L=(j.chats||[]).filter(function(c){return !c.archived});
   if(L.length){CID=L[0].id;return withTO(load(true),15000).then(function(){post('chat_open',{id:CID}).catch(function(){})})}
   return withTO(post('chat_start',{app:'kinochat',lang:EN?'en':'fr'}),15000).then(function(s){if(s&&s.ok){CID=s.id;FAST=Date.now()+60000;return withTO(load(true),15000)}
-   throw new Error('start')})}).then(function(){if(BOOTED)return;BOOTED=true;bootMsg('');loop();tourMaybe()}).catch(function(){
+   throw new Error('start')})}).then(function(){if(BOOTED)return;BOOTED=true;bootMsg('');askFill();loop();tourMaybe()}).catch(function(){
   BOOTN++;var w=Math.min(15000,2000*Math.pow(2,BOOTN-1));
   bootMsg(T('Kino est injoignable un instant (son serveur redémarre peut-être). Nouvel essai dans ','Kino can’t be reached for a moment (his server may be restarting). Trying again in ')+Math.round(w/1000)+' s…');
   BOOTH=setTimeout(boot,w)})}

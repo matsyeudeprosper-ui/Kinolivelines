@@ -572,13 +572,18 @@ FUNNEL_STEPS = ("landing", "offers", "choose", "pay_created", "paid",
 FUNNEL_CLIENT = ("landing", "offers", "choose")
 # 2026-10-11 (owner): what visitors do on the landing (anonymous, one per session)
 LANDING_EVENTS = ("proof_seen", "proof_switch", "proof_open", "demo_open", "tg_open", "faq_more", "calc_use", "kino_pitch")
+# 2026-12-07 (owner site review point 14: conversion tracking): kinoverseai.com links into Kino Chat carry ?src=<place>; the
+# gate counts which place brought the visit (same anonymous day counter: no cookie, no IP, no id); meet_kv_msg = a homepage
+# box reply
+SITE_EVENTS = ("meet_kv_msg", "site_hero", "site_meet", "site_area", "site_price", "site_services", "site_final", "site_sticky",
+               "site_nav", "site_page")
 FN_JS = "function fn(e){try{var k='fn_'+e;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');navigator.sendBeacon('/fn','e='+e);}catch(x){}}"
 _fn_lock = __import__("kino_state").xlock("app_funnel")
 
 
 def fn_count(ev):
     """Anonymous funnel counter: one number per step per UTC day. No cookie, no IP, no id."""
-    if ev not in FUNNEL_STEPS and ev not in LANDING_EVENTS:
+    if ev not in FUNNEL_STEPS and ev not in LANDING_EVENTS and ev not in SITE_EVENTS:
         return
     try:
         with _fn_lock:
@@ -40038,9 +40043,29 @@ class H(BaseHTTPRequestHandler):
             _rdir = os.path.join(DIR, "robots")         # (no _rc() here: _do_POST binds that name later)
             if _rdir not in sys.path:
                 sys.path.insert(0, _rdir)
-            _r = __import__("kino_meet").chat(_ip, _b.get("h") if isinstance(_b.get("h"), list) else [])
+            # 2026-12-07 (owner site review point 8): the kinoverseai.com homepage box posts here cross-site (text/plain body =
+            # no preflight); its own mode (kino_meet.chat_kv: limits on disk, spend guard); the answer carries CORS for that
+            # origin only. Behind Cloudflare the real visitor is CF-Connecting-IP (X-Forwarded-For's first value can be forged).
+            _org = self.headers.get("Origin") or ""
+            _kv = _org in ("https://kinoverseai.com", "https://www.kinoverseai.com") or _b.get("m") == "kv"
+            if _kv:
+                _ip = (self.headers.get("CF-Connecting-IP") or _ip).strip()
+            _hh = _b.get("h") if isinstance(_b.get("h"), list) else []
+            _r = __import__("kino_meet").chat_kv(_ip, _hh) if _kv else __import__("kino_meet").chat(_ip, _hh)
             if _r.get("ok"):
-                fn_count("meet_msg")
+                fn_count("meet_kv_msg" if _kv else "meet_msg")
+            if _kv:
+                _out = json.dumps(_r, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(_out)))
+                self.send_header("Cache-Control", "no-store")
+                if _org in ("https://kinoverseai.com", "https://www.kinoverseai.com"):
+                    self.send_header("Access-Control-Allow-Origin", _org)
+                    self.send_header("Vary", "Origin")
+                self.end_headers()
+                self.wfile.write(_out)
+                return
             self._send(json.dumps(_r, ensure_ascii=False), "application/json")
             return
         if p == "/kino_tg":
@@ -41892,6 +41917,13 @@ class H(BaseHTTPRequestHandler):
             if parts[0] == "kinochat.webmanifest":
                 self._send(json.dumps(_KCA.MANIFEST), "application/manifest+json")
             else:
+                try:                                  # 2026-12-07: which place on kinoverseai.com brought this visit
+                    import urllib.parse as _upq
+                    _src = (_upq.parse_qs(_upq.urlparse(self.path).query).get("src") or [""])[0][:24]
+                    if _src and "site_" + _src in SITE_EVENTS:
+                        fn_count("site_" + _src)
+                except Exception:
+                    pass
                 self._send(_KCA.start_page(en=not (self.headers.get("Accept-Language") or "fr").lower().startswith("fr")),
                            "text/html; charset=utf-8")
             return

@@ -93,7 +93,8 @@ def lane_of(src="", tag="", job="", member=False):
         return "talk"           # his memory of a conversation is part of the conversation (owner: never sacrifice memory)
     if any(src.startswith(a) for a in ANALYSERS):
         return "analysers"
-    if src.startswith(("kino_one:turn", "robot_chat")) or (member and member_of(tag)):
+    # 2026-12-07: a homepage visitor's reply (kino_meet) is talk too - small model, its own hard caps in kino_meet
+    if src.startswith(("kino_one:turn", "robot_chat", "kino_meet:")) or (member and member_of(tag)):
         return "talk"
     if src.split(":")[0] in DESK or tag[:-4] in DESK:
         return "desk"
