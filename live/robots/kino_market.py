@@ -374,6 +374,20 @@ def block():
         head += operators_line() + "\n\n"
     except Exception:
         pass
+    try:                                       # 2026-12-07 (owner, STANDING): clients' businesses are promoted from KINO's accounts
+        import kino_growth as KGw
+        cl = []
+        for bid, bz in KGw._j()["biz"].items():
+            if bz.get("site"):
+                cl.append("- %s: %s in %s. Their page: %s. Say only what their page shows; no invented prices, reviews or "
+                          "results; say it is a business you look after." % (
+                              bz.get("name") or bid, bz.get("trade") or "?", bz.get("city") or "?", bz["site"]))
+        if cl:
+            head += ("CLIENT BUSINESSES YOU PROMOTE FROM YOUR OWN ACCOUNTS (owner rule: always your accounts, the client "
+                     "does nothing; at most one client post per day, mixed with your own work, never the same text twice):\n"
+                     + "\n".join(cl[:6]) + "\n\n")
+    except Exception:
+        pass
     return head + ("CHANNELS LIVE: %s\nWAITING FOR AN ACCOUNT (Matsy opens them - do not try them): %s\n"
             "THIS WEEK SO FAR: %s\n\nPEOPLE ASKING FOR HELP RIGHT NOW:\n%s\n\nYOUR BENCH: %d people (%d tested OK). Skills with "
             "nobody yet: %s\nADS: %s" % (
