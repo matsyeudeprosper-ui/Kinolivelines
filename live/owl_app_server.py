@@ -17391,11 +17391,122 @@ def _payafter_sweep():
         pass
 
 
+def _gw_request(cid, user, c, v):
+    """2026-12-06 (owner: universal helper gateway): Kino wrote #mains <what> | <place, city, country> | <deadline h> | <proof>.
+    -> a gateway mission, quoted by the switched-on providers. A real member gets the price card (the existing pay flow) and
+    NOTHING goes to a helper before it is paid; a test account runs the whole lifecycle on the lab provider with fake money."""
+    _rc()
+    import kino_gateway as _G, kino_one as _KO
+    uid = user.get("id")
+    pt = [x.strip() for x in str(v).split("|")]
+    what, place = pt[0], (pt[1] if len(pt) > 1 else "")
+    try:
+        dl = float(re.sub(r"[^\d.]", "", pt[2]) or 48) if len(pt) > 2 else 48.0
+    except Exception:
+        dl = 48.0
+    proof = pt[3] if len(pt) > 3 else ""
+    lang = _rc().member_lang(c, "fr")
+    bits = [b.strip() for b in place.split(",") if b.strip()]
+    country = bits[-1] if len(bits) >= 2 else ""
+    city = bits[-2] if len(bits) >= 2 else (bits[0] if bits else "")
+    r = _G.create(uid, cid, what, place=place, country=country, city=city, lang=lang, deadline_h=max(1.0, min(dl, 720.0)), proof=proof)
+    if r.get("err"):
+        _KO._log(cid, "GATEWAY", "refused: %s" % r["err"])
+        return
+    mid = r["id"]
+    if not r["new"]:
+        _KO._log(cid, "GATEWAY", "%s already exists - same request seen again" % mid)
+        return
+    _G.understood(mid, bool(place), country, city, proof)
+    q = _G.quote(mid)
+    best = q.get("best")
+    if not best:
+        _G.cancel(mid, "no helper available", by="gateway")
+        _KO._log(cid, "GATEWAY", "%s nobody: %s" % (mid, what[:100]))
+        threading.Timer(2, lambda: _chat_quick(cid, user, "YOUR HELPER REQUEST FOUND NOBODY: for \"%s\" no helper is available there "
+                        "right now. Nothing was charged. Tell them honestly in a few words and offer another way (what you can do "
+                        "yourself, or a local service they could call)." % what[:150])).start()
+        return
+    tot, cost = q["price"]["total"], round(float(best.get("cost_eur") or 0) + float(best.get("fee_eur") or 0), 2)
+    if _G.get(mid)["lab"]:                              # a test account: fake money, simulated helper, full lifecycle
+        _G.authorise(mid)
+        _G.fund(mid, tot, "lab-" + mid, by="lab")
+        d = _G.dispatch(mid)
+        _KO._log(cid, "GATEWAY", "%s LAB %.2f EUR -> %s" % (mid, tot, d.get("job", {}).get("ext") or d.get("err")))
+        _fr = lang != "en"
+        _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=(("Test : mission %s, %.2f € (fausse monnaie, aide simulé)." if _fr else
+                                                              "Test: mission %s, %.2f EUR (fake money, simulated helper).") % (mid, tot))))
+        return
+    t0 = time.time()
+    _chat_job_quote(cid, user, c, "%.2f | %s | tiers %.2f" % (tot, what[:100], cost))
+    ref = next(((m.get("pay") or {}).get("ref") for m in reversed((_chat_load(user, cid) or {}).get("msgs") or [])
+                if m.get("role") == "pay" and (m.get("pay") or {}).get("status") == "waiting" and float(m.get("t") or 0) >= t0 - 2), None)
+    if ref:
+        _G._mut(lambda d, _r=ref: d["missions"][mid].__setitem__("pay_ref", _r))
+        _KO._log(cid, "GATEWAY", "%s quoted %.2f EUR (%s %.2f) card %s" % (mid, tot, best["provider"], cost, ref))
+    else:
+        _G.cancel(mid, "price card not created", by="gateway")
+        _KO._log(cid, "GATEWAY", "%s no price card (limits) - cancelled" % mid)
+        threading.Timer(2, lambda: _chat_quick(cid, user, "YOUR HELPER REQUEST COULD NOT BE PRICED in the chat (the price card did not "
+                        "open - too many orders today or a price out of range). Tell them simply and try later.")).start()
+
+
+def _gw_proof(cid, user, c, v):
+    """#preuve <id> ok | <why>  /  #preuve <id> non | <missing>  /  #preuve <id> annule - only on this person's own missions"""
+    _rc()
+    import kino_gateway as _G, kino_one as _KO
+    head, _, why = str(v).partition("|")
+    w = head.split()
+    if len(w) < 2:
+        return
+    m = _G.get(w[0].strip().upper())
+    if not m or m["uid"] != user.get("id"):
+        _KO._log(cid, "GATEWAY", "proof refused: %s is not this person's mission" % w[0])
+        return
+    mid, act = m["id"], w[1].lower()
+    if act in ("ok", "oui", "yes", "valide"):
+        r = _G.verify(mid, True, why.strip())
+        if r == "ok":
+            r = _G.complete(mid)
+    elif act in ("annule", "cancel", "stop"):
+        paid = float(m["funds"]["eur"] or 0)
+        r = _G.cancel(mid, why.strip() or "asked to stop")
+        if m["lab"] and paid:
+            _G.refund(mid, paid, "lab-refund-" + mid, by="lab")
+        elif paid:                                      # Kino never moves money out: the owner refunds
+            try:
+                queue_push("kino", "↩️ Remboursement à faire", "Mission %s annulée - %.2f € à rendre à %s (réf %s)." % (
+                    mid, paid, user.get("name") or user.get("id"), m.get("pay_ref") or "-"), path="atelier", tag="paycheck")
+            except Exception:
+                pass
+    else:
+        r = _G.verify(mid, False, why.strip())
+    _KO._log(cid, "GATEWAY", "%s proof %s -> %s" % (mid, act, r))
+
+
+def _gw_event(m, text):
+    """kino_gateway.ON_EVENT: proof back / a wall hit -> Kino hears it in that person's chat, in his own voice"""
+    u = _user_by_id(m["uid"]) if m else None
+    if u and m.get("cid"):
+        threading.Thread(target=_chat_quick, args=(m["cid"], u, text), kwargs={"notify": True}, daemon=True).start()
+
+
+def _gw_tick():
+    import kino_gateway as _G
+    time.sleep(90)
+    while True:
+        try:
+            _G.tick()
+        except Exception:
+            pass
+        time.sleep(120)
+
+
 def _chat_job_quote(cid, user, c, v):
     """2026-11-08 (owner: "normal talk free; serious help = the jobs Kino makes money with; PayPal - I approve each payment"):
     Kino wrote #prix <euros> | <job> -> an order (kino_pay, kind chatjob, EUR) and a pay card in the chat"""
     _rc()
-    import kino_pay as _KPj, kino_shop as _KSj
+    import kino_pay as _KPj, kino_shop as _KSj, kino_one as _KO
     if re.match(r"\s*(annul|cancel)", str(v), re.I):      # 2026-11-08: "#prix annule" = the latest open quote is cancelled for real
         _cr = {}
 
@@ -17880,6 +17991,20 @@ def _chat_job_paid(x):
         return True
     _chat_mut(x["cid"], put)
     _CHAT_Q[x["cid"]] = _CHAT_Q.get(x["cid"], 0) + 1
+    try:                                              # 2026-12-06: a helper mission waiting for this payment goes out now
+        _rc()
+        import kino_gateway as _Gp, kino_one as _KO
+        for _gm in _Gp.for_uid(x["uid"]):
+            if _gm.get("pay_ref") == x["ref"] and _gm["status"] in ("quoted", "authorised"):
+                _Gp.authorise(_gm["id"])
+                _Gp.fund(_gm["id"], float(x.get("usd") or 0), x["ref"])
+                _gd = _Gp.dispatch(_gm["id"])
+                _KO._log(x["cid"], "GATEWAY", "%s paid -> %s" % (_gm["id"], (_gd.get("job") or {}).get("ext") or _gd.get("err")))
+    except Exception as _e_gp:
+        try:
+            _KO._log(x["cid"], "GATEWAY_ERROR", "on paid: %s" % str(_e_gp)[:200])
+        except Exception:
+            pass
     if _was.get("s") in ("owed", "claimed_after"):        # already delivered (paid after): just a warm thank-you
         threading.Thread(target=_chat_quick, args=(x["cid"], u, "PAYMENT RECEIVED - they paid %s EUR for \"%s\", which you already "
                          "delivered. Thank them warmly in one short line. send = true." % (x.get("usd"), x.get("what"))),
@@ -19146,7 +19271,75 @@ def _owed(event):
     a reply OWED to a member - no event, or the catch-up of a message his mind could not answer - is chat work, never
     background. Our own event constant, not reading the member's words."""
     # 2026-12-05 (watch): work or a look started FROM a chat and come back are owed to the person who asked, too
-    return not event or str(event).startswith((MISSED_EV, "YOUR WORK CAME BACK", "YOUR LOOK CAME BACK"))
+    return not event or str(event).startswith((MISSED_EV, "YOUR WORK CAME BACK", "YOUR LOOK CAME BACK", HELD_EV, "YOUR DRAWING", "YOUR HELPER"))
+
+
+# 2026-12-06 (owner + ChatGPT review of a member's 05/12: 7 own messages in 47 min - three looks, two promises, one of them about
+# a letter already delivered - "one mind" means one voice going out). Every own message passes this outbox: when he has
+# already written twice in a row with no answer, or just wrote, the new one is HELD - kept on the chat, shown to him on his
+# next turn ("what you found while you held back") and folded in once if still relevant. Work owed to them (a look they wait
+# for) is sent as one gathered message once the pause has passed; his own ideas just wait for the next real exchange.
+HELD_EV = "YOUR FINDINGS WAITING"
+_HELD_TIMER = {}
+
+
+def _outbox_hold(cid, event):
+    """why this own message should wait ("" = it can go): measured on the fresh chat file"""
+    c = json.load(open(_chat_path(cid), encoding="utf-8"))
+    M = c.get("msgs") or []
+    now = time.time()
+    lu = max([float(x.get("t") or 0) for x in M if x.get("role") in ("user", "show", "image", "doc")] or [0])
+    said = [x for x in M if x.get("role") == "ai" and str(x.get("text") or "").strip()]
+    own = [x for x in said if x.get("event") and float(x.get("t") or 0) > lu]
+    if len(own) >= 2:
+        return "streak %d since their last message" % len(own)
+    la = max([float(x.get("t") or 0) for x in said] or [0])
+    if _owed(event):                         # a look they wait for may follow his reply - but not right on another own one
+        if own and now - float(own[-1].get("t") or 0) < 300:
+            return "own message %ds ago" % (now - float(own[-1].get("t") or 0))
+        return ""
+    if now - la < 1800:
+        return "spoke %d min ago (own idea)" % ((now - la) / 60)
+    return ""
+
+
+def _held_add(cid, user, event, say):
+    owed = _owed(event)
+
+    def f(cc):
+        H = [h for h in cc.get("held") or [] if time.time() - float(h.get("t") or 0) < 12 * 3600]
+        H.append({"t": time.time(), "ev": str(event or "")[:160], "say": str(say or "")[:900], "owed": bool(owed)})
+        cc["held"] = H[-5:]
+    _chat_mut(cid, f)
+    if owed and not _HELD_TIMER.get(cid):
+        _HELD_TIMER[cid] = True
+        threading.Timer(310, _held_flush, args=(cid, user)).start()
+
+
+def _held_flush(cid, user):
+    """the owed findings held back go out as ONE message once the pause has passed - unless they wrote meanwhile (then their
+    reply turn folds them in) or he is still two messages ahead of them (then it waits for them)"""
+    _HELD_TIMER.pop(cid, None)
+    try:
+        c = json.load(open(_chat_path(cid), encoding="utf-8"))
+        H = [h for h in c.get("held") or [] if h.get("owed") and time.time() - float(h.get("t") or 0) < 12 * 3600]
+        if not H:
+            return
+        M = c.get("msgs") or []
+        lu = max([float(x.get("t") or 0) for x in M if x.get("role") in ("user", "show", "image", "doc")] or [0])
+        if lu > float(H[0]["t"]):
+            return
+        why = _outbox_hold(cid, HELD_EV)
+        if why.startswith("streak"):
+            return
+        if why:
+            _HELD_TIMER[cid] = True
+            threading.Timer(120, _held_flush, args=(cid, user)).start()
+            return
+        _chat_quick(cid, user, HELD_EV + " - what you found or meant to tell them while you held back is listed above "
+                    "(WHAT YOU HELD BACK). Gather it into ONE short message: only what is still new and useful for them.")
+    except Exception:
+        pass
 
 
 def _missed_tick():
@@ -20118,7 +20311,7 @@ _LOOSE = {"lock": threading.Lock(), "busy": set()}
 
 
 def _kino_loose_end(uid, chat, q):
-    """2026-12-06 (owner on the member's chat: "Kino said he hasn't verified some information - good honesty, but why
+    """2026-12-06 (owner on a member's chat: "Kino said he hasn't verified some information - good honesty, but why
     doesn't he research it in the background and surprise the user with a follow-up? That would be genius"): what he said he
     had not checked, he goes and reads on his own (reading only - nobody is contacted), and comes back to that chat only when
     what he found really moves their question forward. At most 3 a day per chat, one at a time, the same question once."""
@@ -23029,7 +23222,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _found += _new
             _KO._log(cid, "LOOKUP", "round %d: " % _rounds + " | ".join("%s -> %s" % (q_[:80], a_[:160]) for q_, a_ in _new))
             _last = _rounds >= 3
-            r3 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, log=os.path.join(CHAT_DIR, cid + ".log"),
+            r3 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, shown=(lambda: _STREAM_SHOWN.get(cid, "")), log=os.path.join(CHAT_DIR, cid + ".log"),
                           model=_mdl, note=(("WHAT YOU FOUND SO FAR (round %d): %s. Your draft was: « %s ». If this answers it, write your real "
                                              "message with it. If it points somewhere you still need to look, you may look once more (a "
                                              "different #regarde / #cherche)%s." if lang == "en" else
@@ -23180,7 +23373,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _cn = _chat_load(user, cid) or {}
             _M9 = _cn.get("msgs") or []
             _lu9 = max([float(x.get("t") or 0) for x in _M9 if x.get("role") in ("user", "show", "image", "doc")] or [0])
-            # 2026-12-05 (watch): a mission's news landing 1 s before his reply counted as "the answer" - member's
+            # 2026-12-05 (watch): a mission's news landing 1 s before his reply counted as "the answer" - a member's
             # "prepare both" and its PDF were dropped. A mission delivery is not a reply to their message.
             if _lu9 <= _seen_t and any(x.get("role") == "ai" and not x.get("event") and not x.get("mission")
                                        and float(x.get("t") or 0) >= _seen_t and x.get("text") for x in _M9[-6:]):
@@ -23277,7 +23470,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _bar = min(_bar, -0.45)
             if _sim and (float(_sim.get("valence") or 0) < (max(0.3, _bar) if event and str(_sim.get("risk") or "").strip() else _bar)):
                 _KO._log(cid, "IMAGINE", "%s | %s" % (_sim.get("they_feel"), _sim.get("risk")))
-                r4 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, log=os.path.join(CHAT_DIR, cid + ".log"),
+                r4 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, shown=(lambda: _STREAM_SHOWN.get(cid, "")), log=os.path.join(CHAT_DIR, cid + ".log"),
                               model=_mdl, note=_KDs.sim_note(_sim, lang) + ("\n\nYOUR DRAFT: " if lang == "en" else "\n\nTON BROUILLON : ") + say[:1500])
                 if r4 is not None:
                     say, acts, fil = r4["say"], r4["acts"] or acts, r4["fil"] or fil
@@ -23290,7 +23483,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         _CHAT_ACT[cid] = "🔎 regarde…" if lang != "en" else "🔎 looking it up…"
                         _f4 = [(q_, _kino_websearch(q_) if k_ == "cherche" else _kino_lookup(user, c, q_)) for k_, q_ in _lk4]
                         _KO._log(cid, "LOOKUP", "after imagine: " + " | ".join("%s -> %s" % (q_[:80], str(a_)[:160]) for q_, a_ in _f4))
-                        r5 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures,
+                        r5 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, shown=(lambda: _STREAM_SHOWN.get(cid, "")),
                                       log=os.path.join(CHAT_DIR, cid + ".log"), model=_mdl,
                                       note=(("WHAT YOU FOUND: %s. Your draft was: « %s ». Write your real message with it now - no "
                                              "more looking in this message." if lang == "en" else
@@ -23326,7 +23519,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     "open": "il n'a pas encore répondu sur les moments de la semaine, donc le test attend son oui"}.get(_ck2)
             if _why:
                 _KO._log(cid, "ACT_BLOCKED", "test: %s" % _ck2)
-                r2 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, log=os.path.join(CHAT_DIR, cid + ".log"),
+                r2 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, shown=(lambda: _STREAM_SHOWN.get(cid, "")), log=os.path.join(CHAT_DIR, cid + ".log"),
                               note=("AVANT D'ENVOYER : ton #test ne peut pas partir - %s. Ton brouillon était : « %s ». Écris ton vrai message : "
                                     "dis-le-lui franchement. Si vous êtes d'accord tous les deux pour le tester quand même, écris #test %s sans vérifier.") % (
                                   _why, say[:400], (c.get("robot") or {}).get("name") or ""))
@@ -23352,6 +23545,18 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _CHAT_PENDING[cid] = True
         except Exception:
             pass
+    if say and event and "[SEEN YOUR LAST]" not in str(event) and \
+            not str(event).startswith((MISSED_EV, HELD_EV, "LIVE TRADE", "AUTO-TRADE", "IN THE LIVE CALL")) and \
+            not any(k in ("ordre", "pdf", "prix", "mission", "urgent", "email") for k, _ in acts):
+        try:                                           # 2026-12-06: the one outbox (see _outbox_hold)
+            _why_h = _outbox_hold(cid, event)
+            if _why_h:
+                _KO._log(cid, "HELD", "%s | %s | %s" % (_why_h, str(event)[:50], say[:140]))
+                _held_add(cid, user, event, say)
+                say = ""
+                acts = [(k, v) for k, v in acts if k in ("retiens", "regle", "pense", "fil", "suivi", "attention")]
+        except Exception as e:
+            _KO._log(cid, "HELD_ERROR", "%s %s" % (type(e).__name__, e))
     _stg("action checks")
     try:                                               # 2026-11-04: a name he was corrected on becomes theirs before it goes out
         if say:
@@ -23393,7 +23598,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     __import__("kino_rumination").stir(_person(uid), "misquote", "I almost restated his rule wrongly: " + _mq["why"])
                 except Exception:
                     pass
-                r5 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, log=os.path.join(CHAT_DIR, cid + ".log"),
+                r5 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, shown=(lambda: _STREAM_SHOWN.get(cid, "")), log=os.path.join(CHAT_DIR, cid + ".log"),
                               model=_mdl, note=("Your draft restates his instruction differently from his newest word (%s): %s. His newest "
                                                 "wording: \"%s\". Write your message again, saying his rule the way HE says it now. Your draft: « %s »"
                                                 % (_mq["which"], _mq["why"], _mq["theirs"], say[:600])))
@@ -23431,7 +23636,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _gr = None
             if _gr:
                 _KO._log(cid, "INTROSPECT", json.dumps(_gr, ensure_ascii=False)[:200])
-                r6 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, log=os.path.join(CHAT_DIR, cid + ".log"),
+                r6 = _KO.turn(W, c, _ff, _mm1, _nn, event, lang, check=_KO.unknown_figures, shown=(lambda: _STREAM_SHOWN.get(cid, "")), log=os.path.join(CHAT_DIR, cid + ".log"),
                               model=_mdl, note=_KIi.note(_gr, _ro, say))
                 if r6 and r6.get("say"):
                     say = r6["say"]
@@ -23479,13 +23684,23 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _KO._log(cid, "STREAM_KEPT", "the checks emptied the reply - the shown words stay: " + _sp[:160])
             elif not _nz(say).startswith(_nz(_sp)):
                 _KO._log(cid, "STREAM_CONFLICT", "shown: %s || final: %s" % (_sp[:160], say[:160]))
-                say = _sp + chr(10) + chr(10) + say
+                # 2026-12-06 (a member's msg 111, 3 cases in 2 days): the rewrite said again what was on screen, and both went
+                # out one under the other. The shown words stay; only the final sentences that say something NEW follow
+                try:
+                    import kino_voice as _KVc
+                    _new = [x for x in _KVc._sentences(say) if _KVc._overlap(x, _sp) < 0.5]
+                except Exception:
+                    _new = [say]
+                say = _sp + ((chr(10) + chr(10) + " ".join(_new)) if _new else "")
     except Exception:
         pass
 
     _put_t = []
+    _held_cut = max([float(h.get("t") or 0) for h in c.get("held") or []] or [0])
 
     def put(cc):
+        if say and _held_cut and cc.get("held"):      # 2026-12-06: what he held back was in front of him - said or let go now
+            cc["held"] = [h for h in cc.get("held") or [] if float(h.get("t") or 0) > _held_cut]
         if say:
             _m_ai = _chat_msg(cc, "ai", text=say, chips=[], quick=True, one=True, event=bool(event), ekind=str(event or "")[:90])
             try:                                       # 2026-12-06 (roadmap: multimodal step 2): his own diagrams, checked
@@ -23498,7 +23713,8 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 elif any(k == "dessin" for k, _ in acts):
                     _KO._log(cid, "DIAGRAM_REFUSED", " | ".join(v[:160] for k, v in acts if k == "dessin"))
                 _gq = ([("gif", v) for k, v in acts if k == "gif" and v][:1]
-                       + [("image", v) for k, v in acts if k == "image" and v][:1])
+                       + [("image", v) for k, v in acts if k == "image" and v][:1]
+                       + [("illustre", v) for k, v in acts if k == "illustre" and v][:1])
                 if isinstance(_m_ai, dict) and ("http" in str(_m_ai.get("text") or "") or _gq):
                     _put_t.append((_m_ai.get("t"), str(_m_ai.get("text") or ""), _gq))   # the text as shown (a judge may rewrite)
             except Exception:
@@ -23574,6 +23790,17 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         return {str(x.get("file") or x.get("url", "").split("/")[-1].split("px-", 1)[-1])
                                 for mm in (_c0.get("msgs") or []) for x in (mm.get("media") or []) if isinstance(x, dict) and x.get("kind") == "img"}
                     for _gk, _g in _gq:                # 2026-12-06 (multimodal step 3): his GIF (GIPHY, rating g) / photo (Wikimedia)
+                        if _gk == "illustre":          # 2026-12-06 (owner): HIS drawing - Claude writes SVG, rendered to PNG
+                            import kino_draw as _KDw
+                            _dr = _KDw.make(_g, cid, lang, W=_rc().W, log=os.path.join(DIR, "robots", "kino_one.log"))
+                            _KO._log(cid, "DRAWN" if _dr.get("file") else "DRAWN_NONE", "%s -> %s" % (_g[:80], _dr.get("file") or _dr.get("err")))
+                            if _dr.get("file"):
+                                _cd.append(_dr)
+                            else:
+                                threading.Timer(2, lambda _e=_dr.get("err"), _s=_g[:120]: _chat_quick(
+                                    cid, user, "YOUR DRAWING DID NOT COME OUT (%s) - the picture of \"%s\" you said you would draw "
+                                    "failed. Tell them simply, in a few words, and offer to try again or another way." % (_e, _s))).start()
+                            continue
                         _gf = _KCl.gif(_g, lang) if _gk == "gif" else _KCl.image(_g, lang, skip=_shown_imgs())
                         _KO._log(cid, ("GIF" if _gk == "gif" else "IMAGE") + ("" if _gf else "_NONE"),
                                  "%s -> %s" % (_g[:60], (_gf or {}).get("id") or (_gf or {}).get("page", "")))
@@ -23587,7 +23814,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                             if mm is not None:
                                 mm["media"] = _cd
                         _chat_mut(cid, _att)
-                        _KO._log(cid, "LINK_CARDS", " ".join("%s:%s" % (x["kind"], x["url"][:80]) for x in _cd))
+                        _KO._log(cid, "LINK_CARDS", " ".join("%s:%s" % (x["kind"], (x.get("url") or x.get("file") or "")[:80]) for x in _cd))
                 except Exception as _e7:
                     _KO._log(cid, "LINK_CARDS_ERROR", str(_e7)[:160])
             threading.Thread(target=_cards, daemon=True).start()
@@ -23860,6 +24087,35 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 threading.Timer(1.5, _deed_do, args=(cid, uid, ["luck"])).start()
             elif k == "retiens" and v:
                 _mem_add(uid, [v[:160]])
+            elif k in ("mains", "preuve") and v:       # 2026-12-06 (owner: helper gateway) - his hands in the world
+                try:
+                    (_gw_request if k == "mains" else _gw_proof)(cid, user, c, v)
+                except Exception as _e_gw:
+                    _KO._log(cid, "GATEWAY_ERROR", str(_e_gw)[:200])
+            elif k == "avance" and v:                  # 2026-12-06 (kino_board, "je m'en occupe"): a life need moves a step -
+                try:                                   # judged after the turn's own work landed (a PDF is made a few s later)
+                    _av = v.split("|", 1)
+                    _avw = _av[0].split()
+                    if len(_avw) >= 2:
+                        def _av_do(_bid=_avw[0], _st=_avw[1], _evd=(_av[1] if len(_av) > 1 else "").strip()):
+                            try:
+                                import kino_board as _KBa
+                                _r = _KBa.move(uid, _bid, _st, _evd, chat=_chat_load(user, cid), by="kino")
+                                _KO._log(cid, "BOARD", "%s %s -> %s | %s" % (_bid, _st, _r, _evd[:120]))
+                            except Exception as _e_b:
+                                _KO._log(cid, "BOARD_ERROR", str(_e_b)[:200])
+                        threading.Timer(45, _av_do).start()
+                except Exception:
+                    pass
+            elif k == "partage" and v:                 # 2026-12-06: only what the member explicitly allows Matsy to know
+                try:
+                    import kino_board as _KBs
+                    _pt = v.split("|", 1)
+                    if len(_pt) == 2 and _person(uid) != "kino":
+                        _ok = _KBs.share(uid, user.get("name") or uid, _pt[1], _pt[0])
+                        _KO._log(cid, "SHARED" if _ok else "SHARE_REFUSED", v[:200])
+                except Exception:
+                    pass
             elif k == "regle" and v:
                 _rules_set(uid, v)
             elif k == "suivi" and v:
@@ -27290,6 +27546,15 @@ def _chat_watch_once():
                          if _pn == 2 else
                          " THIRD TIME: you promised this three times and delivered nothing. Say so in one plain line, no excuse, no new promise, "
                          "build = false, and let it go.")
+                try:                                      # 2026-12-06 (a member, 05/12 14:33): a promise reminder came 10 min after the
+                    _aft = [m for m in (c.get("msgs") or []) if m.get("role") == "ai" and float(m.get("t") or 0) > float(w["t"]) + 5
+                            and str(m.get("text") or "").strip()]           # letter was delivered by another turn - he did not
+                    if _aft:                                                # look at what he had sent since the promise
+                        _patt += (" SINCE THAT PROMISE YOU ALREADY SENT THEM: " + " || ".join(
+                            "%s%s" % (str(m.get("text"))[:220].replace(chr(10), " "), " [+ a file]" if m.get("file") or m.get("files") else "")
+                            for m in _aft[-3:]) + " - if that already kept it, answer only … (nothing goes out).")
+                except Exception:
+                    pass
                 threading.Thread(target=_chat_quick, args=(cid, u, "YOUR PROMISE - %d minutes ago you told them you would look into: \"%s\". "
                                  "Keep it now: say it like a friend coming back (\"bon, j'ai regardé...\") and set build = true so the real "
                                  "numbers / chart come with it. They are %s.%s" % ((now - float(w["t"])) / 60, w["what"],
@@ -29707,6 +29972,33 @@ def _pdf_note(cid, fn):
         pass
 
 
+def _pdf_text(b):
+    """the words of a PDF, read locally (pdftotext from Git for Windows); "" when it has none (scanned) or the tool fails"""
+    import subprocess, tempfile
+    exe = os.path.join(r"C:\Program Files\Git\mingw64", "bin", "pdftotext.exe")
+    if not os.path.exists(exe):
+        return ""
+    fd, tp = tempfile.mkstemp(suffix=".pdf")
+    try:
+        os.write(fd, b)
+        os.close(fd)
+        r = subprocess.run([exe, "-layout", "-enc", "UTF-8", tp, "-"], capture_output=True, timeout=40,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        t = r.stdout.decode("utf-8", "replace")
+        t = chr(10).join(" ".join(x.split()) for x in t.splitlines())
+        while chr(10) * 3 in t:
+            t = t.replace(chr(10) * 3, chr(10) * 2)
+        t = t.strip()
+        return t if len(t) >= 40 else ""
+    except Exception:
+        return ""
+    finally:
+        try:
+            os.remove(tp)
+        except Exception:
+            pass
+
+
 def chat_doc(user, body):
     """2026-10-20 (owner: "if I upload my strategy as a Word doc or PDF, can you turn it into a robot?"): the member sends a
     document - PDF (read by the model itself, scanned pages too), Word .docx or plain text - and Kino reads it like a message"""
@@ -29736,6 +30028,10 @@ def chat_doc(user, body):
     text, kind = "", None
     if b[:5] == b"%PDF-":
         kind = "pdf"
+        # 2026-12-06 (a member's CV, "it won't open"): the PDF was seen only as an attachment on the one turn that answered it -
+        # that turn ran on a backup brain that cannot open PDFs, and the CV stayed unread. Its text is now taken out at upload
+        # (pdftotext, local), so every turn and every brain reads what it says; a scanned PDF (no text) still goes as attachment
+        text = _pdf_text(b)
     elif b[:2] == b"PK":
         try:
             text, kind = _docx_text(b), "docx"
@@ -31044,7 +31340,7 @@ def _luck_detail(lk):
 
 
 def _follow_page(name, frag=False):
-    """2026-12-06 (owner: "a page you update automatically as the member's conversation progresses, so I just follow
+    """2026-12-06 (owner: "a page you update automatically as a member's conversation progresses, so I just follow
     there - no more PDFs"): one member's Kino chats, live. OWNER ONLY (the route checks the owner's session or admin cookie);
     the page re-reads itself every 20 s and keeps your place if you scrolled up."""
     import glob as _gf, html as _hf
@@ -42251,7 +42547,9 @@ class H(BaseHTTPRequestHandler):
             _q = _upr.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
             _c = _chat_load(user, _q.get("id", [""])[0]) if not user.get("public") else None
             _f = os.path.basename(_q.get("f", [""])[0])
-            if _c is None or not _f.startswith(_c["id"] + "_") or not any(m.get("file") == _f for m in _c.get("msgs") or []):
+            if _c is None or not _f.startswith(_c["id"] + "_") or not any(
+                    m.get("file") == _f or any(isinstance(x, dict) and x.get("file") == _f for x in (m.get("media") or []))
+                    for m in _c.get("msgs") or []):
                 self._not_found()
             else:
                 self._send_file_fresh(os.path.join(CHAT_IMG, _f), "application/pdf" if _f.endswith(".pdf") else ("image/png" if _f.endswith(".png") else "image/jpeg"))
@@ -42843,6 +43141,14 @@ if __name__ == "__main__":
         import kino_helpers as _KHg
         _KHg.ON_OFFER = _gig_post
         _KHg.ON_GIG_UPDATE = _gig_update
+    except Exception:
+        pass
+    try:                                                               # 2026-12-06: the helper gateway's worker + voice
+        import kino_gateway as _KGw
+        _KGw.ON_EVENT = _gw_event
+        if not globals().get("_GW_ON"):
+            globals()["_GW_ON"] = True
+            threading.Thread(target=_gw_tick, daemon=True).start()
     except Exception:
         pass
 

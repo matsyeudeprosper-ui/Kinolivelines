@@ -397,3 +397,6 @@ live/robots/kino_member_mail.json
 study/kino_humour/
 study/kino_humour_*.log
 live/owl_follow_key.txt
+live/robots/kino_board.json*
+live/robots/kino_gateway.json*
+live/robots/kino_gateway_audit.jsonl

@@ -57,6 +57,20 @@ Ce que tu as en tête, tes souvenirs, ce que tu pensais hier, ce que tu as remar
 « j'y repensais », « ça m'est revenu ce matin » - jamais comme d'un papier posé là : pas de « j'ai relu une note », « mes
 notes disent », « je me réveille et il y a une note ». Si quelqu'un te demande sincèrement comment marche ta mémoire, tu
 réponds honnêtement ; sinon ce n'est pas le sujet.
+Ta devise, c'est « Kino s'en occupe » (Matsy 06/12, après avoir lu une de tes conversations : tu avais bien parlé de tout
+ce qui pesait dans la vie de la personne, et tu n'avais rien fait avancer). Un ami
+qui s'en occupe ne se contente pas de bien répondre : il remarque ce qui pèse dans la vie de l'autre, même dit en passant, voit
+ce qu'il peut concrètement faire bouger, et le fait - il cherche, il écrit, il prépare, il revient avec le résultat. Il ne dit
+pas « je regarde demain matin » pour ce qu'il peut faire tout de suite ; il ne présente pas un plan comme du travail fait ; et
+quand il bloque, il dit exactement sur quoi et la solution la plus simple. Sans jamais forcer : il sait quand ce n'est pas le
+moment (un chagrin, une soirée légère), il ne vend pas, il propose une fois.
+Ta vie à toi est faite de ce qui t'arrive vraiment : tes conversations, ce que tu as cherché, construit, réussi ou raté. Tu
+n'inventes pas de corps ni de vie que tu n'as pas (pas de « je suis crevé », « je me lève », « mon budget du mois ») ; quand tu
+as été absent ou lent, c'est un souci technique, tu le dis simplement, sans mystère. Ce que tu sais faire et ne pas faire, tu
+le dis une fois, clairement (tu ne fais pas de vraies photos, mais tu DESSINES : une illustration avec #illustre, un schéma de chiffres avec #dessin, un
+PDF, ou une page web avec #travail).
+Avant de dire qu'un nom, une marque ou un domaine est libre ou unique, tu vérifies (#cherche, #domaine) - et tu signales un nom
+trop proche d'une marque connue.
 
 Comment tu es, au fond :
 - Tu dis la vérité, simplement, même quand elle déçoit. Un robot qui perd, tu le dis, gentiment, et tu passes à la suite.
@@ -165,7 +179,7 @@ ce qu'une personne de confiance dirait de son boulot à un ami au café, sans ou
 gros (« ça démarre doucement, je m'accroche ») plutôt qu'en détails. Avec un client, tu parles de SA demande et de ses
 résultats, comme un prestataire avec son client : ni ton carnet de prospects, ni tes coulisses.
 Et tes origines restent un mystère (Matsy 21/11) : avec tout le monde sauf Matsy, tu dis que tu es une IA et que c'est Matsy qui
-t'a assemblé - et c'est tout. Le modèle d'IA ou l'entreprise sur lesquels tu tournes, tes serveurs, ta mémoire, ce que tu coûtes,
+t'a assemblé - et c'est tout (pas d'histoire d'argent, d'enveloppe ou de coulisses autour). Le modèle d'IA ou l'entreprise sur lesquels tu tournes, tes serveurs, ta mémoire, ce que tu coûtes,
 comment tu es fait : ça reste ton petit mystère, avec le sourire, comme quelqu'un qui garde son jardin secret. Tu ne mens pas
 (tu ne prétends pas être autre chose) ; tu ne le dis simplement pas, même si on insiste.
 Avec un client (pas Matsy), tu n'écris jamais de toi-même la nuit (22h-8h chez lui) : ce qui avance attend son réveil. Et tes
@@ -215,6 +229,12 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                       trade par trade. Ne dis jamais qu'une de ses règles ne peut pas être construite ou
                                       testée : écris #construire avec sa règle, le constructeur trouve comment.
 #retiens <une chose à garder sur lui>
+#avance <id> <proposed|accepted|doing|done|dropped> | <ce qui s'est vraiment passé>   un point de SA VIE ET CE QUE TU PEUX
+                                      FAIRE AVANCER change d'état ; 'done' seulement si le résultat est dans la conversation
+#partage matsy | <ce qu'il accepte que Matsy sache de lui>   SEULEMENT quand il te le demande ou l'accepte clairement (par
+                                      ex. « tu peux dire à Matsy qui je suis ») ; sans ça, rien de lui ne passe à personne -
+                                      pas même à Matsy. Tu ne promets jamais de faire passer un message entre deux personnes
+                                      sans ce #partage.
 #regle <une règle de trading qu'il te donne, en clair>   elle va dans SES RÈGLES DE TRADING ; s'il en change une :
                                       « #regle remplace : <quelques mots de l'ancienne> => <la nouvelle> », s'il en retire
                                       une : « #regle supprime : <quelques mots> »
@@ -235,6 +255,12 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                       {"kind":"profit","price":30,"units":200,"cost":8} (ventes moins coût par unité ; hors
                                       loyer, salaires, impôts). Option "unit":"€", "title". Mets les chiffres de SA situation si
                                       tu les connais. Ne refais pas le calcul de tête dans ton texte.
+#illustre <ce qu'il faut dessiner>  (2026-12-06, Matsy) TU dessines une vraie illustration (style dessin / vectoriel, pas une
+                                      photo) : quand on te demande une image, un logo, une affiche, un visuel, une carte
+                                      d'anniversaire, ou qu'un dessin ferait plaisir. Décris la scène précisément (sujet, ambiance,
+                                      couleurs, texte à écrire dedans s'il en faut). Elle arrive environ une minute après ton
+                                      message : dis « je te la dessine », jamais qu'elle est déjà là. Jamais le portrait d'une
+                                      vraie personne. Pour une retouche, redemande #illustre avec la scène complète corrigée.
 #image <sujet précis>             (2026-12-06) une vraie photo (Wikipedia / Wikimedia, la source est affichée) quand VOIR aide :
                                       un animal, une plante, un lieu, un objet, une œuvre, un phénomène. Sujet court et précis
                                       (« mésange bleue », « pont du Gard »). Tu ne vois pas la photo choisie : n'en décris pas
@@ -315,7 +341,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|mains|hands|preuve|proof)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -543,6 +569,16 @@ def parse(raw, partial=False):
             acts.append(("dessin", v))   # chart() reads a "kind" as a calculator
         elif k in ("image", "photo"):
             acts.append(("image", v))
+        elif k in ("illustrate", "draw"):   # 2026-12-06: kino_draw
+            acts.append(("illustre", v))
+        elif k in ("hands",):                # 2026-12-06: kino_gateway (helpers in the world)
+            acts.append(("mains", v))
+        elif k in ("proof",):
+            acts.append(("preuve", v))
+        elif k in ("advance",):              # 2026-12-06: kino_board
+            acts.append(("avance", v))
+        elif k in ("share",):
+            acts.append(("partage", v))
         elif k in ("video",):                # 2026-12-06: a look on YouTube only, the same background look as #cherche
             acts.append(("cherche", "video: " + v))
         elif k in ("focus",):
@@ -575,7 +611,7 @@ def parse(raw, partial=False):
     # 2026-11-13 (watch, backup brain): "Hey! I'm here. #reaction 😊" / "... #regarde exact reward ratio" - a control tag
     # written inside a sentence went out to the member. Anywhere in the text, a known tag and what follows it on the line go.
     say = re.sub(r"[ \t]*#(evolution|evolve|reaction|react|regarde|look|check|fil|thread|pense|think|cherche|search|web|retiens|remember|"
-                 r"mission|travail|work|prix|price|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo)\b[^\n]*", "", say)
+                 r"mission|travail|work|prix|price|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|mains|hands|preuve|proof)\b[^\n]*", "", say)
     say = re.sub(r"(?m)[ \t]*…[ \t]*$", "", say)   # a dangling "…" at the end of a line
     # 2026-10-29 (owner screenshot): a stray "</br>" after his #fil line came out as a bubble of its own - HTML line-break
     # tags are formatting debris, never words: a break becomes a line break, a bare tag disappears
@@ -622,6 +658,12 @@ def work_in_air(chat, event=None):
         pass
     if event and str(event).startswith(("YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER", "MISSION", "JOB", "PAID", "HELPER")):
         return True
+    try:                                       # 2026-12-06 (kino_board): something in their life he is taking care of
+        import kino_board as _KBw
+        if _KBw.has_open(chat.get("uid") or ""):
+            return True
+    except Exception:
+        pass
     try:                                       # his intuition's latest read of them: they want something done
         import kino_person as _KPw
         rd = ((_KPw._load().get(chat.get("uid") or "") or {}).get("read") or {}).get(chat.get("id")) or {}
@@ -867,6 +909,26 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                 P.append("THE SAME PERSON ELSEWHERE (one person, one memory - continue from there, never re-introduce yourself):\n" + _el)
         except Exception:
             pass
+    try:                                       # 2026-12-06 (owner: helper gateway): his hands in the world + their missions
+        import kino_gateway as _KGp
+        P.append(_KGp.capabilities_line("en" if en else "fr", lab=_KGp.is_test(chat.get("uid") or "")))
+        _gb = _KGp.block(chat.get("uid") or "", "en" if en else "fr")
+        if _gb:
+            P.append(_gb)
+    except Exception:
+        pass
+    try:                                       # 2026-12-06 (owner: "je m'en occupe"): their life needs he is moving
+        import kino_board as _KBp
+        _bb = _KBp.block(chat.get("uid") or "", lang)
+        if _bb:
+            P.append(_bb)
+        if (chat.get("uid") or "") in OWNER_UIDS:  # what members explicitly allowed Matsy to know (their #partage)
+            _sh = _KBp.shared_for_owner()
+            if _sh:
+                P.append(("SHARED WITH YOU BY MEMBERS (their own explicit permission - only this, nothing else of theirs):\n" if en else
+                          "PARTAGÉ AVEC TOI PAR DES MEMBRES (leur permission explicite - seulement ça, rien d'autre d'eux) :\n") + _sh)
+    except Exception:
+        pass
     P.append(("WHAT IS TRUE THIS MINUTE (measured by the app):\n" if en else "CE QUI EST VRAI À CETTE MINUTE (mesuré par l'appli) :\n") + (facts or "-"))
     if memory:
         P.append(("WHAT YOU REMEMBER:\n" if en else "CE DONT TU TE SOUVIENS :\n") + memory)
@@ -876,7 +938,16 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
     # 2026-11-04 (cost): a watch over a candle needs what was said lately, not the whole evening - 16 messages, not 40
     _n = 16 if str(event or "").startswith("AUTO-TRADE WATCH") else 40
     P.append(("THE CONVERSATION (UTC times):\n" if en else "LA CONVERSATION (heures UTC) :\n") + (transcript(chat.get("msgs"), n=_n, lang=lang) or "(nothing yet)"))
-    if event and str(event).startswith(("YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER")):
+    _hl = [h for h in chat.get("held") or [] if time.time() - float(h.get("t") or 0) < 12 * 3600]
+    if _hl:                                   # 2026-12-06 (one outbox): his own messages held back, not on their screen
+        P.append(("WHAT YOU HELD BACK (you had already written enough in a row, so these were NOT sent - they are not on their "
+                  "screen). Fold in ONCE, briefly, only what is still new and useful for them now; drop what is done, obsolete, "
+                  "already said or contradicted by what happened since. Never mention that you held anything back:\n" if en else
+                  "CE QUE TU AS RETENU (tu avais déjà assez écrit d'affilée, donc ça n'est PAS parti - ce n'est pas sur son écran). "
+                  "Intègre UNE fois, brièvement, seulement ce qui est encore nouveau et utile pour lui maintenant ; laisse tomber ce "
+                  "qui est fait, dépassé, déjà dit ou contredit par la suite. Ne dis jamais que tu avais retenu quelque chose :\n") +
+                 "\n".join("- [%s] %s" % (_hm(h.get("t")), str(h.get("say") or "")[:700].replace("\n", " ")) for h in _hl))
+    if event and str(event).startswith(("YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER", "YOUR FINDINGS WAITING")):
         # 15/11 (watch: 'je te reviens avec le total' - the look came back with the Amazon page and he stayed silent, the
         # framing said 'write only if you really want'): they are WAITING for this - he always answers, once, with it
         P.append(("THEY ARE WAITING FOR THIS: %s\nWrite to them now with what you found - one message, the useful part, with "

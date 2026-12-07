@@ -30,6 +30,8 @@ Read him RIGHT NOW. JSON only:
  "lang_mix": "fr|en|mixed - the language(s) of his last messages",
  "calls_for_answer": "yes|optional|no - does his LAST message call for an answer, or does it close the exchange by itself (a 'cool', a 'thx', a thumbs-up after a goodbye)", "energy": "low|medium|high", "engaged": "fading|steady|warm|intense",
  "wants_done": "if his last messages ask Kino to DO, find, get, make, buy, book, write, send, contact or take care of something for him (any task, any field), or talk about such a job or its price: what, in a few words; else empty",
+ "life_need": {"key": "a short stable slug for it, e.g. find-a-job, clients-for-her-salon (reuse the key from THEIR LIFE BOARD when it is the same need)", "need": "a real need, worry or goal in THEIR life that their recent messages show (write about them as they/them - you do not know their gender) - said outright OR only implied (out of work, short of money, a business that needs clients, a project idea, papers to sort out, a move, a health appointment...) - in a few plain words", "could": "the most concrete thing Kino himself could do about it now (search 5 offers, write the CV, draft the letter, find suppliers and prices, make a booking page, set a reminder...)", "road": "now_free (writing, searching, explaining, a plan - free and Kino can do it right now) | ask_first (Kino would act in the world or needs their details/consent) | paid (taking real work off their hands: contacting people, a website, ads, deliveries) | not_kino (a doctor, a lawyer...)"} - or {} when their last messages show no such need (small talk, trading banter, a need already on the board with nothing new),
+ "board_moves": [{"id": "an id from THEIR LIFE BOARD", "status": "accepted (he said yes to what Kino offered) | dropped (he declined, or it no longer matters) | verified (he confirms it is sorted / the result works)"}] - only what his LAST messages clearly show; else [],
  "reaching_for": "what he wants from this exchange right now (an answer, company, reassurance, a laugh, a decision, to wrap up, to vent, to be left alone...)",
  "on_his_mind": "what is really occupying him, in a few words",
  "next": "short|long|silent - how he will most likely answer Kino's next message (short = under 40 characters, about 7 words; silent = nothing for 30 min)",
@@ -177,9 +179,16 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
                 time.strftime("%d/%m %H:%M", time.gmtime(_guess["t"])), _guess["guess"])
     except Exception:
         pass
+    _board = ""
+    try:                                               # 2026-12-06: the needs already noted, so it refreshes, never duplicates
+        import kino_board as _KBr
+        _board = _KBr.reader_view(uid)
+    except Exception:
+        pass
     user = "MEASURED CUES: %s\nHIS LOCAL HOUR: %s\n%s%s%s\nTHE LAST EXCHANGES (UTC):\n%s\n\nJSON only." % (
         cues or "-", "-" if local_hour is None else "%02dh" % local_hour, ("KINO'S VALUES: %s\n" % _vals) if _vals else "",
-        ("WHAT KINO SAID HE WOULD DO (still open): %s\n" % _owe) if _owe else "",
+        (("WHAT KINO SAID HE WOULD DO (still open): %s\n" % _owe) if _owe else "") +
+        (("THEIR LIFE BOARD (needs Kino already noted): %s\n" % _board) if _board else ""),
         ("TRUE FACTS ABOUT KINO HIMSELF (measured by the app - when Kino states these, it is NOT a slip): %s\n" % _kt) if _kt else "",
         _transcript(M))
     try:
@@ -288,6 +297,18 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
     try:
         import kino_person as KP
         KP.set_read(uid, chat.get("id"), r)
+    except Exception:
+        pass
+    try:                                               # 2026-12-06 (owner: "je m'en occupe"): their life needs, held on the board
+        import kino_board as KB
+        _ln = j.get("life_need")
+        if isinstance(_ln, dict) and _ln.get("need"):
+            _bid = KB.note(uid, _ln)
+            if log and _bid:
+                __import__("io").open(log, "a", encoding="utf-8").write("%s BOARD_NOTE %s %s\n" % (time.strftime("%m-%d %H:%M:%S"), _bid, str(_ln)[:300]))
+        for _mv in (j.get("board_moves") or [])[:3]:
+            if isinstance(_mv, dict) and _mv.get("id") and _mv.get("status") in ("accepted", "dropped", "verified"):
+                KB.move(uid, str(_mv["id"]), _mv["status"], "their words", by="them")
     except Exception:
         pass
     try:                                               # 2026-10-28 (round 2): topics, curiosity, sharing
