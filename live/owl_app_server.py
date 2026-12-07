@@ -43197,6 +43197,13 @@ if __name__ == "__main__":
             threading.Thread(target=_KIc.loop, daemon=True).start()
     except Exception:
         pass
+    try:                                                               # 2026-12-07: Opportunity Radar (3-hourly sync, no contact)
+        import kino_radar as _KRd
+        if not globals().get("_RAD_ON"):
+            globals()["_RAD_ON"] = True
+            threading.Thread(target=_KRd.loop, daemon=True).start()
+    except Exception:
+        pass
 
     def _hang_watch():
         """2026-11-12 (22:29-22:34 UTC the app stopped answering, 5th time since 11-06; boot_all killed it and nothing said

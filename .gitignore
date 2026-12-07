@@ -403,6 +403,9 @@ live/robots/kino_gateway_audit.jsonl
 live/robots/kino_income.json
 live/robots/kino_income.log
 live/robots/kino_growth.json
+live/robots/kino_radar.json
+live/robots/kino_radar.json.tmp
+live/robots/kino_radar.log
 live/robots/kino_growth.log
 live/robots/kino_100k.json
 live/robots/kino_body_rest.json
