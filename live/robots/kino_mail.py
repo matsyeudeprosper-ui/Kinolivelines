@@ -95,10 +95,17 @@ def _owner_key(item, mid):
     saved to C:\ProgramData\kino_secret\<name>.txt (administrators only), the mail is moved to the Gmail bin, and nothing
     of it goes to his inbox folder, his stores or his log (only "KEY saved <name>"). True when handled."""
     subj = str(item.get("subject") or "").strip()
-    if email.utils.parseaddr(item["from"])[1].lower() != OWNER_EMAIL or not subj.upper().startswith("KEY "):
+    if email.utils.parseaddr(item["from"])[1].lower() != OWNER_EMAIL:
         return False
-    name = re.sub(r"[^a-z0-9_]", "", subj[4:].strip().lower())[:40]
     val = next((ln.strip() for ln in str(item.get("text_lines") or "").splitlines() if ln.strip()), "")
+    # 12-07: the owner wrote just "Tavily" - a one-word subject whose first line looks like a key counts too
+    keylike = bool(re.fullmatch(r"[A-Za-z0-9_\-:.]{20,300}", val)) and bool(re.search(r"\d", val))
+    if subj.upper().startswith("KEY "):
+        name = re.sub(r"[^a-z0-9_]", "", subj[4:].strip().lower())[:40]
+    elif len(subj.split()) == 1 and keylike:
+        name = re.sub(r"[^a-z0-9_]", "", subj.lower())[:40]
+    else:
+        return False
     if not item.get("auth_gmail") or not name or not re.fullmatch(r"[A-Za-z0-9_\-:.]{12,300}", val):
         _log("KEY mail refused (%s)" % ("not verified" if not item.get("auth_gmail") else "bad name or value"))
     else:

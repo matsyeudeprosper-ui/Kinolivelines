@@ -81,11 +81,47 @@ def download(url, path, cap=20_000_000):
     return len(data)
 
 
+TAVILY_KEY = r"C:\ProgramData\kino_secret\tavily.txt"
+_TV_DOWN = {"until": 0}
+
+
+def _tavily(q, n=8):
+    """2026-12-07 (owner: "Kino should first use APIs for research"): a real search API, free plan (1,000 credits a month,
+    a basic search = 1). Faster and lighter than starting a Claude process, and no plan quota. None = not available
+    (no key, out of credits, error) -> the old chain runs."""
+    import time as _t
+    if _t.time() < _TV_DOWN["until"]:
+        return None
+    try:
+        key = open(TAVILY_KEY, encoding="utf-8").read().strip()
+    except Exception:
+        return None
+    import json as _j, urllib.request as _u, urllib.error as _ue
+    req = _u.Request("https://api.tavily.com/search", data=_j.dumps({"query": q, "max_results": min(int(n), 10),
+                     "search_depth": "basic"}).encode(), headers={"Content-Type": "application/json",
+                     "Authorization": "Bearer " + key}, method="POST")
+    try:
+        d = _j.loads(_u.urlopen(req, timeout=20).read().decode("utf-8", "replace"))
+    except _ue.HTTPError as e:
+        _TV_DOWN["until"] = _t.time() + (6 * 3600 if e.code in (401, 403, 432, 433) else 600)   # bad key / out of credits
+        _log("SEARCH(tavily) HTTP %s - set aside" % e.code)
+        return None
+    except Exception as e:
+        _log("SEARCH(tavily) failed %s" % type(e).__name__)
+        return None
+    return [{"title": str(r.get("title") or "")[:160], "url": str(r.get("url") or ""), "snippet": " ".join(str(r.get("content") or "").split())[:300]}
+            for r in (d.get("results") or []) if r.get("url")][:n]
+
+
 def search(q, n=8):
     """-> list of {title, url, snippet}"""
     q = str(q or "").strip()[:300]
     if not q:
         return []
+    tv = _tavily(q, n)
+    if tv:
+        _log("SEARCH(tavily) %s -> %d" % (q[:120], len(tv)))
+        return tv
     h, _ = _get("https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(q))
     out = []
     for m in re.finditer(r'(?is)<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?(?:class="result__snippet"[^>]*>(.*?)</a>)?', h):
