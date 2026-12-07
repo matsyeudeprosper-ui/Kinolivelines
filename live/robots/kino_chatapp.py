@@ -176,7 +176,7 @@ def start_page(msg="", en=False, tab=""):
 <meta property="og:image" content="https://chat.kinoverseai.com/kinochat_og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://chat.kinoverseai.com/kinochat_og.png">
 <script>var KQ=(location.search.match(/[?&]k=([A-Za-z0-9]+)/)||[])[1]||'',GQ=(location.search.match(/[?&]g=([A-Za-z0-9]+)/)||[])[1]||'';
-var NO=location.host==='chat.owltrader.duckdns.org'?'https://chat.kinoverseai.com':'';
+var NO=(location.host.length===26&&/^chat\.owl/.test(location.host))?'https://chat.kinoverseai.com':'';
 try{var AQ=new URLSearchParams(location.search).get('ask');if(AQ)localStorage.setItem('kcAsk',JSON.stringify({t:Date.now(),v:AQ.slice(0,600)}))}catch(e){}
 try{var L=localStorage.getItem('kcLink');if(L&&/^\\/[A-Za-z0-9_-]+\\/kinochat$/.test(L)&&location.search.indexOf('out=1')<0)location.replace(NO+L+(KQ||GQ?'?'+(KQ?'k='+KQ:'')+(KQ&&GQ?'&':'')+(GQ?'g='+GQ:''):''));else if(NO)location.replace(NO+location.pathname+location.search)}catch(e){if(NO)location.replace(NO+location.pathname+location.search)}
 document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('form').forEach(function(f){[['k',KQ],['g',GQ]].forEach(function(x){if(!x[1])return;var i=document.createElement('input');i.type='hidden';i.name=x[0];i.value=x[1];f.appendChild(i)})});

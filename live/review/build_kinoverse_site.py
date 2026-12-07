@@ -618,8 +618,8 @@ def legal_docs(L):
         (("Hosting", "Hébergement")[not E],
          ["<p>%s</p>" % ("This website (kinoverseai.com): Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, United States." if E else
                          "Ce site (kinoverseai.com) : Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, États-Unis."),
-          "<p>%s</p>" % ("Kino Chat (chat.kinoverseai.com) and Kino himself run on a server rented from Psychz Networks, located in Dallas, United States." if E else
-                         "Kino Chat (chat.kinoverseai.com) et Kino lui-même fonctionnent sur un serveur loué chez Psychz Networks, situé à Dallas, États-Unis.")]),
+          "<p>%s</p>" % ("Kino Chat (chat.kinoverseai.com): technical infrastructure operated by Kinoverse. Its details are kept private for security reasons; they are given to the competent authorities on request." if E else
+                         "Kino Chat (chat.kinoverseai.com) : infrastructure technique exploitée par Kinoverse. Ses détails restent confidentiels pour des raisons de sécurité ; ils sont communiqués aux autorités compétentes sur demande.")]),
         (("Kino is an artificial intelligence", "Kino est une intelligence artificielle")[not E],
          ["<p>%s</p>" % ("Kino is not a human. Every message, page or piece of work signed Kino is produced by an AI system, overseen by the person behind Kinoverse. Answers can contain mistakes." if E else
                          "Kino n'est pas un humain. Chaque message, page ou travail signé Kino est produit par un système d'IA, sous la supervision de la personne derrière Kinoverse. Les réponses peuvent contenir des erreurs.")]),

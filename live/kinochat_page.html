@@ -501,7 +501,7 @@ html[data-th="clair"] .shc{border-top-color:rgba(15,23,42,.08) !important;box-sh
 <div id="toast"></div>
 <script>
 // 2026-11-12 (owner: "the old URL is still there"): Kino Chat lives on chat.kinoverseai.com - the old address forwards, same link
-if(location.host==='chat.owltrader.duckdns.org')location.replace('https://chat.kinoverseai.com'+location.pathname+location.search+location.hash);
+if(location.host.length===26&&/^chat\.owl/.test(location.host))location.replace('https://chat.kinoverseai.com'+location.pathname+location.search+location.hash);
 (function(){
 var $=function(i){return document.getElementById(i)};
 var B=location.pathname.replace(/kinochat\/?$/,'');           // /<token>/
