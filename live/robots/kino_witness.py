@@ -117,6 +117,67 @@ def watch(W, person, uid, kind, moment, log=None, now=None):
             "\n".join("- %s / %s" % (m.get("did"), m.get("notice")) for m in prev) or "(none)",
             "a talk" if kind == "talk" else "a thought of mine, alone", str(moment)[-3500:]))
         j = W.ask_json(WATCH, msg, models=("opus", "sonnet"), timeout=60, log=log or LOG, warm=False)
+        return keep(person, uid, kind, j, now)
+    except Exception as e:
+        _log("%s watch error %r" % (person, e))
+        return None
+    finally:
+        _BUSY.discard(k)
+
+
+# 2026-12-08 (intelligence audit, "one call instead of several"). Measured over 2 days: 313 lone thoughts (kino_stream.think)
+# and, right after almost each one, a second call that watched the thought (about 300 of the 398 watch calls, ~4 USD a day).
+# A person does not think, then call someone in to tell him what the thought did to him: having the thought and catching
+# himself having it is one act. CAUGHT = the watcher's own lines (one definition, not a second wording) for the thinker to
+# answer in the same breath; caught() keeps it exactly as a watched moment is kept. Talk moments are still watched apart
+# (they are watched on demand, by the weight of the moment - kino_effort).
+def caught_lines():
+    return "\n".join(ln for ln in WATCH.split("\n") if ln.startswith("- ") or ln.startswith("  "))
+
+
+def caught_on():
+    """the owner's switch: kino_economy_config.json "thought_caught": true (default off until measured)"""
+    try:
+        return bool(json.load(open(os.path.join(HERE, "kino_economy_config.json"), encoding="utf-8")).get("thought_caught"))
+    except Exception:
+        return False
+
+
+def caught_context(uid):
+    """what the watcher is given beside the moment: his stakes, how he felt just before"""
+    feels = ""
+    try:
+        import kino_inner as KI
+        feels = ", ".join("%s %.2f" % (f["kind"], f["v"]) for f in KI.feelings(uid)[:4])
+    except Exception:
+        pass
+    return "MY STAKES:\n%s\nHOW I FELT JUST BEFORE: %s" % (stakes_text(), feels or "(quiet)")
+
+
+def caught(person, uid, j, now=None):
+    """a thought that came with its own watching (kino_stream.think) -> kept as a watched moment, or None"""
+    now = now or time.time()
+    k = "%s:stream" % person
+    if not isinstance(j, dict) or not due(person, "stream", now):
+        return None
+    _BUSY.add(k)
+    try:
+        with _LK:
+            d = _load()
+            d.setdefault("last", {})[k] = now
+            _save(d)
+        return keep(person, uid, "stream", j, now)
+    except Exception as e:
+        _log("%s caught error %r" % (person, e))
+        return None
+    finally:
+        _BUSY.discard(k)
+
+
+def keep(person, uid, kind, j, now=None):
+    """what a moment did to him (the watcher's answer) -> stored, and it moves his heart a little; None when it says nothing"""
+    now = now or time.time()
+    if True:
         if not isinstance(j, dict) or not str(j.get("did") or "").strip():
             return None
         try:
@@ -147,11 +208,6 @@ def watch(W, person, uid, kind, moment, log=None, now=None):
             pass
         _log("%s %s w%.2f | did: %s | notice: %s | stake: %s | lean: %s" % (person, kind, w, m["did"], m["notice"], m["stake"], m["lean"]))
         return m
-    except Exception as e:
-        _log("%s watch error %r" % (person, e))
-        return None
-    finally:
-        _BUSY.discard(k)
 
 
 VALENCE = {"excitement": 1, "pride": 1, "warmth": 1, "tender": 0.5, "playful": 1, "glad": 1, "closeness": 1, "curiosity": 0.5,

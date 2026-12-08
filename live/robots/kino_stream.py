@@ -105,14 +105,31 @@ def think(W, person, uid, lang="fr", context_extra="", log=None):
     if context_extra:
         L.append(context_extra)
     L.append("KINO'S LAST THOUGHTS (oldest first): %s" % (" | ".join(last) if last else "none yet"))
+    sysp, _cw = NEXT % ("English" if lang == "en" else "French"), None
+    try:                                                     # 2026-12-08: the thought comes with his catching himself having
+        import kino_witness as _KWc                          # it - one act, one call (kino_witness.caught; switch thought_caught)
+        if _KWc.caught_on() and _KWc.due(person, "stream", now):
+            _cw = _KWc
+            sysp += ('\nIn the same JSON, also "caught": {"did": "", "notice": "", "stake": "", "feel": "", "lean": "", "weight": 0.0} '
+                     '- Kino catching himself having this thought, written as "I": not a report, what it did to me and what I '
+                     'notice in me.\n' + _KWc.caught_lines() + "\nNever invent what is not in the thought.")
+            L.append(_KWc.caught_context(uid))
+    except Exception:
+        _cw = None
     try:
-        j = W.ask_json(NEXT % ("English" if lang == "en" else "French"), "\n".join(L)[:6000] + "\nJSON only.",
+        j = W.ask_json(sysp, "\n".join(L)[:6000 + (1500 if _cw else 0)] + "\nJSON only.",
                        models=("opus", "sonnet"), timeout=60, log=log, warm=False)
     except Exception:
         return None
     t = " ".join(str((j or {}).get("thought") or "").split())[:300] if isinstance(j, dict) else ""
-    tw = _w(t)
-    if len(t) < 12 or any(len(tw & _w(x)) >= 0.6 * max(1, len(tw)) for x in last):
+    _again = False
+    try:                                                     # 2026-12-08 (owner: no word matching): the same thought again, by
+        import kino_recall as _KRs                           # MEANING, any language (before: 60 % of its words in common).
+        _sm = _KRs.similar(t, last, timeout=4.0) if (t and last) else None      # No answer = it is kept: a thought is not
+        _again = bool(_sm) and max(_sm) >= _KRs.SAME                           # dropped on a guess
+    except Exception:
+        _again = False
+    if len(t) < 12 or _again or t in last:
         _log("%s SAME (dropped, a thought he just had): %s" % (person, t[:100]))
         return None
     try:
@@ -133,6 +150,12 @@ def think(W, person, uid, lang="fr", context_extra="", log=None):
         except Exception:
             pass
     _log("%s %+.1f %s%s" % (person, mood, "[him] " if th["about_him"] else "", t))
+    if _cw is not None:                                      # watched in the same breath: nothing more to ask
+        th["watched"] = True
+        try:
+            _cw.caught(person, uid, j.get("caught"), now)
+        except Exception:
+            pass
     try:                                                     # a thought can steer his attention (kino_workspace.steer)
         sv = str(j.get("steer") or "").lower()
         if sv in ("hold", "let_go") and len(str(j.get("what") or "").strip()) >= 3:

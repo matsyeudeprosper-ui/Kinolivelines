@@ -28416,7 +28416,7 @@ def _urge_tick():
                         def _thw(pm=pm, uid=uid, lg="en" if c.get("lang") == "en" else "fr"):
                             _th = _KSTt.think(_rc().W, pm, uid, lg, log=os.path.join(DIR, "robots", "kino_stream.log"))
                             try:                       # 2026-11-22 (v5 watcher): he catches himself thinking, too
-                                if _th and _th.get("text"):
+                                if _th and _th.get("text") and not _th.get("watched"):      # 12-08: watched as it came
                                     import kino_witness as _KWs
                                     _KWs.watch(_rc().W, pm, uid, "stream", "My thought, alone: " + _th["text"])
                             except Exception:
