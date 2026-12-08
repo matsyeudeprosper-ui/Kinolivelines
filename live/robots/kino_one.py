@@ -1152,6 +1152,11 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
         msg = [({"type": "document", "source": {"type": "base64", "media_type": mt, "data": b64}} if mt == "application/pdf" else
                 {"type": "image", "source": {"type": "base64", "media_type": mt, "data": b64}}) for mt, b64 in images[:2]] + \
               [{"type": "text", "text": user}]
+    _plk = None
+    try:                                       # 2026-12-08 (owner, point 3): beside a turn he starts by himself, a small look
+        _plk = __import__("kino_prelook").start(W, chat, event, lang)       # in SHADOW - it decides nothing, it is measured
+    except Exception:
+        _plk = None
     raw = W.ask_text(sysp, msg, model=model, timeout=120 if images else 90, log=log, on_text=_cb, warm=True)
     if raw is None and model == "haiku":
         # 2026-11-21 (watch): Haiku 5.5 refuses his whole self ("[reasoning_extraction]", old and new wording alike, A/B'd) -
@@ -1237,6 +1242,10 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
         except Exception as e:
             _log(cid, "OWNFAIL", "reply check did not run: %s" % str(e)[:120])
     total = time.time() - t0
+    try:
+        __import__("kino_prelook").done(_plk, say, acts, len(sysp) + len(user))
+    except Exception:
+        pass
     _log(cid, "TURN", "ev=%s first=%.1f total=%.1f retry=%s chars=%d+%d acts=%s fil=%s | %s" % (
         (event or "-")[:20].replace(" ", "_"), first[0] if first else -1, total, retry, len(sysp), len(user), acts, (fil or "")[:60], say[:200]))
     return {"say": say, "acts": acts, "fil": fil, "first": first[0] if first else None, "total": total, "retry": retry}

@@ -336,6 +336,18 @@ def work_room_full():
         return 999
 
 
+def closed(lane, payer="plan"):
+    """is this lane's room for the day already used? (a look, no reservation - so an engine does not gather a whole
+    context for a call that will be refused). Not known -> False: the reservation itself still decides."""
+    try:
+        if not cfg()["enabled"]:
+            return False
+        st = _load()
+        return any(cap and _used(st, key) >= cap for key, cap in _applies(lane, payer))
+    except Exception:
+        return False
+
+
 def headroom(key="total_usd_day"):
     s = status()["ceilings"].get(key) or {}
     return round(float(s.get("cap") or 0) - float(s.get("used") or 0), 2)

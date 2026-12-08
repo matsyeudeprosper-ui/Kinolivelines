@@ -79,6 +79,11 @@ JSON only: {"thought": "one or two short sentences, first person, plain words, i
 def think(W, person, uid, lang="fr", context_extra="", log=None):
     """one thought in his stream -> the thought (dict) or None"""
     now = time.time()
+    try:                                       # 2026-12-08: when his inner room for the day is used, the thought does not come -
+        if __import__("kino_spend_guard").closed("inner"):                      # known BEFORE the stage, the memories and the
+            return None                                                         # hopes are gathered for a call that is refused
+    except Exception:
+        pass
     P = (_load().get(person) or {})
     last = [x["text"] for x in (P.get("thoughts") or [])[-4:]]
     L = []
@@ -129,7 +134,10 @@ def think(W, person, uid, lang="fr", context_extra="", log=None):
         _again = bool(_sm) and max(_sm) >= _KRs.SAME                           # dropped on a guess
     except Exception:
         _again = False
-    if len(t) < 12 or _again or t in last:
+    if len(t) < 12:                            # 2026-12-08: measured - 1,960 of 1,980 "SAME" lines were this: no answer came
+        _log("%s NO THOUGHT (the call gave nothing - refused by a ceiling, or failed)" % person)       # (nothing was paid for
+        return None                                                                                   # a refused call)
+    if _again or t in last:
         _log("%s SAME (dropped, a thought he just had): %s" % (person, t[:100]))
         return None
     try:
