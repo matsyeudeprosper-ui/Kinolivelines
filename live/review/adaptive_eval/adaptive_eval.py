@@ -162,7 +162,7 @@ def _live_first():
                 except Exception:
                     continue
                 age = now - float(j.get("t") or 0)
-                if age < 1800 and "limit" in str(j.get("err") or "").lower():
+                if age < 1800 and j.get("m") in ("sonnet", "opus", "haiku") and "limit" in str(j.get("err") or "").lower():   # the Claude plan only: a backup brain's own quota (always exhausted) blocked the eval for an hour
                     v = "the plan's usage limit was hit"
                     break
                 if age < 3600 and j.get("job") == "eval" and not j.get("skip"):
