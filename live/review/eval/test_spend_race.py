@@ -30,7 +30,7 @@ class Slow:
 
 G.provider = lambda name: Slow()
 G.enabled = lambda name, d=None: True
-G._brief = lambda m: ""
+G._brief = lambda m: {"task": "a stub task long enough", "deadline": 1, "proof": "a photo"}
 G.move = lambda *a, **k: "ok"
 
 

@@ -736,7 +736,7 @@ can get), tidying and looking after your world, answering mail, writing. Small a
 result you did not see.
 
 Answer ONE JSON object per step and nothing else:
-{"thought": "one short sentence", "action": "run|write|read|note|mission|email|ask|search|fetch|download|browse|allow_site|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|delegate|team|photos|images|shot|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
+{"thought": "one short sentence", "action": "run|write|read|note|mission|email|ask|search|fetch|download|browse|allow_site|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|delegate|team|photos|images|shot|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
  "cmd": "PowerShell command (run)", "path": "file path in your world (write/read/download)",
  "content": "short file content (write) - for a longer file (code, a report) leave it out and put the content BELOW the JSON,
             between a line ===FILE=== and a line ===END===",
@@ -802,6 +802,9 @@ You can make things public on your own, under your own name, with nobody approvi
   "understanding" {facts (confirmed), assumptions (your guesses), requirements, constraints, people, missing, risks,
   deliverables} - only what you know, updated as you learn; "change" {what, kind scope|cost|deadline|permission,
   approved: false} when the job grows beyond what was agreed (their yes before working on it or charging for it),
+  "route" [{part, by self|software|api|app|agent|human|pro, who, why, cost, after, status todo|doing|done|failed}] for a job
+  with several parts: the simplest reliable means for each (software before AI thinking, yourself before a paid person, a
+  professional only where a qualification is truly needed); you stay responsible for the whole,
   "next_h" hours until
   you come back to it, "note" a private line for yourself, "cards" true to show under your tell, as photo cards, the places
   or items your last stays / look found - when what you bring has photos, show it; "choices" a list of options to pick
@@ -1069,6 +1072,12 @@ def _mind(person, uid):
     try:                                       # 2026-11-05: the tools he built that may use the internet
         import kino_toolbox as KTBX
         L.append(KTBX.block())
+        try:                                   # 2026-12-08: the capability register, ranked for the jobs due now
+            import kino_missions as KMcb
+            _cw = " ".join(((x.get("objective") or "") + " " + x["what"]) for x in KMcb.due()[:3])
+        except Exception:
+            _cw = ""
+        L.append(KTBX.caps_block(_cw))
     except Exception:
         pass
     try:                                       # 2026-11-05: Kinoverse sales - his prospects, the offer and its rules
@@ -1265,7 +1274,8 @@ def _act0(j, person, W=None):
                                strategies=j.get("strategies") if isinstance(j.get("strategies"), list) else None,
                                experiment=str(j.get("experiment") or ""),
                                understanding=j.get("understanding") if isinstance(j.get("understanding"), dict) else None,
-                               change=j.get("change") if isinstance(j.get("change"), dict) else None)
+                               change=j.get("change") if isinstance(j.get("change"), dict) else None,
+                               route=j.get("route") if isinstance(j.get("route"), list) else None)
         except Exception as e:
             return "mission update failed: %s" % e
     if a == "email":
@@ -1432,6 +1442,17 @@ def _act0(j, person, W=None):
         if a == "team":
             return KTM.block()
         return KTM.delegate(W, j.get("role") or j.get("who"), j.get("brief") or j.get("text") or j.get("what"))
+    if a == "capability":                  # 2026-12-08 APPLIED INTELLIGENCE: what he learned about an app / API / provider
+        import kino_toolbox as KTB
+        r = KTB.cap_note(j.get("name"), kind=str(j.get("kind") or ""), purpose=str(j.get("purpose") or j.get("what") or ""),
+                         does=j.get("does"), needs=str(j.get("needs") or ""), cost=str(j.get("cost") or ""),
+                         limits=str(j.get("limits") or ""), alternatives=j.get("alternatives"),
+                         procedure=str(j.get("procedure") or ""), source=str(j.get("source") or ""))
+        if "ok" in j and str(j.get("name") or "").strip():
+            KTB.cap_use(j.get("name"), bool(j.get("ok")), verified=bool(j.get("verified")), mid=str(j.get("id") or j.get("mid") or ""),
+                        why=str(j.get("why") or j.get("thought") or ""))
+            r += " (use recorded%s)" % (", checked" if j.get("verified") else ", not checked")
+        return r
     if a in ("tool_propose", "tool_run"):  # 2026-11-05 (owner: "Approved-toolbox with internet: yes") - kino_toolbox
         import kino_toolbox as KTB
         if a == "tool_propose":

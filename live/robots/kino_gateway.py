@@ -155,7 +155,7 @@ def set_enabled(name, on, by="owner"):
 
 # ------------------------------------------------------------------ missions
 def create(uid, cid, what, place="", country="", city="", lang="fr", deadline_h=48, presence=None, proof="", lab=False,
-           idem=""):
+           idem="", musts=None):
     """a mission someone asked Kino to take care of (the part he cannot do himself). idem: a key that makes a re-call return
     the same mission (the same act seen twice)"""
     what = " ".join(str(what or "").split())[:800]
@@ -174,6 +174,7 @@ def create(uid, cid, what, place="", country="", city="", lang="fr", deadline_h=
             "presence": presence, "proof": str(proof or "")[:300], "lab": bool(lab or is_test(uid)),
             "status": "requested", "hist": [[round(time.time()), "requested", "kino"]], "quotes": [], "chosen": None,
             "price": None, "funds": {"eur": 0.0, "refs": []}, "jobs": [], "evidence": [], "messages": [], "spent": 0.0,
+            "musts": clean_musts(musts),
         }
         d["idem"][key] = mid
         return mid, True
@@ -181,6 +182,15 @@ def create(uid, cid, what, place="", country="", city="", lang="fr", deadline_h=
     if new:
         _audit(mid, "create", uid=uid, what=what[:200], lab=bool(lab or is_test(uid)))
     return {"id": mid, "new": new}
+
+
+def clean_musts(musts):
+    """2026-12-08 DELEGATION (owner: "separate mandatory eligibility requirements from comparative scoring. A cheap price must
+    never compensate for missing essential qualifications, permissions or safety requirements"): what a helper MUST have for
+    this mission (a licence, a language, a vehicle, being allowed to sign...). Each one is a gate, never a score."""
+    if isinstance(musts, str):
+        musts = [x for x in musts.replace(";", "\n").split("\n")]
+    return [" ".join(str(x).split())[:120] for x in (musts or []) if str(x).strip()][:6]
 
 
 def get(mid):
@@ -211,7 +221,8 @@ def move(mid, status, by="kino", note=""):
     return r
 
 
-def understood(mid, presence, country="", city="", proof="", kino_part="", human_part=""):
+def understood(mid, presence, country="", city="", proof="", kino_part="", human_part="", objective="", constraints="",
+               discretion="", done_when="", musts=None):
     """Kino's reading: does it need someone physically there; what proof closes it; what he does himself vs the human part"""
     def f(d):
         m = d["missions"][mid]
@@ -223,6 +234,11 @@ def understood(mid, presence, country="", city="", proof="", kino_part="", human
         if proof:
             m["proof"] = proof[:300]
         m["kino_part"], m["human_part"] = str(kino_part or "")[:400], str(human_part or m["what"])[:600]
+        for k, v in (("objective", objective), ("constraints", constraints), ("discretion", discretion), ("done_when", done_when)):
+            if v:                              # 2026-12-08: what the helper's brief says beyond the bare task
+                m[k] = " ".join(str(v).split())[:300]
+        if musts:
+            m["musts"] = clean_musts(musts)
     _mut(f)
     return move(mid, "understood")
 
@@ -235,7 +251,7 @@ def quote(mid, helper_hint_eur=None, urgency=1.0, complexity=1.0):
     if m["status"] not in ("understood", "quoted", "funded"):
         return {"err": "mission is %s" % m["status"]}
     d = _j()
-    Q = []
+    Q, OUT = [], []
     for name, p in providers().items():
         if m["lab"] and name != "lab":
             continue                            # a test account never reaches a real provider or a real person
@@ -250,15 +266,23 @@ def quote(mid, helper_hint_eur=None, urgency=1.0, complexity=1.0):
             q = None
         if q and q.get("ok"):
             q["provider"] = name
-            q["score"] = _score(q, m, p)
+            why = eligible(q, m, p)
+            if why:                             # 2026-12-08: a gate is never traded against price or speed
+                OUT.append({"provider": name, "why": why})
+                continue
+            q["score"] = _score(q, m, p, urgency)
             Q.append(q)
+        elif q:
+            OUT.append({"provider": name, "why": str(q.get("note") or "declined")[:160]})
     Q.sort(key=lambda q: -q["score"])
     best = Q[0] if Q else None
     pr = price(best["cost_eur"], best.get("fee_eur", 0), urgency, complexity, d["pricing"]) if best else None
 
     def f(d2):
         mm = d2["missions"][mid]
-        mm["quotes"] = [{k: q.get(k) for k in ("provider", "cost_eur", "fee_eur", "eta_h", "who", "note", "score")} for q in Q][:6]
+        mm["quotes"] = [{k: q.get(k) for k in ("provider", "cost_eur", "fee_eur", "eta_h", "who", "note", "score", "meets")}
+                        for q in Q][:6]
+        mm["refused"] = OUT[:8]
         mm["chosen"] = best["provider"] if best else None
         mm["price"] = pr
     _mut(f)
@@ -268,16 +292,49 @@ def quote(mid, helper_hint_eur=None, urgency=1.0, complexity=1.0):
     return {"best": best, "price": pr, "quotes": Q}
 
 
-def _score(q, m, p):
-    """location fit, deadline, reliability, cost - no permanent favourite"""
+def eligible(q, m, p):
+    """2026-12-08 the GATES, before any score -> "" or why not. Missing time, money or a must-have excludes; it is never
+    compensated by a low price or a high fit.
+      - the deadline: a provider that cannot make it in time is out (it was a -3 penalty before: a cheap late one could win)
+      - the money: once paid, a quote above what is left of the client's money (funds - already spent) is out
+      - every must-have of the mission must be met; one marked as needing proof (licence, legal right, safety) must be met
+        by something the provider VERIFIED, not only declared"""
+    left_h = (m["deadline"] - time.time()) / 3600
+    eta = float(q.get("eta_h") or 24)
+    if left_h > 0 and eta > left_h + 0.01:
+        return "cannot make the deadline (%.0f h needed, %.0f h left)" % (eta, left_h)
+    cost = float(q.get("cost_eur") or 0) + float(q.get("fee_eur") or 0)
+    if m.get("status") == "funded" and cost > float(m["funds"]["eur"]) - float(m.get("spent") or 0) + 0.005:
+        return "costs %.2f, only %.2f of the client's money is left" % (cost, float(m["funds"]["eur"]) - float(m.get("spent") or 0))
+    meets = q.get("meets") or {}
+    for need in m.get("musts") or []:
+        how = meets.get(need)
+        if not how:
+            return "does not meet: %s" % need
+        if _needs_proof(need) and how != "verified":
+            return "only says it meets (not verified): %s" % need
+    return ""
+
+
+def _needs_proof(need):
+    """a must-have written with a '!' (or 'proof:'/'preuve:') needs a verified match - Kino marks it himself when the law,
+    a licence or safety is at stake; no word list decides it"""
+    n = str(need or "").strip().lower()
+    return n.endswith("!") or n.startswith(("proof:", "preuve:", "!"))
+
+
+def _score(q, m, p, urgency=1.0):
+    """among the ELIGIBLE only: fit, verified reliability, speed, total cost - no permanent favourite. Urgency weighs speed
+    up and price down; a must-have never appears here (it is a gate above)."""
     s = 0.0
     s += 3.0 * float(q.get("fit") or 0)                      # 0..1 how well the provider covers that place / that task
-    s += 2.0 * float(p.reliability())                        # 0..1 from finished vs failed jobs
+    s += 2.5 * float(p.reliability())                        # 0..1 from VERIFIED results vs failures (not the provider's word)
     left_h = max(1.0, (m["deadline"] - time.time()) / 3600)
     eta = float(q.get("eta_h") or 24)
-    s += 1.5 if eta <= left_h else -3.0
+    u = max(0.5, min(float(urgency or 1.0), 3.0))
+    s += 1.0 * u * max(0.0, 1.0 - eta / left_h)              # finishing well inside the time left
     cost = float(q.get("cost_eur") or 0) + float(q.get("fee_eur") or 0)
-    s -= cost / 20.0
+    s -= cost / (20.0 * u)
     return round(s, 3)
 
 
@@ -385,8 +442,12 @@ def dispatch(mid, provider_name=None, attempt=None):
         if not q:
             return {"err": "no quote from %s" % name}
         cost = round(float(q.get("cost_eur") or 0) + float(q.get("fee_eur") or 0), 2)
-        if cost > m["funds"]["eur"] + 0.005:
-            return {"err": "the funds (%.2f) do not cover %s's cost (%.2f)" % (m["funds"]["eur"], name, cost)}
+        left = round(float(m["funds"]["eur"]) - float(m.get("spent") or 0), 2)   # 2026-12-08: what is LEFT, not what came in -
+        if cost > left + 0.005:                                                   # a second helper after a failure never
+            return {"err": "the money left (%.2f) does not cover %s's cost (%.2f)" % (left, name, cost)}   # overspends
+        miss = brief_missing(_brief(m), m)
+        if miss:
+            return {"err": "the helper's brief is missing: %s - nothing sent" % ", ".join(miss)}
         if not m["lab"]:
             why = _spend_ok(d, m, cost)
             if why:
@@ -427,12 +488,8 @@ def dispatch(mid, provider_name=None, attempt=None):
     job = _mut(f)
     move(mid, "dispatched", note="%s %s" % (name, r.get("ext")))
     _audit(mid, "dispatch", provider=name, ext=r.get("ext"), cost=cost, key=key)
-    try:
-        if not m["lab"]:
-            import kino_ledger as KL
-            KL.add("helper_out", m.get("country") or "", cost, who=name, ref="%s %s" % (mid, r.get("ext")), how="gateway")
-    except Exception:
-        pass
+    # 2026-12-08: the helper's money is booked in the ledger when Kino ACCEPTS the proof (verify), not at the send - a helper
+    # who fails was never paid
     return {"ok": True, "job": job}
 
 
@@ -448,9 +505,33 @@ def _tell(mid, text):
 
 
 def _brief(m):
-    """only what the helper needs - the task, the place, the deadline, the proof; never the customer's name or chat"""
-    return {"task": m.get("human_part") or m["what"], "place": m.get("place") or ", ".join(x for x in (m.get("city"), m.get("country")) if x),
-            "deadline": int(m["deadline"]), "proof": m.get("proof") or "photos with the time on them", "lang": m.get("lang") or "fr"}
+    """only what the helper needs - never the customer's name, contact or chat. 2026-12-08 DELEGATION (owner: "objective, relevant
+    context, instructions, constraints, deadline, authorised discretion, expected evidence and completion criteria. Share only
+    the information necessary"): the purpose, the limits, what they may decide alone, how 'done' is judged."""
+    b = {"task": m.get("human_part") or m["what"], "place": m.get("place") or ", ".join(x for x in (m.get("city"), m.get("country")) if x),
+         "deadline": int(m["deadline"]), "proof": m.get("proof") or "photos with the time on them", "lang": m.get("lang") or "fr"}
+    for k in ("objective", "constraints", "discretion", "done_when"):
+        if m.get(k):
+            b[k] = m[k]
+    if m.get("musts"):
+        b["must_have"] = [x.rstrip("!") for x in m["musts"]]
+    return b
+
+
+def brief_missing(b, m=None):
+    """what a helper cannot work without -> list of missing parts (empty = complete). Objective / limits / discretion are
+    welcome but optional (a simple errand needs none); the task, the time, the proof - and the place when someone must be
+    there - are not"""
+    out = []
+    if len(str(b.get("task") or "").strip()) < 10:
+        out.append("what exactly to do")
+    if not b.get("deadline"):
+        out.append("the deadline")
+    if len(str(b.get("proof") or b.get("done_when") or "").strip()) < 5:
+        out.append("the proof / how done is judged")
+    if m and m.get("presence") and not str(b.get("place") or "").strip():
+        out.append("the place")
+    return out
 
 
 def poll(mid):
@@ -514,6 +595,8 @@ def verify(mid, ok, why="", by="kino"):
             provider(job["provider"]).accept(m, job)
         except Exception:
             pass
+        if r == "ok":
+            _verified_job(mid, why)
         return r
     try:
         job = m["jobs"][-1]
@@ -521,6 +604,45 @@ def verify(mid, ok, why="", by="kino"):
     except Exception:
         pass
     return move(mid, "in_progress", by=by, note="evidence refused: " + why)
+
+
+def _verified_job(mid, why=""):
+    """2026-12-08: the last job's result was checked by Kino against the expected proof -> it counts for that provider's
+    reliability (the provider's own 'done' never does), the money goes to the ledger now, and the evidence joins the
+    capability register (and the helper's record, for Kino's own helpers)"""
+    def f(d):
+        mm = d["missions"][mid]
+        if mm["jobs"]:
+            mm["jobs"][-1]["verified"] = True
+            return dict(mm["jobs"][-1])
+    job = _mut(f)
+    if not job:
+        return
+    m = get(mid)
+    try:
+        if not m["lab"]:
+            import kino_ledger as KL
+            KL.add("helper_out", m.get("country") or "", job["cost"], who=job["provider"], ref="%s %s" % (mid, job.get("ext")), how="gateway")
+    except Exception:
+        pass
+    _evidence(m, job, True, why)
+
+
+def _evidence(m, job, ok, why=""):
+    """one result -> the capability register (provider) and, for Kino's own helpers, that person's record"""
+    try:
+        import kino_toolbox as KTB
+        KTB.cap_use("helpers:" + job["provider"], ok, verified=bool(ok), mid=m["id"], why=why, cost=job.get("cost"))
+    except Exception:
+        pass
+    try:
+        if job["provider"] == "own" and job.get("ext"):
+            import kino_helpers as KH
+            t = KH._t(KH._j(), job["ext"]) or {}
+            if t.get("helper"):
+                KH.record(t["helper"], job["ext"], ok, verified=bool(ok), why=why or m.get("what", "")[:120], kind="gateway")
+    except Exception:
+        pass
 
 
 def complete(mid, by="kino"):
@@ -567,6 +689,41 @@ def refund(mid, eur, ref, by="owner"):
     return r
 
 
+def release_failed(mid):
+    """2026-12-08 (audit: after a failed helper the next one was checked against the money RECEIVED, the failed job's cost
+    stayed 'spent' and in the ledger, and the failed job was never cancelled at the provider): the failed job is cancelled
+    there (so it cannot come back and be paid too), its held cost is released ONCE, and the reason joins the evidence"""
+    m = get(mid)
+    if not m or not m["jobs"]:
+        return False
+    job = m["jobs"][-1]
+    if job.get("released") or job.get("verified"):
+        return False
+    try:
+        provider(job["provider"]).cancel(m, job, "switching helper")
+    except Exception as e:
+        _audit(mid, "cancel_error", err=str(e)[:200])
+
+    def f(d):
+        mm = d["missions"][mid]
+        jj = mm["jobs"][-1]
+        if jj.get("released") or jj.get("verified"):
+            return False
+        jj["released"] = True
+        c = float(jj.get("cost") or 0)
+        mm["spent"] = round(max(0.0, float(mm.get("spent") or 0) - c), 2)
+        if not mm["lab"]:
+            day = time.strftime("%Y-%m-%d", time.localtime(jj.get("t") or time.time()))
+            for k in (day, day[:7]):
+                d["spent"][k] = round(max(0.0, float(d["spent"].get(k, 0)) - c), 2)
+        return True
+    r = _mut(f)
+    if r:
+        _audit(mid, "released", provider=job["provider"], cost=job.get("cost"))
+        _evidence(m, job, False, "failed: %s" % (job.get("state") or "?"))
+    return r
+
+
 def reconcile():
     """money in vs money out per mission; anything odd is listed (a funded mission never dispatched for 3 days, spent > funds)"""
     out = []
@@ -593,8 +750,12 @@ def tick():
                 pass
         mm = get(m["id"])
         if mm and mm["status"] == "funded" and mm["jobs"]:   # a provider failed -> next best one, within the same funds
+            release_failed(mm["id"])
+            mm = get(m["id"])
             tried = {j["provider"] for j in mm["jobs"]}
-            alt = next((q for q in mm["quotes"] if q["provider"] not in tried), None)
+            P = providers()
+            alt = next((q for q in mm["quotes"] if q["provider"] not in tried and q["provider"] in P
+                        and not eligible(q, mm, P[q["provider"]])), None)
             if alt:
                 _audit(mm["id"], "switch_provider", to=alt["provider"])
                 dispatch(mm["id"], alt["provider"])
@@ -616,12 +777,17 @@ def capabilities_line(lang="fr", lab=False):
         (on if enabled(name, d) else off).append(p.label)
     if lang == "en":
         return ("YOUR HANDS IN THE WORLD (helpers): switched on: %s. Not available yet: %s. For a task that needs a person "
-                "somewhere: #mains <exactly what> | <place, city, country> | <deadline in hours> | <proof expected>. #mains itself finds "
+                "somewhere: #mains <exactly what> | <place, city, country> | <deadline in hours> | <proof expected> | <what the helper "
+                "MUST have, only if something is truly required - a licence, a language, a vehicle; separate with ; and end one with ! "
+                "when it must be PROVEN (law, licence, safety)>. A must-have is a gate: nobody without it is sent, however cheap. #mains itself finds "
                 "the helper, prices it and shows them the price card - never write #prix for it yourself. They pay, THEN a helper "
                 "goes - never the other way round. Write #mains once they want it. When proof comes back: #preuve <id> ok | <why> "
                 "or #preuve <id> non | <what is missing>; to stop: #preuve <id> annule.") % (", ".join(on) or "none", ", ".join(off) or "-")
     return ("TES MAINS DANS LE MONDE (aides humains) : allumés : %s. Pas encore disponibles : %s. Pour une tâche qui demande "
-            "une personne quelque part : #mains <exactement quoi> | <lieu, ville, pays> | <délai en heures> | <preuve attendue>. "
+            "une personne quelque part : #mains <exactement quoi> | <lieu, ville, pays> | <délai en heures> | <preuve attendue> | "
+            "<ce que l'aide DOIT avoir, seulement si c'est vraiment requis - un diplôme, une langue, un véhicule ; sépare par ; et finis "
+            "par ! ce qui doit être PROUVÉ (loi, diplôme, sécurité)>. Un indispensable est une barrière : personne sans lui n'est envoyé, "
+            "même moins cher. "
             "#mains trouve lui-même l'aide, calcule le prix et montre la carte de paiement - n'écris jamais #prix pour ça. "
             "La personne paie, ENSUITE un aide part - jamais l'inverse. Écris #mains quand elle le veut. Quand la preuve revient : "
             "#preuve <id> ok | <pourquoi> ou #preuve <id> non | <ce qui manque> ; pour arrêter : #preuve <id> annule.") % (", ".join(on) or "aucun", ", ".join(off) or "-")

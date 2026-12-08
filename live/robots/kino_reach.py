@@ -103,6 +103,8 @@ def match(lang="fr", country="", city="", presence=False, limit=5):
 
     def score(p):
         s = float(p.get("done") or 0) * 0.5 - float(p.get("declined") or 0) * 0.3
+        E = p.get("ev") or []                     # 2026-12-08: checked results count more than counters; failures count
+        s += sum(0.8 for e in E if e.get("ok") and e.get("verified")) - sum(0.8 for e in E if not e.get("ok"))
         return s
     if presence:
         same_city = [p for p in H.values() if not p.get("owner") and p.get("kind") in ("local", "both")

@@ -17431,11 +17431,13 @@ def _gw_request(cid, user, c, v):
     except Exception:
         dl = 48.0
     proof = pt[3] if len(pt) > 3 else ""
+    musts = pt[4] if len(pt) > 4 else ""                # 2026-12-08: what the helper MUST have (a gate, never a score)
     lang = _rc().member_lang(c, "fr")
     bits = [b.strip() for b in place.split(",") if b.strip()]
     country = bits[-1] if len(bits) >= 2 else ""
     city = bits[-2] if len(bits) >= 2 else (bits[0] if bits else "")
-    r = _G.create(uid, cid, what, place=place, country=country, city=city, lang=lang, deadline_h=max(1.0, min(dl, 720.0)), proof=proof)
+    r = _G.create(uid, cid, what, place=place, country=country, city=city, lang=lang, deadline_h=max(1.0, min(dl, 720.0)), proof=proof,
+                  musts=musts)
     if r.get("err"):
         _KO._log(cid, "GATEWAY", "refused: %s" % r["err"])
         return
@@ -18138,7 +18140,13 @@ def _chat_job_paid(x):
         for _gm in _Gp.for_uid(x["uid"]):
             if _gm.get("pay_ref") == x["ref"] and _gm["status"] in ("quoted", "authorised"):
                 _Gp.authorise(_gm["id"])
-                _Gp.fund(_gm["id"], float(x.get("usd") or 0), x["ref"])
+                _rg = 1.0                                # 2026-12-08: the order's amount is in its own currency ("cur"); a
+                if str(x.get("cur") or "USD").upper() != "EUR":   # dollar order is converted, and with no known rate
+                    import kino_crawl as _KCg            # nothing is funded, so nothing is sent on a guess
+                    _rg = _KCg.fx(str(x.get("cur") or "USD").upper(), "EUR")
+                    if not _rg:
+                        raise RuntimeError("no %s->EUR rate - %s not funded" % (x.get("cur") or "USD", _gm["id"]))
+                _Gp.fund(_gm["id"], round(float(x.get("usd") or 0) * float(_rg), 2), x["ref"])
                 _gd = _Gp.dispatch(_gm["id"])
                 _KO._log(x["cid"], "GATEWAY", "%s paid -> %s" % (_gm["id"], (_gd.get("job") or {}).get("ext") or _gd.get("err")))
     except Exception as _e_gp:

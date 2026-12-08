@@ -82,8 +82,8 @@ class Base:
             J = [j for m in G._j()["missions"].values() if not m["lab"] for j in m["jobs"] if j["provider"] == self.name]
             if not J:
                 return 0.5
-            ok = sum(1 for j in J if j.get("state") == "done")
-            bad = sum(1 for j in J if j.get("state") in ("failed", "expired"))
+            ok = sum(1 for j in J if j.get("verified"))            # 2026-12-08: Kino's check, never the provider's "done"
+            bad = sum(1 for j in J if not j.get("verified") and (j.get("released") or j.get("state") in ("failed", "expired", "rejected")))
             return (ok + 1) / (ok + bad + 2)
         except Exception:
             return 0.5
@@ -127,12 +127,30 @@ class Own(Base):
         if cost > 15.0:
             return {"ok": False, "note": "own helpers: 15 EUR a task max"}
         city_hit = any((p.get("city") or "").lower() == (m.get("city") or "").lower() for p in r["who"]) if m.get("city") else False
+        meets = {}
+        if m.get("musts"):                          # 2026-12-08: a must-have is met only if one matched helper declares it
+            try:                                    # (meaning, not words); own helpers are self-declared -> "declared"
+                import kino_recall as KRC
+                prof = [" ".join(str(p.get(k) or "") for k in ("skills", "langs", "about", "kind")) for p in r["who"]]
+                for need in m["musts"]:
+                    sim = KRC.similar(need.rstrip("!"), prof) if prof else []
+                    if sim and max(sim) >= 0.75:
+                        meets[need] = "declared"
+            except Exception:
+                pass
         return {"ok": True, "cost_eur": cost, "fee_eur": 0.0, "eta_h": 24, "fit": 1.0 if city_hit or not m.get("presence") else 0.6,
-                "who": [p.get("uid") or p.get("name") for p in r["who"]][:5], "note": r.get("why")}
+                "who": [p.get("uid") or p.get("name") for p in r["who"]][:5], "note": r.get("why"), "meets": meets}
 
     def dispatch(self, m, brief, key, q):
         import kino_helpers as KH
-        r = KH.task(brief["task"], "mission %s for a Kino member" % m["id"], brief["proof"], pay=q.get("cost_eur") or 0,
+        why = "mission %s for a Kino member [%s]" % (m["id"], key)
+        for t0 in KH._j().get("tasks") or []:       # 2026-12-08: a send repeated after a crash finds its task - never a 2nd one
+            if t0.get("why") == why and t0.get("status") != "cancelled":
+                return {"ok": True, "ext": t0["id"], "offers": 0, "again": True}
+        extra = "; ".join("%s: %s" % (k, brief[k]) for k in ("objective", "constraints", "discretion", "done_when") if brief.get(k))
+        if brief.get("must_have"):
+            extra += ("; " if extra else "") + "must have: " + ", ".join(brief["must_have"])
+        r = KH.task(brief["task"] + ((" (" + extra + ")") if extra else ""), why, brief["proof"], pay=q.get("cost_eur") or 0,
                     hours=max(2, (brief["deadline"] - time.time()) / 3600), place=brief["place"])
         if not str(r).startswith("task H"):
             return {"ok": False, "err": r}
@@ -168,7 +186,8 @@ class Lab(Base):
         if "IMPOSSIBLE" in m["what"]:
             return {"ok": False, "note": "nobody there (simulated)"}
         return {"ok": True, "cost_eur": float(hint if hint is not None else 10.0), "fee_eur": 1.5, "eta_h": 6, "fit": 0.9,
-                "who": ["lab-helper-1"], "note": "simulated"}
+                "who": ["lab-helper-1"], "note": "simulated",
+                "meets": {} if "UNQUALIFIED" in m["what"] else {n: "verified" for n in m.get("musts") or []}}
 
     def dispatch(self, m, brief, key, q):
         if "FAILDISPATCH" in m["what"]:

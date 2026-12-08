@@ -215,6 +215,34 @@ def accept(tid, helper, price=0, contact=""):
     return "task %s: %s does it for %s - wait for their proof" % (tid, helper, ("%.2f EUR" % price) if price else "free (a favour)")
 
 
+def record(who, tid, ok, verified=False, why="", kind="task"):
+    """2026-12-08 DELEGATION (owner: "an evidence-based understanding of individual helpers... distinguish verified facts from
+    assumptions and unverified ratings"): one result on that person's record. verified = Kino checked the proof himself."""
+    who = str(who or "").strip()
+    if not who:
+        return
+
+    def f(dd):
+        rec = dd["helpers"].get(who.lower()) or (dd.get("workers") or {}).get(who)
+        if rec is None:
+            return
+        rec["ev"] = ((rec.get("ev") or []) + [{"t": round(time.time()), "tid": tid, "ok": bool(ok), "verified": bool(verified),
+                                               "kind": str(kind)[:20], "why": " ".join(str(why or "").split())[:160]}])[-30:]
+    _mut(f)
+
+
+def record_line(rec):
+    """a person's record for Kino: verified results apart from the rest"""
+    E = rec.get("ev") or []
+    if not E:
+        return "no recorded result yet"
+    vo = sum(1 for e in E if e["verified"] and e["ok"])
+    bad = sum(1 for e in E if not e["ok"])
+    un = sum(1 for e in E if e["ok"] and not e["verified"])
+    last = "; ".join("%s%s" % ("ok " if e["ok"] else "failed ", e["why"][:60]) for e in E[-2:])
+    return "%d verified good, %d failed, %d unverified - last: %s" % (vo, bad, un, last)
+
+
 def done(tid, proof, ok=True, note=""):
     def f(dd):
         tt = _t(dd, tid)
@@ -232,6 +260,8 @@ def done(tid, proof, ok=True, note=""):
     if not tt:
         return "no task %s" % tid
     _log("DONE %s ok=%s" % (tid, ok))
+    if ok and tt.get("helper"):                 # 2026-12-08: approved after Kino saw the proof = a verified result on their record
+        record(tt["helper"], tid, True, verified=bool(str(proof or "").strip()), why=(tt.get("what") or "")[:120])
     if not ok:
         return "task %s: not approved yet - tell them kindly what is missing" % tid
     return ("task %s approved. %s" % (tid, ("Now ask Matsy to pay: pay (task, their PayPal email)." if tt.get("price")

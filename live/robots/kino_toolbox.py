@@ -208,6 +208,8 @@ def run(name, args=None, timeout=180, max_out=6000):
         txt = txt[:max_out // 2] + "\n[... %d characters cut ...]\n" % (len(txt) - max_out) + txt[-max_out // 2:]
     res = {"ok": r == 0 and code.value == 0, "code": code.value, "out": txt.strip(), "s": round(time.time() - t0, 1)}
 
+    cap_use("tool:" + name, res["ok"], verified=False, why="exit %s" % code.value)   # 2026-12-08: every run is evidence
+
     def f(dd):
         dd.setdefault("runs", []).append({"t": t0, "day": _today(), "name": name, "code": code.value, "s": res["s"]})
         dd["runs"] = dd["runs"][-300:]
@@ -216,6 +218,159 @@ def run(name, args=None, timeout=180, max_out=6000):
     _mut(f)
     _log("RUN %s code=%s %.1fs %s | %s" % (name, code.value, res["s"], " ".join(args)[:200], res["out"][:200].replace("\n", " | ")))
     return res
+
+
+# ------------------------------------------------------------------ 2026-12-08 the CAPABILITY REGISTER
+# Owner (ARCHITECTURE OF APPLIED INTELLIGENCE): "a reusable capability register: tool purpose and available functions,
+# supported tasks, required permissions and prerequisites, cost and resource consumption, reliability and evidence of successful
+# use, limitations and known failures, validated operating procedures, available alternatives". It lives in this file's store
+# (no new store). The instruments Kino already has are listed live (from the gateway, his team, his tools) so their status is
+# never stale; what he LEARNS about an app or API he records himself; every use is evidence. Reliability = the same formula as
+# his skills (verified results weigh double). What a doc or a provider SAYS stays "read, not tried" until a use proves it.
+KINDS = ("software", "api", "app", "agent", "human", "pro", "own")
+
+
+def cap_note(name, kind="", purpose="", does=None, needs="", cost="", limits="", alternatives=None, procedure="", source=""):
+    """Kino learned something about an instrument (read its docs, tried it) -> kept for every future job"""
+    name = " ".join(str(name or "").split())[:60]
+    if len(name) < 2:
+        return "a capability needs a name"
+
+    def f(d):
+        c = d.setdefault("caps", {}).setdefault(name.lower(), {"name": name, "t0": time.time(), "ev": []})
+        if kind in KINDS:
+            c["kind"] = kind
+        for k, v in (("purpose", purpose), ("needs", needs), ("cost", cost), ("limits", limits), ("procedure", procedure),
+                     ("source", source)):
+            if v:
+                c[k] = " ".join(str(v).split())[:300 if k == "procedure" else 200]
+        for k, v in (("does", does), ("alternatives", alternatives)):
+            if isinstance(v, str):
+                v = [x for x in v.split(";")]
+            if v:
+                c[k] = [" ".join(str(x).split())[:80] for x in v if str(x).strip()][:8]
+        c["t"] = time.time()
+        if len(d["caps"]) > 200:
+            for k in sorted(d["caps"], key=lambda k: d["caps"][k].get("t", 0))[:-200]:
+                d["caps"].pop(k, None)
+    _mut(f)
+    _log("CAP %s %s" % (name, purpose[:120]))
+    return "kept in your capability register: %s" % name
+
+
+def cap_use(name, ok, verified=False, mid="", why="", cost=None):
+    """one use of an instrument -> evidence. verified = the RESULT was checked (not the instrument saying it worked)"""
+    name = " ".join(str(name or "").split())[:60]
+    if not name:
+        return
+
+    def f(d):
+        c = d.setdefault("caps", {}).setdefault(name.lower(), {"name": name, "t0": time.time(), "ev": []})
+        e = {"t": round(time.time()), "ok": bool(ok), "verified": bool(verified), "mid": str(mid or "")[:20],
+             "why": " ".join(str(why or "").split())[:140]}
+        if cost is not None:
+            try:
+                e["cost"] = round(float(cost), 3)
+            except Exception:
+                pass
+        c["ev"] = (c.get("ev") or []) + [e]
+        c["ev"] = c["ev"][-40:]
+        c["t"] = time.time()
+    _mut(f)
+
+
+def cap_reliability(c):
+    try:
+        import kino_skills as KS
+        return KS.reliability(c)
+    except Exception:
+        E = c.get("ev") or []
+        return round((sum(1 for e in E if e.get("ok")) + 1) / (len(E) + 2), 3)
+
+
+def _cap_status(c):
+    E = c.get("ev") or []
+    if not E:
+        return "read, not tried yet" if c.get("source") or c.get("purpose") else "untried"
+    vo = sum(1 for e in E if e.get("ok") and e.get("verified"))
+    bad = sum(1 for e in E if not e.get("ok"))
+    if vo >= 2 and cap_reliability(c) >= 0.7:
+        return "proven (%d checked results, %d failures)" % (vo, bad)
+    return "tried %d times (%d checked good, %d failed)" % (len(E), vo, bad)
+
+
+def _live_caps():
+    """the instruments that exist right now, with their REAL state (switched on / built but off / placeholder)"""
+    out = {}
+    try:
+        import kino_gateway as G
+        d = G._j()
+        for n, p in G.providers().items():
+            if n == "lab":
+                continue
+            st = ("operational" if G.enabled(n, d) else ("adapter built, not switched on" if getattr(p, "implemented", True)
+                                                        else "placeholder only (no adapter)"))
+            out["helpers:" + n] = {"name": "helpers:" + n, "kind": "human", "purpose": p.label, "state": st,
+                                   "needs": "paid by the client first; #mains", "regions": getattr(p, "regions", "")}
+    except Exception:
+        pass
+    try:
+        import kino_team as KT
+        for r, x in (KT.ROLES or {}).items():
+            out["agent:" + r] = {"name": "agent:" + r, "kind": "agent", "purpose": str(x.get("what") or x.get("role") or r)[:160]
+                                 if isinstance(x, dict) else str(x)[:160], "state": "operational", "needs": "delegate"}
+    except Exception:
+        pass
+    for n, x in (_load().get("tools") or {}).items():
+        out["tool:" + n] = {"name": "tool:" + n, "kind": "software", "purpose": x.get("purpose", "")[:160], "state": "operational",
+                            "needs": "tool_run"}
+    return out
+
+
+def caps(what="", n=8):
+    """-> the capabilities that matter for this job (by meaning, any language), learned ones merged with the live ones"""
+    d = _load().get("caps") or {}
+    L = _live_caps()
+    allc = {}
+    for k, c in L.items():
+        allc[k.lower()] = dict(c, **{kk: vv for kk, vv in (d.get(k.lower()) or {}).items() if kk not in ("name", "state")})
+    for k, c in d.items():
+        if k not in allc:
+            allc[k] = dict(c, state=c.get("state") or "learned")
+    C = list(allc.values())
+    if what and len(C) > n:
+        try:
+            import kino_recall as KRC
+            sim = KRC.similar(str(what)[:400], [" ".join(str(c.get(k) or "") for k in ("name", "purpose", "does")) for c in C])
+            if sim and len(sim) == len(C):
+                C = [c for _, c in sorted(zip(sim, C), key=lambda x: -x[0])]
+        except Exception:
+            pass
+    return C[:n]
+
+
+def caps_block(what="", lang="en"):
+    """what his work session sees: the instruments for this kind of job, their true state and record, and the route rule"""
+    C = caps(what)
+    L = ["YOUR INSTRUMENTS (capability register - real state, record, cost, limits; keep it true):"]
+    for c in C:
+        bits = [c.get("kind") or "?", c.get("state") or _cap_status(c)]
+        if c.get("ev"):
+            bits.append(_cap_status(c))
+        for k in ("cost", "needs", "limits"):
+            if c.get(k):
+                bits.append("%s: %s" % (k, str(c[k])[:80]))
+        if c.get("alternatives"):
+            bits.append("instead: " + ", ".join(c["alternatives"][:3]))
+        if c.get("procedure"):
+            bits.append("how: " + c["procedure"][:120])
+        L.append("- %s: %s [%s]" % (c["name"], str(c.get("purpose") or "")[:110], "; ".join(bits)))
+    L.append('An app or API you met (read its docs, tried it): {"action":"capability","name":"...","kind":"software|api|app|agent|'
+             'human|pro","purpose":"...","does":["..."],"needs":"permissions / account / prerequisites","cost":"...","limits":"...",'
+             '"alternatives":["..."],"procedure":"the steps that worked","source":"the doc URL you READ"} - and after using one, '
+             '"ok": true|false, "verified": true only if you checked the result. What a page or a provider claims stays '
+             '"read, not tried" until a checked result. Never record a capability you have not read or used.')
+    return "\n".join(L)
 
 
 def block():

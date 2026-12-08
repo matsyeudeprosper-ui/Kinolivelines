@@ -87,7 +87,7 @@ ck("ops budget 0 refuses", "does not cover" in G.fund_from_budget(r5["id"]))
 # 6 evidence refused -> back in progress
 r6 = G.create(U, "c1", "Photograph the menu board of the cafe on place Bellecour Lyon")
 x = r6["id"]
-G.understood(x, True)
+G.understood(x, True, "France", "Lyon", "photo of the menu board, readable")
 G.quote(x, 6)
 G.authorise(x)
 G.fund(x, G.get(x)["price"]["total"], "p6")

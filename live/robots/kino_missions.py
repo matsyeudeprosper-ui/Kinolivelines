@@ -678,7 +678,7 @@ def understanding_block(m):
 
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
            choices_=None, verified="", objective="", done_when=None, road="", failed="", root_cause="", strategies=None,
-           experiment="", understanding=None, change=None):
+           experiment="", understanding=None, change=None, route=None):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
@@ -712,6 +712,14 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             if experiment:
                 m["experiment"] = " ".join(str(experiment).split())[:240]
         _mut(_ad)
+    if isinstance(route, list) and route:
+        _rt = clean_route(route)
+
+        def _ro(d):                            # 2026-12-08 APPLIED + DELEGATION: which means does which part of the job
+            m = next((x for x in d["missions"] if x["id"] == mid), None)
+            if m is not None and _rt:
+                m["route"] = _rt
+        _mut(_ro)
     if isinstance(understanding, dict) or isinstance(change, dict):
         _drop = confirmed_guesses((get(mid) or {}).get("understanding"), understanding) if isinstance(understanding, dict) else set()
 
@@ -997,6 +1005,48 @@ def _ago(t):
     return "%d min ago" % (h * 60) if h < 1 else ("%.0f h ago" % h if h < 48 else "%.0f days ago" % (h / 24))
 
 
+ROUTE_BY = ("self", "software", "api", "app", "agent", "human", "pro")
+
+
+def clean_route(route):
+    """[{part, by, why, cost, status}] - each part of the job and the means chosen for it"""
+    out = []
+    for x in route[:8]:
+        if not isinstance(x, dict) or not str(x.get("part") or "").strip():
+            continue
+        by = str(x.get("by") or "self").strip().lower()
+        out.append({"part": " ".join(str(x["part"]).split())[:120], "by": by if by in ROUTE_BY else "self",
+                    "who": " ".join(str(x.get("who") or "").split())[:60], "why": " ".join(str(x.get("why") or "").split())[:140],
+                    "cost": " ".join(str(x.get("cost") or "").split())[:40],
+                    "after": " ".join(str(x.get("after") or "").split())[:60],
+                    "status": str(x.get("status") or "todo")[:12]})
+    return out
+
+
+def route_block(m):
+    """2026-12-08 (owner: "the most effective combination of his own reasoning, deterministic software, applications and APIs,
+    specialised agents, human operators, physical helpers, qualified professionals... Do not use expensive AI reasoning when
+    ordinary software can do it reliably. Do not hire humans unnecessarily... delegate only the necessary portions while
+    retaining responsibility for the complete mission")"""
+    R = m.get("route") or []
+    c = float(((m.get("depth") or {}).get("complexity")) or 0)
+    if not R:
+        if c >= 0.5:
+            return ("ROUTE: none written yet. A job with several parts: in your mission action give \"route\": [{\"part\", \"by\": "
+                    "self|software|api|app|agent|human|pro, \"who\", \"why\", \"cost\", \"after\" (the part it waits for)}]. "
+                    "Plain software before AI thinking; yourself before a paid person; a professional only where a qualification "
+                    "is truly required; a person only for what needs hands, a voice or presence. You stay responsible for all of it.")
+        return ""
+    L = ["ROUTE (who does which part - you stay responsible for the whole; the person never manages the helpers):"]
+    for x in R:
+        L.append("  - [%s] %s -> %s%s%s%s%s" % (x.get("status") or "todo", x["part"], x["by"], (" (%s)" % x["who"]) if x.get("who") else "",
+                                              (", " + x["cost"]) if x.get("cost") else "", (", after: " + x["after"]) if x.get("after") else "",
+                                              (" - " + x["why"]) if x.get("why") else ""))
+    L.append("  A part done by someone else counts only when YOU checked its result against what was agreed; a part that fails: "
+             "find why, pick the next means, recount cost and time, ask their yes again if it costs more - never pay or send twice.")
+    return "\n".join(L)
+
+
 def block(limit=6):
     """for his work session: the missions due now, with their history"""
     D = sorted(due(), key=lambda m: (not m.get("paid"), m["next_t"]))[:limit]
@@ -1041,6 +1091,9 @@ def block(limit=6):
             _dpb = deep_block(m, "fr" if m.get("lang") == "fr" else "en")
             if _dpb:
                 _adp += "\n  " + _dpb.replace("\n", "\n  ")
+            _rb = route_block(m)               # 12-08 applied + delegation: the means for each part
+            if _rb:
+                _adp += "\n  " + _rb.replace("\n", "\n  ")
             _adp += "\n  " + _KSb.block((m.get("objective") or "") + " " + m["what"], "fr" if m.get("lang") == "fr" else "en").replace("\n", "\n  ")
         except Exception:
             pass
