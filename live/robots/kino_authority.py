@@ -290,8 +290,17 @@ def _key(x):
 
 
 def _same_party(granted, asked):
+    """is the recipient the one their yes named? An IDENTITY check, not a reading of meaning: the same name written the same
+    way, or every whole word of one found as a whole word in the other (Garage Dupont ~ contact@garage-dupont.fr). A piece
+    of a word never counts (2026-12-08: "Ama" passed for "Amazon"). Anything else is another party -> he asks again."""
     a, b = _key(granted), _key(asked)
-    return bool(a and b and (a in b or b in a))
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    wa, wb = (set("".join(ch if ch.isalnum() else " " for ch in _norm(x)).split()) for x in (granted, asked))
+    small, big = (wa, wb) if len(wa) <= len(wb) else (wb, wa)
+    return bool(small) and small <= big
 
 
 def may(scope, act, eur=0.0, fields=(), counterpart=""):
