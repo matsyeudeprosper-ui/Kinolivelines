@@ -19,6 +19,14 @@ APK = "https://kinoverse26-byte.github.io/app/KinoChat.apk"
 EMAIL = "kino@kinoverseai.com"
 UPDATED = {"en": "7 December 2026", "fr": "7 décembre 2026"}
 
+# 2026-12-08: Kino's face on the site = the approved sphere (pictures made by review/ui2/make_presence.py)
+def _face(px):
+    import base64
+    from PIL import Image
+    b = io.BytesIO()
+    Image.open(os.path.join(HERE, "ui2", "orb_still.png")).resize((px, px), Image.LANCZOS).save(b, "WEBP", quality=82)
+    return "data:image/webp;base64," + base64.b64encode(b.getvalue()).decode()
+FACE64 = _face(72)
 OF = json.load(io.open(OFFER, encoding="utf-8"))
 SVC = {s["name"]: s for s in OF["services"]}
 ADDRESS = OF.get("postal_address") or ""
@@ -120,8 +128,8 @@ header.sc,header.op{background:rgba(6,8,15,.9);backdrop-filter:blur(18px) satura
 header.op{background:#06080f;backdrop-filter:none;-webkit-backdrop-filter:none}
 .nav{display:flex;align-items:center;justify-content:space-between;height:68px;gap:14px}
 .logo{display:flex;align-items:center;gap:10px;font-weight:750;font-size:18px;letter-spacing:-.02em;flex:0 0 auto}
-.logo i{width:28px;height:28px;border-radius:9px;background:radial-gradient(circle at 50% 50%,#fff 0 14%,#22d3ee 30%,#7c6cff 62%,#2a1f7a 100%);
-box-shadow:0 0 22px rgba(124,108,255,.55)}
+.logo i{width:28px;height:28px;border-radius:9px;border-radius:50%;background:var(--kf) center/118% no-repeat;
+box-shadow:0 0 18px rgba(40,220,170,.45)}
 .links{display:flex;gap:4px;align-items:center}
 .links a{font-size:14.5px;color:var(--mu);padding:8px 12px;border-radius:10px;transition:color .2s,background .2s}
 .links a:hover,.links a[aria-current]{color:var(--tx);background:var(--card2)}
@@ -146,7 +154,7 @@ radial-gradient(30% 35% at 60% 70%,rgba(91,180,255,.12),transparent 70%);filter:
 .meet{position:relative;background:linear-gradient(180deg,rgba(20,24,40,.94),rgba(12,15,26,.97));border:1px solid var(--line2);border-radius:26px;
 padding:18px;box-shadow:0 40px 100px rgba(0,0,0,.55);width:100%;max-width:470px;margin-left:auto;text-align:left}
 .mt{display:flex;align-items:center;gap:10px;padding:2px 4px 14px;border-bottom:1px solid var(--line)}
-.mt i{width:34px;height:34px;border-radius:50%;flex:0 0 34px;background:radial-gradient(circle,#fff 0 12%,#22d3ee 32%,#7c6cff 70%)}
+.mt i{width:34px;height:34px;border-radius:50%;flex:0 0 34px;background:var(--kf) center/118% no-repeat}
 .mt b{font-size:15px;display:block}.mt small{font-size:12.5px;color:var(--g)}
 .log{display:flex;flex-direction:column;gap:10px;padding:14px 2px;min-height:150px;max-height:340px;overflow-y:auto;overscroll-behavior:contain}
 .m{max-width:88%;font-size:14.5px;line-height:1.5;padding:10px 13px;border-radius:16px;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -268,7 +276,7 @@ background:radial-gradient(60% 90% at 50% 0%,rgba(124,108,255,.28),transparent 7
 .sticky{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:45;display:none;align-items:center;gap:8px;
 background:#fff;color:#0a0d18;font-weight:700;font-size:14.5px;padding:11px 16px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.45),0 0 0 1px rgba(124,108,255,.4);
 transition:opacity .25s,transform .25s;opacity:0;transform:translateY(16px);pointer-events:none}
-.sticky i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#fff 0 14%,#22d3ee 34%,#7c6cff 72%)}
+.sticky i{width:18px;height:18px;border-radius:50%;background:var(--kf) center/118% no-repeat}
 .sticky.on{opacity:1;transform:none;pointer-events:auto}
 footer{border-top:1px solid var(--line);padding:42px 0 90px;color:var(--mu2);font-size:13.5px}
 footer .wrap{display:flex;justify-content:space-between;gap:20px 40px;flex-wrap:wrap}
@@ -342,29 +350,9 @@ JS = r"""
   x.onerror=x.ontimeout=function(){fin(null);};
   x.send(JSON.stringify({m:'kv',h:H.slice(-8)}));});
 })();
-/* Kino's presence - the same "Synapse" as in the app: a bright core, points of thought orbiting, linking when they meet. */
-(function(){
- var cv=document.getElementById('kp');if(!cv||!cv.getContext)return;
- var C1=[124,108,255],C2=[34,211,238];
- function R(c,a){return 'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
- var still=false;try{still=matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){}
- function draw(t){var b=cv.getBoundingClientRect(),s=Math.round(Math.min(b.width,b.height));if(!s)return;
-  var dpr=Math.min(2,window.devicePixelRatio||1);if(cv.width!==Math.round(s*dpr)){cv.width=cv.height=Math.round(s*dpr);}
-  var x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);var w=s,c=w/2,r=w*.4,ph=t*.35,i,j;x.clearRect(0,0,w,w);
-  var halo=x.createRadialGradient(c,c,0,c,c,r*1.25);halo.addColorStop(0,R(C1,.32));halo.addColorStop(1,R(C1,0));x.fillStyle=halo;x.fillRect(0,0,w,w);
-  var P=[];for(i=0;i<22;i++){var a=ph*(.4+(i%5)*.13)+i*2.39,rr=r*(.45+.5*((i*37)%11)/11)*(1+.06*Math.sin(ph*2+i));P.push([c+Math.cos(a)*rr,c+Math.sin(a)*rr*.92]);}
-  x.lineWidth=Math.max(.8,w/240);
-  for(i=0;i<P.length;i++)for(j=i+1;j<P.length;j++){var d=Math.hypot(P[i][0]-P[j][0],P[i][1]-P[j][1]);if(d<r*.55){x.strokeStyle=R(C2,(1-d/(r*.55))*.5);x.beginPath();x.moveTo(P[i][0],P[i][1]);x.lineTo(P[j][0],P[j][1]);x.stroke();}}
-  for(i=0;i<P.length;i++){x.fillStyle=R(i%2?C2:C1,.95);x.beginPath();x.arc(P[i][0],P[i][1],Math.max(1.4,w/110),0,7);x.fill();}
-  var core=x.createRadialGradient(c,c,0,c,c,r*.42);core.addColorStop(0,'rgba(255,255,255,.96)');core.addColorStop(.4,R(C2,.72));core.addColorStop(1,R(C1,0));
-  x.fillStyle=core;x.beginPath();x.arc(c,c,r*.42,0,7);x.fill();}
- function loop(ms){draw(still?2:ms/1000);if(!still&&!document.hidden)requestAnimationFrame(loop);}
- document.addEventListener('visibilitychange',function(){if(!document.hidden&&!still)requestAnimationFrame(loop);});
- window.addEventListener('resize',function(){if(still)draw(2);});
- requestAnimationFrame(loop);
-})();
 """
-
+# 2026-12-08: the approved sphere - the very script the app uses (live/kino_presence.js, written by review/ui2/make_presence.py)
+JS += open(os.path.join(HERE, "..", "kino_presence.js"), encoding="utf-8").read()
 # ---------------------------------------------------------------- words (EN / FR kept side by side, same keys)
 T = {
  "en": dict(
@@ -731,7 +719,7 @@ def head(L, page_file, title, desc, ogt):
          '<meta property="og:image:alt" content="%s">\n' % esc(ogt),
          '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="%skinoverse-og.png">\n' % SITE,
          '<meta name="theme-color" content="#06080f">\n',
-         '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Cdefs%3E%3CradialGradient id=%27g%27%3E%3Cstop offset=%270.12%27 stop-color=%27%23fff%27/%3E%3Cstop offset=%270.35%27 stop-color=%27%2322d3ee%27/%3E%3Cstop offset=%271%27 stop-color=%27%237c6cff%27/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width=%2732%27 height=%2732%27 rx=%279%27 fill=%27url(%23g)%27/%3E%3C/svg%3E">\n',
+         '<link rel="icon" href="' + FACE64 + '">\n',
          '<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
          '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">\n']
     if page_file == "index.html":
@@ -739,7 +727,7 @@ def head(L, page_file, title, desc, ogt):
             "@context": "https://schema.org", "@graph": [
                 {"@type": "Organization", "name": "Kinoverse", "url": SITE, "email": EMAIL, "logo": SITE + "kinoverse-og.png"},
                 {"@type": "WebSite", "name": "Kinoverse", "url": SITE, "inLanguage": ["en", "fr"]}]}, ensure_ascii=False))
-    o.append('<style>%s</style>\n</head>\n<body>\n' % CSS.strip())
+    o.append('<style>:root{--kf:url(%s)}%s</style>\n</head>\n<body>\n' % (FACE64, CSS.strip()))
     return "".join(o)
 
 
@@ -784,7 +772,7 @@ def home(L):
     w.append('<main id="main">\n')
     # hero + Meet Kino
     w.append('<section class="hero" id="meet"><div class="aur" aria-hidden="true"></div><div class="wrap hgrid"><div>')
-    w.append('<canvas id="kp" class="orb" aria-hidden="true"></canvas>')
+    w.append('<canvas id="kp" class="orb kpres" aria-hidden="true"></canvas>')
     w.append('<span class="kicker">%s</span><h1>%s</h1><p class="lead">%s</p>' % (d["kick"], d["h1"], d["lead"]))
     w.append('<div class="cta"><a class="btn btn-p" href="%s">%s &rarr;</a></div><p class="fine">%s</p></div>' % (esc(chat("hero")), d["cta1"], d["fine"]))
     w.append('<div><div class="meet" role="region" aria-label="%s"><div class="mt"><i aria-hidden="true"></i><div><b>%s</b><small>&#9679; %s</small></div></div>'

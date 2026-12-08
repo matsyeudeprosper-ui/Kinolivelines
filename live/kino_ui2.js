@@ -124,7 +124,7 @@ R.now=function(soft){var b=body('now');if(!soft&&(!NOW||Date.now()-NOWT>20000)){
  var s=state(),dg=C&&C.doing&&C.doing.text?C.doing:null,W={
   speak:[T('Je te parle','I am talking with you'),T('On est en ligne.','We are on the line.')],
   listen:[T('Je t’écoute','I am listening'),''],
-  think:[T('Je réfléchis à ce que tu viens de dire','I am thinking about what you just said'),''],
+  think:[T('Je suis avec toi','I am with you'),T('Je te réponds.','I am answering you.')],
   work:dg||(NOW&&NOW.act==='work_you')?[T('Je travaille sur ta mission','I am working on your job'),esc((dg&&dg.text)||(NOW&&NOW.text)||'')]:[T('Je travaille sur une mission','I am working on a job'),T('Je reste joignable ici.','You can still reach me here.')],
   study:[T('J’étudie de nouvelles situations','I am studying new situations'),T('et je garde un œil sur notre discussion.','and I keep an eye on our conversation.')],
   rest:[T('Je me repose','I am resting'),T('Écris-moi, je me réveille.','Write to me and I wake up.')],

@@ -87,7 +87,7 @@ def run(empty=False):
     def ok(c, what):
         res.append((bool(c), what))
 
-    sizes = [("android", 412, 915, 2.6, True), ("iphone", 390, 844, 3, True), ("small", 320, 568, 2, True), ("desktop", 1440, 900, 1, False)]
+    sizes = [("android", 412, 915, 2.6, True), ("iphone", 390, 844, 3, True), ("small", 320, 568, 2, True), ("phone360", 360, 800, 2.5, True), ("desktop", 1440, 900, 1, False)]
     tag = "empty_" if empty else ""
     with sync_playwright() as p:
         b = p.chromium.launch(channel="msedge")          # the browser already on this machine; nothing is installed
