@@ -65,7 +65,12 @@ def milestone(text, key=None):
         d = _ms()
         if key and any(x.get("key") == key for x in d["items"]):
             return False
-        d["items"].append({"day": time.strftime("%Y-%m-%d", time.gmtime()), "text": str(text)[:400], "key": key})
+        _r = {"day": time.strftime("%Y-%m-%d", time.gmtime()), "text": str(text)[:400], "key": key}
+        try:                                       # 2026-12-08 privacy round 3: provenance written when the line is made
+            __import__("kino_own").stamp_marks(_r, "story")
+        except Exception:
+            _r["src"] = "?"
+        d["items"].append(_r)
         d["dirty"] = True
         _w(MS, d)
     return True

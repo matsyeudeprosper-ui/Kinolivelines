@@ -229,6 +229,10 @@ def distill(m, cost=None, ok=None, verified=None, ask=None):
             s = dict(new, id="s" + os.urandom(3).hex(), t=time.time(), ev=[], v=1)
             if not ok:                          # a failure teaches roads and limits, never steps that "work"
                 s["steps"] = []
+            try:                                # 2026-12-08 privacy round 3: provenance written when the skill is made
+                __import__("kino_own").stamp_marks(s, "skill")
+            except Exception:
+                s["src"] = "?"
             S.append(s)
             what = "NEW"
         else:

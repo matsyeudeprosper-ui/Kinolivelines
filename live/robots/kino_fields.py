@@ -54,7 +54,12 @@ def learn(W, domain, msgs, log=None):
         for x in (j.get("learned") or [])[:3]:
             x = " ".join(str(x).split())[:200]
             if x and not any(x[:40].lower() == y["text"][:40].lower() for y in F["learned"]):
-                F["learned"].append({"t": now, "text": x})
+                _r = {"t": now, "text": x}
+                try:                               # 2026-12-08 privacy round 3: whose matter this carries, written when made
+                    __import__("kino_own").stamp_marks(_r, "field")
+                except Exception:
+                    _r["src"] = "?"
+                F["learned"].append(_r)
         F["learned"] = F["learned"][-40:]
         F["unclear"] = [" ".join(str(x).split())[:160] for x in (j.get("unclear") or [])[:2] if str(x).strip()] or F.get("unclear") or []
         F["ask"] = " ".join(str(j.get("ask_next") or "").split())[:200] or F.get("ask") or ""
