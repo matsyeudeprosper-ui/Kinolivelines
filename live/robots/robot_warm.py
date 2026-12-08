@@ -1438,7 +1438,14 @@ def scrub_account(t):
         return t
     for s in _ACCT:
         if s.lower() in t.lower():
-            t = re.sub(re.escape(s), "kino" if "@" not in s else "kino@kinoverseai.com", t, flags=re.I)
+            if "@" in s:
+                t = re.sub(re.escape(s), "kino@kinoverseai.com", t, flags=re.I)
+            else:
+                # 2026-12-08 (a member's job hung): the login name is also the start of his own PUBLIC handles (his code
+                # account, his X name). Blanking it inside them turned every address of his own work into one that does not
+                # exist - he checked a 404 eleven times and never delivered. The name is blanked where it stands alone or
+                # leads an address (name@...); inside a longer handle or after @ / . it is his public name and is kept.
+                t = re.sub(r"(?<![\w@/.\-])" + re.escape(s) + r"(?![\w\-])", "kino", t, flags=re.I)
     return t
 
 

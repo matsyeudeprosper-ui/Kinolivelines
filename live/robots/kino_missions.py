@@ -737,7 +737,7 @@ def understanding_block(m):
 
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
            choices_=None, verified="", objective="", done_when=None, road="", failed="", root_cause="", strategies=None,
-           experiment="", understanding=None, change=None, route=None):
+           experiment="", understanding=None, change=None, route=None, give=None):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
@@ -1105,7 +1105,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                       "ref": out.get("ref") or "", "t": time.time(), "replace": bool(out.get("_replace")),
                       "cards": (choices(choices_) if choices_ else ((_cards or {}).get("items")[:6] if _cards else None)),
                       "cards_kind": "choice" if choices_ else (_cards or {}).get("kind"),
-                      "cards_dates": (_cards or {}).get("dates")})
+                      "cards_dates": (_cards or {}).get("dates"),
+                      "give": [str(x) for x in (give or [])][:3]})     # 2026-12-08: pictures of the job's folder, shown under his words
             json.dump(Q, open(OUTBOX, "w", encoding="utf-8"), ensure_ascii=False)
         if _shown:                             # 15/11: the options he showed stay with the job (links, prices) - when they pick,
             remember_options(mid, _shown)      # the job knows WHICH listing (outside the outbox lock: 22/11 deadlock)

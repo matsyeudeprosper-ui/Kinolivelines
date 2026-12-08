@@ -851,7 +851,9 @@ You can make things public on your own, under your own name, with nobody approvi
   with several parts: the simplest reliable means for each (software before AI thinking, yourself before a paid person, a
   professional only where a qualification is truly needed); you stay responsible for the whole,
   "next_h" hours until
-  you come back to it, "note" a private line for yourself, "cards" true to show under your tell, as photo cards, the places
+  you come back to it, "note" a private line for yourself, "give" the picture(s) you made for this job (file names in
+  the job's own folder, png/jpg/webp, at most 3) - they appear in their chat under your tell: this is how a picture is
+  handed over, a link to some outside page is not needed for it; "cards" true to show under your tell, as photo cards, the places
   or items your last stays / look found - when what you bring has photos, show it; "choices" a list of options to pick
   from, each "<option> | <details> | <price> | ★ on your pick | <its link>" (the link lets them see its photos or try
   it) - they become tappable cards, so your tell
@@ -1479,9 +1481,23 @@ def _act0(j, person, W=None):
                     "the listing, and keep the tell to one or two short sentences (no list in it). No exact listing? Then the page where "
                     "you saw them (the shop, the search results) is the link - a friend sends what he looked at. Only if you have no "
                     "page at all, send it again with \"no_links\": true." % ", ".join(x.strip() for x in _px[:4]))
+        # 2026-12-08 (a member's job hung: the picture was made, and he had "no sure way to put it in their chat"): what he
+        # made for the job is handed over IN the chat - "give": names of pictures in this job's own folder, shown under his tell
+        _gv = []
+        if j.get("give"):
+            _gl = j.get("give") if isinstance(j.get("give"), list) else [j.get("give")]
+            _jd = job_dir(str(j.get("id") or ""))
+            for _g in _gl[:3]:
+                _gp = os.path.join(_jd, os.path.basename(str(_g or "")))
+                if not (str(j.get("id") or "") and os.path.isfile(_gp) and _gp.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))):
+                    return ("not sent: \"give\" takes pictures (png, jpg, webp) that are in this job's own folder %s - \"%s\" is "
+                            "not one. Put the picture there (or make it there), then send the update again." % (_jd, str(_g)[:80]))
+                _gv.append(_gp)
+            if not str(j.get("tell") or "").strip():
+                return "not sent: a picture is handed over with a few words - send it again with a short \"tell\"."
         try:
             import kino_missions as KMIS
-            return KMIS.update(str(j.get("id") or ""), tell=str(j.get("tell") or ""), status=j.get("status") or None,
+            return KMIS.update(str(j.get("id") or ""), give=_gv or None, tell=str(j.get("tell") or ""), status=j.get("status") or None,
                                note=str(j.get("note") or ""), next_h=j.get("next_h"),
                                title=str(j.get("title") or ""), stage=str(j.get("stage") or ""),
                                plan=j.get("plan") if isinstance(j.get("plan"), list) else None,

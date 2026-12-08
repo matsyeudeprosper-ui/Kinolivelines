@@ -17924,7 +17924,24 @@ def _reminder_tick():
                 except Exception:
                     pass
 
-                def _put(cc, q=q):
+                _gm = []                                # 2026-12-08: the pictures he hands over (kino_work mission "give")
+                for _gp in (q.get("give") or [])[:3]:
+                    try:
+                        from PIL import Image as _GIm
+                        _gi = _GIm.open(_gp).convert("RGB")
+                        _gi.thumbnail((1600, 1600))
+                        _gn = "%s_give_%d.png" % (q["cid"], int(time.time() * 1000) + len(_gm))
+                        os.makedirs(CHAT_IMG, exist_ok=True)
+                        _gi.save(os.path.join(CHAT_IMG, _gn), "PNG")
+                        _gm.append({"kind": "drawn", "file": _gn, "title": "", "w": _gi.size[0], "h": _gi.size[1]})
+                    except Exception as _ge:
+                        try:
+                            import kino_one as _KOg
+                            _KOg._log(q.get("cid"), "GIVE_FAILED", "%s %s" % (q.get("mid"), str(_ge)[:120]))
+                        except Exception:
+                            pass
+
+                def _put(cc, q=q, _gm=_gm):
                     _prev = next((m for m in reversed(cc.get("msgs") or []) if m.get("mission") == q["mid"]), None)
                     # 2026-11-22 (watch: the same two machine cards every 2 h): the same options already showing are not shown again
                     _lo = next((m for m in reversed(cc.get("msgs") or []) if m.get("role") == "opts"), None)
@@ -17935,12 +17952,15 @@ def _reminder_tick():
                         _prev["text"] = q["text"]                  # the newer report replaces the one from minutes ago
                         _prev["t"] = int(time.time())
                         q["_quiet"] = True
+                        if _gm:
+                            _prev["media"] = _gm
+                            q["_quiet"] = False
                         if q.get("cards"):                 # 2026-11-22 (owner: "I still don't see the images"): a replacing
                             cc.setdefault("msgs", []).append({"role": "opts", "t": int(time.time()), "kind": q.get("cards_kind"),
                                                               "dates": q.get("cards_dates"), "items": q["cards"]})
                             q["_quiet"] = False            # report used to drop its cards - they come, and the phone rings
                     else:
-                        _chat_msg(cc, "ai", text=q["text"], mission=q["mid"], one=True, quick=True)   # his own words from his work session: never re-judged
+                        _chat_msg(cc, "ai", text=q["text"], mission=q["mid"], one=True, quick=True, **({"media": _gm} if _gm else {}))   # his own words from his work session: never re-judged
                         if q.get("cards"):                 # 2026-11-15 (owner): the desk shows what it found as cards too
                             cc.setdefault("msgs", []).append({"role": "opts", "t": int(time.time()), "kind": q.get("cards_kind"),
                                                               "dates": q.get("cards_dates"), "items": q["cards"]})

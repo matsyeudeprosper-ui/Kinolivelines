@@ -60,6 +60,21 @@ def _():
     assert not bad, bad
 
 
+@check("privacy: the login name is blanked, his own public handles are not broken")
+def _():
+    import robot_warm as W
+    old = W._ACCT
+    W._ACCT = ["someone77@example.com", "someone77"]
+    try:
+        f = W.scrub_account
+        assert "someone77" not in f("write to someone77@example.com") and "someone77" not in f("the login someone77.")
+        assert "someone77" not in f("someone77@other.org")
+        assert f("https://github.com/someone77-byte/x") == "https://github.com/someone77-byte/x"
+        assert f("@someone77 on X") == "@someone77 on X"
+    finally:
+        W._ACCT = old
+
+
 @check("screen: his map of the interface matches the page")
 def _():
     import io, os, re, kino_face as KF
