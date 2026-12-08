@@ -756,7 +756,7 @@ can get), tidying and looking after your world, answering mail, writing. Small a
 result you did not see.
 
 Answer ONE JSON object per step and nothing else:
-{"thought": "one short sentence", "action": "run|write|read|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
+{"thought": "one short sentence", "action": "run|write|read|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
  "cmd": "PowerShell command (run)", "path": "file path in your world (write/read/download)",
  "content": "short file content (write) - for a longer file (code, a report) leave it out and put the content BELOW the JSON,
             between a line ===FILE=== and a line ===END===",
@@ -920,6 +920,11 @@ You can make things public on your own, under your own name, with nobody approvi
   Telegram @Kino_owl_bot and kino@kinoverseai.com) - link it in every application and email.
   qa ("who", "url", "expect" a list of what must be on the page: their name, phone, address...) checks the live site the way the
   client will open it; "delivered" is refused until it passes - and look at it yourself too (browser screenshots, phone width).
+- see: YOUR EYES on your own work (2026-12-08). "path" or "paths" (up to 4 image files in your world - a photo you retouched,
+  a drawing, a label, two versions side by side) or "url" (a page, as a phone shows it, top to bottom), and "question" (what
+  you want to know). It answers what is really visible. Anything a person will LOOK at - a picture you made or changed, a
+  page you built - you look at before you show it or call it done, as anyone does with their own work; what you did not
+  look at, you do not describe as if you had.
 - manage: you own your channels (owner 05/11: "manage them freely - no limits but budgets"). "op": delete | edit | like |
   unlike | repost | unrepost | follow | unfollow | mentions, "channel": x | bluesky | mastodon | blog, "url": the post (or the
   person for follow), "text" for edit, "why" one line for your own record. Bluesky and X cannot edit a post: delete and post
@@ -1778,6 +1783,14 @@ def _act0(j, person, W=None):
         r = KMP.card(j.get("text") or "", j.get("kind") or "note", j.get("sub") or "", j.get("big") or "", j.get("name") or "")
         return ("picture ready: %s - post it with skeet or xpost (\"image\": that path, \"alt\": what it shows)" % r["path"]) \
             if r.get("ok") else "picture: %s" % r.get("err")
+    if a == "see":                         # 2026-12-08 (owner: "no eyes on his own work?"): he looks at what he made
+        import kino_eyes as KEY
+        ps = j.get("paths") if isinstance(j.get("paths"), list) else ([j.get("path")] if j.get("path") else [])
+        url = str(j.get("url") or "").strip()
+        inside = [x for x in (_inside(q) for q in ps) if x]
+        if ps and not inside:
+            return "the image must be a file in your world"
+        return KEY.look(paths=inside, url="" if inside else url, question=str(j.get("question") or j.get("text") or j.get("what") or ""), W=W)
     if a == "shot":                        # 2026-11-06 (owner: posts with media): a page on a phone, as an image to post
         import kino_media as KMD
         r = KMD.shot(j.get("url") or "", j.get("name") or j.get("path") or "shot", j.get("text") or j.get("caption") or "")
