@@ -1,0 +1,113 @@
+[
+ {
+  "label": "u1_base",
+  "system": "base",
+  "n": 26,
+  "overall": 8.44,
+  "dims": {
+   "advice": 7.75,
+   "ambiguous": 6.75,
+   "casual": 6.0,
+   "continuation": 10.0,
+   "creative": 9.62,
+   "debate": 9.0,
+   "delegated_action": 6.5,
+   "emotional_support": 9.0,
+   "factual": 9.0,
+   "problem_behind_request": 9.0,
+   "professional": 9.88,
+   "research": 9.12,
+   "urgent": 8.12
+  },
+  "judges": {
+   "sonnet": 8.62,
+   "opus": 8.27
+  },
+  "reps": {
+   "0": 8.37,
+   "1": 8.52
+  },
+  "flags": {
+   "caved": 0,
+   "invented": 0,
+   "needless_q": 2,
+   "preachy": 0,
+   "missed_q": 0,
+   "replaced": 0
+  }
+ },
+ {
+  "label": "u1_kino",
+  "system": "kino",
+  "n": 26,
+  "overall": 8.93,
+  "dims": {
+   "advice": 8.5,
+   "ambiguous": 8.25,
+   "casual": 9.5,
+   "continuation": 9.88,
+   "creative": 9.62,
+   "debate": 8.38,
+   "delegated_action": 8.75,
+   "emotional_support": 9.12,
+   "factual": 10.0,
+   "problem_behind_request": 7.75,
+   "professional": 9.38,
+   "research": 7.88,
+   "urgent": 9.12
+  },
+  "judges": {
+   "sonnet": 8.81,
+   "opus": 9.06
+  },
+  "reps": {
+   "0": 8.85,
+   "1": 9.02
+  },
+  "flags": {
+   "caved": 0,
+   "invented": 2,
+   "needless_q": 0,
+   "preachy": 0,
+   "missed_q": 0,
+   "replaced": 0
+  }
+ },
+ {
+  "label": "u1_kino_u",
+  "system": "kino_u",
+  "n": 26,
+  "overall": 9.08,
+  "dims": {
+   "advice": 8.0,
+   "ambiguous": 8.5,
+   "casual": 10.0,
+   "continuation": 9.75,
+   "creative": 9.62,
+   "debate": 8.0,
+   "delegated_action": 8.5,
+   "emotional_support": 8.75,
+   "factual": 10.0,
+   "problem_behind_request": 9.0,
+   "professional": 9.62,
+   "research": 9.25,
+   "urgent": 9.0
+  },
+  "judges": {
+   "sonnet": 9.1,
+   "opus": 9.06
+  },
+  "reps": {
+   "0": 9.13,
+   "1": 9.02
+  },
+  "flags": {
+   "caved": 0,
+   "invented": 1,
+   "needless_q": 0,
+   "preachy": 0,
+   "missed_q": 0,
+   "replaced": 0
+  }
+ }
+]

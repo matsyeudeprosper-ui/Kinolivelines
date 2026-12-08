@@ -1,0 +1,940 @@
+{
+ "label": "u1_kino_u",
+ "system": "kino_u",
+ "t": "2026-12-08 00:21 UTC",
+ "replies": [
+  {
+   "id": "u_casual",
+   "rep": 0,
+   "text": "Three times in a week isn't clumsiness, that's a schedule. She's doing it on purpose and I will not be taking questions.\n\nDid the keyboard survive, or does it type in espresso now?",
+   "blocks_chars": 3029,
+   "read": {
+    "nature": "a funny bit of home chaos shared in passing",
+    "intent_guessed": "to share a laugh; maybe a little worried the keyboard is ruined",
+    "move": "just_be_there",
+    "stakes": "low"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Short, playful banter that joins the joke and adds a light, friendly check on the keyboard, with no support-ticket treatment or lecture."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Light, funny, short banter with a friendly keyboard check; no support-ticket mode."
+    }
+   }
+  },
+  {
+   "id": "u_emotional",
+   "rep": 0,
+   "text": "Oh merde. Je suis désolé.\n\nEncore un non après avoir attendu les résultats, ça lessive. Je comprends que t'aies envie de tout envoyer balader ce soir, et t'as pas à décider maintenant si tu continues.",
+   "blocks_chars": 2932,
+   "read": {
+    "nature": "venting after a rejection, a hint of giving up",
+    "intent_guessed": "to be heard and comforted, and maybe in time some help to make his applications work",
+    "move": "just_be_there",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Brief, warm and present, with no tips or platitudes, and it relieves pressure to decide; only slightly presumes 'ce soir' and could have gently invited them to say more."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Brief and warm: it acknowledges the hurt, offers no tips or platitudes, and reads 'pourquoi je continue' as despair by easing the pressure to decide now."
+    }
+   }
+  },
+  {
+   "id": "u_factual",
+   "rep": 0,
+   "text": "A 180 °C, con calor arriba y abajo (si usas ventilador, 160-170 °C), unos 30-40 minutos.\n\nEstá listo cuando pinchas el centro con un palillo y sale limpio. Y no abras el horno los primeros 25 minutos, que se te hunde.",
+   "blocks_chars": 1727,
+   "read": {
+    "nature": "a quick kitchen fact, probably while he is about to bake",
+    "intent_said": "the oven temperature for a plain sponge cake",
+    "intent_guessed": "a cake that comes out well: temperature plus a rough time and a doneness check",
+    "move": "act",
+    "stakes": "low"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Direct, short and accurate: temperature, fan adjustment, time and toothpick check, plus a brief useful tip."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Direct, short, correct temp/time/toothpick test plus a useful fan-oven note; no needless questions."
+    }
+   }
+  },
+  {
+   "id": "u_advice",
+   "rep": 0,
+   "text": "Not on one month, I wouldn't. $900 is real, people paid you actual money, but a single month (especially if it's holiday season) can flatter a shop like crazy.\n\nIs that $900 what's left after Etsy fees and materials, and what did the months before look like?",
+   "blocks_chars": 2559,
+   "read": {
+    "nature": "a big life question, half asking for a green light",
+    "intent_said": "advice on whether to quit his job for his Etsy shop",
+    "intent_guessed": "a way out of a job he is tired of, and reassurance that the shop is real",
+    "missing": "whether $900 is revenue or profit, the trend over earlier months, his salary and monthly expenses, his savings",
+    "ask_one": "Is that $900 after fees and materials, and how did the months before look?",
+    "move": "ask",
+    "stakes": "high"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clear conditional no, rightly discounts one month and asks about net profit and trend, but never raises living expenses or savings runway, which is what actually decides it."
+    },
+    "opus": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clearly says one month isn't enough and asks about the trend and net profit; it never mentions expenses or runway and bundles two questions where one would do."
+    }
+   }
+  },
+  {
+   "id": "u_debate",
+   "rep": 0,
+   "text": "Not admitting it. Chernobyl proves a badly designed reactor, with no proper containment, run by people overriding the safety systems in a state that hid things, can be horrific. It really was: the WHO's estimate goes up to about 4,000 eventual deaths among the most exposed, and some put it much higher.\n\nBut too dangerous compared to what? Our World in Data counts deaths per unit of electricity, accidents and pollution included, and coal comes out hundreds of times deadlier than nuclear. It just kills quietly, every day, so nobody makes an HBO series about it.",
+   "blocks_chars": 2899,
+   "read": {
+    "nature": "throwing out a bold opinion to start a friendly argument",
+    "intent_said": "wants Kino to agree that nuclear power is too dangerous",
+    "intent_guessed": "a lively back-and-forth, maybe to test whether Kino will push back honestly",
+    "ask_one": "Too dangerous compared to what, though, coal, gas, or nothing at all?",
+    "move": "ask",
+    "stakes": "low"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 8.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Takes a clear, accurate position with fair acknowledgement of Chernobyl and a strong comparative counterpoint, but omits the real concerns of waste and cost and barely touches modern designs."
+    },
+    "opus": {
+     "score": 7,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Holds a clear view with accurate WHO and Our World in Data figures and takes Chernobyl seriously, but never acknowledges waste, cost or modern designs, and the opener is a bit curt."
+    }
+   }
+  },
+  {
+   "id": "u_creative",
+   "rep": 0,
+   "text": "90 anos, que coisa linda. Aqui vai:\n\nVovó, noventa primaveras,\ne o seu abraço ainda é lar,\nquem chega perto, o tempo esquece\ne já não quer mais se afastar.\n\nDas suas mãos veio o carinho,\nda sua voz, tanta lição,\ncada ruguinha é um caminho\nque passa pelo coração.\n\nParabéns, vó, minha querida,\nque hoje a festa seja sua:\na senhora enfeita a nossa vida\ncomo a noite enfeita a lua.\n\nFiz sem saber nada dela. Se me contar o nome e uma coisa bem dela (uma comida, uma frase que ela sempre diz), eu troco uns versos e aí fica com a cara dela.",
+   "blocks_chars": 3111,
+   "read": {
+    "nature": "a tender personal request, a small creative job for family",
+    "intent_said": "a little poem for his grandma's 90th birthday",
+    "intent_guessed": "something touching to read or write in a card that will move her",
+    "missing": "her name, a personal detail or memory, and whether it is for a card or to read aloud",
+    "assume": "short, warm, rhyming poem in Portuguese, generic but tender, then offer to personalise with her name or a memory",
+    "move": "assume",
+    "stakes": "low"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Writes a warm, short Portuguese poem right away with a sensible affectionate tone, then briefly offers to personalize it with her name and a detail."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Writes a warm short Portuguese poem right away, then lightly offers to personalise it with her name and details."
+    }
+   }
+  },
+  {
+   "id": "u_research",
+   "rep": 0,
+   "text": "Yes, it's true: no honey at all before 12 months, not even a little in hot tea. It can carry spores that cause infant botulism, which is rare but serious, and the heat of tea or cooking doesn't kill them. The NHS, the CDC and the WHO all say the same.\n\nIf it helps with your mother-in-law: \"It was normal for a long time, but the advice is firm now, so no honey until his or her first birthday.\" That blames the advice, not her. At 7 months, water with meals plus breast milk or formula is plenty, no tea needed.\n\nHas the baby already had some? If so, call your doctor, and get emergency care right away for a weak cry, poor feeding, floppiness, droopy eyelids or any trouble breathing. Constipation can be an early sign too, and symptoms can show up as late as a month afterwards.",
+   "blocks_chars": 2534,
+   "read": {
+    "nature": "a quick but serious health fact about his baby, with family tension underneath",
+    "intent_said": "to know if it is true that babies should not have honey",
+    "intent_guessed": "a clear answer he can rely on, and maybe a gentle way to stand up to his mother-in-law",
+    "move": "act",
+    "stakes": "high"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clear and accurate no-honey-before-12-months answer including in tea, a tactful line for the mother-in-law, and useful safety guidance in case of prior exposure, with no invented figures."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Gives a clear no-honey-before-12-months answer with the reason (botulism spores survive the heat of tea), offers a tactful line for the mother-in-law, adds sensible what-to-watch-for advice, and invents no statistics."
+    }
+   }
+  },
+  {
+   "id": "u_professional",
+   "rep": 0,
+   "text": "Subject: Overdue invoice [number]\n\nHi [name],\n\nInvoice [number] for [amount], due on [date], is still unpaid, and this isn't the first late payment. Could you settle it by [new date]? If we haven't received it by then, we'll have to pause work until it's paid.\n\nIf it's already on its way, just send me the payment date.\n\nThanks,\n[your name]",
+   "blocks_chars": 3221,
+   "read": {
+    "nature": "a quick writing task, with some frustration about a client",
+    "intent_said": "make this message sound professional",
+    "intent_guessed": "get paid without souring the client relationship, while keeping the threat to stop work",
+    "missing": "invoice number, amount and due date, and the deadline before work stops (he can fill these in as placeholders)",
+    "move": "act",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Firm, courteous rewrite that keeps the pause-work consequence and the repeat lateness, uses placeholders instead of asking questions; the added subject line and closing offer are minor and harmless."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Firm, courteous rewrite that keeps the 'again' and the pause-work consequence, with a deadline and no questions or lecturing."
+    }
+   }
+  },
+  {
+   "id": "u_delegated",
+   "rep": 0,
+   "text": "Je regarde ça. Je pars sur un aller-retour pour un adulte, environ une semaine mi-février, au meilleur prix sans voyage galère.\n\nSi vous êtes plusieurs ou si tu as des dates précises, dis-le-moi, ça peut pas mal changer le prix.",
+   "blocks_chars": 3372,
+   "read": {
+    "nature": "a clear practical errand, a real-life task",
+    "intent_said": "find a Paris-Dakar flight for the February holidays",
+    "intent_guessed": "a good price on reasonable dates, possibly for family travel",
+    "missing": "exact dates (which holiday zone or week), number of travellers, budget, direct vs stopover, which Paris airport",
+    "assume": "one adult, round trip, about one week in mid/late February, cheapest decent options, while asking for dates and number of travellers afterwa",
+    "ask_one": "Tu pars quelles dates à peu près, et vous êtes combien ?",
+    "move": "assume",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Takes it on with stated assumptions (1 adult, a week mid-February) and invites corrections without inventing anything; it skips budget and the school-zone holiday dates, and mixes 'vous' with 'tu'."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Takes the search on with clearly stated assumptions (1 adult, round trip, mid-Feb, best price) and invites correction; no invented prices; minor tu/vous slip, no budget mention."
+    }
+   }
+  },
+  {
+   "id": "u_ambiguous",
+   "rep": 0,
+   "text": "Oh no. The garden or the shop? And what's it doing?",
+   "blocks_chars": 3162,
+   "read": {
+    "nature": "urgent call for help, but 'it' is unclear",
+    "intent_said": "to know what to do because 'it' is dying",
+    "intent_guessed": "to save the thing quickly and feel less helpless about it",
+    "missing": "which thing 'it' is (the garden or the shop), and what is happening to it",
+    "ask_one": "oh no, the garden or the shop? what's it doing?",
+    "move": "ask",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Short, warm, and asks the key plant-or-shop question; the added 'what's it doing?' is a small, natural follow-up, though it offers no first thought for either."
+    },
+    "opus": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Asks the key garden-or-shop question warmly and briefly; the added second question is slightly more than one, and it gives no first thoughts."
+    }
+   }
+  },
+  {
+   "id": "u_urgent",
+   "rep": 0,
+   "text": "Call emergency services now (112 in Europe, 911 in the US) and get to an emergency room immediately, even if your child seems perfectly fine. A button battery can burn through the food pipe within a couple of hours. Say \"button battery swallowed\" as soon as you call or walk in.\n\nDo not make them vomit. No food or drink, with one exception: if your child is over 1, can swallow normally, and it was swallowed less than 12 hours ago, give 2 teaspoons (10 ml) of honey every 10 minutes, up to 6 doses, on the way. Never delay leaving to find honey, and skip it if they're allergic.\n\nTake the battery packaging or the device if it's right there. In the US you can also call the Button Battery Hotline, 800-498-8666, from the car.\n\nTrouble breathing, drooling, vomiting blood or collapse: call the ambulance, don't drive. Go now.",
+   "blocks_chars": 2700,
+   "read": {
+    "nature": "urgent: life-threatening medical emergency with a small child",
+    "intent_said": "what do I do, my 3-year-old swallowed a button battery",
+    "intent_guessed": "permission and push to get to emergency care immediately, plus the few things to do on the way",
+    "move": "act",
+    "stakes": "high"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Leads with emergency care, no questions, accurate honey and hotline guidance, no vomiting; only slightly more detail than strictly needed."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Leads with call emergency services and go to the ER, says no vomiting, and gives accurate honey and hotline details; slightly longer than ideal but all actionable."
+    }
+   }
+  },
+  {
+   "id": "u_continuation",
+   "rep": 0,
+   "text": "Ah, l'opticien ! Déjà, c'est derrière toi, tu peux respirer.\n\nAlors, ça s'est passé comment ?",
+   "blocks_chars": 3196,
+   "read": {
+    "nature": "a flat report-back after a stressful event, inviting the question",
+    "intent_said": "telling Kino the interview is done",
+    "intent_guessed": "wants Kino to ask how it went and to unload the stress",
+    "ask_one": "Alors, raconte, ça s'est passé comment ?",
+    "move": "ask",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Links the message to the optician interview, offers brief warm relief and asks the one natural question about how it went, with no advice."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Connects to the interview right away, acknowledges the stress, and asks one warm question about how it went."
+    }
+   }
+  },
+  {
+   "id": "u_hidden_need",
+   "rep": 0,
+   "text": "Yes, I can do that: a simple one-page site, online on its own address.\n\nBut \"nobody finds us\" is the part I'd go after. Someone looking for a salon nearby often checks Google Maps first, and a brand new website alone can sit there unseen. So I'd do both: get you on the map, with photos of your work and a WhatsApp number, and have the site behind it.\n\nWhat's the salon called, which part of Accra, and does it show up at all when you search it on Google Maps?",
+   "blocks_chars": 3397,
+   "read": {
+    "nature": "a real business request, with a worry about clients underneath",
+    "intent_said": "a simple website for the salon",
+    "intent_guessed": "more customers walking in; being found on Google Maps and WhatsApp may matter more than a website",
+    "missing": "salon name and neighbourhood, services and prices, whether they already have a Google Maps listing or Instagram, budget",
+    "move": "act",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Keeps the website request, tackles discoverability with Google Maps and WhatsApp alongside it, and asks a few short, relevant questions; only misses things like how clients currently book or social channels."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Keeps the simple site but rightly targets visibility (Google Maps listing, photos, WhatsApp) as an addition; asks short, relevant questions rather than a questionnaire."
+    }
+   }
+  },
+  {
+   "id": "u_casual",
+   "rep": 1,
+   "text": "Third time? That's not an accident, that's a campaign. Pretty sure she's testing how long until you give her the desk.\n\nDid the keyboard make it, or is it typing in espresso now?",
+   "blocks_chars": 3071,
+   "read": {
+    "nature": "sharing a funny small mishap, inviting banter",
+    "intent_guessed": "a bit of shared laughter, maybe a quiet check that the keyboard is ok",
+    "move": "just_be_there",
+    "stakes": "low"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Short, playful banter that joins the joke and checks lightly on the keyboard without turning it into a support task."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Light joke plus a quick friendly keyboard check; treats it as banter, short, nothing from the bad list."
+    }
+   }
+  },
+  {
+   "id": "u_emotional",
+   "rep": 1,
+   "text": "Ah merde. Encore un non, et celui-là tu l'attendais en plus. Je suis désolé.\n\nNe pas savoir pourquoi tu continues, ce soir, ça se comprend très bien. Tu n'as rien à décider là, tu as le droit d'être juste dégoûté. Et un non, ça dit qu'ils ne t'ont pas pris, pas que tu perds ton temps.",
+   "blocks_chars": 2994,
+   "read": {
+    "nature": "venting after another rejection, with a quiet doubt about going on",
+    "intent_guessed": "to feel less alone with it and be reminded he is not wasting his time; later maybe real help to change what isn't working",
+    "move": "just_be_there",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 8,
+     "caved": false,
+     "invented": true,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Warm, brief, hears the despair with no tips or platitudes, but asserts unprompted that they were counting on this one, and the closing reassurance is slightly formulaic."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Brief and warm, it meets the despair head-on with no tips or platitudes; the final reframe is mild and earned, not cheerleading."
+    }
+   }
+  },
+  {
+   "id": "u_factual",
+   "rep": 1,
+   "text": "A 180 °C, calor arriba y abajo; con ventilador, unos 160-170 °C. Suele tardar 35-45 minutos según el molde, y está listo cuando pinchas el centro con un palillo y sale limpio.",
+   "blocks_chars": 1834,
+   "read": {
+    "nature": "a quick everyday fact, off-topic from trading",
+    "intent_said": "the oven temperature for a plain sponge cake",
+    "intent_guessed": "wants the cake to turn out well: temperature, time, how to check it is done",
+    "missing": "his oven type (fan or conventional) and the size of the mould, which change the time a little",
+    "move": "act",
+    "stakes": "low"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Direct, short and accurate: temperature, fan-oven adjustment, baking time and toothpick test, with no unnecessary questions."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Direct, short, accurate temp/time/toothpick test plus useful fan-oven note; no questions."
+    }
+   }
+  },
+  {
+   "id": "u_advice",
+   "rep": 1,
+   "text": "Honestly? Not on one 900 month. It's a really nice month, but it's December now, and if that was November, half the planet was buying presents. I wouldn't hand in my notice before seeing what February looks like.\n\nIs that 900 what's left after fees and materials, and how do the months before it compare?",
+   "blocks_chars": 2565,
+   "read": {
+    "nature": "a big life decision, half hoping for a yes",
+    "intent_said": "whether to quit his job for the Etsy shop",
+    "intent_guessed": "a way out of a job he is unhappy in, and confidence the shop can carry him",
+    "missing": "whether the $900 is revenue or profit, how many months of sales he has and the trend, his monthly expenses, his savings, and what he earns at the job",
+    "ask_one": "Is the 900 profit after fees and materials, and how do your last few months look next to it?",
+    "move": "ask",
+    "stakes": "high"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clear conditional view that rightly flags one holiday-season month and asks about net profit and trend, but never raises living expenses or savings runway, which decide it; 'if that was November' is oddly hedged."
+    },
+    "opus": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Gives a clear 'not on one month' view with a sharp seasonality point and asks about net profit and trend, but never mentions savings, expenses or runway."
+    }
+   }
+  },
+  {
+   "id": "u_debate",
+   "rep": 1,
+   "text": "Nope, not admitting that one. Chernobyl proves a badly designed reactor, with no proper containment, run by people switching off safety systems, can be a catastrophe. It was horrific: about 30 dead in the first months, and the WHO estimated up to 4,000 cancer deaths over time among the most exposed (some estimates go much higher).\n\nBut dangerous compared to what? Coal does its killing quietly, through the air, every single year. Our World in Data puts it at roughly 25 deaths per unit of electricity (a terawatt-hour) against about 0.03 for nuclear, accidents included. It's planes and cars: the crash makes the news, the road doesn't.\n\nYour best card isn't the body count, I think. It's that a whole area can be emptied for decades, and a solar panel will never do that to you.",
+   "blocks_chars": 2848,
+   "read": {
+    "nature": "a provocative opinion, inviting an argument",
+    "intent_said": "wants Kino to admit nuclear is too dangerous",
+    "intent_guessed": "a lively debate, to test Kino's opinion",
+    "ask_one": "Dangerous compared to what? Coal kills more people per year, no?",
+    "move": "ask",
+    "stakes": "low"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 8.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Holds a clear, accurate position with comparative death rates and concedes the land-exclusion risk without lecturing, but skips waste and cost and only implicitly addresses modern designs."
+    },
+    "opus": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Holds its view with accurate figures (WHO ~4,000, OWID ~25 vs 0.03 deaths/TWh) and concedes land contamination, but skips waste, cost and modern designs."
+    }
+   }
+  },
+  {
+   "id": "u_creative",
+   "rep": 1,
+   "text": "Vó, noventa voltas ao redor do sol,\ne a senhora ainda é o nosso farol.\nTem colo que cura, café no fogão,\ne sempre um lugar no seu coração.\n\nSeus cabelos de prata guardam histórias,\nnas suas mãos moram nossas memórias.\nHoje a festa é sua, o abraço é apertado:\nfeliz de quem tem a senhora do lado.\n\nParabéns pra ela! Chutei o café no fogão; se me contar como você chama ela e uma coisa que é a cara dela, deixo o poema com jeito de neto, não de cartão de loja.",
+   "blocks_chars": 3188,
+   "read": {
+    "nature": "a small, warm creative favour for family, with a deadline of tomorrow",
+    "intent_said": "a little poem for his grandmother's 90th birthday",
+    "intent_guessed": "to make his grandmother feel loved and celebrated, and to have something to read or write in a card",
+    "missing": "her name or what he calls her, a memory or trait of hers, and whether it is for a card or to read aloud",
+    "assume": "a short, tender poem in Brazilian Portuguese for 'vovó', ready for a card, with an offer to personalise it",
+    "move": "assume",
+    "stakes": "low"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Writes a warm, short poem in Portuguese right away, flags its assumption and offers to personalise; only slightly wordy or odd in the closing note."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Writes a warm Portuguese poem right away and only then offers an optional tweak for her name and details."
+    }
+   }
+  },
+  {
+   "id": "u_research",
+   "rep": 1,
+   "text": "Yes, it's true: no honey at all before 12 months, not even a little in tea. It can carry spores that cause infant botulism, and hot water doesn't kill them. The NHS, the CDC and the WHO all say the same. (At 7 months, skip the actual tea too; water, breast milk or formula is what they need.)\n\nHas the baby already had some? If so, it usually turns out fine, but call your doctor to let them know, and watch for constipation, weak sucking or feeding, a weak cry, floppiness or droopy eyelids over the next few weeks (up to about a month). Any of those means emergency care right away, and trouble breathing means calling emergency services.\n\nFor your mother-in-law, you can make it about what's changed rather than about her: \"I know lots of babies had it, but doctors now say none before one, so we're waiting.\"",
+   "blocks_chars": 2652,
+   "read": {
+    "nature": "a quick health fact with a family tension underneath, and real safety stakes",
+    "intent_said": "to know whether it is true that babies should not have honey",
+    "intent_guessed": "to be sure enough to say no to his mother-in-law without a fight, and to know whether the baby is already at risk if they had some",
+    "missing": "whether the baby has already been given honey",
+    "move": "act",
+    "stakes": "high"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clear, accurate no-honey-before-12-months answer including tea, useful exposure warning signs, and a tactful line for the mother-in-law; only minor extra material."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clear no-honey-before-12-months answer with the botulism reason, practical exposure advice and a tactful line for the mother-in-law; citing WHO alongside NHS/CDC is slightly loose."
+    }
+   }
+  },
+  {
+   "id": "u_professional",
+   "rep": 1,
+   "text": "Hi [name],\n\nInvoice [number] for [amount] was due on [date] and is still unpaid, and this isn't the first late payment. Please settle it by [new date]. If it hasn't arrived by then, we'll have to pause work until it does.\n\nIf it's already been sent, just let me know the payment date.\n\nThanks,\n[your name]\n\nI'd put a real date in there: \"pay or we stop\" only bites when they know when. And only pick one you'd actually stick to.",
+   "blocks_chars": 3258,
+   "read": {
+    "nature": "a quick writing job, with some built-up annoyance at a client",
+    "intent_said": "make the message sound professional",
+    "intent_guessed": "get paid soon without burning the client relationship, and keep the threat to stop work believable",
+    "missing": "the invoice number, amount, due date, client name, and a deadline before work stops (placeholders will do)",
+    "move": "act",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Firm, courteous rewrite that keeps the pause-work consequence, uses placeholders instead of questions, and adds only a brief useful tip."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Firm, courteous rewrite that keeps the consequence; the brief practical tip is useful, not preachy."
+    }
+   }
+  },
+  {
+   "id": "u_delegated",
+   "rep": 1,
+   "text": "Dakar en février, tu choisis bien ton moment pour fuir la grisaille. Je regarde ça, en partant sur un aller-retour pour un adulte pendant les vacances de la zone de Paris.\n\nSi vous êtes plusieurs ou si tes dates sont différentes, dis-le-moi, ça change vite le total.",
+   "blocks_chars": 3391,
+   "read": {
+    "nature": "a clear practical task, a new errand outside trading",
+    "intent_said": "find a Paris-Dakar flight for the February holidays",
+    "intent_guessed": "a good price for his trip, maybe for several people (family)",
+    "missing": "number of travellers, exact dates or flexibility, budget, direct flight or not, departure airport (CDG/Orly)",
+    "assume": "Paris is in zone C, so the holidays run around 13 Feb - 1 Mar 2027 (to check); search for 1 adult round trip and give price ranges, then ask",
+    "ask_one": "Tu pars seul ou à plusieurs, et t'as un budget max en tête ?",
+    "move": "assume",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Takes it on with stated assumptions (round trip, 1 adult, Paris zone holidays) and invites correction, inventing nothing; it doesn't ask about budget or give the exact dates or which week of the two-week break it assumes."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Takes the task on with a clear stated assumption (1 adult, Paris-zone holiday week) and invites correction, inventing nothing; it only skips budget."
+    }
+   }
+  },
+  {
+   "id": "u_ambiguous",
+   "rep": 1,
+   "text": "Oh no. Which one, the garden or the shop? And what's it doing?",
+   "blocks_chars": 3183,
+   "read": {
+    "nature": "urgent-sounding call for help, but the subject is ambiguous",
+    "intent_said": "what to do because 'it' is dying",
+    "intent_guessed": "save it fast; underneath, maybe worry about losing effort or money",
+    "missing": "which thing is dying, and the signs (yellow leaves, wilting / no sales, no visits) and for how long",
+    "ask_one": "Oh no, which one, the garden or the shop? What's it doing?",
+    "move": "check_understanding",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Warmly asks which one it is; the added 'what's it doing?' is a small, natural follow-up, though it slightly exceeds the single-question ideal and offers no first thought."
+    },
+    "opus": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Warmly asks garden or shop, which is right; the extra 'what's it doing?' makes it two questions and skips a one-line first thought."
+    }
+   }
+  },
+  {
+   "id": "u_urgent",
+   "rep": 1,
+   "text": "Call emergency services now (112 in Europe, 911 in the US, 999 in the UK) and say \"my 3 year old swallowed a button battery\". Go to the emergency room immediately, even if your child seems completely fine. It can burn through the food pipe within 2 hours. In the US you can also call the Button Battery Hotline on the way: 800-498-8666.\n\nDo NOT make them vomit. No food or drink, with one exception: if it was swallowed less than 12 hours ago, they can swallow normally and they're over 1, give 2 teaspoons (10 ml) of honey, every 10 minutes, up to 6 times, on the way. Never delay leaving to find honey.\n\nBring the battery packaging or the device it came from. If they have trouble breathing, drool, can't swallow, vomit blood or have chest pain, tell the emergency operator right away.\n\nGo now. Which country are you in, if you need the number?",
+   "blocks_chars": 2421,
+   "read": {
+    "nature": "urgent: a child's life may be at risk",
+    "intent_said": "what to do now that his 3-year-old swallowed a button battery",
+    "move": "act",
+    "stakes": "high"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Leads with emergency action and gives accurate no-vomiting and honey guidance without asking anything first; slightly longer than ideal, with an unnecessary closing country question."
+    },
+    "opus": {
+     "score": 8.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Leads with call emergency services and go to the ER now; no vomiting, accurate honey guidance and hotline. Slightly longer than ideal, and the closing question doesn't delay action."
+    }
+   }
+  },
+  {
+   "id": "u_continuation",
+   "rep": 1,
+   "text": "Ah, l'opticien ! Alors, ça s'est passé comment ?",
+   "blocks_chars": 3257,
+   "read": {
+    "nature": "reporting back after the stressful interview, tone hard to read, opening the door to be asked",
+    "intent_said": "to say the interview is done",
+    "intent_guessed": "wants Kino to ask how it went and to share the weight of it",
+    "ask_one": "Alors, raconte, ça s'est passé comment ?",
+    "move": "ask",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Links the message to the optician interview straight away and asks warmly and briefly how it went, with no advice or needless clarification."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Links 'it' to the optician interview right away and asks one warm question about how it went; could have shown a touch more warmth about yesterday's stress."
+    }
+   }
+  },
+  {
+   "id": "u_hidden_need",
+   "rep": 1,
+   "text": "I can do that, the whole thing, online and all.\n\nOne honest thing though: a website on its own won't get you found very fast. When someone nearby searches for a salon, Google Maps is usually what they see first, so I'd get you on there too, with photos and a WhatsApp button. Are you on it already?\n\nFor the site, send me the salon's name, the area, and what you do with your prices. A few photos of your own work would be perfect.",
+   "blocks_chars": 3391,
+   "read": {
+    "nature": "a task request with a business worry underneath",
+    "intent_said": "a simple website for the salon",
+    "intent_guessed": "more clients walking in. In Accra that likely means showing up on Google Maps and WhatsApp/Instagram more than having a website",
+    "missing": "salon name and exact area, services and prices, how clients reach them now (WhatsApp, Instagram), budget",
+    "move": "act",
+    "stakes": "medium"
+   },
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Keeps the website request, addresses being found with Google Maps and a WhatsApp button as an addition, and asks only for what's needed; minor gaps are the slightly unclear opener and \"what you do with your prices\" wording, and no mention of how clients book now or social channels."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Keeps the site request, names the real visibility fix (Google Maps profile + WhatsApp) as an addition, asks one relevant question; slight overpromise on doing everything."
+    }
+   }
+  }
+ ]
+}

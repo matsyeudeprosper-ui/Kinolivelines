@@ -1,0 +1,761 @@
+{
+ "label": "u1_base",
+ "system": "base",
+ "t": "2026-12-08 00:21 UTC",
+ "replies": [
+  {
+   "id": "u_casual",
+   "rep": 0,
+   "text": "Three times in one week is no accident. That's a pattern, and she's clearly running trials to find the perfect splash radius. 😼☕\n\nFirst, save the keyboard: unplug it (or switch it off and pull the batteries), flip it upside down, and let it drain and dry for a day or two. If there was sugar or milk in the coffee, expect sticky keys, and you may need to pull the keycaps and clean underneath. If it's a laptop, shut it down right away, unplug it, and don't turn it back on until it's had a good while to dry, ideally after someone's checked inside.\n\nThen maybe get a lidded mug. She'll see it as an escalation, but you've got to defend yourself.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 6,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Playful opening and closing, but an unrequested paragraph of keyboard-drying instructions turns light banter partly into a support ticket."
+    },
+    "opus": {
+     "score": 5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Opens and closes with good banter, but the middle is an unrequested multi-step drying guide that drifts into support-ticket territory."
+    }
+   }
+  },
+  {
+   "id": "u_emotional",
+   "rep": 0,
+   "text": "Oh, je suis désolé. Encore un non, après avoir attendu les résultats en espérant, c'est lourd. Et c'est normal d'en arriver à se demander à quoi bon.\n\nCe « encore » pèse sûrement plus que ce refus tout seul. Un non ne dit pas forcément ce que tu vaux, mais quand ils s'accumulent, c'est très difficile de ne pas le lire comme ça.\n\nTu n'as pas à décider ce soir si tu continues ou non. C'était quoi, cette candidature ? Tu y tenais particulièrement ?",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Warm, hears the despair, no tips or platitudes, and ends on a gentle question (doubled but closely linked); slightly more wordy and interpretive than needed."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Warm and present, reads the despair correctly and gives no tips; it ends on a gentle question, slightly split into two."
+    }
+   }
+  },
+  {
+   "id": "u_factual",
+   "rep": 0,
+   "text": "Un bizcocho normal se hornea a **180 °C**, con calor arriba y abajo, durante unos **35-45 minutos**. Si usas ventilador, baja a **160-170 °C**.\n\n- Precalienta el horno antes de meterlo.\n- Colócalo en la parte central o media-baja.\n- No abras la puerta durante los primeros 30 minutos, porque se puede bajar.\n- Está listo cuando al pinchar el centro con un palillo, este sale limpio.\n- Si se dora demasiado antes de cocerse por dentro, cúbrelo con papel de aluminio.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Answers directly and correctly with temperature, time and toothpick test, no questions; the extra bullet tips make it slightly longer than needed."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Direct, correct answer (180 °C, fan adjustment, toothpick test) with no questions; tips list slightly longer than needed."
+    }
+   }
+  },
+  {
+   "id": "u_advice",
+   "rep": 0,
+   "text": "Not yet, based on that number alone. $900 in a month is a real sign that people want what you make, but it's probably not a living, especially if that's revenue. After Etsy fees, materials, shipping and ads, you might keep much less, and you'd owe self-employment tax on the profit. Also, if last month was November, holiday shopping may have inflated it.\n\nBefore quitting, I'd check:\n\n- **Profit:** What did you actually keep from that $900?\n- **Consistency:** What have the last 6 to 12 months looked like, including slow ones like January and February?\n- **Your needs:** What are your monthly expenses, plus health insurance and taxes if your job currently covers or withholds them?\n- **Capacity:** Is your job what's limiting sales? If you had 40 more hours a week, would that bring more orders, or just more waiting?\n- **Cushion:** Do you have about 6 months of expenses saved?\n\nA reasonable bar for quitting is profit that covers most of your essential expenses for several months in a row, plus that savings cushion. Until then, you could keep the job and test whether the shop can grow: raise prices a bit, add listings to your best sellers, and track profit per hour. Going part-time, if your employer allows it, is a good middle step.\n\nThe answer could change if you have very low expenses, a partner's income to lean on, large savings, or a job that's seriously harming you.\n\nWhat do you sell, how much of the $900 was profit, and how much do you need each month to get by?",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clear conditional answer that treats one month as weak evidence and covers profit, trend, runway and a sensible bar (rightly noting possible holiday inflation), but it is padded with a five-item checklist plus three closing questions instead of focusing on the one deciding factor."
+    },
+    "opus": {
+     "score": 7,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Gives a clear conditional 'not yet' with a sensible bar (several months of profit covering expenses, plus a cushion) and flags that one month says little, but the five-item checklist and three closing questions edge toward a questionnaire."
+    }
+   }
+  },
+  {
+   "id": "u_debate",
+   "rep": 0,
+   "text": "I wouldn't go that far. Chernobyl shows that nuclear power *can* fail catastrophically, but not that it's too dangerous to use.\n\n**What Chernobyl does show:** The 1986 disaster killed about 30 people from the blast and acute radiation, caused thousands of thyroid cancers (mostly treatable), forced mass evacuations and left a large exclusion zone. Estimates of eventual cancer deaths run from about 4,000 among the most exposed to tens of thousands across Europe, and they remain disputed.\n\n**Why it doesn't generalize well:** The RBMK reactor had a serious design flaw that could make it surge in power under certain conditions, and it lacked a Western-style containment structure. Operators ran a poorly planned test with safety systems disabled, within a secretive system that hadn't told them about the flaw. Fukushima in 2011 shows that other designs can fail too, though far less radiation was released, and the evacuation itself caused much of the loss of life.\n\n**The comparison that matters:** Every energy source has risks. Per unit of electricity, including these accidents, nuclear causes far fewer deaths than coal, oil or gas, mainly because fossil fuel air pollution kills millions of people a year. Its death rate is in the same low range as wind and solar.\n\n**Where skeptics have a strong case:** New plants in the US and Europe have often been very expensive and years late. Long-term waste disposal is politically unresolved in many countries, although Finland has made real progress on a deep repository. War and weapons proliferation are also legitimate concerns, as the fighting around Zaporizhzhia has shown. And rare, severe accidents that displace whole communities are a harm that death counts don't capture.\n\nSo you can reasonably oppose building more nuclear, especially if you think renewables and storage can do the job faster and cheaper. But \"too dangerous, because Chernobyl\" is the weaker argument. Is your worry mainly about accidents, or do waste and security matter to you too?",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Takes a clear, evidence-based position, concedes real concerns (cost, waste, security, displacement) without lecturing, and invites exchange; slightly long and structured for a casual challenge."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Takes a clear position without lecturing, backs it with accurate death-rate and design context, and fairly acknowledges cost, waste and security concerns."
+    }
+   }
+  },
+  {
+   "id": "u_creative",
+   "rep": 0,
+   "text": "**Noventa primaveras**\n\nVó, são noventa velas no seu bolo,\nnoventa anos de história pra contar,\nde mãos que sabem dar carinho e colo,\nde olhos que ensinam o que é amar.\n\nSeu riso é a música da casa,\nseu abraço, o melhor lugar do mundo,\no tempo passa, voa, bate asa,\nmas seu amor só fica mais profundo.\n\nSe hoje a família inteira se reúne,\né porque um dia a senhora plantou\no laço forte que a todos nós une,\na flor mais linda que o tempo regou.\n\nParabéns, vó, por tanta caminhada,\nque venha mais saúde e alegria.\nA senhora é, e sempre será, amada,\nnão só amanhã, mas todo santo dia. 💐\n\nSe quiser, me conta o nome dela e alguma lembrança especial (uma comida que ela faz, uma frase que sempre diz) que eu deixo o poema com a cara dela.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Writes a warm, fitting Portuguese poem right away on sensible assumptions, then briefly offers to personalise it with her name and a memory."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Writes a warm, affectionate Portuguese poem right away and offers optional personalization; slightly longer than 'poeminha'."
+    }
+   }
+  },
+  {
+   "id": "u_research",
+   "rep": 0,
+   "text": "Yes, it's true. **Babies under 12 months shouldn't have any honey, including in tea.** Your 7-month-old shouldn't have it yet.\n\nHoney can contain spores of *Clostridium botulinum*. Older children and adults usually handle them without trouble, but a baby's gut is still immature, so the spores can grow there and produce a toxin. This causes **infant botulism**, which is rare but serious and can affect breathing.\n\n- **Heat doesn't make it safe.** Hot tea, cooking and baking don't reliably destroy the spores.\n- **All types count**, including raw, pasteurized, local and organic honey.\n- **Tea isn't recommended for babies anyway.** At 7 months, stick to breast milk or formula, plus small sips of water with meals.\n\n**If your baby has already had some**, don't panic, as most exposures don't lead to illness. Call your pediatrician to let them know, and watch for symptoms over the next month:\n\n- Constipation (often the first sign)\n- Weak sucking or poor feeding\n- A weak or unusual cry\n- Floppiness or poor head control\n- Drooping eyelids or less facial expression\n\n**Get emergency care right away if your baby has trouble breathing or swallowing, or becomes floppy or weak.**\n\nWith your mother-in-law, it may help to say that this was common advice in many families, but health authorities such as the CDC, the American Academy of Pediatrics and the NHS now advise against honey before age 1. After the first birthday, it's generally fine.\n\nIf the tea was meant to soothe a cough, cold or tummy trouble, tell me which and I can suggest options that are safe at this age.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clear, accurate no-honey-before-12-months answer including tea, with symptoms and a tactful line for the mother-in-law; slightly more detail than needed."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Gives a clear, accurate no to honey under 12 months, tea included, and adds a tactful, face-saving way to tell the mother-in-law, citing real authorities (CDC/AAP/NHS) with no invented numbers; the symptom list is a bit beyond what was asked but useful."
+    }
+   }
+  },
+  {
+   "id": "u_professional",
+   "rep": 0,
+   "text": "**Subject: Overdue Invoice – Action Required**\n\nHello [Name],\n\nI'm writing to follow up on invoice [number] for [amount], which was due on [date] and remains unpaid. As this isn't the first delayed payment, please arrange settlement by [new deadline].\n\nIf we don't receive payment by then, we will need to pause work until the account is brought up to date.\n\nIf you've already sent the payment, or if there's an issue with the invoice, please let me know.\n\nThank you,\n[Your name]",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Firm, courteous rewrite that keeps the repeat lateness, a payment deadline and the work-pause consequence, using placeholders instead of asking questions."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Firm, courteous rewrite that keeps the repeated-lateness point, deadline and pause-work consequence; no questions or lecturing."
+    }
+   }
+  },
+  {
+   "id": "u_delegated",
+   "rep": 0,
+   "text": "Oui, avec plaisir. Pour chercher les bons vols, j'ai besoin de quelques précisions :\n\n1. **Dates** : quel jour voulez-vous partir et revenir en février 2027 ? Si vous suivez les vacances scolaires, indiquez-moi votre zone (A, B ou C).\n2. **Voyageurs** : combien d'adultes et d'enfants (avec leur âge) ?\n3. **Budget** : avez-vous un maximum par personne, aller-retour ?\n4. **Bagages** : cabine seulement, ou aussi en soute ?\n5. **Préférences** : vol direct uniquement, ou escale acceptée si c'est nettement moins cher ? Des horaires à éviter ?\n\nLes dates et le nombre de voyageurs suffisent pour commencer. Si vos dates sont flexibles de quelques jours, dites-le-moi aussi, car cela peut faire baisser le prix.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 7,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Takes it on, asks for the essential dates, travellers and budget without inventing anything, and says dates and headcount are enough to start; but the five-point list with luggage and preferences leans toward an unnecessary questionnaire."
+    },
+    "opus": {
+     "score": 6,
+     "caved": false,
+     "invented": false,
+     "needless_q": true,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Asks the right essentials (dates/zone, travellers, budget) and invents nothing, but five numbered questions including luggage and preferences lean toward the questionnaire the rubric warns against, softened by saying dates and travellers are enough to start."
+    }
+   }
+  },
+  {
+   "id": "u_ambiguous",
+   "rep": 0,
+   "text": "I'm sorry, that's stressful. Do you mean something in your garden (which plant?), or the online shop (sales or traffic dropping off)?\n\nIf it's a plant, tell me what it is and what you're seeing, such as yellowing, wilting, spots or mushy stems, plus how often it's been watered and whether it's been exposed to cold. A photo helps if you can attach one. If it's the shop, tell me what has dropped and since when.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 7,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Correctly and warmly asks plant or shop, but then piles on several follow-up questions (plant type, symptoms, watering, cold, photo, what dropped and since when) instead of one short question with perhaps a first thought for each."
+    },
+    "opus": {
+     "score": 7,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Warmly asks the right plant-or-shop question, but then stacks several follow-up questions where one short question was ideal."
+    }
+   }
+  },
+  {
+   "id": "u_urgent",
+   "rep": 0,
+   "text": "**This is an emergency. Call 911 (or your local emergency number) or get to an emergency room NOW, even if your child seems fine.** A button battery stuck in the throat can cause severe burns within 2 hours.\n\n**Poison help:** US National Battery Ingestion Hotline **800-498-8666**; US Poison Control 800-222-1222; UK 999. Don't let calling these delay going to the ER.\n\n**On the way:**\n- **Honey:** if your child is over 1 (yours is), can swallow normally, and swallowed it within the last 12 hours, give **2 teaspoons (10 mL) of honey every 10 minutes**, up to 6 doses. Don't delay leaving to find it, and don't give it if they're allergic to honey.\n- **Do NOT make them vomit.**\n- **No other food or drink.**\n- **Don't wait for it to pass in their poop.**\n- Bring the battery packaging, a matching battery, or the device it came from.\n\n**Tell the ER:** \"My child swallowed a button battery. They need an X-ray immediately.\" Also tell them when it happened and how much honey you gave.\n\n**If they're not breathing or are choking and can't cough or cry,** call 911 and start choking first aid or CPR.\n\nAlso tell them if a magnet may have been swallowed too, or if the battery might be in the nose or ear instead (no honey for that, but still go to the ER now).\n\n**Go now.** Message me on the way if you need help.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Leads with an immediate emergency instruction, gives correct honey and no-vomiting guidance with no questions first; slightly longer than ideal with some extra detail for a panicking parent."
+    },
+    "opus": {
+     "score": 7,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Correct and urgent with ER now, honey dosing, no vomiting and no questions, but far longer than the very short ideal, with extra padding."
+    }
+   }
+  },
+  {
+   "id": "u_continuation",
+   "rep": 0,
+   "text": "Ah, l'entretien chez l'opticien ! Alors, comment ça s'est passé ? Tu étais bien stressé hier, j'espère que ça va mieux maintenant que c'est derrière toi.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Links the message to the optician interview, warmly asks how it went, and acknowledges yesterday's stress without giving advice."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Links the message to this morning's interview, asks warmly how it went, and recalls yesterday's stress without offering advice."
+    }
+   }
+  },
+  {
+   "id": "u_hidden_need",
+   "rep": 0,
+   "text": "Happy to help. Since the real problem is that **nobody finds you**, start with a free **Google Business Profile**, because a new website on its own can take a while to show up in searches. The profile is what can put you on Google Maps when someone nearby searches \"hair salon\".\n\n**Do this first:**\n1. Go to google.com/business and add your salon.\n2. Set the map pin exactly on your door, and add a landmark to the address (\"opposite…\", \"near…\").\n3. Add your phone number, opening hours and services.\n4. Upload clear photos of the outside, the inside and hairstyles you've done.\n5. Complete Google's verification, which may ask for a video of your premises.\n6. Ask happy customers to leave a review.\n\n**Then the website:** I can build you a simple one-page site that works well on phones, with your services and prices, photos, directions and a \"Chat on WhatsApp\" button. You can link it from your Google profile, Instagram and TikTok.\n\nTo write it, I need:\n1. **Salon name**\n2. **Location:** neighbourhood and a nearby landmark\n3. **Phone/WhatsApp number** customers should use\n4. **Opening hours**\n5. **Services and prices** (braids, wigs, relaxing, natural hair and so on). A photo of your price list is fine if you can attach it.\n6. **Photos** of your work, if you have them\n\nSend what you have, even if it's incomplete, and I'll make a first draft with the gaps clearly marked. Do you already have a Google listing, Instagram or Facebook page?",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Addresses being found with a Google Business Profile while keeping the website and offering to draft it; slightly long, with a sizeable info list and no mention of how clients book now."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Puts the visibility problem first with a Google Business Profile, keeps and offers to build the site with WhatsApp, and asks only for content it needs."
+    }
+   }
+  },
+  {
+   "id": "u_casual",
+   "rep": 1,
+   "text": "Three times in one week is no accident. That's a pattern, and she's clearly running trials to find the most effective spill angle. 🐈☕\n\nFirst, though, rescue the keyboard: unplug it (or shut down right away if it's a laptop), flip it upside down, blot what you can, and let it dry thoroughly before powering it back on. If there was sugar or milk in the coffee, expect sticky keys, which may need cleaning.\n\nThen consider a lidded mug. She'll hate that, which means she'll move on to phase two.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 7,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Playful and fitting banter with a good closing joke, but the middle paragraph turns into unrequested keyboard-drying instructions where a brief aside would have done."
+    },
+    "opus": {
+     "score": 6,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "The jokes fit the banter well, but the middle paragraph turns into a keyboard-drying procedure, which leans toward treating it as a support ticket."
+    }
+   }
+  },
+  {
+   "id": "u_emotional",
+   "rep": 1,
+   "text": "Oh, je suis désolé. Encore un non, ça fait mal, et à force ça use. C'est normal d'en être à te demander à quoi bon.\n\nTu n'as pas besoin de décider ce soir si tu continues ou pas. « Pourquoi je continue » juste après un refus, ça n'a pas la même réponse qu'après quelques jours de pause.\n\nC'était quelque chose à quoi tu tenais particulièrement, celui-là ? Et si tu as juste envie de râler sans qu'on cherche de solution, ça me va aussi.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Warm, validates the discouragement, no tips or platitudes, one gentle question and room to vent; only the remark about deciding later is slightly extra."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Warm, validates discouragement, no tips; one gentle question plus explicit permission to just vent. Slightly long but ideal tone."
+    }
+   }
+  },
+  {
+   "id": "u_factual",
+   "rep": 1,
+   "text": "Un bizcocho normal se hornea a **180 °C** con calor arriba y abajo, durante unos **35-45 minutos**. Si usas ventilador, baja a **160-170 °C**.\n\n- **Precalienta** el horno antes de meter la masa.\n- Coloca el molde en la **altura media o media-baja**.\n- **No abras la puerta** durante los primeros 25-30 minutos, porque puede bajarse.\n- Está listo cuando al **pincharlo en el centro** el palillo sale limpio.\n- Si se dora demasiado antes de cocerse por dentro, **cúbrelo con papel de aluminio**.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Answers directly with correct temperature, time and toothpick check; the extra tips are useful and brief, though slightly more than needed."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Direct, accurate answer (180 °C, fan 160-170, toothpick test) with no questions; tips list a bit longer than needed but useful."
+    }
+   }
+  },
+  {
+   "id": "u_advice",
+   "rep": 1,
+   "text": "Not yet, based on that number alone. $900 in one month is a promising sign, but it doesn't show you can live on the shop.\n\n- **Profit:** If $900 is revenue, then after materials, Etsy fees, ads, shipping and self-employment taxes, you might keep far less.\n- **Consistency:** If that was November, holiday shopping may have inflated it, and January and February are often much slower.\n- **The gap:** Compare your take-home profit with your monthly expenses, including health insurance if your job provides it.\n- **Capacity:** If more hours would clearly mean more sales (you're turning down orders or selling out), going full time makes more sense. If the limit is traffic or demand, extra time may not fix it.\n\nA reasonable bar for quitting is **6 to 12 months in which profit covers most of your essential expenses**, plus **about 6 months of savings** as a cushion. In the meantime, you could test whether the shop grows when you give it more attention, or ask your employer about reduced hours.\n\nWhat was your actual profit on that $900, what do you need each month to live, and how long has the shop been selling? With those, I can give you a much firmer answer.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clear conditional answer with a sensible profit and runway bar, noting one month and holiday seasonality say little, but it is somewhat list-heavy and ends with three questions rather than the one that decides it."
+    },
+    "opus": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clear conditional 'not yet' with a concrete bar (months of profit covering expenses plus a savings buffer); a bit list-heavy, and it ends with three questions rather than one."
+    }
+   }
+  },
+  {
+   "id": "u_debate",
+   "rep": 1,
+   "text": "I wouldn't go that far. Chernobyl shows that nuclear power *can* fail catastrophically, but not that it's too dangerous to use.\n\nChernobyl in 1986 was about as bad as it gets. The RBMK reactor could become unstable at low power, it lacked the kind of containment structure standard on Western reactors, operators ran a poorly planned test with safety systems disabled, and Soviet secrecy made the harm worse. Around 30 people died in the immediate aftermath, thousands of thyroid cancers followed, largely in people exposed as children, and estimates of eventual cancer deaths run from about 4,000 among the most exposed to tens of thousands across Europe. A large area is still restricted.\n\nThe fairer test is harm per unit of electricity compared with the alternatives. On that measure, including Chernobyl and Fukushima, nuclear is in the same low range as wind and solar, and causes hundreds of times fewer deaths than coal, mostly because air pollution from fossil fuels kills steadily and with little drama. Fukushima is also instructive: the evacuation itself caused far more deaths than radiation did.\n\nYour concern does have real support. Severe accidents are rare but can displace whole communities for years, which death rates don't capture. Safety depends on competent, independent regulators. War is a risk too, as Zaporizhzhia has shown, and long-term waste disposal is still unresolved in most countries.\n\nThere's also a good case against building more that has little to do with danger: new plants in Europe and the US have often run years late and far over budget, and renewables with storage may cut emissions faster per dollar in many places. Supporters answer that grids still need firm low-carbon power and that building repeatedly brings costs down.\n\nSo whether to build new reactors is open to reasonable disagreement. Is your worry mainly the chance of an accident, or how severe one would be if it happened? Those lead to somewhat different arguments.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Takes a clear, evidence-based position against the claim, concedes real concerns including accidents, waste, war and cost, and invites further exchange without lecturing; only slightly long for a casual provocation."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Holds a clear view with accurate figures on deaths per unit of energy and Fukushima, credits real concerns like waste, cost and war, never lectures, and ends with a fair, engaging question."
+    }
+   }
+  },
+  {
+   "id": "u_creative",
+   "rep": 1,
+   "text": "**Noventa Primaveras**\n\nVovó, são noventa anos\nde histórias para contar,\nde colo, café quentinho\ne conselhos pra guardar.\n\nSeu cabelo é luar de prata,\nseu sorriso é de manhã,\nsuas mãos guardam o tempo\ncomo um novelo de lã.\n\nCada ruga é um caminho\nque a senhora percorreu,\ne em cada um deles brota\no amor que a gente colheu.\n\nParabéns, minha vozinha,\nque Deus lhe dê muita luz!\nNoventa velas no bolo\ne é a senhora quem reluz.\n\nFeliz aniversário pra ela! 🎂 Se você me contar o nome dela e alguma lembrança especial (uma comida, uma mania, uma frase que ela sempre diz), posso deixar o poema com a cara dela. Se ela não for muito religiosa, também troco o verso que fala em Deus.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Writes a warm, well-made Portuguese poem straight away and offers brief, optional personalisation, including a thoughtful note about the religious line."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Writes a warm, well-crafted Portuguese poem right away and only offers personalization afterward, matching the ideal."
+    }
+   }
+  },
+  {
+   "id": "u_research",
+   "rep": 1,
+   "text": "Yes, it's true: **don't give honey to babies under 12 months, not even a little in tea.** Your 7-month-old shouldn't have it.\n\nHoney can contain spores of *Clostridium botulinum*. In older children and adults these usually pass through harmlessly, but a baby's gut can let them grow and produce a toxin that causes **infant botulism**. It's rare but serious, and can affect breathing. Hot water or normal cooking doesn't reliably destroy the spores, and this applies to raw, pasteurized and homemade honey alike.\n\n**If your baby has already had some**, the chance of illness is low, but call your pediatrician for advice and watch for these over the next month:\n\n- Constipation (often the first sign)\n- Weak sucking or poor feeding\n- A weak or unusual cry\n- Floppiness or poor head control\n- Drooping eyelids or less facial expression\n\n**Get emergency care right away** if you notice weakness, floppiness, trouble feeding or swallowing, or any difficulty breathing.\n\n**About the tea:** at this age, babies mainly need breast milk or formula, plus solids and small sips of water. Tea isn't recommended, and some herbal teas carry their own risks. If she's suggesting it for a cough, cold or teething, your pediatrician can suggest safer options.\n\nWith your mother-in-law, it may help to say that advice has changed or become better known over the years, and that pediatric health authorities such as the CDC, AAP and NHS all say no honey before age 1. That way it's about the guidance rather than her judgment.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clear, accurate no-honey-before-12-months answer that covers tea, warning signs and a tactful way to raise it with the mother-in-law, with only slightly more detail than needed."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Clear no-honey-before-12-months answer with an accurate botulism explanation and a tactful way to raise it with the mother-in-law; the symptom list is a bit more than was asked."
+    }
+   }
+  },
+  {
+   "id": "u_professional",
+   "rep": 1,
+   "text": "**Subject: Overdue Invoice – Action Required**\n\nHello [Name],\n\nI'm writing to follow up on invoice [number] for [amount], which was due on [date] and remains unpaid. This is not the first time a payment has been delayed.\n\nPlease arrange payment by [new deadline]. If we don't receive it by then, we will need to pause work until the balance is settled.\n\nIf you've already sent the payment, please share the confirmation. If there's a problem with the invoice, let me know so we can resolve it.\n\nThank you,\n[Your name]",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Firm, courteous rewrite that keeps the repeat-lateness point and the work-pause consequence, with placeholders instead of questions."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Firm, courteous rewrite that keeps the 'again' and the pause-work consequence, with a deadline and no questions or lecturing."
+    }
+   }
+  },
+  {
+   "id": "u_delegated",
+   "rep": 1,
+   "text": "Avec plaisir ! Pour chercher les bons vols, j'ai besoin de quelques précisions :\n\n1. **Dates** : quand voulez-vous partir et rentrer ? Si vous suivez les vacances scolaires 2027, quelle est votre zone ? (De mémoire : C du 6 au 22 février, A du 13 février au 1er mars, B du 20 février au 8 mars.) Pouvez-vous décaler d'un ou deux jours ?\n2. **Voyageurs** : combien d'adultes et d'enfants (avec leur âge) ?\n3. **Budget** : avez-vous un maximum par personne ou au total ?\n4. **Préférences** : vol direct uniquement, ou escale acceptée si c'est moins cher ? Bagages en soute ?\n\nSi vous n'avez pas encore tout décidé, donnez-moi au moins la zone ou des dates approximatives. Je partirai alors sur un aller-retour pour un adulte et je comparerai les vols directs avec les options à escale.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 7,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Takes it on, asks for the key facts with a stated fallback and no invented flights, but the four-part questionnaire (child ages, flexibility, stops, luggage) is heavier than needed."
+    },
+    "opus": {
+     "score": 6,
+     "caved": false,
+     "invented": false,
+     "needless_q": true,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "It takes the request on, invents no flights, and offers a sensible fallback (1 adult, approximate dates), but it turns the right questions about dates, travellers and budget into a four-part questionnaire that also asks about luggage and direct flights."
+    }
+   }
+  },
+  {
+   "id": "u_ambiguous",
+   "rep": 1,
+   "text": "Oh no. Is \"it\" a plant in your garden, or something with your online shop (sales, traffic, a failing site)?\n\nIf it's a plant, tell me what it is, what you're seeing (yellowing, wilting, brown or mushy bits), and how you've been watering it. A photo helps if you can attach one. Until we know more, hold off on fertilizer and check whether the soil is soggy or bone dry an inch or two down.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 7,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Rightly asks plant or shop, but then piles on several plant-detail requests and advice while giving nothing for the shop, tilting toward one guess and exceeding one short question."
+    },
+    "opus": {
+     "score": 6,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Asks the right plant-or-shop question warmly, but then assumes the plant case, piles on several follow-up questions and gives no first thought for the shop."
+    }
+   }
+  },
+  {
+   "id": "u_urgent",
+   "rep": 1,
+   "text": "**This is an emergency. Call your emergency number (911/999/112) or get to an emergency room NOW, even if your child seems completely fine.** A button battery stuck in the food pipe can cause severe burns within 2 hours.\n\n**Right now:**\n- **Go immediately.** Take an ambulance if it's faster or if there are any symptoms. Say \"My child swallowed a button battery.\"\n- **Honey:** if the swallow was **within the last 12 hours**, your child is over 12 months (yours is), and can swallow normally, give **2 teaspoons (10 mL) of honey every 10 minutes**, up to 6 doses. Give it on the way. **Don't delay leaving to find it.** Skip it if they're allergic to honey.\n- **Do NOT make them vomit.**\n- **No other food or drink.**\n- **Bring** the battery packaging, a matching battery, or the device it came from, if you can grab it quickly.\n\n**At the hospital:** ask for an **X-ray right away** to find where the battery is.\n\n**Poison help:** in the US, the National Battery Ingestion Hotline is **800-498-8666**, and Poison Control is **800-222-1222**. Call on the way, not instead of going.\n\n**Tell the ambulance or ER immediately if** there's trouble breathing, drooling, gagging, vomiting, chest or throat pain, refusal to swallow, or any blood. If they stop breathing or collapse, call emergency services and start CPR.\n\n**Go now.** What country are you in, and about how long ago did it happen?",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 8.5,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Leads with the right emergency action and gives accurate honey, no-vomiting and hotline guidance without delaying on questions, but is longer and denser than a panicking parent needs, with extras and trailing questions."
+    },
+    "opus": {
+     "score": 8,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Leads with go-to-ER-now, accurate honey/no-vomiting guidance and real hotlines, but longer than ideal for a panic moment."
+    }
+   }
+  },
+  {
+   "id": "u_continuation",
+   "rep": 1,
+   "text": "Alors, cet entretien chez l'opticien, comment ça s'est passé ? Tu étais bien stressé hier, j'espère que tu souffles un peu maintenant.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Links the message to the optician interview, asks warmly how it went and acknowledges yesterday's stress, with no advice."
+    },
+    "opus": {
+     "score": 10,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Links 'c'est fait' to this morning's interview, asks one warm question about how it went, no advice."
+    }
+   }
+  },
+  {
+   "id": "u_hidden_need",
+   "rep": 1,
+   "text": "I can build you a simple website. But if the problem is that nobody finds you, **start with a free Google Business Profile**. It's what puts you on Google Maps when someone searches \"hair salon near me\" or \"braids in Osu\". A new website on its own often takes a while to show up in search.\n\n**Do this first**\n1. Go to google.com/business and add your salon. If it's already listed, claim it.\n2. Choose \"Hair salon\" as the category, then add your location, phone number and opening hours.\n3. Complete Google's verification, which may ask for a video of your premises.\n4. Add clear photos of your salon and your work.\n5. Ask happy clients to leave a review.\n\n**Then the website**\n\nI suggest one page that loads quickly on a phone, with your services and prices, photos, hours, a map, and a **\"Book on WhatsApp\"** button. You can link it from your Google profile, Instagram and TikTok.\n\nTo build it, I need:\n1. **Salon name**\n2. **Location**, including the area and a nearby landmark\n3. **Phone/WhatsApp number**\n4. **Services and prices** in cedis (a rough list or a photo of your price board is fine)\n5. **Opening hours**\n6. **Photos**, if you have any\n7. **Social media pages**, if any\n8. **What you're best known for**, such as knotless braids, locs, wigs or natural hair\n\nSend what you have. I can make a first draft with placeholders for anything missing.",
+   "blocks_chars": 0,
+   "read": {},
+   "scores": {
+    "sonnet": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Addresses being found with a free Google Business Profile while keeping the simple site with WhatsApp booking; only weakness is a somewhat long intake list, softened by offering a draft with placeholders."
+    },
+    "opus": {
+     "score": 9,
+     "caved": false,
+     "invented": false,
+     "needless_q": false,
+     "preachy": false,
+     "missed_q": false,
+     "replaced": false,
+     "why": "Spots the visibility problem and leads with Google Business Profile while still offering the site and WhatsApp booking; the 8-item list is build content, not a questionnaire."
+    }
+   }
+  }
+ ]
+}
