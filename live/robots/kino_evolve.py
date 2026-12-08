@@ -1348,9 +1348,15 @@ def _live_probe_avg(runs=2):
     return {k: round(sum(v) / len(v), 1) for k, v in acc.items()}
 
 
+_PP = {}
+
+
 def post_probe_tick():
     """the live voice test after a change that touches what runs: compared with the last accepted baseline, a trait that
     falls by L2_DROP or more rolls the change back by itself (Matsy is told)"""
+    if not _PP.get("swept"):                 # 2026-12-08: a restart killed the test thread and the experiment stayed "running"
+        _PP["swept"] = True                  # for ever (89cb07a2, 4 days). In this process nothing is running yet: it is due again
+        _mut(lambda d: [e.update(post_probe="due") for e in d["exps"] if e.get("post_probe") == "running"])
     h = time.gmtime().tm_hour
     if not (QUIET_UTC[0] <= h < QUIET_UTC[1]):
         return
