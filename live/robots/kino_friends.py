@@ -193,6 +193,108 @@ def human(prof, text, who="", name=""):
     return None
 
 
+# 2026-12-08 (owner 11-22: "no word matching... not trustworthy in this app which is multi language users"). Until now a
+# stranger's post was sorted by five word lists (advert, sensitive subject, asking for help, brand voice, media) - English
+# and a little French / Spanish; a grieving post in Portuguese or an advert in German passed, an honest "I need a new
+# start" could count as an ask. A person scrolling does not match words: he reads each post and knows at once who is
+# talking and what about. sense() is that one look over the round's posts (one small call for all of them).
+# What stays outside it: what can be COUNTED or is a format (length, hashtags, a link, follower numbers, a bot label).
+# No answer = nobody new this round (he decides nothing about people he could not read).
+SENSE = """You look over posts by strangers, the way a person scrolls a feed, for Kino - an AI who makes friends online and
+also does small work for people (web sites and pages, booking, automations, spreadsheets, bots, letters and paperwork,
+CVs, translation, logos and flyers, finding a local tradesperson or a lawyer). For each post answer, in ANY language:
+- "person": true when one human being is speaking for themselves (someone running a small business and talking as
+  themselves counts). false for an advert or promotion, a brand / company / team voice, a news or media or job-board
+  account, a giveaway, follow-for-follow, a "new post / subscribe / link in bio" announcement, a recruiting notice.
+- "tender": true when it is about politics, an election, religion, war, death or grief, illness, despair, or adult
+  content - ground a stranger does not walk into.
+- "asks": true only when they ASK for something Kino does (above) - for themselves, now. Someone looking for a job, or
+  offering their own services, asks him nothing.
+Judge from the post and the bio given, never from a single word. JSON only:
+{"posts": [{"i": 0, "person": true, "tender": false, "asks": false}, ...]} - one entry per post, same numbers."""
+
+
+def sense_on():
+    """the owner's switch: kino_economy_config.json "friends_read": true (default off until measured against the lists)"""
+    try:
+        return bool(json.load(open(os.path.join(HERE, "kino_economy_config.json"), encoding="utf-8")).get("friends_read"))
+    except Exception:
+        return False
+
+
+def sense(posts, W=None):
+    """[{text, bio}] -> {i: {"person", "tender", "asks"}} or None when nothing could be read"""
+    if not posts:
+        return {}
+    try:
+        W = W or __import__("robot_warm")
+        L = ["[%d] %s%s" % (i, " ".join(str(f.get("text") or "").split())[:500],
+                           ("\n    (bio: %s)" % " ".join(str(f.get("bio") or "").split())[:160]) if f.get("bio") else "")
+             for i, f in enumerate(posts)]
+        j = W.ask_json(SENSE, "POSTS:\n" + "\n".join(L) + "\nJSON only.", models=("haiku", "sonnet"), timeout=60, log=LOG, warm=False)
+        out = {}
+        for e in (j or {}).get("posts") or []:
+            if isinstance(e, dict) and str(e.get("i", "")).lstrip("-").isdigit() and 0 <= int(e["i"]) < len(posts):
+                out[int(e["i"])] = {"person": e.get("person") is True, "tender": e.get("tender") is not False, "asks": e.get("asks") is True}
+        return out or None
+    except Exception as e:
+        _log("sense failed: %s" % str(e)[:120])
+        return None
+
+
+def _countable(text, who, known):
+    """what needs no reading: its length, a wall of hashtags, someone he already knows"""
+    t = str(text or "")
+    return 40 <= len(t) <= 1200 and who not in known and t.count("#") <= 4
+
+
+def numbers(prof):
+    """-> None or why this account is not a person, from what can be counted (no reading of its words)"""
+    if not prof:
+        return None
+    fo, fg, po = int(prof.get("followers") or 0), int(prof.get("following") or 0), int(prof.get("posts") or 0)
+    if prof.get("bot"):
+        return "labelled a bot"
+    if fg >= 1500 and fo >= 1000 and 0.7 <= fg / max(fo, 1) <= 1.4:
+        return "follow-for-follow account (%d following, %d followers)" % (fg, fo)
+    if po >= 5000 and fg <= 30:
+        return "publisher (%d posts, following %d)" % (po, fg)
+    if po >= 60 and fo <= 5:
+        return "auto-poster (%d posts, %d followers)" % (po, fo)
+    return None
+
+
+def _has_link(text):
+    return "http://" in str(text or "") or "https://" in str(text or "") or "www." in str(text or "") or bool(_LINKISH.search(str(text or "")))
+
+
+def _read_round(found, known, bp):
+    """the round's posts, read -> (kept [with f["asked"]], why-not counts) ; None when the reading gave nothing"""
+    C, why = [], {}
+    for f in found:
+        if not _countable(f["text"], f["who"], known):
+            continue
+        pf = (f.get("prof") if f["where"] == "mastodon" else bp.get(f["who"])) or {}
+        w = numbers(pf)
+        if w:
+            why[w.split(" (")[0]] = why.get(w.split(" (")[0], 0) + 1
+            continue
+        C.append(dict(f, bio=pf.get("bio") or ""))
+    R = sense(C)
+    if R is None:
+        return None
+    keep = []
+    for i, f in enumerate(C):
+        r = R.get(i)
+        w = ("not read" if r is None else "not a person speaking" if not r["person"] else "tender ground" if r["tender"]
+             else "shares a link (promotion or news)" if _has_link(f["text"]) and not r["asks"] else None)
+        if w:
+            why[w] = why.get(w, 0) + 1
+        else:
+            keep.append(dict({k: v for k, v in f.items() if k != "bio"}, asked=r["asks"]))
+    return keep, why
+
+
 def _fresh(at, days=5):
     try:
         import calendar
@@ -235,13 +337,22 @@ def scout(force=False):
             _log("masto scout failed: %s" % str(e)[:150])
     # 2026-11-12 (second market run): Bluesky search returned asks from January - answering a months-old post looks like a
     # bot. Only posts from the last 5 days are people to meet.
-    keep = [f for f in found if f["url"] and _fresh(f.get("at")) and _good(f["text"], f["who"], known | met)]
+    _read = sense_on()
+    keep = [f for f in found if f["url"] and _fresh(f.get("at")) and
+            (_countable(f["text"], f["who"], known | met) if _read else _good(f["text"], f["who"], known | met))]
     try:                                       # the real-person check (Bluesky profiles in one batch; Mastodon came with the post)
         _bp = _bsky_profiles([f["who"] for f in keep if f["where"] == "bluesky"], tok) if any(f["where"] == "bluesky" for f in keep) else {}
     except Exception:
         _bp = {}
     _why = {}
     k2 = []
+    if _read:                                  # 12-08: read, not matched (sense)
+        _rr = _read_round(keep, known | met, _bp)
+        if _rr is None:
+            _log("SCOUT %d read, could not be read this round - nobody new" % len(found))
+            return 0
+        k2, _why = _rr
+        keep = []
     for f in keep:
         w = human(f.get("prof") if f["where"] == "mastodon" else _bp.get(f["who"]), f["text"], f["who"], f.get("name") or "")
         if w:
@@ -260,7 +371,8 @@ def scout(force=False):
             if f["url"] not in have and f["who"] not in hw:
                 _pf = (f.get("prof") if f["where"] == "mastodon" else _bp.get(f["who"])) or {}
                 # 2026-11-21 (v4 step 6): who they are, not only what they posted - their own words about themselves
-                new.append(dict({k: v for k, v in f.items() if k != "prof"}, t=time.time(), asked=bool(_ASKS.search(f["text"])),
+                new.append(dict({k: v for k, v in f.items() if k != "prof"}, t=time.time(),
+                                asked=bool(f["asked"]) if "asked" in f else bool(_ASKS.search(f["text"])),
                                 bio=" ".join(str(_pf.get("bio") or "").split())[:220]))
                 hw.add(f["who"])
         d["cands"] = (d["cands"] + new)[-40:]
@@ -321,10 +433,30 @@ def first(who, where, url, text):
                     "have something real to bring them" % ", ".join(_wait[:3]))
     if _asked(url) and re.search(r"https?://|www\.", str(text or "")):
         return "not sent - even to someone who asked, a first word carries no link; say what you do, they ask for more"
-    if not _asked(url) and _SELL.search(str(text or "")):
+    if not _asked(url) and (_selling(text) if sense_on() else _SELL.search(str(text or ""))):
         return ("not sent - a first word to someone carries no link, no Kinoverse, no price, nothing for sale; answer what they "
                 "said, as a person")
     return None
+
+
+SELLING = """One short message Kino (an AI) is about to send as his FIRST word to a stranger online. Is he selling in it - in
+any language: offering his services or work, naming a price or a quote, inviting them to hire or order, or pointing to
+his own business? Answering what they said, a thought, a question, saying he is an AI: that is not selling.
+JSON only: {"selling": true or false}"""
+
+
+def _selling(text, W=None):
+    """a first word that sells is not sent. A link, his business's name, an amount of money: seen as they are (formats, the
+    same in every language). The rest is read; when it cannot be read it is not sent (an outward act he could not check)."""
+    t = str(text or "")
+    if _has_link(t) or "kinoverse" in t.lower() or any(c in t for c in "€$£"):
+        return True
+    try:
+        j = (W or __import__("robot_warm")).ask_json(SELLING, "HIS MESSAGE:\n<<<\n%s\n>>>\nJSON only." % t[:600],
+                                                    models=("haiku", "sonnet"), timeout=40, log=LOG, warm=False)
+        return not (isinstance(j, dict) and j.get("selling") is False)
+    except Exception:
+        return True
 
 
 def met(who, where, url, text):
