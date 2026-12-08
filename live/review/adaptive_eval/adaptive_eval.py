@@ -122,8 +122,11 @@ def _pace(k):
     the system's failure"""
     import robot_warm as W
     t0 = time.time()
-    while EA.ok() and (not W._budget_ok(k.get("log") or "eval") or _live_first()) and time.time() - t0 < 4200:
+    while EA.ok() and (not W._budget_ok(k.get("log") or "eval") or _live_first()):
+        if time.time() - t0 > 6 * 3600:        # still not its turn after 6 h: the call is NOT made (was: made anyway after 70 min)
+            return False
         time.sleep(30)
+    return True
 
 
 EVAL_PER_HOUR = 60           # all eval processes together (2026-12-08: ~500/hour used up the plan's 5-hour window; a member waited 25 min)
@@ -178,15 +181,13 @@ def _live_first():
 def _aj(*a, **k):
     import robot_warm as W
     EA.enter()
-    _pace(k)
-    return W.ask_json(*a, **k) if EA.ok() else None
+    return W.ask_json(*a, **k) if _pace(k) and EA.ok() else None
 
 
 def _at(*a, **k):
     import robot_warm as W
     EA.enter()
-    _pace(k)
-    return W.ask_text(*a, **k) if EA.ok() else None
+    return W.ask_text(*a, **k) if _pace(k) and EA.ok() else None
 
 
 def _missions():

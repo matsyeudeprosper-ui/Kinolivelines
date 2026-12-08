@@ -19623,7 +19623,9 @@ def _chat_oops(cid, en, e=None, retry=None):
     # twice" bubble. One apology per failure: the same error line within 2 minutes is not posted again.
     def _put(cc):
         _la = next((m for m in reversed(cc.get("msgs") or []) if m.get("role") == "ai"), None)
-        if _la and _la.get("err") and _la.get("text") == _txt and time.time() - float(_la.get("t") or 0) < 120:
+        # 2026-12-08 (weekly judge on the owner's chat: "this canned message repeats about eight times"): one line per outage -
+        # while his last word is already that failure line (nothing answered since) and it is under 30 minutes old, no second one
+        if _la and _la.get("err") and time.time() - float(_la.get("t") or 0) < 1800:
             return
         _chat_msg(cc, "ai", chips=[], err=True, text=_txt)
     _chat_mut(cid, _put)
