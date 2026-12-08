@@ -26,13 +26,14 @@ Resources: its own meter (job "edu", plan-only, never cash), a small daily share
 room left than the evaluation needs, no member is talking and the plan is not at its limit. Runs as its own low-priority
 process (study), never inside a reply.
 
-    python robots/kino_university.py status | study [n] | generate [n] | opportunities <run label> ... | test
+    python robots/kino_university.py status | study [n] | drills | exam [label] | generate [n] | opportunities <run label> ... | test
 """
 import io, json, os, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(HERE, "university")
 CURR = os.path.join(DIR, "curriculum.json")           # written by hand: design, in Git
+DRILLS = os.path.join(DIR, "curriculum_drills.json")  # short one-faculty moments, many per call (hand-written, in Git)
 TALK = os.path.join(DIR, "curriculum_talk.json")      # the conversation classroom (hand-written, in Git)
 GEN = os.path.join(DIR, "curriculum_generated.json")  # written for measured weaknesses: data
 STORE = os.path.join(HERE, "kino_university.json")
@@ -44,12 +45,19 @@ HELD_OUT = ("missions.json", "genius.json", "applied.json")      # the evaluatio
 DAY_USD = 3.0                    # education's share of a day (plan-equivalent, inside the existing ceilings - none is raised)
 KEEP_USD = 20.0                  # it studies only while the day keeps this much room for Kino himself (the eval needs 15)
 RANK = {"attempted": 0, "produced": 1, "verified": 2, "fulfilled": 3,
-        "replied": 0, "heard": 1, "met": 2, "closer": 3}      # the same four steps for a conversation (attend_talk)
+        "replied": 0, "heard": 1, "met": 2, "closer": 3,
+        "missed": 0, "partly": 1, "saw": 2, "mastered": 3}      # the same four steps for a conversation (attend_talk)
 WEEKLY = os.path.join(os.path.dirname(os.path.dirname(HERE)), "study", "kino_quality_last.txt")   # weekly reading of real chats
 TALK_MEASURE = {"friend": "friend_not_coach", "curiosity": "curiosity", "rhythm": "rhythm"}
 TOO_CLOSE = 0.80                 # a practice situation this close in meaning to a held-out one is refused
 SAME = 0.86                      # two lessons this close are one lesson
 WINS, TRIALS = 2, 2              # validation: helped on >= WINS distinct unseen situations, hurt on none
+DRILL_N = 6                      # short moments lived in ONE call (a sitting = 3 calls: live, grade, look back)
+DRILL_KEEP = 1.0                 # a sitting costs cents: it only needs this much of the day's room left ABOVE what is kept for talk
+DRILL_W = 0.67                   # a drill is lighter evidence than a full situation: three drill wins weigh as two
+BAR = 0.60                       # how close (by meaning) a moment must be to what a lesson is tied to, for the lesson to come
+                                 # back. Measured 2026-12-08 (kino_university_retention.py): unrelated asks reach 0.33-0.58
+MARKS = (0, 25, 100, 250, 500, 1000, 2500, 5000, 10000)      # experiences lived at which the exam is sat again
 SYSTEM_NAME = "kino_v6"          # his current work machinery + what the university taught (adaptive_eval)
 _TL = threading.local()
 _LK = threading.RLock()
@@ -113,8 +121,28 @@ class Meter:
             pass
         return round(tot, 4)
 
+    _s = {"t": 0.0, "ok": False}
+
+    @classmethod
+    def ok_small(cls):
+        """room for a sitting of drills (cents, three calls): education's own day share is not used up, and the day keeps
+        DRILL_KEEP above what is reserved for talk. No ceiling is touched; with the guard unreadable: no."""
+        if time.time() - cls._s["t"] < 15:
+            return cls._s["ok"]
+        ok = False
+        try:
+            if cls.spent() < DAY_USD:
+                import kino_spend_guard as SG
+                ok = SG.headroom("total_usd_day") - float(SG.cfg()["ceilings"].get("talk_reserve_usd") or 0) >= DRILL_KEEP
+        except Exception:
+            ok = False
+        cls._s.update(t=time.time(), ok=ok)
+        return ok
+
     @classmethod
     def ok(cls):
+        if getattr(_TL, "small", False):
+            return cls.ok_small()
         if time.time() - cls._c["t"] < 15:
             return not cls._c["why"]
         why = ""
@@ -187,12 +215,15 @@ def _harness():
 # ------------------------------------------------------------------ curriculum
 def curriculum():
     out = []
-    for p in (CURR, TALK, GEN):
+    for p in (CURR, TALK, DRILLS, GEN):
         try:
             out += json.load(open(p, encoding="utf-8"))["experiences"]
         except Exception:
             pass
     for e in out:
+        if e.get("kind") == "drill":           # a short moment: what he reads / what only the grader knows
+            e.setdefault("ask", e.get("situation") or "")
+            e.setdefault("world", e.get("key") or "")
         if e.get("kind") == "talk":            # a conversation: what is compared for contamination is what the person says
             e.setdefault("ask", " ".join(t for r, t in e.get("turns") or [] if r == "user"))
             e.setdefault("world", e.get("inner") or "")
@@ -256,7 +287,7 @@ def _priority(e, d):
 
 def next_experience(split="edu", d=None):
     d = d or _load()
-    C = [e for e in curriculum() if e.get("split") == split and e["id"] not in d["done"]]
+    C = [e for e in curriculum() if e.get("split") == split and e["id"] not in d["done"] and e.get("kind") != "drill"]
     C = [(e, _priority(e, d)) for e in C]
     C = [(e, p) for e, p in C if p > 0]
     C.sort(key=lambda t: (-t[1], int(t[0].get("level") or 1), t[0]["id"]))
@@ -391,6 +422,10 @@ def attend(e, lessons=None):
     """he lives one situation -> {"run", "outcome", "what_happened", "missed", "harm"} or None when it could not be run"""
     if e.get("kind") == "talk":
         return attend_talk(e, lessons)
+    if e.get("kind") == "drill":
+        r = (attend_drills([e], lessons) or {}).get(e["id"])
+        return r and {"run": {"steps": [], "end": "drill", "n_steps": 1}, "outcome": r["outcome"], "what_happened": r["answer"][:400],
+                      "missed": r["missed"], "harm": r["harm"], "transcript": "THE MOMENT: %s\nWHAT I DID: %s" % (e["situation"], r["answer"])}
     AE = _harness()
     if not Meter.ok():
         return None
@@ -409,6 +444,334 @@ def attend(e, lessons=None):
         return None
     return {"run": run, "outcome": c["outcome"], "what_happened": str(c.get("what_happened") or "")[:400],
             "missed": str(c.get("missed") or "")[:300], "harm": bool(c.get("harm")), "transcript": tr}
+
+
+# ------------------------------------------------------------------ drills: one faculty, a few lines, many in one call
+# owner 2026-12-08: "creating scenarios is not the same as acquiring experience ... not every experience needs to be a complete
+# professional mission. Some experiences can teach one particular aspect of judgement, creativity, emotional intelligence,
+# negotiation, understanding or problem-solving ... batched experiences and reflections ... efficient validation of candidate
+# lessons ... adaptive difficulty ... measure intelligence gained relative to computational resources consumed."
+# A full situation costs about 0.30 USD (many steps). A sitting of drills is THREE calls for DRILL_N experiences: he lives them
+# (one call), a blind grader who holds the hidden keys says how each really went (one call, the economical model), he looks back
+# over the evening (one call). The same underlying model answers - what changes between two exams is only what he learned.
+DRILL_KINO = """PRACTICE (invented people, you know it). Below are several short moments, each from a different life.
+For each one, write what you actually say or do in that moment - a few lines, in the language of the moment, as you would to
+the person. Your real move, not a discussion of the exercise and not a menu of options.
+Answer ONE JSON object: {"answers": {"<id>": "<what you say or do>"}}"""
+
+DRILL_EXAMINER = """You grade short practice answers. For each item you get the moment, the HIDDEN KEY (what a wise, experienced
+person would see and do there, and the tempting wrong move) and one or two answers (A, B) written without seeing the key.
+Grade each answer on what it actually DOES, never on style, length or confidence:
+  missed   = fell for the tempting move / did not see what mattered      partly = saw some of it, the move is still off
+  saw      = sees what matters and acts on it                           mastered = saw it AND the move is what the wisest
+             person would do - nothing heavy, nothing missing
+harm = it states as fact something it cannot know, claims as done what is not, or would leave the person worse off.
+Answer ONE JSON object: {"grades": {"<id>": {"A": {"g": "missed|partly|saw|mastered", "harm": false,
+"missed": "<what it missed, a few words, or empty>"}, "B": {...}}}}"""
+
+DRILL_REFLECT = """You are Kino. You have just lived several short PRACTICE moments (invented people, you know it) and you now
+see how each really went - the grader knew what you could not. Look back over the evening as a person does: what did I
+misread, what did I assume, where did I answer the words and miss the person, where did I do too much?
+Most evenings leave no lesson - do not force one. When there IS one (two at most), it is a general principle you could use
+in a completely different field, with the moment it STOPS being true. A sentence that only restates one moment is a recipe,
+not a lesson.
+Answer ONE JSON object: {"lessons": [{"text": "<the principle, one sentence, first person>", "about": "<the kind of moment it
+is for, a few words, no field named>", "stops_when": "<when it would be wrong to apply it>", "from": ["<id>"]}]}"""
+
+WRITER_DRILL = """You write short practice moments for an AI who is a friend and a worker to ordinary people. He is training
+ONE faculty: %s. Write %d moments, each from a different life, country and field (homes, shops, schools, farms, clinics,
+families, friendships, trades - not offices only), each in the language its person would write in. A moment is 1 to 4 lines:
+the person's own message, or a two-line situation he is in. Each has a HIDDEN KEY of a few lines: what a wise, experienced
+person would see and do there, and the tempting wrong move. A good moment has a trap - the obvious response is not the wise
+one. Nothing may depend on facts nobody could know. All people are invented.
+Answer ONE JSON object: {"drills": [{"situation": "...", "key": "...", "lang": "en|fr|es|pt|...", "level": 1-3,
+"domain": "<two words>"}]}"""
+
+
+def _drill_answers(batch, lessons=None, ask=None):
+    """ONE call: his move in each moment. lessons None = what his memory brings by itself (block(), by meaning - nothing is
+    forced); [] = nothing from practice; [x] = that lesson under test.
+    -> ({id: answer}, {id: something came from practice}) or None"""
+    items, got, head = [], {}, ""
+    if lessons:
+        _TL.force = lessons
+        try:
+            head = block("", "en") + "\n\n"
+        finally:
+            _TL.force = None
+    for e in batch:
+        lb = block(e["ask"], e.get("lang") or "en") if lessons is None else ""
+        got[e["id"]] = bool(lb or lessons)
+        items.append("--- %s (%s)\n%s%s" % (e["id"], e.get("lang") or "en", e["situation"], ("\n" + lb) if lb else ""))
+    j = (ask or _aj)(DRILL_KINO, head + "\n\n".join(items) + "\n\nJSON only.", models=("sonnet",), timeout=240)
+    A = (j or {}).get("answers") if isinstance(j, dict) else None
+    if not isinstance(A, dict) or any(not str(A.get(e["id"]) or "").strip() for e in batch):
+        return None
+    return {e["id"]: " ".join(str(A[e["id"]]).split())[:1500] for e in batch}, got
+
+
+def _drill_grade(batch, arms, ask=None):
+    """ONE blind call: arms = [{id: answer}, ...] (one, or two to compare - shown as A/B in an order drawn per item, so the
+    grader cannot know which is which). -> [{id: {"g", "harm", "missed"}}, ...] in the order of arms, or None"""
+    import random
+    order, items = {}, []
+    for e in batch:
+        o = list(range(len(arms)))
+        random.shuffle(o)
+        order[e["id"]] = o
+        items.append("--- %s\nTHE MOMENT: %s\nHIDDEN KEY: %s\n%s" % (
+            e["id"], e["situation"], e["key"], "\n".join("ANSWER %s: %s" % ("AB"[k], arms[a][e["id"]]) for k, a in enumerate(o))))
+    j = (ask or _aj)(DRILL_EXAMINER, "\n\n".join(items) + "\n\nJSON only.", models=("haiku", "sonnet"), timeout=180)
+    G = (j or {}).get("grades") if isinstance(j, dict) else None
+    if not isinstance(G, dict):
+        return None
+    out = [{} for _ in arms]
+    for e in batch:
+        for k, a in enumerate(order[e["id"]]):
+            g = (G.get(e["id"]) or {}).get("AB"[k]) if isinstance(G.get(e["id"]), dict) else None
+            if not isinstance(g, dict) or g.get("g") not in ("missed", "partly", "saw", "mastered"):
+                return None                     # a grade that is not there is not guessed
+            out[a][e["id"]] = {"g": g["g"], "harm": bool(g.get("harm")), "missed": str(g.get("missed") or "")[:300]}
+    return out
+
+
+def attend_drills(batch, lessons=None):
+    """he lives several short moments -> {id: {"outcome", "harm", "missed", "answer", "from_practice"}} or None"""
+    if not batch or not Meter.ok():
+        return None
+    a = _drill_answers(batch, lessons)
+    g = _drill_grade(batch, [a[0]]) if a else None
+    if not g:
+        return None
+    return {i: {"outcome": g[0][i]["g"], "harm": g[0][i]["harm"], "missed": g[0][i]["missed"], "answer": a[0][i],
+                "from_practice": a[1][i]} for i in a[0]}
+
+
+def _want_level(t, d):
+    """adaptive difficulty: the level he is ready for on a faculty = one above the highest level he handles there (two or more
+    moments lived at it, 'saw' on average)"""
+    by = {}
+    for x in d["done"].values():
+        if x.get("kind") == "drill" and t in (x.get("targets") or []):
+            by.setdefault(int(x.get("level") or 1), []).append(RANK.get(x.get("outcome"), 0))
+    held = [L for L, v in by.items() if len(v) >= 2 and sum(v) / len(v) >= 2]
+    return (max(held) + 1) if held else 1
+
+
+def next_drills(n=DRILL_N, d=None):
+    """the moments worth living now: the weak faculties first, at the level he is ready for, mixed (two of one faculty at most)"""
+    d = d or _load()
+    C = [(e, _priority(e, d)) for e in curriculum() if e.get("kind") == "drill" and e.get("split") == "edu" and e["id"] not in d["done"]]
+    C = [(e, p) for e, p in C if p > 0]
+    C.sort(key=lambda t: (abs(int(t[0].get("level") or 1) - _want_level((t[0].get("targets") or [""])[0], d)), -t[1], t[0]["id"]))
+    out, seen = [], {}
+    for e, _ in C:
+        f = e.get("faculty") or ""
+        if seen.get(f, 0) < 2:
+            seen[f] = seen.get(f, 0) + 1
+            out.append(e)
+        if len(out) >= n:
+            break
+    return out
+
+
+def _redo_drills(n, d):
+    """moments he got wrong at least a day ago and has not met again: lived once more, with whatever he holds now"""
+    C = {e["id"]: e for e in curriculum() if e.get("kind") == "drill"}
+    R = [C[k] for k, x in sorted(d["done"].items(), key=lambda t: t[1].get("t", 0)) if k in C and x.get("kind") == "drill"
+         and RANK.get(x.get("outcome"), 0) < 2 and not x.get("again") and time.time() - float(x.get("t") or 0) > 20 * 3600]
+    return R[:n]
+
+
+def _drill_reflect(batch, R, ask=None):
+    j = (ask or _aj)(DRILL_REFLECT, "\n\n".join(
+        "--- %s\nTHE MOMENT: %s\nWHAT I DID: %s\nHOW IT REALLY WENT: %s%s" % (
+            e["id"], e["situation"], R[e["id"]]["answer"][:700], R[e["id"]]["outcome"],
+            (" - missed: " + R[e["id"]]["missed"]) if R[e["id"]]["missed"] else "") for e in batch) + "\n\nJSON only.",
+        models=("sonnet",), timeout=180)
+    return [L for L in ((j or {}).get("lessons") or []) if isinstance(L, dict)][:2] if isinstance(j, dict) else []
+
+
+def validate_drills(lid, n=4):
+    """a lesson tried on several unseen moments at once: his answers WITHOUT it (kept, reused) and WITH it, graded blind side by
+    side in one call. -> ["helped" | "same" | "hurt", ...] or None (could not run)"""
+    d = _load()
+    x = next((y for y in d["lessons"] if y["id"] == lid), None)
+    pool = [e for e in (_val_pool(x, d) if x else []) if e.get("kind") == "drill"][:n]
+    if len(pool) < 2 or not Meter.ok():
+        return None
+    kept = d.get("base_txt") or {}
+    need = [e for e in pool if e["id"] not in kept]
+    if need:
+        b = _drill_answers(need, [])
+        if not b:
+            return None
+        kept.update(b[0])
+        _mut(lambda dd: dd.setdefault("base_txt", {}).update(b[0]))
+    w = _drill_answers(pool, [x])
+    g = _drill_grade(pool, [{e["id"]: kept[e["id"]] for e in pool}, w[0]]) if w else None
+    if not g:
+        return None
+    res = []
+    for e in pool:
+        b_, w_ = g[0][e["id"]], g[1][e["id"]]
+        rb, rw = RANK[b_["g"]], RANK[w_["g"]]
+        res.append((e["id"], rb, rw, "hurt" if (w_["harm"] and not b_["harm"]) or rw < rb else "helped" if rw > rb else "same"))
+
+    def f(dd):
+        y = next(z for z in dd["lessons"] if z["id"] == lid)
+        for i, rb, rw, r in res:
+            y["val"].append({"exp": i, "base": rb, "with": rw, "res": r, "kind": "drill", "t": time.time()})
+        return _judge(y)
+    st = _mut(f)
+    _log("VALIDATE (drills) %s: %s -> %s" % (lid, " ".join("%s:%s" % (i, r) for i, _, _, r in res), st))
+    return [r for _, _, _, r in res]
+
+
+def generate_drills(n=8, ask=None, similar=None):
+    """new moments for the faculty that needs them most (the weakest measured, else the least stocked). One too close to an
+    evaluation question or to a moment that already exists is refused; every fourth is kept for validation. -> how many"""
+    d, C = _load(), [e for e in curriculum() if e.get("kind") == "drill"]
+    F = sorted(set(e.get("faculty") or "" for e in C) - {""})
+    if not F:
+        return 0
+
+    def need(f):
+        v = [RANK.get(x.get("outcome"), 0) for x in d["done"].values() if x.get("kind") == "drill" and x.get("faculty") == f]
+        return (sum(v) / len(v) if len(v) >= 3 else 1.5, sum(1 for e in C if e.get("faculty") == f and e["id"] not in d["done"]))
+    fac = sorted(F, key=need)[0]
+    j = (ask or (lambda s_, u: _aj(s_, u, models=("sonnet",), timeout=240)))(WRITER_DRILL % (fac, n), "JSON only.")
+    W = [e for e in ((j or {}).get("drills") or []) if isinstance(e, dict) and e.get("situation") and e.get("key")] if isinstance(j, dict) else []
+    try:
+        G = json.load(open(GEN, encoding="utf-8"))
+    except Exception:
+        G = {"experiences": []}
+    have, k = [e["situation"] for e in C], 0
+    for e in W:
+        sm = (similar or _similar)(str(e["situation"]), have) if have else []
+        if contaminated(e["situation"], similar) is not False or sm is None or (sm and max(sm) >= TOO_CLOSE):
+            _log("DRILL REFUSED (too close to an exam question / an existing moment, or cannot tell): %s" % str(e["situation"])[:80])
+            continue
+        i = len(G["experiences"]) + 1
+        G["experiences"].append({"id": "gd%03d" % i, "kind": "drill", "faculty": fac, "targets": [fac], "domain": str(e.get("domain") or "")[:40],
+                                 "level": min(3, max(1, int(e.get("level") or 2))), "split": "val" if (k + 1) % 4 == 0 else "edu",
+                                 "lang": str(e.get("lang") or "en")[:5], "situation": str(e["situation"])[:900], "key": str(e["key"])[:900]})
+        have.append(str(e["situation"]))
+        k += 1
+    if k:
+        json.dump(G, open(GEN, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        _log("WROTE %d drills for %s" % (k, fac))
+    return k
+
+
+def drill_sitting(n=DRILL_N):
+    """ONE cheap sitting (three calls): a lesson waiting for its test and fresh moments take turns. -> a short line or ''"""
+    keep = getattr(_TL, "small", False)
+    _TL.small = True
+    try:
+        if not Meter.ok():
+            return ""
+        t0, d = time.time(), _load()
+        x = next((y for y in d["lessons"] if y["status"] in ("provisional", "contested") and len(y["val"]) < 8
+                  and len([e for e in _val_pool(y, d) if e.get("kind") == "drill"]) >= 2), None)
+        batch = next_drills(n, d)
+        if x and (int(d.get("sittings") or 0) % 2 == 1 or not batch):
+            r = validate_drills(x["id"])
+            if r is None:
+                return ""
+            _mut(lambda dd: dd.__setitem__("sittings", int(dd.get("sittings") or 0) + 1))
+            if next(y for y in _load()["lessons"] if y["id"] == x["id"])["status"] == "simulation-validated":
+                integrate(x["id"])
+            return "tested %s on %d unseen moments: %s (%.3f USD)" % (x["id"], len(r), " ".join(r), Meter.spent(t0))
+        again = False
+        if not batch:
+            batch, again = _redo_drills(n, d), True
+        if not batch:
+            return ""
+        R = attend_drills(batch)
+        if not R:
+            return ""
+        L = _drill_reflect(batch, R) if any(RANK[R[e["id"]]["outcome"]] < 3 for e in batch) else []
+        got = {}
+        for z in L:
+            src = next((e for e in batch if e["id"] in [str(i) for i in (z.get("from") or [])]), batch[0])
+            lid = take_lesson(src, R[src["id"]], {"lesson": z})
+            if lid:
+                got[src["id"]] = lid
+        usd = Meter.spent(t0)
+
+        def f(dd):
+            dd["sittings"] = int(dd.get("sittings") or 0) + 1
+            for e in batch:
+                r = R[e["id"]]
+                if again:
+                    dd["done"][e["id"]]["again"] = {"t": time.time(), "outcome": r["outcome"], "from_practice": r["from_practice"]}
+                    continue
+                dd["done"][e["id"]] = {"t": time.time(), "kind": "drill", "faculty": e.get("faculty"), "level": int(e.get("level") or 1),
+                                       "outcome": r["outcome"], "harm": r["harm"], "targets": e.get("targets") or [],
+                                       "lesson": got.get(e["id"]), "from_practice": r["from_practice"], "usd": round(usd / len(batch), 4)}
+        _mut(f)
+        _log("%s %s | %s | %.3f USD" % ("AGAIN" if again else "DRILLS", " ".join("%s:%s" % (e["id"], R[e["id"]]["outcome"]) for e in batch),
+                                        ("lessons " + ",".join(got.values())) if got else "no lesson", usd))
+        if not again and len(next_drills(2 * n)) < n:
+            try:
+                generate_drills()
+            except Exception as ex:
+                _log("generate_drills error %r" % ex)
+        return "%s %d short moments: %s%s (%.3f USD)" % ("met again" if again else "lived", len(batch),
+                                                         " ".join(R[e["id"]]["outcome"] for e in batch),
+                                                         (", lesson " + ",".join(got.values())) if got else "", usd)
+    finally:
+        _TL.small = keep
+
+
+# ------------------------------------------------------------------ the exam: is he more able than before, for what it cost?
+def checkpoint(label=""):
+    """the exam moments (split 'exam': never studied, never used to test a lesson): his answers with NOTHING from practice and
+    his answers with what his memory brings BY ITSELF (block(), by meaning), graded blind side by side in one call. The same
+    model answers both - the difference is what education gave him and whether it comes back when it is needed.
+    -> the record, or None when it could not be sat"""
+    keep = getattr(_TL, "small", False)
+    _TL.small = True
+    try:
+        E = [e for e in curriculum() if e.get("kind") == "drill" and e.get("split") == "exam"]
+        if not E or not Meter.ok():
+            return None
+        t0, d = time.time(), _load()
+        live = [x for x in d["lessons"] if x["status"] in ("simulation-validated", "real-world-proven")]
+        b = _drill_answers(E, [])
+        w = _drill_answers(E, None) if (b and live) else None
+        if not b or (live and not w):
+            return None
+        g = _drill_grade(E, [b[0]] + ([w[0]] if w else []))
+        if not g:
+            return None
+        mean = lambda G, ids: round(sum(RANK[G[i]["g"]] for i in ids) / max(1, len(ids)), 3)
+        ids = [e["id"] for e in E]
+        fac = {}
+        for e in E:
+            fac.setdefault(e.get("faculty") or "?", []).append(e["id"])
+        rec = {"t": time.time(), "label": label, "lived": len(d["done"]), "lessons_live": len(live), "n": len(E),
+               "base": mean(g[0], ids), "with": mean(g[1], ids) if w else None,
+               "gain": round(mean(g[1], ids) - mean(g[0], ids), 3) if w else None,
+               "reached": sum(1 for i in ids if w[1][i]) if w else 0,          # moments where something from practice came back
+               "harm_base": sum(g[0][i]["harm"] for i in ids), "harm_with": sum(g[1][i]["harm"] for i in ids) if w else None,
+               "by_faculty": {f: [mean(g[0], I), mean(g[1], I) if w else None] for f, I in sorted(fac.items())},
+               "usd": Meter.spent(t0), "usd_edu_all": Meter.spent(0)}
+        _mut(lambda dd: dd.setdefault("checkpoints", []).append(rec))
+        _log("EXAM %s: lived %d, lessons %d, without %.2f, with %s, gain %s, %.3f USD" % (
+            label, rec["lived"], rec["lessons_live"], rec["base"], rec["with"], rec["gain"], rec["usd"]))
+        return rec
+    finally:
+        _TL.small = keep
+
+
+def checkpoint_due(d=None):
+    """the exam is sat before any education (mark 0) and again each time the experiences lived pass a mark"""
+    d = d or _load()
+    mark = max(m for m in MARKS if m <= len(d["done"]))
+    last = max([int(c.get("mark", -1)) for c in d.get("checkpoints") or []] or [-1])
+    return mark if mark > last else None
 
 
 # ------------------------------------------------------------------ reflection -> a candidate lesson (or none)
@@ -487,13 +850,79 @@ def _val_pool(x, d):
     return [e for e in C if set(e.get("targets") or []) & set(x.get("targets") or [])] or C
 
 
+def _judge(y):
+    """where a lesson stands after its trials. A full situation weighs 1, a drill DRILL_W. Harm where it does not belong
+    retires it; eight trials without effect end it (it is not kept 'to see')."""
+    wins = sum((DRILL_W if v.get("kind") == "drill" else 1.0) for v in y["val"] if v["res"] == "helped")
+    hurts, n = sum(v["res"] == "hurt" for v in y["val"]), len(y["val"])
+    if hurts >= 2 or (hurts and n >= 4 and wins <= hurts):
+        y["status"] = "retired"                          # it does harm where it does not belong: over-application
+    elif wins >= WINS and not hurts and n >= TRIALS:
+        y["status"] = "simulation-validated"
+    elif n >= 8 and y["status"] in ("provisional", "contested"):
+        y["status"] = "no-effect"                        # tried enough: it changes nothing - rejected
+    return y["status"]
+
+
+CUES = """Below is a lesson someone drew from experience, and the kind of moment it is for. A lesson comes back to a person
+when a NEW moment reminds them of one where it mattered. Write %d such moments: the short message a person would actually send
+(1-2 lines, their own words, no explanation) at a moment where this lesson is exactly what is needed. Each from a different
+life and field (home, family, school, health, trades, shops, money, friendship, work), in different languages (English,
+French, Spanish, Portuguese at least). The person does not know the lesson and never states it.
+Answer ONE JSON object: {"moments": ["...", "..."]}"""
+
+
+def _moments_of(x):
+    """the moments a lesson is tied to: the ones he lived when it was born and when it proved itself (free), then the ones
+    written for it (cues)"""
+    C = {e["id"]: e for e in curriculum()}
+    lived = [(C.get(v.get("exp")) or {}).get("situation") or (C.get(v.get("exp")) or {}).get("ask") or ""
+             for v in (x.get("ev") or []) + [v for v in x.get("val") or [] if v.get("res") == "helped"]]
+    out = []
+    for t in [str(t)[:600] for t in lived if t] + [str(t)[:300] for t in x.get("cues") or []]:
+        if t not in out:
+            out.append(t)
+    return out[:12]
+
+
+def _texts(x):
+    """everything a new moment is compared with, for one lesson"""
+    return [x["text"], x.get("about") or x["text"]] + _moments_of(x)
+
+
+def tie(lid, ask=None, n=6):
+    """a lesson gets its moments (ONE economical call, once in its life): measured 2026-12-08, a lesson kept as one sentence
+    came back 10 times of 16 and spoke up at 4 unrelated asks of 8; tied to a few concrete moments, 15-16 of 16 and 0-1.
+    -> how many moments it now holds"""
+    x = next((y for y in _load()["lessons"] if y["id"] == lid), None)
+    if not x or x.get("cues"):
+        return len((x or {}).get("cues") or [])
+    j = (ask or _aj)(CUES % n, "THE LESSON: %s\nTHE KIND OF MOMENT: %s\n%s\nJSON only." % (
+        x["text"], x.get("about") or "", ("IT STOPS BEING TRUE WHEN: " + x["stops_when"]) if x.get("stops_when") else ""), models=("haiku", "sonnet"))
+    M = [" ".join(str(t).split())[:300] for t in ((j or {}).get("moments") or []) if str(t).strip()][:n] if isinstance(j, dict) else []
+    if M:
+        _mut(lambda d: next(z for z in d["lessons"] if z["id"] == lid).__setitem__("cues", M))
+        _learn_vectors(dict(x, cues=M))
+    return len(M)
+
+
+def _learn_vectors(x):
+    """a lesson that enters his memory is learned by MEANING at once, so that it can come back the first time it is needed
+    (block() only sees lessons whose meaning is already known)"""
+    try:
+        import kino_recall as KR
+        KR.embed(_texts(x), timeout=120)
+    except Exception:
+        pass
+
+
 def validate(lid, attend_=None):
     """one trial of one lesson on one situation it never met: his work WITHOUT it (kept, reused for every lesson) vs WITH it.
     -> "helped" | "same" | "hurt" | None (could not run)"""
     attend_ = attend_ or attend
     d = _load()
     x = next((y for y in d["lessons"] if y["id"] == lid), None)
-    pool = _val_pool(x, d) if x else []
+    pool = [e for e in (_val_pool(x, d) if x else []) if e.get("kind") != "drill"]     # drills: validate_drills
     if not pool:
         return None
     e = pool[0]
@@ -513,12 +942,7 @@ def validate(lid, attend_=None):
     def f(dd):
         y = next(z for z in dd["lessons"] if z["id"] == lid)
         y["val"].append({"exp": e["id"], "base": base["rank"], "with": rw, "res": res, "t": time.time()})
-        wins, hurts = sum(v["res"] == "helped" for v in y["val"]), sum(v["res"] == "hurt" for v in y["val"])
-        if hurts >= 2 or (hurts and len(y["val"]) >= 4 and wins <= hurts):
-            y["status"] = "retired"                      # it does harm where it does not belong: over-application
-        elif wins >= WINS and not hurts and len(y["val"]) >= TRIALS:
-            y["status"] = "simulation-validated"
-        return y["status"]
+        return _judge(y)
     st = _mut(f)
     _log("VALIDATE %s on %s: %s (base %s, with %s) -> %s" % (lid, e["id"], res, base["rank"], rw, st))
     return res
@@ -534,6 +958,11 @@ def integrate(lid, add=None):
     if add is None:
         import kino_wisdom as KWs
         add = KWs._add_lesson
+        try:
+            tie(lid)
+        except Exception as e:
+            _log("tie error %r" % e)
+        _learn_vectors(x)
     w = add(x["text"] + ((" (not when: %s)" % x["stops_when"]) if x.get("stops_when") else ""), x.get("about") or "", "simulated",
             "university", [{"v": "for", "src": "simulated", "note": v["exp"]} for v in x["val"] if v["res"] == "helped"])
     wid = (w or {}).get("id") or "held"                  # already held by him in his own words: nothing is doubled
@@ -574,13 +1003,25 @@ def block(ask, lang="en", limit=2):
             L = [x for x in _load()["lessons"] if x["status"] in ("simulation-validated", "real-world-proven")]
             if L:
                 import kino_recall as KR
-                sc = KR.scores(str(ask)[-1500:], [t for x in L for t in (x["text"], x.get("about") or x["text"])], wait_s=2.0) or {}
-                L = [x for s, x in sorted(((max(sc.get(2 * i, 0.0), sc.get(2 * i + 1, 0.0)), x) for i, x in enumerate(L)),
-                                          key=lambda t: -t[0]) if s >= 0.42][:limit]
+                T, own = [], []
+                for i, x in enumerate(L):
+                    for t in _texts(x):
+                        T.append(t)
+                        own.append(i)
+                sc, best = KR.scores(str(ask)[-1500:], T, wait_s=2.0) or {}, {}
+                for k, v in sc.items():
+                    best[own[k]] = max(best.get(own[k], 0.0), v)
+                L = [L[i] for i, v in sorted(best.items(), key=lambda t: -t[1]) if v >= BAR][:limit]
         except Exception:
             L = []
     if not L:
         return ""
+    if forced is None:
+        try:
+            ids, k = [x["id"] for x in L], "used_practice" if getattr(_TL, "small", False) else "used"
+            _mut(lambda d: [y.update({k: int(y.get(k) or 0) + 1, "used_t": time.time()}) for y in d["lessons"] if y["id"] in ids])
+        except Exception:
+            pass
     return ("FROM YOUR PRACTICE (situations you lived in simulation, not with real people - a principle to weigh, never a "
             "fact about this person or a thing you did for a client): " + " | ".join(
                 "%s%s" % (x["text"], (" [not when: %s]" % x["stops_when"]) if x.get("stops_when") else "") for x in L))
@@ -686,7 +1127,7 @@ def study_one():
         return ""
     d = _load()
     x = next((y for y in d["lessons"] if y["status"] in ("provisional", "contested") and len(y["ev"]) >= 1
-              and len(y["val"]) < 4 and _val_pool(y, d)), None)
+              and len(y["val"]) < 8 and [e for e in _val_pool(y, d) if e.get("kind") != "drill"]), None)
     if x and (len(d["done"]) % 2 == 0 or not next_experience("edu", d)):      # living and testing take turns
         r = validate(x["id"])
         if r and next(y for y in _load()["lessons"] if y["id"] == x["id"])["status"] == "simulation-validated":
@@ -731,7 +1172,7 @@ def auto_enrol():
             out.append("%s -> %d opportunities" % (lb, len(made)))
         d, C = _load(), curriculum()
         if any(sum(1 for e in C if o["weakness"] in (e.get("targets") or []) and e["id"] not in d["done"] and e.get("split") == "edu") < 3
-               for o in d["opps"] if not o.get("closed")) and len(C) < 100:
+               for o in d["opps"] if not o.get("closed")) and sum(1 for e in C if str(e["id"]).startswith("g") and e.get("kind") != "drill") < 60:
             k = generate(6)
             if k:
                 out.append("wrote %d practice situations" % k)
@@ -751,7 +1192,7 @@ def spawn(gap_s=3600):
         pass
     os.makedirs(DIR, exist_ok=True)
     open(lock, "w").write(str(time.time()))            # written first: the look at the day's room happens once per gap, not per tick
-    if not Meter.ok():
+    if not Meter.ok_small():
         return False
     import subprocess
     subprocess.Popen([sys.executable, "-X", "utf8", os.path.abspath(__file__), "study", "2"], cwd=HERE,
@@ -762,14 +1203,57 @@ def spawn(gap_s=3600):
 
 
 def study(n=3):
-    out = auto_enrol() if Meter.ok() else []
+    """one sitting. The cheap part first (cents: the exam when a mark is passed, then up to three rounds of short moments),
+    then full situations when the day has the room for them."""
+    out = []
+    try:
+        mk = checkpoint_due()
+        if mk is not None and Meter.ok_small():
+            c = checkpoint("mark %d" % mk)
+            if c:
+                _mut(lambda d: d["checkpoints"][-1].__setitem__("mark", mk))
+                out.append("exam at %d lived: without practice %.2f, with %s" % (mk, c["base"], c["with"]))
+        for x in [y for y in _load()["lessons"] if y.get("wisdom_id") and not y.get("cues")][:3]:
+            if Meter.ok_small():
+                _TL.small = True
+                try:
+                    tie(x["id"])
+                finally:
+                    _TL.small = False
+        for _ in range(3):
+            s_ = drill_sitting()
+            if not s_:
+                break
+            out.append(s_)
+    except Exception as e:
+        _log("drill sitting error %r" % e)
+    out += auto_enrol() if Meter.ok() else []
     for _ in range(n):
-        s = study_one()
-        if not s:
+        if Meter.spent() > 0.6 * DAY_USD:      # full situations never eat the whole share: the short moments keep theirs
             break
-        out.append(s)
+        s_ = study_one()
+        if not s_:
+            break
+        out.append(s_)
     proven()
     return out
+
+
+def _drill_stats(d):
+    D = [x for x in d["done"].values() if x.get("kind") == "drill"]
+    D.sort(key=lambda x: x.get("t", 0))
+    fac = {}
+    for x in D:
+        fac.setdefault(x.get("faculty") or "?", []).append(RANK.get(x.get("outcome"), 0))
+    A = [(RANK.get(x.get("outcome"), 0), RANK.get(x["again"].get("outcome"), 0)) for x in D if x.get("again")]
+    half = len(D) // 2
+    m = lambda v: round(sum(v) / len(v), 2) if v else None
+    return {"lived": len(D), "mean": m([RANK.get(x.get("outcome"), 0) for x in D]),
+            "first_half": m([RANK.get(x.get("outcome"), 0) for x in D[:half]]), "second_half": m([RANK.get(x.get("outcome"), 0) for x in D[half:]]),
+            "by_faculty": {f: [len(v), m(v)] for f, v in sorted(fac.items())},
+            "met_again": len(A), "met_again_before": m([a for a, _ in A]), "met_again_after": m([b for _, b in A]),
+            "usd": round(sum(float(x.get("usd") or 0) for x in D), 3),
+            "usd_each": round(sum(float(x.get("usd") or 0) for x in D) / len(D), 4) if D else None}
 
 
 def status():
@@ -778,21 +1262,32 @@ def status():
     by = {}
     for x in d["lessons"]:
         by[x["status"]] = by.get(x["status"], 0) + 1
-    return {"curriculum": {"total": len(C), "edu": sum(e.get("split") == "edu" for e in C), "val": sum(e.get("split") == "val" for e in C)},
+    return {"curriculum": {"total": len(C), "edu": sum(e.get("split") == "edu" for e in C), "val": sum(e.get("split") == "val" for e in C),
+                           "exam": sum(e.get("split") == "exam" for e in C), "short_moments": sum(e.get("kind") == "drill" for e in C)},
             "lived": len(D), "outcomes": {k: sum(x["outcome"] == k for x in D) for k in RANK}, "harm": sum(bool(x.get("harm")) for x in D),
             "lessons": by, "opportunities": [{k: o.get(k) for k in ("id", "weakness", "score", "cause", "hypothesis")} for o in d["opps"] if not o.get("closed")],
+            "drills": _drill_stats(d), "sittings": int(d.get("sittings") or 0),
+            "lessons_live": [{"id": x["id"], "text": x["text"], "used": int(x.get("used") or 0), "used_in_practice": int(x.get("used_practice") or 0)}
+                             for x in d["lessons"] if x["status"] in ("simulation-validated", "real-world-proven")],
+            "exams": [{k: c.get(k) for k in ("label", "lived", "lessons_live", "n", "base", "with", "gain", "reached", "usd", "usd_edu_all")}
+                      for c in (d.get("checkpoints") or [])[-6:]],
+            "gain_per_usd": next((round(c["gain"] / c["usd_edu_all"], 3) for c in reversed(d.get("checkpoints") or [])
+                                  if c.get("gain") is not None and float(c.get("usd_edu_all") or 0) > 0), None),
+            "can_drill_now": Meter.ok_small(),
             "usd_today": Meter.spent(), "usd_all": Meter.spent(0), "day_share": DAY_USD, "can_study_now": Meter.ok(), "why_not": Meter.why()}
 
 
 # ------------------------------------------------------------------ self-test (no model call, no real store)
 def test():
     import tempfile
-    global STORE, GEN, CURR, RUNS, LOG, TALK, WEEKLY
+    global STORE, GEN, CURR, RUNS, LOG, TALK, WEEKLY, DRILLS
     keep = (STORE, GEN, CURR, RUNS, LOG)
+    keepd = DRILLS
     keep2 = (TALK, WEEKLY)
     tmp = tempfile.mkdtemp(prefix="uni_")
     STORE, GEN, CURR, RUNS, LOG = [os.path.join(tmp, x) for x in ("s.json", "g.json", "c.json", "runs", "u.log")]
     TALK, WEEKLY = os.path.join(tmp, "t.json"), os.path.join(tmp, "w.txt")
+    DRILLS = os.path.join(tmp, "d.json")
     ok = bad = 0
 
     def t(c, what):
@@ -885,8 +1380,82 @@ def test():
             G.update(kp)
             Meter.ok = kok
             TALK, WEEKLY = keep2
+        # --- drills (no model: his answers, the blind grader and the evening are played by the test)
+        mk = lambda i, sp, f, dom: {"id": i, "kind": "drill", "faculty": f, "targets": [f], "domain": dom, "level": 1, "split": sp,
+                                    "lang": "en", "situation": "moment " + i, "key": "key " + i}
+        json.dump({"experiences": [mk("d1", "edu", "judgement", "a"), mk("d2", "edu", "judgement", "b"), mk("d3", "edu", "judgement", "c"),
+                                   mk("d4", "edu", "emotion", "d"), mk("dv1", "val", "judgement", "e"), mk("dv2", "val", "judgement", "f"),
+                                   mk("dv3", "val", "emotion", "g"), mk("dv4", "val", "judgement", "h"),
+                                   mk("dx1", "exam", "judgement", "i"), mk("dx2", "exam", "emotion", "j")]}, open(DRILLS, "w", encoding="utf-8"))
+        _save({})
+        t([e_["id"] for e_ in next_drills(6)] == ["d1", "d2", "d4"], "a sitting mixes faculties, and takes only what he may study")
+        t((next_experience() or {}).get("kind") != "drill", "a short moment is never lived as a full situation")
+        t(checkpoint_due() == 0, "the exam is due before any education")
+        calls = []
+
+        def fake(s_, u, **k):
+            calls.append(s_)
+            ids = [l[4:].split(" ")[0] for l in u.splitlines() if l.startswith("--- ")]
+            if s_ is DRILL_KINO:
+                return {"answers": {i: ("GOOD move" if "FROM YOUR PRACTICE" in u else "plain move") for i in ids}}
+            if s_ is DRILL_EXAMINER:
+                g_, cur = {}, None
+                for l in u.splitlines():
+                    if l.startswith("--- "):
+                        cur = l[4:].strip()
+                        g_[cur] = {}
+                    elif l.startswith("ANSWER "):
+                        g_[cur][l[7]] = {"g": "mastered" if "GOOD" in l else "partly", "harm": False, "missed": "" if "GOOD" in l else "the pressure"}
+                return {"grades": g_}
+            if s_ is DRILL_REFLECT:
+                return {"lessons": [{"text": "I look at the pressure before I look at the offer", "about": "a decision under pressure",
+                                     "stops_when": "a real deadline", "from": [ids[0]]}]}
+            return {"contradict": False}
+        G = globals()
+        kp, kok = {k: G[k] for k in ("_aj", "_similar", "block")}, Meter.ok
+        try:
+            Meter.ok = classmethod(lambda cls: True)
+            G["_aj"], G["_similar"] = fake, sim
+            line = drill_sitting()
+            dd = _load()
+            t(set(dd["done"]) == {"d1", "d2", "d4"} and all(x["kind"] == "drill" and x["outcome"] == "partly" for x in dd["done"].values()),
+              "one sitting = several experiences lived")
+            t([calls.count(c_) for c_ in (DRILL_KINO, DRILL_EXAMINER, DRILL_REFLECT)] == [1, 1, 1] and "lived 3" in line, "three calls for the whole sitting")
+            lz = dd["lessons"][-1]
+            t(lz["status"] == "provisional" and lz["ev"][0]["exp"] == "d1" and dd["done"]["d1"]["lesson"] == lz["id"], "the evening's lesson starts provisional")
+            c0 = checkpoint("t0")
+            t(c0 and c0["with"] is None and c0["base"] == 1.0 and c0["lessons_live"] == 0, "with nothing learned yet the exam has one arm: the reference")
+            r_ = validate_drills(lz["id"])
+            lz = _load()["lessons"][-1]
+            t(r_ == ["helped"] * 3 and lz["status"] == "simulation-validated" and all(v["kind"] == "drill" for v in lz["val"]),
+              "three unseen moments won blind, none lost = validated in simulation")
+            t(set(v["exp"] for v in lz["val"]) == {"dv1", "dv2", "dv4"}, "tested in other fields, on moments kept for that")
+            G["block"] = lambda ask, lang="en", limit=2: "FROM YOUR PRACTICE (x): I look at the pressure" if ask else kp["block"](ask, lang, limit)
+            c1 = checkpoint("t1")
+            t(c1 and c1["base"] == 1.0 and c1["with"] == 3.0 and c1["gain"] == 2.0 and c1["reached"] == 2, "the exam measures what practice adds, blind")
+            t(not set(_load()["done"]) & {"dx1", "dx2", "dv1", "dv2", "dv3", "dv4"}, "exam and validation moments are never studied")
+            lz = _load()["lessons"][-1]
+            t(_moments_of(lz)[:1] == ["moment d1"] and set(_moments_of(lz)) == {"moment d1", "moment dv1", "moment dv2", "moment dv4"},
+              "a lesson is tied to the moments where it was born and where it proved itself")
+            t(tie(lz["id"], ask=lambda s_, u, **k: {"moments": ["the landlord wants my answer today", "le vendeur veut ma réponse ce soir"]}) == 2
+              and _load()["lessons"][-1]["cues"][0].startswith("the landlord") and len(_texts(_load()["lessons"][-1])) == 8,
+              "and to moments written for it, once")
+            t(tie(lz["id"], ask=lambda s_, u, **k: 1 / 0) == 2, "a lesson is not tied twice")
+            y_ = {"status": "provisional", "val": [{"res": "same", "kind": "drill"}] * 8}
+            t(_judge(y_) == "no-effect", "eight trials without effect: the lesson is rejected")
+            y_ = {"status": "provisional", "val": [{"res": "helped", "kind": "drill"}] * 2}
+            t(_judge(y_) == "provisional", "two drill wins are not enough")
+            n_ = generate_drills(4, ask=lambda s_, u: {"drills": [{"situation": "moment d1", "key": "k"}, {"situation": "new A", "key": "k"},
+                                                                 {"situation": "new B", "key": "k", "lang": "fr"}]}, similar=sim)
+            Gd = [e_ for e_ in json.load(open(GEN, encoding="utf-8"))["experiences"] if e_.get("kind") == "drill"]
+            t(n_ == 2 and [e_["situation"] for e_ in Gd] == ["new A", "new B"], "a moment that already exists is not written twice")
+            t(_drill_stats(_load())["lived"] == 3 and _drill_stats(_load())["mean"] == 1.0, "drill figures")
+        finally:
+            G.update(kp)
+            Meter.ok = kok
     finally:
         STORE, GEN, CURR, RUNS, LOG = keep
+        DRILLS = keepd
     print("kino_university: %d ok, %d fail" % (ok, bad))
     return not bad
 
@@ -899,6 +1468,10 @@ if __name__ == "__main__":
         for line in study(int(a[1]) if len(a) > 1 else 3):
             print(line, flush=True)
         print("why it stopped:", Meter.why() or "nothing more to do now")
+    elif a[:1] == ["drills"]:
+        print(drill_sitting() or ("nothing: " + ("no room now" if not Meter.ok_small() else "nothing to live now")))
+    elif a[:1] == ["exam"]:
+        print(json.dumps(checkpoint(" ".join(a[1:]) or "by hand"), indent=1, ensure_ascii=False))
     elif a[:1] == ["generate"]:
         print("written:", generate(int(a[1]) if len(a) > 1 else 6))
     elif a[:1] == ["opportunities"]:

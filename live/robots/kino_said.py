@@ -61,13 +61,12 @@ def _log(line):
         pass
 
 
-def _words(t):
-    return set(re.findall(r"[a-zà-ÿ]{4,}", str(t or "").lower()))
-
-
 def _same(a, b):
-    A, B = _words(a), _words(b)
-    return bool(A and B) and len(A & B) >= 0.6 * min(len(A), len(B))
+    """the same thing said again, in any words or language - by meaning (kino_recall.same), never by shared words"""
+    try:
+        return __import__("kino_recall").same(a, b)
+    except Exception:
+        return False
 
 
 def _known_text(d):

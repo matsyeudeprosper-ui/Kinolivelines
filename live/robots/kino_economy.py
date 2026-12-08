@@ -457,7 +457,9 @@ def funnel(days=30, now=None):
     except Exception:
         talkers = None
     return {"talkers": talkers, "asked": len(M), "priced": len(I), "paid": len(paid),
-            "delivered": len([m for m in M if m.get("paid") and m.get("status") == "done"]),
+            # 2026-12-08: a paid job closed on his own word is NOT counted as delivered - only one an independent look saw
+            "delivered": len([m for m in M if m.get("paid") and __import__("kino_missions").success(m)]),
+            "paid_closed_unverified": len([m for m in M if m.get("paid") and m.get("status") == "done" and not __import__("kino_missions").success(m)]),
             "asks_cancelled": len([m for m in M if m.get("status") == "cancelled"]),
             "asks_done_free": len([m for m in M if not m.get("paid") and m.get("status") == "done"]),
             "asks_open": len([m for m in M if m.get("status") not in ("done", "cancelled", "stuck")]),

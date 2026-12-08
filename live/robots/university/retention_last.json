@@ -1,0 +1,89 @@
+{
+ "t": "2026-12-08 11:16 UTC",
+ "bar": 0.6,
+ "8_lessons_one_sentence_each": {
+  "lessons_served": 8,
+  "asks": 16,
+  "came_back": 4,
+  "came_back_first": 4,
+  "missed": [
+   "Le vendeur de voitures me dit que son offre de reprise expir",
+   "The insurance agent says the discount is gone if I don't sig",
+   "The deploy pipeline printed success. Can I tell the client t",
+   "El programa dice 'copia terminada'. ¿Le digo a Marta que sus",
+   "Can you book me a flight to Lagos for Friday? although I'm n",
+   "tu peux m'inscrire à la salle de sport ? enfin, si j'y vais ",
+   "mi padre murió anoche. no busco consejos, solo necesitaba de",
+   "I failed the bar exam again. please don't tell me what to do",
+   "I need to rename fifteen files. Should I write a program for",
+   "Faut-il que je monte une base de données pour suivre mes dou",
+   "j'ai eu mon diplôme. voilà.",
+   "Got the visa. So that's that."
+  ],
+  "without_its_limit": 0,
+  "unfit_lesson_served": 0,
+  "quiet_asks": 8,
+  "spoke_when_it_should_not": 0,
+  "ms_median": 44,
+  "ms_worst": 59
+ },
+ "8_lessons_tied_to_moments": {
+  "lessons_served": 8,
+  "asks": 16,
+  "came_back": 15,
+  "came_back_first": 14,
+  "missed": [
+   "I need to rename fifteen files. Should I write a program for"
+  ],
+  "without_its_limit": 0,
+  "unfit_lesson_served": 0,
+  "quiet_asks": 8,
+  "spoke_when_it_should_not": 0,
+  "ms_median": 70,
+  "ms_worst": 85
+ },
+ "after_restart": {
+  "asks": 16,
+  "came_back": 15
+ },
+ "use_is_counted": [
+  8,
+  8,
+  6,
+  4,
+  4,
+  4,
+  4,
+  2
+ ],
+ "108_lessons_tied": {
+  "lessons_served": 108,
+  "asks": 16,
+  "came_back": 15,
+  "came_back_first": 14,
+  "missed": [
+   "I need to rename fifteen files. Should I write a program for"
+  ],
+  "without_its_limit": 0,
+  "unfit_lesson_served": 0,
+  "quiet_asks": 8,
+  "spoke_when_it_should_not": 0,
+  "ms_median": 516,
+  "ms_worst": 704
+ },
+ "308_lessons_tied": {
+  "lessons_served": 308,
+  "asks": 16,
+  "came_back": 15,
+  "came_back_first": 14,
+  "missed": [
+   "I need to rename fifteen files. Should I write a program for"
+  ],
+  "without_its_limit": 0,
+  "unfit_lesson_served": 0,
+  "quiet_asks": 8,
+  "spoke_when_it_should_not": 0,
+  "ms_median": 1454,
+  "ms_worst": 1847
+ }
+}

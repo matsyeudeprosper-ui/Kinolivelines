@@ -306,6 +306,21 @@ def similar(a, B, timeout=8.0):
     return [_cos(V[0], v) for v in V[1:]]
 
 
+def same(a, b, bar=0.85, timeout=6.0):
+    """do these two short texts MEAN the same thing (any language)? The very same sentence: yes. Otherwise the multilingual
+    embedding decides; when it does not answer, the answer is no - words are never matched (owner rule 2026-11-22)."""
+    na, nb = " ".join(str(a or "").lower().split()), " ".join(str(b or "").lower().split())
+    if not na or not nb:
+        return False
+    if na == nb:
+        return True
+    try:
+        sim = similar(a, [b], timeout=timeout)
+    except Exception:
+        sim = None
+    return bool(sim) and sim[0] >= bar
+
+
 def scores(cue, blocks, wait_s=3.0):
     """similarity of each memory block to the cue -> {index: 0..1} (only blocks with a known vector), or None when no
     embedding backend answers in time (the caller then uses word overlap)"""
