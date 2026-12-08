@@ -18033,7 +18033,8 @@ def chat_pay_card(user, body):
     try:
         r = _KWh.checkout_ref(ref, float(pm["pay"]["eur"]), "eur", pm["pay"].get("what") or "Kinoverse",
                               redirect_url="https://chat.kinoverseai.com/kinochat",
-                              local={"cid": c["id"], "uid": user.get("id"), "what": pm["pay"].get("what"), "name": user.get("name")})
+                              local={"cid": c["id"], "uid": user.get("id"), "what": pm["pay"].get("what"), "name": user.get("name")},
+                              uid=user.get("id"), admin=is_admin(user))
     except Exception as e:
         return {"ok": False, "err": str(e)[:160]}
     return {"ok": bool(r.get("ok")), "url": r.get("url"), "err": r.get("err")}

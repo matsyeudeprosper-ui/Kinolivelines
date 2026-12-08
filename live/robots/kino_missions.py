@@ -592,6 +592,53 @@ def due(now=None):
     return [m for m in _load()["missions"] if m["status"] in OPEN and float(m.get("next_t") or 0) <= now]
 
 
+LEVELS = ("attempted", "produced", "verified", "fulfilled", "delivered")
+VERIFY_RETRY_H = 0.5
+
+
+def must_verify(m):
+    """2026-12-08 (owner: "for paid, consequential or complex missions, mandatory verification must fail closed"): the jobs
+    whose close NEEDS the independent look - money is involved, other hands work on it, or it is a job of several steps /
+    several things to see. Read from the job's own facts, never from its words."""
+    m = m or {}
+    return bool(m.get("paid") or m.get("eur") or m.get("ref") or m.get("budget_eur") or m.get("contract") or m.get("route")
+                or float((m.get("depth") or {}).get("c") or 0) >= 0.5
+                or len(m.get("plan") or []) >= 4 or len(m.get("done_when") or []) >= 2)
+
+
+def level_of(m):
+    """where a job REALLY stands - five different things, never mixed up:
+    attempted (he tried) < produced (something exists) < verified (an independent look saw it work) < fulfilled (verified AND
+    it is what the person wanted) < delivered (fulfilled, closed, and proven in the person's hands)."""
+    m = m or {}
+    lv = m.get("level") if m.get("level") in LEVELS else ""
+    if not lv:
+        lv = "produced" if any(x.get("kind") in ("verify", "tell") for x in m.get("log") or []) else "attempted"
+    if lv == "fulfilled" and m.get("status") == "done" and delivered(m.get("id")):
+        lv = "delivered"
+    return lv
+
+
+def success(m):
+    """a job counts as a success ONLY when an independent look saw it (verified / fulfilled / delivered) and it is closed done.
+    'done' on his own word is not a success."""
+    return (m or {}).get("status") == "done" and level_of(m) in ("verified", "fulfilled", "delivered")
+
+
+def retry_pending(now=None):
+    """the jobs whose finished work waits for its independent look (it could not run): the look is tried again, WITHOUT redoing
+    the work. -> [(mission id, answer)]"""
+    now = now or time.time()
+    out = []
+    for m in _load()["missions"]:
+        pv = m.get("pending_verify")
+        if not pv or m.get("status") not in OPEN or float(pv.get("next") or 0) > now:
+            continue
+        out.append((m["id"], update(m["id"], status="done", tell=pv.get("tell") or "",
+                                    note="independent look tried again (try %d)" % (int(pv.get("tries") or 0) + 1))))
+    return out
+
+
 def delivered(mid):
     """2026-12-07: True when a report of this job is proven in the member's chat (kino_missions_delivery.log says LANDED)"""
     try:
@@ -834,35 +881,75 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
     # stuck), another mind that did not do the work reads what REALLY came back in the session and in the job's history, and
     # says point by point whether it sees it. Not seen -> the job stays his, with what is missing named. It comes back at most
     # kino_verify.MAX_BACK times, then closes with what is unverified written on the job - never as a clean success.
-    _rv_log = None
+    _rv_log, _pend, _level = None, None, None
     if status in ("done", "stuck"):
+        _mv = get(mid) or {}
+        _old = _mv.get("pending_verify") or {}
+        _cl = "done" if status == "done" else "handback"
+        _must = _cl == "done" and must_verify(_mv)       # FAIL CLOSED for these (owner 2026-12-08)
+        _rv, _ev = None, ""
         try:
             import kino_verify as _KV
-            if getattr(_KV._TL, "hist", None) is not None:
-                _mv = get(mid) or {}
-                _cl = "done" if status == "done" else "handback"
+            if getattr(_KV._TL, "hist", None) is not None or _must:
                 _nb = sum(1 for x in _mv.get("log") or [] if x.get("kind") == "review" and x.get("closing") == _cl
                           and not x.get("ok") and float(x.get("t") or 0) > float(_mv.get("reopened_t") or 0))
-                _rv = _KV.review(_mv.get("what") or "", _mv.get("done_when") or [], verified or tell or note,
-                                 _KV.record(["%s: %s" % (x.get("kind"), x.get("text")) for x in (_mv.get("log") or [])[-12:]
-                                             if x.get("kind") in ("note", "tell", "verify")]),
-                                 closing=_cl, objective=_mv.get("objective") or "")
+                _ev = _KV.record(["%s: %s" % (x.get("kind"), x.get("text")) for x in (_mv.get("log") or [])[-12:]
+                                  if x.get("kind") in ("note", "tell", "verify")])
+                if _old.get("record") and getattr(_KV._TL, "hist", None) is None:
+                    _ev = _old["record"] + "\n" + _ev        # the look is tried again later: what came back then was kept
+                _rv = _KV.review(_mv.get("what") or "", _mv.get("done_when") or [],
+                                 verified or _old.get("verified") or tell or note, _ev,
+                                 closing=_cl, objective=_mv.get("objective") or "", required=_must)
                 if _rv["ran"]:
+                    _pend = False                      # it was read: nothing waits for a look any more
+                    _level = _rv["level"] if _rv["level"] in LEVELS else None
                     _rv_log = {"kind": "review", "closing": _cl, "ok": _rv["ok"], "level": _rv["level"],
                                "text": ("ok" if _rv["ok"] else "; ".join(_rv["missing"]) or _rv["untried"])[:500]}
-                    if not _rv["ok"] and _nb < _KV.MAX_BACK[_cl]:
+                    if _rv["ok"]:
+                        pass
+                    elif _nb < _KV.MAX_BACK[_cl]:
                         status = None
                         _qc_msg = " - " + _KV.back_text(_rv, _cl, _KV.MAX_BACK[_cl] - _nb - 1)
                         if tell:                   # words that announce a finished job do not go out for a job that is not
                             tell = ""
                             _qc_msg += " Your message to them was NOT sent."
-                        note = ((note + " | ") if note else "") + "second look: not %s yet" % ("done" if _cl == "done" else "given back")
-                    elif not _rv["ok"]:
+                        note = ((note + " | ") if note else "") + "second look: not %s yet - %s" % (
+                            "done" if _cl == "done" else "given back", ("; ".join(_rv["missing"]) or _rv["untried"])[:300])
+                        if _old and next_h is None:
+                            next_h = 0.25              # it came back from a later look: he takes it up again soon
+                    elif _cl == "done":
+                        # an unverified result is never a successful mission: it does not close "done". It ends as not
+                        # finished, with what is unverified written plainly, and the person is told the truth.
+                        status = "stuck"
                         note = ((note + " | ") if note else "") + _KV.honest_note(_rv)
-                        _qc_msg = (" - closed, but the second look still does not see: %s. Tell the person plainly what is not "
-                                   "verified; do not call it finished work." % ("; ".join(_rv["missing"]) or _rv["untried"])[:400])
+                        tell = ""
+                        _qc_msg = (" - NOT closed as done: after %d returns the second look still does not see: %s. The job ends "
+                                   "as NOT finished (it stands at: %s). Your 'finished' message was NOT sent. Tell the person "
+                                   "plainly what exists, what is not verified and what they can do; never call it finished work."
+                                   % (_nb, ("; ".join(_rv["missing"]) or _rv["untried"])[:400], _rv["level"] or "produced"))
+                    else:
+                        note = ((note + " | ") if note else "") + _KV.honest_note(_rv)
+                        _qc_msg = (" - given back, but the second look sees a road not tried: %s. Tell the person plainly."
+                                   % (_rv["untried"] or "?")[:400])
         except Exception as _e:
             note = ((note + " | ") if note else "") + "second look could not run: %s" % str(_e)[:120]
+            _rv = None
+        if _must and status == "done" and (_rv is None or not _rv.get("ran")):
+            # the independent look is mandatory here and could not run: the finished work is KEPT, the job waits in "pending
+            # verification" and the look is tried again by itself (retry_pending) - it is not a success until it is seen
+            _n = int(_old.get("tries") or 0)
+            _pend = {"t": float(_old.get("t") or time.time()), "tries": _n + 1,
+                     "next": time.time() + VERIFY_RETRY_H * 3600 * min(8, 1 + _n),
+                     "verified": " ".join(str(verified or _old.get("verified") or "").split())[:800],
+                     "tell": str(tell or _old.get("tell") or "")[:2000], "record": str(_ev or _old.get("record") or "")[-8000:]}
+            status, tell = None, ""
+            if not _old:
+                note = ((note + " | ") if note else "") + "work kept; pending verification (the independent look could not run)"
+            _qc_msg = (" - NOT closed yet: this job needs its independent check and the check could not run right now. Your work "
+                       "is KEPT as it is - do not redo it. The check is tried again by itself; the job closes when it has been "
+                       "seen. Your 'finished' message was NOT sent: until then, never tell them it is finished or verified.")
+            if next_h is None:
+                next_h = 24                        # the retry needs no work session; he is not called back for it
 
     def f(d):
         m = next((x for x in d["missions"] if x["id"] == mid), None)
@@ -873,6 +960,13 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             m["log"].append({"t": now, "kind": "verify", "text": " ".join(str(verified).split())[:800]})
         if _rv_log:
             m["log"].append(dict(_rv_log, t=now))
+        if _level:
+            m["level"] = _level
+        if _pend:
+            m["pending_verify"] = _pend
+            m["stage"] = m.get("stage") or ""
+        elif _pend is False:
+            m.pop("pending_verify", None)
         # 2026-11-08 (first real mission): three reports in one minute, the list twice - a new report within 15 min of the
         # last one REPLACES it in their chat (one message, one push)
         _lt = max([x["t"] for x in m["log"] if x["kind"] == "tell"] or [0])

@@ -134,7 +134,7 @@ def _over_cap(amt, ccy):
     return amt > (m if ccy == "eur" else m * 1.5)
 
 
-def checkout(mid, amount=None, currency=None, title=None, redirect_url=None):
+def checkout(mid, amount=None, currency=None, title=None, redirect_url=None, admin=False):
     """a private, single-purchase checkout for this mission's agreed price -> {"ok", "url", "id"} or {"ok": False, "err"}.
     The price comes from the mission (its 'eur' field) unless the owner's side passes the agreed amount explicitly."""
     e = env()
@@ -143,6 +143,9 @@ def checkout(mid, amount=None, currency=None, title=None, redirect_url=None):
     m = _mission(mid)
     if not m:
         return {"ok": False, "err": "unknown mission"}
+    if not allowed(m.get("uid"), admin):
+        _log("CHECKOUT REFUSED %s %s: card payments not open for this account" % (e, mid))
+        return {"ok": False, "err": "card payments are not open for this account yet (owner's pilot)"}
     if mission_paid(mid):
         return {"ok": False, "err": "this mission is already paid (%s) - no second payment" % mission_paid(mid)}
     ccy = (currency or m.get("currency") or DEFAULT_CCY).lower()
@@ -183,23 +186,42 @@ TEST_UIDS = ("pekos",)                         # the owner's own test account(s)
 ON_PAID = None                                 # set by the app: (rec, env) -> the chat's pay card shows it
 
 
-def offer_to(uid, admin=False):
-    """may this person see the card button? production: everyone (owner-approved); sandbox: only test / owner accounts"""
+OWNER_UIDS = ("kino", "std")                   # the owner's own two pages
+
+
+def allowed(uid, admin=False):
+    """THE server-side rule: may a checkout be created for / shown to this account?  (owner 2026-12-08: "verify that the
+    owner-only pilot is enforced server-side across all checkout creation pathways, not merely through visibility of the
+    payment button ... validate the complete production payment lifecycle before opening card payments to customers")
+      production : the owner's own accounts ONLY - until the owner opens it to members with "production_open": true in
+                   whop.json. Closed is the default: a missing or mistyped flag never opens real card payments.
+      sandbox    : the owner's and the test accounts (no real money).
+    Both checkout() and checkout_ref() ask this before they talk to Whop, so no caller can create a checkout around it."""
     e = env()
     if not e or not _creds(e).get("api_key"):
         return False
-    if e == "production" and not cfg().get("production_pilot"):
-        return True                                # pilot = real money, but only the owner's own accounts until he has verified it
-    return bool(admin) or str(uid or "").startswith(("kctest", "probe")) or str(uid or "") in TEST_UIDS
+    u = str(uid or "")
+    mine = bool(admin) or u in OWNER_UIDS or u in TEST_UIDS
+    if e == "production":
+        return mine or cfg().get("production_open") is True
+    return mine or u.startswith(("kctest", "probe"))
 
 
-def checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_url=None, local=None):
+def offer_to(uid, admin=False):
+    """may this person see the card button? the same rule as creating a checkout (allowed)"""
+    return allowed(uid, admin)
+
+
+def checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_url=None, local=None, uid=None, admin=False):
     """a chat pay card (its ref and its server-stored price) -> a single-purchase checkout. Same rules as checkout():
     nothing if already paid by Whop or NOWPayments; one open checkout reused"""
     e = env()
     if not e:
         return {"ok": False, "err": "Whop is not enabled"}
     ref = str(ref)
+    if not allowed(uid or (local or {}).get("uid"), admin):
+        _log("CHECKOUT REFUSED %s card %s: card payments not open for this account" % (e, ref))
+        return {"ok": False, "err": "card payments are not open for this account yet (owner's pilot)"}
     if mission_paid(ref):
         return {"ok": False, "err": "already paid (%s)" % mission_paid(ref)}
     amt, ccy = round(float(amount or 0), 2), str(currency or DEFAULT_CCY).lower()
@@ -503,10 +525,21 @@ if __name__ == "__main__":
     assert not os.path.exists(os.path.join(t, "pay_production.json")), "sandbox touched production records"
     globals()["cfg"] = lambda: {"env": "production", "production_enabled": False}
     assert env() is None, "production ran without the owner's approval"
-    globals()["cfg"] = lambda: {"env": "production", "production_enabled": True, "production_pilot": True, "production": {"api_key": "k"}}
-    assert offer_to("someone") is False and offer_to("x", admin=True) is True, "the pilot showed real card payments to a member"
     globals()["cfg"] = lambda: {"env": "production", "production_enabled": True, "production": {"api_key": "k"}}
+    assert offer_to("someone") is False and offer_to("x", admin=True) is True, "the pilot showed real card payments to a member"
+    assert allowed("kino") and not allowed("kctest991") and not allowed(""), "production pilot = the owner's accounts only"
+    _net = []
+    globals()["_api"] = lambda *a, **k: _net.append(a) or {}
+    globals()["_mission"] = lambda mid: {"id": mid, "uid": "someone", "eur": 10, "what": "x"}
+    globals()["mission_paid"] = lambda mid: None
+    r1, r2 = checkout("m1"), checkout_ref("abc", 10, "eur", local={"uid": "someone"})
+    assert not r1["ok"] and not r2["ok"] and not checkout_ref("abc", 10)["ok"] and not _net, "a member checkout was created during the pilot"
+    globals()["cfg"] = lambda: {"env": "production", "production_enabled": True, "production_open": "yes", "production": {"api_key": "k"}}
+    assert offer_to("someone") is False, "only the exact flag opens it"
+    globals()["cfg"] = lambda: {"env": "production", "production_enabled": True, "production_open": True, "production": {"api_key": "k"}}
     assert offer_to("someone") is True
+    checkout_ref("abc", 10, "eur", local={"uid": "someone"})
+    assert len(_net) == 1, "open to members: the checkout goes to Whop"
     globals()["cfg"] = lambda: {"env": "sandbox"}
     assert env() == "sandbox"
     print("kino_whop self-test OK")

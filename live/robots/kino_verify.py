@@ -15,8 +15,12 @@ by meaning - no word lists, any field, any language.
 
 It is used at the two moments a job leaves his hands (kino_missions.update: status done / stuck) and by the evaluation
 (adaptive_eval, system kino_v5) with exactly this code. It never blocks for ever: a job is sent back at most MAX_BACK times,
-then it closes with what is unverified written down plainly - never as a success. If the reviewing mind cannot be reached the
-close goes on and the job's history says the second look did not run (closed on error = a job stuck for ever is worse).
+then it ends with what is unverified written down plainly - never as a success.
+
+FAIL CLOSED (owner 2026-12-08: "for paid, consequential or complex missions, mandatory verification must fail closed ... never
+treat an unverified result as a successful mission"): review(required=True) answers ok False when the reviewing mind cannot be
+reached. The caller keeps the finished work, marks the job "pending verification" and tries again later (kino_missions).
+Only a look that is not required (a small favour, a hand-back) lets the close go on when it cannot run.
 """
 import json, os, threading, time
 
@@ -71,9 +75,11 @@ def _log(s):
         pass
 
 
-def review(ask, done_when, claim, evidence, closing="done", objective="", ask_json=None, models=("sonnet", "haiku")):
-    """-> {"ok", "points", "level", "missing", "untried", "ran"}; ran False = the second look could not run (ok True)"""
-    out = {"ok": True, "points": [], "level": "", "missing": [], "untried": "", "ran": False}
+def review(ask, done_when, claim, evidence, closing="done", objective="", ask_json=None, models=("sonnet", "haiku"),
+           required=False):
+    """-> {"ok", "points", "level", "missing", "untried", "ran"}; ran False = the second look could not run: ok is then True
+    only when the look was not required - a required look that cannot run is NOT a pass"""
+    out = {"ok": not required, "points": [], "level": "", "missing": [], "untried": "", "ran": False}
     try:
         if ask_json is None:
             import robot_warm as W
@@ -130,7 +136,12 @@ def test():
     session(["- step 1 -> ran, 3 rows"])
     t("3 rows" in record(["note x"]) and "note x" in record(["note x"]), "record joins session + extra")
     t(review("a", ["b"], "c", "d", ask_json=lambda s, u: None) == {"ok": True, "points": [], "level": "", "missing": [], "untried": "", "ran": False},
-      "no brain -> open, ran False")
+      "no brain, not required -> open, ran False")
+    t(review("a", ["b"], "c", "d", ask_json=lambda s, u: None, required=True)["ok"] is False, "no brain, required -> CLOSED")
+
+    def boom(s, u):
+        raise RuntimeError("x")
+    t(review("a", ["b"], "c", "d", ask_json=boom, required=True)["ok"] is False, "error, required -> CLOSED")
     r = review("a", ["table exists"], "done", "script written", ask_json=lambda s, u: {
         "ok": False, "level": "produced", "missing": ["run the script"], "points": [{"want": "table exists", "state": "not_seen", "where": "no output"}]})
     t(r["ran"] and not r["ok"] and r["missing"] == ["run the script"], "refusal parsed")

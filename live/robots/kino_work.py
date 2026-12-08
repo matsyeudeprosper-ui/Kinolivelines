@@ -386,6 +386,10 @@ def mission_now(now=None):
         return False
     try:
         import kino_missions as KMIS
+        try:                                   # 2026-12-08: finished work that waits for its independent look - tried again
+            KMIS.retry_pending(now)            # here, without a work session (the work is not redone)
+        except Exception:
+            pass
         if not KMIS.due(now):
             return False
     except Exception:

@@ -333,6 +333,35 @@ def _measured_exec_usd(cmap=None):
         return None, 0
 
 
+def card_rail_measured():
+    """2026-12-08 (owner: "ensure the quoted price is the final customer price, with taxes and fees accounted for correctly in
+    Kino's financial intelligence"). The quoted price is what the customer pays (Whop checkout: tax INSIDE the price), so tax
+    and fees come out of it. What they really are is READ from the real card payments settled on Whop (production records,
+    fee lines as Whop reports them) - not assumed: the share that went to tax (the highest seen: it depends on where the buyer
+    lives), the percentage fees, the fixed fees (highest seen). None before the first real payment."""
+    try:
+        import kino_whop as KW
+        P = [x for x in KW._load("production").get("payments") or [] if x.get("status") == "paid"
+             and float(x.get("gross") or 0) > 0 and x.get("fee_lines")]
+    except Exception:
+        P = []
+    if not P:
+        return None
+    gross = pct_amt = 0.0
+    fixed, tax = [], []
+    for x in P:
+        g = float(x["gross"])
+        istax = lambda f: "tax_remittance" in str(f.get("origin") or "")
+        ispct = lambda f: "percentage" in str(f.get("origin") or "")
+        L = x["fee_lines"]
+        gross += g
+        pct_amt += sum(float(f.get("amount") or 0) for f in L if ispct(f) and not istax(f))
+        fx = sum(float(f.get("amount") or 0) for f in L if not ispct(f) and not istax(f))
+        fixed.append((_usd(fx, str(x.get("currency") or "usd").upper()) or fx) / (_usd(1, "EUR") or 1.08))
+        tax.append(max(float(x.get("tax") or 0), sum(float(f.get("amount") or 0) for f in L if istax(f))) / g)
+    return {"n": len(P), "pct": pct_amt / gross, "fixed_eur": max(fixed), "tax_pct": max(tax)}
+
+
 def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None):
     """the floor of an honest price for this job, every part shown. Raises on bad input (the caller fails closed)."""
     eur, third = float(eur), float(third_eur or 0)
@@ -353,6 +382,9 @@ def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None)
     own = (exec_eur + rev_eur) * (1 + margin)
     min_fee = float(C["min_fee_over_third_eur"]) if third > 0 else 0.0
     pct, fixed, tax = float(Q["payment_fee_pct"]) / 100.0, float(Q["payment_fee_fixed_eur"]), float(Q["tax_pct"]) / 100.0
+    _rail = card_rail_measured()               # real card payments seen: the price must hold on what they really cost
+    if _rail:
+        pct, fixed, tax = max(pct, _rail["pct"]), max(fixed, _rail["fixed_eur"]), max(tax, _rail["tax_pct"])
     # price P must cover: own work with margin + money for others + the minimum fee + the payment fee and tax taken from P
     need = own + third + min_fee + fixed
     floor = max(float(C["min_price_eur"]), need / max(0.05, 1 - pct - tax))
@@ -367,7 +399,9 @@ def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None)
                 exec_usd, "given" if cost_usd else ("measured p75 of %d jobs, floor %.2f" % (n, Q["exec_usd_min"]) if meas else
                                                     "default, %d jobs measured" % n),
                 float(Q["revision_share"]) * 100, float(Q["expected_revisions"]), pct * 100, fixed,
-                ("%.1f%%" % (tax * 100)) if tax else "NOT SET (owner)")}
+                (("%.1f%% of the price" % (tax * 100)) if tax else "NOT SET (owner)") + (
+                    " (fees and tax as measured on %d real card payment(s); the quoted price is the final customer price, "
+                    "tax inside)" % _rail["n"] if _rail else ""))}
 
 
 def check_quote(eur, third_eur=0.0, cost_usd=None, monthly=False):
@@ -525,6 +559,8 @@ def metrics(now=None):
         "retention_week": rate(len(w0 & w1), len(w0)),
         "missions_closed_30d": len(closed),
         "completion_rate": rate(len([m for m in closed if m["status"] == "done"]), len(closed)),
+        # 2026-12-08 (owner: "never treat an unverified result as a successful mission"): closed done AND seen by the independent look
+        "verified_success_rate": rate(len([m for m in closed if __import__("kino_missions").success(m)]), len(closed)),
         "failure_rate": rate(len([m for m in closed if m["status"] == "stuck"]), len(closed)),
         "external_revenue_usd": rv["external_received_usd"],
         "received_usd": rv["received_usd"], "pending_usd": rv["jobs_pending_usd"] + rv["external_pending_usd"],
