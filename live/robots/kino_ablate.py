@@ -11,7 +11,8 @@ import json, os, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_ablate.json")
-PARTS = ("understanding", "move_route", "deep", "route", "caps", "skills", "authority_brief", "operators", "treasury")
+PARTS = ("understanding", "move_route", "deep", "route", "caps", "skills", "authority_brief", "operators", "treasury",
+         "on_demand")        # on_demand (12-08, kino_effort): off = every after-thought runs on every moment, as before
 _C = {"t": 0.0, "off": frozenset()}
 
 

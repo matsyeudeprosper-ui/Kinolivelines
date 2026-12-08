@@ -23498,6 +23498,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     except Exception:
         pass
     _stg("intent")
+    _lut_e = max([float(x.get("t") or 0) for x in (c.get("msgs") or [])[-8:] if x.get("role") == "user"] or [0])   # their last word
     try:                                               # 2026-11-21 (kino_debate): between turns, where the argument stands,
         if not event and say:                          # facts looked up, his own claims checked - ready for his next turn
             import kino_debate as _KDb
@@ -23513,7 +23514,21 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             if _KWt.due(_person(uid), "talk"):
                 _trw = __import__("kino_one").transcript((c.get("msgs") or [])[-6:] + [{"role": "ai", "text": say, "t": time.time()}],
                                                          n=8, lang=c.get("lang") or "fr")
-                threading.Thread(target=_KWt.watch, args=(_rc().W, _person(uid), uid, "talk", _trw), daemon=True).start()
+
+                def _wit(_trw=_trw, _ev=event):       # 2026-12-08 intelligence on demand (kino_effort): what a moment did to
+                    try:                               # him is noticed about as much as the moment weighed, by his own read
+                        _tkw = None
+                        if not _ev:
+                            import kino_effort as _KEw
+                            _tkw = _KEw.worth("witness", c.get("uid") or uid, cid, _lut_e)
+                            if not _tkw["run"]:
+                                return
+                        _ww = _KWt.watch(_rc().W, _person(uid), uid, "talk", _trw)
+                        if _tkw:
+                            _KEw.found(_tkw, isinstance(_ww, dict) and float(_ww.get("w") or 0) >= 0.5)
+                    except Exception:
+                        pass
+                threading.Thread(target=_wit, daemon=True).start()
             _lud = next((m for m in reversed(c.get("msgs") or []) if m.get("role") == "user"), {})
             _tr = __import__("kino_one").transcript((c.get("msgs") or []) + [{"role": "ai", "text": say, "t": time.time()}], n=16,
                                                     lang=c.get("lang") or "fr")
@@ -23615,11 +23630,23 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _pre["mq"] = None
 
         def _pre_gr(_s=say):
+            _tkg = None
+            try:                                        # 2026-12-08 intelligence on demand (kino_effort): on the fast path this
+                if _fast:                               # check runs after the reply is shown - as much as the moment weighed
+                    import kino_effort as _KEg
+                    _tkg = _KEg.worth("introspect", c.get("uid") or uid, cid, _lut_e)
+                    if not _tkg["run"]:
+                        _pre["gr"] = False
+                        return
+            except Exception:
+                _tkg = None
             W.member_turn(_owed(event))
             try:
                 import kino_introspect as _KIp
                 _pre["ro"] = _inner_readout(uid)
                 _pre["gr"] = _KIp.check(W, _person(uid), _s, _pre["ro"], log=os.path.join(DIR, "robots", "kino_introspect.log")) or False
+                if _tkg:
+                    _KEg.found(_tkg, bool(_pre["gr"]))
             except Exception:
                 _pre["gr"] = None
         for _fn_p in (_pre_mq, _pre_gr):
@@ -23638,6 +23665,13 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     _auto_ord = str(event or "").startswith(AUTO_EV) and any(k == "ordre" for k, _ in acts)
     if say and len(say) >= 40 and _mdl != "haiku" and not _is_corr and not _auto_ord and _fast:
         def _sim_after(_s=say, _msgs=list(c.get("msgs") or [])):       # pictured after it is shown: it shapes what comes next
+            try:                                        # 2026-12-08 intelligence on demand (kino_effort): measured, 5.9 % of
+                import kino_effort as _KEs              # 2,699 pictures found anything - he pictures the landing of what weighed
+                _tks = _KEs.worth("landing", c.get("uid") or uid, cid, _lut_e)
+                if not _tks["run"]:
+                    return
+            except Exception:
+                _tks = None
             W.member_turn(True)
             try:
                 import kino_depth as _KDa, kino_psyche as _KPa
@@ -23645,6 +23679,8 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _sa = _KDa.simulate(W, "; ".join("%s: %s" % (k_, v_) for k_, v_ in _rda.items() if k_ != "t" and v_),
                                     _KO.transcript(_msgs, lang=lang), _s, log=os.path.join(DIR, "robots", "kino_depth.log"),
                                     lived=__import__("kino_world").person_record(_person(uid)))
+                if _tks:
+                    _KEs.found(_tks, bool(_sa and float(_sa.get("valence") or 0) < -0.45))
                 if _sa and float(_sa.get("valence") or 0) < -0.45:
                     _KO._log(cid, "IMAGINE_AFTER", "%s | %s" % (_sa.get("they_feel"), _sa.get("risk")))
                     __import__("kino_rumination").stir(_person(uid), "imagine",

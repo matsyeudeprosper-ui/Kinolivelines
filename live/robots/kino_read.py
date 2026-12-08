@@ -94,7 +94,8 @@ Read him RIGHT NOW. JSON only:
  "move_why": "for next_move: the reason in under 12 words; else empty",
  "assume": "for next_move=assume: the guess, in a few words; else empty",
  "ask_one": "for next_move=ask or check_understanding: the ONE question, in his language, the way a friend would ask it; else empty",
- "stakes": "low|medium|high - what a misunderstanding here would cost him"}
+ "stakes": "low|medium|high - what a misunderstanding here would cost him",
+ "weight": 0.0 to 1.0 (how much this moment deserves to be thought about beyond the reply itself, as a thoughtful friend would feel it afterwards. Most everyday exchanges are under 0.3: small talk, a thanks, a joke, a quick fact, a routine instruction. Around 0.5 when something of his is really in play - a mood, a worry, a plan, a decision, a job he counts on. 0.8 and above only for a turning point, a real hurt or tension between them, a serious risk to him, or a hard problem where a mistake would cost him)}
 Your read can be wrong; say what you honestly sense, not what is polite."""
 
 
@@ -138,6 +139,11 @@ def understood(j):
     st = str(j.get("stakes") or "").strip().lower()
     if st in ("low", "medium", "high"):
         r["stakes"] = st
+    try:                                               # 12-08 intelligence on demand (kino_effort): how much the moment weighs
+        if j.get("weight") is not None and not isinstance(j.get("weight"), bool):
+            r["weight"] = round(max(0.0, min(1.0, float(j["weight"]))), 2)
+    except Exception:
+        pass
     return r
 
 
