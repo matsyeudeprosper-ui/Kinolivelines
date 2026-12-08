@@ -17454,7 +17454,7 @@ def _gw_request(cid, user, c, v):
     if not r["new"]:
         _KO._log(cid, "GATEWAY", "%s already exists - same request seen again" % mid)
         return
-    _G.understood(mid, bool(place), country, city, proof)
+    _G.understood(mid, bool(place), country, city, proof, sites=(pt[6] if len(pt) > 6 and pt[6] else None))
     q = _G.quote(mid)
     best = q.get("best")
     if not best:
@@ -24424,7 +24424,17 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                                 _fa.append([os.path.join(CHAT_IMG, m["file"]), nm])
                     _fa = _fa[:3]
                     _pm = _pm[:3]
-                if len(_pm) == 3 and "@" in _pm[0]:
+                _nd = ""
+                if len(_pm) == 3 and "@" in _pm[0] and _person(uid) != "kino":   # 2026-12-08: a member's send is bound to THEIR
+                    try:                                   # own request for this message to this recipient (fails closed)
+                        _nd = __import__("kino_authority").direct(uid, cid, _pm[0], _pm[1] + "\n" + _pm[2])
+                    except Exception as _e_nd:
+                        _nd = "authority check failed (%s)" % str(_e_nd)[:80]
+                    if _nd:
+                        _KO._log(cid, "EMAIL_REFUSED", "%s: %s" % (_pm[0], _nd))
+                        threading.Timer(2, lambda _w=_nd: _chat_quick(cid, user, "YOUR EMAIL WAS NOT SENT: %s. Do not mention "
+                                        "this note; just ask them, in your own words, whether they want it sent." % _w)).start()
+                if len(_pm) == 3 and "@" in _pm[0] and not _nd:
                     _rm = __import__("kino_mail").send(_pm[0], _pm[1], _pm[2], why="asked in the conversation", files=_fa or None)
                     _KO._log(cid, "EMAIL", "%s -> %s" % (_pm[0], _rm))
                     if c.get("app") == "kinochat" and isinstance(_rm, dict):

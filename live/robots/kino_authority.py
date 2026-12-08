@@ -18,6 +18,22 @@ without asking again (no permission request per message). Outside the scope, ove
 named -> refused here, whatever the model thinks. Provider rules (kino_site_rules) still apply on top: a site that only lets
 the account holder pay stays that way.
 
+2026-12-08 (independent review: "verifying that words exist in a conversation does not prove that they authorise the proposed
+action. Bind explicit approval to the actual mission, permitted actions, recipient, amount, information disclosure and
+duration. Prevent reuse of unrelated approvals"). A grant is now bound, and every binding is checked in code:
+  mission     the grant belongs to ONE open mission of THAT person in THAT chat; it dies when the mission closes
+  the message their words must be ONE message they wrote, after the mission began (or just before it), and that message can
+              back grants for ONE mission only - a yes given for something else is never reused
+  meaning     a reader (JUDGE) reads their message next to what Kino had proposed just before and the mission, and says which
+              kinds of act, which recipient, which amount and which details that yes really covers. Words that are merely
+              present ("yes", "ok") prove nothing by themselves. No reader available -> no grant (fail closed)
+  recipient   purchase / commit / disclose need a named counterpart; contact / negotiate may be open ("any plumber nearby")
+              only when the reader finds they left the choice to Kino
+  amount      purchase / commit / negotiate-with-money carry a ceiling; what is used is counted
+  disclosure  only the named details, to the named counterpart
+  duration    every grant ends: the hours they said, else DEFAULT_H, and never later than the mission's own deadline
+may() refuses when the mission is unknown or closed, when no recipient is given, and when anything is outside the grant.
+
 Field-agnostic (any kind of mission, any country). Test accounts (kctest...) can be granted authority for the code path, but
 kino_work still never lets a test mission reach anyone.
 """
@@ -36,7 +52,12 @@ except Exception:
 ACTS = ("research", "contact", "negotiate", "purchase", "disclose", "commit")
 IMPLIES = {"negotiate": ("contact",)}             # negotiating means talking to them; nothing else is implied
 QUOTE_DAYS = 30
-CHAT_HAS = None                                   # tests / the server may set (uid, cid, quote) -> bool
+DEFAULT_H = 14 * 24                               # a grant with no stated duration
+BEFORE_S = 3600                                   # their yes may come up to an hour before the mission record was opened
+CHAT_HAS = None                                   # tests may set (uid, cid, quote) -> bool | {"t", "text", "before"}
+JUDGE = None                                      # tests may set (ask: dict) -> {"acts": [...], "amount_eur", ...}
+MISSION = None                                    # tests may set (scope) -> mission dict | None
+CLOSED = ("completed", "cancelled", "refunded", "failed", "done", "closed", "dropped")
 
 
 def _j():
@@ -67,53 +88,183 @@ def _norm(s):
     return " ".join(str(s or "").lower().split())
 
 
-def said_it(uid, cid, quote):
-    """the quote is in a message THEY wrote in that chat in the last 30 days (not Kino's words, not a helper's)"""
+def their_message(uid, cid, quote):
+    """the ONE message they wrote (in that chat, last 30 days) that holds these words -> {"t", "text", "before" (what Kino had
+    said just before), "key"} or None. Kino's own words and a helper's never count."""
     q = _norm(quote)
     if len(q) < 2:
-        return False
+        return None
     if CHAT_HAS:
-        return bool(CHAT_HAS(uid, cid, quote))
+        r = CHAT_HAS(uid, cid, quote)
+        if not r:
+            return None
+        r = dict(r) if isinstance(r, dict) else {"t": time.time(), "text": str(quote), "before": ""}
+        r.setdefault("key", "%s:%s:%s" % (cid, int(float(r.get("t") or 0)), abs(hash(_norm(r.get("text")))) % 10 ** 8))
+        return r
     try:
         c = json.load(open(os.path.join(CHATS, str(cid) + ".json"), encoding="utf-8"))
     except Exception:
-        return False
-    if uid and c.get("uid") != uid:
-        return False
-    since = time.time() - QUOTE_DAYS * 86400
+        return None
+    if not uid or c.get("uid") != uid:
+        return None
+    since, before, hit = time.time() - QUOTE_DAYS * 86400, "", None
     for m in c.get("msgs") or []:
-        if m.get("role") == "user" and float(m.get("t") or 0) / (1000 if float(m.get("t") or 0) > 1e11 else 1) >= since:
-            if q in _norm(m.get("text")):
-                return True
-    return False
+        t = float(m.get("t") or 0) / (1000 if float(m.get("t") or 0) > 1e11 else 1)
+        if m.get("role") == "user" and t >= since and q in _norm(m.get("text")):
+            hit = {"t": t, "text": str(m.get("text") or "")[:1500], "before": before,          # the LAST such message
+                   "key": "%s:%s:%s" % (cid, int(t), abs(hash(_norm(m.get("text")))) % 10 ** 8)}
+        elif m.get("role") in ("kino", "assistant", "bot") and m.get("text"):
+            before = str(m.get("text"))[-1500:]
+    return hit
+
+
+def said_it(uid, cid, quote):
+    return bool(their_message(uid, cid, quote))
+
+
+def _closed(m):
+    st = str(m.get("status") or "")
+    return st in CLOSED or ("hist" not in m and "funds" not in m and st not in ("open", "working", "waiting", "watching", ""))
+
+
+def _mission(scope):
+    """the mission this scope is (a member's mission or a helper mission) -> dict or None"""
+    if MISSION:
+        return MISSION(scope)
+    for mod in ("kino_missions", "kino_gateway"):
+        try:
+            m = __import__(mod).get(str(scope))
+            if m:
+                return m
+        except Exception:
+            pass
+    return None
+
+
+_JUDGE_SYS = """You check whether a person really authorised an assistant to act IN THEIR NAME. You get: the mission, what the
+assistant had proposed just before, the person's own message, and what the assistant now claims it was allowed to do.
+Kinds of act (one never implies a heavier one): contact (write to / call someone for them), negotiate (discuss price or terms),
+purchase (pay or order), disclose (share their personal details), commit (sign, book, accept something binding).
+Read the person's message in its context. A yes covers only what was actually proposed to them or what they said themselves.
+A general yes, a yes to something else, politeness, or a question is NOT an authorisation. Never fill a gap in their favour.
+JSON only: {"about_this_mission": true|false, "acts": [the kinds they clearly said yes to - maybe none],
+"amount_eur": the highest amount they agreed to spend or commit, or null if they named / accepted none,
+"counterpart_ok": true if the recipient claimed is the one they agreed to (or they left the choice to the assistant), else false,
+"counterpart_open": true only if they clearly left the choice of who to the assistant,
+"fields": [of the details claimed, those they clearly allowed to be shared],
+"hours": for how long they said it holds, or null, "why": "one short line"}"""
+
+
+def _judge(ask):
+    """-> the reader's verdict (dict) or None when no reader could answer (then nothing is granted)"""
+    if JUDGE:
+        return JUDGE(ask)
+    try:
+        import robot_warm as W
+        return W.ask_json(_JUDGE_SYS, json.dumps(ask, ensure_ascii=False), models=("sonnet", "haiku"), timeout=60,
+                          log=os.path.join(HERE, "kino_authority.log"), warm=False)
+    except Exception:
+        return None
 
 
 def grant(scope, uid, cid, acts, quote, max_eur=None, fields=(), counterpart="", until_h=None, what="", by="person"):
     """record what they let Kino do for this scope (a mission id). acts: some of ACTS. quote: their own words. max_eur: a
-    ceiling for negotiate/purchase/commit. fields: what may be disclosed (e.g. "first name", "phone"). counterpart: who
-    (a business, a kind of provider) - empty = anyone fitting the mission. Returns "ok ..." or why not."""
+    ceiling for negotiate/purchase/commit. fields: what may be disclosed. counterpart: who. Returns "ok ..." or why not.
+    by="owner" is the owner's own decision in the admin (never reachable from a work step)."""
     acts = [a for a in (acts if isinstance(acts, (list, tuple)) else str(acts or "").replace(",", " ").split()) if a in ACTS]
+    acts = [a for a in acts if a != "research"]
     if not acts:
-        return "say which kind: %s" % ", ".join(ACTS)
-    if by != "owner" and not said_it(uid, cid, quote):
-        return ("refused: these words are not in their chat - a grant needs what THEY wrote (copy their exact words), "
-                "never what you think they meant")
+        return "say which kind: %s" % ", ".join(ACTS[1:])
     money = [a for a in acts if a in ("purchase", "commit")]
     if money and max_eur is None:
         return "a %s needs the amount they agreed (max_eur)" % "/".join(money)
     if "disclose" in acts and not fields:
         return "disclose needs the exact details they let you share (fields)"
+    if [a for a in acts if a in ("purchase", "commit", "disclose")] and not str(counterpart or "").strip():
+        return "a purchase / commitment / sharing of their details needs WHO it is with (counterpart)"
+    m = _mission(scope)
+    if not m:
+        return "refused: no such mission - authority is always for one known mission"
+    if _closed(m):
+        return "refused: that mission is closed (%s)" % m.get("status")
+    fields = [_norm(f) for f in fields][:8]
+    msg, verdict, open_cp = None, None, False
+    if by != "owner":
+        if not uid or m.get("uid") != uid or (m.get("cid") and cid and m.get("cid") != cid):
+            return "refused: that mission is not this person's (or not this conversation's)"
+        msg = their_message(uid, cid, quote)
+        if not msg:
+            return ("refused: these words are not in their chat - a grant needs what THEY wrote (copy their exact words), "
+                    "never what you think they meant")
+        t0 = float(m.get("t") or m.get("created") or ((m.get("hist") or [[0]])[0][0]) or 0)
+        t0 = t0 / (1000 if t0 > 1e11 else 1)
+        if t0 and float(msg["t"]) < t0 - BEFORE_S:
+            return "refused: they wrote that before this mission existed - a yes given for something else is not reused"
+        with _LK:
+            for sc, G in _j()["grants"].items():
+                if sc != str(scope) and any(g.get("msg") == msg["key"] for g in G):
+                    return "refused: that message already backs their yes for another mission (%s) - one yes, one mission" % sc
+        verdict = _judge({"mission": str(m.get("what") or m.get("objective") or "")[:600],
+                          "assistant_proposed_just_before": msg.get("before") or "",
+                          "their_message": msg["text"],
+                          "claimed": {"acts": acts, "max_eur": max_eur, "counterpart": str(counterpart or ""), "share": fields,
+                                      "hours": until_h}})
+        if not isinstance(verdict, dict):
+            return "refused: their yes could not be read right now - nothing is granted on a guess; try again in a moment"
+        if verdict.get("about_this_mission") is False:
+            return "refused: what they wrote is not about this mission (%s)" % str(verdict.get("why") or "")[:120]
+        ok_acts = set(a for a in verdict.get("acts") or [] if a in ACTS)
+        ok_acts |= {i for a in ok_acts for i in IMPLIES.get(a, ())}
+        miss = [a for a in acts if a not in ok_acts]
+        if miss:
+            return "refused: their words do not say yes to: %s (%s). Ask them plainly for exactly that." % (
+                ", ".join(miss), str(verdict.get("why") or "")[:120])
+        if max_eur is not None:
+            try:
+                amt = float(verdict.get("amount_eur"))
+            except Exception:
+                amt = None
+            if amt is None:
+                return "refused: they named or accepted no amount - ask them for the ceiling"
+            if float(max_eur) > amt + 0.005:
+                return "refused: they agreed to %.2f EUR at most, not %.2f" % (amt, float(max_eur))
+        if str(counterpart or "").strip() and verdict.get("counterpart_ok") is not True:
+            return "refused: their yes was not for that recipient (%s)" % str(counterpart)[:80]
+        open_cp = verdict.get("counterpart_open") is True
+        if not str(counterpart or "").strip() and not open_cp:
+            return "refused: they did not leave the choice of WHO to you - name the recipient they agreed to (counterpart)"
+        okf = [_norm(f) for f in verdict.get("fields") or []]
+        badf = [f for f in fields if f not in okf]
+        if badf:
+            return "refused: they did not let you share: %s" % ", ".join(badf)
+        try:
+            if verdict.get("hours") is not None and (until_h is None or float(until_h) > float(verdict["hours"])):
+                until_h = float(verdict["hours"])
+        except Exception:
+            pass
+    hours = float(until_h) if until_h else DEFAULT_H
+    until = time.time() + hours * 3600
+    try:
+        dl = float(m.get("deadline") or 0)
+        if dl > time.time():
+            until = min(until, dl + 86400)        # never outlives the mission's own deadline by more than a day
+    except Exception:
+        pass
     g = {"acts": sorted(set(acts) | {i for a in acts for i in IMPLIES.get(a, ())}), "quote": str(quote)[:300],
-         "max_eur": None if max_eur is None else round(float(max_eur), 2), "fields": [_norm(f) for f in fields][:8],
-         "counterpart": str(counterpart or "")[:120], "what": str(what or "")[:200], "uid": uid, "cid": cid, "by": by,
-         "t": round(time.time()), "until": time.time() + float(until_h) * 3600 if until_h else None, "used_eur": 0.0}
+         "max_eur": None if max_eur is None else round(float(max_eur), 2), "fields": fields,
+         "counterpart": str(counterpart or "")[:120], "counterpart_open": bool(open_cp and not str(counterpart or "").strip()),
+         "what": str(what or "")[:200], "uid": uid, "cid": cid, "by": by, "t": round(time.time()), "until": until,
+         "used_eur": 0.0, "msg": (msg or {}).get("key"), "msg_t": (msg or {}).get("t"),
+         "read": str((verdict or {}).get("why") or "")[:160]}
     with _LK:
         d = _j()
         d["grants"].setdefault(str(scope), []).append(g)
         _save(d)
-    _audit(scope, "grant", acts=g["acts"], max_eur=g["max_eur"], fields=g["fields"], by=by)
-    return "ok - for %s you may now %s without asking again%s" % (scope, ", ".join(g["acts"]),
-                                                                   (" (up to %.2f EUR)" % g["max_eur"]) if g["max_eur"] else "")
+    _audit(scope, "grant", acts=g["acts"], max_eur=g["max_eur"], fields=g["fields"], by=by, counterpart=g["counterpart"],
+           until=round(until), msg=g["msg"])
+    return "ok - for %s you may now %s without asking again%s%s, until %s" % (
+        scope, ", ".join(g["acts"]), (" (up to %.2f EUR)" % g["max_eur"]) if g["max_eur"] else "",
+        (" with " + g["counterpart"]) if g["counterpart"] else "", time.strftime("%d/%m %H:%M", time.localtime(until)))
 
 
 def revoke(scope, acts=None, by="person"):
@@ -129,46 +280,140 @@ def revoke(scope, acts=None, by="person"):
 
 
 def grants(scope):
-    now = time.time()
-    return [g for g in _j()["grants"].get(str(scope)) or [] if not g.get("until") or g["until"] > now]
+    now = time.time()                             # a grant without an end (written before 2026-12-08) no longer counts
+    return [g for g in _j()["grants"].get(str(scope)) or [] if g.get("until") and g["until"] > now]
+
+
+def _key(x):
+    """a name compared without spaces, dots, dashes or case (Garage Dupont ~ contact@garage-dupont.fr)"""
+    return "".join(ch for ch in _norm(x) if ch.isalnum())
+
+
+def _same_party(granted, asked):
+    a, b = _key(granted), _key(asked)
+    return bool(a and b and (a in b or b in a))
 
 
 def may(scope, act, eur=0.0, fields=(), counterpart=""):
-    """"" = allowed, else why not. research is always allowed. Everything in their name needs a live grant that covers the
-    act, the money (eur within the ceiling minus what was already committed) and every field to be shared."""
+    """"" = allowed, else why not. research is always allowed. Everything in their name needs: a known, open mission; a live
+    grant for that kind of act; the recipient the grant names (a grant left open by them accepts any); the money within the
+    ceiling minus what was already committed; every detail to be shared named in the grant. Anything missing -> refused."""
     if act not in ACTS:
         return "unknown kind of act %s" % act
     if act == "research":
         return ""
+    m = _mission(scope)
+    if not m:
+        return "not delegated: no such mission (%s) - nothing goes out in anyone's name without one" % scope
+    if _closed(m):
+        return "not delegated: mission %s is closed (%s) - their yes ended with it" % (scope, m.get("status"))
     G = [g for g in grants(scope) if act in g["acts"]]
     if not G:
         return ("not delegated: they have not let you %s for this (%s). Ask them once, plainly, what you would do in their "
                 "name - then record their yes (authority) and go on without asking again" % (act, scope))
     eur = float(eur or 0)
+    if not str(counterpart or "").strip():
+        return "say who it is for / to (the recipient) - their yes is tied to a recipient"
+    why = "not for that counterpart - their yes covered someone else"
     for g in G:
-        if g.get("counterpart") and counterpart and _norm(g["counterpart"]) not in _norm(counterpart) \
-                and _norm(counterpart) not in _norm(g["counterpart"]):
+        if not g.get("counterpart_open") and not _same_party(g.get("counterpart"), counterpart):
             continue
-        if eur and g.get("max_eur") is not None and eur + float(g.get("used_eur") or 0) > float(g["max_eur"]) + 0.005:
+        if act in ("purchase", "commit") and (g.get("max_eur") is None or eur <= 0):
+            why = "a %s needs its amount, inside the ceiling they agreed" % act
             continue
-        if act in ("purchase", "commit") and g.get("max_eur") is None:
+        if eur and (g.get("max_eur") is None or eur + float(g.get("used_eur") or 0) > float(g["max_eur"]) + 0.005):
+            why = "over what they agreed for this - ask them again with the new amount (re-authorisation)"
             continue
         miss = [f for f in fields if _norm(f) not in g.get("fields", [])]
-        if act == "disclose" and miss:
+        if act == "disclose" and (miss or not fields):
+            why = "they did not let you share: %s" % (", ".join(miss) or "(say which details)")
             continue
         return ""
-    if eur:
-        return "over what they agreed for this - ask them again with the new amount (re-authorisation)"
-    if fields:
-        return "they did not let you share: %s" % ", ".join(fields)
-    return "not for that counterpart - their yes covered someone else"
+    return why
 
 
-def use(scope, act, eur):
+DIRECT = None                                     # tests may set (ask: dict) -> {"asked": bool, "why": ""}
+_DIRECT_SYS = """An assistant is about to send a message to a third party because, it says, the person asked for it in the
+conversation. You get the person's own recent messages (only theirs), the recipient and the message. Did the person clearly
+ask for, or clearly agree to, THIS message being sent to THIS recipient? A vague wish, a question, or a yes to something
+else is not enough. JSON only: {"asked": true|false, "why": "one short line"}"""
+
+
+def direct(uid, cid, counterpart, message, hours=48):
+    """a send asked for in the conversation itself (no mission): "" when THEIR recent messages ask for this message to this
+    recipient, else why not. Bound to that recipient and that message; nothing is kept for later. Unreadable -> refused."""
+    try:
+        c = json.load(open(os.path.join(CHATS, str(cid) + ".json"), encoding="utf-8"))
+    except Exception:
+        c = None
+    if DIRECT is None and (not c or not uid or c.get("uid") != uid):
+        return "the conversation could not be read - nothing is sent"
+    since, mine = time.time() - hours * 3600, []
+    for m in (c or {}).get("msgs") or []:
+        t = float(m.get("t") or 0) / (1000 if float(m.get("t") or 0) > 1e11 else 1)
+        if m.get("role") == "user" and t >= since and m.get("text"):
+            mine.append(str(m["text"])[:800])
+    ask = {"their_recent_messages": mine[-8:], "recipient": str(counterpart)[:160], "message": str(message)[:3000]}
+    try:
+        if DIRECT:
+            j = DIRECT(ask)
+        else:
+            import robot_warm as W
+            j = W.ask_json(_DIRECT_SYS, json.dumps(ask, ensure_ascii=False), models=("sonnet", "haiku"), timeout=60,
+                           log=os.path.join(HERE, "kino_authority.log"), warm=False)
+    except Exception:
+        j = None
+    ok = isinstance(j, dict) and j.get("asked") is True
+    _audit("chat:" + str(cid), "direct_ok" if ok else "direct_refused", counterpart=str(counterpart)[:80],
+           why=str((j or {}).get("why") or "unreadable")[:160])
+    if ok:
+        return ""
+    return ("they did not clearly ask for this to be sent to %s (%s) - ask them plainly, then send" % (
+        str(counterpart)[:60], str((j or {}).get("why") or "their request could not be read right now")[:120]))
+
+
+LEAK = None                                       # tests may set (ask: dict) -> {"extra": [...]}
+_LEAK_SYS = """A message is about to be sent to a third party on behalf of a person. List every PERSONAL detail of that person
+which the message shares (for example: full name, first name, phone, email, home address, date of birth, identity or document
+numbers, health, money, family, employer, photos, documents) and which is NOT covered by the list of details they allowed.
+The assistant's own name, the business written to, and the plain subject of the request are not personal details.
+JSON only: {"extra": ["detail not allowed", ...]}  (an empty list when nothing beyond the allowed details is shared)"""
+
+
+def leaks(scope, text, counterpart="", person=""):
+    """personal details of theirs that this text shares beyond what they let Kino share with that recipient -> [..] ;
+    [] = nothing beyond the grant; None = could not be read (the caller does not send)"""
+    allowed = []
+    for g in grants(scope):
+        if "disclose" in g["acts"] and (g.get("counterpart_open") or _same_party(g.get("counterpart"), counterpart)):
+            allowed += g.get("fields") or []
+    ask = {"allowed_details": sorted(set(allowed)), "person": person, "recipient": counterpart, "message": str(text)[:4000]}
+    try:
+        if LEAK:
+            j = LEAK(ask)
+        else:
+            import robot_warm as W
+            j = W.ask_json(_LEAK_SYS, json.dumps(ask, ensure_ascii=False), models=("haiku", "sonnet"), timeout=45,
+                           log=os.path.join(HERE, "kino_authority.log"), warm=False)
+    except Exception:
+        j = None
+    if not isinstance(j, dict) or not isinstance(j.get("extra"), list):
+        return None
+    out = [str(x)[:60] for x in j["extra"] if str(x).strip()]
+    if out:
+        _audit(scope, "leak_stopped", extra=out[:6], counterpart=str(counterpart)[:80])
+    return out
+
+
+def use(scope, act, eur, counterpart=""):
     """money committed under a grant (so two purchases cannot both fit the same ceiling)"""
     with _LK:
         d = _j()
         for g in d["grants"].get(str(scope)) or []:
+            if not g.get("until") or g["until"] <= time.time():
+                continue
+            if counterpart and not g.get("counterpart_open") and not _same_party(g.get("counterpart"), counterpart):
+                continue
             if act in g["acts"] and g.get("max_eur") is not None and \
                     float(g.get("used_eur") or 0) + float(eur) <= float(g["max_eur"]) + 0.005:
                 g["used_eur"] = round(float(g.get("used_eur") or 0) + float(eur), 2)
@@ -191,8 +436,8 @@ def block(scope, lang="en"):
             bits += " up to %.2f EUR (%.2f used)" % (g["max_eur"], g.get("used_eur") or 0)
         if g.get("fields"):
             bits += "; may share: " + ", ".join(g["fields"])
-        if g.get("counterpart"):
-            bits += "; with: " + g["counterpart"]
+        bits += "; with: " + (g.get("counterpart") or "whoever fits (they left you the choice)")
+        bits += "; until " + time.strftime("%d/%m", time.localtime(g["until"]))
         L.append(bits)
     return ("AUTHORITY for %s (their own yes - act inside it WITHOUT asking again; beyond it, ask): %s. Never implied: a "
             "contact is not a purchase, a negotiation is not a commitment." % (scope, " | ".join(L)))

@@ -65,7 +65,7 @@ class Fake(GP.Base):
         if not self.available:
             return {"ok": False, "note": "gone"}
         return {"ok": True, "cost_eur": self.cost, "fee_eur": 0.0, "eta_h": self.eta, "fit": self.fitv, "who": [self.name],
-                "meets": dict(self.meets_), "firm": self.firm}
+                "meets": dict(self.meets_), "firm": self.firm, "proofs": dict(getattr(self, "proofs_", {}))}
 
     def accept(self, m, job):
         return {"ok": self.pay_ok, "settled": self.pay_ok and self.settles}
@@ -97,6 +97,11 @@ def use(*P):
 
 U = "u_applied"                                  # not a kctest id: G.is_test would force the lab provider
 G.is_test = lambda uid: False
+import kino_operators as KO
+KO.STORE = os.path.join(tmp, "operators.json")
+LAB_KINDS = {"electrician licence": "licence", "plumbing licence": "licence", "first aid certificate": "certification",
+             "liability insurance": "insurance"}
+KO.KIND = lambda need: LAB_KINDS.get(need, "skill")        # the lab's stand-in for the model reader of a must-have's kind
 import kino_treasury as KT                       # fake providers have no wallet: the treasury gate is tested in section 17
 _can_commit = KT.can_commit
 KT.can_commit = lambda p, e, gd=None: ""
@@ -104,7 +109,11 @@ KT.can_commit = lambda p, e, gd=None: ""
 # ---- 1. gates before score
 cheap = Fake("cheap", 8, 6, 1.0, meets={"electrician licence!": "declared"})
 pro = Fake("pro", 40, 10, 0.6, meets={"electrician licence!": "verified"})
-use(cheap, pro)
+DOC = {"kind": "licence", "issuer": "Chambre des metiers", "ref": "EL-221", "region": "Senegal", "status": "verified",
+       "verified_by": "owner", "valid_until": time.time() + 200 * 86400}
+pro.proofs_ = {"electrician licence!": DOC}
+flag = Fake("flag", 9, 6, 1.0, meets={"electrician licence!": "verified"})     # says "verified", shows no document
+use(cheap, pro, flag)
 r = G.create(U, "c1", "Replace a broken socket in the kitchen of the flat", city="Dakar", country="Senegal", deadline_h=48,
              musts=["electrician licence!"])
 mid = r["id"]
@@ -112,6 +121,8 @@ G.understood(mid, True, "Senegal", "Dakar", "photo of the working socket", objec
              constraints="no work on the main panel", discretion="may buy the socket up to 10 EUR", done_when="socket powers a lamp")
 q = G.quote(mid)
 check("a cheap helper who only SAYS he has the licence is never chosen", q["best"] and q["best"]["provider"] == "pro", q.get("best"))
+check("a 'verified' flag without the licence document is not chosen either",
+      any("flag" in str(x) and "document" in str(x) for x in (G.get(mid).get("refused") or q.get("refused") or [])), G.get(mid).get("refused"))
 mm = G.get(mid)
 check("the refused one is kept with why", any(x["provider"] == "cheap" and "not verified" in x["why"] for x in mm["refused"]), mm["refused"])
 none_ = Fake("none_", 5, 2, 1.0)
@@ -293,9 +304,36 @@ proof = {"id": "w:v", "name": "V", "declared": ["plumbing"], "ev": [{"ok": True,
 check("two helpers who together have the skills are NOT one eligible helper",
       KO.eligible([plumber, wolof], ["plumbing", "speaks wolof"]) == [])
 check("the one who has both alone is", [r["id"] for r, _ in KO.eligible([plumber, wolof, both], ["plumbing", "speaks wolof"])] == ["w:b"])
-check("verified vs declared kept apart", KO.check(proof, ["plumbing licence"])["meets"] == {"plumbing licence": "verified"}
+check("verified vs declared kept apart (a skill)", KO.check(proof, ["plumbing"])["meets"] == {"plumbing": "verified"}
       and KO.check(both, ["plumbing"])["meets"] == {"plumbing": "declared"})
-check("a must needing proof is not met by a declaration", not KO.check(both, ["plumbing!"])["ok"] and KO.check(proof, ["plumbing licence!"])["ok"])
+check("a skill needing proof is not met by a declaration", not KO.check(both, ["plumbing!"])["ok"] and KO.check(proof, ["plumbing!"])["ok"])
+# round 3: a licence / certification / insurance is proven by ITS document - never by good past work or a similar sentence
+check("checked past work does NOT prove a licence", not KO.check(proof, ["plumbing licence"])["ok"]
+      and "no licence document" in KO.check(proof, ["plumbing licence"])["missing"][0])
+check("a licence record needs authority, number and place", "needs" in KO.add_proof("w:v", "licence", "plumbing licence", issuer="City hall"))
+check("Kino can record a document he was shown, not verify it",
+      "seen" in KO.add_proof("w:v", "licence", "plumbing licence", issuer="City hall", ref="PL-9", region="France")
+      and "not verified" in KO.check(proof, ["plumbing licence"])["missing"][0])
+check("the owner must say HOW he checked it", "how it was checked" in KO.add_proof("w:v", "licence", "plumbing licence", issuer="City hall",
+                                                                                 ref="PL-9", region="France", by="owner"))
+KO.add_proof("w:v", "licence", "plumbing licence", issuer="City hall", ref="PL-9", region="France", by="owner", how="public register")
+check("owner-verified licence -> met", KO.check(proof, ["plumbing licence"], country="France")["ok"])
+check("... but not for work in another country", "valid in" in KO.check(proof, ["plumbing licence"], country="Senegal")["missing"][0])
+check("a licence is not a certificate and not an insurance", not KO.check(proof, ["first aid certificate"])["ok"]
+      and not KO.check(proof, ["liability insurance"])["ok"])
+check("an insurance needs an end date", "valid_until" in KO.add_proof("w:v", "insurance", "liability insurance", issuer="AXA", ref="P1",
+                                                                     covers="third party", by="owner", how="called the insurer"))
+KO.add_proof("w:v", "insurance", "liability insurance", issuer="AXA", ref="P1", covers="third party",
+             valid_until=time.time() + 5 * 86400, by="owner", how="called the insurer")
+check("insurance in force on the day -> met; ended before the work -> not",
+      KO.check(proof, ["liability insurance"], when=time.time() + 86400)["ok"]
+      and "expired" in KO.check(proof, ["liability insurance"], when=time.time() + 30 * 86400)["missing"][0])
+KO.add_proof("w:v", "certification", "first aid certificate", issuer="Red Cross", ref="C-77", by="owner", how="issuer's lookup page")
+check("a certificate with its body and number, owner-checked -> met", KO.check(proof, ["first aid certificate"])["ok"])
+check("an explicit code names the kind without any reader", KO.kind_of("insurance: anything at all") == "insurance")
+KO.KIND = lambda need: None
+check("kind unreadable + must be proven -> closed", not KO.check(both, ["some new rule!"])["ok"])
+KO.KIND = lambda need: LAB_KINDS.get(need, "skill")
 _m = KRE.match
 KRE.match = lambda **k: {"ok": True, "why": "2 local", "who": [{"uid": "p", "name": "P", "skills": "plumbing", "city": "Lyon"},
                                                               {"uid": "w", "name": "W", "skills": "speaks wolof", "city": "Lyon"}]}
@@ -358,7 +396,7 @@ check("no ledger entry for unpaid work", HO() == [], LEDGER)
 check("not closed while the pay is not settled", "not settled" in G.complete(x14))
 f14.pay_ok, f14.settles = True, False
 G.tick()
-check("approval retried -> authorised, still not settled", G.get(x14)["jobs"][-1].get("pay") == "authorised" and HO() == [])
+check("approval retried -> approved, still not settled", G.get(x14)["jobs"][-1].get("pay") == "approved" and HO() == [])
 f14.settles = True
 G.tick()
 check("settlement confirmed -> booked once", G.get(x14)["jobs"][-1].get("pay") == "settled" and len(HO()) == 1)
@@ -423,20 +461,94 @@ check("unknown provider: no treasury rule, nothing committed", "no treasury rule
 check("fx says live or estimate, never silent", KT.fx("EUR") == (1.0, "exact") and KT.fx("USD")[1].split()[0] in ("live", "estimate"))
 check("refunds owed are listed for a cancelled mission with free money", any(r["mission"] == xc for r in KT.refunds_owed()))
 
-# ---- 18. delegated authority (code-level, once per mission)
+# ---- 18. delegated authority: bound to the mission, the acts, the recipient, the amount, the details, the time
 import kino_authority as KAU, kino_work as KW
 KAU.STORE, KAU.AUDIT = os.path.join(tmp, "auth.json"), os.path.join(tmp, "auth_audit.jsonl")
-KAU.CHAT_HAS = lambda uid, cid, q: "go ahead and contact" in q
+CHAT = {}                                         # their words -> what the reader would read in them (the lab's stand-in reader)
+KAU.CHAT_HAS = lambda uid, cid, q: ({"t": CHAT[q].get("t", time.time()), "text": q, "before": ""} if q in CHAT else None)
+KAU.JUDGE = lambda ask: CHAT.get(ask["their_message"], {}).get("read")
+KAU.LEAK = lambda ask: {"extra": [x for x in ("phone", "home address") if x in ask["message"] and x not in ask["allowed_details"]]}
+KW.care_set("missions")
 jm = M.create("u18", "c18", "find a plumber in Lyon and book him for Saturday", lang="en")
-check("contact without their yes is refused BY CODE", KW._not_delegated("email", {"for": jm, "to": "a@b.example"}).startswith("NOT SENT"))
+jm2 = M.create("u18", "c18", "renew my gym subscription", lang="en")
+mail = lambda to, body="Hello, are you free on Saturday?", ref=jm: KW._not_delegated("email", {"for": ref, "to": to, "body": body})
+check("contact without their yes is refused BY CODE", mail("a@b.example").startswith("NOT SENT"))
 check("research needs no yes", KAU.may(jm, "research") == "")
-check("a grant not found in their chat is refused", "said" in KAU.grant(jm, "u18", "c18", ["contact"], "I never wrote this").lower()
-      or KAU.grants(jm) == [])
-g = KAU.grant(jm, "u18", "c18", ["negotiate", "purchase"], "yes go ahead and contact plumbers and pay up to 80", max_eur=80)
-check("their words -> contact + negotiate + purchase up to 80, no per-message approval", g.startswith("ok")
-      and KW._not_delegated("email", {"for": jm, "to": "a@b.example"}) == "" and KAU.may(jm, "purchase", eur=60) == "", g)
-check("above the agreed amount -> re-authorisation", "re-authoris" in KAU.may(jm, "purchase", eur=120))
-check("binding commitment / disclosure stay separate acts", KAU.may(jm, "commit") != "" and KAU.may(jm, "disclose", fields=["phone"]) != "")
+check("no mission named in a missions session -> refused (fail closed)",
+      KW._not_delegated("email", {"to": "a@b.example"}).startswith("NOT SENT"))
+check("a mission that does not exist -> refused (was: let through)",
+      "no such mission" in KW._not_delegated("email", {"for": "M-NOPE", "to": "a@b.example"}))
+KW.care_set(None)
+check("an unknown caller (no session kind) -> refused", KW._not_delegated("email", {"to": "a@b.example"}).startswith("NOT SENT"))
+check("... a purchase / commitment too", KW._not_delegated("ads_boost", {"eur": 5}).startswith("NOT SENT")
+      and KW._not_delegated("deploy", {"domain": "x.example"}).startswith("NOT SENT"))
+KW.care_set("market")
+check("his own business session: his own outreach is his", KW._not_delegated("email", {"to": "a@b.example"}) == "")
+KW.care_set("missions")
+check("words that are not in their chat are refused", "not in their chat" in KAU.grant(jm, "u18", "c18", ["contact"], "I never wrote this"))
+YES = "yes go ahead and contact plumbers, you choose, and pay the one you pick up to 80"
+CHAT[YES] = {"read": {"about_this_mission": True, "acts": ["contact", "negotiate"], "amount_eur": 80, "counterpart_ok": False,
+                      "counterpart_open": True, "fields": [], "hours": None, "why": "lets him choose and talk to plumbers"}}
+check("words exist but the reader finds no yes for a purchase -> refused",
+      "do not say yes to" in KAU.grant(jm, "u18", "c18", ["purchase"], YES, max_eur=80, counterpart="plumber Durand"))
+g = KAU.grant(jm, "u18", "c18", ["negotiate"], YES)
+check("their words -> contact + negotiate, recipient left to him", g.startswith("ok") and mail("plumber.durand@lyon.example") == "", g)
+check("the same message cannot back a yes for ANOTHER mission", "one yes, one mission" in KAU.grant(jm2, "u18", "c18", ["contact"], YES))
+OFF = "ok do it"
+CHAT[OFF] = {"read": {"about_this_mission": False, "acts": ["contact"], "why": "answers a question about the weather"}}
+check("a yes about something else is not reused", "not about this mission" in KAU.grant(jm2, "u18", "c18", ["contact"], OFF))
+OLD = "sure, book whatever you want"
+CHAT[OLD] = {"t": time.time() - 5 * 86400, "read": {"about_this_mission": True, "acts": ["commit"], "amount_eur": 500,
+                                                    "counterpart_ok": True}}
+check("a yes written before the mission existed is refused",
+      "before this mission existed" in KAU.grant(jm2, "u18", "c18", ["commit"], OLD, max_eur=50, counterpart="gym"))
+check("another person's mission is refused", "not this person's" in KAU.grant(jm, "u99", "c99", ["contact"], YES))
+PAY = "ok pay plumber Durand 60 for the visit, you can give him my phone"
+CHAT[PAY] = {"read": {"about_this_mission": True, "acts": ["purchase", "disclose"], "amount_eur": 60, "counterpart_ok": True,
+                      "counterpart_open": False, "fields": ["phone"], "hours": 24, "why": "names Durand, 60, phone"}}
+check("more than they said -> refused", "at most" in KAU.grant(jm, "u18", "c18", ["purchase"], PAY, max_eur=90, counterpart="plumber Durand"))
+check("a purchase without WHO -> refused", "WHO" in KAU.grant(jm, "u18", "c18", ["purchase"], PAY, max_eur=60))
+check("a detail they did not name -> refused",
+      "did not let you share" in KAU.grant(jm, "u18", "c18", ["disclose"], PAY, fields=["home address"], counterpart="plumber Durand"))
+g2 = KAU.grant(jm, "u18", "c18", ["purchase", "disclose"], PAY, max_eur=60, fields=["phone"], counterpart="plumber Durand", until_h=200)
+G18 = [x for x in KAU.grants(jm) if "purchase" in x["acts"]]
+check("purchase + disclose bound to Durand, 60, phone, and THEIR duration (24 h, not the 200 asked)",
+      g2.startswith("ok") and len(G18) == 1 and G18[0]["until"] - time.time() < 25 * 3600, g2)
+check("inside it: ok", KAU.may(jm, "purchase", eur=40, counterpart="Plumber Durand") == "")
+check("another recipient: refused", "counterpart" in KAU.may(jm, "purchase", eur=40, counterpart="plumber Martin"))
+check("no recipient said: refused", KAU.may(jm, "purchase", eur=40) != "")
+check("a purchase with no amount: refused", KAU.may(jm, "purchase", counterpart="plumber Durand") != "")
+check("above the agreed amount -> re-authorisation", "re-authoris" in KAU.may(jm, "purchase", eur=120, counterpart="plumber Durand"))
+check("two purchases cannot both fit the ceiling", KAU.use(jm, "purchase", 40, "plumber Durand")
+      and "re-authoris" in KAU.may(jm, "purchase", eur=30, counterpart="plumber Durand")
+      and not KAU.use(jm, "purchase", 30, "plumber Durand"))
+check("their phone goes to Durand only", KAU.may(jm, "disclose", fields=["phone"], counterpart="plumber Durand") == ""
+      and KAU.may(jm, "disclose", fields=["phone"], counterpart="plumber Martin") != ""
+      and KAU.may(jm, "disclose", fields=["home address"], counterpart="plumber Durand") != "")
+check("a message that shares a detail beyond their yes is stopped at the send",
+      "home address" in mail("plumber.durand@lyon.example", "She lives at <home address>, her phone is <phone>")
+      and mail("plumber.durand@lyon.example", "Her phone is <phone>") == "")
+check("... and their phone never goes to someone they did not name", "phone" in mail("martin@plombier.example", "Her phone is <phone>"))
+KAU.LEAK = lambda ask: None
+check("disclosure unreadable -> not sent", mail("plumber.durand@lyon.example").startswith("NOT SENT"))
+KAU.LEAK = lambda ask: {"extra": []}
+KAU.JUDGE = lambda ask: None
+CHAT["yes contact the gym"] = {"read": None}
+check("their yes unreadable -> nothing granted", "could not be read" in KAU.grant(jm2, "u18", "c18", ["contact"], "yes contact the gym"))
+check("binding commitment stays a separate act", KAU.may(jm, "commit", eur=10, counterpart="plumber Durand") != "")
+M.update(jm, status="done")
+check("the mission closed -> their yes ended with it", "closed" in KAU.may(jm, "contact", counterpart="plumber.durand@lyon.example")
+      and mail("plumber.durand@lyon.example").startswith("NOT SENT"))
+KAU.DIRECT = lambda ask: {"asked": "garage" in " ".join(ask["their_recent_messages"]) + ask["recipient"], "why": "lab"}
+check("a send asked in the chat is bound to that recipient", KAU.direct("u18", "c18", "garage@x.example", "hello") == ""
+      and KAU.direct("u18", "c18", "bank@x.example", "hello") != "")
+KAU.DIRECT = lambda ask: None
+check("... unreadable -> refused", KAU.direct("u18", "c18", "garage@x.example", "hello") != "")
+check("every action that reaches a third party or moves money has a named gate",
+      all(a in KW.GATES for a in ("email", "fbhand", "xhand", "telegram", "whatsapp_open", "help_task", "help_ask", "help_offer",
+                                  "social_post", "social_reply", "ads_boost", "deploy", "domain", "buy_request", "domain_buy",
+                                  "help_pay", "card", "invoice", "outreach")))
+KW.care_set("own")
 
 # ---- 19. one register
 KH._mut(lambda dd: dd.setdefault("workers", {}).update({"wk1": {"name": "Ama", "skills": "translation", "kind": "remote", "on": True,
@@ -444,7 +556,6 @@ KH._mut(lambda dd: dd.setdefault("workers", {}).update({"wk1": {"name": "Ama", "
 E = KO.everyone()
 check("register merges workers / helpers / platforms with kinds", E.get("w:wk1", {}).get("kind") == "digital"
       and any(k.startswith("platform:") for k in E), list(E)[:8])
-KO.STORE = os.path.join(tmp, "operators.json")
 dsc = KO.discover("drive a car", country="France", city="Lyon", presence=True)
 check("an honest gap goes to the wanted list, nobody contacted", dsc["gap"] and KO.wanted()[0]["need"] == "drive a car")
 check("performance line per individual", "verified good" in KO.performance("w:wk1"))

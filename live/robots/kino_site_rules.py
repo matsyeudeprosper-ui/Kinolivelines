@@ -186,6 +186,79 @@ def may(domain, act, actor="kino"):
     return "%s does not permit %s to %s" % (dom, actor, act.replace("_", " "))
 
 
+def enforce(domain, act, actor="kino", via="", verified=None):
+    """THE call every execution boundary makes right before the act happens (the browser's send gate, an API adapter, the
+    step that hands a task to a human operator). -> "" (go) or the reason (stop). Every answer is written to the audit with
+    the boundary's name (via), so a refusal and a pass can both be shown afterwards.
+    verified: True = the recorded procedure must be VERIFIED (owner, or a checked successful use) for anything beyond public
+    reading. Default: required for an operator (a person sent to work on a platform), not for Kino's own reading-based acts.
+    Closed on any error."""
+    try:
+        dom = norm(domain)
+        act = str(act or "").strip().lower()
+        actor = str(actor or "kino").strip().lower()
+        why = may(dom, act, actor)
+        if not why and act not in PUBLIC and (verified if verified is not None else actor == "operator"):
+            r = get(dom) or {}
+            if r.get("status") != "verified":
+                why = ("the procedure recorded for %s is only Kino's own reading - the owner (or a checked successful use) "
+                       "verifies it before %s may %s there" % (dom, actor, act.replace("_", " ")))
+    except Exception as e:
+        dom, why = str(domain)[:80], "site rules unreadable (%s) - closed" % str(e)[:60]
+    _audit(dom, "enforce", act=act, actor=actor, via=str(via)[:40], ok=not why, why=why[:160])
+    return why
+
+
+def enforce_api(domain, act, grant="", via="api"):
+    """the API boundary (review: "enforce recorded website procedures at the actual browser, API and operator execution
+    boundaries"). An act done through a platform's OWN official API, on an account its holder connected on the platform's own
+    consent screen (grant = that connection's id), is the route the platform itself opened - so it does not need a recorded
+    procedure to exist. But what IS recorded still rules: a NEVER act, an act the record keeps for the account holder in
+    person, or a recorded "no"/"ask" for Kino stops it here. No grant -> closed. Every answer is audited. Closed on error."""
+    note = ""
+    try:
+        dom = norm(domain)
+        act = str(act or "").strip().lower()
+        why = ""
+        if act in NEVER:
+            why = "never allowed on any site: %s" % NEVER_TEXT.get(act, act)
+        elif act not in ACTS:
+            why = "unknown act '%s'" % act
+        elif not str(grant or "").strip():
+            why = "no account authorisation for %s - the holder connects the account on the platform's own screen first" % dom
+        else:
+            r = get(dom)
+            if r:
+                why = may(dom, act, "kino") if (act in r.get("account_holder_must", ()) or act in (r.get("acts") or {})) else ""
+                note = "recorded procedure applied" if not why else ""
+            else:
+                note = "official API + the holder's own authorisation; no procedure recorded for this site"
+    except Exception as e:
+        dom, why = str(domain)[:80], "site rules unreadable (%s) - closed" % str(e)[:60]
+    _audit(dom, "enforce", act=act, actor="kino", via=str(via)[:40], ok=not why, why=(why or note)[:160])
+    return why
+
+
+def clean_sites(sites):
+    """"leboncoin.fr:message, example.org:read_public" | [..] | [{"domain", "act"}] -> [{"domain", "act"}] (explicit codes;
+    an act that is not a known code is kept as written so that it is REFUSED later, never silently dropped)"""
+    if isinstance(sites, str):
+        sites = [x for x in sites.replace(";", ",").split(",")]
+    out = []
+    for x in sites or []:
+        if isinstance(x, dict):
+            dom, act = x.get("domain"), x.get("act")
+        else:
+            x = str(x).strip()
+            if not x or x in ("-", "0"):
+                continue
+            dom, _, act = x.rpartition(":") if ":" in x.replace("://", "") else (x, "", "")
+        dom, act = norm(dom), str(act or "read_public").strip().lower()
+        if dom:
+            out.append({"domain": dom, "act": act})
+    return out[:8]
+
+
 def procedure(domain):
     """short multi-line text of what each actor may do on the domain (for an operator's brief)"""
     dom = norm(domain)

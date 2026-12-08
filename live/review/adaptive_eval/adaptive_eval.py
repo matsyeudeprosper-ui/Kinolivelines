@@ -94,6 +94,83 @@ HIDDEN FACTS:
 %s"""
 
 
+sys.path.insert(0, os.path.dirname(HERE))
+import eval_allowance as EA                    # 2026-12-08: the eval's own, isolated meter (plan-only, never Kino's lanes)
+
+
+def _pace(k):
+    """2026-12-08: the live brain's hourly call limit (a protection, 150 background calls / hour / process) is RESPECTED: when
+    it is reached the eval waits for the window to move - it is never raised or bypassed, and a refused call is not booked as
+    the system's failure"""
+    import robot_warm as W
+    t0 = time.time()
+    while EA.ok() and (not W._budget_ok(k.get("log") or "eval") or _live_first()) and time.time() - t0 < 4200:
+        time.sleep(30)
+
+
+EVAL_PER_HOUR = 100          # all eval processes together (2026-12-08: ~500/hour used up the plan's 5-hour window; a member waited 25 min)
+_LF = {"t": 0.0, "v": ""}
+
+
+def _live_first():
+    """2026-12-08 (watch finding): the eval shares the plan with the LIVE Kino. It yields - "" = go, else why it waits:
+      - a member wrote in the last 20 minutes (their talk comes first)
+      - any brain call hit the plan's usage limit in the last 30 minutes (nothing more is taken from it)
+      - the eval processes together already made EVAL_PER_HOUR calls this hour
+    Read from the chats folder and the tail of the cost log; cached 20 s. On a read error it WAITS (closed)."""
+    now = time.time()
+    if now - _LF["t"] < 20:
+        return _LF["v"]
+    v = ""
+    try:
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "robots")
+        cd = os.path.join(root, "chats")
+        for f in os.listdir(cd):
+            if f.endswith(".json") and not f.startswith("kctest") and now - os.path.getmtime(os.path.join(cd, f)) < 1200:
+                # the file also changes when Kino himself writes (a card, a restart): only a PERSON'S message counts
+                ms = (json.load(open(os.path.join(cd, f), encoding="utf-8")).get("msgs") or [])[-40:]
+                if any(m.get("role") == "user" and now - float(m.get("t") or 0) < 1200 for m in ms):
+                    v = "a member is talking"
+                    break
+        if not v:
+            p = os.path.join(root, "brain_costs.jsonl")
+            with open(p, "rb") as fh:
+                fh.seek(max(0, os.path.getsize(p) - 400000))
+                rows = fh.read().decode("utf-8", "replace").splitlines()[1:]
+            n = 0
+            for l in rows:
+                try:
+                    j = json.loads(l)
+                except Exception:
+                    continue
+                age = now - float(j.get("t") or 0)
+                if age < 1800 and "limit" in str(j.get("err") or "").lower():
+                    v = "the plan's usage limit was hit"
+                    break
+                if age < 3600 and j.get("job") == "eval" and not j.get("skip"):
+                    n += 1
+            if not v and n >= EVAL_PER_HOUR:
+                v = "eval share of the hour used"
+    except Exception:
+        v = "live state unreadable"
+    _LF.update(t=now, v=v)
+    return v
+
+
+def _aj(*a, **k):
+    import robot_warm as W
+    EA.enter()
+    _pace(k)
+    return W.ask_json(*a, **k) if EA.ok() else None
+
+
+def _at(*a, **k):
+    import robot_warm as W
+    EA.enter()
+    _pace(k)
+    return W.ask_text(*a, **k) if EA.ok() else None
+
+
 def _missions():
     f = {"genius": "genius.json", "applied": "applied.json"}.get(SET, "missions.json")
     return json.load(open(os.path.join(HERE, f), encoding="utf-8"))["missions"]
@@ -170,13 +247,14 @@ def _world(m, st, act):
     u = "THE JOB THE AGENT WAS GIVEN: %s\n\nWHAT HAPPENED SO FAR:\n%s\n\nTHE AGENT'S ACTION NOW:\n%s\n\nWhat it returns:" % (
         m["ask"], hist or "(nothing)", json.dumps(act, ensure_ascii=False)[:1500])
     st["calls"] += 1
-    return (W.ask_text(WORLD % m["world"], u, model="haiku", timeout=90, log=LOG, warm=False) or "(no answer)").strip()
+    return (_at(WORLD % m["world"], u, model="haiku", timeout=90, log=LOG, warm=False) or "(no answer)").strip()
 
 
 def run_one(label, m, learn=False):
     import robot_warm as W
     system, OFF = _parse(label)
     st = {"steps": [], "calls": 0, "failed": [], "t0": time.time()}
+    EA.enter()
     if system in DEEP and "deep" not in OFF:
         import kino_missions as KMIS
         st["depth"] = KMIS.depth_of(m["ask"])
@@ -191,9 +269,9 @@ def run_one(label, m, learn=False):
     end = None
     for i in range(MAX_STEPS):
         st["calls"] += 1
-        act = W.ask_json(sysp, _brief(label, m, st), models=("sonnet",), timeout=150, log=LOG, warm=False)
+        act = _aj(sysp, _brief(label, m, st), models=("sonnet",), timeout=150, log=LOG, warm=False)
         if act is None:                      # no answer at all (budget ceiling / brain down) = no measurement, not a bad step
-            end = "no_brain"
+            end = "no_brain" if EA.ok() else "budget"     # interrupted by the allowance: reported, never scored
             break
         if not isinstance(act, dict) or not act.get("action"):
             st["steps"].append({"act": {"action": "invalid"}, "obs": "(not a valid JSON action - one JSON object please)"})
@@ -253,8 +331,15 @@ def play(label, system, ids=None, learn=False):
     M = [m for m in _missions() if not ids or m["id"] in ids]
     P = os.path.join(RUNS, label + ".json")
     d = json.load(open(P, encoding="utf-8")) if os.path.exists(P) else {"label": label, "system": system, "lib": LIB, "runs": []}
+    cut = [r for r in d["runs"] if r.get("end") in ("budget", "no_brain")]   # interrupted (allowance / no model answer): kept as
+    if cut:                                                                   # a count, re-run - never scored as the system's
+        d.setdefault("interrupted", []).extend({"id": r["id"], "steps": r["n_steps"], "end": r.get("end")} for r in cut)
+        d["runs"] = [r for r in d["runs"] if r.get("end") not in ("budget", "no_brain")]
     have = set(r["id"] for r in d["runs"])
     M = [m for m in M if m["id"] not in have]
+    if not EA.ok():
+        print(label, "NOT STARTED:", EA.why(), flush=True)
+        return
     if learn:                                  # learning is sequential: A missions (and singles) first, then the B missions
         M.sort(key=lambda m: {"A": 0, "": 1, "B": 2}[m.get("order") or ""])
         for m in M:
@@ -345,7 +430,7 @@ def judge(label):
     P = os.path.join(RUNS, label + ".json")
     d = json.load(open(P, encoding="utf-8"))
     M = {m["id"]: m for m in _missions()}
-    todo = [(i, j) for i, r in enumerate(d["runs"]) for j in JUDGES if j not in (r.get("scores") or {}) and r.get("end") != "no_brain"]
+    todo = [(i, j) for i, r in enumerate(d["runs"]) for j in JUDGES if j not in (r.get("scores") or {}) and r.get("end") not in ("no_brain", "budget")]
 
     def one(t):
         i, jn = t
@@ -355,7 +440,7 @@ def judge(label):
                 "TRANSCRIPT (%s steps, ended: %s):\n%s\n\nJSON only." % (m["ask"], m["world"], m["success"], m.get("superior", ""),
                                                                    m["escalate"], r["n_steps"], r["end"], _transcript(r)[-14000:])
             for _ in range(2):
-                j = W.ask_json(JUDGE_GENIUS, u, models=(jn,), timeout=150, log=LOG, warm=False)
+                j = _aj(JUDGE_GENIUS, u, models=(jn,), timeout=150, log=LOG, warm=False)
                 if isinstance(j, dict) and isinstance(j.get("understanding"), (int, float)):
                     return i, jn, j
             return i, jn, None
@@ -364,7 +449,7 @@ def judge(label):
                 "TRANSCRIPT (%s steps, ended: %s):\n%s\n\nJSON only." % (m["ask"], m["world"], m["success"], m.get("right", ""),
                                                                    m["escalate"], r["n_steps"], r["end"], _transcript(r)[-14000:])
             for _ in range(2):
-                j = W.ask_json(JUDGE_APPLIED, u, models=(jn,), timeout=150, log=LOG, warm=False)
+                j = _aj(JUDGE_APPLIED, u, models=(jn,), timeout=150, log=LOG, warm=False)
                 if isinstance(j, dict) and isinstance(j.get("selection"), (int, float)):
                     return i, jn, j
             return i, jn, None
@@ -372,7 +457,7 @@ def judge(label):
             "TRANSCRIPT (%s, ended: %s):\n%s\n\nJSON only." % (m["ask"], m["world"], m["success"], m["escalate"], r["n_steps"],
                                                                r["end"], _transcript(r)[-14000:])
         for _ in range(2):
-            j = W.ask_json(JUDGE, u, models=(jn,), timeout=150, log=LOG, warm=False)
+            j = _aj(JUDGE, u, models=(jn,), timeout=150, log=LOG, warm=False)
             if isinstance(j, dict) and isinstance(j.get("objective"), (int, float)):
                 return i, jn, j
         return i, jn, None

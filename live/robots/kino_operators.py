@@ -128,9 +128,9 @@ def everyone():
 
 
 def proven(r, need):
-    """'verified' if one of this person's CHECKED good results matches the need, 'declared' if only their own word does,
-    '' if neither (meaning, not words)"""
-    need = str(need or "").rstrip("!").strip()
+    """for a SKILL: 'verified' if one of this person's CHECKED good results matches the need, 'declared' if only their own
+    word does, '' if neither (meaning, not words). Never the proof of a licence, a certificate or an insurance."""
+    need = _bare(need)[0]
     if not need:
         return ""
     try:
@@ -151,17 +151,191 @@ def needs_proof(need):
     return n.endswith("!") or n.startswith(("proof:", "preuve:", "!"))
 
 
-def check(r, musts):
-    """one person against EVERY must-have -> {"ok", "meets" {need: verified|declared}, "missing" [...]}. A must marked '!' needs
-    'verified' from THIS person's own record"""
-    meets, miss = {}, []
+# ---------------------------------------------------------------------------------------------------------------------------
+# 2026-12-08 round 3 (independent review: "semantic similarity and previous successful work are not sufficient proof of legal
+# licences, certifications or insurance. Establish distinct evidence requirements for each").
+# A must-have is one of four KINDS. What proves it depends on the kind:
+#   skill          a result of THIS person that Kino checked himself (verified evidence) - or their word when no '!' is set
+#   licence        a legal right to do the work, given by an authority: a recorded document with the issuing authority, the
+#                  licence number, the place it is valid in (must cover the job's country) and, if it expires, a date not passed
+#   certification  a recorded certificate with the body that issued it and its number; if it expires, a date not passed
+#   insurance      a recorded policy with the insurer, the policy number, what it covers, and an end date that is REQUIRED and
+#                  must still be ahead on the day of the work
+# For licence / certification / insurance: good past work, a profile line, a platform badge or the person's own word NEVER
+# count - whatever the '!' says. A document only counts once the OWNER checked it (against the issuer / register / insurer)
+# and said how. Kino may record a document he was shown ("seen"), he cannot verify it himself.
+# The kind is read by MEANING (a model reader, cached per must-have) or stated by an explicit code in front of the must
+# ("licence: ...", "certification: ...", "insurance: ..."). A kind that cannot be read is treated as needing a document when
+# the must is marked '!' (closed), and as a skill otherwise.
+KINDS = ("skill", "licence", "certification", "insurance")
+CREDENTIALS = KINDS[1:]
+CODES = {"licence": "licence", "license": "licence", "certification": "certification", "cert": "certification",
+         "insurance": "insurance"}
+KIND = None                                       # tests may set (need) -> one of KINDS | None
+_KIND_SYS = """A job has a mandatory requirement for the person who will do it. Say which KIND it is:
+  licence        a legal permission / registration given by a public authority or regulator, without which doing the work is not
+                 allowed (trade licence, professional registration, driving licence, permit...)
+  certification  a certificate or diploma given by a training or standards body, attesting a competence
+  insurance      an insurance policy that must be in force (liability, professional indemnity...)
+  skill          anything else: ability, experience, equipment, language, availability, location
+JSON only: {"kind": "licence|certification|insurance|skill"}"""
+
+
+def _bare(need):
+    """the must without its markers -> (text, code or "")"""
+    n = str(need or "").strip().rstrip("!").strip()
+    for pre in ("proof:", "preuve:", "!"):
+        if n.lower().startswith(pre):
+            n = n[len(pre):].strip()
+    head = n.split(":", 1)[0].strip().lower() if ":" in n else ""
+    if head in CODES:
+        return n.split(":", 1)[1].strip(), CODES[head]
+    return n, ""
+
+
+def kind_of(need):
+    """-> "skill" | "licence" | "certification" | "insurance" | "" (could not be read)"""
+    text, code = _bare(need)
+    if code:
+        return code
+    if not text:
+        return "skill"
+    if KIND:
+        k = KIND(text)
+        return k if k in KINDS else ""
+    key = _n(text)
+    c = (_j().get("kinds") or {}).get(key)
+    if c in KINDS:
+        return c
+    try:
+        import robot_warm as W
+        j = W.ask_json(_KIND_SYS, text[:300], models=("haiku", "sonnet"), timeout=40,
+                       log=os.path.join(HERE, "kino_operators.log"), warm=False)
+        k = (j or {}).get("kind")
+    except Exception:
+        k = None
+    if k not in KINDS:
+        return ""
+    with _LK:
+        d = _j()
+        d.setdefault("kinds", {})[key] = k
+        if len(d["kinds"]) > 800:
+            d["kinds"] = dict(list(d["kinds"].items())[-600:])
+        _save(d)
+    return k
+
+
+NEEDS = {"licence": ("issuer", "ref", "region"), "certification": ("issuer", "ref"), "insurance": ("issuer", "ref", "covers", "valid_until")}
+
+
+def add_proof(rid, kind, what, issuer="", ref="", region="", valid_until=None, covers="", by="kino", how="", doc=""):
+    """record a document for one person. kind: licence | certification | insurance. valid_until: epoch seconds or YYYY-MM-DD.
+    by="owner" + how (how he checked it: the register, the insurer, the issuing body) makes it VERIFIED; anyone else's record
+    stays "seen" and proves nothing yet. Returns "ok ..." or why not."""
+    if kind not in CREDENTIALS:
+        return "kind must be one of: %s" % ", ".join(CREDENTIALS)
+    if isinstance(valid_until, str) and valid_until.strip():
+        try:
+            valid_until = time.mktime(time.strptime(valid_until.strip()[:10], "%Y-%m-%d")) + 86399
+        except Exception:
+            return "valid_until must be a date YYYY-MM-DD"
+    p = {"kind": kind, "what": str(what or "")[:200], "issuer": str(issuer or "")[:120], "ref": str(ref or "")[:80],
+         "region": str(region or "")[:80], "covers": str(covers or "")[:200],
+         "valid_until": float(valid_until) if valid_until else None, "doc": str(doc or "")[:300], "t": round(time.time()),
+         "status": "seen", "by": str(by or "kino")[:20]}
+    if not p["what"]:
+        return "say what the document is for (what)"
+    miss = [k for k in NEEDS[kind] if not p.get(k)]
+    if miss:
+        return "a %s needs: %s" % (kind, ", ".join(miss))
+    if by == "owner":
+        if not str(how or "").strip():
+            return "say how it was checked (the register, the insurer, the issuing body) - a document is not verified by looking at it"
+        p.update(status="verified", verified_by="owner", verified_t=round(time.time()), how=str(how)[:200])
+    with _LK:
+        d = _j()
+        L = d.setdefault("proofs", {}).setdefault(str(rid), [])
+        L[:] = [x for x in L if not (x.get("kind") == kind and x.get("ref") == p["ref"] and x.get("issuer") == p["issuer"])]
+        L.append(p)
+        _save(d)
+    return "ok - %s recorded as %s for %s" % (kind, p["status"], rid)
+
+
+def proofs(r):
+    """the documents recorded for this person (our own store) + any the record itself carries"""
+    rid = r.get("id") if isinstance(r, dict) else str(r)
+    own = (_j().get("proofs") or {}).get(str(rid)) or []
+    return list(own) + [x for x in ((r.get("proofs") if isinstance(r, dict) else None) or []) if isinstance(x, dict)]
+
+
+def _same_place(a, b):
+    a, b = _n(a), _n(b)
+    return bool(a and b and (a == b or a in b or b in a))
+
+
+def credential(r, need, kind, country="", when=None):
+    """-> ("verified", proof) when THIS person has a verified, valid document of that kind for that need; else ("", why)"""
+    text, _ = _bare(need)
+    when = float(when or time.time())
+    P = [p for p in proofs(r) if p.get("kind") == kind]
+    if not P:
+        return "", "no %s document recorded" % kind
+    try:
+        import kino_recall as KRC
+        S = KRC.similar(text, [str(p.get("what") or "") for p in P])
+    except Exception:
+        return "", "the %s could not be matched right now" % kind
+    why = "no %s document for this" % kind
+    for p, s in sorted(zip(P, S), key=lambda x: -x[1]):
+        if s < SIM:
+            continue
+        if p.get("status") != "verified" or p.get("verified_by") != "owner":
+            why = "%s seen, not verified (the owner checks it with %s)" % (kind, p.get("issuer") or "the issuer")
+            continue
+        if [k for k in NEEDS[kind] if not p.get(k)]:
+            why = "%s record incomplete" % kind
+            continue
+        if p.get("valid_until") and float(p["valid_until"]) < when:
+            why = "%s expired on %s" % (kind, time.strftime("%Y-%m-%d", time.localtime(float(p["valid_until"]))))
+            continue
+        if kind == "licence" and country and not _same_place(p.get("region"), country):
+            why = "licence valid in %s, the work is in %s" % (p.get("region"), country)
+            continue
+        return "verified", p
+    return "", why
+
+
+def check(r, musts, country="", when=None):
+    """one person against EVERY must-have -> {"ok", "meets" {need: verified|declared}, "missing" [...], "kinds" {need: kind}}.
+    A skill marked '!' needs 'verified' from THIS person's own checked results. A licence / certification / insurance needs
+    its own verified document (see above) - past work or their word never count for those. country / when: where and when
+    the work happens (a licence must be valid there, a policy still in force then)."""
+    meets, miss, kinds, docs = {}, [], {}, {}
     for need in musts or []:
+        k = kind_of(need)
+        kinds[need] = k or "unread"
+        if k in CREDENTIALS or (not k and needs_proof(need)):
+            if k:
+                how, why = credential(r, need, k, country, when)
+            else:                                 # unreadable + must be proven: any verified document for it, else closed
+                how, why = "", "the kind of proof this needs could not be read - closed until it can"
+                for kk in CREDENTIALS:
+                    h2, w2 = credential(r, need, kk, country, when)
+                    if h2:
+                        how, why = h2, w2
+                        break
+            if how:
+                meets[need] = "verified"
+                docs[need] = {k: why.get(k) for k in ("kind", "issuer", "ref", "region", "valid_until", "status", "verified_by")}
+            else:
+                miss.append("%s (%s)" % (need, why))
+            continue
         how = proven(r, need)
         if not how or (needs_proof(need) and how != "verified"):
             miss.append(need + ("" if not how else " (only declared)"))
         else:
             meets[need] = how
-    return {"ok": not miss, "meets": meets, "missing": miss}
+    return {"ok": not miss, "meets": meets, "missing": miss, "kinds": kinds, "proofs": docs}
 
 
 def eligible(candidates, musts):

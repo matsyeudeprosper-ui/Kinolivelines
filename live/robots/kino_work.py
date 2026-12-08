@@ -736,7 +736,7 @@ can get), tidying and looking after your world, answering mail, writing. Small a
 result you did not see.
 
 Answer ONE JSON object per step and nothing else:
-{"thought": "one short sentence", "action": "run|write|read|note|mission|email|ask|search|fetch|download|browse|allow_site|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
+{"thought": "one short sentence", "action": "run|write|read|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
  "cmd": "PowerShell command (run)", "path": "file path in your world (write/read/download)",
  "content": "short file content (write) - for a longer file (code, a report) leave it out and put the content BELOW the JSON,
             between a line ===FILE=== and a line ===END===",
@@ -759,7 +759,12 @@ SEARCH DISCIPLINE (14/11 watch: 9 searches in a row, the same thought each time,
 1-2 most promising results (fetch / browse) before searching again - never more than 2 searches in a row. A page is where
 the email, the contact form or the price lives; a list of results is not.
 anything that SENDS (a form, a sign-up, a post) is blocked at the gate until you open that site with allow_site (site, what
-you will send, why): another mind reads it, and if it is fine the site is open to you for a day. You can sign up yourself
+you will send, why): another mind reads it, and if it is fine the site is open to you for a day. The site's OWN rules count too:
+a send only passes when the procedure recorded for that site lets you do that act. So first read its terms, then record them:
+site_rule {"site": domain, "source": url of the terms you read, "acts": {"message": {"kino": "yes|no|ask", "operator": ..,
+"client": ..}, ...}} (acts: account_login, message, post, purchase, book, submit_form, automate; site_rule with only "site" shows
+what is recorded), and say in each browse step that sends what it is: "act": "message" (or post, submit_form...). Record what
+the terms SAY, not what would suit you - a site that forbids automation gets "no" for kino. You can sign up yourself
 (your address kino@kinoverseai.com; read the confirmation mail in C:\\KinoWorld\\inbox and open its link), choosing your own
 password - keep your accounts in C:\\KinoWorld\\home\\.accounts, never in a project. Only sites that allow an account run by an
 AI: read their rules first, and say in the profile that you are an AI.
@@ -1084,8 +1089,11 @@ def _mind(person, uid):
         import kino_missions as KMab, kino_authority as KAUb
         L.append("AUTHORITY (in a person's name): authority (\"for\" the mission, \"acts\" from research|contact|negotiate|"
                  "purchase|disclose|commit, \"quote\" THEIR exact words from the chat, \"max_eur\" for money, \"fields\" the details "
-                 "they let you share, optional \"counterpart\") records their yes ONCE for that scope; then act without asking "
-                 "again. An email / message in their name without it is refused by the code.\n" +
+                 "they let you share, \"counterpart\" WHO it is with - needed for purchase / commit / disclose, and for contact "
+                 "unless they left the choice to you, optional \"until_h\") records their yes ONCE for that mission; then act "
+                 "without asking again. Their yes is READ: it must be about THIS mission, for that recipient, amount and details - "
+                 "a yes given for something else is refused. Every email / message / purchase for a mission carries \"for\" (its "
+                 "id); without their recorded yes the code refuses it.\n" +
                  "\n".join(KAUb.block(x["id"]) for x in KMab.due()[:3]))
     except Exception:
         pass
@@ -1211,23 +1219,79 @@ def _test_mission(j):
 # within an agreed mission scope"). A step that serves a person's mission and writes to someone IN THEIR NAME needs their
 # recorded yes for that kind of act (kino_authority) - once per mission, not per message. His own business (prospects, his
 # posts) is not in anyone's name and is not gated here (its own rules apply).
-ON_BEHALF = {"email": "contact", "fbhand": "contact"}
+# 2026-12-08 round 3 (independent review: "_not_delegated currently permits execution when the mission reference is absent or
+# invalid, and explicitly covers only selected communication actions. Enforce authority across all consequential execution
+# pathways. Missing required authority must fail closed"):
+#   - every action that reaches a third party or binds someone is listed here with its kind of act
+#   - a mission reference that does not exist -> refused (never "no mission, so no rule")
+#   - in a session that works on people's missions (or in an unknown context), a message to a third party WITHOUT its mission
+#     is refused: he says which mission it serves, and that mission's authority decides
+#   - only a session of his own business (prospects, his posts, his shop - CARE says so, set by the code, never by the model)
+#     sends without a mission, under that business's own rules (kino_mail's owner gate for a new address, the sales rules)
+#   - what a message in their name SHARES about them is read before it leaves (kino_authority.leaks)
+ON_BEHALF = {"email": "contact", "fbhand": "contact", "xhand": "contact", "telegram": "contact", "whatsapp_open": "contact",
+             "help_task": "contact", "help_ask": "contact", "help_offer": "contact", "social_post": "contact",
+             "social_reply": "contact", "ads_boost": "purchase", "deploy": "commit", "domain": "commit"}
+NEEDS_MISSION = ("email", "fbhand", "help_task", "help_ask", "help_offer")     # third parties: never loose in a missions session
+OWN_CARES = ("market", "friends", "cards", "wall", "lab", "memory", "replies", "team", "own")   # his own business sessions
+# 2026-12-08 round 3: EVERY consequential action has exactly one gate, named here (a test checks the table is complete):
+#   "authority"  = _not_delegated (their recorded yes for that mission / his own business session)
+#   "prepaid"    = the person paid for exactly that item + the owner places it by hand (buy_request) + authority.use
+#   "owner"      = nothing happens before the owner's own yes in his admin (kino_hands request / his payment by hand)
+#   "switch"     = an owner switch that is OFF by default decides (postcards, ads)
+GATES = dict({k: "authority" for k in ON_BEHALF}, buy_request="prepaid", domain_buy="owner", help_pay="owner",
+             help_paid="owner", card="switch", invoice="owner", outreach="owner", gateway_hire="owner")
+_CARE = threading.local()                         # the running session's kind, set by the session loop (code), not the model
+
+
+def care_set(kind):
+    _CARE.kind = str(kind or "")
+
+
+def _to_whom(a, j):
+    for k in ("to", "who", "name", "url", "uid", "helper", "client", "domain", "ftp_host"):
+        if j.get(k):
+            return str(j[k])[:160]
+    return "a helper" if a.startswith("help_") else ""
 
 
 def _not_delegated(a, j):
     act = ON_BEHALF.get(a)
     if not act:
         return ""
-    try:
-        import kino_missions as _KMa
-        m = _KMa.get(str(j.get("for") or j.get("mission") or "").strip())
-    except Exception:
-        m = None
-    if not m:
+    ref = str(j.get("for") or j.get("mission") or "").strip()
+    if not ref:
+        care = getattr(_CARE, "kind", None)       # unset (an unknown caller) = not his own business -> closed
+        if (a in NEEDS_MISSION or act in ("purchase", "commit")) and care not in OWN_CARES:
+            return ("NOT SENT - say which mission this serves (\"for\": the mission id). A message, a purchase or a commitment "
+                    "for a person's mission never goes without it; that mission's authority (their recorded yes) decides.")
         return ""
     try:
+        import kino_missions as _KMa
+        m = _KMa.get(ref)
+        if not m:
+            import kino_gateway as _KGa
+            m = _KGa.get(ref.upper())
+    except Exception as e:
+        return "NOT SENT - the mission could not be read (%s) - nothing goes out" % str(e)[:80]
+    if not m:
+        return "NOT SENT - no such mission (%s). Nothing goes out in anyone's name for a mission that does not exist." % ref[:40]
+    who = _to_whom(a, j)
+    try:
         import kino_authority as _KAU
-        why = _KAU.may(m["id"], act, counterpart=str(j.get("to") or j.get("url") or ""))
+        eur = float(j.get("eur") or j.get("budget_eur") or j.get("price_eur") or 0)
+        why = _KAU.may(m["id"], act, eur=eur, counterpart=who)
+        if not why and act in ("purchase", "commit") and not _KAU.use(m["id"], act, eur, who):
+            why = "the amount no longer fits what they agreed (already committed) - ask them again (re-authorisation)"
+        if not why and act == "contact":
+            body = " ".join(str(j.get(k) or "") for k in ("subject", "body", "text", "what", "why") if j.get(k))
+            if body.strip():
+                extra = _KAU.leaks(m["id"], body, who, person=str(m.get("name") or ""))
+                if extra is None:
+                    why = "what this message shares about them could not be checked right now - try again in a moment"
+                elif extra:
+                    why = ("it shares details of theirs they did not let you share with %s: %s. Remove them, or ask them and record "
+                           "their yes (authority: disclose, fields, counterpart)" % (who or "them", ", ".join(extra)[:200]))
     except Exception as e:
         why = "authority check failed (%s) - nothing sent" % str(e)[:80]
     return ("NOT SENT - %s" % why) if why else ""
@@ -1584,6 +1648,8 @@ def _act0(j, person, W=None):
             if not m:
                 return "no such mission - give the mission id this purchase is for"
             price = float(j.get("price_eur") or 0)
+            if str(m.get("status") or "") in ("done", "closed", "dropped", "cancelled"):
+                return "not sent - that mission is closed; a purchase needs an open mission"
             if not m.get("paid"):
                 return ("not sent - they have not prepaid yet: quote it first (#prix total | item | tiers <item price>) and wait "
                         "for the payment; until then nothing is bought")
@@ -1891,6 +1957,14 @@ def _act0(j, person, W=None):
             except Exception as e:
                 return "the browser could not start: %s" % str(e)[:200]
         return B.act(j)
+    if a == "site_rule":                   # 2026-12-08 round 3: what he READ in a site's terms, recorded (never "verified" by himself)
+        import kino_site_rules as KSRu
+        if not j.get("acts"):
+            return KSRu.procedure(j.get("site") or j.get("domain") or "")
+        r = KSRu.set_rule(j.get("site") or j.get("domain") or "", j.get("acts"), j.get("source") or j.get("url") or "", by="kino",
+                          account_holder_must=j.get("account_holder_must") or (), provider_approval=j.get("provider_approval") or (),
+                          notes=j.get("note") or j.get("notes") or "")
+        return ("NOT RECORDED: %s" % r["error"]) if r.get("error") else ("recorded (your reading, not verified):\n" + KSRu.procedure(r["domain"]))
     if a == "allow_site":                  # 2026-11-01 (owner: "I only want to intervene if really blocked"): a second mind, not a card
         import kino_post as KP
         return KP.open_site(W, j.get("site"), j.get("what") or "", j.get("why") or "", log=os.path.join(HERE, "kino_post_calls.log"))
@@ -2094,6 +2168,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             _RWj._TL.job = ",".join(m["id"] for m in _KMj.due())[:200] if rec.get("care") == "missions" else ""
         except Exception:
             pass
+        care_set(rec.get("care") or "own")         # 2026-12-08: the session's kind, for the authority gate (code-set)
         for i in range(STEPS):
             if i and _fallback():                  # 13/11: Claude's limit hit mid-session - stop, the backup brain does no desk work
                 _log("%s PAUSED at step %d - backup brain (Claude limit)" % (person, i + 1))

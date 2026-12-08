@@ -62,6 +62,18 @@ def _permitted(host):
     return any(h == d or h.endswith("." + d) for d in permits())
 
 
+def _site_stop(host, intent):
+    """"" or why this send may not happen on this site (kino_site_rules, closed on error)"""
+    try:
+        import kino_site_rules as KSR
+        act = str(intent or "").strip().lower()
+        if act in KSR.PUBLIC or not act:
+            act = "submit_form"                  # something IS sent: it is judged as a send whatever it was called
+        return KSR.enforce(host, act, "kino", via="browser")
+    except Exception as e:
+        return "site rules unreadable (%s)" % str(e)[:60]
+
+
 class Browser:
     """one browser for one work session (same thread from open to close)"""
 
@@ -100,7 +112,15 @@ class Browser:
         except Exception:
             top = ""
         if _permitted(host) or _permitted(top):
-            _log("SEND allowed (permit) %s %s" % (m, url[:200]))
+            # 2026-12-08 round 3 (review: "enforce recorded website procedures at the actual browser ... boundary"): the day
+            # permit says the send was looked at; the SITE'S OWN recorded procedure says whether Kino may do this act there.
+            # The act is the code he declared with the step ("act"); a send is never passed as mere reading.
+            why = _site_stop(top or host, getattr(self, "intent", ""))
+            if why:
+                self.blocked.append("%s %s (site rules: %s)" % (m, host, why[:140]))
+                _log("SEND blocked (site rules) %s %s | %s" % (m, url[:200], why[:160]))
+                return route.abort()
+            _log("SEND allowed (permit + site rules) %s %s" % (m, url[:200]))
             return route.continue_()
         self.blocked.append("%s %s" % (m, host))
         _log("SEND blocked %s %s" % (m, url[:200]))
@@ -147,6 +167,8 @@ class Browser:
         """one browser action from his step -> what he sees"""
         a = str(j.get("do") or j.get("browse") or "").lower()
         p = self.page
+        if j.get("act"):                         # what this step IS on the site (a kino_site_rules code), kept until changed
+            self.intent = str(j.get("act")).strip().lower()
         try:
             if a == "open":
                 p.goto(str(j.get("url") or ""), wait_until="domcontentloaded")

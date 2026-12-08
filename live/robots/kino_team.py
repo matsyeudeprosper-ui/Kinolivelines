@@ -239,6 +239,7 @@ def _work(W, rid, role, brief, log):
                     if role == "designer" and p.lower().endswith(".html"):
                         j["content"] = _build(W, brief, hist, p, j.get("content") or "", log) or j.get("content")
                 try:
+                    KW.care_set("team")
                     seen = KW._act(j, "kino", W)
                 except Exception as e:
                     seen = "error: %s" % e

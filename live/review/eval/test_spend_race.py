@@ -37,14 +37,15 @@ class Slow:
 
 G.provider = lambda name: Slow()
 G.enabled = lambda name, d=None: True
-G._brief = lambda m: {"task": "a stub task long enough", "deadline": 1, "proof": "a photo"}
+G._brief = lambda m: {"task": "a stub task long enough", "deadline": 1, "proof": "a photo", "place": "Lyon"}
 G.move = lambda *a, **k: "ok"
 
 
 def mission(mid, cost):
     return {"id": mid, "lab": False, "status": "funded", "chosen": "fake", "uid": "kctest991", "jobs": [], "spent": 0,
             "quotes": [{"provider": "fake", "cost_eur": cost, "fee_eur": 0}], "funds": {"eur": cost + 5, "refs": []},
-            "price": {"total": cost + 5, "cost_out": cost}, "deadline": time.time() + 86400}
+            "price": {"total": cost + 5, "cost_out": cost}, "deadline": time.time() + 86400,
+            "presence": True}                    # someone goes somewhere: no website is used (round 3 site gate: closed by default)
 
 
 def setup(cap_day, costs):

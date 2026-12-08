@@ -263,6 +263,12 @@ def send_due():
                     p["state_note"] = "no accounts"
                     _save(d)
                 continue
+        acc, why = _site_ok(acc, "post")           # 2026-12-08 round 3: the site-rule gate at the API boundary
+        if not acc:
+            if p.get("state_note") != why:
+                p["state_note"] = why
+                _save(d)
+            continue
         body = {"content": p["text"], "platforms": [{"platform": a["platform"], "accountId": a["id"]} for a in acc]}
         if p.get("image"):
             m = {"url": p["image"], "type": "image"} if p["image"].startswith("https://") else _upload(p["image"])
@@ -294,6 +300,27 @@ def send_due():
     if out:
         _log("sent: " + "; ".join(out))
     return out
+
+
+SITE = {"facebook": "facebook.com", "instagram": "instagram.com", "googlebusiness": "business.google.com",
+        "linkedin": "linkedin.com", "tiktok": "tiktok.com", "threads": "threads.net", "pinterest": "pinterest.com",
+        "youtube": "youtube.com", "twitter": "x.com", "bluesky": "bsky.app"}
+
+
+def _site_ok(acc, act):
+    """accounts this act may go to now (kino_site_rules.enforce_api, audited) -> (accounts, why the others were stopped)"""
+    out, why = [], ""
+    for a in acc:
+        try:
+            import kino_site_rules as KSR
+            w = KSR.enforce_api(SITE.get(a.get("platform")) or a.get("platform") or "", act, a.get("id") or "", via="api zernio")
+        except Exception as e:
+            w = "site rules unreadable (%s)" % str(e)[:60]
+        if w:
+            why = "site rules: " + w[:200]
+        else:
+            out.append(a)
+    return out, why
 
 
 # ---------------------------------------------------------------- replies (comments + Google reviews)
@@ -341,6 +368,10 @@ def reply(ref, kind, rid, text, account, post=""):
     text = str(text or "").strip()
     if len(text) < 2:
         return "empty reply"
+    a0 = next((a for a in (d["clients"][k].get("accounts") or []) if a.get("id") == account), None)
+    ok_acc, why = _site_ok([a0] if a0 else [{"platform": "", "id": ""}], "post")
+    if not ok_acc:
+        return "reply not sent - " + (why or "unknown account")
     if kind == "review":
         r = _api("POST", "/inbox/reviews/%s/reply" % urllib.parse.quote(str(rid), safe=""),
                  {"accountId": account, "message": text[:4000]}, idem="kr-" + str(rid)[-40:])
