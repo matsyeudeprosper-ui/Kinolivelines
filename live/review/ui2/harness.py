@@ -42,7 +42,7 @@ def data(empty=False):
     jobs = [{"id": "m1", "cid": "c1", "title": "Refaire ton CV", "stage": "Je réécris la partie expérience.", "status": "working", "plan": plan,
              "step": 2, "started": True, "eta": t + 3600, "end": 0, "t": t - 4000, "eur": 0, "paid": False, "watch": False},
             {"id": "m2", "cid": "c1", "title": "Lettre de motivation", "stage": "", "status": "waiting", "plan": [], "step": 0,
-             "started": False, "eta": 0, "end": 0, "t": t - 3000, "eur": 15.0, "paid": True, "watch": False},
+             "started": False, "eta": t + 7200, "end": 0, "t": t - 3000, "eur": 15.0, "paid": True, "watch": False},
             {"id": "m3", "cid": "c1", "title": "Affiche pour le salon", "stage": "Remise et vérifiée.", "status": "done", "plan": ["a", "b"],
              "step": 2, "started": True, "eta": 0, "end": t - 86400, "t": t - 190000, "eur": 20.0, "paid": True, "watch": False}]
     msgs.insert(0, {"role": "file", "file": "affiche.pdf", "name": "Affiche salon.pdf", "t": t - 86400})
@@ -137,6 +137,7 @@ def run(empty=False):
                     o = "#kp-now .know .orb"
                     ok(pg.evaluate("getComputedStyle(document.querySelector('%s')).getPropertyValue('--tint').trim()" % o) == "#ffcf4d", "the sphere takes the light of his real feeling (glad -> golden)")
                     ok("Ma sphère" in pg.inner_text("#kp-now") and "dorée" in pg.inner_text("#kp-now"), "the panel says in his words what the sphere shows")
+                    ok("Content" in pg.inner_text("#kp-now"), "État and the sphere agree (golden sphere -> Content)")
                     for tn, col, sat in (("own", "transparent", 1), ("warm", "#ffcf4d", 1), ("curious", "#a06bff", 1), ("uneasy", "#ff5a2e", 1), ("low", "transparent", .6)):
                         pg.evaluate("(function(){var s=document.querySelector('%s').style;s.setProperty('--tint','%s');s.setProperty('--ti','%s');s.filter='%s'})()" % (o, col, "0" if col == "transparent" else ".6", "" if sat == 1 else "saturate(%s) brightness(.92)" % sat))
                         pg.wait_for_timeout(2100)
@@ -146,6 +147,7 @@ def run(empty=False):
                     ok("50 %" in pg.inner_text("#kp-jobs"), "progress = steps done / steps planned (2 of 4)")
                     pg.click("#kp-jobs [data-tab='next']"); shot("4b_jobs_next")
                     ok("pas de pourcentage" in pg.inner_text("#kp-jobs"), "no plan -> no percentage shown")
+                    ok("Je commence vers" in pg.inner_text("#kp-jobs"), "a job not started yet says when it starts, not 'next update'")
                     pg.click("#kp-jobs [data-tab='done']"); shot("4c_jobs_done")
                 if go == "mem" and nm == "android" and not empty:
                     pg.click("#kp-mem [data-a='mk:note']"); shot("6b_mem_notes")

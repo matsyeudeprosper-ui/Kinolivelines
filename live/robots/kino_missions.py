@@ -574,8 +574,11 @@ def _name_it(mid, what, lang):
         if not m or m.get("title"):
             return
         import robot_warm as RW
+        # 2026-12-08 (owner: "we don't know what he is on exactly - no plan, nothing coming"): a first plan too, the steps
+        # he expects - written as a plan (what will be done), never as progress; the work session corrects it as it learns
         raw = RW.ask_text("You name a task for its card in a chat app. Reply ONLY JSON {\"title\": \"3-7 words\", \"stage\": "
-                          "\"2-5 words, what is happening now\"} in %s, friendly, no ids, no 'for <name>'." % (
+                          "\"2-6 words, honest: not started yet\", \"plan\": [\"3 to 5 short steps, in order, the way it will be "
+                          "done, each 2-7 words\"]} in %s, friendly, no ids, no 'for <name>', nothing claimed as already done." % (
                               "French" if lang != "en" else "English"), str(what)[:500], model="haiku", timeout=40)
         i = str(raw or "").find("{")
         j = json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else {}
@@ -586,6 +589,9 @@ def _name_it(mid, what, lang):
                         mm["title"] = str(j["title"])[:60]
                         if not mm.get("stage"):
                             mm["stage"] = str(j.get("stage") or "")[:60] or None
+                        _pl = [str(x)[:70] for x in (j.get("plan") or []) if str(x).strip()][:5] if isinstance(j.get("plan"), list) else []
+                        if len(_pl) >= 2 and not mm.get("plan"):
+                            mm["plan"], mm["step"] = _pl, 0
             _mut(f)
     except Exception:
         pass

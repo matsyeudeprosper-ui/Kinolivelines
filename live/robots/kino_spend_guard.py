@@ -107,6 +107,11 @@ def lane_of(src="", tag="", job="", member=False):
     # 2026-12-07: a homepage visitor's reply (kino_meet) is talk too - small model, its own hard caps in kino_meet
     if src.startswith(("kino_one:turn", "robot_chat", "kino_meet:")) or (member and member_of(tag)):
         return "talk"
+    # 2026-12-08 (owner screenshot: a job card said only "Ta demande / Reçue, je m'y mets" for hours): naming a job, its plan,
+    # its stage and its language were booked as his inner life - that share was used up, so every new card stayed blank.
+    # They are work for the person: the jobs lane (same total ceiling, no increase of any cap).
+    if src.startswith("kino_missions:"):
+        return "jobs"
     if src.split(":")[0] in DESK or tag[:-4] in DESK:
         return "desk"
     if member_of(tag):

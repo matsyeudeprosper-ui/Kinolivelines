@@ -29694,7 +29694,7 @@ def chat_get(user, cid, ui=""):
         c["jobs"] = [{"id": m["id"], "title": m.get("title") or "", "stage": m.get("stage") or "",
                       "new": not m.get("log"), "eta": int(float(m.get("next_t") or 0)), "status": m["status"],
                       "watch": bool(m.get("repeat_h")), "t": int(m["t"]), "plan": m.get("plan") or [], "step": int(m.get("step") or 0),
-                      "end": int(float(m.get("closed_t") or 0))}
+                      "end": int(float(m.get("closed_t") or 0)), "what": str(m.get("what") or "")[:160]}
                      for m in _KMq.for_uid(user.get("id")) if m.get("cid") == c["id"] and (m["status"] in _KMq.OPEN or (
                          m["status"] == "done" and time.time() - float(m.get("closed_t") or 0) < 3 * 3600))][-8:]
         if is_admin(user):                           # 2026-11-28 (KINO V7, owner: "a progression indicator like the jobs"):

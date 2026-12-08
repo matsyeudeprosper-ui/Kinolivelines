@@ -665,10 +665,11 @@ function jobCards(){var dg=C.doing&&C.doing.text?C.doing:null,out='',now=Date.no
  J=(C.jobs||[]).slice().sort(function(a,b){var ra=(a.status==='done'?2:0)-(dg&&dg.mid===a.id?1:0),rb=(b.status==='done'?2:0)-(dg&&dg.mid===b.id?1:0);return ra-rb||b.t-a.t});
  if(dg&&!J.some(function(j){return j.id===dg.mid}))J=J.concat([{id:dg.mid,title:'',stage:'',eta:0,t:dg.since||dg.t}]);
  J.forEach(function(j){var live=dg&&dg.mid===j.id,mn=live?Math.max(0,Math.floor((now-(dg.since||dg.t))/60)):0,tr=live?(dg.trail||[]).slice(0,2):[];
-  var stage=j.stage||(j.new?T('Reçue, je m\'y mets','Received, I\'m on it'):T('En cours','In progress'));
+  var stage=j.stage||(j.new?T('Pas encore commencée','Not started yet'):T('En cours','In progress'));
+  if(!j.title&&j.what)j=Object.assign({},j,{title:j.what.length>70?j.what.slice(0,68)+'…':j.what});   // 2026-12-08 (owner): what they asked, not 'Ta demande'
   var foot=live?('<span class="lv"></span>'+T('en direct','live')+(mn?' · '+mn+' min':'')):
    (j.watch?T('Je veille, je te préviens dès qu\'il y a du nouveau','I keep watch and tell you as soon as there is news'):
-    (j.eta&&j.eta>now+120?T('Prochain point vers ','Next update around ')+jobHM(j.eta):T('Je m\'y mets maintenant','Starting now')));
+    (j.eta&&j.eta>now+120?(j.new?T('Je commence vers ','I start around '):T('Prochain point vers ','Next update around '))+jobHM(j.eta):T('Je m\'y mets maintenant','Starting now')));
   var P=j.plan||[],st=Math.min(j.step||0,P.length),done=j.status==='done';
   if(done){foot='✔ '+T('Terminé','Done')+(j.end?' · '+jobHM(j.end):'');st=P.length}
   // 2026-11-12 (owner: "a check list - what is already done and what is left"): ✓ done, ● now, ○ next
@@ -707,7 +708,7 @@ function jobDock(){var el=$('jobd');if(!el)return;var JA=GID?[]:jobList(),dg=C&&
  var Jb=J.slice().sort(function(a,b){return ((b.stage?2:0)+(b.title?1:0))-((a.stage?2:0)+(a.title?1:0))||b.t-a.t});
  var j0=dg?(J.filter(function(j){return j.id===dg.mid})[0]||Jb[0]):Jb[0],txt,right;
  if(dg){txt=dg.text;var mn=Math.max(0,Math.floor((now-(dg.since||dg.t))/60));right='<span class="lv"></span>'+(mn?mn+' min':T('en direct','live'))}
- else{txt=j0.stage||j0.title||(j0.new?T('Reçue, je m\'y mets','Received, I\'m on it'):T('En cours','In progress'));
+ else{txt=j0.stage||j0.title||j0.what||(j0.new?T('Pas encore commencée','Not started yet'):T('En cours','In progress'));
   right=j0.eta&&j0.eta>now+120?'⏱ '+jobHM(j0.eta):''}
  var lead=J.length>1?'<b>'+T(J.length+' tâches en cours',J.length+' tasks running')+'</b> · ':(j0.title?'<b>'+esc(j0.title)+'</b> · ':'');
  var h='<span class="ic">'+(dg?esc(dg.icon||'✨'):'🧩')+'</span><span class="jl">'+lead+'<span class="'+(dg?'tx':'')+'">'+esc(txt)+'</span></span><span class="jr">'+right+'</span><span class="jc">⌃</span>';

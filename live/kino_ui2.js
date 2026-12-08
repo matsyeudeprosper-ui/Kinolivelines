@@ -130,7 +130,8 @@ setInterval(function(){try{if(typeof LV==='undefined'||!LV||!LV.t0||!LV.au||!LV.
 new MutationObserver(orbs).observe($('go'),{attributes:true,attributeFilter:['class']});
 new MutationObserver(orbs).observe($('call'),{attributes:true,attributeFilter:['class']});
 
-function mood(){var k=C&&C.km,M={happy:T('De bonne humeur','In a good mood'),focus:T('Concentré','Focused'),worried:T('Un peu soucieux','A bit worried'),sleepy:T('Somnolent','Half asleep'),
+function mood(){var t=tone(),F={warm:T('Content','Glad'),curious:T('Intrigué','Intrigued'),uneasy:T('Un peu soucieux','A bit worried'),low:T('Un peu bas','A bit low')};if(F[t])return F[t];   // 2026-12-08 (owner): the word and the sphere's colour never disagree - one reading (kino_face)
+ var k=C&&C.km,M={happy:T('De bonne humeur','In a good mood'),focus:T('Concentré','Focused'),worried:T('Un peu soucieux','A bit worried'),sleepy:T('Somnolent','Half asleep'),
  curious:T('Curieux','Curious'),proud:T('Fier','Proud'),calm:T('Calme','Calm')};return M[k]||''}
 function openJobs(){return (C&&C.jobs||[]).filter(function(j){return j.status!=='done'}).length}
 var R={};
@@ -168,12 +169,12 @@ R.jobs=function(soft){var b=body('jobs');if(!soft)ask(['jobs','now']).then(funct
  var dg=C&&C.doing&&C.doing.text?C.doing:null,files=((C&&C.msgs)||[]).filter(function(m){return m.role==='file'});
  function card(j){var p=pct(j),live=dg&&dg.mid===j.id,done=j.status==='done',P=j.plan||[],st=done?P.length:j.step;
   var meta=[];if(live)meta.push('<span class="ktag ok">● '+T('en direct','live')+'</span>');
-  if(!done&&j.eta>now+120)meta.push('<span>'+ic('clock','')+T('Prochain point vers ','Next update around ')+when(j.eta)+'</span>');
+  if(!done&&j.eta>now+120)meta.push('<span>'+ic('clock','')+(j.new||j.started===false?T('Je commence vers ','I start around '):T('Prochain point vers ','Next update around '))+when(j.eta)+'</span>');
   if(j.watch&&!done)meta.push('<span>'+T('Je veille dessus','I keep watch on it')+'</span>');
   if(j.eur>0)meta.push('<span class="ktag '+(j.paid?'ok':'warn')+'">'+String(j.eur).replace('.',EN?'.':',')+' € · '+(j.paid?T('payé','paid'):T('à régler','to pay'))+'</span>');
   else meta.push('<span class="ktag">'+T('offert','free')+'</span>');
   if(done&&j.end)meta.push('<span>'+T('Terminée ','Finished ')+String(dayOf(j.end)).toLowerCase()+'</span>');
-  return '<div class="kcard kjob"><div class="jt">'+ic(done?'ring':'work')+'<b>'+esc(j.title||T('Ta demande','Your request'))+'</b><span class="ktag'+(done?' ok':'')+'">'+(done?T('Terminée','Finished'):(p!==null?p+' %':''))+'</span></div>'+
+  return '<div class="kcard kjob"><div class="jt">'+ic(done?'ring':'work')+'<b>'+esc(j.title||j.what||T('Ta demande','Your request'))+'</b><span class="ktag'+(done?' ok':'')+'">'+(done?T('Terminée','Finished'):(p!==null?p+' %':''))+'</span></div>'+
    (p!==null&&!done?'<div class="kbar"><i style="width:'+p+'%"></i></div>':'')+
    (j.stage?'<div class="js">'+esc(j.stage)+'</div>':'')+
    (P.length&&!done?'<div class="jc">'+P.map(function(x,i){var k=i<st?'d':(i===st?'n':'w');return '<div class="'+k+'"><i>'+(k==='d'?'✓':(k==='n'?'●':'○'))+'</i><span>'+esc(x)+'</span></div>'}).join('')+'</div>':'')+
