@@ -1173,6 +1173,165 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
     return txt
 
 
+# 2026-12-08 (intelligence audit, "smaller context for work steps"). Measured on 771 desk steps (7 d): every step was a NEW
+# one-turn process carrying the whole session again - median 11,600 tokens (up to 18,000) written to the cache at 1.25x the
+# input price and never read back, because the next step is another process with a slightly different message. A person at
+# a desk does not re-read the whole file before each gesture: the work is ONE conversation. Talk keeps one process for the
+# session; each step sends only what is new, and everything before it is read from the cache at a tenth of the price.
+# Same gates as any background call: owner's pause, the spend guard's reservation (kino_spend_guard), the day budget,
+# members' replies first. Any failure closes it and returns None - the caller then asks the ordinary way (which owns the
+# limit / login / backup handling). Background only: never used for a member's reply.
+TALK_TOTAL_IS_SESSION = True       # the CLI's total_cost_usd in a multi-turn process is the session's running total
+TALK_MAX_CHARS = 150000            # a conversation this long starts again from a fresh summary (the caller's ordinary message)
+TALK_MAX_AGE = 2700
+
+
+def work_talk_on():
+    """the owner's switch: kino_economy_config.json "work_talk": true (default off until measured)"""
+    try:
+        c = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_economy_config.json"), encoding="utf-8"))
+        return bool(c.get("work_talk"))
+    except Exception:
+        return False
+
+
+def desk_resting():
+    """is the desk's off-plan brain (Codex, then the OpenAI API) resting now, so Claude answers the desk? Only then is a
+    conversation worth keeping: a step Codex answers costs the plan nothing."""
+    now = time.time()
+    return now < _DESK_FAILS["until_codex"] and (now < _DESK_FAILS["until_openai"] or not _cash_ok()) and not getattr(_TL, "desk_free", False)
+
+
+class Talk(object):
+    def __init__(self, system, model="sonnet"):
+        self.system, self.model = system, model
+        self.p, self.q = None, None
+        self.turns, self.chars, self.total, self.t0 = 0, 0, 0.0, time.time()
+        self.dead = False
+
+    def alive(self):
+        return (not self.dead and self.p is not None and self.p.poll() is None and self.chars < TALK_MAX_CHARS
+                and time.time() - self.t0 < TALK_MAX_AGE)
+
+    def _open(self):
+        sp, _h = _sysfile(self.system)
+        cmd = [IV.CLAUDE, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+               "--system-prompt-file", sp, "--tools", "", "--strict-mcp-config", "--no-session-persistence",
+               "--model", self.model] + (["--effort", EFFORT[self.model]] if self.model in EFFORT else [])
+        self.p = subprocess.Popen(cmd, cwd=IV.JOBS, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  text=True, encoding="utf-8", errors="replace", creationflags=0x08000000)
+        self.q = queue.Queue()
+        p, q = self.p, self.q
+
+        def read():
+            try:
+                for line in p.stdout:
+                    try:
+                        j = json.loads(line)
+                    except Exception:
+                        continue
+                    if j.get("type") == "stream_event":
+                        q.put(("first", time.time()))
+                    elif j.get("type") == "result":
+                        q.put(("result", j))
+            except Exception:
+                pass
+            q.put(("end", None))
+        threading.Thread(target=read, daemon=True).start()
+        _t = threading.Timer(TALK_MAX_AGE + 60, self.close)     # never left running: a session that forgot it is closed anyway
+        _t.daemon = True
+        _t.start()
+
+    def ask(self, user, timeout=180, log=None):
+        """one more turn of the conversation -> his text, or None (then it is closed: ask the ordinary way)"""
+        if self.dead or getattr(_TL, "member", False) or bg_paused():
+            self.close()
+            return None
+        src = _caller()
+        try:
+            import kino_spend_guard as _SG
+            lane = _SG.lane_of(src, os.path.basename(log) if log else "", getattr(_TL, "job", "") or "", False)
+            rid, why = _SG.reserve(lane, self.model, api=False)
+        except Exception:
+            _SG, lane, rid, why = None, "", "error", None
+        if rid is None or not _budget_ok(log):
+            try:
+                _cost_write(json.dumps({"t": int(time.time()), "m": self.model, "usd": 0, "tag": os.path.basename(log) if log else "",
+                                        "src": src, "skip": "ceiling" if rid is None else "budget", "why": why, "lane": lane}) + "\n")
+            except Exception:
+                pass
+            if _SG is not None and rid is not None:
+                _SG.release(rid)
+            self.close()
+            return None
+        txt, res, first, t0 = None, None, None, time.time()
+        try:
+            _wait_focus(log)
+            if self.p is None:
+                self._open()
+            if not self.alive():
+                raise RuntimeError("closed")
+            self.p.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": user}}) + "\n")
+            self.p.stdin.flush()
+            while True:
+                k, v = self.q.get(timeout=max(1.0, timeout - (time.time() - t0)))
+                if k == "first":
+                    first = first or v
+                    continue
+                if k == "result":
+                    res = v
+                break
+        except Exception:
+            res = None
+        finally:
+            if _SG is not None:
+                _SG.release(rid)
+        if isinstance(res, dict):
+            tot = float(res.get("total_cost_usd") or 0)
+            usd = max(0.0, tot - self.total) if (TALK_TOTAL_IS_SESSION and tot >= self.total) else tot
+            self.total = tot if TALK_TOTAL_IS_SESSION else self.total + tot
+            if log is None:
+                try:
+                    _dk = time.strftime("%Y-%m-%d", time.gmtime())
+                    _BGDAY[_dk] = float(_BGDAY.get(_dk, 0.0)) + usd
+                except Exception:
+                    pass
+            us = res.get("usage") or {}
+            try:
+                _cost_write(json.dumps(
+                    {"t": int(time.time()), "m": self.model, "usd": round(usd, 6), "tag": os.path.basename(log) if log else "",
+                     "err": (str(res.get("result") or "")[:200] if res.get("is_error") else None), "cold": self.turns == 0,
+                     "ttft_ms": int(((first or time.time()) - t0) * 1000), "ms": int((time.time() - t0) * 1000),
+                     "out": len(str(res.get("result") or "")), "src": src, "job": getattr(_TL, "job", "") or "", "talk": self.turns + 1,
+                     "tin": us.get("input_tokens"), "tcw": us.get("cache_creation_input_tokens"),
+                     "tcr": us.get("cache_read_input_tokens"), "tout": us.get("output_tokens")}) + "\n")
+            except Exception:
+                pass
+            if not res.get("is_error"):
+                txt = str(res.get("result") or "") or None
+        if txt is None:
+            self.close()
+            return None
+        self.turns += 1
+        self.chars += len(user) + len(txt)
+        if log:
+            try:
+                io.open(log, "a", encoding="utf-8").write("\n--- talk %s turn %d ---\n%s\n" % (self.model, self.turns, txt[-6000:]))
+            except Exception:
+                pass
+        return scrub_account(txt)
+
+    def close(self):
+        self.dead = True
+        p, self.p = self.p, None
+        if p is not None:
+            try:
+                p.stdin.close()
+            except Exception:
+                pass
+            _kill(p)
+
+
 # 2026-12-07 (owner: "identify which background engines consume the most ... optimise them without sacrificing Kino's
 # intelligence, autonomy, personality or memory"). Measured 30 d: the readers that run on EVERY member turn and the most
 # frequent inner-life loops all asked Opus first (102 + 80 USD plan-equivalent). Their work is structured judgement on a

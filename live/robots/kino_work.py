@@ -2014,12 +2014,18 @@ def _act0(j, person, W=None):
     return "unknown action"
 
 
-def _step(W, ctx, log):
+def _step(W, ctx, log, talk=None, new=None):
     """one step: his JSON line, and - for a file - the content written below it between ===FILE=== and ===END===
-    (2026-11-01: a whole program squeezed into one JSON string derailed into broken markup and ended the session)"""
+    (2026-11-01: a whole program squeezed into one JSON string derailed into broken markup and ended the session).
+    2026-12-08: talk = the session's one conversation (robot_warm.Talk) and new = only what happened since its last turn;
+    when it does not answer, the step is asked the ordinary way with the whole ctx."""
     try:
         import robot_interview as IV
-        raw = W.ask_text(SYSTEM, ctx, model="sonnet", timeout=180, log=log, warm=False) or ""
+        raw = ""
+        if talk is not None:
+            raw = talk.ask(new if (new and talk.turns) else ctx, timeout=180, log=log) or ""
+        if not raw:
+            raw = W.ask_text(SYSTEM, ctx, model="sonnet", timeout=180, log=log, warm=False) or ""
         j = IV.first_json(raw)
     except Exception:
         return None
@@ -2193,6 +2199,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         except Exception:
             pass
         care_set(rec.get("care") or "own")         # 2026-12-08: the session's kind, for the authority gate (code-set)
+        _tk, _tk_h, _tk_d, _tk_m, _tk_x = None, 0, 0, None, 0    # 2026-12-08: the session's one conversation, what it has seen
         for i in range(STEPS):
             if i and _fallback():                  # 13/11: Claude's limit hit mid-session - stop, the backup brain does no desk work
                 _log("%s PAUSED at step %d - backup brain (Claude limit)" % (person, i + 1))
@@ -2217,7 +2224,32 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                                           "ctx": len(ctx)}) + "\n")
             except Exception:
                 pass
-            j = _step(W, ctx, log)
+            _new = None
+            try:                                   # 2026-12-08: one conversation for the session while Claude carries the desk
+                _mb = _task.split("MISSIONS DUE NOW (re-read this step):\n")[-1] if "MISSIONS DUE NOW (re-read this step):" in _task else None
+                if _tk_x < 2 and getattr(W, "work_talk_on", lambda: False)() and W.desk_resting():
+                    if _tk is None or not _tk.alive():
+                        if _tk is not None:
+                            _tk.close()
+                            _tk_x += 0 if _tk.turns >= 3 else 1      # it keeps dying young: this session asks the ordinary way
+                        _tk, _tk_h, _tk_d, _tk_m = W.Talk(SYSTEM, "sonnet"), len(hist), len(done_w), _mb
+                    elif _tk.turns:
+                        _new = "%s%s%sStep %d of at most %d. JSON only." % (
+                            ("WHAT HAPPENED SINCE YOUR LAST STEP:\n%s\n\n" % "\n".join(hist[_tk_h:])[-12000:]) if hist[_tk_h:] else "",
+                            ("ALSO DONE IN THE WORLD NOW (do not do these again):\n%s\n\n" % "\n".join(done_w[_tk_d:])) if done_w[_tk_d:] else "",
+                            ("MISSIONS DUE NOW (re-read this step):\n%s\n\n" % _mb) if (_mb is not None and _mb != _tk_m) else "",
+                            i + 1, STEPS)
+                        _tk_m = _mb if _mb is not None else _tk_m
+                else:
+                    if _tk is not None:
+                        _tk.close()
+                    _tk = None
+            except Exception:
+                _tk = None
+            _n0 = _tk.turns if _tk is not None else 0
+            j = _step(W, ctx, log, _tk, _new)
+            if _tk is not None and _tk.turns > _n0:
+                _tk_h, _tk_d = len(hist), len(done_w)
             if not isinstance(j, dict) or not j.get("action"):
                 # 2026-11-01 (first research session): one empty answer after a long page ended the whole session at step 6 -
                 # once more, with a shorter memory of the session (the last results, cut)
@@ -2336,6 +2368,11 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         return rec
     finally:
         _BUSY[lane] = False
+        try:
+            if _tk is not None:
+                _tk.close()
+        except Exception:
+            pass
         _ls.drop()
         try:
             import robot_warm as _RWj

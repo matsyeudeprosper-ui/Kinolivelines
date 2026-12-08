@@ -19789,31 +19789,43 @@ def _user_by_id(uid):
 
 
 def _promise_key(pn, what):
-    """2026-10-24: 'creuser la paire euro-dollar pendant la nuit asiatique' and 'creuser la paire EUR/USD sur la nuit asiatique'
-    are the same promise - the key is the existing one whose content words overlap half or more, else a new one"""
-    words = set(w for w in re.findall(r"[a-z\u00e0-\u00ff]{4,}", str(what or "").lower()) if w not in ("pour", "dans", "avec", "pendant", "cette", "leur"))
-    best, score = None, 0.0
-    for k in (pn or {}):
-        kw = set(k.split())
-        if not kw or not words:
-            continue
-        sc = len(kw & words) / float(min(len(kw), len(words)))
-        if sc > score:
-            best, score = k, sc
-    return best if (best and score >= 0.5) else " ".join(sorted(words))[:80]
+    """'creuser la paire euro-dollar pendant la nuit asiatique' and 'creuser la paire EUR/USD sur la nuit asiatique' are the
+    same promise - the key is the existing one that says the same thing, else the promise itself.
+    2026-12-08: by MEANING (kino_recall, any language; before: half the content words in common). Call it OUTSIDE the
+    chat's lock; no answer from the embedding = a new key (a count that starts again, never a promise dropped)."""
+    key = " ".join(str(what or "").lower().split())[:80]
+    keys = list(pn or {})
+    if key in keys or not keys or not key:
+        return key
+    try:
+        import kino_recall as _KRp
+        sm = _KRp.similar(key, keys, timeout=4.0) or []
+        b = max(range(len(sm)), key=lambda k: sm[k]) if sm else None
+        if b is not None and sm[b] >= _KRp.ALIKE:
+            return keys[b]
+    except Exception:
+        pass
+    return key
 
 
 def _commit_H():
     """2026-10-23 (Kino architecture review, engine 1): what the commitment ledger (robots/kino_commit.py) may do in the app"""
     def _work_add(cid, what, minutes):
+        _rc()
+        import kino_commit as _KC
+        try:                                              # 2026-12-08: meaning is read before the chat is held (an embedding
+            _c0 = json.load(open(_chat_path(cid), encoding="utf-8"))    # can take seconds; the chat's lock must not wait on it)
+        except Exception:
+            _c0 = {}
+        _kept = set(str(x.get("what")) for x in _c0.get("work") or [] if _KC._same(x.get("what"), what))
+        _pk0 = _promise_key(_c0.get("promise_n") or {}, what)
+
         def f(cc):
-            _rc()
-            import kino_commit as _KC
-            if any(_KC._same(x.get("what"), what) for x in cc.get("work") or []):
-                return                                    # the regex promise catcher already keeps this one
+            if any(str(x.get("what")) in _kept or str(x.get("what")) == str(what)[:200] for x in cc.get("work") or []):
+                return                                    # the promise catcher already keeps this one
             # 2026-10-23: the same promise re-made after a reminder is counted; after three the loop ends honestly (see YOUR PROMISE)
             _pn = cc.setdefault("promise_n", {})
-            _pk = _promise_key(_pn, what)
+            _pk = _pk0
             _pn[_pk] = int(_pn.get(_pk, 0)) + 1
             if len(_pn) > 20:
                 for k_ in list(_pn)[:-20]:
