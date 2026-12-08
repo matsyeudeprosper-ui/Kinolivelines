@@ -23,7 +23,7 @@ ck("price example 10+2+5=17", p["total"] == 17.0, p)
 
 # 1 happy path
 r = G.create(U, "c1", "Check that the bakery at 3 rue X, Lyon is open and photograph the opening hours", city="Lyon",
-             country="France")
+             country="France", musts="-")      # 2026-12-08: requirements established ("-" = nothing special)
 mid = r["id"]
 ck("create", r["new"] and G.get(mid)["lab"])
 ck("idempotent create", G.create(U, "c1", "Check that the bakery at 3 rue X, Lyon is open and photograph the opening hours")["id"] == mid)
@@ -52,7 +52,7 @@ ck("completed", G.complete(mid) == "ok" and G.get(mid)["status"] == "completed")
 ck("no illegal jump", "cannot" in G.move(mid, "dispatched"))
 
 # 2 provider fails mid-job -> back to funded, (only lab exists -> no alt), then cancel + refund
-r2 = G.create(U, "c1", "Pick up a parcel FAILJOB at the post office in Kinshasa", city="Kinshasa", country="Congo")
+r2 = G.create(U, "c1", "Pick up a parcel FAILJOB at the post office in Kinshasa", city="Kinshasa", country="Congo", musts="-")
 m2 = r2["id"]
 G.understood(m2, True)
 G.quote(m2, 10)
@@ -65,13 +65,13 @@ ck("cancel", G.cancel(m2, "no provider left") == "ok")
 ck("refund", G.refund(m2, G.get(m2)["funds"]["eur"], "rf1") == "ok" and G.get(m2)["status"] == "refunded")
 
 # 3 nobody available
-r3 = G.create(U, "c1", "Something IMPOSSIBLE in Antarctica")
+r3 = G.create(U, "c1", "Something IMPOSSIBLE in Antarctica", musts="-")
 G.understood(r3["id"], True)
 q3 = G.quote(r3["id"], 5)
 ck("no provider -> honest none", q3["best"] is None)
 
 # 4 a real (non-test) member never reaches the lab provider, and external providers are off by default
-r4 = G.create("realuser", "c9", "Call the town hall of Dakar to ask opening hours", country="Senegal")
+r4 = G.create("realuser", "c9", "Call the town hall of Dakar to ask opening hours", country="Senegal", musts="-")
 G.understood(r4["id"], False)
 q4 = G.quote(r4["id"], 5)
 ck("real member: no lab quote", all(x["provider"] != "lab" for x in q4["quotes"]))
@@ -79,13 +79,13 @@ ck("external providers off by default", not any(x["provider"] in ("rentahuman", 
 ck("only owner enables", G.set_enabled("rentahuman", True, by="kino") != "ok")
 
 # 5 budget: ops budget 0 -> refused
-r5 = G.create(U, "c1", "Take a photo of the Eiffel tower at noon today please")
+r5 = G.create(U, "c1", "Take a photo of the Eiffel tower at noon today please", musts="-")
 G.understood(r5["id"], True)
 G.quote(r5["id"], 5)
 ck("ops budget 0 refuses", "does not cover" in G.fund_from_budget(r5["id"]))
 
 # 6 evidence refused -> back in progress
-r6 = G.create(U, "c1", "Photograph the menu board of the cafe on place Bellecour Lyon")
+r6 = G.create(U, "c1", "Photograph the menu board of the cafe on place Bellecour Lyon", musts="-")
 x = r6["id"]
 G.understood(x, True, "France", "Lyon", "photo of the menu board, readable")
 G.quote(x, 6)

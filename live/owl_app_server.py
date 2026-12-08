@@ -17431,13 +17431,22 @@ def _gw_request(cid, user, c, v):
     except Exception:
         dl = 48.0
     proof = pt[3] if len(pt) > 3 else ""
-    musts = pt[4] if len(pt) > 4 else ""                # 2026-12-08: what the helper MUST have (a gate, never a score)
+    musts = pt[4] if len(pt) > 4 and pt[4] else None    # 2026-12-08: what the helper MUST have (a gate, never a score); "-" = nothing
+    after = [x for x in re.split(r"[\s,;]+", pt[5]) if x.upper().startswith("M")] if len(pt) > 5 else []   # ids, not meaning
+    if musts is None:                                   # requirements first: nobody is compared before Kino says what the task needs
+        _rc()
+        import kino_one as _KO0
+        _KO0._log(cid, "GATEWAY", "refused: #mains without the must-have field")
+        threading.Timer(2, lambda: _chat_quick(cid, user, "YOUR HELPER REQUEST WAS NOT STARTED: the 5th field (what the helper MUST "
+                        "have, or - when nothing special) was missing. Think what this task truly requires, then write #mains again "
+                        "with it. Do not mention this note to them.")).start()
+        return
     lang = _rc().member_lang(c, "fr")
     bits = [b.strip() for b in place.split(",") if b.strip()]
     country = bits[-1] if len(bits) >= 2 else ""
     city = bits[-2] if len(bits) >= 2 else (bits[0] if bits else "")
     r = _G.create(uid, cid, what, place=place, country=country, city=city, lang=lang, deadline_h=max(1.0, min(dl, 720.0)), proof=proof,
-                  musts=musts)
+                  musts=musts, after=after or None)
     if r.get("err"):
         _KO._log(cid, "GATEWAY", "refused: %s" % r["err"])
         return
@@ -23278,6 +23287,16 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             if not event and _mdl == "sonnet" and _careful_ok and \
                     __import__("kino_debate").active(cid) and not getattr(__import__("kino_inner").PROBE, "sandbox", False):
                 _mdl = "opus"                                   # a real discussion is thought with the strongest model
+        except Exception:
+            pass
+        try:                                                    # 2026-12-08 COGNITIVE ORCHESTRATION: his own read of the moment
+            import kino_person as _KPr, kino_ablate as _KAb     # (same intuition call, no new analyser) - think_deep / alternatives
+            _rd = ((_KPr._load_ro().get(uid) or {}).get("read") or {}).get(cid) or {}   # on a high-stakes message -> the stronger model
+            _lu = max([float(x.get("t") or 0) for x in (c.get("msgs") or [])[-6:] if x.get("role") == "user"] or [0])
+            if not event and _mdl == "sonnet" and _careful_ok and _KAb.on("move_route") and _rd.get("stakes") == "high" \
+                    and _rd.get("move") in ("think_deep", "alternatives") and float(_rd.get("t") or 0) >= _lu - 5 \
+                    and not getattr(__import__("kino_inner").PROBE, "sandbox", False):
+                _mdl = "opus"
         except Exception:
             pass
         _ff, _mm1 = _ground(_ff, c), _ground(_mm1, c)          # 2026-10-28: what he already said is marked as such

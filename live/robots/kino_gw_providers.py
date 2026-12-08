@@ -5,7 +5,14 @@
   quote(m, hint_eur)            -> {"ok", "cost_eur", "fee_eur", "eta_h", "fit" 0..1, "who", "note"} or None
   dispatch(m, brief, key, q)    -> {"ok", "ext"} - key is the idempotency key (same key = same external job)
   poll(m, job)                  -> {"state": sent|started|submitted|done|failed|expired, "evidence": [...], "messages": [...]}
-  accept / send / cancel / dispute (m, job, ...)
+  accept(m, job)                -> {"ok", "settled", "note"}: ask the provider to PAY for work Kino verified (ok = the provider
+                                took the approval; settled = the money is confirmed with the helper)
+  settled(m, job)               -> True only when the helper's pay is CONFIRMED (2026-12-08: work verified, payment
+                                authorised and settlement confirmed are three different facts)
+  cancel(m, job, why)           -> {"ok", "confirmed", "kept_eur", "note"}: only confirmed=True frees the held money
+  send / dispute (m, job, ...)
+  quotes carry "firm" (a confirmed price the job is sent at) and "basis" (where the number comes from); an estimate is never
+  sent for real money
   reliability()                 0..1 from the gateway's own finished/failed jobs with that provider
 
 Facts per provider: C:\\Projects\\KinoLab-Bridge\\roadmap\\HELPER_INTEGRATION_REGISTER.md (official docs checked 2026-12-06).
@@ -17,6 +24,15 @@ import json, os, time, urllib.request, urllib.error, uuid
 
 SECRETS = r"C:\ProgramData\kino_secret"
 USD_PER_EUR = 1.08                               # rough - quotes say "about"; the payment rail does the real conversion
+
+
+def _fx():
+    """USD per EUR from the treasury (a logged live rate when available, else the rough constant - marked as an estimate there)"""
+    try:
+        import kino_treasury as KT
+        return KT.fx("USD")[0]
+    except Exception:
+        return USD_PER_EUR
 
 
 def _secret(name):
@@ -98,13 +114,16 @@ class Base:
         return {}
 
     def accept(self, m, job):
-        return None
+        return {"ok": False, "note": "payment approval not implemented for %s" % self.name}
+
+    def settled(self, m, job):
+        return False
 
     def send(self, m, job, text):
         return None
 
     def cancel(self, m, job, why=""):
-        return None
+        return {"ok": False, "confirmed": False, "note": "cancel not implemented for %s" % self.name}
 
     def dispute(self, m, job, why=""):
         return None
@@ -127,19 +146,25 @@ class Own(Base):
         if cost > 15.0:
             return {"ok": False, "note": "own helpers: 15 EUR a task max"}
         city_hit = any((p.get("city") or "").lower() == (m.get("city") or "").lower() for p in r["who"]) if m.get("city") else False
-        meets = {}
-        if m.get("musts"):                          # 2026-12-08: a must-have is met only if one matched helper declares it
-            try:                                    # (meaning, not words); own helpers are self-declared -> "declared"
-                import kino_recall as KRC
-                prof = [" ".join(str(p.get(k) or "") for k in ("skills", "langs", "about", "kind")) for p in r["who"]]
-                for need in m["musts"]:
-                    sim = KRC.similar(need.rstrip("!"), prof) if prof else []
-                    if sim and max(sim) >= 0.75:
-                        meets[need] = "declared"
-            except Exception:
-                pass
+        who, meets = [p.get("uid") or p.get("name") for p in r["who"]][:5], {}
+        if m.get("musts"):                          # 2026-12-08 (owner: "verify that the selected individual meets ALL mandatory
+            import kino_operators as KO             # requirements ... different helpers collectively possessing the required skills
+            E = KO.everyone()                       # does not make an individual helper eligible"): each person alone
+            ok_people = []
+            for prof in r["who"]:
+                rec = E.get("w:" + str(prof.get("uid") or "")) or {
+                    "id": "p:" + str(prof.get("name")), "name": prof.get("name"), "ev": prof.get("ev") or [],
+                    "declared": [x for x in (prof.get("skills"), prof.get("about")) if x] + list(prof.get("langs") or [])}
+                k = KO.check(rec, m["musts"])
+                if k["ok"]:
+                    ok_people.append((prof.get("uid") or prof.get("name"), k["meets"]))
+            if not ok_people:
+                return {"ok": False, "note": "no single registered helper meets every must-have alone"}
+            who = [x[0] for x in ok_people][:5]
+            for need in m["musts"]:                 # what the WHOLE offer list can promise: verified only if every one offered is
+                meets[need] = "verified" if all(x[1].get(need) == "verified" for x in ok_people[:5]) else "declared"
         return {"ok": True, "cost_eur": cost, "fee_eur": 0.0, "eta_h": 24, "fit": 1.0 if city_hit or not m.get("presence") else 0.6,
-                "who": [p.get("uid") or p.get("name") for p in r["who"]][:5], "note": r.get("why"), "meets": meets}
+                "who": who, "note": r.get("why"), "meets": meets, "firm": True, "basis": "our own fixed offer to registered helpers"}
 
     def dispatch(self, m, brief, key, q):
         import kino_helpers as KH
@@ -169,9 +194,34 @@ class Own(Base):
         ev = [{"id": job["ext"] + ":proof", "kind": "text", "text": t["proof_got"]}] if t.get("proof_got") else []
         return {"state": "submitted" if ev and st == "started" else st, "evidence": ev}
 
+    def accept(self, m, job):
+        """the work Kino verified -> the task is approved and the owner gets the payment request (he pays by hand); settled
+        only when he confirms 'paid'"""
+        import kino_helpers as KH
+        t = KH._t(KH._j(), job["ext"]) or {}
+        if t.get("status") in ("open", "asking", "accepted"):
+            KH.done(job["ext"], t.get("proof_got") or "verified by Kino", ok=True, note="verified by Kino (gateway)")
+        t = KH._t(KH._j(), job["ext"]) or {}
+        if t.get("status") == "approved":
+            if not t.get("price"):
+                return {"ok": True, "settled": True, "note": "free task"}
+            r = KH.pay(job["ext"], "")
+            t = KH._t(KH._j(), job["ext"]) or {}
+            if t.get("status") != "awaiting_payment":
+                return {"ok": False, "note": str(r)[:160]}
+        return {"ok": t.get("status") in ("awaiting_payment", "paid"), "settled": t.get("status") == "paid",
+                "note": "task %s %s" % (job["ext"], t.get("status"))}
+
+    def settled(self, m, job):
+        import kino_helpers as KH
+        return (KH._t(KH._j(), job["ext"]) or {}).get("status") == "paid"
+
     def cancel(self, m, job, why=""):
         import kino_helpers as KH
-        return KH.cancel(job["ext"], why)
+        r = KH.cancel(job["ext"], why)
+        st = (KH._t(KH._j(), job["ext"]) or {}).get("status")
+        return {"ok": st == "cancelled", "confirmed": st == "cancelled", "kept_eur": 0,
+                "note": str(r)[:160] + ("" if st == "cancelled" else " (task is %s - nothing freed)" % st)}
 
 
 # ------------------------------------------------------------------ lab (tests only: no person, no money)
@@ -186,8 +236,21 @@ class Lab(Base):
         if "IMPOSSIBLE" in m["what"]:
             return {"ok": False, "note": "nobody there (simulated)"}
         return {"ok": True, "cost_eur": float(hint if hint is not None else 10.0), "fee_eur": 1.5, "eta_h": 6, "fit": 0.9,
-                "who": ["lab-helper-1"], "note": "simulated",
+                "who": ["lab-helper-1"], "note": "simulated", "firm": "ESTIMATE" not in m["what"], "basis": "simulated",
                 "meets": {} if "UNQUALIFIED" in m["what"] else {n: "verified" for n in m.get("musts") or []}}
+
+    def accept(self, m, job):
+        if "FAILPAY" in m["what"]:
+            return {"ok": False, "note": "simulated payment approval failure"}
+        return {"ok": True, "settled": "SLOWPAY" not in m["what"], "note": "simulated"}
+
+    def settled(self, m, job):
+        return "FAILPAY" not in m["what"] and "NEVERSETTLE" not in m["what"]
+
+    def cancel(self, m, job, why=""):
+        if "FAILCANCEL" in m["what"]:
+            return {"ok": False, "confirmed": False, "note": "simulated: provider did not confirm the cancellation"}
+        return {"ok": True, "confirmed": True, "kept_eur": 2.0 if "KEEPPAY" in m["what"] else 0, "note": "simulated"}
 
     def dispatch(self, m, brief, key, q):
         if "FAILDISPATCH" in m["what"]:
@@ -220,10 +283,11 @@ class RentAHuman(Base):
         pay_eur = float(hint if hint is not None else 12.0)
         fit = 0.8 if not m.get("presence") else 0.6
         return {"ok": True, "cost_eur": round(pay_eur, 2), "fee_eur": round(pay_eur * self.FEE, 2),
-                "eta_h": 12 if not m.get("presence") else 36, "fit": fit, "who": [], "note": "bounty, 18% fee, wallet prepaid by owner"}
+                "eta_h": 12 if not m.get("presence") else 36, "fit": fit, "who": [], "note": "bounty, 18% fee, wallet prepaid by owner",
+                "firm": True, "basis": "the bounty price WE set (what the worker gets) + the documented 18% fee; eta is our guess"}
 
     def dispatch(self, m, brief, key, q):
-        usd = max(1.0, round(float(q["cost_eur"]) * USD_PER_EUR, 2))
+        usd = max(1.0, round(float(q["cost_eur"]) * _fx(), 2))
         body = {"title": brief["task"][:120] if len(brief["task"]) >= 5 else "Small task",
                 "description": (brief["task"] + "\n\nProof expected: " + brief["proof"])[:5000],
                 "price": usd, "priceType": "fixed", "completionCriteria": brief["proof"][:500],
@@ -252,16 +316,68 @@ class RentAHuman(Base):
                                         "failed" if bs in ("cancelled", "expired") else "sent")
         return {"state": state, "evidence": ev}
 
+    def _hired(self, job):
+        """the accepted application of this bounty -> {humanId, escrowId} (docs: applications list, jobOverview.money.escrowId)"""
+        st, j = _http("GET", self.BASE + "/bounties/%s/applications" % job["ext"], headers=self._h())
+        for a in (j.get("applications") or j.get("data") or []) if st < 300 and isinstance(j, dict) else []:
+            if str(a.get("status") or "").lower() in ("accepted", "hired", "selected"):
+                return {"humanId": a.get("humanId"), "escrowId": ((a.get("jobOverview") or {}).get("money") or {}).get("escrowId")}
+        return {}
+
     def accept(self, m, job):
+        """UNTESTED (docs 2026-12-08): approving a submission moves NO money; the escrow release pays the worker
+        ("retrying cannot release payment twice") -> settled only when the release answered 2xx"""
         st, j = _http("GET", self.BASE + "/bounties/%s/submissions" % job["ext"], headers=self._h())
-        for s in (j.get("submissions") or []) if st < 300 else []:
-            _http("PATCH", self.BASE + "/bounties/%s/submissions/%s" % (job["ext"], s.get("id")), {"action": "approve"}, self._h())
+        subs = (j.get("submissions") or j.get("data") or []) if st < 300 and isinstance(j, dict) else []
+        if not subs:
+            return {"ok": False, "note": "no submission found to approve (%s)" % st}
+        for sb in subs:
+            s2, r2 = _http("PATCH", self.BASE + "/bounties/%s/submissions/%s" % (job["ext"], sb.get("id")), {"action": "approve"},
+                           self._h())
+            if s2 >= 300:
+                return {"ok": False, "note": "approve %s: %s" % (s2, str(r2)[:120])}
+        eid = self._hired(job).get("escrowId")
+        if not eid:
+            return {"ok": True, "settled": False, "note": "approved; escrow id not found - release by hand"}
+        s3, r3 = _http("POST", self.BASE + "/escrow/%s/release" % eid, {"acknowledgeRelease": True},
+                       dict(self._h(), **{"Idempotency-Key": job["key"] + ":release"}))
+        return {"ok": s3 < 300, "settled": s3 < 300, "note": "release %s %s" % (s3, str(r3)[:120])}
 
     def cancel(self, m, job, why=""):
-        return _http("POST", self.BASE + "/bounties/%s/cancel" % job["ext"], {"reason": why[:300]}, self._h())
+        """UNTESTED (docs): a cancel may answer confirmation_required + confirmationToken (partial / no refund) -> confirmed with
+        a second call; a worker already hired may keep part of the pay. Only an answer saying cancelled counts."""
+        h = dict(self._h(), **{"Idempotency-Key": job["key"] + ":cancel"})
+        st, j = _http("POST", self.BASE + "/bounties/%s/cancel" % job["ext"], {"reason": "other", "note": why[:300]}, h)
+        j = j if isinstance(j, dict) else {}
+        if st < 300 and j.get("confirmationToken"):
+            st, j2 = _http("POST", self.BASE + "/bounties/%s/cancel" % job["ext"],
+                           {"reason": "other", "confirmationToken": j["confirmationToken"]}, h)
+            j = dict(j, **(j2 if isinstance(j2, dict) else {}))
+        status = str(j.get("status") or (j.get("bounty") or {}).get("status") or "").lower()
+        kept_usd = 0.0
+        for hh in ((j.get("quote") or {}).get("hires") or []):
+            try:
+                kept_usd += float(hh.get("workerPay") or 0) + float(hh.get("serviceFee") or 0)
+            except Exception:
+                pass
+        ok = st < 300 and status in ("cancelled", "canceled")
+        return {"ok": ok, "confirmed": ok, "kept_eur": round(kept_usd / 100 / _fx(), 2) if kept_usd else 0,
+                "note": "%s %s" % (st, status or str(j)[:120])}
 
     def send(self, m, job, text):
-        return None                              # conversations are per hire - needs a hire id (first live test)
+        """UNTESTED (docs): chat opens once the worker is hired; the conversation is found by the hired humanId, the message
+        goes as the agent (senderId = the conversation's agentId), with an idempotency key"""
+        hid = self._hired(job).get("humanId")
+        if not hid:
+            return {"ok": False, "note": "nobody hired yet - chat is closed until hire"}
+        st, j = _http("GET", self.BASE + "/conversations?humanId=%s&limit=10" % hid, headers=self._h())
+        conv = next((c for c in ((j.get("conversations") or j.get("data") or []) if st < 300 and isinstance(j, dict) else [])), None)
+        if not conv:
+            return {"ok": False, "note": "no conversation with the hired worker (%s)" % st}
+        s2, r2 = _http("POST", self.BASE + "/conversations/%s/messages" % conv.get("id"),
+                       {"senderType": "agent", "senderId": conv.get("agentId"), "content": str(text)[:4000]},
+                       dict(self._h(), **{"Idempotency-Key": "%s:msg:%d" % (job["key"], abs(hash(text)) % 10 ** 8)}))
+        return {"ok": s2 < 300, "note": "%s %s" % (s2, str(r2)[:120])}
 
 
 # ------------------------------------------------------------------ Huint (MCP only, Bearer hnt_) - photo checks of a place
@@ -282,14 +398,18 @@ class Huint(Base):
         args = {"title": m["what"][:80], "tasker_instructions": (m.get("human_part") or m["what"])[:700],
                 "required_media": [{"label": "photo"}], "location": {"mode": "city"}, "place_selection": {"place_search_query": m.get("place") or m.get("city")},
                 "bounty_cents": int(max(100, float(hint or 5) * 100 * USD_PER_EUR))}
+        firm = False
         try:
             r = self._call("quote_task", args)
-            usd = float(r.get("total_cents") or r.get("total") or args["bounty_cents"] * 1.1) / 100
+            tot = r.get("total_cents") or r.get("total")
+            firm = bool(tot)
+            usd = float(tot or args["bounty_cents"] * 1.1) / 100
         except Exception:
             usd = args["bounty_cents"] * 1.1 / 100
-        eur = usd / USD_PER_EUR
+        eur = usd / _fx()
         return {"ok": True, "cost_eur": round(float(hint or 5), 2), "fee_eur": round(max(eur - float(hint or 5), 0.9), 2),
-                "eta_h": 24, "fit": 0.9, "who": [], "note": "photo task; 15 min review window then auto-pay"}
+                "eta_h": 24, "fit": 0.9, "who": [], "note": "photo task; 15 min review window then auto-pay",
+                "firm": firm, "basis": "Huint live quote" if firm else "estimate (live quote failed) - not sendable"}
 
     def dispatch(self, m, brief, key, q):
         args = {"agent_task_id": key, "title": brief["task"][:80], "tasker_instructions": (brief["task"] + " Proof: " + brief["proof"])[:700],
@@ -317,10 +437,22 @@ class Huint(Base):
         r = self._call("list_pending_reviews", {})
         for s in r.get("submissions") or r.get("items") or []:
             if str(s.get("task_id")) == str(job["ext"]):
-                self._call("accept_submission", {"submission_id": s.get("id") or s.get("submission_id")})
+                a = self._call("accept_submission", {"submission_id": s.get("id") or s.get("submission_id")})
+                ok = isinstance(a, dict) and not a.get("error")
+                return {"ok": ok, "settled": ok, "note": str(a)[:120]}       # accepting = paying on Huint (UNTESTED)
+        return {"ok": False, "note": "no pending review for this task"}
+
+    def settled(self, m, job):
+        try:
+            return str(self._call("get_task_status", {"task_id": job["ext"]}).get("status") or "").lower() in ("completed", "paid")
+        except Exception:
+            return False
 
     def cancel(self, m, job, why=""):
-        return self._call("cancel_task", {"task_id": job["ext"]})
+        r = self._call("cancel_task", {"task_id": job["ext"]})
+        st = str((r or {}).get("status") or "").lower() if isinstance(r, dict) else ""
+        ok = st in ("cancelled", "canceled") or (isinstance(r, dict) and r.get("ok") is True)
+        return {"ok": ok, "confirmed": ok, "kept_eur": 0, "note": str(r)[:120]}
 
 
 # ------------------------------------------------------------------ Invoke (post a task only) - not enough control alone

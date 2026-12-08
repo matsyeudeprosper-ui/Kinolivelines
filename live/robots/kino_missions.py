@@ -1029,7 +1029,8 @@ def route_block(m):
     ordinary software can do it reliably. Do not hire humans unnecessarily... delegate only the necessary portions while
     retaining responsibility for the complete mission")"""
     R = m.get("route") or []
-    c = float(((m.get("depth") or {}).get("complexity")) or 0)
+    _dp = m.get("depth") or {}                    # 2026-12-08 fix: depth_of() stores "c" - the prompt never fired before
+    c = float(_dp.get("c") or _dp.get("complexity") or 0)
     if not R:
         if c >= 0.5:
             return ("ROUTE: none written yet. A job with several parts: in your mission action give \"route\": [{\"part\", \"by\": "

@@ -736,7 +736,7 @@ can get), tidying and looking after your world, answering mail, writing. Small a
 result you did not see.
 
 Answer ONE JSON object per step and nothing else:
-{"thought": "one short sentence", "action": "run|write|read|note|mission|email|ask|search|fetch|download|browse|allow_site|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|delegate|team|photos|images|shot|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
+{"thought": "one short sentence", "action": "run|write|read|note|mission|email|ask|search|fetch|download|browse|allow_site|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
  "cmd": "PowerShell command (run)", "path": "file path in your world (write/read/download)",
  "content": "short file content (write) - for a longer file (code, a report) leave it out and put the content BELOW the JSON,
             between a line ===FILE=== and a line ===END===",
@@ -1080,6 +1080,15 @@ def _mind(person, uid):
         L.append(KTBX.caps_block(_cw))
     except Exception:
         pass
+    try:                                       # 2026-12-08: what each due mission's person delegated (act inside it, never beyond)
+        import kino_missions as KMab, kino_authority as KAUb
+        L.append("AUTHORITY (in a person's name): authority (\"for\" the mission, \"acts\" from research|contact|negotiate|"
+                 "purchase|disclose|commit, \"quote\" THEIR exact words from the chat, \"max_eur\" for money, \"fields\" the details "
+                 "they let you share, optional \"counterpart\") records their yes ONCE for that scope; then act without asking "
+                 "again. An email / message in their name without it is refused by the code.\n" +
+                 "\n".join(KAUb.block(x["id"]) for x in KMab.due()[:3]))
+    except Exception:
+        pass
     try:                                       # 2026-11-05: Kinoverse sales - his prospects, the offer and its rules
         import kino_sales as KSL
         L.append(KSL.block())
@@ -1197,11 +1206,41 @@ def _test_mission(j):
     return False
 
 
+# 2026-12-08 DELEGATED AUTHORITY (owner: "prevent unauthorised external communications through enforced code-level controls ...
+# do not require the user to approve every individual message ... when they have already explicitly delegated those activities
+# within an agreed mission scope"). A step that serves a person's mission and writes to someone IN THEIR NAME needs their
+# recorded yes for that kind of act (kino_authority) - once per mission, not per message. His own business (prospects, his
+# posts) is not in anyone's name and is not gated here (its own rules apply).
+ON_BEHALF = {"email": "contact", "fbhand": "contact"}
+
+
+def _not_delegated(a, j):
+    act = ON_BEHALF.get(a)
+    if not act:
+        return ""
+    try:
+        import kino_missions as _KMa
+        m = _KMa.get(str(j.get("for") or j.get("mission") or "").strip())
+    except Exception:
+        m = None
+    if not m:
+        return ""
+    try:
+        import kino_authority as _KAU
+        why = _KAU.may(m["id"], act, counterpart=str(j.get("to") or j.get("url") or ""))
+    except Exception as e:
+        why = "authority check failed (%s) - nothing sent" % str(e)[:80]
+    return ("NOT SENT - %s" % why) if why else ""
+
+
 def _act(j, person, W=None):
     _a = str(j.get("action") or "").lower()
     if _a not in TEST_SAFE and _test_mission(j):
         return ("NOT DONE - this mission belongs to a TEST account (kctest): nothing goes out to anyone and no one is asked for "
                 "it, not Matsy, not a helper. Work it on paper only (research, notes, the mission card), or close it.")
+    _nb = _not_delegated(_a, j)                       # 2026-12-08 (owner: delegated authority enforced in code)
+    if _nb:
+        return _nb
     if _a in VOICED and W is not None:                # 2026-11-06 (owner): what a person reads is written by the whole Kino
         _f, _k = VOICED[_a]
         if j.get(_f):
@@ -1442,6 +1481,17 @@ def _act0(j, person, W=None):
         if a == "team":
             return KTM.block()
         return KTM.delegate(W, j.get("role") or j.get("who"), j.get("brief") or j.get("text") or j.get("what"))
+    if a == "authority":                   # 2026-12-08: what the person let him do in their name for one mission (their words)
+        try:
+            import kino_missions as KMau, kino_authority as KAU
+            m = KMau.get(str(j.get("for") or j.get("mission") or j.get("id") or "").strip())
+            if not m:
+                return "no such mission - authority is always for one mission (for)"
+            return KAU.grant(m["id"], m.get("uid"), m.get("cid"), j.get("acts") or [], str(j.get("quote") or ""),
+                             max_eur=j.get("max_eur"), fields=j.get("fields") if isinstance(j.get("fields"), list) else (),
+                             counterpart=str(j.get("counterpart") or ""), until_h=j.get("until_h"), what=str(j.get("what") or ""))
+        except Exception as e:
+            return "authority not recorded: %s" % str(e)[:160]
     if a == "capability":                  # 2026-12-08 APPLIED INTELLIGENCE: what he learned about an app / API / provider
         import kino_toolbox as KTB
         r = KTB.cap_note(j.get("name"), kind=str(j.get("kind") or ""), purpose=str(j.get("purpose") or j.get("what") or ""),

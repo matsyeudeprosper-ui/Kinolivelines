@@ -88,7 +88,8 @@ Read him RIGHT NOW. JSON only:
  "intent_said": "what he EXPLICITLY asked or said he wants, in his sense, few words; empty if he asked nothing",
  "intent_guessed": "what you INFER he really wants or needs underneath, if it differs from intent_said (the problem behind the request: e.g. asked for a website, needs customers); empty if the same or nothing - this is a guess, never to replace what he asked",
  "missing": "if he wants something done or decided: what is missing to do it WELL that he surely knows (his budget, his deadline, his place, what he tried); empty if nothing important is missing",
- "next_move": "act | look_up | assume | ask | check_understanding | just_be_there - the best next move a sharp friend would make: act when the meaning is clear; look_up when public information settles it; assume when a small reversible guess lets you go on (say the guess); ask ONE plain question only when the answer is his alone AND a wrong guess would waste his time or money; check_understanding when a misreading would be costly; just_be_there for talk that wants presence, not a task",
+ "next_move": "act | look_up | assume | ask | check_understanding | just_be_there | reuse_skill | software | think_deep | alternatives | experiment | delegate | execute | needs_authorisation | needs_expert - the best next move a sharp friend would make: act when the meaning is clear and a plain answer does it; look_up when public information settles it; assume when a small reversible guess lets you go on (say the guess); ask ONE plain question only when the answer is his alone AND a wrong guess would waste his time or money; check_understanding when a misreading would be costly; just_be_there for talk that wants presence, not a task; reuse_skill when Kino has done this kind of thing before and a known way fits; software when an exact tool settles it better than words (a calculation, a conversion, a date, a file, a script); think_deep when it is subtle, has many parts or high stakes and a quick answer would likely be shallow; alternatives when several genuinely different roads exist and choosing blind would cost; experiment when a small, cheap, reversible try would settle it faster than arguing; delegate when a part needs a person somewhere, a specialist agent or a provider; execute when the steps are known and agreed - just do them; needs_authorisation when the next step acts in his name, shares his details, spends or commits money and his yes for it is not on record; needs_expert when a licensed professional must decide (doctor, lawyer, electrician...)",
+ "move_why": "for next_move: the reason in under 12 words; else empty",
  "assume": "for next_move=assume: the guess, in a few words; else empty",
  "ask_one": "for next_move=ask or check_understanding: the ONE question, in his language, the way a friend would ask it; else empty",
  "stakes": "low|medium|high - what a misunderstanding here would cost him"}
@@ -114,17 +115,23 @@ def _person_of(uid):
         return uid
 
 
+# 2026-12-08 COGNITIVE ORCHESTRATION (owner: "integrate this judgement into existing routing, understanding, attention and
+# executive mechanisms" - no new analyser): the same read, in the same call, names WHICH KIND of next move fits
+MOVES = ("act", "look_up", "assume", "ask", "check_understanding", "just_be_there", "reuse_skill", "software", "think_deep",
+         "alternatives", "experiment", "delegate", "execute", "needs_authorisation", "needs_expert")
+
+
 def understood(j):
     """2026-12-08 DEEP UNDERSTANDING: the request as understood, out of the read's JSON (the same call - no new latency):
     nature, intent_said (confirmed) / intent_guessed (inferred), missing, move, assume, ask_one, stakes"""
     r = {}
     for k, n in (("nature", 140), ("intent_said", 160), ("intent_guessed", 160), ("missing", 160), ("assume", 140),
-                 ("ask_one", 200)):
+                 ("ask_one", 200), ("move_why", 120)):
         v = " ".join(str(j.get(k) or "").split())[:n]
         if v:
             r[k] = v
     nm = str(j.get("next_move") or "").strip().lower()[:24]
-    if nm in ("act", "look_up", "assume", "ask", "check_understanding", "just_be_there"):
+    if nm in MOVES:
         r["move"] = nm
     st = str(j.get("stakes") or "").strip().lower()
     if st in ("low", "medium", "high"):

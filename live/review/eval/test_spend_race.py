@@ -8,6 +8,8 @@ import os, sys, tempfile, threading, time, types
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "robots"))
 sys.modules["kino_ledger"] = types.SimpleNamespace(add=lambda *a, **k: None)      # never touch the real ledger
 import kino_gateway as G
+import kino_treasury as KT
+KT.can_commit = lambda *a, **k: ""                 # the fake provider has no wallet (treasury tested in test_applied)
 
 tmp = tempfile.mkdtemp(prefix="race_")
 G.STORE, G.AUDIT = os.path.join(tmp, "gw.json"), os.path.join(tmp, "audit.jsonl")
@@ -19,8 +21,13 @@ def ck(n, c, i=""):
     c or fails.append(n)
 
 
+def _q(m, hint):                         # 2026-12-08: the gateway re-quotes right before a send (fresh, firm price)
+    return {"ok": True, "cost_eur": m["quotes"][0]["cost_eur"], "fee_eur": 0, "eta_h": 1, "firm": True, "meets": {}}
+
+
 class Slow:
     sent = []
+    quote = staticmethod(_q)
 
     def dispatch(self, m, brief, key, q):
         time.sleep(0.4)                  # the provider takes its time: both sends are "in flight" together
@@ -37,7 +44,7 @@ G.move = lambda *a, **k: "ok"
 def mission(mid, cost):
     return {"id": mid, "lab": False, "status": "funded", "chosen": "fake", "uid": "kctest991", "jobs": [], "spent": 0,
             "quotes": [{"provider": "fake", "cost_eur": cost, "fee_eur": 0}], "funds": {"eur": cost + 5, "refs": []},
-            "price": {"total": cost + 5, "cost_out": cost}}
+            "price": {"total": cost + 5, "cost_out": cost}, "deadline": time.time() + 86400}
 
 
 def setup(cap_day, costs):
@@ -63,7 +70,7 @@ ck("spent today = 40, nothing left reserved", abs(float(d["spent"].get(time.strf
 
 # 2. a refused send frees its reservation
 setup(100, [40])
-G.provider = lambda name: types.SimpleNamespace(dispatch=lambda *a: {"ok": False, "err": "provider down"})
+G.provider = lambda name: types.SimpleNamespace(dispatch=lambda *a: {"ok": False, "err": "provider down"}, quote=_q)
 r = G.dispatch("m0")
 ck("failed send frees the held money", "err" in r and not G._j()["reserved"], (r, G._j()["reserved"]))
 G.provider = lambda name: Slow()

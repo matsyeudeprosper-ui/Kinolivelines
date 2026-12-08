@@ -214,6 +214,20 @@ def set_read(uid, cid, r, t=None):
     _mut(f)
 
 
+_MOVE_FR = {
+    "reuse_skill": "Tu as déjà fait ce genre de chose : reprends la façon qui a marché plutôt que de repartir de zéro",
+    "software": "Un outil exact règle ça mieux que des mots (un calcul, une conversion, un fichier, un script) : sers-t'en",
+    "think_deep": "Ça mérite de vraiment réfléchir avant de répondre - une réponse rapide serait sans doute superficielle",
+    "alternatives": "Plusieurs chemins vraiment différents existent : pèse-les avant d'en choisir un",
+    "experiment": "Un petit essai rapide et réversible trancherait plus vite qu'un long raisonnement",
+    "delegate": "Une partie demande quelqu'un d'autre (une personne sur place, un spécialiste, un service) : confie-la",
+    "execute": "Les étapes sont connues et acceptées : fais-les, sans redemander",
+    "needs_authorisation": ("L'étape suivante agit en son nom, partage ses infos ou engage de l'argent, et son accord pour ça "
+                            "n'est pas noté : demande-le une fois, clairement, puis avance sans redemander"),
+    "needs_expert": "Ici un professionnel qualifié doit trancher : dis-le honnêtement et aide à le trouver",
+}
+
+
 def understood_line(r):
     """2026-12-08 DEEP UNDERSTANDING: the request as understood - what he SAID (confirmed) apart from what you GUESS (inferred,
     never put in place of what he asked), what is missing, and the next move a sharp friend would make. Plain, can be wrong."""
@@ -236,6 +250,8 @@ def understood_line(r):
         s += " Ce qui manque se vérifie : regarde plutôt que de lui demander."
     elif mv == "just_be_there":
         s += " Ce n'est pas une tâche : il a besoin de présence, pas d'une solution."
+    elif mv in _MOVE_FR:                               # 2026-12-08 cognitive orchestration: which KIND of move fits now
+        s += " " + _MOVE_FR[mv] + (" (%s)" % r["move_why"] if r.get("move_why") else "") + "."
     if r.get("missing") and mv not in ("ask", "check_understanding", "just_be_there"):
         s += " Ce qui manquerait pour bien faire : %s." % r["missing"]
     return s
@@ -266,7 +282,9 @@ def block_one(uid, cid):
         s += (" Son écran et tes chiffres peuvent ne pas montrer la même chose (le graphique se redessine, les données ont du "
               "retard) : tu peux lui demander une capture d'écran plutôt que de défendre tes chiffres.")
     try:                                               # 2026-12-08 DEEP UNDERSTANDING: what he asked vs what you guess
-        s += understood_line(r)
+        import kino_ablate as _KA
+        if _KA.on("understanding"):
+            s += understood_line(r)
     except Exception:
         pass
     if r.get("calls") in ("no", "optional"):
