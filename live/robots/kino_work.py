@@ -2360,16 +2360,16 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                         KMr.block() or "none left - every mission is handled for now")
                 except Exception:
                     pass
-            _mind = mind[:6000]
+            _mindw = mind[:6000]
             try:                               # 2026-12-08 privacy round 3: a session for one person does not carry, in what is
                 import kino_missions as _KMo, kino_own as _KOw      # on his mind, a line with another person's sure mark
                 _so = getattr(_KMo._SES, "owner", None)
                 if _so:
-                    _mind, _ = _KOw.screen(_mind, _so, "work", likely=False)
+                    _mindw, _ = _KOw.screen(_mindw, _so, "work", likely=False)
             except Exception:
                 pass
             ctx = "WHAT YOU DECIDED TO DO: %s\n\nWHAT IS ON YOUR MIND:\n%s\n\n%sTHIS SESSION SO FAR:\n%s\n\nStep %d of at most %d. JSON only." % (
-                _task + _fx, _mind,
+                _task + _fx, _mindw,
                 ("ALREADY DONE IN THE WORLD THIS SESSION (do not do these again):\n%s\n\n" % "\n".join(done_w[-20:])) if done_w else "",
                 "\n".join(hist[-18:])[-12000:] or "(nothing yet)", i + 1, STEPS)
             try:                                   # 2026-12-08 (intelligence audit: a step carries ~21,500 tokens and nobody knew

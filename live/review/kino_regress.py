@@ -45,6 +45,21 @@ def _():
     assert ("evolution", "mesurer mes trous") in acts, acts
 
 
+@check("work: no local name in the work session hides a function of the module")
+def _():
+    # 2026-12-08: a local "_mind = ..." further down made "_mind(person, uid)" at the top of session() crash on every
+    # start - no job ran for three hours and a member's card said "received" forever
+    import types, kino_work as KW
+    bad = []
+    for n, f in vars(KW).items():
+        if isinstance(f, types.FunctionType) and f.__module__ == KW.__name__:
+            hid = [v for v in f.__code__.co_varnames if isinstance(vars(KW).get(v), types.FunctionType) and v in f.__code__.co_names + f.__code__.co_varnames
+                   and v not in f.__code__.co_varnames[:f.__code__.co_argcount]]
+            if hid:
+                bad.append((n, hid))
+    assert not bad, bad
+
+
 @check("screen: his map of the interface matches the page")
 def _():
     import io, os, re, kino_face as KF
