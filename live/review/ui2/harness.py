@@ -111,6 +111,7 @@ def run(empty=False):
                 ok(pg.evaluate("document.documentElement.classList.contains('ui2')"), "the layer is on")
                 ok(pg.evaluate("getComputedStyle(document.querySelector('.m:not(.me) .b')).borderLeftWidth") == "1px", "no thick green border on his bubbles")
                 ok(pg.evaluate("getComputedStyle(document.getElementById('menu')).display") == "none", "the old menu is gone")
+                ok(pg.evaluate("(function(){var p=document.createElement('div');p.className='kp';document.body.appendChild(p);var z=+getComputedStyle(p).zIndex;p.remove();var L=['mv','toast','rdv','call'].map(function(i){return document.getElementById(i)}).filter(Boolean);return z>0&&L.length>=2&&L.every(function(e){return +getComputedStyle(e).zIndex>z})})()"), "moments, toasts, appointments and calls open in front of a panel, never behind it")
                 ok(pg.evaluate("['att','cam','tx','go','callb'].every(function(i){return !!document.getElementById(i)})"), "microphone, camera, attach, call kept")
                 ok(pg.evaluate("document.querySelector('header>.av').getAttribute('data-s')") == ("avail" if empty else "study"), "the sphere shows the state the server gave")
                 pg.fill("#tx", "un message à moitié écrit")

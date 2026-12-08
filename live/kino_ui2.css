@@ -187,6 +187,7 @@ html.ui2 #call .av{--o:150px}
 /* ---------- sliding panels */
 html.ui2 #kpv{inset:0;z-index:58;background:rgba(2,6,9,.5);opacity:0;pointer-events:none;transition:opacity .3s var(--k-ease);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 html.ui2 #kpv.on{opacity:1;pointer-events:auto}
+html.ui2 #mv{z-index:75}html.ui2 #rdv{z-index:74}html.ui2 #call{z-index:76}html.ui2 #toast{z-index:80}
 html.ui2 .kp{top:0;bottom:0;right:0;width:min(100%,440px);z-index:60;display:flex;flex-direction:column;transform:translateX(104%);visibility:hidden;
  transition:transform .32s var(--k-ease),visibility 0s .32s;padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom));font-family:var(--k-font);touch-action:pan-y}
 html.ui2 .kp.on{transform:none;visibility:visible;transition:transform .32s var(--k-ease),visibility 0s}

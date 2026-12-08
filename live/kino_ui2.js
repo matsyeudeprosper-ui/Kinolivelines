@@ -150,9 +150,9 @@ R.now=function(soft){var b=body('now');if(!soft&&(!NOW||Date.now()-NOWT>20000)){
   avail:[T('Je suis disponible','I am available'),T('Rien en cours de mon côté. Écris-moi quand tu veux.','Nothing running on my side. Write whenever you like.')]}[s];
  var n=openJobs(),m=mood(),h='<div class="know">'+ORB.replace('avail',s)+'<b>'+W[0]+'</b>'+(W[1]?'<span>'+W[1]+'</span>':'')+'</div>';
  if(LEARN)h+='<button class="krow" data-a="learn">'+ic('cap')+'<span class="kl">'+T('Éducation','Education')+'<div class="kbar"><i style="width:'+Math.min(100,100*LEARN.lived/LEARN.goal)+'%"></i></div></span><span class="kv">'+LEARN.lived+' / '+LEARN.goal+'</span></button>';
- else if(!soft)h+=sk(1);
+ else if(!soft&&ADMIN)h+=sk(1);
  h+=row('work',T('Tes missions','Your jobs'),n?n+' '+T(n>1?'actives':'active','active'):T('aucune en cours','none running'),'jobs');
- h+=row('heart',T('État','Mood'),m||T('pas encore connu','not known yet'),null,C&&C.kwhy&&m?esc(String(C.kwhy).slice(0,90)):'');
+ h+=row('heart',T('État','Mood'),m||T('pas encore connu','not known yet'),null,'');
  var fw=faceWords();if(fw)h+=row('spark',T('Ma sphère','My sphere'),fw[0],null,fw[1]);
  if(b._h!==h){b.innerHTML=b._h=h}face()};
 function pct(j){return j.plan&&j.plan.length?Math.round(100*Math.min(j.step||0,j.plan.length)/j.plan.length):null}
