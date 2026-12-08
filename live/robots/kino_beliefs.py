@@ -22,7 +22,9 @@ his judgements and opinions - on trading, a method, a rule, a market, the member
 not numbers, not plans: what he THINKS (e.g. "raising the lot after a loss is risky", "the flip after a stop is sound").
 Compare each with HIS KNOWN BELIEFS (ids). JSON only:
 {"stances": [{"claim": "short, first person, general", "topic": "2-4 words", "same": "id or null", "opposite": "id or null",
- "firmness": 0.0-1.0 (how firmly it was said)}],
+ "firmness": 0.0-1.0 (how firmly it was said),
+ "about_them": true when the stance is about THIS member - their life, choices, people, money or things; false only when
+               it is a view about the world that would hold with anyone}],
  "bets": [{"text": "what he expects, checkable later (a test result, a price by a time, what a robot or the member will do)",
            "p": 0.5-0.99 (how sure HIS WORDS sound: 'sûr'/'certain' ~0.9, 'je pense'/'probablement' ~0.7, 'peut-être'/'je dirais' ~0.55),
            "resolves": "how and when it will be known (e.g. 'the luck test result', 'BTC price tonight 22h UTC')"}]}
@@ -130,8 +132,8 @@ def harvest(W, uid, cid, say, about_member=None, log=None):
                 d["n"] = int(d.get("n") or 0) + 1
                 x = {"id": "b%d" % d["n"], "claim": str(s["claim"]).strip()[:200], "topic": str(s.get("topic") or "")[:40],
                      "p0": round(min(0.6, 0.35 + 0.3 * fm), 3), "ev": [], "src": "own view", "n": 1, "since": time.strftime("%Y-%m-%d"), "t": now, "last": now,
-                     "uid": uid if re.search(r"\b(your|his|ton|ta|tes|son|sa|ses)\b", str(s["claim"]).lower()) else None,
-                     "alive": True}
+                     "uid": None if s.get("about_them") is False else uid,     # 12-08: read, not a word list (any language);
+                     "alive": True}                                            # unsaid = theirs alone (a private thing never turns general)
                 x["c"] = _cert(x)
                 if opp is not None and _visible(opp, uid) and opp.get("alive", True):
                     opp["alive"] = False                                                 # a change of mind: the old stance goes to history

@@ -27449,7 +27449,45 @@ def _inner_clock_once():
 
 _REV_NEXT = {}        # uid -> next reverie moment (irregular)
 _Q_NEXT = 0           # v2: next moment Kino works on one of its own questions
-_INNER_DAY = {}       # uid -> {"dream": day, "antic": day} - once a (local) day
+# 2026-12-08 (watch): "once a day" was kept in memory only - each app restart forgot it. On a day with many restarts
+# one member's GOAL STEP ran 14 times (14 full turns; he stayed silent each time, by luck of his own judgement).
+# The marks now live on disk: a day is a day, whatever happens to the process.
+INNER_DAY_STORE = os.path.join(DIR, "robots", "kino_inner_day.json")
+
+
+class _DayMarks(dict):
+    """one member's marks of the day (dream, antic, goal, dlb); writing one saves them all"""
+    def __setitem__(self, k, v):
+        dict.__setitem__(self, k, v)
+        _inner_day_save()
+
+
+class _DayBook(dict):
+    def setdefault(self, uid, default=None):
+        if uid not in self:
+            dict.__setitem__(self, uid, _DayMarks(default or {}))
+        return self[uid]
+
+
+def _inner_day_save():
+    try:
+        _atomic_json(INNER_DAY_STORE, {u: dict(m) for u, m in list(_INNER_DAY.items()) if m})
+    except Exception:
+        pass
+
+
+def _inner_day_load():
+    b = _DayBook()
+    try:
+        for u, m in (json.load(open(INNER_DAY_STORE, encoding="utf-8")) or {}).items():
+            if isinstance(m, dict):
+                dict.__setitem__(b, u, _DayMarks(m))
+    except Exception:
+        pass
+    return b
+
+
+_INNER_DAY = _inner_day_load()       # uid -> {"dream": day, "antic": day, "goal": day, "dlb": t} - once a (local) day
 
 
 def _inner_block(uid):
