@@ -1223,6 +1223,14 @@ def _who(m):
         return m.get("uid")
 
 
+def _order(D, now=None):
+    """2026-12-08 (owner: "if a promise becomes endangered he must ... reorganise his priorities"): a job with an hour he SAID,
+    due inside a day, goes before the others, soonest first - by the app, before he chooses anything. Then paid, then oldest."""
+    now = now or time.time()
+    soon = lambda m: bool(m.get("by")) and float(m["by"]) - now < 86400
+    return sorted(D, key=lambda m: (not soon(m), float(m.get("by") or 0) if soon(m) else 0, not m.get("paid"), m["next_t"]))
+
+
 def _pick(D):
     """whose turn: the first due job's person (paid first, then the oldest wait) - and after two sessions in a row for the
     same person while others wait, the next person (nobody's job starves behind one that does not move)"""
@@ -1237,7 +1245,7 @@ def _pick(D):
 
 def session_open():
     """called by the work session itself, in its own thread, before its first step -> the person it works for"""
-    o = _pick(sorted(due(), key=lambda m: (not m.get("paid"), m["next_t"])))
+    o = _pick(_order(due()))
     _TURN.update(o=o, n=(_TURN["n"] + 1) if _TURN["o"] == o else 1)
     _SES.owner = o
     return o
@@ -1263,7 +1271,7 @@ def session_ids():
 
 def block(limit=6):
     """for his work session: the missions due now, with their history - one person's only"""
-    D = sorted(due(), key=lambda m: (not m.get("paid"), m["next_t"]))
+    D = _order(due())
     o = getattr(_SES, "owner", None)
     if o is None:
         o = _pick(D)

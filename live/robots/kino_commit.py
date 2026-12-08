@@ -486,27 +486,94 @@ def sitting_steps(mid=None):
     return int(_SIT["by"].get(mid) or _SIT["all"])
 
 
+# 2026-12-08 (owner, second review: "a count of available work steps alone cannot establish whether a particular job can be
+# completed by a particular hour ... ensure ledger failures cannot silently cause existing commitments to be overlooked").
+BLIND = {"ledger": "", "jobs": ""}       # why a store could not be read ("" = it was read)
+_PACE = {"t": 0.0, "step_s": 18.0, "gap_s": 1620.0}      # until measured: medians of 149 sittings / 293 session starts (12-08)
+VERIFY_STEPS = 2                         # a job that must be looked at before it closes: the look and one correction (assumed)
+
+
+def _strict(path, key):
+    """-> (rows, "") | ([], why). No file = nothing yet, fine. A file that is there and does not read = BLIND."""
+    if not os.path.exists(path):
+        return [], ""
+    err = ""
+    for _ in range(4):                       # a write in progress is not a failure
+        try:
+            L = json.load(open(path, encoding="utf-8"))[key]
+            if isinstance(L, list):
+                return L, ""
+            err = "%s is not a list" % key
+        except Exception as e:
+            err = repr(e)[:90]
+        time.sleep(0.15)
+    return [], err or "unreadable"
+
+
+def pace():
+    """how his work really goes, MEASURED from his own log: seconds a step takes, seconds from one jobs sitting to the next"""
+    if time.time() - _PACE["t"] > 3600:
+        per, starts = [], []
+        try:
+            with open(WORK_LOG, "rb") as f:
+                f.seek(0, 2)
+                f.seek(max(0, f.tell() - 1500000))
+                for ln in f.read().decode("utf-8", "replace").splitlines():
+                    m = re.search(r" kino DONE (\d+) steps (\d+)s", ln)             # the log's own format, not a meaning
+                    if m and int(m.group(1)) >= 3:
+                        per.append(int(m.group(2)) / float(m.group(1)))
+                    elif " kino START CLIENT MISSIONS" in ln:
+                        try:
+                            starts.append(time.mktime(time.strptime(time.strftime("%Y-") + ln[:14], "%Y-%m-%d %H:%M:%S")))
+                        except Exception:
+                            pass
+        except Exception:
+            pass
+        gaps = [b - a for a, b in zip(starts, starts[1:]) if 0 < b - a < 6 * 3600]
+        med = lambda v: sorted(v)[len(v) // 2]
+        _PACE.update(t=time.time(), step_s=med(per) if len(per) >= 10 else 18.0, gap_s=med(gaps) if len(gaps) >= 10 else 1620.0)
+    return {"step_s": float(_PACE["step_s"]), "gap_s": float(_PACE["gap_s"])}
+
+
 def book(now=None):
     """-> every piece of work he owes that costs work TODAY: [{id, uid, cid, what, by (the time he gave, or None), when (the
     time it is set to be worked on), steps (what it takes, measured), kind: "word" | "job"}], soonest first"""
     now = now or time.time()
     end = now + 86400 - now % 86400                       # his working day is the spend guard's day (UTC)
     R = []
-    for x in _load()["items"]:
-        if x["status"] == "open" and x["kind"] in ("check", "other"):
-            R.append({"id": x["id"], "uid": x["uid"], "cid": x["cid"], "what": x["what"], "by": float(x["due"]), "when": float(x["due"]),
-                      "steps": sitting_steps(), "kind": "word"})
+    items, BLIND["ledger"] = _strict(LEDGER, "items")
+    for x in items:
+        try:
+            if x["status"] == "open" and x["kind"] in ("check", "other"):
+                R.append({"id": x["id"], "uid": x["uid"], "cid": x["cid"], "what": x["what"], "by": float(x["due"]), "when": float(x["due"]),
+                          "steps": sitting_steps(), "kind": "word"})
+        except Exception as e:
+            BLIND["ledger"] = "a row does not read (%r)" % e
     try:
         import kino_missions as KM
-        for m in KM._load()["missions"]:
-            nt = float(m.get("next_t") or 0)
-            # "waiting" / "watching" = the next move is the person's or the world's: owed only when he gave a time for it
-            if m.get("status") in ("open", "working") or (m.get("status") in KM.OPEN and m.get("by")):
-                R.append({"id": m["id"], "uid": m.get("uid"), "cid": m.get("cid"), "what": str(m.get("title") or m.get("what") or "")[:120],
-                          "by": float(m["by"]) if m.get("by") else None, "when": nt or now, "steps": sitting_steps(m["id"]), "kind": "job"})
-    except Exception:
-        pass
-    R = [r for r in R if (r["by"] or r["when"]) < end]
+        jobs, BLIND["jobs"] = _strict(KM.STORE, "missions")
+        for m in jobs:
+            try:
+                nt = float(m.get("next_t") or 0)
+                # "waiting" / "watching" = the next move is the person's or the world's: owed only when he gave a time for it
+                if m.get("status") in ("open", "working") or (m.get("status") in KM.OPEN and m.get("by")):
+                    try:
+                        _v = bool(KM.must_verify(m))
+                    except Exception:
+                        _v = True                              # not known: counted as needing the look
+                    R.append({"id": m["id"], "uid": m.get("uid"), "cid": m.get("cid"), "what": str(m.get("title") or m.get("what") or "")[:120],
+                              "by": float(m["by"]) if m.get("by") else None, "when": nt or now, "kind": "job", "verify": _v,
+                              "steps": sitting_steps(m["id"]) + (VERIFY_STEPS if _v else 0)})
+            except Exception as e:
+                BLIND["jobs"] = "a job does not read (%r)" % e
+    except Exception as e:
+        BLIND["jobs"] = repr(e)[:90]
+    if BLIND["ledger"] or BLIND["jobs"]:
+        _blind_said()
+    # the days ahead count too (a week): what is due tomorrow already takes tomorrow's room. "today" marks the guard's day.
+    R = [r for r in R if (r["by"] or r["when"]) < end + 6 * 86400]
+    for r in R:
+        r["today"] = (r["by"] or r["when"]) < end
     R.sort(key=lambda r: r["by"] or r["when"])
     return R
 
@@ -518,20 +585,61 @@ def load(now=None, room=None):
     if room is None:
         room = __import__("kino_spend_guard").work_room()
     rows, left, short, tot = book(now), int(room.get("steps") or 0), [], 0
+    # the day, played forward: each piece in the order of its hour, at the pace his work really has - a sitting takes its
+    # steps x the seconds a step takes, the next one starts a session-gap later, and when the day's work room is used the
+    # rest waits for the new day. -> for each piece the hour it can really be finished ("eta").
+    P = pace()
+    try:
+        full = int(__import__("kino_spend_guard").work_room_full())
+    except Exception:
+        full = max(left, 1)
+    t, have, back = now, left, now + int(room.get("back_s") or 0)
     for r in rows:
-        tot += r["steps"]
-        if (r["by"] and r["by"] < now) or tot > left:
+        tot += r["steps"] if r["today"] else 0
+        if r["steps"] > have and back > now:
+            t, have, back = max(t, back), max(full, r["steps"]), back + 86400
+        start = max(t, r["when"]) if (r["kind"] == "job" and not r["by"]) else t
+        r["eta"] = start + r["steps"] * P["step_s"]
+        have -= r["steps"]
+        t = r["eta"] + P["gap_s"]
+        r["late"] = bool(r["by"] and r["eta"] > r["by"])
+        if (r["by"] and r["by"] < now) or (r["today"] and tot > left) or r["late"]:
             short.append(r)
-    return {"rows": rows, "steps": tot, "room": left, "back_s": int(room.get("back_s") or 0), "short": short}
+    one = sitting_steps()
+    if one > have and back > now:
+        t = max(t, back)
+    return {"rows": rows, "steps": tot, "room": left, "back_s": int(room.get("back_s") or 0), "short": short,
+            "ahead": sum(1 for r in rows if not r["today"]), "new_eta": t + one * P["step_s"], "pace": P, "blind": dict(BLIND) if (BLIND["ledger"] or BLIND["jobs"]) else None}
+
+
+_BLIND_T = [0.0]
+
+
+def _blind_said():
+    """a book that cannot be read is SAID (log, once in ten minutes) - never passed over as an empty one"""
+    if time.time() - _BLIND_T[0] > 600:
+        _BLIND_T[0] = time.time()
+        try:
+            with io.open(os.path.join(HERE, "kino_commit.log"), "a", encoding="utf-8") as f:
+                f.write("%s BOOK BLIND ledger=%r jobs=%r\n" % (time.strftime("%m-%d %H:%M:%S"), BLIND["ledger"], BLIND["jobs"]))
+        except Exception:
+            pass
 
 
 def owed_steps():
-    """for the spend guard (cheap, cached a minute): the work steps today's book still needs"""
+    """for the spend guard (cheap, cached a minute): the work steps today's book still needs. When the book cannot be read,
+    the last count that WAS read stands (and with none: a full day is held back) - his optional activity never spends the
+    room of work he may owe and cannot see."""
     if time.time() - _OWED["t"] > 60:
         try:
-            _OWED.update(t=time.time(), steps=sum(r["steps"] for r in book()))
+            n = sum(r["steps"] for r in book() if r["today"])
+            if BLIND["ledger"] or BLIND["jobs"]:
+                n = max(n, _OWED.get("good", 10 ** 4))
+            else:
+                _OWED["good"] = n
+            _OWED.update(t=time.time(), steps=n)
         except Exception:
-            _OWED.update(t=time.time(), steps=0)
+            _OWED.update(t=time.time(), steps=_OWED.get("good", 10 ** 4))
     return _OWED["steps"]
 
 
@@ -545,6 +653,10 @@ def owed_line(uid, now=None, room=None):
     asked), what it takes and what his day has left - read BEFORE he gives anyone a time"""
     now = now or time.time()
     L = load(now, room)
+    if L.get("blind"):
+        return ("YOUR BOOK OF OWED WORK COULD NOT BE READ just now (the app's fault, not yours). You do not know what you owe "
+                "this hour: give NO new time and no \"it will be ready by\" until it reads again - say you are checking what is "
+                "already on your plate, and come back with a real hour.")
     if not L["rows"]:
         return ""
     mine = [r for r in L["rows"] if r["uid"] == uid]
@@ -552,8 +664,11 @@ def owed_line(uid, now=None, room=None):
     P = ["WHAT YOU OWE TODAY (counted by the app from your own ledger and your open jobs - not from memory): %d piece(s) of work."
          % len(L["rows"])]
     for r in mine[:4]:
-        P.append("  for THEM: \"%s\" - %s" % (r["what"], ("you said a time: %s %s" % (
-            ("in" if r["by"] > now else "it PASSED"), _in(r["by"] - now) + ("" if r["by"] > now else " ago"))) if r["by"] else "no time given"))
+        P.append("  for THEM: \"%s\" - %s%s%s" % (r["what"], ("you said a time: %s %s" % (
+            ("in" if r["by"] > now else "it PASSED"), _in(r["by"] - now) + ("" if r["by"] > now else " ago"))) if r["by"] else "no time given",
+            "; at the pace your work really has it is finished in about %s%s" % (
+                _in(r["eta"] - now), " - AFTER the time you said" if r.get("late") else ""),
+            "; it must be looked at before it closes (counted in)" if r.get("verify") else ""))
     if other:
         P.append("  for other people: %d more (theirs stay theirs: never named, never described here)." % other)
     P.append("  All of it takes about %d steps of work; your day has %s left%s." % (
@@ -564,7 +679,9 @@ def owed_line(uid, now=None, room=None):
                  "with the real time or another way to get there." % (
                      len(L["short"]), (" (%d of them theirs)" % len([r for r in L["short"] if r["uid"] == uid]))
                      if any(r["uid"] == uid for r in L["short"]) else " (none of them theirs)"))
-    P.append("  A new time you give anyone has to fit BEHIND these: say only a time this count allows.")
+    P.append("  A new piece of work taken now would be finished, at the earliest, in about %s (behind what is owed; a sitting of "
+             "yours takes about %s, and one starts about every %s). A time you give anyone is that or later - never sooner."
+             % (_in(L["new_eta"] - now), _in(sitting_steps() * L["pace"]["step_s"]), _in(L["pace"]["gap_s"])))
     return "\n".join(P)
 
 
@@ -604,8 +721,8 @@ def risk_tick(H, now=None):
                    "way to get them what they need (a smaller first piece now, a different route, someone else's hands)? Then tell "
                    "them now, plainly: what is true, the real time, what you do instead. They hear it from you, not from the silence."
                    % (r["what"], ("%s ago" % _in(now - r["by"])) if late else ("in %s" % _in(r["by"] - now)),
-                      "it has passed with the work still open" if late else "the work you owe before it does not fit in what is left "
-                      "of your working day", L["room"], _in(L["back_s"])))
+                      "it has passed with the work still open" if late else ("at the pace your work really has, behind what you owe "
+                      "before it, it would be finished in about %s" % _in(r.get("eta", now) - now)), L["room"], _in(L["back_s"])))
     return n
 
 

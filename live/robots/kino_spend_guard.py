@@ -327,6 +327,15 @@ def work_room():
         return {"usd": 999.0, "steps": 999, "back_s": 0}
 
 
+def work_room_full():
+    """the work steps a whole new day holds for people's jobs (for the book's look ahead)"""
+    try:
+        cap = dict(_applies("jobs", "plan")).get("total_usd_day") or 0.0
+        return int(cap / STEP_USD) if cap and cfg()["enabled"] else 999
+    except Exception:
+        return 999
+
+
 def headroom(key="total_usd_day"):
     s = status()["ceilings"].get(key) or {}
     return round(float(s.get("cap") or 0) - float(s.get("used") or 0), 2)
