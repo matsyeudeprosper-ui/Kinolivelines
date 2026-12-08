@@ -558,6 +558,7 @@ def cycle(W, log=None, now=None):
     try:
         _interests()
         out["observed"] = observe(W, log)
+        out["tied"] = tie(W, log)
         out["revised"] = revise(W, log)
         if now - float(_load().get("t_study") or 0) >= STUDY_GAP_S:
             out["studied"] = study(W, log)
@@ -567,6 +568,62 @@ def cycle(W, log=None, now=None):
 
 
 # ------------------------------------------------------------------ 3 judgement: what he brings to a talk
+BAR = 0.60                       # how close (by meaning) a talk must be to a moment a lesson is tied to. Measured 2026-12-08 on
+                                 # his real lessons: kept as one sentence, EVERY lesson sat at 0.45-0.53 from anything - a joke
+                                 # about cats brought 9 of 10 of them, a death brought "answer direct questions plainly". A
+                                 # sentence has no moment in it; a person is reminded by a moment (kino_university.tie: 15-16 of
+                                 # 16 back, 0-1 wrong, against 10 of 16 and 4 of 8).
+CUES_SYSTEM = """Below is a lesson someone drew from experience, and the kind of moment it is for. A lesson comes back to a person
+when a NEW moment reminds them of one where it mattered. Write %d such moments: the short message a person would actually send
+(1-2 lines, their own words, no explanation) at a moment where this lesson is exactly what is needed. Each from a different
+life and field (home, family, school, health, trades, shops, money, friendship, work), in different languages (English,
+French, Spanish, Portuguese at least). All people are invented. The person does not know the lesson and never states it.
+Answer ONE JSON object: {"moments": ["...", "..."]}"""
+
+
+def tie(W, log=None, batch=3, n=6):
+    """a lesson gets the moments it is for (one economical call, once in its life) -> how many lessons were tied now"""
+    todo = [x for x in _load()["lessons"] if x.get("status") != "retired" and not x.get("cues")][:batch]
+    done = 0
+    for x in todo:
+        j = W.ask_json(CUES_SYSTEM % n, "THE LESSON: %s\nTHE KIND OF MOMENT: %s\nJSON only." % (x["text"], x.get("about") or ""),
+                       models=("haiku", "sonnet"), timeout=60, log=log or LOG, warm=False)
+        M = [" ".join(str(t).split())[:300] for t in ((j or {}).get("moments") or []) if str(t).strip()][:n] if isinstance(j, dict) else []
+        if not M:
+            break                                        # no room or no answer now: the next quiet moment
+        with _LOCK:
+            d = _load()
+            for y in d["lessons"]:
+                if y.get("id") == x.get("id"):
+                    y["cues"] = M
+            _save(d)
+        try:
+            import kino_recall as KR
+            KR.embed(M, timeout=120)
+        except Exception:
+            pass
+        done += 1
+    return done
+
+
+def _near(talk_text, L, wait_s=1.5):
+    """-> [(lesson, closeness)] for the lessons this talk calls back: a lesson tied to moments comes back when the talk is
+    close to one of them (BAR); one not tied yet, as before (its sentence, 0.42) until its moments are written"""
+    import kino_recall as KR
+    T, own = [], []
+    for i, x in enumerate(L):
+        for t in [x["text"], x.get("about") or x["text"]] + [str(c) for c in x.get("cues") or []]:
+            T.append(t)
+            own.append(i)
+    sc = KR.scores(str(talk_text)[-1500:], T, wait_s=wait_s)
+    if not sc:
+        return []
+    best = {}
+    for k, v in sc.items():
+        best[own[k]] = max(best.get(own[k], 0.0), v)
+    return sorted(((L[i], v) for i, v in best.items() if v >= (BAR if L[i].get("cues") else 0.42)), key=lambda t: -t[1])
+
+
 WORD = {"fr": {"lived": "vécu", "learned": "appris, pas encore vécu", "imagined": "imaginé seulement", "simulated": "appris en exercice simulé, pas vécu avec de vraies personnes",
                "validated": "vérifié dans plusieurs vrais cas", "provisional": "encore à l'essai", "doubted": "mis en doute par des faits"},
         "en": {"lived": "lived", "learned": "learned, not lived yet", "imagined": "imagined only", "simulated": "learned in simulated practice, not lived with real people",
@@ -581,17 +638,10 @@ def block(talk_text, lang="fr", limit=3):
         return ""
     if not L or not str(talk_text or "").strip():
         return ""
-    try:                                                # a reply waits: only the cue is embedded now (primed when their message
-        import kino_recall as KR                        # came); lessons not known yet are learned in the background for next time
-        # 12-07: the lesson AND its situation ("estimating how long a task will take") each matched, the closer one counts -
-        # a lesson learned on websites must reach a talk about painting a room (transfer); the whole text alone missed it
-        sc = KR.scores(str(talk_text)[-1500:], [t for x in L for t in (x["text"], x.get("about") or x["text"])], wait_s=1.5)
+    try:                                                # a reply waits: only the talk is embedded now (primed when their message
+        best = [x for x, _ in _near(talk_text, L)][:limit]   # came); what is not known yet is learned in the background
     except Exception:
-        sc = None
-    if not sc:
-        return ""
-    sims = [max(sc.get(2 * i, 0.0), sc.get(2 * i + 1, 0.0)) for i in range(len(L))]
-    best = [x for s, x in sorted(zip(sims, L), key=lambda t: -t[0]) if s >= 0.42][:limit]
+        best = []
     if not best:
         return ""
     w = WORD["en" if lang == "en" else "fr"]
@@ -636,4 +686,33 @@ if __name__ == "__main__":
     assert _status({"ev": [{"t": 1, "v": "for", "src": "lived", "who": "a"}, {"t": 99999, "v": "for", "src": "lived", "who": "b"}]}) == "validated"
     assert _status({"ev": [{"t": 1, "v": "for", "src": "lived", "who": "a"}, {"t": 2, "v": "against", "src": "lived", "who": "b"}]}) == "doubted"
     assert not _safe("lose 3 times", set()) and not _safe("Marc always does that", {"Marc"}) and _safe("people want short answers", set())
+    # 2026-12-08: a lesson comes back through the moments it is tied to (no model, no real store)
+    import tempfile as _tf, kino_recall as _KR
+    STORE = os.path.join(_tf.mkdtemp(prefix="wis_"), "w.json")
+    _d = _blank()
+    _d["lessons"] = [{"id": "w1", "text": "plain lesson one", "about": "a", "status": "validated", "src": "lived", "ev": []},
+                     {"id": "w2", "text": "plain lesson two", "about": "b", "status": "validated", "src": "lived", "ev": [], "cues": ["old moment"]}]
+    _save(_d)
+
+    class _W:
+        n = 0
+
+        def ask_json(self, sy, us, **k):
+            _W.n += 1
+            return {"moments": ["the seller wants my answer tonight", "le vendeur veut ma réponse ce soir"]}
+    _keep = (_KR.scores, _KR.embed)
+    _KR.embed = lambda T, timeout=0: None
+    try:
+        assert tie(_W(), batch=5) == 1 and _W.n == 1 and _load()["lessons"][0]["cues"][0].startswith("the seller"), "tied once, only the untied"
+        assert tie(_W(), batch=5) == 0 and _W.n == 1, "a lesson is not tied twice"
+        _L = _load()["lessons"]
+        _KR.scores = lambda q, T, wait_s=0: {i: 0.5 for i in range(len(T))}
+        assert _near("a joke about cats", _L) == [], "a tied lesson does not come back for a talk that is only vaguely near"
+        _KR.scores = lambda q, T, wait_s=0: {i: (0.7 if T[i].startswith("the seller") else 0.3) for i in range(len(T))}
+        assert [x["id"] for x, _ in _near("the agent wants me to sign today", _L)] == ["w1"], "it comes back through its moment"
+        _L[1].pop("cues")
+        _KR.scores = lambda q, T, wait_s=0: {i: 0.5 for i in range(len(T))}
+        assert [x["id"] for x, _ in _near("anything", _L)] == ["w2"], "a lesson not tied yet comes back as before"
+    finally:
+        _KR.scores, _KR.embed = _keep
     print("kino_wisdom self-tests OK")

@@ -2209,6 +2209,14 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 _task + _fx, mind[:6000],
                 ("ALREADY DONE IN THE WORLD THIS SESSION (do not do these again):\n%s\n\n" % "\n".join(done_w[-20:])) if done_w else "",
                 "\n".join(hist[-18:])[-12000:] or "(nothing yet)", i + 1, STEPS)
+            try:                                   # 2026-12-08 (intelligence audit: a step carries ~21,500 tokens and nobody knew
+                with open(os.path.join(HERE, "kino_work_ctx.jsonl"), "a", encoding="utf-8") as _cf:   # of what): sizes only, no text
+                    _cf.write(json.dumps({"t": round(time.time()), "care": rec.get("care") or "", "step": i + 1, "system": len(SYSTEM),
+                                          "task": len(_task), "fx": len(_fx), "mind": min(len(mind), 6000),
+                                          "done": sum(len(x) + 1 for x in done_w[-20:]), "hist": len("\n".join(hist[-18:])[-12000:]),
+                                          "ctx": len(ctx)}) + "\n")
+            except Exception:
+                pass
             j = _step(W, ctx, log)
             if not isinstance(j, dict) or not j.get("action"):
                 # 2026-11-01 (first research session): one empty answer after a long page ended the whole session at step 6 -

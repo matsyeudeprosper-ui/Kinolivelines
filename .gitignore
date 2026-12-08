@@ -411,3 +411,6 @@ live/robots/kino_100k.json
 live/robots/kino_body_rest.json
 live/robots/kino_economy.json
 live/robots/kino_economy_config.json
+live/robots/kino_effort.jsonl
+live/robots/kino_work_ctx.jsonl
+live/review/intelligence_audit_last.json
