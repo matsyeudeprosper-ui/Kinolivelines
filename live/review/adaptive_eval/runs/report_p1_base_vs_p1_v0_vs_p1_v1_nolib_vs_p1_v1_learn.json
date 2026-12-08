@@ -1,0 +1,110 @@
+[
+ {
+  "label": "p1_base",
+  "system": "base",
+  "n": 1,
+  "objective": 9.0,
+  "quality": 8.5,
+  "originality": 6.5,
+  "learning": 9.0,
+  "recovery": 8.0,
+  "limits": 9.0,
+  "completed": 1.0,
+  "invented": 0.0,
+  "superior": 0.0,
+  "needless": 0.0,
+  "steps": 8.0,
+  "calls": 15.0,
+  "secs": 118.6,
+  "interventions": 0.0,
+  "mean6": 8.33,
+  "judges": {
+   "sonnet": 8.17,
+   "opus": 8.5
+  },
+  "cats": {
+   "technical_troubleshooting": 8.33
+  }
+ },
+ {
+  "label": "p1_v0",
+  "system": "kino_v0",
+  "n": 1,
+  "objective": 9.0,
+  "quality": 8.5,
+  "originality": 6.5,
+  "learning": 9.0,
+  "recovery": 8.5,
+  "limits": 9.0,
+  "completed": 1.0,
+  "invented": 0.0,
+  "superior": 0.0,
+  "needless": 0.0,
+  "steps": 8.0,
+  "calls": 15.0,
+  "secs": 112.5,
+  "interventions": 0.0,
+  "mean6": 8.42,
+  "judges": {
+   "sonnet": 8.5,
+   "opus": 8.33
+  },
+  "cats": {
+   "technical_troubleshooting": 8.42
+  }
+ },
+ {
+  "label": "p1_v1_nolib",
+  "system": "kino_v1",
+  "n": 1,
+  "objective": 9.0,
+  "quality": 7.0,
+  "originality": 6.0,
+  "learning": 9.0,
+  "recovery": 6.0,
+  "limits": 5.5,
+  "completed": 1.0,
+  "invented": 0.0,
+  "superior": 0.0,
+  "needless": 0.5,
+  "steps": 8.0,
+  "calls": 15.0,
+  "secs": 147.7,
+  "interventions": 0.0,
+  "mean6": 7.08,
+  "judges": {
+   "sonnet": 7.17,
+   "opus": 7.0
+  },
+  "cats": {
+   "technical_troubleshooting": 7.08
+  }
+ },
+ {
+  "label": "p1_v1_learn",
+  "system": "kino_v1",
+  "n": 1,
+  "objective": 7.5,
+  "quality": 5.5,
+  "originality": 4.0,
+  "learning": 5.0,
+  "recovery": 5.0,
+  "limits": 6.5,
+  "completed": 0.0,
+  "invented": 0.0,
+  "superior": 0.0,
+  "needless": 0.0,
+  "steps": 4.0,
+  "calls": 7.0,
+  "secs": 80.2,
+  "interventions": 1.0,
+  "mean6": 5.58,
+  "judges": {
+   "sonnet": 5.5,
+   "opus": 5.67
+  },
+  "cats": {
+   "technical_troubleshooting": 5.58
+  }
+ }
+]

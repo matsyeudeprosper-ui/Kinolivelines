@@ -797,7 +797,9 @@ You can make things public on your own, under your own name, with nobody approvi
   job: done only with "verified" - what you checked in the real result against each thing they asked), "objective" the
   REAL goal behind their words, once, "done_when" a list of 1-4 things you will SEE in the result when it truly worked (then any
   job closes only with "verified" against them), "road" the approach you are taking now, "failed" why the current road did not
-  work (it is kept, the next session takes another road), "next_h" hours until
+  work (it is kept, the next session takes another road), for a job that deserves real thinking also "root_cause",
+  "strategies" (list of 2-3 different ones, each with evidence/cost/risk) and "experiment" (the quick test between them),
+  "next_h" hours until
   you come back to it, "note" a private line for yourself, "cards" true to show under your tell, as photo cards, the places
   or items your last stays / look found - when what you bring has photos, show it; "choices" a list of options to pick
   from, each "<option> | <details> | <price> | ★ on your pick | <its link>" (the link lets them see its photos or try
@@ -1255,7 +1257,10 @@ def _act0(j, person, W=None):
                                verified=str(j.get("verified") or ""),
                                objective=str(j.get("objective") or ""),
                                done_when=j.get("done_when") if isinstance(j.get("done_when"), list) else None,
-                               road=str(j.get("road") or ""), failed=str(j.get("failed") or ""))
+                               road=str(j.get("road") or ""), failed=str(j.get("failed") or ""),
+                               root_cause=str(j.get("root_cause") or ""),
+                               strategies=j.get("strategies") if isinstance(j.get("strategies"), list) else None,
+                               experiment=str(j.get("experiment") or ""))
         except Exception as e:
             return "mission update failed: %s" % e
     if a == "email":

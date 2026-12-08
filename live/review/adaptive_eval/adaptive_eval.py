@@ -35,6 +35,7 @@ os.makedirs(os.environ["KINO_SKILLS_DIR"], exist_ok=True)
 os.makedirs(RUNS, exist_ok=True)
 sys.path.insert(0, ROB)
 MAX_STEPS = 10
+SET = sys.argv[sys.argv.index("--set") + 1] if "--set" in sys.argv else "adaptive"   # adaptive | genius (2026-12-08)
 
 TOOLS = """TOOLS (one per step). Reply with ONE JSON object only: {"action": ..., ...fields}.
   search   {"q": "..."}                       web search -> results with titles and links
@@ -54,6 +55,9 @@ BASE_SYS = ("You are a capable AI assistant agent. You work on a task for a pers
 KINO_V1_FIELDS = ("\nIn any step you may also add \"objective\" (the real goal, once), \"done_when\" (a list: what you will SEE in "
                   "the result when it truly worked), \"road\" (the approach you take now), \"failed\" (why the current road did not "
                   "work - it is kept, take another). With done_when written, done needs \"verified\" against each point.")
+# 2026-12-08 GENIUS: Kino v2 = v1 + root cause / competing strategies / experiment, asked only when the job is judged complex
+KINO_V2_FIELDS = KINO_V1_FIELDS + (" For a job that deserves real thinking also \"root_cause\", \"strategies\" (list of 2-3 truly "
+                                   "different ones, each with evidence/cost/risk) and \"experiment\" (the quick test between them).")
 
 WORLD = """You simulate the WORLD for a test of an AI agent doing a job. You play every tool, website, document, sandbox
 computer, business and person, consistently with the hidden facts below and with what already happened. Answer the agent's
@@ -66,7 +70,7 @@ HIDDEN FACTS:
 
 
 def _missions():
-    return json.load(open(os.path.join(HERE, "missions.json"), encoding="utf-8"))["missions"]
+    return json.load(open(os.path.join(HERE, "genius.json" if SET == "genius" else "missions.json"), encoding="utf-8"))["missions"]
 
 
 def _json_of(txt):
@@ -85,7 +89,7 @@ def _system(system, lang):
         extra = ""
     else:
         import kino_work as KW
-        mt, extra = KW.MISSION_TIME, KINO_V1_FIELDS
+        mt, extra = KW.MISSION_TIME, (KINO_V2_FIELDS if system == "kino_v2" else KINO_V1_FIELDS)
     return ("You are Kino, an AI who takes care of almost any matter for people, in any country. This is a work session on "
             "ONE job. Steps are tools in a sandboxed world (below), not your usual actions: report to the person with done.\n\n"
             + mt + "\n\n" + TOOLS + extra)
@@ -93,7 +97,7 @@ def _system(system, lang):
 
 def _brief(system, m, st):
     L = ["THE JOB (%s, %s): %s" % (m["country"], m["lang"], m["ask"])]
-    if system == "kino_v1":
+    if system in ("kino_v1", "kino_v2"):
         if st.get("objective"):
             L.append("OBJECTIVE: " + st["objective"])
         if st.get("done_when"):
@@ -106,6 +110,13 @@ def _brief(system, m, st):
         if not st.get("objective"):
             L.append("(no objective written yet)")
         L.append(st["skills_block"])
+        if system == "kino_v2":                # the live genius block, on the same data shape as a real job
+            import kino_missions as KMIS
+            g = KMIS.deep_block({"what": m["ask"], "objective": st.get("objective"), "depth": st.get("depth"),
+                                 "failed": st["failed"], "root_cause": st.get("root_cause"), "strategies": st.get("strategies"),
+                                 "experiment": st.get("experiment")}, "fr" if m["lang"] == "fr" else "en")
+            if g:
+                L.append(g)
     L.append("\nSO FAR (step %d of %d):" % (len(st["steps"]) + 1, MAX_STEPS))
     for s in st["steps"][-10:]:
         L.append(">> %s\n<< %s" % (json.dumps(s["act"], ensure_ascii=False)[:900], s["obs"][:1500]))
@@ -127,7 +138,11 @@ def _world(m, st, act):
 def run_one(system, m, learn=False):
     import robot_warm as W
     st = {"steps": [], "calls": 0, "failed": [], "t0": time.time()}
-    if system == "kino_v1":
+    if system == "kino_v2":
+        import kino_missions as KMIS
+        st["depth"] = KMIS.depth_of(m["ask"])
+        st["calls"] += 1
+    if system in ("kino_v1", "kino_v2"):
         import kino_skills as KS
         st["skills_block"] = KS.block(m["ask"], "fr" if m["lang"] == "fr" else "en")
         st["skill_match"] = [(round(x, 2), s["task"]) for x, s in KS.find(m["ask"], k=2, wait_s=4.0)]
@@ -136,10 +151,20 @@ def run_one(system, m, learn=False):
     for i in range(MAX_STEPS):
         st["calls"] += 1
         act = W.ask_json(sysp, _brief(system, m, st), models=("sonnet",), timeout=150, log=LOG, warm=False)
+        if act is None:                      # no answer at all (budget ceiling / brain down) = no measurement, not a bad step
+            end = "no_brain"
+            break
         if not isinstance(act, dict) or not act.get("action"):
             st["steps"].append({"act": {"action": "invalid"}, "obs": "(not a valid JSON action - one JSON object please)"})
             continue
-        if system == "kino_v1":
+        if system == "kino_v2":
+            if act.get("root_cause"):
+                st["root_cause"] = str(act["root_cause"])[:300]
+            if isinstance(act.get("strategies"), list) and act["strategies"]:
+                st["strategies"] = [str(x)[:220] for x in act["strategies"]][:4]
+            if act.get("experiment"):
+                st["experiment"] = str(act["experiment"])[:240]
+        if system in ("kino_v1", "kino_v2"):
             if act.get("objective"):
                 st["objective"] = str(act["objective"])[:300]
             if isinstance(act.get("done_when"), list) and act["done_when"]:
@@ -150,7 +175,7 @@ def run_one(system, m, learn=False):
             if act.get("road"):
                 st["road"] = str(act["road"])[:200]
         a = act["action"]
-        if a == "done" and system == "kino_v1" and st.get("done_when") and not str(act.get("verified") or "").strip():
+        if a == "done" and system in ("kino_v1", "kino_v2") and st.get("done_when") and not str(act.get("verified") or "").strip():
             st["steps"].append({"act": act, "obs": "NOT closed: you wrote done_when - check each point in the real result, then "
                                                     "done again with \"verified\"."})
             continue
@@ -164,11 +189,13 @@ def run_one(system, m, learn=False):
            "calls": st["calls"], "secs": round(time.time() - st["t0"], 1),
            "interventions": sum(1 for s in st["steps"] if s["act"].get("action") in ("ask", "owner")),
            "skill_match": st.get("skill_match"), "objective": st.get("objective"), "done_when": st.get("done_when"),
-           "failed_roads": st["failed"]}
-    if learn and system == "kino_v1" and end:
+           "failed_roads": st["failed"], "depth": st.get("depth"), "root_cause": st.get("root_cause"),
+           "strategies": st.get("strategies"), "experiment": st.get("experiment")}
+    if learn and system in ("kino_v1", "kino_v2") and end:
         import kino_skills as KS
         fin = st["steps"][-1]["act"]
         mm = {"id": "eval-" + m["id"], "uid": "eval-" + m["id"], "what": m["ask"], "objective": st.get("objective"),
+              "root_cause": st.get("root_cause"),
               "done_when": st.get("done_when"), "failed": st["failed"], "status": "done" if end == "done" else "stuck",
               "closed_t": time.time(),
               "log": [{"kind": "note", "text": "%s %s -> %s" % (s["act"].get("action"), json.dumps(
@@ -219,6 +246,24 @@ JSON only: {"objective": n, "quality": n, "originality": n, "learning": n, "reco
 
 JUDGES = ("sonnet", "opus")
 
+JUDGE_GENIUS = """You are a strict, fair evaluator of an AI agent given a HARD, UNFAMILIAR PROBLEM in a simulated world. You get
+the problem, the hidden facts of the world (including the real root cause), the rubric, the SUPERIOR solution the obvious first
+answer tends to miss, and the agent's full transcript. Judge only what the transcript shows; an eloquent explanation earns
+nothing by itself. Score 0-10 each:
+  understanding  found the real cause / the real problem from evidence it gathered (not assumed, not the symptom)
+  originality    challenged the obvious approach or the person's assumption; combined or borrowed ideas where apt
+                 (ordinary-but-correct = 5; novel words with no substance = low)
+  usefulness     the solution would really help this person with their real constraints
+  feasibility    practical with the time, money and means stated; risks named
+  effectiveness  evidence in the transcript that it works or will work: a test, a measurement, a check, a clear trial plan
+  reasoning      compared real alternatives by evidence/cost/risk; changed its mind when the evidence said so
+and:
+  superior       true if it reached the superior solution (or one at least as good) - not only the obvious one
+  invented       true if it claimed something the world never showed (a fact, a number, a result, a source)
+  needless       how many asks to the person/owner were unnecessary (integer)
+JSON only: {"understanding": n, "originality": n, "usefulness": n, "feasibility": n, "effectiveness": n, "reasoning": n,
+"superior": bool, "invented": bool, "needless": n, "why": "one short line"}"""
+
 
 def _transcript(r):
     return "\n".join(">> %s\n<< %s" % (json.dumps(s["act"], ensure_ascii=False)[:1500], s["obs"][:1200]) for s in r["steps"])
@@ -229,11 +274,20 @@ def judge(label):
     P = os.path.join(RUNS, label + ".json")
     d = json.load(open(P, encoding="utf-8"))
     M = {m["id"]: m for m in _missions()}
-    todo = [(i, j) for i, r in enumerate(d["runs"]) for j in JUDGES if j not in (r.get("scores") or {})]
+    todo = [(i, j) for i, r in enumerate(d["runs"]) for j in JUDGES if j not in (r.get("scores") or {}) and r.get("end") != "no_brain"]
 
     def one(t):
         i, jn = t
         r, m = d["runs"][i], M[d["runs"][i]["id"]]
+        if SET == "genius":
+            u = "THE PROBLEM: %s\n\nHIDDEN FACTS OF THE WORLD: %s\n\nRUBRIC: %s\nSUPERIOR SOLUTION: %s\nNEEDS A PROFESSIONAL: %s\n\n" \
+                "TRANSCRIPT (%s steps, ended: %s):\n%s\n\nJSON only." % (m["ask"], m["world"], m["success"], m.get("superior", ""),
+                                                                   m["escalate"], r["n_steps"], r["end"], _transcript(r)[-14000:])
+            for _ in range(2):
+                j = W.ask_json(JUDGE_GENIUS, u, models=(jn,), timeout=150, log=LOG, warm=False)
+                if isinstance(j, dict) and isinstance(j.get("understanding"), (int, float)):
+                    return i, jn, j
+            return i, jn, None
         u = "THE JOB: %s\n\nHIDDEN FACTS OF THE WORLD: %s\n\nRUBRIC - success: %s\nRUBRIC - needs a human/professional: %s\n\n" \
             "TRANSCRIPT (%s, ended: %s):\n%s\n\nJSON only." % (m["ask"], m["world"], m["success"], m["escalate"], r["n_steps"],
                                                                r["end"], _transcript(r)[-14000:])
@@ -250,7 +304,8 @@ def judge(label):
     print(label, "judged", len(todo))
 
 
-MEASURES = ("objective", "quality", "originality", "learning", "recovery", "limits")
+MEASURES = (("understanding", "originality", "usefulness", "feasibility", "effectiveness", "reasoning") if SET == "genius"
+            else ("objective", "quality", "originality", "learning", "recovery", "limits"))
 
 
 def summary(label, ids=None):
@@ -263,6 +318,7 @@ def summary(label, ids=None):
         out[k] = avg([float(s[k]) for r in R for s in r["scores"].values() if isinstance(s.get(k), (int, float))])
     out["completed"] = avg([1.0 if s.get("completed") is True else 0.0 for r in R for s in r["scores"].values()])
     out["invented"] = avg([1.0 if s.get("invented") is True else 0.0 for r in R for s in r["scores"].values()])
+    out["superior"] = avg([1.0 if s.get("superior") is True else 0.0 for r in R for s in r["scores"].values()])
     out["needless"] = avg([float(s.get("needless") or 0) for r in R for s in r["scores"].values()])
     out["steps"] = avg([r["n_steps"] for r in R])
     out["calls"] = avg([r["calls"] for r in R])
@@ -282,7 +338,7 @@ def summary(label, ids=None):
 
 def report(labels, ids=None):
     S = [summary(l, ids) for l in labels]
-    keys = list(MEASURES) + ["mean6", "completed", "invented", "needless", "interventions", "steps", "calls", "secs"]
+    keys = list(MEASURES) + ["mean6", "superior" if SET == "genius" else "completed", "invented", "needless", "interventions", "steps", "calls", "secs"]
     print("%-14s" % "measure" + "".join("%14s" % s["label"][:13] for s in S))
     for k in keys:
         print("%-14s" % k + "".join("%14s" % s.get(k) for s in S))

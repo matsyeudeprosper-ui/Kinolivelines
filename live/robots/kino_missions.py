@@ -281,7 +281,84 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None):
     mid = create(uid, cid, what, name=name, lang=lang)
     if not mid:
         return no("the job system did not accept it")
+    threading.Thread(target=_know_it, args=(mid, uid, what), daemon=True).start()
     return {"ok": True, "mid": mid, "joined": False, "why": "new"}
+
+
+DEPTH_SYSTEM = """Rate a task someone asked for, any field of life. complexity 0-1: 0 = a simple thing anyone does the
+obvious way (a poem, a reminder, a quick fact); 0.5 = several steps or a choice of approach; 1 = the cause or the way is
+unknown, several plausible approaches compete, mistakes are costly, or nothing ready-made exists. importance 0-1: what is at
+stake for the person. JSON only: {"complexity": 0.0, "importance": 0.0, "why": "a few words"}"""
+DEEP = 0.6                                     # at or above: root cause + competing strategies + experiment in his brief
+
+
+def depth_of(what, ask=None):
+    """2026-12-08 GENIUS (owner: "deep reasoning proportional to the complexity and importance of the problem; simple
+    requests stay fast and inexpensive"): one cheap model judgement when a job is accepted -> {"c", "i", "why"} or None"""
+    try:
+        if ask is None:
+            import robot_warm as W
+            ask = lambda s, u: W.ask_json(s, u, models=("haiku",), timeout=60, log=os.path.join(HERE, "kino_missions.log"), warm=False)
+        j = ask(DEPTH_SYSTEM, "THE TASK: " + str(what)[:800])
+        return {"c": max(0.0, min(1.0, float(j.get("complexity")))), "i": max(0.0, min(1.0, float(j.get("importance") or 0))),
+                "why": " ".join(str(j.get("why") or "").split())[:120]}
+    except Exception:
+        return None
+
+
+def deep_block(m, lang="en"):
+    """the genius step in his brief - only for a job judged complex (or one where a road already failed): what he has
+    found so far + what is still missing, + lessons from ANY field that bear on it (transfer, kino_wisdom by meaning)"""
+    dp = m.get("depth") or {}
+    if float(dp.get("c") or 0) < DEEP and not m.get("failed") and not m.get("strategies"):
+        return ""
+    L = []
+    if m.get("root_cause"):
+        L.append("ROOT CAUSE (as I see it now): " + m["root_cause"])
+    if m.get("strategies"):
+        L.append("STRATEGIES I COMPARED: " + " | ".join(m["strategies"]))
+    if m.get("experiment"):
+        L.append("TEST THAT TELLS THEM APART: " + m["experiment"])
+    miss = [k for k, v in (("root_cause", "the root cause (why it is like this, not only what it looks like)"),
+                           ("strategies", "2-3 truly different strategies - at least one unconventional or borrowed from another "
+                                          "field - each with evidence for it, cost, risk, expected result"),
+                           ("experiment", "the cheapest quick test that would show which one works")) if not m.get(k)]
+    if miss:
+        L.append("THIS JOB DESERVES REAL THINKING%s - before committing, give in your mission action: %s. Question the usual "
+                 "way and the person's assumption; look for the simpler / cheaper / faster road; if a test or a result goes "
+                 "against your favourite, drop it." % ((" (" + dp["why"] + ")") if dp.get("why") else "",
+                                                       "; ".join(v for k, v in (("root_cause", "\"root_cause\""),
+                                                                                ("strategies", "\"strategies\" (list)"),
+                                                                                ("experiment", "\"experiment\"")) if k in miss)))
+    try:
+        import kino_wisdom as KW
+        w = KW.block((m.get("objective") or "") + " " + m.get("what", ""), lang)
+        if w:
+            L.append(w)
+    except Exception:
+        pass
+    return "\n".join(L)
+
+
+def _know_it(mid, uid, what):
+    """2026-12-07 ADAPTIVE INTELLIGENCE (metacognition): a job just accepted - has he done this kind before, how did it go?
+    Kept on the job (his brief shows it); a kind of job that FAILED before, with its limits, reaches his journal for this
+    person so what he promises them stays honest. Meaning only (kino_skills); nothing known -> nothing said."""
+    try:
+        import kino_skills as KS
+        c = KS.competence(what)
+        _mut(lambda d: [x.__setitem__("competence", c) for x in d["missions"] if x["id"] == mid])
+        dp = depth_of(what)                    # 12-08 genius: how much thinking this job deserves
+        if dp:
+            _mut(lambda d: [x.__setitem__("depth", dp) for x in d["missions"] if x["id"] == mid])
+        if c["level"] == "shaky":
+            s = next((x for x in KS._load()["skills"] if x["id"] == c["skill"]), {})
+            feedback(uid, "This kind of job (%s) has gone wrong for me before (%d tries, reliability %.0f%%)%s - promise them only "
+                          "what I can really control, and say early if it needs something I do not have." % (
+                              s.get("task", "?"), c["n"], 100 * (c["rel"] or 0),
+                              (": " + "; ".join(s.get("limits", [])[-3:])) if s.get("limits") else ""))
+    except Exception:
+        pass
 
 
 # ------------------------------------------------------------------ 2026-12-07 V2: monthly service contracts
@@ -482,7 +559,8 @@ def delivered(mid):
 
 
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
-           choices_=None, verified="", objective="", done_when=None, road="", failed=""):
+           choices_=None, verified="", objective="", done_when=None, road="", failed="", root_cause="", strategies=None,
+           experiment=""):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
@@ -492,7 +570,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
     # -> ... -> verify -> adapt if necessary -> retain validated skills"): the job's REAL objective and how he will SEE it worked,
     # the road he is on now, and each road that failed with why - kept as data on the job, so the next session switches road
     # instead of retrying the same one, the close is checked against done_when, and kino_skills learns from it
-    if objective or done_when or road or failed:
+    if objective or done_when or road or failed or root_cause or strategies or experiment:
         def _ad(d):
             m = next((x for x in d["missions"] if x["id"] == mid), None)
             if m is None:
@@ -507,6 +585,14 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 m["road"] = ""
             if road:
                 m["road"] = " ".join(str(road).split())[:200]
+            # 2026-12-08 GENIUS (owner: root causes not symptoms, competing strategies compared by evidence/cost/risk, an
+            # experiment, abandon his own idea when evidence says so) - kept as data so the next session builds on it
+            if root_cause:
+                m["root_cause"] = " ".join(str(root_cause).split())[:300]
+            if isinstance(strategies, list) and strategies:
+                m["strategies"] = [" ".join(str(x).split())[:220] for x in strategies if str(x).strip()][:4]
+            if experiment:
+                m["experiment"] = " ".join(str(experiment).split())[:240]
         _mut(_ad)
     if title or stage or plan or step is not None:
         def _ts(d):
@@ -679,6 +765,14 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             _KSk.distill_bg(dict(out))
         except Exception:
             pass
+        try:                                   # 12-08 genius: a lived result reaches his open questions and lessons (wisdom
+            import kino_wisdom as _KWs         # matches it by meaning - a problem he was turning over may move)
+            _KWs.experience("a job I %s" % ("finished" if status == "done" else "could not finish"), "%s%s%s" % (
+                out.get("objective") or out.get("what") or "", (" - roads that failed: " + "; ".join(
+                    "%s (%s)" % (f.get("road") or "?", f.get("why")) for f in (out.get("failed") or [])[-3:])) if out.get("failed") else "",
+                (" - root cause: " + out["root_cause"]) if out.get("root_cause") else ""), "lived", person=out.get("uid"))
+        except Exception:
+            pass
     if out.get("_refund_check"):
         _refund_failed(out, out["_refund_check"], note or tell)
     if _qc_msg:
@@ -812,6 +906,9 @@ def block(limit=6):
                     "%s (%s)" % (f.get("road") or "?", f.get("why")) for f in m["failed"][-5:])
             if not m.get("objective"):
                 _adp += "\n  (no objective written yet: in your mission action give \"objective\" and \"done_when\")"
+            _dpb = deep_block(m, "fr" if m.get("lang") == "fr" else "en")
+            if _dpb:
+                _adp += "\n  " + _dpb.replace("\n", "\n  ")
             _adp += "\n  " + _KSb.block((m.get("objective") or "") + " " + m["what"], "fr" if m.get("lang") == "fr" else "en").replace("\n", "\n  ")
         except Exception:
             pass

@@ -211,6 +211,14 @@ def step(W, log=None, now=None):
             if rec["question"] and dep >= 0.4 and not it.get("person"):
                 import kino_preocc as KP
                 KP.add_question(rec["question"], rec["thought"] or rec["did"])
+                import kino_wisdom as KW                     # 12-08 genius: also a persistent question, re-opened by meaning
+                KW.ask_question(rec["question"], about="meditation", src="meditation")   # when new information touches it
+        except Exception:
+            pass
+        try:                                                 # an idea is IMAGINED material: it may move an open question,
+            if rec["idea"] and dep >= 0.4 and not it.get("person"):        # never the certainty of a lesson
+                import kino_wisdom as KW
+                KW.experience("an idea in meditation", rec["idea"], "imagined")
         except Exception:
             pass
         if it["gen"] < MAX_GEN:                              # the reaction is watched too: thinking on thinking

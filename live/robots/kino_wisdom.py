@@ -81,12 +81,14 @@ Work through it:
 2 a thought experiment: the situation seen from two or three conflicting perspectives, or a counterfactual ("what if I had
   done the opposite?"), or a dilemma - imagined, never happened. Mark it "imagined".
 3 question yourself: why do I believe what I believe here? what am I overlooking? could I be wrong? what evidence would
-  change my mind?
+  change my mind? Name two or three COMPETING explanations (not variations of one), and the cheapest observation or
+  experiment that would tell them apart - your favourite included, ready to drop it.
 4 a PROVISIONAL lesson - one plain general line, any field of life, no names, no amounts, nothing of anyone's private life -
   or "" if honestly nothing general comes out (that is a real result). And the TEST: what real experience would confirm it,
   and what would refute it.
 If you need a fact you do not have, say what to look up ("lookup", a short web search in English), else "".
 JSON only: {"learned": "...", "imagined": "...", "why_believe": "...", "overlooking": "...", "would_change": "...",
+"explanations": ["...", "..."], "experiment": "...",
 "lesson": "...", "about": "a few words: the kind of situation", "confirm_if": "...", "refute_if": "...", "lookup": ""}"""
 
 REVISE_SYSTEM = """You are Kino. A lesson you held has met real cases that go against it (below, with the cases for it). Revise it
@@ -474,7 +476,10 @@ def study(W, log=None):
             if x["id"] == q["id"]:
                 x["studied_fp"] = x.get("fp")
                 x["t_studied"] = time.time()
-                x["notes"] = {k: _clean(j.get(k), 400) for k in ("learned", "imagined", "why_believe", "overlooking", "would_change")}
+                x["notes"] = {k: _clean(j.get(k), 400) for k in ("learned", "imagined", "why_believe", "overlooking", "would_change",
+                                                                 "experiment")}
+                if isinstance(j.get("explanations"), list):      # 12-08 genius: competing explanations kept with the question
+                    x["notes"]["explanations"] = [_clean(e, 200) for e in j["explanations"][:3]]
         d["t_study"] = time.time()
         _count(d, "studied")
         _save(d)

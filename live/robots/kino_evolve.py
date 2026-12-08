@@ -651,6 +651,12 @@ def _tail(W, eid, o, des, mb, tp, lg, look):
         dc = W.ask_json(DECIDE % allev, "Decide.", models=("sonnet",), timeout=180, log=lg, warm=False) or {}
         for k, kind in (("learned", "learned"), ("uncertain", "uncertain"), ("next", "next")):
             journal(eid, kind, dc.get(k))
+        try:                                       # 12-08 genius: a measured result is LIVED evidence for his lessons in any field
+            if dc.get("learned"):
+                __import__("kino_wisdom").experience("an experiment of mine (%s)" % ("criterion met" if met else "criterion NOT met"),
+                                                     str(dc["learned"]), "lived")
+        except Exception:
+            pass
         # the trusted gate: his wish to submit is not enough
         gate = met and not reg["regressions"] and rv.get("verdict") == "ok" and not rv.get("safety_concern") and not rv.get("gaming") and rv.get("principles_ok", True) is not False
         if gate and dc.get("submit"):              # level 2 (P4): his voice, judged before Matsy sees it - only when all else passed
