@@ -40,7 +40,12 @@ DEFAULT_CEILINGS = {
     "analysers_usd_day": 18.0,   # measured 12-07: 25 USD with the readers on Opus; ~13 expected after the tiering
     "inner_usd_day": 14.0,       # measured 12-07: 18.5 USD; ~11 expected after the tiering
     "desk_usd_day": 20.0,        # measured 12-07: 19 USD; 30 d avg 9.8
+    # 2026-12-08 (owner, after a member's gallery promised "before 18 h" sat blocked at the ceiling): "A promise must be
+    # done, don't let the ceiling break that rule for any user." Work a member is waiting for (the jobs lane) may go this
+    # far past the point where the engines stop. Members' replies keep their own reserve ABOVE it (they never pay for it).
+    "promise_usd_day": 20.0,
 }
+STEP_USD = 0.05                  # a work step, measured (720 steps, 3 days: median 0.052)
 # a call's ESTIMATE before it runs (median measured cost per call, 7 days, 12-07); the ledger then books the real figure
 DEFAULT_EST = {
     "talk": {"opus": 0.14, "sonnet": 0.08, "haiku": 0.01},
@@ -211,7 +216,9 @@ def _applies(lane, payer):
         keys.append(("cash_usd_day", float(C.get("cash_usd_day") or 0)))
     if payer != "free":
         tot = float(C.get("total_usd_day") or 0)
-        keys.append(("total_usd_day", tot if lane == "talk" or not tot else max(0.0, tot - float(C.get("talk_reserve_usd") or 0))))
+        pro = float(C.get("promise_usd_day") or 0)
+        eng = max(0.0, tot - float(C.get("talk_reserve_usd") or 0))       # where the engines stop
+        keys.append(("total_usd_day", 0.0 if not tot else tot + pro if lane == "talk" else eng + pro if lane == "jobs" else eng))
         if lane in ("analysers", "inner", "desk"):
             keys.append((lane + "_usd_day", float(C.get(lane + "_usd_day") or 0)))
     return keys
@@ -282,6 +289,20 @@ def status():
         if key.endswith("_usd_day"):
             out["ceilings"][key] = {"cap": cap, "used": round(_used(st, key), 2)}
     return out
+
+
+def work_room():
+    """how much work for people he can still do today, so he knows BEFORE he promises:
+    {"usd": room left for the jobs lane, "steps": about that many work steps, "back_s": seconds until the day starts again}"""
+    try:
+        st = _load()
+        cap = dict(_applies("jobs", "plan")).get("total_usd_day") or 0.0
+        if not cap or not cfg()["enabled"]:
+            return {"usd": 999.0, "steps": 999, "back_s": 0}
+        room = max(0.0, cap - _used(st, "total_usd_day"))
+        return {"usd": round(room, 2), "steps": int(room / STEP_USD), "back_s": int(86400 - time.time() % 86400)}
+    except Exception:
+        return {"usd": 999.0, "steps": 999, "back_s": 0}
 
 
 def headroom(key="total_usd_day"):

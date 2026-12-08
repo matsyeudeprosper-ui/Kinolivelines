@@ -875,6 +875,29 @@ def work_in_air(chat, event=None):
     return False                               # 2026-11-22 (owner): no request-word list - the reading above decides, any language
 
 
+# 2026-12-08 (owner: "A promise must be done... So it's Kino to know in advance before promising"). He had promised a
+# gallery "before 18 h" while his working day was already used up - nothing told him. A person feels the end of his day
+# coming and gives a time he can hold. This is that feeling, as a measured fact (no figure of money, no rule): said only
+# when the day is running short, silent otherwise.
+WORK_SHORT = 60          # work steps: under this his day is running short (a session is some 10 to 40 steps)
+
+
+def work_day_line(room=None):
+    if room is None:
+        room = __import__("kino_spend_guard").work_room()
+    n, back = int(room.get("steps") or 0), int(room.get("back_s") or 0)
+    if n >= WORK_SHORT:
+        return ""
+    when = "%d h %02d" % (back // 3600, back % 3600 // 60)
+    if n < 3:
+        return ("YOUR WORKING DAY (measured by the app, about work you do for people - talking is not counted): it is used up. "
+                "No work you do for anyone can move before it starts again, in %s. Anything you said would be ready before then "
+                "will not be: the person waiting hears it from you now, with the real new time - not after the hour has passed." % when)
+    return ("YOUR WORKING DAY (measured by the app, about work you do for people - talking is not counted): nearly used up - "
+            "about %d small steps of work are left, for everyone together; it starts again in %s. A time you give someone "
+            "now is a time this has to fit in." % (n, when))
+
+
 def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
     """the message for one turn"""
     en = lang == "en"
@@ -908,6 +931,12 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
             elif _ml:
                 P.append("YOUR MISSIONS FOR THEM (the open ones your work sessions are doing - their updates reach this chat; ENDED = over, "
                          "nothing more to do): " + _ml)
+        except Exception:
+            pass
+        try:                                   # 2026-12-08 (owner): he knows what is left of his working day BEFORE he promises
+            _wd = work_day_line()
+            if _wd:
+                P.append(_wd)
         except Exception:
             pass
         try:                                   # 2026-12-05 (owner): what Matsy, his creator, handed him for THIS person (data, not code)
