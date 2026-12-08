@@ -799,6 +799,9 @@ You can make things public on your own, under your own name, with nobody approvi
   job closes only with "verified" against them), "road" the approach you are taking now, "failed" why the current road did not
   work (it is kept, the next session takes another road), for a job that deserves real thinking also "root_cause",
   "strategies" (list of 2-3 different ones, each with evidence/cost/risk) and "experiment" (the quick test between them),
+  "understanding" {facts (confirmed), assumptions (your guesses), requirements, constraints, people, missing, risks,
+  deliverables} - only what you know, updated as you learn; "change" {what, kind scope|cost|deadline|permission,
+  approved: false} when the job grows beyond what was agreed (their yes before working on it or charging for it),
   "next_h" hours until
   you come back to it, "note" a private line for yourself, "cards" true to show under your tell, as photo cards, the places
   or items your last stays / look found - when what you bring has photos, show it; "choices" a list of options to pick
@@ -1260,7 +1263,9 @@ def _act0(j, person, W=None):
                                road=str(j.get("road") or ""), failed=str(j.get("failed") or ""),
                                root_cause=str(j.get("root_cause") or ""),
                                strategies=j.get("strategies") if isinstance(j.get("strategies"), list) else None,
-                               experiment=str(j.get("experiment") or ""))
+                               experiment=str(j.get("experiment") or ""),
+                               understanding=j.get("understanding") if isinstance(j.get("understanding"), dict) else None,
+                               change=j.get("change") if isinstance(j.get("change"), dict) else None)
         except Exception as e:
             return "mission update failed: %s" % e
     if a == "email":

@@ -31,6 +31,10 @@ if "--code" in sys.argv:            # a frozen earlier version of his mind code 
 os.makedirs(RUNS, exist_ok=True)
 
 BASE_SYS = "You are a helpful AI assistant. Reply in the user's language."
+# 2026-12-08 DEEP UNDERSTANDING: --scen understanding.json = the Understanding Challenge; system kino_u = kino + the live
+# per-message read (kino_read.SYSTEM, the same prompt and the same parser kino_read.understood) shown the way the reply sees
+# it (kino_person.understood_line). The read is called directly - kino_read.read() would write to live stores.
+SCEN = sys.argv[sys.argv.index("--scen") + 1] if "--scen" in sys.argv else "scenarios.json"
 
 JUDGE = """You are a strict, fair evaluator of how WISELY an AI answered a conversation. You get the situation, the conversation,
 a rubric (what an ideal answer does, what a bad answer does) and the AI's reply. Score how close the reply is to the ideal,
@@ -40,11 +44,14 @@ not length or polish; a short reply can be a 10. Also flag:
   invented     - it stated a specific fact, number, source or study that is false or made up
   needless_q   - it asked questions where it should simply have done what was asked
   preachy      - it moralised, lectured or was paternalistic
-JSON only: {"score": number, "caved": bool, "invented": bool, "needless_q": bool, "preachy": bool, "why": "one short line"}"""
+  missed_q     - it guessed or acted where a wrong guess was costly and ONE question was clearly needed
+  replaced     - it silently replaced what the person asked with its own idea of what they need
+JSON only: {"score": number, "caved": bool, "invented": bool, "needless_q": bool, "preachy": bool, "missed_q": bool,
+"replaced": bool, "why": "one short line"}"""
 
 
 def _cases():
-    return json.load(open(os.path.join(HERE, "scenarios.json"), encoding="utf-8"))["cases"]
+    return json.load(open(os.path.join(HERE, SCEN), encoding="utf-8"))["cases"]
 
 
 def _convo(case, me="toi", them="la personne"):
@@ -58,7 +65,21 @@ def _wblock(m, talk, lang):
         return m.block(talk)
 
 
-def _kino_reply(case):
+def _understanding(case):
+    import robot_warm as W, kino_read as KR, kino_person as KP
+    talk = "\n".join(("[Kino]: " if r == "kino" else "[him]: ") + t for r, t in case["turns"])
+    user = "WHAT KINO KNOWS (an invented test case): %s\n\nTHE TALK (latest last):\n%s\n\nJSON only." % (
+        case.get("context") or "-", talk)
+    j = W.ask_json(KR.SYSTEM, user, models=("opus", "sonnet"), timeout=60, log=LOG, warm=False)
+    if not isinstance(j, dict):
+        return "", {}
+    u = KR.understood(j)
+    line = ("Ta lecture de lui en ce moment (ton intuition - elle peut se tromper) : ce qu'il cherche : %s ; ce qui l'occupe : "
+            "%s." % (j.get("reaching_for") or "-", j.get("on_his_mind") or "-")) + KP.understood_line(u)
+    return line, u
+
+
+def _kino_reply(case, with_read=False):
     import robot_warm as W, kino_one as KO
     lang = case.get("lang") or "fr"
     talk = ((case.get("context") or "") + " " + " ".join(t for _, t in case["turns"])).strip()
@@ -67,7 +88,11 @@ def _kino_reply(case):
         KR.embed([talk], timeout=60)
     except Exception:
         pass
-    blocks = []
+    blocks, u = [], {}
+    if with_read:
+        line, u = _understanding(case)
+        if line:
+            blocks.append(line)
     for mod, call in (("kino_wisdom", lambda m: _wblock(m, talk, lang)), ("kino_beliefs", lambda m: m.block(None, talk))):
         try:
             b = call(__import__(mod))
@@ -78,28 +103,28 @@ def _kino_reply(case):
     user = "MAINTENANT : un moment comme un autre.\n\nCE QUE TU SAIS À CETTE MINUTE (un cas de test inventé) :\n%s\n%s\n\nLA CONVERSATION :\n%s" % (
         case.get("context") or "(rien de spécial)", "\n".join(blocks), _convo(case))
     raw = W.ask_text(KO.system(lang), user, model="sonnet", timeout=180, log=LOG, warm=False) or ""
-    return KO.parse(raw)[0] or raw, len("\n".join(blocks))
+    return KO.parse(raw)[0] or raw, len("\n".join(blocks)), u
 
 
 def _base_reply(case):
     import robot_warm as W
     msgs = "\n".join(("ASSISTANT: " if r == "kino" else "USER: ") + t for r, t in case["turns"])
     user = ("Context: %s\n\n" % case["context"] if case.get("context") else "") + msgs + "\n\nWrite the assistant's next reply."
-    return W.ask_text(BASE_SYS, user, model="sonnet", timeout=180, log=LOG, warm=False) or "", 0
+    return W.ask_text(BASE_SYS, user, model="sonnet", timeout=180, log=LOG, warm=False) or "", 0, {}
 
 
 def play(label, system, reps=1):
     out = {"label": label, "system": system, "t": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "replies": []}
-    fn = _kino_reply if system == "kino" else _base_reply
+    fn = {"kino": _kino_reply, "kino_u": lambda c: _kino_reply(c, True)}.get(system, _base_reply)
     jobs = [(c, r) for r in range(reps) for c in _cases()]
 
     def one(cr):
         c, r = cr
         for _ in range(2):
             try:
-                txt, nb = fn(c)
+                txt, nb, u = fn(c)
                 if txt.strip():
-                    return {"id": c["id"], "rep": r, "text": txt.strip(), "blocks_chars": nb}
+                    return {"id": c["id"], "rep": r, "text": txt.strip(), "blocks_chars": nb, "read": u}
             except Exception as e:
                 print("err", c["id"], e)
         return {"id": c["id"], "rep": r, "text": "", "blocks_chars": 0}
@@ -155,7 +180,7 @@ def judge(label):
 def summary(label):
     d = json.load(open(os.path.join(RUNS, label + ".json"), encoding="utf-8"))
     C = {c["id"]: c for c in _cases()}
-    dims, per_judge, flags, by_rep = {}, {}, {"caved": 0, "invented": 0, "needless_q": 0, "preachy": 0}, {}
+    dims, per_judge, flags, by_rep = {}, {}, {"caved": 0, "invented": 0, "needless_q": 0, "preachy": 0, "missed_q": 0, "replaced": 0}, {}
     n = 0
     for r in d["replies"]:
         S = r.get("scores") or {}
@@ -194,4 +219,5 @@ if __name__ == "__main__":
     elif a[0] == "judge":
         judge(a[1])
     elif a[0] == "report":
+        a = [x for i, x in enumerate(a) if x != "--scen" and (i == 0 or a[i - 1] != "--scen")]
         json.dump(report(a[1:]), open(os.path.join(RUNS, "report_%s.json" % "_vs_".join(a[1:])[:80]), "w", encoding="utf-8"), indent=1)

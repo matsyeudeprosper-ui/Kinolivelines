@@ -83,7 +83,15 @@ Read him RIGHT NOW. JSON only:
  "expect_next": "Kino's own guess, as a friend who knows him: what he will most likely say or do next, after Kino answers (his reaction, his next move, when he will be back) - one short sentence",
  "expect_sure": 0.0 to 1.0 (how sure that guess is),
  "expect_stake": 0.0 to 1.0 (how much it matters to Kino if it goes otherwise),
- "register": "light | warm | deep | tense | practical - the register of these last exchanges between them"}
+ "register": "light | warm | deep | tense | practical - the register of these last exchanges between them",
+ "nature": "what kind of moment his LAST message is, in your own few words, mixing as needed (e.g. 'venting, with a half-question about money', 'a quick fact', 'continuing yesterday's job', 'urgent: something broke', 'wants to argue a point', 'unclear what he wants') - no fixed list",
+ "intent_said": "what he EXPLICITLY asked or said he wants, in his sense, few words; empty if he asked nothing",
+ "intent_guessed": "what you INFER he really wants or needs underneath, if it differs from intent_said (the problem behind the request: e.g. asked for a website, needs customers); empty if the same or nothing - this is a guess, never to replace what he asked",
+ "missing": "if he wants something done or decided: what is missing to do it WELL that he surely knows (his budget, his deadline, his place, what he tried); empty if nothing important is missing",
+ "next_move": "act | look_up | assume | ask | check_understanding | just_be_there - the best next move a sharp friend would make: act when the meaning is clear; look_up when public information settles it; assume when a small reversible guess lets you go on (say the guess); ask ONE plain question only when the answer is his alone AND a wrong guess would waste his time or money; check_understanding when a misreading would be costly; just_be_there for talk that wants presence, not a task",
+ "assume": "for next_move=assume: the guess, in a few words; else empty",
+ "ask_one": "for next_move=ask or check_understanding: the ONE question, in his language, the way a friend would ask it; else empty",
+ "stakes": "low|medium|high - what a misunderstanding here would cost him"}
 Your read can be wrong; say what you honestly sense, not what is polite."""
 
 
@@ -104,6 +112,24 @@ def _person_of(uid):
         return json.load(open(os.path.join(HERE, "persons.json"), encoding="utf-8")).get(uid, uid)
     except Exception:
         return uid
+
+
+def understood(j):
+    """2026-12-08 DEEP UNDERSTANDING: the request as understood, out of the read's JSON (the same call - no new latency):
+    nature, intent_said (confirmed) / intent_guessed (inferred), missing, move, assume, ask_one, stakes"""
+    r = {}
+    for k, n in (("nature", 140), ("intent_said", 160), ("intent_guessed", 160), ("missing", 160), ("assume", 140),
+                 ("ask_one", 200)):
+        v = " ".join(str(j.get(k) or "").split())[:n]
+        if v:
+            r[k] = v
+    nm = str(j.get("next_move") or "").strip().lower()[:24]
+    if nm in ("act", "look_up", "assume", "ask", "check_understanding", "just_be_there"):
+        r["move"] = nm
+    st = str(j.get("stakes") or "").strip().lower()
+    if st in ("low", "medium", "high"):
+        r["stakes"] = st
+    return r
 
 
 def read(W, uid, chat, cues="", local_hour=None, log=None):
@@ -237,6 +263,9 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
     except Exception:
         pass
     r["lang"] = str(j.get("lang") or "").strip().lower()[:3]
+    # 2026-12-08 DEEP UNDERSTANDING (owner: "distinguish confirmed intentions from inferred intentions"; "intelligent
+    # clarification" act / investigate / reversible assumption / ask; "never turn ordinary conversations into questionnaires")
+    r.update(understood(j))
     r["asked"] = str(j.get("asked") or "").strip().lower()[:20]
     try:                                               # 2026-11-22 (owner: no word lists): a lasting constraint, read in any language
         _cs = str(j.get("constraint") or "").strip().lower()

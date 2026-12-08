@@ -238,12 +238,38 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None):
     what = " ".join(str(what or "").split())
     if not what:
         return {"ok": False, "why": "empty"}
+    info = {}
     try:
-        same = (judge or (lambda u, c, t: which_job(u, c, t, delivered_paid=True)))(uid, cid, what)
+        same = (judge or (lambda u, c, t: which_job(u, c, t, delivered_paid=True, info=info)))(uid, cid, what)
     except Exception:
         same = None
+    if isinstance(same, dict):                  # a judge may answer {"id", "widens", "kind"}
+        info, same = same, same.get("id")
     if same:
         m0 = get(same) or {}
+        # 2026-12-08 DEEP UNDERSTANDING (owner: "obtain renewed approval when scope, costs or permissions materially change"):
+        # more than what was agreed on a QUOTED or PAID job in progress -> their yes first. The change is kept as waiting; when
+        # he brings the same addition back after telling them (their yes), it is approved and joins the job.
+        wid = str(info.get("widens") or "").strip()
+        if wid and m0.get("status") != "done" and (m0.get("paid") or m0.get("eur") or m0.get("ref")):
+            wait = [c for c in (m0.get("changes") or []) if c.get("approved") is False and time.time() - c["t"] < 48 * 3600]
+            if wait and time.time() - wait[-1]["t"] > 60:
+                def _ok(d):
+                    for x in d["missions"]:
+                        if x["id"] == same:
+                            for c in x.get("changes") or []:
+                                if c.get("approved") is False:
+                                    c["approved"], c["by"] = True, "their yes in the chat"
+                _mut(_ok)
+                update(same, note="SCOPE CHANGE AGREED by them: " + what[:600], status="open", next_h=0)
+                wake(same)
+                return {"ok": True, "mid": same, "joined": True, "why": "change agreed"}
+            if not wait:
+                update(same, change={"what": wid, "kind": info.get("kind"), "approved": False, "by": "asked in the chat"})
+            feedback(uid, "They asked for more than was agreed on \"%s\" (%s: %s). Before any work or charge on it: tell them "
+                          "plainly what it changes (price, time) and get their yes - then it joins the job."
+                     % (str(m0.get("title") or m0.get("what"))[:80], info.get("kind") or "scope", wid))
+            return {"ok": False, "mid": same, "joined": False, "why": "scope change needs their yes"}
         if m0.get("status") == "done" and m0.get("paid"):        # 2026-12-07 V2: a change to a delivered PAID job = a revision
             n = int(m0.get("revisions") or 0)
             if n >= REVISIONS_INCLUDED:
@@ -288,7 +314,9 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None):
 DEPTH_SYSTEM = """Rate a task someone asked for, any field of life. complexity 0-1: 0 = a simple thing anyone does the
 obvious way (a poem, a reminder, a quick fact); 0.5 = several steps or a choice of approach; 1 = the cause or the way is
 unknown, several plausible approaches compete, mistakes are costly, or nothing ready-made exists. importance 0-1: what is at
-stake for the person. JSON only: {"complexity": 0.0, "importance": 0.0, "why": "a few words"}"""
+stake for the person. Also, from the request alone: facts it states, what one would be ASSUMING to start, and what is
+missing that only the person knows (budget, deadline, place, what they tried...) - empty lists when none.
+JSON only: {"complexity": 0.0, "importance": 0.0, "why": "a few words", "facts": [], "assumptions": [], "missing": []}"""
 DEEP = 0.6                                     # at or above: root cause + competing strategies + experiment in his brief
 
 
@@ -300,8 +328,12 @@ def depth_of(what, ask=None):
             import robot_warm as W
             ask = lambda s, u: W.ask_json(s, u, models=("haiku",), timeout=60, log=os.path.join(HERE, "kino_missions.log"), warm=False)
         j = ask(DEPTH_SYSTEM, "THE TASK: " + str(what)[:800])
-        return {"c": max(0.0, min(1.0, float(j.get("complexity")))), "i": max(0.0, min(1.0, float(j.get("importance") or 0))),
-                "why": " ".join(str(j.get("why") or "").split())[:120]}
+        out = {"c": max(0.0, min(1.0, float(j.get("complexity")))), "i": max(0.0, min(1.0, float(j.get("importance") or 0))),
+               "why": " ".join(str(j.get("why") or "").split())[:120]}
+        seed = {k: j.get(k) for k in ("facts", "assumptions", "missing") if isinstance(j.get(k), list) and j.get(k)}
+        if seed:                               # 12-08 understanding seeded from the request, same call
+            out["seed"] = seed
+        return out
     except Exception:
         return None
 
@@ -350,7 +382,10 @@ def _know_it(mid, uid, what):
         _mut(lambda d: [x.__setitem__("competence", c) for x in d["missions"] if x["id"] == mid])
         dp = depth_of(what)                    # 12-08 genius: how much thinking this job deserves
         if dp:
+            seed = dp.pop("seed", None)
             _mut(lambda d: [x.__setitem__("depth", dp) for x in d["missions"] if x["id"] == mid])
+            if seed and not (get(mid) or {}).get("understanding"):
+                update(mid, understanding=seed)
         if c["level"] == "shaky":
             s = next((x for x in KS._load()["skills"] if x["id"] == c["skill"]), {})
             feedback(uid, "This kind of job (%s) has gone wrong for me before (%d tries, reliability %.0f%%)%s - promise them only "
@@ -414,7 +449,7 @@ def contracts_due(now=None):
     return out
 
 
-def which_job(uid, cid, text, delivered_paid=False):
+def which_job(uid, cid, text, delivered_paid=False, info=None):
     """2026-11-15 (owner's panel: the restaurant promise joined the Airbnb job, the Airbnb order paired with the restaurant
     jobs - word matching mixes things that share a town): which open job of this chat a promise or an order is really about
     -> its id, or None (a new thing). Decided the way a person files a note in the right folder.
@@ -435,12 +470,21 @@ def which_job(uid, cid, text, delivered_paid=False):
                           "A DIFFERENT deliverable is a separate project even for the same person, the same brand, the same town "
                           "or the same day (a logo and a bottle design are two jobs; a website and its social posts are two jobs) "
                           "- its scope and price are its own. When unsure, it is separate. "
-                          "Reply ONLY JSON {\"id\": \"<job id>\" or null}.", "JOBS:\n%s\n\nNEW ITEM: %s" % (lines, str(text)[:400]),
+                          "If it is the same job, also say whether the new item WIDENS what was agreed - more work, a higher "
+                          "cost, a shorter deadline or a new permission (a detail or a correction inside the agreed work does "
+                          "not widen it). "
+                          "Reply ONLY JSON {\"id\": \"<job id>\" or null, \"widens\": \"what it adds, few words\" or \"\", "
+                          "\"kind\": \"scope|cost|deadline|permission\"}.", "JOBS:\n%s\n\nNEW ITEM: %s" % (lines, str(text)[:400]),
                           model="sonnet", timeout=40)
         i = str(raw or "").find("{")
         j = json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else {}
         mid = j.get("id")
-        return mid if any(m["id"] == mid for m in J) else None
+        if not any(m["id"] == mid for m in J):
+            return None
+        if info is not None:
+            info["widens"] = " ".join(str(j.get("widens") or "").split())[:200]
+            info["kind"] = str(j.get("kind") or "scope").strip().lower()[:12]
+        return mid
     except Exception:
         return None
 
@@ -558,9 +602,83 @@ def delivered(mid):
         return False
 
 
+# 2026-12-08 DEEP UNDERSTANDING (owner: "dynamic problem representation" - original request, objective, confirmed facts,
+# assumptions, requirements, constraints, people/resources, capabilities, risks/permissions, deliverables, success criteria,
+# changes, evidence; "extend the existing mission and memory architecture rather than introduce duplicate project stores").
+# Already on the job: what (the original request), objective, done_when (success), log verify lines (evidence), road/failed.
+# New here, one dict: the rest. confirmed vs assumed are kept apart; an assumption he checks moves to facts.
+U_KEYS = {"facts": "confirmed by them or by evidence", "assumptions": "my guesses, not confirmed yet",
+          "requirements": "what they want / prefer", "constraints": "money, time, means, rules, dependencies",
+          "people": "people, places, accounts, resources involved", "missing": "what I lack (information they surely have, "
+          "a tool, a permission)", "risks": "what could go wrong, permissions needed", "deliverables": "what I agreed to hand over"}
+
+
+def confirmed_guesses(old, new):
+    """the assumptions that a confirmed fact now settles - by meaning (kino_recall), computed OUTSIDE the store lock"""
+    A = list((new.get("assumptions") if isinstance(new.get("assumptions"), list) else None) or (old or {}).get("assumptions") or [])
+    F = new.get("facts") if isinstance(new.get("facts"), list) else (old or {}).get("facts") or []
+    if not A or not F:
+        return set()
+    try:
+        import kino_recall as _R
+        out = set()
+        for a in A:
+            sc = _R.similar(a, F)
+            if sc and max(sc) >= 0.8:
+                out.add(" ".join(str(a).split())[:180])
+        return out
+    except Exception:
+        return set()
+
+
+def merge_understanding(old, new, drop=()):
+    out = dict(old or {})
+    for k in U_KEYS:
+        v = new.get(k)
+        if isinstance(v, str) and v.strip():
+            v = [v]
+        if isinstance(v, list):
+            vv = [" ".join(str(x).split())[:180] for x in v if str(x).strip()][:8]
+            if vv:
+                out[k] = vv
+    if drop:                                              # a guess now confirmed is no longer a guess
+        out["assumptions"] = [a for a in out.get("assumptions") or [] if a not in drop]
+    out["t"] = time.time()
+    return out
+
+
+def _change(c):
+    k = str(c.get("kind") or "scope").strip().lower()
+    return {"t": time.time(), "what": " ".join(str(c.get("what")).split())[:240],
+            "kind": k if k in ("scope", "cost", "deadline", "permission", "objective") else "scope",
+            "approved": c.get("approved") if isinstance(c.get("approved"), bool) else None,
+            "by": str(c.get("by") or "")[:40]}
+
+
+def understanding_block(m):
+    """the job as he understands it now - confirmed apart from guessed, what is missing, changes still waiting for a yes"""
+    u, L = m.get("understanding") or {}, []
+    for k, lab in (("facts", "CONFIRMED"), ("assumptions", "MY ASSUMPTIONS (check before they matter)"),
+                   ("requirements", "THEY WANT"), ("constraints", "CONSTRAINTS"), ("people", "PEOPLE/RESOURCES"),
+                   ("deliverables", "AGREED DELIVERABLES"), ("risks", "RISKS/PERMISSIONS")):
+        if u.get(k):
+            L.append("%s: %s" % (lab, "; ".join(u[k])))
+    if u.get("missing"):
+        L.append("MISSING: %s - what only they know: ONE plain question in your tell beats a long search; what is public: look "
+                 "it up; a small reversible guess: make it and say so." % "; ".join(u["missing"]))
+    wait = [c for c in (m.get("changes") or []) if c.get("approved") is False]
+    if wait:
+        L.append("CHANGES WAITING FOR THEIR YES (do not work on them, do not charge for them until they agree): " +
+                 "; ".join("%s (%s)" % (c["what"], c["kind"]) for c in wait[-3:]))
+    if not u and float((m.get("depth") or {}).get("c") or 0) >= 0.5:
+        L.append("(no understanding written yet: in your mission action give \"understanding\" {facts, assumptions, "
+                 "requirements, constraints, people, missing, risks, deliverables} - only what you know)")
+    return "\n".join(L)
+
+
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
            choices_=None, verified="", objective="", done_when=None, road="", failed="", root_cause="", strategies=None,
-           experiment=""):
+           experiment="", understanding=None, change=None):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
@@ -594,6 +712,17 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             if experiment:
                 m["experiment"] = " ".join(str(experiment).split())[:240]
         _mut(_ad)
+    if isinstance(understanding, dict) or isinstance(change, dict):
+        _drop = confirmed_guesses((get(mid) or {}).get("understanding"), understanding) if isinstance(understanding, dict) else set()
+
+        def _un(d):                            # 2026-12-08 DEEP UNDERSTANDING: the job's living representation
+            m = next((x for x in d["missions"] if x["id"] == mid), None)
+            if m is not None:
+                if isinstance(understanding, dict):
+                    m["understanding"] = merge_understanding(m.get("understanding"), understanding, _drop)
+                if isinstance(change, dict) and str(change.get("what") or "").strip():
+                    m["changes"] = ((m.get("changes") or []) + [_change(change)])[-12:]
+        _mut(_un)
     if title or stage or plan or step is not None:
         def _ts(d):
             m = next((x for x in d["missions"] if x["id"] == mid), None)
@@ -906,6 +1035,9 @@ def block(limit=6):
                     "%s (%s)" % (f.get("road") or "?", f.get("why")) for f in m["failed"][-5:])
             if not m.get("objective"):
                 _adp += "\n  (no objective written yet: in your mission action give \"objective\" and \"done_when\")"
+            _ub = understanding_block(m)       # 12-08 deep understanding: the job as he understands it now
+            if _ub:
+                _adp += "\n  " + _ub.replace("\n", "\n  ")
             _dpb = deep_block(m, "fr" if m.get("lang") == "fr" else "en")
             if _dpb:
                 _adp += "\n  " + _dpb.replace("\n", "\n  ")

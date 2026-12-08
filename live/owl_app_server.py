@@ -15922,13 +15922,6 @@ def _one_fresh(user, c, slim=False):
     # Rollback: robots/FAST_REPLY_OFF.flag
     def _p3():
         L = []
-        try:                                               # 2026-10-28 (engine 2): his gut read of them right now
-            import kino_person as _KPr
-            _br = _KPr.block_one(c.get("uid") or uid, cid)
-            if _br:
-                L.append(_br)
-        except Exception:
-            pass
         try:                                               # 2026-11-04 (kino_intent): what he wants to do with or for them
             if not slim:
                 _bi = __import__("kino_intent").block(_person(uid))
@@ -16020,6 +16013,13 @@ def _one_fresh(user, c, slim=False):
         return L
     _mk("3recall")
     L += _fresh3_ready((uid, c.get("id"), bool(slim)), _p3)
+    try:                                               # 2026-10-28 (engine 2) his gut read of them right now - 12-08 DEEP
+        import kino_person as _KPr                     # UNDERSTANDING: read live (a JSON read), not from the 6-h ready copy,
+        _br = _KPr.block_one(c.get("uid") or uid, cid) # so the request he understands is THIS one, not the one before
+        if _br:
+            L.append(_br)
+    except Exception:
+        pass
     _mk("3ready")
     _par_th[1].join(timeout=max(0.3, 3.5 - (time.time() - _par_t0)))   # 2026-11-21 (kino_debate): his views (12-07: <= 3.5 s)
     if _par.get("views"):

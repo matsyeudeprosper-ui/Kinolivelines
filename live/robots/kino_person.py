@@ -214,6 +214,33 @@ def set_read(uid, cid, r, t=None):
     _mut(f)
 
 
+def understood_line(r):
+    """2026-12-08 DEEP UNDERSTANDING: the request as understood - what he SAID (confirmed) apart from what you GUESS (inferred,
+    never put in place of what he asked), what is missing, and the next move a sharp friend would make. Plain, can be wrong."""
+    s = ""
+    if r.get("nature"):
+        s += " Ce moment, pour lui : %s." % r["nature"]
+    if r.get("intent_said"):
+        s += " Ce qu'il a DIT vouloir : %s." % r["intent_said"]
+    if r.get("intent_guessed"):
+        s += (" Ce que tu DEVINES derrière (une supposition, pas ce qu'il a demandé - ne la mets jamais à la place de sa "
+              "demande ; tu peux la lui proposer) : %s." % r["intent_guessed"])
+    mv = r.get("move")
+    if mv == "assume" and r.get("assume"):
+        s += " Il manque un détail, mais une supposition réversible te permet d'avancer : %s - dis-la en passant." % r["assume"]
+    elif mv in ("ask", "check_understanding") and r.get("ask_one"):
+        s += (" %s : une seule question, la sienne seule peut y répondre - %s (pas un questionnaire ; si ta mémoire a déjà "
+              "la réponse, sers-t'en)." % ("Te tromper ici lui coûterait" if r.get("stakes") == "high" else "Il te manque",
+                                          r["ask_one"]))
+    elif mv == "look_up":
+        s += " Ce qui manque se vérifie : regarde plutôt que de lui demander."
+    elif mv == "just_be_there":
+        s += " Ce n'est pas une tâche : il a besoin de présence, pas d'une solution."
+    if r.get("missing") and mv not in ("ask", "check_understanding", "just_be_there"):
+        s += " Ce qui manquerait pour bien faire : %s." % r["missing"]
+    return s
+
+
 def block_one(uid, cid):
     """for the one mind: his gut feeling about them right now (plain, can be wrong) + what was measured + how good his gut has been"""
     u = _load().get(uid) or {}
@@ -238,6 +265,10 @@ def block_one(uid, cid):
         # differ (the chart redraws, the feed lags); a person who suspects they are not looking at the same thing asks to see it
         s += (" Son écran et tes chiffres peuvent ne pas montrer la même chose (le graphique se redessine, les données ont du "
               "retard) : tu peux lui demander une capture d'écran plutôt que de défendre tes chiffres.")
+    try:                                               # 2026-12-08 DEEP UNDERSTANDING: what he asked vs what you guess
+        s += understood_line(r)
+    except Exception:
+        pass
     if r.get("calls") in ("no", "optional"):
         s += (" Son dernier message se suffit à lui-même : il clôt l'échange, rien n'appelle une réponse." if r["calls"] == "no" else
               " Son dernier message n'appelle pas vraiment de réponse.")
