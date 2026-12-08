@@ -205,7 +205,7 @@ input::placeholder{color:#6b7488}input:focus{outline:none;border-color:var(--acc
 .same{font-size:12.5px;color:var(--mu);text-align:center;margin:14px 0 0}
 .msg{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);color:#fecaca;border-radius:11px;padding:10px 12px;margin:0 0 16px;font-size:14px}
 .foot{text-align:center;color:var(--mu);font-size:12.5px;margin-top:22px}.foot a{color:var(--mu);text-decoration:none}.foot a:hover{color:var(--ink)}.foot p{margin:4px 0}
-#apk{display:none;margin-bottom:8px}#apk a{color:var(--acc);font-weight:600}</style></head><body><main data-tab="{{tab}}">
+#apk{display:none;margin-bottom:8px}#apk a{color:var(--acc);font-weight:600}#ios{display:none;margin-bottom:8px}#ios a{color:var(--acc);font-weight:600}#ios-how{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 14px;margin:0 0 10px;color:var(--ink)}#ios-how li{margin:8px 0}</style></head><body><main data-tab="{{tab}}">
 <div class="brand"><div class="av" aria-hidden="true"></div><h1>Kino Chat</h1><p class="s">{{sub}}</p></div>
 <div class="card">{{msg}}
 <div class="tabs" role="tablist"><button type="button" role="tab" id="tb-new" aria-controls="new" aria-selected="true">{{t_new}}</button><button type="button" role="tab" id="tb-in" aria-controls="in" aria-selected="false">{{t_in}}</button></div>
@@ -219,10 +219,11 @@ input::placeholder{color:#6b7488}input:focus{outline:none;border-color:var(--acc
 <div class="fld"><label for="l-pw">{{l_pw}}</label><div class="pw"><input id="l-pw" name="password" type="password" required maxlength="64" autocomplete="current-password"><button type="button" class="eye" aria-label="{{show}}" aria-pressed="false"><svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div></div>
 <button class="go">{{b_in}}</button><p class="same">{{same}}</p></form></div>
 </div>
-<div class="foot"><p id="apk"><a href="https://kinoverse26-byte.github.io/app/KinoChat.apk">{{apk}}</a></p><p>{{foot}}</p><p><a href="{{u_home}}">Kinoverse</a> &middot; <a href="{{u_privacy}}">{{privacy}}</a> &middot; <a href="{{u_terms}}">{{terms}}</a></p></div>
+<div class="foot"><p id="apk"><a href="https://kinoverse26-byte.github.io/app/KinoChat.apk">{{apk}}</a></p><p id="ios"><a href="#" id="ios-go">{{ios}}</a></p><div id="ios-how" hidden><ol><li>{{ios1}}</li><li>{{ios2}}</li><li>{{ios3}}</li></ol></div><p>{{foot}}</p><p><a href="{{u_home}}">Kinoverse</a> &middot; <a href="{{u_privacy}}">{{privacy}}</a> &middot; <a href="{{u_terms}}">{{terms}}</a></p></div>
 </main>
 <script>(function(){
 if(/Android/i.test(navigator.userAgent)&&!matchMedia('(display-mode: standalone)').matches&&document.referrer.indexOf('android-app://')<0)document.getElementById('apk').style.display='block';
+if((/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))&&navigator.standalone!==true){document.getElementById('ios').style.display='block';document.getElementById('ios-go').onclick=function(e){e.preventDefault();var h=document.getElementById('ios-how');h.hidden=!h.hidden}}
 var tabs={new:document.getElementById('tb-new'),in:document.getElementById('tb-in')};
 function show(t,focus){for(var k in tabs){var on=k===t;tabs[k].setAttribute('aria-selected',on);tabs[k].tabIndex=on?0:-1;document.getElementById(k).hidden=!on}
 if(focus){var i=document.getElementById(t).querySelector('input');if(i)i.focus({preventScroll:true})}}
@@ -246,6 +247,10 @@ var t0=(h==='in'||h==='new')?h:(d||(location.search.indexOf('out=1')>=0?'in':'')
         "same": T("Même compte que l'app OwlNest.", "Same account as the OwlNest app."),
         "show": T("Afficher le mot de passe", "Show password"), "hide": T("Masquer le mot de passe", "Hide password"),
         "apk": T("Installer l'app Android", "Install the Android app"),
+        "ios": T("Installer sur iPhone", "Install on iPhone"),
+        "ios1": T("Dans Safari, touche <b>Partager</b> (en bas ; sur les iPhone récents, dans le menu <b>•••</b>).", "In Safari, tap <b>Share</b> (bottom; on recent iPhones, in the <b>•••</b> menu)."),
+        "ios2": T("Choisis <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.", "Choose <b>Add to Home Screen</b>, then <b>Add</b>."),
+        "ios3": T("Ouvre Kino depuis son icône et connecte-toi une fois.", "Open Kino from his icon and sign in once."),
         "foot": T("Kino est une intelligence artificielle de Kinoverse.", "Kino is an artificial intelligence by Kinoverse."),
         "privacy": T("Confidentialité", "Privacy"), "terms": T("Conditions", "Terms"),
         "u_home": lp, "u_privacy": lp + "privacy.html", "u_terms": lp + "terms.html",

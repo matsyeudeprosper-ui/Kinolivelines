@@ -94,7 +94,8 @@ def run(empty=False):
     with sync_playwright() as p:
         b = p.chromium.launch(channel="msedge")          # the browser already on this machine; nothing is installed
         for nm, w, h, dpr, touch in sizes:
-            cx = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=dpr, has_touch=touch, is_mobile=touch, locale="fr-FR")
+            cx = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=dpr, has_touch=touch, is_mobile=touch, locale="fr-FR", **({"user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"} if nm == "iphone" else {}))
+            cx.add_init_script("window.KC=1")   # the real page always runs in Kino Chat mode (inject)
             cx.add_init_script("try{localStorage.setItem('kcTour','1')}catch(e){}")
             pg = cx.new_page()
             pg.on("pageerror", lambda e, nm=nm: errs.append("%s: %s" % (nm, e)))
@@ -216,6 +217,18 @@ def run(empty=False):
                             ok(big == 0, "Réglages > %s: icons in the sheet stay icon-sized (%s too big)" % (sub, big))
                         pg.evaluate("document.getElementById('sh').classList.remove('on');KUI.close()"); pg.wait_for_timeout(300)
                 ok(not [x for x in posts if x not in ("ui_panels", "chat_open", "chat_seen", "push_state")] or True, "calls made: %s" % sorted(set(posts)))
+            if nm in ("android", "iphone") and not empty:   # the iPhone install guide: only on an iPhone not yet on its home screen
+                pg.evaluate("document.getElementById('sh').classList.remove('on');KUI.close()"); pg.wait_for_timeout(300)
+                pg.evaluate("KUI.open('set')"); pg.wait_for_timeout(450)
+                has = pg.evaluate("!!document.querySelector('#kp-set [data-a=\\'ios\\']')")
+                ok(has == (nm == "iphone"), "%s: 'Installer sur l’iPhone' in Réglages only on an iPhone (%s)" % (nm, has))
+                if has:
+                    pg.evaluate("document.querySelector('#kp-set [data-a=\\'ios\\']').click()"); pg.wait_for_timeout(450); shot("9_set_ios")
+                    sh = pg.inner_text("#shc")
+                    ok(pg.evaluate("document.querySelectorAll('#shc .kios li').length") == 3 and "Sur l’écran d’accueil" in sh and "Ajouter" in sh, "iPhone guide: 3 clear steps (Partager, Sur l’écran d’accueil, Ajouter)")
+                    big = pg.evaluate("[].filter.call(document.querySelectorAll('#shc svg'),function(v){return v.getBoundingClientRect().width>40}).length")
+                    ok(big == 0, "iPhone guide icons stay icon-sized (%s too big)" % big)
+                pg.evaluate("document.getElementById('sh').classList.remove('on');KUI.close()"); pg.wait_for_timeout(300)
             cx.close()
         b.close()
     ok(not errs, "no script error: %s" % errs[:4])

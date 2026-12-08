@@ -42202,7 +42202,15 @@ class H(BaseHTTPRequestHandler):
                 sys.path.insert(0, _rdk)
             import kino_chatapp as _KCA
             if parts[0] == "kinochat.webmanifest":
-                self._send(json.dumps(_KCA.MANIFEST), "application/manifest+json")
+                _mf = dict(_KCA.MANIFEST)
+                try:                                  # 2026-12-09: an iPhone home screen app has its own storage - its icon
+                    import urllib.parse as _upm       # opens this person's chat link (only a well-formed one), not sign-in
+                    _st = (_upm.parse_qs(_upm.urlparse(self.path).query).get("s") or [""])[0]
+                    if re.match(r"^/[A-Za-z0-9_-]{4,80}/kinochat$", _st):
+                        _mf["start_url"] = _st
+                except Exception:
+                    pass
+                self._send(json.dumps(_mf), "application/manifest+json")
             else:
                 try:                                  # 2026-12-07: which place on kinoverseai.com brought this visit
                     import urllib.parse as _upq

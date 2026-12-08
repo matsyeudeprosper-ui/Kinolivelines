@@ -244,7 +244,7 @@ R.set=function(){var fs={'14px':T('Petit','Small'),'16px':T('Normal','Normal'),'
  body('set').innerHTML='<div class="kgrp">'+row('user',T('Kino et toi','Kino and you'),'','you')+row('bell','Notifications','','notif')+row('shield',T('Confidentialité','Privacy'),'','priv')+
   row('phone',T('Voix et appels','Voice and calls'),'','voice')+row('moon',T('Apparence','Appearance'),fs,'look')+'</div>'+
   '<div class="kgrp">'+row('globe',T('Langue','Language'),EN?'English':'Français','lang')+'</div>'+
-  '<div class="kgrp">'+row('users',T('Groupes','Groups'),'','groups')+row('card',T('Mes commandes','My orders'),'','orders')+row('gift',T('Inviter un ami','Invite a friend'),'','invite')+row('spark',T('Ce que Kino sait faire','What Kino can do'),'','tour')+'</div>'+
+  '<div class="kgrp">'+row('users',T('Groupes','Groups'),'','groups')+row('card',T('Mes commandes','My orders'),'','orders')+row('gift',T('Inviter un ami','Invite a friend'),'','invite')+(IOSI?row('phone',T('Installer sur l’iPhone','Install on iPhone'),'','ios'):'')+row('spark',T('Ce que Kino sait faire','What Kino can do'),'','tour')+'</div>'+
   (function(){var K=[media,groups,missions,gigSh,knowSh,starSh,lookSh,notifSh,momOpen,invite,clearChat],E=['💳','✨','🚪'],h='';
    MENU.forEach(function(m,i){if(K.indexOf(m[2])<0&&E.indexOf(m[0])<0)h+=row(m[0]==='🔍'?'search':'spark',esc(m[1]),'','x:'+i)});return h?'<div class="kgrp">'+h+'</div>':''})()+
   '<div class="kgrp">'+row('out',T('Me déconnecter','Sign out'),'','out')+'</div>'};
@@ -321,5 +321,22 @@ jobCards=function(){try{
 var _jobOpen=jobOpen;
 jobOpen=function(){_jobOpen();try{var h=document.querySelector('#shc h3');if(h&&!h.nextElementSibling.classList.contains('jsub')){var n=(C.jobs||[]).filter(function(j){return j.status!=='done'}).length;
  h.insertAdjacentHTML('afterend','<div class="jsub">'+(n>1?T('Détail de tes '+n+' missions en cours','Your '+n+' jobs in progress'):T('Détail de ta mission en cours','Your job in progress'))+'</div>')}}catch(e){}};
+// 2026-12-09 (owner: "a version for iPhones... download, install, boom"): Apple allows no install file outside the store, so
+// the honest path is Safari's "Add to Home Screen". The guide shows only on an iPhone/iPad that has not done it yet. The home
+// screen app keeps its own storage apart from Safari, so its icon must open this person's own chat link, not the sign-in page.
+var IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+var IOSI=!!window.KC&&IOS&&!(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches);
+if(IOSI&&/^\/[A-Za-z0-9_-]+\/kinochat$/.test(location.pathname)){try{var _mf=document.querySelector('link[rel=manifest]');if(_mf)_mf.href='/kinochat.webmanifest?s='+encodeURIComponent(location.pathname)}catch(e){}}
+function iosSh(){var sf=!/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent),sv=function(d){return '<svg class="k" viewBox="0 0 24 24"><path d="'+d+'"/></svg>'};
+ sheet('<h3>'+T('Kino sur ton iPhone','Kino on your iPhone')+'</h3><p>'+T('Une icône sur ton écran d’accueil, comme une appli : Kino s’ouvre en plein écran, sans barre de navigateur.','An icon on your home screen, like an app: Kino opens full screen, with no browser bar.')+'</p>'+
+ '<ol class="kios"><li><span>'+sv('M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v14')+'</span><div>'+(sf?T('Dans Safari, touche le bouton <b>Partager</b> (en bas de l’écran ; sur les iPhone récents, il est dans le menu <b>•••</b>)','In Safari, tap the <b>Share</b> button (bottom of the screen; on recent iPhones it sits in the <b>•••</b> menu)'):T('Touche le bouton <b>Partager</b> de ton navigateur','Tap your browser’s <b>Share</b> button'))+'</div></li>'+
+ '<li><span>'+sv('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 8v8M8 12h8')+'</span><div>'+T('Choisis <b>Sur l’écran d’accueil</b> (fais défiler la liste si besoin)','Choose <b>Add to Home Screen</b> (scroll the list if needed)')+'</div></li>'+
+ '<li><span>'+ic('check')+'</span><div>'+T('Touche <b>Ajouter</b>. C’est fait : ouvre Kino depuis son icône.','Tap <b>Add</b>. Done: open Kino from his icon.')+'</div></li></ol>'+
+ '<p class="kiosn">'+T('Pour recevoir ses messages en notification : iPhone à jour (iOS 16.4 ou plus), puis ouvre Kino depuis l’icône et accepte les notifications.','To get his messages as notifications: an up-to-date iPhone (iOS 16.4 or later), then open Kino from the icon and allow notifications.')+'</p>')}
+if(IOSI){ACT.ios=iosSh;
+ try{var _n=+(localStorage.getItem('kcIosN')||0)+1;localStorage.setItem('kcIosN',_n);
+  if(_n>=2&&!localStorage.getItem('kcIosTip'))setTimeout(function tip(){var sh=$('sh'),t=document.activeElement;
+   if((sh&&sh.classList.contains('on'))||(t&&/TEXTAREA|INPUT/.test(t.tagName))||STACK.length){setTimeout(tip,30000);return}
+   localStorage.setItem('kcIosTip','1');iosSh()},25000)}catch(e){}}
 window.KUI={open:open,close:closeAll,state:state,show:show};
 })();
