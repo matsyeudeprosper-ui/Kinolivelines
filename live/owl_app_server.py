@@ -21158,6 +21158,12 @@ def _one_memory(user, c):
             L.append("Ton humeur de fond ces derniers jours : %s. D'où elle vient, du plus récent : %s." % (_ms["label"], " ; ".join(_mw)))
     except Exception:
         pass
+    try:                                               # 2026-12-08 (owner: "he doesn't know how he looks ... how the interface looks"): his face and the screen this person sees
+        _rc()
+        import kino_face as _KFk
+        L += _KFk.know(user.get("id"), os.path.exists(os.path.join(DIR, "kino_ui2.on")) or _ui2_preview(user))
+    except Exception:
+        pass
     try:                                               # round 4: your tastes - the ones you have said, kept consistent
         _sdt = _jload(os.path.join(DIR, "robots", "kino_said.json"), {}) or {}
         _tst = [str(x.get("what")) for x in (_sdt.get("items") or []) if x.get("kind") == "taste"][-8:]
@@ -29242,7 +29248,13 @@ def _kino_presence(user, c):
             kwhy = F2[0].get("why") or ""
     except Exception:
         pass
-    return {"kst": kst, "km": km, "kwhy": kwhy}
+    kf = None                                          # 2026-12-08: his face is drawn from his real state (kino_face), never from a guess
+    try:
+        import kino_face as _KFc
+        kf = _KFc.read(uid)
+    except Exception:
+        pass
+    return {"kst": kst, "km": km, "kwhy": kwhy, "kf": kf}
 
 
 def _trade_epoch(w):

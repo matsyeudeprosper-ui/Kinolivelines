@@ -67,10 +67,10 @@ html.ui2 .orb:after,html.ui2 header>.av:after,html.ui2 #call .av:after,html.ui2 
  box-shadow:inset 0 0 calc(var(--o)*.16) rgba(0,10,20,.55),inset 0 calc(var(--o)*-.05) calc(var(--o)*.14) rgba(40,140,255,.45)}
 /* the body of the sphere: a painted current (review/ui2/make_orb.py), turning slowly. Transform only - no blur, no filter */
 html.ui2 .orb:before,html.ui2 header>.av:before,html.ui2 #call .av:before,html.ui2 #mvh .av:before{content:"";position:absolute;inset:0;border-radius:50%;z-index:1;background:var(--orb-a) center/cover no-repeat;
- animation:korb var(--spin) linear infinite;will-change:transform}
+ animation:korb calc(var(--spin)*var(--pace,1)) linear infinite;will-change:transform}
 /* light threads turning the other way */
 html.ui2 .orb>i,html.ui2 header>.av>i,html.ui2 #call .av>i,html.ui2 #mvh .av>i{position:absolute;inset:0;border-radius:50%;z-index:2;display:block;background:var(--orb-b) center/cover no-repeat;
- animation:korb calc(var(--spin)*.7) linear infinite reverse;will-change:transform}
+ animation:korb calc(var(--spin)*var(--pace,1)*.7) linear infinite reverse;will-change:transform}
 @keyframes korb{to{transform:rotate(360deg)}}
 @keyframes kbreath{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
 @keyframes kpulse{0%,100%{box-shadow:0 0 calc(var(--o)*.12) rgba(34,214,140,.3),0 0 0 1px rgba(60,240,170,.35)}50%{box-shadow:0 0 calc(var(--o)*.22) rgba(34,214,140,.6),0 0 0 1px rgba(60,240,170,.6)}}
@@ -81,6 +81,11 @@ html.ui2 [data-s="think"]{--spin:6s}
 html.ui2 [data-s="work"]{--spin:11s;animation:kpulse 2.4s ease-in-out infinite}
 html.ui2 [data-s="study"]{--spin:18s;animation:kbreath 4s ease-in-out infinite}
 html.ui2 [data-s="rest"]{--spin:70s;filter:saturate(.55) brightness(.8)}
+/* his face follows his real state (robots/kino_face.py -> kf, set by face() in kino_ui2.js): one light for the family of
+   feeling that is strongest now, the pace from his energy, the brightness from his mood of the last days. No reading = his own colours */
+html.ui2 .orb>b,html.ui2 header>.av>b,html.ui2 #call .av>b,html.ui2 #mvh .av>b{position:absolute;inset:0;border-radius:50%;z-index:2;display:block;pointer-events:none;
+ background:var(--tint,transparent);opacity:var(--ti,0);mix-blend-mode:color;transition:opacity 1.8s ease,background-color 1.8s ease}
+html.ui2 .orb,html.ui2 header>.av{transition:filter 1.8s ease}
 html.ui2.kp-open header>.av:before,html.ui2.kp-open header>.av>i,html.ui2.kp-open header>.av{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){html.ui2 .orb:before,html.ui2 .orb>i,html.ui2 header>.av:before,html.ui2 header>.av>i,html.ui2 .orb,html.ui2 header>.av,html.ui2 #call .av:before,html.ui2 #call .av>i,html.ui2 #mvh .av:before,html.ui2 #mvh .av>i{animation:none!important}
  html.ui2 .kp,html.ui2 .kp .kpc,html.ui2 .m{transition:none!important;animation:none!important}}
@@ -137,6 +142,18 @@ html.ui2 #rbar{background:var(--k-glass);border:1px solid var(--k-line);border-r
 html.ui2 #jobd.on,html.ui2 #jobq.on{background:var(--k-glass);border:1px solid var(--k-line);border-radius:var(--r-3);margin:4px 14px 0;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 html.ui2 #menu{display:none!important}
 
+/* ---------- the three ways to send something (opened by +): one glass sheet, three tiles */
+html.ui2 body>#atm{left:12px;right:12px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;padding:10px;gap:8px;border-radius:var(--r-5);
+ background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 40%),color-mix(in srgb,var(--k-bg) 80%,#2a3b45);border:1px solid var(--k-line2);box-shadow:var(--k-sh);font-family:var(--k-font)}
+html.ui2 #atm.on{animation:kup .26s var(--k-ease)}
+html.ui2 #atm .katm{gap:10px;padding:16px 4px 13px;border-radius:var(--r-4);background:var(--k-glass2);border:1px solid var(--k-line);color:var(--k-ink);
+ font:600 13.5px/1.2 var(--k-font);letter-spacing:.005em;transition:transform .16s var(--k-ease),background .16s;-webkit-tap-highlight-color:transparent}
+html.ui2 #atm .katm:active{transform:scale(.95);background:rgba(255,255,255,.09)}
+html.ui2 #atm .katm i{width:52px;height:52px;border-radius:17px;color:var(--c);background:linear-gradient(150deg,color-mix(in srgb,var(--c) 26%,transparent),color-mix(in srgb,var(--c) 7%,transparent));
+ border:1px solid color-mix(in srgb,var(--c) 34%,transparent);box-shadow:0 8px 22px -8px var(--c),0 1px 0 rgba(255,255,255,.1) inset}
+html.ui2 #atm .katm i svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+html.ui2 #atm .kfimg{--c:var(--k-acc)}html.ui2 #atm .kfcam{--c:var(--k-cy)}html.ui2 #atm .kfdoc{--c:#5b9bff}
+html.ui2 #atm .katm span{opacity:.92}
 /* ---------- sheets the page already had (payments, notifications, look...): same glass, same radius */
 html.ui2 .sh{background:rgba(2,6,9,.55)!important;z-index:70}
 html.ui2 .shc{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 26%),var(--k-glass)!important;border:1px solid var(--k-line)!important;border-bottom:0!important;

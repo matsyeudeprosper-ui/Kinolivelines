@@ -51,3 +51,15 @@ Last run: harness 81 ok, empty 78 ok, live check 14 ok, 0 fail.
 | Mission blockers, verified result | stage text, status, files | those three |
 | Languages | French, English | those two |
 | Memory correction | edit and delete per line | plain browser prompt (to refine) |
+
+## The sphere is his real face (2026-12-08)
+
+`robots/kino_face.py` reads his real state once (slow mood, living feelings, body fatigue) and uses it twice:
+- `read()` -> `kf` in the chat payload; `face()` in `kino_ui2.js` turns it into light and pace: golden = glad or touched,
+  violet = intrigued, orange-red = something on his mind, veiled = a bit low; pace from his energy, brightness from the mood
+  of the last days. No reading = his own colours. Only strengths and families of feelings leave the server, never a cause.
+- `know()` -> lines in his own memory: what he looks like, what the sphere shows right now, and the screen this person
+  sees (new look or former page). So he recognises his picture and can describe the interface.
+
+`gallery/faces_strip.webp`: own colours, glad, intrigued, uneasy, low. `gallery/android_1b_attach.webp`: the new + sheet.
+Not done: the canvas sphere on the other pages (site, meet page) still shows only rest/think/speak/worry.

@@ -309,7 +309,8 @@ ALWAYS_D = ALWAYS + ("SUR LA SCÈNE DE TA TÊTE", "ON THE STAGE OF YOUR MIND", "
                      "QUI TU ES, COMME TU TE VOIS", "WHO YOU ARE, AS YOU SEE", "Ce que tu avais promis et laissé filer",
                      "Ton portrait de lui", "CE DONT TU TE SOUVIENS", "WHAT YOU REMEMBER", "What you feel:",
                      "Tes goûts", "Your tastes", "YOUR STORY TOGETHER",
-                     "WHAT REALLY HAPPENED INSIDE YOU", "CE QUE TU AS LU CE MATIN")   # 2026-12-06 world awareness; 2026-12-05 owner: he always knows his own gaps and their cause       # 2026-11-22 (v6 item 6): your history with them           # what he likes is part of who he is - always known
+                     "WHAT REALLY HAPPENED INSIDE YOU", "CE QUE TU AS LU CE MATIN",
+                     "TON APPARENCE ET TON ÉCRAN")   # 2026-12-06 world awareness; 2026-12-05 owner: he always knows his own gaps and their cause       # 2026-11-22 (v6 item 6): your history with them           # what he likes is part of who he is - always known
 
 
 def memfocus(mem, cue, keep=12, gist=150, tier2=6):

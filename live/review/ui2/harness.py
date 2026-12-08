@@ -47,7 +47,7 @@ def data(empty=False):
              "step": 2, "started": True, "eta": 0, "end": t - 86400, "t": t - 190000, "eur": 20.0, "paid": True, "watch": False}]
     msgs.insert(0, {"role": "file", "file": "affiche.pdf", "name": "Affiche salon.pdf", "t": t - 86400})
     msgs.insert(1, {"role": "ai", "text": "Regarde aussi https://example.org/modele-cv pour l’inspiration.", "t": t - 86000})
-    chat = {"id": "c1", "msgs": msgs, "km": "happy", "status": "", "orders": [],
+    chat = {"id": "c1", "msgs": msgs, "km": "happy", "kf": {"v": 0.5, "e": 0.75, "tone": "warm", "ti": 0.6}, "status": "", "orders": [],
             "jobs": [{"id": j["id"], "title": j["title"], "stage": j["stage"], "status": j["status"], "plan": j["plan"], "step": j["step"],
                       "eta": j["eta"], "t": j["t"], "end": j["end"]} for j in jobs]}
     panels = {"ok": True, "now": {"act": "study"}, "jobs": jobs, "jobs_ok": True,
@@ -88,6 +88,8 @@ def run(empty=False):
         res.append((bool(c), what))
 
     sizes = [("android", 412, 915, 2.6, True), ("iphone", 390, 844, 3, True), ("small", 320, 568, 2, True), ("phone360", 360, 800, 2.5, True), ("desktop", 1440, 900, 1, False)]
+    if os.environ.get("KUI_ONLY"):
+        sizes = [x for x in sizes if x[0] in os.environ["KUI_ONLY"].split(",")]   # a quick look at one size
     tag = "empty_" if empty else ""
     with sync_playwright() as p:
         b = p.chromium.launch(channel="msedge")          # the browser already on this machine; nothing is installed
@@ -113,6 +115,10 @@ def run(empty=False):
                 ok(pg.evaluate("document.querySelector('header>.av').getAttribute('data-s')") == ("avail" if empty else "study"), "the sphere shows the state the server gave")
                 pg.fill("#tx", "un message à moitié écrit")
                 pg.evaluate("document.getElementById('chat').scrollTop=40")
+            pg.click("#att2"); shot("1b_attach")
+            ok(pg.evaluate("document.querySelectorAll('#atm.on .katm svg').length") == 3, nm + ": gallery, camera, document open as three drawn tiles")
+            ok(pg.evaluate("[].every.call(document.querySelectorAll('#atm .katm'),function(b){return !!document.getElementById(b.dataset.f)})"), nm + ": each tile still opens its picker")
+            pg.evaluate("document.getElementById('atm').classList.remove('on')")
             pg.click("#menub"); shot("2_menu")
             ok(pg.evaluate("KUI.state&&document.querySelector('#kp-nav.on')!==null"), nm + ": the menu slides in")
             names = pg.evaluate("[].map.call(document.querySelectorAll('#kp-nav [data-go] span'),function(x){return x.textContent})")
@@ -126,6 +132,15 @@ def run(empty=False):
                 over = pg.evaluate("(function(){var p=document.querySelector('#kp-%s .kpb');return p.scrollWidth-p.clientWidth})()" % go)
                 ok(over <= 1, "%s: panel %s has no sideways overflow (%s)" % (nm, go, over))
                 shot(f)
+                if go == "now" and nm == "android" and not empty:
+                    o = "#kp-now .know .orb"
+                    ok(pg.evaluate("getComputedStyle(document.querySelector('%s')).getPropertyValue('--tint').trim()" % o) == "#ffcf4d", "the sphere takes the light of his real feeling (glad -> golden)")
+                    ok("Ma sphère" in pg.inner_text("#kp-now") and "dorée" in pg.inner_text("#kp-now"), "the panel says in his words what the sphere shows")
+                    for tn, col, sat in (("own", "transparent", 1), ("warm", "#ffcf4d", 1), ("curious", "#a06bff", 1), ("uneasy", "#ff5a2e", 1), ("low", "transparent", .6)):
+                        pg.evaluate("(function(){var s=document.querySelector('%s').style;s.setProperty('--tint','%s');s.setProperty('--ti','%s');s.filter='%s'})()" % (o, col, "0" if col == "transparent" else ".6", "" if sat == 1 else "saturate(%s) brightness(.92)" % sat))
+                        pg.wait_for_timeout(2100)
+                        bb = pg.locator(o).bounding_box()
+                        pg.screenshot(path=os.path.join(OUT, "face_%s.png" % tn), clip={"x": bb["x"] - 12, "y": bb["y"] - 12, "width": bb["width"] + 24, "height": bb["height"] + 24})
                 if go == "jobs" and nm == "android" and not empty:
                     ok("50 %" in pg.inner_text("#kp-jobs"), "progress = steps done / steps planned (2 of 4)")
                     pg.click("#kp-jobs [data-tab='next']"); shot("4b_jobs_next")
