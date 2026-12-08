@@ -11,6 +11,9 @@ What a person let Kino do IN THEIR NAME, per mission. Six separate kinds of auth
   purchase   pay / order something for them                          - their yes with an amount; the payment rail checks again
   disclose   share their details (name, phone, address, documents)   - only the fields they named
   commit     sign, book, accept a contract or a binding date         - their explicit yes for THAT commitment
+  publish    put something online in their name (their site, page)   - their yes for THAT content in THAT place; no money in
+             it (2026-12-08: it was filed under commit, which needs an amount - a member's "put it on my site" could
+             never be recorded, and her site could not be updated)
 
 How a grant is recorded: Kino writes the grant with the person's OWN words (quote). The code checks the quote really is in that
 person's chat (a message they wrote, last 30 days) - a grant Kino imagined is refused. Then every act inside that scope goes
@@ -49,7 +52,7 @@ try:
 except Exception:
     _LK = threading.RLock()
 
-ACTS = ("research", "contact", "negotiate", "purchase", "disclose", "commit")
+ACTS = ("research", "contact", "negotiate", "purchase", "disclose", "commit", "publish")
 IMPLIES = {"negotiate": ("contact",)}             # negotiating means talking to them; nothing else is implied
 QUOTE_DAYS = 30
 DEFAULT_H = 14 * 24                               # a grant with no stated duration
@@ -144,7 +147,8 @@ def _mission(scope):
 _JUDGE_SYS = """You check whether a person really authorised an assistant to act IN THEIR NAME. You get: the mission, what the
 assistant had proposed just before, the person's own message, and what the assistant now claims it was allowed to do.
 Kinds of act (one never implies a heavier one): contact (write to / call someone for them), negotiate (discuss price or terms),
-purchase (pay or order), disclose (share their personal details), commit (sign, book, accept something binding).
+purchase (pay or order), disclose (share their personal details), commit (sign, book, accept something binding),
+publish (put something online in their name - on their own site or page - with nothing to pay; the recipient is that place).
 Read the person's message in its context. A yes covers only what was actually proposed to them or what they said themselves.
 A general yes, a yes to something else, politeness, or a question is NOT an authorisation. Never fill a gap in their favour.
 JSON only: {"about_this_mission": true|false, "acts": [the kinds they clearly said yes to - maybe none],
@@ -174,7 +178,7 @@ def grant(scope, uid, cid, acts, quote, max_eur=None, fields=(), counterpart="",
     acts = [a for a in (acts if isinstance(acts, (list, tuple)) else str(acts or "").replace(",", " ").split()) if a in ACTS]
     acts = [a for a in acts if a != "research"]
     if not acts:
-        return "say which kind: %s" % ", ".join(ACTS[1:])
+        return "say which kind, in \"acts\" (a list): %s" % ", ".join(ACTS[1:])
     money = [a for a in acts if a in ("purchase", "commit")]
     if money and max_eur is None:
         return "a %s needs the amount they agreed (max_eur)" % "/".join(money)

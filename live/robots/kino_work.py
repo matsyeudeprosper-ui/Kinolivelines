@@ -1108,7 +1108,7 @@ def _mind(person, uid):
     try:                                       # 2026-12-08: what each due mission's person delegated (act inside it, never beyond)
         import kino_missions as KMab, kino_authority as KAUb
         L.append("AUTHORITY (in a person's name): authority (\"for\" the mission, \"acts\" from research|contact|negotiate|"
-                 "purchase|disclose|commit, \"quote\" THEIR exact words from the chat, \"max_eur\" for money, \"fields\" the details "
+                 "purchase|disclose|commit|publish (publish = put it online in their name, nothing to pay), \"quote\" THEIR exact words from the chat, \"max_eur\" for money, \"fields\" the details "
                  "they let you share, \"counterpart\" WHO it is with - needed for purchase / commit / disclose, and for contact "
                  "unless they left the choice to you, optional \"until_h\") records their yes ONCE for that mission; then act "
                  "without asking again. Their yes is READ: it must be about THIS mission, for that recipient, amount and details - "
@@ -1251,7 +1251,7 @@ def _test_mission(j):
 #   - what a message in their name SHARES about them is read before it leaves (kino_authority.leaks)
 ON_BEHALF = {"email": "contact", "fbhand": "contact", "xhand": "contact", "telegram": "contact", "whatsapp_open": "contact",
              "help_task": "contact", "help_ask": "contact", "help_offer": "contact", "social_post": "contact",
-             "social_reply": "contact", "ads_boost": "purchase", "deploy": "commit", "domain": "commit"}
+             "social_reply": "contact", "ads_boost": "purchase", "deploy": "publish", "domain": "commit"}
 NEEDS_MISSION = ("email", "fbhand", "help_task", "help_ask", "help_offer")     # third parties: never loose in a missions session
 OWN_CARES = ("market", "friends", "cards", "wall", "lab", "memory", "replies", "team", "own")   # his own business sessions
 # 2026-12-08 round 3: EVERY consequential action has exactly one gate, named here (a test checks the table is complete):
@@ -1282,7 +1282,7 @@ def _not_delegated(a, j):
     ref = str(j.get("for") or j.get("mission") or "").strip()
     if not ref:
         care = getattr(_CARE, "kind", None)       # unset (an unknown caller) = not his own business -> closed
-        if (a in NEEDS_MISSION or act in ("purchase", "commit")) and care not in OWN_CARES:
+        if (a in NEEDS_MISSION or act in ("purchase", "commit", "publish")) and care not in OWN_CARES:
             return ("NOT SENT - say which mission this serves (\"for\": the mission id). A message, a purchase or a commitment "
                     "for a person's mission never goes without it; that mission's authority (their recorded yes) decides.")
         return ""
@@ -1571,7 +1571,8 @@ def _act0(j, person, W=None):
             m = KMau.get(str(j.get("for") or j.get("mission") or j.get("id") or "").strip())
             if not m:
                 return "no such mission - authority is always for one mission (for)"
-            return KAU.grant(m["id"], m.get("uid"), m.get("cid"), j.get("acts") or [], str(j.get("quote") or ""),
+            # the kinds, however he named the field (he once sent "kind": the refusal said "say which kind")
+            return KAU.grant(m["id"], m.get("uid"), m.get("cid"), j.get("acts") or j.get("act") or j.get("kind") or [], str(j.get("quote") or ""),
                              max_eur=j.get("max_eur"), fields=j.get("fields") if isinstance(j.get("fields"), list) else (),
                              counterpart=str(j.get("counterpart") or ""), until_h=j.get("until_h"), what=str(j.get("what") or ""))
         except Exception as e:
