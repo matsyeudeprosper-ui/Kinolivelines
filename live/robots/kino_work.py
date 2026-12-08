@@ -2174,6 +2174,10 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         _log("%s START %s | %s" % (person, task[:150], rec["why"][:100]))
         diary("I sat down at my computer: %s" % task)
         hist = []
+        try:                                  # 2026-12-08: what really comes back in this session is what the second look
+            __import__("kino_verify").session(hist)      # (kino_verify) reads when a job leaves his hands
+        except Exception:
+            pass
         # 2026-11-12 (Pekos chat): at step 25 of 27 the steps that POSTED two replies (steps 8-9) had left hist[-18:] and the
         # task still listed the mission as due -> he posted again, was refused, and told Pekos "nothing is posted yet".
         # What he did in the world this session stays in front of him to the end; a missions session re-reads the due list.
@@ -2249,6 +2253,10 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                                  str(j.get("text") or j.get("content") or "")[:150])
                     except Exception:
                         pass
+        try:
+            __import__("kino_verify").session(None)
+        except Exception:
+            pass
         if _doing_cids:
             doing_end(_doing_cids)
         try:

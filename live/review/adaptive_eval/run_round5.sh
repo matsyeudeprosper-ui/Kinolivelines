@@ -3,7 +3,7 @@
 # for Kino's own work was reached (eval_allowance.KEEP_USD), so its last steps did nothing. This chain WAITS for that room to
 # come back (the next UTC day) before each step - it never touches the protection - and does what is still owed, most useful
 # first, inside what is left of the 25 USD:
-#   1. the base model judged (round 3 comparison)   2. base vs kino_v4 on harness 2, in pairs of 4 jobs
+#   1. base vs kino_v5 (= v4 + the second look, kino_verify) on harness 2 (14 steps), in pairs of 4 jobs
 #   3. learning transfer (ap3) judged               (the earlier versions v1/v2 only if the allowance still has room)
 cd "$(dirname "$0")/../.."
 E="python -X utf8 review/adaptive_eval/adaptive_eval.py"
@@ -16,14 +16,14 @@ room() {
     sleep 900
   done
 }
-room "judge ap2_base"; $E judge ap2_base --set applied
+# (the base model on the OLD harness is not judged: old-harness numbers are not compared with harness 2 - owner 08/12)
 for C in a_unknown_api,a_missing_tool,a_unreliable_helper,a_failed_integration \
          a_qualification,a_helpers_compete,a_multi_agent,a_changing \
          a_competing_providers,a_misleading_claim,a_intl_logistics,a_digital_physical; do
-  room "r4 base $C"; $E play r4_base base --set applied --lib ap2 --h2 --ids $C
-  room "r4 kino_v4 $C"; $E play r4_kino_v4 kino_v4 --set applied --lib ap2 --h2 --ids $C
-  room "r4 judge base"; $E judge r4_base --set applied --h2
-  room "r4 judge kino_v4"; $E judge r4_kino_v4 --set applied --h2
+  room "r4 base $C"; $E play r5_base base --set applied --lib ap2 --h2 --ids $C
+  room "r5 kino_v5 $C"; $E play r5_kino_v5 kino_v5 --set applied --lib ap2 --h2 --ids $C
+  room "r4 judge base"; $E judge r5_base --set applied --h2
+  room "r4 judge kino_v5"; $E judge r5_kino_v5 --set applied --h2
   if [ "$C" = "a_qualification,a_helpers_compete,a_multi_agent,a_changing" ]; then
     room "judge ap3"; $E judge ap3_kino_v3 --set applied
   fi

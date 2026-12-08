@@ -828,6 +828,42 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             except Exception as _e:
                 note = ((note + " | ") if note else "") + "deliverable check could not run: %s" % str(_e)[:120]
 
+    # 2026-12-08 (owner: "never declares success without sufficient evidence ... maintains ownership of the mission until genuine
+    # completion or a justified blocker ... improve the actual execution mechanisms"): THE SECOND LOOK (kino_verify). Until now
+    # his own sentence "verified: ..." closed a job. Now, when a job leaves his hands in a work session (done, or given back as
+    # stuck), another mind that did not do the work reads what REALLY came back in the session and in the job's history, and
+    # says point by point whether it sees it. Not seen -> the job stays his, with what is missing named. It comes back at most
+    # kino_verify.MAX_BACK times, then closes with what is unverified written on the job - never as a clean success.
+    _rv_log = None
+    if status in ("done", "stuck"):
+        try:
+            import kino_verify as _KV
+            if getattr(_KV._TL, "hist", None) is not None:
+                _mv = get(mid) or {}
+                _cl = "done" if status == "done" else "handback"
+                _nb = sum(1 for x in _mv.get("log") or [] if x.get("kind") == "review" and x.get("closing") == _cl
+                          and not x.get("ok") and float(x.get("t") or 0) > float(_mv.get("reopened_t") or 0))
+                _rv = _KV.review(_mv.get("what") or "", _mv.get("done_when") or [], verified or tell or note,
+                                 _KV.record(["%s: %s" % (x.get("kind"), x.get("text")) for x in (_mv.get("log") or [])[-12:]
+                                             if x.get("kind") in ("note", "tell", "verify")]),
+                                 closing=_cl, objective=_mv.get("objective") or "")
+                if _rv["ran"]:
+                    _rv_log = {"kind": "review", "closing": _cl, "ok": _rv["ok"], "level": _rv["level"],
+                               "text": ("ok" if _rv["ok"] else "; ".join(_rv["missing"]) or _rv["untried"])[:500]}
+                    if not _rv["ok"] and _nb < _KV.MAX_BACK[_cl]:
+                        status = None
+                        _qc_msg = " - " + _KV.back_text(_rv, _cl, _KV.MAX_BACK[_cl] - _nb - 1)
+                        if tell:                   # words that announce a finished job do not go out for a job that is not
+                            tell = ""
+                            _qc_msg += " Your message to them was NOT sent."
+                        note = ((note + " | ") if note else "") + "second look: not %s yet" % ("done" if _cl == "done" else "given back")
+                    elif not _rv["ok"]:
+                        note = ((note + " | ") if note else "") + _KV.honest_note(_rv)
+                        _qc_msg = (" - closed, but the second look still does not see: %s. Tell the person plainly what is not "
+                                   "verified; do not call it finished work." % ("; ".join(_rv["missing"]) or _rv["untried"])[:400])
+        except Exception as _e:
+            note = ((note + " | ") if note else "") + "second look could not run: %s" % str(_e)[:120]
+
     def f(d):
         m = next((x for x in d["missions"] if x["id"] == mid), None)
         if m is None:
@@ -835,6 +871,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
         now = time.time()
         if str(verified or "").strip():
             m["log"].append({"t": now, "kind": "verify", "text": " ".join(str(verified).split())[:800]})
+        if _rv_log:
+            m["log"].append(dict(_rv_log, t=now))
         # 2026-11-08 (first real mission): three reports in one minute, the list twice - a new report within 15 min of the
         # last one REPLACES it in their chat (one message, one push)
         _lt = max([x["t"] for x in m["log"] if x["kind"] == "tell"] or [0])

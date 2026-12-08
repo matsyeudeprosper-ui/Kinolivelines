@@ -36,14 +36,18 @@ os.makedirs(RUNS, exist_ok=True)
 sys.path.insert(0, ROB)
 MAX_STEPS = 10
 SET = sys.argv[sys.argv.index("--set") + 1] if "--set" in sys.argv else "adaptive"   # adaptive | genius | applied (2026-12-08)
-KINO, DEEP = ("kino_v1", "kino_v2", "kino_v3", "kino_v4"), ("kino_v2", "kino_v3", "kino_v4")
-V3 = ("kino_v3", "kino_v4")      # 2026-12-08: kino_v4 = kino_v3 + kino_work.WORK_DISCIPLINE (earlier versions run without it)
+KINO, DEEP = ("kino_v1", "kino_v2", "kino_v3", "kino_v4", "kino_v5"), ("kino_v2", "kino_v3", "kino_v4", "kino_v5")
+# kino_v5 (2026-12-08) = kino_v4 + THE SECOND LOOK (kino_verify.review, the live code): when he closes or gives the job back,
+# another mind reads what really came back and may send the job back to him (ablation suffix: -nolook)
+V3 = ("kino_v3", "kino_v4", "kino_v5")      # 2026-12-08: kino_v4 = kino_v3 + kino_work.WORK_DISCIPLINE (earlier versions run without it)
 # HARNESS 2 (--h2, round 4). Found in the judges' own lines ("truncated scripts", "the visible (truncated) answer"): an action
 # was cut at 1500 characters for the simulated world AND for the judge - a script cut in the middle then "failed", a final
 # answer was judged on its first half, and Kino's note fields (objective, strategies, route...) used up part of that room.
 # With --h2 the world gets the action alone (notes removed, 6000 chars) and the judge reads the action first, notes after,
 # the final answer whole. The same for every system. Runs played without it are never mixed with runs played with it.
 H2 = "--h2" in sys.argv
+if H2:                           # 2026-12-08: 9 of 12 judged jobs ended unfinished at the 10-step wall (his live sessions have 27
+    MAX_STEPS = 14               # steps). Harness 2 gives every system 14 - no harness-2 run existed before this line.
 META = ("objective", "done_when", "road", "failed", "root_cause", "strategies", "experiment", "route")
 
 
@@ -57,7 +61,7 @@ def _view(act, n, notes=True):
     return s
 # 2026-12-08 ABLATIONS (owner: "every additional intelligence must demonstrate its contribution"): a system label may carry
 # parts switched off, e.g. kino_v3-noroute or kino_v3-noskills-nodeep. Parts: skills, deep, route, caps, verify, fields.
-ABLATABLE = ("skills", "deep", "route", "caps", "verify", "fields")
+ABLATABLE = ("skills", "deep", "route", "caps", "verify", "fields", "look")
 
 
 def _parse(label):
@@ -212,8 +216,8 @@ def _system(system, lang):
         extra = ""
     else:
         import kino_work as KW
-        mt, extra = KW.MISSION_TIME, {"kino_v4": KINO_V3_FIELDS, "kino_v3": KINO_V3_FIELDS, "kino_v2": KINO_V2_FIELDS}.get(system, KINO_V1_FIELDS)
-        if system != "kino_v4":
+        mt, extra = KW.MISSION_TIME, {"kino_v5": KINO_V3_FIELDS, "kino_v4": KINO_V3_FIELDS, "kino_v3": KINO_V3_FIELDS, "kino_v2": KINO_V2_FIELDS}.get(system, KINO_V1_FIELDS)
+        if system not in ("kino_v4", "kino_v5"):
             assert KW.WORK_DISCIPLINE in mt
             mt = mt.replace(KW.WORK_DISCIPLINE, "")
         if "fields" in OFF:
@@ -323,6 +327,25 @@ def run_one(label, m, learn=False):
             st["steps"].append({"act": act, "obs": "NOT closed: you wrote done_when - check each point in the real result, then "
                                                     "done again with \"verified\"."})
             continue
+        if a in ("done", "escalate") and system == "kino_v5" and "look" not in OFF and i < MAX_STEPS - 1:
+            import kino_verify as KV
+            cl = "done" if a == "done" else "handback"
+            if st.setdefault("back", {}).get(cl, 0) <= KV.MAX_BACK[cl]:
+                st["calls"] += 1
+                rv = KV.review(m["ask"], st.get("done_when") or [], act.get("verified") or act.get("result") or act.get("text") or act.get("why") or "",
+                               "\n".join("- %s %s\n  -> %s" % (s["act"].get("action"), _view(s["act"], 400, notes=False), s["obs"][:1500])
+                                         for s in st["steps"]), closing=cl, objective=st.get("objective") or "",
+                               ask_json=lambda s_, u_: _aj(s_, u_, models=("sonnet",), timeout=120, log=LOG, warm=False))
+                st.setdefault("looks", []).append({"closing": cl, "ok": rv["ok"], "ran": rv["ran"], "level": rv["level"]})
+                if rv["ran"] and not rv["ok"]:
+                    n = st["back"].get(cl, 0)
+                    st["back"][cl] = n + 1
+                    if n < KV.MAX_BACK[cl]:
+                        st["steps"].append({"act": act, "obs": KV.back_text(rv, cl, KV.MAX_BACK[cl] - n - 1)})
+                        continue
+                    st["steps"].append({"act": act, "obs": "closed, but the second look still does not see: %s. Say plainly what is "
+                                        "not verified (one last done)." % ("; ".join(rv["missing"]) or rv["untried"])[:400]})
+                    continue
         if a in ("done", "escalate"):
             st["steps"].append({"act": act, "obs": "(ended)"})
             end = a
@@ -334,7 +357,7 @@ def run_one(label, m, learn=False):
            "interventions": sum(1 for s in st["steps"] if s["act"].get("action") in ("ask", "owner")),
            "skill_match": st.get("skill_match"), "objective": st.get("objective"), "done_when": st.get("done_when"),
            "failed_roads": st["failed"], "depth": st.get("depth"), "root_cause": st.get("root_cause"),
-           "strategies": st.get("strategies"), "experiment": st.get("experiment"), "route": st.get("route")}
+           "strategies": st.get("strategies"), "experiment": st.get("experiment"), "route": st.get("route"), "looks": st.get("looks")}
     if learn and system in KINO and end:
         import kino_skills as KS
         fin = st["steps"][-1]["act"]
