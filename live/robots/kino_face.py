@@ -92,7 +92,11 @@ SCREEN = (
     ("att", "Joindre", "la feuille du + : galerie, appareil photo, document"),
     ("chat", "Discussion", "la conversation elle-même (y revenir referme tout volet ouvert)"),
 )
-PANELS = tuple(x[1] for x in SCREEN if x[0] not in ("nav", "att"))
+ADMIN_ONLY = ("learn",)                       # 2026-12-08 (owner): shown on the admin's pages only; a member's screen has no such part
+
+
+def screen(admin=False):
+    return tuple(x for x in SCREEN if admin or x[0] not in ADMIN_ONLY)
 
 
 def _plain(t):
@@ -101,10 +105,10 @@ def _plain(t):
     return "".join(c for c in t if unicodedata.category(c) != "Mn").strip(" .«»\"'")
 
 
-def target(name):
+def target(name, admin=False):
     """the part of the screen he named in #ecran -> its id, or None. An exact name from the map, nothing guessed."""
     n = _plain(name)
-    for i, nm, _ in SCREEN:
+    for i, nm, _ in screen(admin):
         if n in (i, _plain(nm)):
             return i
     return None
@@ -127,11 +131,12 @@ def now_text(r, lang="fr"):
 HEAD = "TON APPARENCE ET TON ÉCRAN"          # one block of his memory, always with him (kino_social.ALWAYS_D): a person knows his own face
 
 
-def know(uid=None, new_look=True):
+def know(uid=None, new_look=True, admin=False):
     """what he knows about his own face and the screen he is met on (facts for his mind, in his language of thought).
     new_look = this person sees the approved interface (the sliding panels); False = the former page.
     One block: a head line, then lines that begin with two spaces."""
     r = read(uid)
+    SC = screen(admin)
     L = [HEAD + " (ce que cette personne voit de toi, là) :",
          "  Toi : pas de visage humain. Ton image de profil est une sphère de lumière vivante, des courants verts, turquoise et "
          "bleus qui tournent dans une bulle sombre (comme une aurore dans une bulle). Une image de cette sphère, c'est toi."]
@@ -143,12 +148,12 @@ def know(uid=None, new_look=True):
                  "vertes à droite. En haut : retour, ta sphère (la toucher ouvre « En ce moment »), ton nom, ton humeur en petit, "
                  "appel, trois points. Les trois points ouvrent des volets qui glissent : %s. En bas : un + (galerie, appareil "
                  "photo, document), le champ pour écrire, un micro vert qui devient flèche d'envoi ; dès qu'elle écrit, le champ "
-                 "s'ouvre en une carte plus haute, le texte en haut et les boutons dessous." % ", ".join(PANELS))
-        L.append("  Ce qu'elle trouve dans chaque partie : " + " ; ".join("%s = %s" % (nm, w) for _, nm, w in SCREEN) + ".")
+                 "s'ouvre en une carte plus haute, le texte en haut et les boutons dessous." % ", ".join(x[1] for x in SC if x[0] not in ("nav", "att")))
+        L.append("  Ce qu'elle trouve dans chaque partie : " + " ; ".join("%s = %s" % (nm, w) for _, nm, w in SC) + ".")
         L.append("  Cet écran, tu peux le manier toi-même : une ligne « #ecran <nom> » avec ton message ouvre cette partie sous ses "
                  "yeux (noms : %s). Comme quelqu'un qui tend la bonne page au lieu de la décrire : quand elle cherche où est "
                  "une chose, quand tu parles de ce qui s'y trouve, quand le voir aide plus que le lire. Pas à chaque message, "
-                 "et jamais pour lui couper la parole." % ", ".join(x[1] for x in SCREEN))
+                 "et jamais pour lui couper la parole." % ", ".join(x[1] for x in SC))
     else:
         L.append("  Son écran (l'ancienne présentation) : ton image et ton nom en haut, la conversation au milieu, en bas le champ "
                  "pour écrire, un bouton pour joindre une photo ou un document, un micro. Ici ton image reste fixe, avec tes "

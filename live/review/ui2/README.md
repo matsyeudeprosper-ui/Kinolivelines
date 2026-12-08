@@ -90,3 +90,13 @@ footer, CSS grid, the page's own buttons and handlers untouched. Shots: `gallery
 **Not done / weak:** he opens a panel, not a precise row inside it (no scroll-to or highlight yet); he cannot change a
 setting for the person; text inside the panels is described in his map by hand (the check covers the list of panels, not
 each row); the canvas sphere on the other pages is still not wired to his real state; the launcher icon needs an APK rebuild.
+
+### Follow-up, same day (2026-12-08)
+
+- **Learning panel = admin only.** The server no longer sends the learning data to a member's page (`ui_panels`), the
+  page hides the row and refuses to open it, and Kino's own map of the screen (`kino_face.screen(admin)`) leaves it out
+  for members, so he never points a member to a part they do not have.
+- **No flash of the former look at start.** Two causes, both closed: the `ui2` class is now on `<html>` in the served
+  page (before, the script at the end of the page added it, so the first paint used the former styles); and the start
+  page a signed-in person only passes through paints nothing while it redirects, and uses the new colours when shown.
+- Checks after the change: regress 15 OK, android harness 49 OK.

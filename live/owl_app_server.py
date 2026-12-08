@@ -21161,7 +21161,7 @@ def _one_memory(user, c):
     try:                                               # 2026-12-08 (owner: "he doesn't know how he looks ... how the interface looks"): his face and the screen this person sees
         _rc()
         import kino_face as _KFk
-        L += _KFk.know(user.get("id"), os.path.exists(os.path.join(DIR, "kino_ui2.on")) or _ui2_preview(user))
+        L += _KFk.know(user.get("id"), os.path.exists(os.path.join(DIR, "kino_ui2.on")) or _ui2_preview(user), admin=bool(is_admin(user)))
     except Exception:
         pass
     try:                                               # round 4: your tastes - the ones you have said, kept consistent
@@ -24073,7 +24073,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _sc = [v for k, v in acts if k == "ecran" and v][:1]      # screen he opens goes with his message; the page opens it
                 if _sc and isinstance(_m_ai, dict):
                     import kino_face as _KFs
-                    _to = _KFs.target(_sc[0])
+                    _to = _KFs.target(_sc[0], admin=bool(is_admin(user)))
                     if _to:
                         _m_ai["ui"] = _to
                     _KO._log(cid, "SCREEN" if _to else "SCREEN_UNKNOWN", _sc[0][:60])
@@ -32237,7 +32237,13 @@ def ui_panels(user, body):
     cid = str(body.get("id") or "")
     c = _chat_load(user, cid) if cid else None
     want = [w for w in (body.get("want") or ["now", "learn", "jobs"]) if w in ("now", "learn", "jobs")]
-    return _KU.panels(user.get("id"), _KU.own_cid(user.get("id"), cid, c), want)
+    _adm = bool(is_admin(user))                        # 2026-12-08 (owner): how he learns is shown to the admin only - a member
+    if not _adm:                                       # never receives the school's ledger, whatever the page asks
+        want = [w for w in want if w != "learn"]
+    out = _KU.panels(user.get("id"), _KU.own_cid(user.get("id"), cid, c), want)
+    if isinstance(out, dict) and _adm:
+        out["admin"] = True
+    return out
 
 
 def _ui2_preview(user):
@@ -32263,6 +32269,8 @@ def _kinochat_page(ui2):
         if flat.count("</style></head>") != 1 or not flat.endswith(end):
             return page
         flat = flat.replace("</style></head>", "</style><style id=\"ui2css\">\n" + css + "\n</style></head>", 1)
+        # 2026-12-08 (owner: "the old look briefly shows when the app starts"): the new look from the first paint, not only
+        flat = flat.replace('class="notranslate">', 'class="notranslate ui2">', 1)   # when the script at the end of the page runs
         k = flat.rfind(end)
         return flat[:k] + "\n// ---- kino_ui2.js\n" + js + "\n" + end + "\n"
     except Exception:

@@ -35,7 +35,7 @@ def data(empty=False):
             {"role": "ai", "text": "Avec plaisir !\nDis-moi ce que tu veux mettre en avant.", "t": t - 720}]
     if empty:
         chat = {"id": "c1", "msgs": msgs[:2], "km": "calm", "status": "", "jobs": [], "orders": []}
-        return chat, {"ok": True, "now": {"act": None}, "learn": {"ok": True, "lived": 0, "goal": 100, "proposed": 0, "validated": 0,
+        return chat, {"ok": True, "admin": True, "now": {"act": None}, "learn": {"ok": True, "lived": 0, "goal": 100, "proposed": 0, "validated": 0,
                       "integrated": 0, "applied": 0, "confirmed": 0, "areas": {}, "thin": "", "sittings": 0}, "jobs": [], "jobs_ok": True}, \
             {"notes": [], "memory_all": {}}
     plan = ["Lire ton ancien CV", "Réécrire l’expérience", "Mettre en page", "Relire et t’envoyer"]
@@ -50,7 +50,7 @@ def data(empty=False):
     chat = {"id": "c1", "msgs": msgs, "km": "happy", "kf": {"v": 0.5, "e": 0.75, "tone": "warm", "ti": 0.6}, "status": "", "orders": [],
             "jobs": [{"id": j["id"], "title": j["title"], "stage": j["stage"], "status": j["status"], "plan": j["plan"], "step": j["step"],
                       "eta": j["eta"], "t": j["t"], "end": j["end"]} for j in jobs]}
-    panels = {"ok": True, "now": {"act": "study"}, "jobs": jobs, "jobs_ok": True,
+    panels = {"ok": True, "admin": True, "now": {"act": "study"}, "jobs": jobs, "jobs_ok": True,
               "learn": {"ok": True, "lived": 12, "goal": 100, "proposed": 2, "validated": 0, "integrated": 0, "applied": 0, "confirmed": 0,
                         "areas": {"professional competence": 3, "emotional intelligence": 2, "wisdom": 2, "creativity": 1, "understanding": 2,
                                   "adaptability": 1, "metacognition": 1}, "thin": "creativity", "sittings": 3}}

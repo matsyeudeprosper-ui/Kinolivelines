@@ -74,7 +74,7 @@ function el(n){var p=$('kp-'+n);if(p)return p;p=document.createElement('section'
   '<span class="ki">'+ic(TITLES[n][0])+'</span><h2>'+TITLES[n][1]+'</h2>')+'<button class="kpx" aria-label="'+T('Fermer','Close')+'">'+ic('x')+'</button></div><div class="kpb"></div></div>';
  document.body.appendChild(p);p.querySelector('.kpx').onclick=function(){closeTop()};drag(p);return p}
 function body(n){return el(n).querySelector('.kpb')}
-function open(n){if(STACK[STACK.length-1]===n)return;if(!STACK.length)LASTF=document.activeElement;
+function open(n){if(n==='learn'&&!ADMIN)return;if(STACK[STACK.length-1]===n)return;if(!STACK.length)LASTF=document.activeElement;
  var i=STACK.indexOf(n);if(i>=0)STACK.splice(i,1);
  var p=el(n);p.style.zIndex=60+STACK.length;STACK.push(n);R[n]();
  requestAnimationFrame(function(){p.classList.add('on');veil.classList.add('on');H.classList.add('kp-open')});
@@ -99,8 +99,9 @@ var _ut=uiTop;uiTop=function(){if($('mv').classList.contains('on')||$('rdv').cla
  if(STACK.length){closeTop();return true}return _ut()};
 
 // ---- what is true right now (asked when a panel opens, then kept a short while)
+var ADMIN=0;   // set by the server (ui_panels): how he learns is shown on the admin's pages only
 function ask(want){return post('ui_panels',{id:CID||'',want:want}).then(function(j){if(!j||!j.ok)throw 0;
- if(j.now){NOW=j.now;NOWT=Date.now()}if(j.learn&&j.learn.ok)LEARN=j.learn;if(j.jobs&&j.jobs_ok)JOBS=j.jobs;return j})}
+ if(j.admin&&!ADMIN){ADMIN=1;if(STACK.indexOf('nav')>=0)R.nav()}if(j.now){NOW=j.now;NOWT=Date.now()}if(j.learn&&j.learn.ok)LEARN=j.learn;if(j.jobs&&j.jobs_ok)JOBS=j.jobs;return j})}
 function sk(n){var h='';for(var i=0;i<(n||3);i++)h+='<div class="ksk"></div>';return h}
 function err(n){return '<div class="kerr">'+T('Impossible de charger pour le moment.','Could not load right now.')+'<br><button class="kbtn g" data-retry="'+n+'">'+T('Réessayer','Try again')+'</button></div>'}
 function empty(i,t){return '<div class="kempty">'+ic(i)+'<div>'+t+'</div></div>'}
@@ -135,7 +136,7 @@ function openJobs(){return (C&&C.jobs||[]).filter(function(j){return j.status!==
 var R={};
 R.nav=function(){var n=!GID?openJobs():0,cur=STACK.length>1?STACK[STACK.length-2]:'chat';
  var L=[['chat','chat',T('Discussion','Conversation')],['now','pulse',TITLES.now[1]],['jobs','work',TITLES.jobs[1]],['learn','cap',TITLES.learn[1]],['mem','db',TITLES.mem[1]],
-  ['make','bulb',TITLES.make[1]],['res','layers',TITLES.res[1]]];
+  ['make','bulb',TITLES.make[1]],['res','layers',TITLES.res[1]]];if(!ADMIN)L=L.filter(function(x){return x[0]!=='learn'});
  body('nav').innerHTML='<nav class="knav">'+L.map(function(x){return '<button data-go="'+x[0]+'"'+(x[0]===cur?' class="on" aria-current="page"':'')+'>'+ic(x[1])+'<span>'+x[2]+'</span>'+(x[0]==='jobs'&&n?'<em>'+n+'</em>':'')+'</button>'}).join('')+
   '<hr><button data-go="set">'+ic('gear')+'<span>'+TITLES.set[1]+'</span></button></nav>'};
 R.now=function(soft){var b=body('now');if(!soft&&(!NOW||Date.now()-NOWT>20000)){ask(['now','learn']).then(function(){orbs();if(STACK.indexOf('now')>=0)R.now(1)}).catch(function(){if(STACK.indexOf('now')>=0)R.now(1)})}
@@ -275,7 +276,7 @@ setTimeout(beat,2500);setInterval(beat,60000);orbs();
 // he opens a part of the screen himself (#ecran -> m.ui on his message, ids = kino_face.SCREEN): once, only for his newest
 // message, only while it is fresh - a reload or an old conversation never throws a panel at the person
 function show(t){if(t==='chat'){closeAll();return true}if(t==='att'){closeAll();if(!$('atm').classList.contains('on'))$('att').click();return true}
- if(t==='nav'||TITLES[t]){open(t);return true}return false}
+ if(t==='learn'&&!ADMIN)return false;if(t==='nav'||TITLES[t]){open(t);return true}return false}
 function lead(){if(GID||!C||!C.msgs||!C.msgs.length||C.status==='thinking')return;var m=C.msgs[C.msgs.length-1];if(!m||m.role!=='ai'||!m.ui)return;
  var t=+m.t||0,ts=t>1e12?t/1000:t;if(String(t)===lsg('kcUiT','')||Date.now()/1000-ts>180)return;try{localStorage.setItem('kcUiT',String(t))}catch(e){}
  setTimeout(function(){try{show(m.ui)}catch(e){}},1100)}
