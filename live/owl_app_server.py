@@ -30560,6 +30560,12 @@ def _reply_gate(user, c):
     _pn = plan_name(user)
     _tzo = int(_tz_of(user.get("id")).get("off") or 0)
     _pu = _person(user.get("id"))
+    try:                                         # 2026-12-08 owner: his guests - nothing counted, the standard model always
+        import kino_economy as _KEg
+        if _KEg.guest(_pu) or _KEg.guest(user.get("id")):
+            return "std"
+    except Exception:
+        pass
     if _paid_job_open(user, _pu, c.get("id")) and _paid_talk_ok(user, _pu, c):
         return "paid"
     # 2026-12-07 V2b (owner point 1: the 30 a day is a temporary safeguard; in the end the free room follows real costs and the

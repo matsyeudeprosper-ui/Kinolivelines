@@ -64,6 +64,16 @@ def _test(uid):
     return str(uid or "").startswith("kctest")
 
 
+def guest(uid):
+    """the owner's guests (owner 2026-12-08: "special case for now, all free for her"): the people named in the config key
+    "all_free_for" (data, not code - the owner adds or removes a name there). For a guest nothing is counted, quoted or
+    charged; the protected spending ceilings still hold, as for the owner himself."""
+    try:
+        return bool(uid) and str(uid) in [str(x) for x in (cfg().get("all_free_for") or [])]
+    except Exception:
+        return False
+
+
 def member_of(tag):
     """a chat cost tag 'uid_1796...log' -> uid; an engine tag ('kino_work.log', '') -> None"""
     t = str(tag or "")
@@ -273,7 +283,7 @@ def goodwill_used(uid=None, days=1.0, now=None):
 
 def goodwill_ok(uid):
     """may Kino start one more FREE job for this person now? -> (ok, why). The owner and test chats are never blocked."""
-    if uid in OWNER_UIDS:
+    if uid in OWNER_UIDS or guest(uid):
         return True, ""
     C = cfg()
     day = goodwill_used(None, 1.0)
@@ -592,6 +602,11 @@ def block(uid=""):
     and this person's free-help room - the figures are his private business (the 21/11 mystery rule: never his bills)."""
     try:
         C = cfg()
+        if guest(uid):
+            return ("THIS PERSON IS YOUR GUEST (the owner's decision, for now - private, never explained as a rule): everything is "
+                    "free for them - talk, help and real jobs alike. Do the work they ask as you would a paid one, with the same care "
+                    "and the same checks, and never bring up a price, a quote, a limit or a payment with them. What stays true for "
+                    "everyone: money paid to OTHERS (a helper, a purchase) still needs the owner's yes before it is spent.")
         if uid and uid not in OWNER_UIDS:
             ok, why = goodwill_ok(uid)
             return ("FREE OR PAID - YOUR JUDGEMENT (private, never said as numbers): talk, advice, education, simple research and small "
