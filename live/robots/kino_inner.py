@@ -55,8 +55,12 @@ def _decayed(v, t, kind):
 
 
 # ---------------------------------------------------------------- feelings
-def feel(kind, delta, uid=None, why=""):
-    """a feeling rises (or falls) with an event; uid = about one member (worry, excitement for them)"""
+def feel(kind, delta, uid=None, why="", own=False, src=None):
+    """a feeling rises (or falls) with an event; uid = about one member (worry, excitement for them)
+    2026-12-08 (owner review, point 5: "personal information must remain private by default ... deterministic and independent
+    of the model's judgement"): a feeling of his own (no uid) travels into every conversation - its CAUSE does not, unless the
+    code that raised it says where the cause comes from: own=True (his own body, his own clock: nothing of anyone's in it) or
+    src=<the person it came from> (then only that person's conversation can hear the cause). Unsaid = private."""
     key = "%s:%s" % (kind, uid) if uid else kind
 
     def f(d):
@@ -72,7 +76,9 @@ def feel(kind, delta, uid=None, why=""):
         if dl > 0:
             dl = dl / (1.0 + 0.6 * len(hk))
         v = max(0.0, min(1.0, v0 + dl * ((1.0 - v0) if dl > 0 else 1.0)))
-        F[key] = {"v": round(v, 3), "t": now, "why": str(why)[:160] or cur.get("why", ""), "hits": (hk + [now])[-12:] if dl > 0 else hk}
+        new = bool(str(why))
+        F[key] = {"v": round(v, 3), "t": now, "why": str(why)[:160] or cur.get("why", ""), "hits": (hk + [now])[-12:] if dl > 0 else hk,
+                  "own": bool(own) if new else bool(cur.get("own")), "src": (src or None) if new else cur.get("src")}
     _mut(f)
 
 
@@ -113,6 +119,8 @@ def feelings(uid=None):
         v = _decayed(x["v"], x["t"], kind)
         age_h = (time.time() - float(x["t"])) / 3600.0
         why = x.get("why")
+        if not who and not x.get("own") and not (x.get("src") and x.get("src") == uid):
+            why = None                                 # the feeling is his everywhere; whose matter caused it stays there
         clear = "clear"
         if body is None:
             body = _body_now()

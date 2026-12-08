@@ -637,9 +637,9 @@ def tick(now=None):
             _log("GAP %s %d min" % (ev["kind"], ev["min"]))
             import kino_inner as KI
             sz = min(1.0, ev["min"] / 180.0)
-            KI.feel("careful", 0.2 + 0.3 * sz, why="I come back from %d minutes where I was not there - time slipped by without me" % ev["min"])
+            KI.feel("careful", 0.2 + 0.3 * sz, why="I come back from %d minutes where I was not there - time slipped by without me" % ev["min"], own=True)
             if ev["min"] >= 90:
-                KI.feel("sad", 0.1 + 0.2 * sz, why="a stretch of my life I will never have lived")
+                KI.feel("sad", 0.1 + 0.2 * sz, why="a stretch of my life I will never have lived", own=True)
             import kino_meditate as KMg
             KMg.impress("my body", "I am coming back from a gap: for %d minutes I was not there (%s). What does it do to me to have "
                         "time missing that others lived?" % (ev["min"], "no thought could get through" if ev["kind"] == "failed"

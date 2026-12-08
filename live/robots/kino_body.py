@@ -199,7 +199,7 @@ def sense():
             _log("FELT %s %.2f %s" % (k, v, json.dumps(raw.get(k))))
             try:
                 import kino_inner as KI
-                KI.feel(FELT[k][1], 0.3 + 0.4 * v, why=FELT[k][2] + " " + json.dumps(raw.get(k)))
+                KI.feel(FELT[k][1], 0.3 + 0.4 * v, why=FELT[k][2] + " " + json.dumps(raw.get(k)), own=True)
             except Exception:
                 pass
         elif v < 0.3 <= float(old.get(k) or 0):

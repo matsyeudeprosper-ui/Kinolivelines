@@ -87,8 +87,37 @@ def _save(d):
     os.replace(tmp, STORE)
 
 
+def _plain(text):
+    """nothing in it that points at anyone, as far as code can tell: no known person's name, no long figure (a phone, an
+    amount, a date). The same screen as his general lessons (kino_wisdom._safe), figures of 4+ digits only."""
+    try:
+        import kino_wisdom as KWs
+        low = str(text or "").lower()
+        return not any(n and len(str(n)) >= 3 and str(n).lower() in low for n in KWs._names()) and not re.search(r"\d{4,}", low)
+    except Exception:
+        return False
+
+
+def _same_person(a, b):
+    try:
+        import kino_promises as KPp
+        return KPp.person_of(a) == KPp.person_of(b)
+    except Exception:
+        return False
+
+
 def _visible(x, uid):
-    return x.get("uid") in (None, "", uid)
+    """2026-12-08 (owner review, point 5): whether a view is "general" was the model's word alone. Now: one person's view is
+    theirs; a general one always shows in the conversation it came from, and elsewhere only when the screen finds nothing of
+    anyone in it."""
+    if x.get("uid") not in (None, ""):
+        return x.get("uid") == uid
+    src = x.get("src") or (str(x.get("cid") or "").rsplit("_", 1)[0] if "_" in str(x.get("cid") or "") else "")
+    if src and uid and (src == uid or _same_person(src, uid)):
+        return True
+    if "from" in x:
+        return False              # a change of mind quotes two things said in ONE conversation: its story stays there
+    return _plain(" ".join(str(x.get(k) or "") for k in ("claim", "topic", "from", "to")))
 
 
 def harvest(W, uid, cid, say, about_member=None, log=None):
@@ -132,13 +161,14 @@ def harvest(W, uid, cid, say, about_member=None, log=None):
                 d["n"] = int(d.get("n") or 0) + 1
                 x = {"id": "b%d" % d["n"], "claim": str(s["claim"]).strip()[:200], "topic": str(s.get("topic") or "")[:40],
                      "p0": round(min(0.6, 0.35 + 0.3 * fm), 3), "ev": [], "src": "own view", "n": 1, "since": time.strftime("%Y-%m-%d"), "t": now, "last": now,
+                     "src": uid,                                               # where it was said: kept by code, always
                      "uid": None if s.get("about_them") is False else uid,     # 12-08: read, not a word list (any language);
                      "alive": True}                                            # unsaid = theirs alone (a private thing never turns general)
                 x["c"] = _cert(x)
                 if opp is not None and _visible(opp, uid) and opp.get("alive", True):
                     opp["alive"] = False                                                 # a change of mind: the old stance goes to history
                     d.setdefault("shifts", []).append({"t": now, "from": opp["claim"], "to": x["claim"], "topic": x["topic"],
-                                                       "old_c": opp["c"], "uid": x["uid"] or opp.get("uid"), "cid": cid})
+                                                       "old_c": opp["c"], "uid": x["uid"] or opp.get("uid"), "cid": cid, "src": uid})
                     x["uid"] = x["uid"] or opp.get("uid")
                 d["items"].append(x)
                 by[x["id"]] = x
@@ -179,7 +209,7 @@ def block(uid, context, limit=6):
          "comme n'importe qui, tu les défends quand on les conteste sans argument, tu en changes devant une meilleure raison ou un "
          "fait, jamais pour faire plaisir, et un avis jamais mis à l'épreuve reste un avis : " + " | ".join(
         "%s (%s)" % (x["claim"], word(x)) for x in A)]
-    sh = [s for s in d.get("shifts") or [] if s.get("uid") in (None, "", uid) and time.time() - float(s["t"]) < 14 * 86400][-3:]
+    sh = [s for s in d.get("shifts") or [] if _visible(s, uid) and time.time() - float(s["t"]) < 14 * 86400][-3:]
     if sh:
         L.append("Tes changements d'avis récents : " + " | ".join(
             "le %s, sur %s : avant « %s », maintenant « %s »" % (time.strftime("%d/%m", time.gmtime(float(s["t"]))), s.get("topic") or "-",

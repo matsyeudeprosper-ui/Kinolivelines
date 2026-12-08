@@ -21177,7 +21177,7 @@ def _one_memory(user, c):
         try:
             import kino_beliefs as _KBs
             _shf = (_KBs._load().get("shifts") or [])
-            _shf = [x for x in _shf if x.get("uid") in (None, "", _person(uid))]
+            _shf = [x for x in _shf if _KBs._visible(x, _person(uid))]
             if _shf:
                 _st.append("tu as changé d'avis %d fois, la dernière le %s (%s)" % (
                     len(_shf), time.strftime("%d/%m", time.gmtime(float(_shf[-1]["t"]))), str(_shf[-1].get("topic") or "")[:40]))
