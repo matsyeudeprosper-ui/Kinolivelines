@@ -79,12 +79,12 @@ def _capture(url, folder):
     raise RuntimeError(err or "no capture")
 
 
-def from_page(url):
+def from_page(url, local=False):
     """the page as a phone shows it, cut in screens from the top (the first ones in full, the rest of a long page shrunk
     into the last image so nothing below is left unseen)"""
     from PIL import Image
     url = str(url or "").strip()
-    if not url.lower().startswith("https://"):
+    if not (url.lower().startswith("https://") or (local and url.startswith("file:///"))):
         raise ValueError("an https address")
     im = Image.open(_capture(url, tempfile.mkdtemp(prefix="keyes_"))).convert("RGB")
     w, h = im.size
@@ -97,10 +97,16 @@ def from_page(url):
     return [_b64(c) for c in cuts], h / k
 
 
-def look(paths=None, url="", question="", W=None):
+def look(paths=None, url="", question="", W=None, page=""):
+    """page: a .html file of his world, looked at as a phone shows it (a draft, before anyone else can see it)"""
     try:
         note, imgs = "", []
-        if url:
+        if page:
+            url = os.path.basename(page) + " (a draft on his disk, not online)"
+            imgs, tall = from_page("file:///" + os.path.abspath(page).replace("\\", "/"), local=True)
+            note = ("This is his draft page %s as a phone shows it, from the top, in %d image(s) in order (about %d phone screens "
+                    "tall)." % (os.path.basename(page), len(imgs), max(1, round(tall / SCREEN))))
+        elif url:
             imgs, tall = from_page(url)
             note = ("This is the page %s as a phone shows it, from the top, in %d image(s) in order (the page is about %d "
                     "phone screens tall%s)." % (url, len(imgs), max(1, round(tall / SCREEN)),

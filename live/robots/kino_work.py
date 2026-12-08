@@ -756,7 +756,7 @@ can get), tidying and looking after your world, answering mail, writing. Small a
 result you did not see.
 
 Answer ONE JSON object per step and nothing else:
-{"thought": "one short sentence", "action": "run|write|read|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
+{"thought": "one short sentence", "action": "run|write|read|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|touch|hear|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
  "cmd": "PowerShell command (run)", "path": "file path in your world (write/read/download)",
  "content": "short file content (write) - for a longer file (code, a report) leave it out and put the content BELOW the JSON,
             between a line ===FILE=== and a line ===END===",
@@ -924,7 +924,13 @@ You can make things public on your own, under your own name, with nobody approvi
   a drawing, a label, two versions side by side) or "url" (a page, as a phone shows it, top to bottom), and "question" (what
   you want to know). It answers what is really visible. Anything a person will LOOK at - a picture you made or changed, a
   page you built - you look at before you show it or call it done, as anyone does with their own work; what you did not
-  look at, you do not describe as if you had.
+  look at, you do not describe as if you had. A "path" ending in .html is a draft page of yours, seen as a phone shows it.
+- touch: YOUR FINGER on a page (2026-12-08). "url", or "path" of a draft page in your world. Every link and button is
+  tapped for real on a phone screen: where each leads and whether it answers, which phone number or WhatsApp chat it
+  opens, what a tap changes, what is too small or hidden under something else. Free. A page people will use, you try with
+  your finger before they do. After a deploy the app already looks and touches once and shows you both - read them.
+- hear: YOUR EARS (2026-12-08). "path" of a sound or video file in your world -> the words said in it, any language
+  (words only: not the tone, the music or the noises). A few cents of real money a listen.
 - manage: you own your channels (owner 05/11: "manage them freely - no limits but budgets"). "op": delete | edit | like |
   unlike | repost | unrepost | follow | unfollow | mentions, "channel": x | bluesky | mastodon | blog, "url": the post (or the
   person for follow), "text" for edit, "why" one line for your own record. Bluesky and X cannot edit a post: delete and post
@@ -1224,7 +1230,7 @@ VOICED = {"email": ("body", "an email"), "xhand": ("text", "a reply Matsy will p
 # to phone a real shop (H5, cancelled by hand) and a question to Matsy about a fake order. Owner: "ensure tests cannot contact
 # real people". For a test mission he may think, look things up and keep his notes; nothing leaves the machine and no one is asked.
 TEST_SAFE = ("run", "read", "write", "note", "search", "fetch", "download", "browse", "mission", "done", "find", "qa", "xsearch",
-             "domain_check", "bench_find", "bench_status", "lab_idea", "lab_board", "audit", "scan", "images", "photos")
+             "domain_check", "bench_find", "bench_status", "lab_idea", "lab_board", "audit", "scan", "images", "photos", "see", "touch", "hear")
 
 
 def _test_mission(j):
@@ -1278,6 +1284,24 @@ def _to_whom(a, j):
         if j.get(k):
             return str(j[k])[:160]
     return "a helper" if a.startswith("help_") else ""
+
+
+def _sensed(url, W):
+    """2026-12-08 (owner: "he has no eyes on his own work?"): what a person does the second something of theirs goes
+    online - open it, look, try it with a finger. Not a rule he may forget: it comes back WITH the deploy, as what he sees."""
+    out = ""
+    try:
+        import kino_touch as KTC
+        out += "\n\nYOUR FINGER ON IT, JUST NOW:\n" + KTC.touch(url=url, W=W)[:2200]
+    except Exception:
+        pass
+    try:
+        import kino_eyes as KEY
+        out += "\n\nYOUR EYES ON IT, JUST NOW:\n" + KEY.look(url=url, question="This just went online. Is anything wrong, unfinished or "
+                                                               "out of place for the person who opens it now?", W=W)
+    except Exception:
+        pass
+    return out
 
 
 def _not_delegated(a, j):
@@ -1489,7 +1513,7 @@ def _act0(j, person, W=None):
             if not fp:
                 return "the site folder must be in your world"
             r = KCF.deploy("kinoverse", fp)
-            return ("your Kinoverse site is live at %s - run qa on it" % r["url"]) if r.get("ok") else "not deployed: %s" % r.get("err")
+            return ("your Kinoverse site is live at %s - run qa on it%s" % (r["url"], _sensed(r["url"], W))) if r.get("ok") else "not deployed: %s" % r.get("err")
         p = KSL.find(who)
         if not p:
             return "no prospect called %s - add them first" % who
@@ -1512,7 +1536,7 @@ def _act0(j, person, W=None):
             if not r.get("ok"):
                 return "not deployed: %s" % r.get("err")
             KSL.job(p["id"], site=r["url"], note="deployed to %s" % r["url"])
-            return "live at %s (this deployment: %s) - run qa on it before you call it delivered" % (r["url"], r.get("deployment"))
+            return "live at %s (this deployment: %s) - run qa on it before you call it delivered%s" % (r["url"], r.get("deployment"), _sensed(r["url"], W))
         # 2026-11-12 (owner: "Kino will have to do such things by itself"): one call sets up everything for the client -
         # their domain on our Cloudflare, the site on it (with www, https), their mailbox forwarded to their own inbox, and
         # sending. Safe to repeat ("check"): it only adds what is missing. Nothing is ever deleted from here.
@@ -1790,7 +1814,22 @@ def _act0(j, person, W=None):
         inside = [x for x in (_inside(q) for q in ps) if x]
         if ps and not inside:
             return "the image must be a file in your world"
-        return KEY.look(paths=inside, url="" if inside else url, question=str(j.get("question") or j.get("text") or j.get("what") or ""), W=W)
+        q = str(j.get("question") or j.get("text") or j.get("what") or "")
+        if inside and inside[0].lower().endswith((".html", ".htm")):
+            return KEY.look(page=inside[0], question=q, W=W)
+        return KEY.look(paths=inside, url="" if inside else url, question=q, W=W)
+    if a == "touch":                       # 2026-12-08: his finger on a page - every link and button tried for real
+        import kino_touch as KTC
+        fp = _inside(j.get("path")) if j.get("path") else None
+        if j.get("path") and not fp:
+            return "the page must be a file in your world"
+        return KTC.touch(url=str(j.get("url") or "").strip(), path=fp or "", W=W)
+    if a == "hear":                        # 2026-12-08: his ears - the words of a sound or video file
+        import kino_ears as KEA
+        fp = _inside(j.get("path"))
+        if not fp:
+            return "the sound must be a file in your world"
+        return KEA.hear(fp, W=W)
     if a == "shot":                        # 2026-11-06 (owner: posts with media): a page on a phone, as an image to post
         import kino_media as KMD
         r = KMD.shot(j.get("url") or "", j.get("name") or j.get("path") or "shot", j.get("text") or j.get("caption") or "")
@@ -2305,7 +2344,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                   "detail": str(j.get("cmd") or j.get("path") or j.get("q") or j.get("url") or j.get("text") or j.get("to") or j.get("what") or "")[:300],
                   "seen": seen[:400]}
             rec["steps"].append(st)
-            hist.append("- %s | %s %s\n  -> %s" % (st["thought"], a, st["detail"][:200], seen[:1500]))
+            hist.append("- %s | %s %s\n  -> %s" % (st["thought"], a, st["detail"][:200], seen[:5000 if a in ("see", "touch", "hear", "deploy") else 1500]))   # what his senses bring back is kept whole
             if a in ("toot", "skeet", "xpost", "post", "publish", "email", "mission", "outreach", "social_post", "social_reply",
                      "help_task", "help_ask", "help_pay", "invoice", "card", "telegram", "notify", "deploy", "site", "domain_buy"):
                 done_w.append("- step %d %s %s -> %s" % (i + 1, a, str(j.get("id") or j.get("url") or j.get("to") or "")[:90],
