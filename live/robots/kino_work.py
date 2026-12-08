@@ -279,6 +279,26 @@ def _inside(path):
     return rp if (rp + "\\").lower().startswith(WORLD.lower() + "\\") else None
 
 
+JOBS = os.path.join(WORLD, "jobs")           # 2026-12-08 (owner, privacy round 3: "separate mission workspaces"): one folder a job
+
+
+def job_dir(mid):
+    return os.path.join(JOBS, str(mid))
+
+
+def _other_job(rp):
+    """a path inside ANOTHER person's job folder, seen from the running session -> that job's id, else "" (decided by code)"""
+    try:
+        low = (str(rp or "") + "\\").lower()
+        if not low.startswith(JOBS.lower() + "\\"):
+            return ""
+        mid = low[len(JOBS) + 1:].split("\\")[0]
+        import kino_missions as _KMd
+        return mid if _KMd.foreign(mid) else ""
+    except Exception:
+        return "?"                             # could not be decided: closed
+
+
 def _net_out(path):
     """2026-11-05: what his approved tools wrote (C:\\KinoNet\\out) - he may read it, not write it"""
     rp = os.path.realpath(str(path or "").strip().strip('"'))
@@ -1411,6 +1431,8 @@ def _act0(j, person, W=None):
         p = _inside(j.get("path"))
         if not p:
             return "refused: that path is outside your world"
+        if _other_job(p):
+            return "refused: that folder is another person's job - it is opened only in a session for them"
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "w", encoding="utf-8").write(str(j.get("content") or ""))
         return "written: %s (%d characters)" % (p, len(str(j.get("content") or "")))
@@ -1418,6 +1440,8 @@ def _act0(j, person, W=None):
         p = _inside(j.get("path")) or _net_out(j.get("path"))
         if not p:
             return "refused: that path is outside your world"
+        if _other_job(p):
+            return "refused: that folder is another person's job - it is opened only in a session for them"
         try:
             t = open(p, encoding="utf-8", errors="replace").read()
             return t[:6000] + ("\n[... cut ...]" if len(t) > 6000 else "")
@@ -2319,8 +2343,16 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                         KMr.block() or "none left - every mission is handled for now")
                 except Exception:
                     pass
+            _mind = mind[:6000]
+            try:                               # 2026-12-08 privacy round 3: a session for one person does not carry, in what is
+                import kino_missions as _KMo, kino_own as _KOw      # on his mind, a line with another person's sure mark
+                _so = getattr(_KMo._SES, "owner", None)
+                if _so:
+                    _mind, _ = _KOw.screen(_mind, _so, "work", likely=False)
+            except Exception:
+                pass
             ctx = "WHAT YOU DECIDED TO DO: %s\n\nWHAT IS ON YOUR MIND:\n%s\n\n%sTHIS SESSION SO FAR:\n%s\n\nStep %d of at most %d. JSON only." % (
-                _task + _fx, mind[:6000],
+                _task + _fx, _mind,
                 ("ALREADY DONE IN THE WORLD THIS SESSION (do not do these again):\n%s\n\n" % "\n".join(done_w[-20:])) if done_w else "",
                 "\n".join(hist[-18:])[-12000:] or "(nothing yet)", i + 1, STEPS)
             try:                                   # 2026-12-08 (intelligence audit: a step carries ~21,500 tokens and nobody knew
@@ -2394,6 +2426,15 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 _fo = ""
             seen = ("not done: %s is another person's job - it has its own session, and nothing of it belongs in this one"
                     % _fo) if _fo else _act(j, person, W)
+            try:                               # 2026-12-08 privacy round 3, at the tool itself: whatever an action brought back
+                import kino_missions as _KMt, kino_own as _KOt      # (a file, a command's output, a page), the lines that carry
+                _to = getattr(_KMt._SES, "owner", None)             # another person's sure mark do not enter this person's session
+                if _to and isinstance(seen, str):
+                    seen, _tn = _KOt.screen(seen, _to, "tool " + str(j.get("action") or ""), likely=False)
+                    if _tn:
+                        seen += "\n[%d line(s) left out: they hold another person's matter, not this job's]" % _tn
+            except Exception:
+                pass
             _visual_note(a, j, seen)
             st = {"thought": str(j.get("thought") or "")[:200], "action": a,
                   "detail": str(j.get("cmd") or j.get("path") or j.get("q") or j.get("url") or j.get("text") or j.get("to") or j.get("what") or "")[:300],
@@ -2442,6 +2483,12 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 KMe._mut(_push)
             except Exception:
                 pass
+
+        try:                                   # 2026-12-08 privacy round 3: whose work this session was, written on its record
+            import kino_missions as _KMs, kino_own as _KOs
+            _KOs.stamp_marks(rec, "work", src=getattr(_KMs._SES, "owner", None) if rec.get("care") == "missions" else None)
+        except Exception:
+            rec["src"] = "?"
 
         def f(d):
             d.setdefault("sessions", []).append(rec)

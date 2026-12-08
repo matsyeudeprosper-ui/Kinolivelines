@@ -1327,6 +1327,9 @@ def block(limit=6):
                 {"en": "ENGLISH", "fr": "FRENCH"}.get(m.get("lang", "fr"), str(m.get("lang")).upper())), m["what"], _adp, hist,
             ("\n  THE CONVERSATION NOW (what you - chat or another job - already told them; stay consistent, never "
              "contradict it, never repeat it):\n  " + _conv.replace("\n", "\n  ")[-2500:]) if _conv else ""))
+    if D:
+        L.append("Each job has a folder of its own for its files: C:\\KinoWorld\\jobs\\<job id>\\ (these: %s). What you make for a "
+                 "job goes there." % ", ".join(m["id"] for m in D))
     if _rest:
         L.append("(%d more job(s), of other people, wait for a session of their own - they are not part of this one.)" % _rest)
     return "\n".join(L)

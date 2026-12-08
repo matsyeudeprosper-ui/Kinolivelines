@@ -1082,7 +1082,17 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
         # the English line sits at the top of a long prompt under a French system; it is said again where the reply starts
         if en:
             P.append("(He is writing in English: answer in English - French only if his own last message is in French.)")
-    return "\n\n".join(P)
+    out = "\n\n".join(P)
+    # 2026-12-08 (owner, privacy round 3: "enforce access boundaries at the actual file and tool level, not merely in prompts"):
+    # whatever engine wrote a line, a line that carries ANOTHER person's sure mark (their address, number, account name, site)
+    # does not reach this person's turn. What was already said in this very conversation is theirs to hear again.
+    try:
+        import kino_own as _KOp
+        out, _ = _KOp.screen(out, chat.get("uid"), "prompt", likely=False,
+                             allow=" ".join(str(m.get("text") or "") for m in chat.get("msgs") or []) + " " + str(event or ""))
+    except Exception as e:
+        _log(chat.get("id") or "", "OWNFAIL", "prompt screen did not run: %s" % str(e)[:120])
+    return out
 
 
 def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, check=None, log=None, note=None, model="sonnet",
@@ -1217,6 +1227,15 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
                 say = " ".join(x for x in _ss if not _ORIGIN_RE.search(x)).strip()
     if say:
         say = local_times(say, chat.get("uid"))
+    if say:                                    # 2026-12-08 privacy round 3: the last door - a sentence naming another person's
+        try:                                   # sure mark does not leave (nothing of theirs was in front of him; this proves it)
+            import kino_own as _KOr
+            say, _nc = _KOr.cut(say, chat.get("uid"), "reply " + str(cid),
+                                allow=" ".join(str(m.get("text") or "") for m in chat.get("msgs") or []) + " " + str(event or ""))
+            if _nc:
+                _log(cid, "OWNCUT", "%d sentence(s) carried another person's mark" % _nc)
+        except Exception as e:
+            _log(cid, "OWNFAIL", "reply check did not run: %s" % str(e)[:120])
     total = time.time() - t0
     _log(cid, "TURN", "ev=%s first=%.1f total=%.1f retry=%s chars=%d+%d acts=%s fil=%s | %s" % (
         (event or "-")[:20].replace(" ", "_"), first[0] if first else -1, total, retry, len(sysp), len(user), acts, (fil or "")[:60], say[:200]))

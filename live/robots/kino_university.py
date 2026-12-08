@@ -569,7 +569,9 @@ def next_drills(n=DRILL_N, d=None):
     d = d or _load()
     C = [(e, _priority(e, d)) for e in curriculum() if e.get("kind") == "drill" and e.get("split") == "edu" and e["id"] not in d["done"]]
     C = [(e, p) for e, p in C if p > 0]
-    C.sort(key=lambda t: (abs(int(t[0].get("level") or 1) - _want_level((t[0].get("targets") or [""])[0], d)), -t[1], t[0]["id"]))
+    _al = _area_lived(d)
+    _thin = lambda e: min([_al[a] for a in _areas_of(e)] or [10 ** 6])
+    C.sort(key=lambda t: (abs(int(t[0].get("level") or 1) - _want_level((t[0].get("targets") or [""])[0], d)), _thin(t[0]), -t[1], t[0]["id"]))
     out, seen = [], {}
     for e, _ in C:
         f = e.get("faculty") or ""
@@ -764,7 +766,11 @@ def checkpoint(label=""):
                "harm_base": sum(g[0][i]["harm"] for i in ids), "harm_with": sum(g[1][i]["harm"] for i in ids) if w else None,
                "by_faculty": {f: [mean(g[0], I), mean(g[1], I) if w else None] for f, I in sorted(fac.items())},
                "usd": Meter.spent(t0), "usd_edu_all": Meter.spent(0)}
-        _mut(lambda dd: dd.setdefault("checkpoints", []).append(rec))
+        def _keep(dd):
+            dd.setdefault("checkpoints", []).append(rec)
+            if dd.get("baseline") is None:       # the first exam, before any lesson: kept apart, never rewritten
+                dd["baseline"] = next((c["base"] for c in dd["checkpoints"] if c.get("base") is not None), None)
+        _mut(_keep)
         _log("EXAM %s: lived %d, lessons %d, without %.2f, with %s, gain %s, %.3f USD" % (
             label, rec["lived"], rec["lessons_live"], rec["base"], rec["with"], rec["gain"], rec["usd"]))
         return rec
@@ -960,6 +966,13 @@ def integrate(lid, add=None):
     d = _load()
     x = next((y for y in d["lessons"] if y["id"] == lid), None)
     if not x or x["status"] != "simulation-validated" or x.get("wisdom_id"):
+        return None
+    try:                                       # 2026-12-08 privacy round 3: a lesson is a general principle - one that carries
+        if __import__("kino_own").owner_of(json.dumps(x, ensure_ascii=False)) != "":      # any person's mark does not enter memory
+            _log("integrate refused: lesson %s carries a person's mark" % lid)
+            return None
+    except Exception as e:
+        _log("integrate refused: ownership could not be read (%r)" % e)
         return None
     if add is None:
         import kino_wisdom as KWs
@@ -1262,6 +1275,54 @@ def _drill_stats(d):
             "usd_each": round(sum(float(x.get("usd") or 0) for x in D) / len(D), 4) if D else None}
 
 
+# ------------------------------------------------------------------ 2026-12-08 (owner: "measure his development by what he has
+# learned, retained and become capable of doing" - six stages kept apart, a baseline that is never rewritten, seven areas)
+AREAS = {"professional competence": ("verification", "quality", "delegation", "negotiation", "problem"),
+         "emotional intelligence": ("emotion", "friend", "listening"),
+         "wisdom": ("judgement",),
+         "creativity": ("creativity", "curiosity"),
+         "understanding": ("understanding",),
+         "adaptability": ("recovery", "rhythm"),
+         "metacognition": ("metacognition", "selection", "choosing how to think")}
+
+
+def _areas_of(x):
+    T = set(x.get("targets") or []) | {x.get("faculty") or ""}
+    return [a for a, K in AREAS.items() if T & set(K)]
+
+
+def _area_lived(d):
+    n = {a: 0 for a in AREAS}
+    for x in d["done"].values():
+        for a in _areas_of(x):
+            n[a] += 1
+    return n
+
+
+def ledger(d=None):
+    """the six stages, each counted from its own evidence - none stands for another:
+    lived (experiences completed) / proposed (a lesson he drew) / validated (it helped on situations it never met, by the
+    independent trial) / integrated (it entered his memory) / applied (it came back BY ITSELF and the exam on never-studied
+    moments went up with it) / confirmed (his real life bore it out)."""
+    d = d or _load()
+    L, CP = d["lessons"], d.get("checkpoints") or []
+    first = next((c for c in CP if c.get("base") is not None), None)
+    last = CP[-1] if CP else None
+    lived = _area_lived(d)
+    return {"lived": len(d["done"]), "to_100": max(0, 100 - len(d["done"])),
+            "proposed": len(L),
+            "validated": sum(x["status"] in ("simulation-validated", "real-world-proven") for x in L),
+            "integrated": sum(bool(x.get("wisdom_id")) for x in L),
+            "applied": {"lessons_that_came_back_in_work": sum(int(x.get("used_practice") or 0) > 0 for x in L),
+                        "exam_moments_reached": (last or {}).get("reached", 0), "exam_gain": (last or {}).get("gain")},
+            "confirmed": sum(x["status"] == "real-world-proven" for x in L),
+            "retired_or_contested": sum(x["status"] in ("retired", "contested") for x in L),
+            "baseline": {"score": d.get("baseline") or (first or {}).get("base"), "of": 3, "t": (first or {}).get("t"),
+                         "moments": (first or {}).get("n")},
+            "last_exam": {k: (last or {}).get(k) for k in ("label", "lived", "base", "with", "gain")} if last else None,
+            "areas_lived": lived, "thinnest_area": min(lived, key=lived.get) if lived else None}
+
+
 def status():
     d, C = _load(), curriculum()
     D = list(d["done"].values())
@@ -1270,6 +1331,7 @@ def status():
         by[x["status"]] = by.get(x["status"], 0) + 1
     return {"curriculum": {"total": len(C), "edu": sum(e.get("split") == "edu" for e in C), "val": sum(e.get("split") == "val" for e in C),
                            "exam": sum(e.get("split") == "exam" for e in C), "short_moments": sum(e.get("kind") == "drill" for e in C)},
+            "ledger": ledger(d),
             "lived": len(D), "outcomes": {k: sum(x["outcome"] == k for x in D) for k in RANK}, "harm": sum(bool(x.get("harm")) for x in D),
             "lessons": by, "opportunities": [{k: o.get(k) for k in ("id", "weakness", "score", "cause", "hypothesis")} for o in d["opps"] if not o.get("closed")],
             "drills": _drill_stats(d), "sittings": int(d.get("sittings") or 0),

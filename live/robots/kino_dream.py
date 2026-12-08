@@ -122,6 +122,10 @@ def night(W, log=None, now=None):
                "kind": str(j.get("kind") or "")[:20], "keep": keep, "let_go": let_go, "loss": " ".join(str(j.get("loss") or "").split())[:240],
                "kept_what": [x.get("what", "")[:140] for i, x in mom if i in keep],
                "let_go_what": [x.get("what", "")[:140] for i, x in mom if i in let_go]}
+        try:                                   # 2026-12-08 privacy round 3: a dream made of one person's day carries their name
+            __import__("kino_own").stamp_marks(rec, "dream")
+        except Exception:
+            rec["src"] = "?"
         with _LK:
             d = _load()
             d["dreams"] = (d.get("dreams") or [])[-59:] + [rec]

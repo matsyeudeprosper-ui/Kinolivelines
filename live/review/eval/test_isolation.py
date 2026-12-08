@@ -104,4 +104,81 @@ ok(res["o"] == "kctest991", "the same person a second time")
 t = threading.Thread(target=ses); t.start(); t.join()
 ok(res["o"] == "kctest992", "after two sessions for one person, the next person's turn")
 clean(res["block"], "kctest992", "work session (next person)")
-print("ISOLATION, with the desk: OK (%d checks)" % N[0])
+
+# ---- 2026-12-08 round 3: ownership decided by code (kino_own), at every door
+import kino_own as KO
+KO.SOURCES = lambda: dict({u: {"text": "I am %s, I live in %s, my number is %s, write to %s@%s.example" % (C[0], C[1], C[2], u, C[0].lower()),
+                               "names": [C[0] + " Person"], "ai": ""} for u, C in M.items()},
+                          kino={"text": "", "names": ["Owner"], "ai": "patience beats speed"})
+KO.LOG = os.path.join(T, "own.log")
+KO.build(True)
+line = lambda u: "%s of %s can be reached on %s" % tuple(M[u])
+mail = lambda u: "%s@%s.example" % (u, M[u][0].lower())
+everything = "\n".join(["a calm general line about patience"] + [line(u) for u in M] + ["write to " + mail(u) for u in M])
+for u in M:
+    # direct conversation + proactive (same door: the turn's prompt, with or without an event)
+    p, n = KO.screen(everything, u, "test", likely=True)
+    clean(p, u, "turn prompt")
+    ok(n == 4 and line(u) in p and "patience" in p, "their own lines and his general ones stay (%s)" % u)
+    p2, n2 = KO.screen(everything, u, "test", likely=False)
+    ok(n2 == 4 and all(mail(o) not in p2 and M[o][2] not in p2 for o in M if o != u), "sure marks alone already close the door (%s)" % u)
+    # the reply itself
+    r, c = KO.cut("Good idea. You could write to %s today. Sleep well." % mail([o for o in M if o != u][0]), u)
+    ok(c == 1 and "Sleep well" in r and ".example" not in r, "a sentence with another person's address does not leave (%s)" % u)
+    ok(KO.cut("Your number %s is noted." % M[u][2], u)[1] == 0, "their own number is theirs to hear (%s)" % u)
+    # retrieval: a stored record by its stamp
+    for o in M:
+        ok(KO.mine(KO.stamp({"text": "plain words"}, o), u) == (o == u), "a stamped record is shown to its source only (%s<-%s)" % (u, o))
+        ok(KO.mine({"text": line(o)}, u) == (o == u), "an unstamped one, by its marks (%s<-%s)" % (u, o))
+ok(KO.screen(everything, "kctest991", allow="earlier they spoke of " + line("kctest992") + " " + mail("kctest992"))[1] == 2,
+   "what was already said in this conversation is not new to them")
+ok(KO.screen(everything, "kino")[1] == 0, "the owner reads everything")
+ok(not KO.mine({"src": "?"}, "kctest991") and KO.stamp_marks({"x": mail("kctest991") + " " + mail("kctest992")})["src"] == "?",
+   "a record of several people is shown to no member")
+ok(KO.stamp_marks({"x": "calm"})["src"] == "" and KO.stamp_marks({"x": mail("kctest993")}, "dream")["src"] == "kctest993",
+   "provenance is written when the record is made")
+
+# education: a lesson that carries a person's mark never enters memory
+import kino_university as KU
+KU.STORE = os.path.join(T, "uni.json")
+for n in ("_LK", "_LOCK"):
+    if hasattr(KU, n):
+        setattr(KU, n, _X("kctest_iso_u"))
+KU._log = lambda *a, **k: None
+added = []
+json.dump({"lessons": [{"id": "u1", "status": "simulation-validated", "text": "ask before assuming", "val": []},
+                       {"id": "u2", "status": "simulation-validated", "text": "do as with " + mail("kctest992"), "val": []}],
+           "base": {}}, open(KU.STORE, "w"))
+try:
+    KU.integrate("u2", add=lambda *a, **k: added.append("u2") or "w2")
+except Exception:
+    pass
+ok(added == [], "a lesson naming someone is refused at the door of memory")
+
+# work execution, delegation, file access: the tools themselves
+import kino_work as KW
+KW.WORLD = os.path.realpath(os.path.join(T, "world"))
+KW.JOBS = os.path.join(KW.WORLD, "jobs")
+for m in MS:
+    os.makedirs(KW.job_dir(m["id"]), exist_ok=True)
+    open(os.path.join(KW.job_dir(m["id"]), "brief.txt"), "w").write(line(m["uid"]))
+out = {}
+def desk():
+    KM.session_open()
+    out["own"] = KW._act0({"action": "read", "path": os.path.join(KW.job_dir(MS[0]["id"]), "brief.txt")}, "kino")
+    out["other_r"] = [KW._act0({"action": "read", "path": os.path.join(KW.job_dir(m["id"]), "brief.txt")}, "kino") for m in MS[1:]]
+    out["other_w"] = KW._act0({"action": "write", "path": os.path.join(KW.job_dir(MS[1]["id"]), "x.txt"), "content": "x"}, "kino")
+    out["o"] = getattr(KM._SES, "owner", None)
+    out["tool"] = KO.screen("result\n" + everything, out["o"], "tool", likely=False)[0]
+    KM.session_close()
+    out["free"] = KW._act0({"action": "read", "path": os.path.join(KW.job_dir(MS[1]["id"]), "brief.txt")}, "kino")
+KM._TURN.update(o=None, n=0)
+th = threading.Thread(target=desk); th.start(); th.join(); print(out) if os.environ.get("ISO_DBG") else None
+ok(out.get("o") == "kctest991" and M["kctest991"][0] in out["own"], "inside a session, the job's own folder opens")
+ok(all(x.startswith("refused") for x in out["other_r"]) and out["other_w"].startswith("refused"),
+   "another person's job folder: not read, not written (code, not his care)")
+ok(not os.path.exists(os.path.join(KW.job_dir(MS[1]["id"]), "x.txt")), "nothing was written there")
+ok(all(mail(o) not in out["tool"] and M[o][2] not in out["tool"] for o in M if o != "kctest991") and mail("kctest991") in out["tool"],
+   "what a tool brings back loses the lines with another person's sure mark")
+ok(not out["free"].startswith("refused"), "outside a session for someone, his own world stays open to him")
+print("ISOLATION, with the desk and the tools: OK (%d checks)" % N[0])
