@@ -42,7 +42,7 @@ LOG = os.path.join(HERE, "kino_university.log")
 COSTS = os.path.join(HERE, "brain_costs.jsonl")
 EVAL_DIR = os.path.join(os.path.dirname(HERE), "review", "adaptive_eval")
 HELD_OUT = ("missions.json", "genius.json", "applied.json")      # the evaluation's own sets: never studied
-DAY_USD = 3.0                    # education's share of a day (plan-equivalent, inside the existing ceilings - none is raised)
+DAY_USD = 2.0                    # education's share of a day (plan-equivalent, inside the existing ceilings - none is raised)
 KEEP_USD = 20.0                  # it studies only while the day keeps this much room for Kino himself (the eval needs 15)
 RANK = {"attempted": 0, "produced": 1, "verified": 2, "fulfilled": 3,
         "replied": 0, "heard": 1, "met": 2, "closer": 3,
@@ -132,8 +132,12 @@ class Meter:
         ok = False
         try:
             if cls.spent() < DAY_USD:
+                # 2026-12-08 (owner review, point 3): the guard's own answer for education's protected share - not the room
+                # of the whole day (that test kept him at 0 experiences: the day was always full before he could sit down)
                 import kino_spend_guard as SG
-                ok = SG.headroom("total_usd_day") - float(SG.cfg()["ceilings"].get("talk_reserve_usd") or 0) >= DRILL_KEEP
+                rid, why = SG.reserve("edu", "sonnet")
+                SG.release(rid)
+                ok = rid is not None and rid != "error"
         except Exception:
             ok = False
         cls._s.update(t=time.time(), ok=ok)

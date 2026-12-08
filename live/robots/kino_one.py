@@ -939,6 +939,12 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                 P.append(_wd)
         except Exception:
             pass
+        try:                                   # 2026-12-08 (owner review, point 6): the book of what he owes, before he promises
+            _ow = __import__("kino_commit").owed_line(chat.get("uid"))
+            if _ow:
+                P.append(_ow)
+        except Exception:
+            pass
         try:                                   # 2026-12-05 (owner): what Matsy, his creator, handed him for THIS person (data, not code)
             _cb = __import__("json").load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_creator_briefs.json"),
                                  encoding="utf-8")).get(chat.get("uid") or "") or []

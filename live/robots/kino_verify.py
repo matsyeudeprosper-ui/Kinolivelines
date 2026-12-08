@@ -60,6 +60,64 @@ is empty."""
 def session(hist):
     """the session loop hands over its own list of what came back (a reference: it grows as he works)"""
     _TL.hist = hist
+    _TL.made, _TL.blind = {}, False
+
+
+# 2026-12-08 (owner review, point 7: "for visually dependent deliverables ... integrate appropriate visual inspection into the
+# existing verification process ... If mandatory inspection cannot run, preserve the work as pending verification rather than
+# falsely declaring success"). THE THINGS PEOPLE WILL LOOK AT. A fact kept by the session itself, not by his memory: every
+# thing he made or changed that is MADE TO BE LOOKED AT (a page, a picture, a document - known by what the file is, never by
+# words) is noted; a look at it (his eyes, his finger) clears it. A job does not leave his hands while one is still unseen.
+VISUAL = (".html", ".htm", ".css", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".pdf")
+
+
+def _key(x):
+    x = str(x or "").strip()
+    if x.lower().startswith(("http://", "https://")):
+        import urllib.parse
+        u = urllib.parse.urlparse(x)
+        return "url:" + (u.hostname or "").lower() + (u.path.rstrip("/").lower() if u.path.lower().endswith(VISUAL) else "")
+    return "file:" + os.path.abspath(x).replace("\\", "/").lower()
+
+
+def made(what, folder=""):
+    """he made or changed this (a file path or a page address); folder = the files this page was published from"""
+    if getattr(_TL, "hist", None) is None or not what:
+        return
+    k = _key(what)
+    if k.startswith("file:") and not k.endswith(VISUAL):
+        return
+    M = _TL.__dict__.setdefault("made", {})
+    M[k] = {"name": str(what)[:160], "folder": (_key(folder)[5:] + "/") if folder else ""}
+    if folder:                               # what was written in that folder is now seen THROUGH the page that serves it
+        for o in [o for o in M if o.startswith("file:" + M[k]["folder"])]:
+            M.pop(o, None)
+
+
+def looked(what, ok=True):
+    """his eyes or his finger were on this; ok False = they could not run"""
+    if getattr(_TL, "hist", None) is None or not what:
+        return
+    if not ok:
+        _TL.blind = True
+        return
+    _TL.blind = False
+    M, k = _TL.__dict__.setdefault("made", {}), _key(what)
+    if k.startswith("url:"):                 # a look at a page of a site he published: that site has been looked at
+        host = k[4:].split("/")[0]
+        gone = [o for o in M if o.startswith("url:") and o[4:].split("/")[0] == host and (o == k or "/" not in o[4:])]
+    elif k.endswith((".html", ".htm")):      # a draft page looked at: the page, and the style and pictures beside it
+        d = k.rsplit("/", 1)[0] + "/"
+        gone = [o for o in M if o.startswith(d)]
+    else:
+        gone = [k]
+    for o in gone:
+        M.pop(o, None)
+
+
+def unseen():
+    """-> (names of what he made for people's eyes and has not looked at since, True when his eyes could not run)"""
+    return [x["name"] for x in (getattr(_TL, "made", None) or {}).values()], bool(getattr(_TL, "blind", False))
 
 
 def record(extra=None, limit=14000):

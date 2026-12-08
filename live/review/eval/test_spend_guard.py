@@ -37,7 +37,7 @@ def worker(tmp, n, q):
 
 def main():
     tmp = tempfile.mkdtemp()
-    C = {"cash_usd_day": 1.0, "total_usd_day": 30.0, "talk_reserve_usd": 10.0, "analysers_usd_day": 5.0, "inner_usd_day": 8.0,
+    C = {"promise_usd_day": 0.0, "edu_usd_day": 0.0, "cash_usd_day": 1.0, "total_usd_day": 30.0, "talk_reserve_usd": 10.0, "analysers_usd_day": 5.0, "inner_usd_day": 8.0,
          "desk_usd_day": 5.0}
     SG = setup(tmp, C)
 

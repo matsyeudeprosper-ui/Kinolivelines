@@ -316,10 +316,12 @@ def harvest(uid, cid, say, q, pa, W, H, log=None):
                             if _jm:
                                 KMc.update(_jm, note="also promised in the chat: %s" % x["what"][:200])
                                 KMc.wake(_jm)
+                                KMc.promised_by(_jm, x["due"])
                                 resolve(cid, x["id"], "blocked", "joined job %s" % _jm)
                                 continue
                             _mid = KMc.create(uid, cid, x["what"], name=str(c.get("name") or uid), lang=str(c.get("lang") or "fr"))
                             if _mid:
+                                KMc.promised_by(_mid, x["due"])
                                 resolve(cid, x["id"], "blocked", "became job %s" % _mid)
                         except Exception:
                             pass
@@ -404,6 +406,10 @@ def tick(H):
         lapse()
     except Exception:
         pass
+    try:
+        risk_tick(H, now)
+    except Exception:
+        pass
     for x in open_for():
         if x["kind"] == "tell":                           # kept when a result came after the promise; still waiting = not due
             try:
@@ -447,6 +453,160 @@ def tick(H):
                            _ago(now - x["t"], "en"), x["what"], x["kind"]))
         except Exception:
             pass
+
+
+# ------------------------------------------------------------------ 2026-12-08 (owner review, point 6: "He should know what he
+# has promised, to whom, by when, and what resources are required ... Accepted commitments must receive priority over optional
+# internal activities ... He must never knowingly promise something he cannot realistically deliver"). THE BOOK: one count,
+# made by the app from its own stores (the ledger above + the open jobs), of the work he owes - never from his memory.
+WORK_LOG = os.path.join(HERE, "kino_work.log")
+SITTING = 10                 # steps of a working sitting when nothing has been measured yet (median of 148 real ones, 12-08)
+_SIT = {"t": 0.0, "all": SITTING, "by": {}}
+_OWED = {"t": 0.0, "steps": 0}
+
+
+def sitting_steps(mid=None):
+    """what one sitting of work costs, MEASURED: the median steps of his real sittings (those that worked: 3 steps or more),
+    for this job when it has a history of its own, else for all jobs"""
+    if time.time() - _SIT["t"] > 3600:
+        allv, by = [], {}
+        try:
+            with open(WORK_LOG, "rb") as f:
+                f.seek(0, 2)
+                f.seek(max(0, f.tell() - 600000))
+                for ln in f.read().decode("utf-8", "replace").splitlines():
+                    m = re.search(r" kino DONE (\d+) steps .*?\((m[0-9a-f]{6,})\)", ln)    # the log's own format, not a meaning
+                    if m and int(m.group(1)) >= 3:
+                        allv.append(int(m.group(1)))
+                        by.setdefault(m.group(2), []).append(int(m.group(1)))
+        except Exception:
+            pass
+        med = lambda v: sorted(v)[len(v) // 2]
+        _SIT.update(t=time.time(), all=med(allv) if len(allv) >= 10 else SITTING, by={k: med(v) for k, v in by.items() if len(v) >= 2})
+    return int(_SIT["by"].get(mid) or _SIT["all"])
+
+
+def book(now=None):
+    """-> every piece of work he owes that costs work TODAY: [{id, uid, cid, what, by (the time he gave, or None), when (the
+    time it is set to be worked on), steps (what it takes, measured), kind: "word" | "job"}], soonest first"""
+    now = now or time.time()
+    end = now + 86400 - now % 86400                       # his working day is the spend guard's day (UTC)
+    R = []
+    for x in _load()["items"]:
+        if x["status"] == "open" and x["kind"] in ("check", "other"):
+            R.append({"id": x["id"], "uid": x["uid"], "cid": x["cid"], "what": x["what"], "by": float(x["due"]), "when": float(x["due"]),
+                      "steps": sitting_steps(), "kind": "word"})
+    try:
+        import kino_missions as KM
+        for m in KM._load()["missions"]:
+            nt = float(m.get("next_t") or 0)
+            # "waiting" / "watching" = the next move is the person's or the world's: owed only when he gave a time for it
+            if m.get("status") in ("open", "working") or (m.get("status") in KM.OPEN and m.get("by")):
+                R.append({"id": m["id"], "uid": m.get("uid"), "cid": m.get("cid"), "what": str(m.get("title") or m.get("what") or "")[:120],
+                          "by": float(m["by"]) if m.get("by") else None, "when": nt or now, "steps": sitting_steps(m["id"]), "kind": "job"})
+    except Exception:
+        pass
+    R = [r for r in R if (r["by"] or r["when"]) < end]
+    R.sort(key=lambda r: r["by"] or r["when"])
+    return R
+
+
+def load(now=None, room=None):
+    """the book against his working day -> {"rows", "steps" (all of it), "room" (steps his day has left), "back_s",
+    "short": the rows that cannot be done on time - the time he gave is passed, or the day runs out before their turn}"""
+    now = now or time.time()
+    if room is None:
+        room = __import__("kino_spend_guard").work_room()
+    rows, left, short, tot = book(now), int(room.get("steps") or 0), [], 0
+    for r in rows:
+        tot += r["steps"]
+        if (r["by"] and r["by"] < now) or tot > left:
+            short.append(r)
+    return {"rows": rows, "steps": tot, "room": left, "back_s": int(room.get("back_s") or 0), "short": short}
+
+
+def owed_steps():
+    """for the spend guard (cheap, cached a minute): the work steps today's book still needs"""
+    if time.time() - _OWED["t"] > 60:
+        try:
+            _OWED.update(t=time.time(), steps=sum(r["steps"] for r in book()))
+        except Exception:
+            _OWED.update(t=time.time(), steps=0)
+    return _OWED["steps"]
+
+
+def _in(sec):
+    sec = abs(int(sec))
+    return "%d min" % max(1, sec // 60) if sec < 5400 else "%d h" % round(sec / 3600.0)
+
+
+def owed_line(uid, now=None, room=None):
+    """the prompt line: what he owes today, to this person and to the others (never who the others are, never what they
+    asked), what it takes and what his day has left - read BEFORE he gives anyone a time"""
+    now = now or time.time()
+    L = load(now, room)
+    if not L["rows"]:
+        return ""
+    mine = [r for r in L["rows"] if r["uid"] == uid]
+    other = len(L["rows"]) - len(mine)
+    P = ["WHAT YOU OWE TODAY (counted by the app from your own ledger and your open jobs - not from memory): %d piece(s) of work."
+         % len(L["rows"])]
+    for r in mine[:4]:
+        P.append("  for THEM: \"%s\" - %s" % (r["what"], ("you said a time: %s %s" % (
+            ("in" if r["by"] > now else "it PASSED"), _in(r["by"] - now) + ("" if r["by"] > now else " ago"))) if r["by"] else "no time given"))
+    if other:
+        P.append("  for other people: %d more (theirs stay theirs: never named, never described here)." % other)
+    P.append("  All of it takes about %d steps of work; your day has %s left%s." % (
+        L["steps"], ("about %d" % L["room"]) if L["room"] < 900 else "plenty",
+        (", and starts again in %s" % _in(L["back_s"])) if L["room"] < 900 else ""))
+    if L["short"]:
+        P.append("  It does NOT all fit: %d of these will not be done on time%s. Whoever waits for one hears it from you first, "
+                 "with the real time or another way to get there." % (
+                     len(L["short"]), (" (%d of them theirs)" % len([r for r in L["short"] if r["uid"] == uid]))
+                     if any(r["uid"] == uid for r in L["short"]) else " (none of them theirs)"))
+    P.append("  A new time you give anyone has to fit BEHIND these: say only a time this count allows.")
+    return "\n".join(P)
+
+
+def risk_tick(H, now=None):
+    """each minute, from tick(): a piece of owed work that can no longer be done on time is brought to him ONCE - to look for
+    another way and tell the person before the hour passes, not after. H: event(cid, uid, text)"""
+    now = now or time.time()
+    L = load(now)
+    if not L["short"]:
+        return 0
+    day, n = time.strftime("%Y-%m-%d", time.gmtime(now)), 0
+    for r in L["short"]:
+        if not (r["by"] and r.get("cid") and r.get("uid")):
+            continue                                      # no time was given: nothing said is being broken
+        told = [False]
+        if r["kind"] == "word":
+            def f(d, r=r):
+                for x in d["items"]:
+                    if x["id"] == r["id"] and x.get("risk_day") != day:
+                        x["risk_day"] = day
+                        told[0] = True
+            _mut(f)
+        else:
+            import kino_missions as KM
+            def g(d, r=r):
+                for m in d["missions"]:
+                    if m["id"] == r["id"] and m.get("risk_day") != day:
+                        m["risk_day"] = day
+                        told[0] = True
+            KM._mut(g)
+        if not told[0]:
+            continue
+        n += 1
+        late = r["by"] < now
+        H["event"](r["cid"], r["uid"], "YOUR WORD IS AT RISK (the app's count, not a feeling): \"%s\" - you said a time for it (%s) and "
+                   "%s. Your day has about %d steps of work left, and it starts again in %s. Before anything else: is there another "
+                   "way to get them what they need (a smaller first piece now, a different route, someone else's hands)? Then tell "
+                   "them now, plainly: what is true, the real time, what you do instead. They hear it from you, not from the silence."
+                   % (r["what"], ("%s ago" % _in(now - r["by"])) if late else ("in %s" % _in(r["by"] - now)),
+                      "it has passed with the work still open" if late else "the work you owe before it does not fit in what is left "
+                      "of your working day", L["room"], _in(L["back_s"])))
+    return n
 
 
 def resolve_work(cid, what, kept, how=""):

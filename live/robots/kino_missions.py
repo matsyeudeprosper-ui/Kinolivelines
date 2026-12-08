@@ -181,6 +181,19 @@ def wake(mid):
     _mut(f)
 
 
+def promised_by(mid, due):
+    """2026-12-08 (owner review, point 6: "what he has promised, to whom, by when"): the time he gave in the chat for this job
+    stays ON the job (the earliest one said and still ahead of the job's end) - the book in kino_commit counts from it"""
+    def f(d):
+        for m in d["missions"]:
+            if m["id"] == mid and m["status"] in OPEN:
+                m["by"] = min(float(m.get("by") or 9e18), float(due))
+    try:
+        _mut(f)
+    except Exception:
+        pass
+
+
 def last_touch(m):
     """when anything last happened on a job (a note, a report, a status change, its creation)"""
     return max([float(x.get("t") or 0) for x in m.get("log") or []] + [float(m.get("t") or 0)])
@@ -889,7 +902,23 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
         _rv, _ev = None, ""
         try:
             import kino_verify as _KV
-            if getattr(_KV._TL, "hist", None) is not None or _must:
+            _un, _blind = _KV.unseen() if _cl == "done" else ([], False)
+            if _un:
+                # 2026-12-08 (owner review, point 7): something made to be LOOKED AT left his hands unseen. Not a success and
+                # not a failure: the work is kept, the job stays open until it has been looked at.
+                status, tell = None, ""
+                note = ((note + " | ") if note else "") + ("work kept; pending verification (the visual check could not run)"
+                                                           if _blind else "not closed: made and not looked at - %s" % "; ".join(_un)[:200])
+                _qc_msg = (" - NOT closed: this job made things people will LOOK at, and nobody has looked at them since they "
+                           "were last changed: %s. %s Your 'finished' message was NOT sent." % (
+                               "; ".join(_un)[:500],
+                               "Your eyes could not run just now: the work is KEPT as it is, pending that look - try see / touch "
+                               "again later, and until then never call it finished or checked." if _blind else
+                               "Look at each as the person will (see: the file, or the page on a phone; touch: a page people "
+                               "will use), fix what you find, then close."))
+                if next_h is None:
+                    next_h = 0.5 if _blind else None
+            elif getattr(_KV._TL, "hist", None) is not None or _must:
                 _nb = sum(1 for x in _mv.get("log") or [] if x.get("kind") == "review" and x.get("closing") == _cl
                           and not x.get("ok") and float(x.get("t") or 0) > float(_mv.get("reopened_t") or 0))
                 _ev = _KV.record(["%s: %s" % (x.get("kind"), x.get("text")) for x in (_mv.get("log") or [])[-12:]

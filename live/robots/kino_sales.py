@@ -1017,6 +1017,24 @@ def qa(ref, url=None, expect=None):
     return res
 
 
+def qa_seen(ref, ran):
+    """2026-12-08 (owner review, point 7: "visual inspection complements functional testing ... if mandatory inspection cannot
+    run, preserve the work as pending verification rather than falsely declaring success"): the delivery check also LOOKS at
+    the page. ran False = the look could not run: the check does not count as passed, the job waits (nothing is lost)."""
+    p = find(ref)
+    if not (p and p.get("job")):
+        return
+    with _LK:
+        d = _j(STORE, {"items": []})
+        for x in d["items"]:
+            if x["id"] == p["id"] and x["job"].get("qa"):
+                x["job"]["qa"]["seen"] = bool(ran)
+                if not ran:
+                    x["job"]["qa"]["ok"] = False
+                    x["job"]["qa"]["issues"] = list(x["job"]["qa"].get("issues") or []) + ["pending verification: the visual look could not run"]
+        _w(STORE, d)
+
+
 # ------------------------------------------------------------------ 2026-11-05 (live run, owner watching: X and web search gave noise,
 # OpenStreetMap was the right idea but his generic fetch was refused): finding real local businesses systematically.
 # OpenStreetMap (open data, ODbL): Nominatim for the place, Overpass for the businesses. Honest User-Agent, one query at a time.

@@ -1286,6 +1286,35 @@ def _to_whom(a, j):
     return "a helper" if a.startswith("help_") else ""
 
 
+def _visual_note(a, j, seen):
+    """2026-12-08 (owner review, point 7): the session keeps, as a fact, what he made for people's eyes and whether he has
+    looked at it since (kino_verify.made / looked). Known from what the step DID (a file of a visual kind written, a page
+    published, a look that ran), never from his words."""
+    try:
+        import kino_verify as KV
+        s = str(seen or "")
+        if a in ("see", "touch"):
+            ok = not s.startswith(("could not", "the image must", "the page must"))
+            for x in ([j.get("url")] if j.get("url") and not (j.get("path") or j.get("paths")) else
+                      (j.get("paths") if isinstance(j.get("paths"), list) else [j.get("path")])):
+                fp = x if str(x or "").lower().startswith("http") else _inside(x)
+                if fp:
+                    KV.looked(fp, ok)
+            if not ok:
+                KV.looked("-", False)
+        elif a == "write" and s.startswith("written:"):
+            KV.made(_inside(j.get("path")))
+        elif a == "deploy" and ("live at " in s[:120] or "uploaded " in s[:40]):
+            import re as _re
+            u = _re.search(r"https://[^\s)]+", s)          # the address the deploy itself printed (a fact, not a meaning)
+            url = u.group(0) if u else str(j.get("domain") or j.get("ftp_host") or "the published site")
+            KV.made(url if url.startswith("http") else "https://" + url, folder=_inside(j.get("path")) or "")
+            if "YOUR EYES ON IT, JUST NOW:\n" in s:
+                KV.looked(url, "YOUR EYES ON IT, JUST NOW:\ncould not look" not in s)
+    except Exception:
+        pass
+
+
 def _sensed(url, W):
     """2026-12-08 (owner: "he has no eyes on his own work?"): what a person does the second something of theirs goes
     online - open it, look, try it with a finger. Not a rule he may forget: it comes back WITH the deploy, as what he sees."""
@@ -1579,9 +1608,23 @@ def _act0(j, person, W=None):
         if a == "qa":
             ex = j.get("expect")
             r = KSL.qa(who, url=j.get("url"), expect=ex if isinstance(ex, list) else ([ex] if ex else None))
+            _eye = ""
+            if r["ok"] and r.get("url"):   # 2026-12-08 (owner review, point 7): the check also LOOKS - phone and computer
+                import kino_eyes as KEY, kino_verify as KVq
+                _eye = KEY.look(url=r["url"], computer=True, W=W, question="This is about to be delivered. Does it show what was "
+                                "asked for (%s)? On the phone and on the computer: is everything readable, in place, complete?"
+                                % "; ".join(str(x) for x in (ex if isinstance(ex, list) else [ex] if ex else []))[:300])
+                _ran = not _eye.startswith("could not")
+                KSL.qa_seen(who, _ran)
+                KVq.looked(r["url"], _ran)
+                if not _ran:
+                    return ("the functional part of the delivery check passed, but the LOOK could not run (%s). NOT passed: the "
+                            "work is kept, pending verification - run qa again later; do not call it delivered or checked" % _eye[:120])
+                _eye = ("\nWHAT THE PAGE LOOKS LIKE (phone, then computer) - this is part of the check: anything wrong here is "
+                        "fixed before delivery, then qa again:\n" + _eye)
             return (("the delivery check passed (opened on a phone and a computer)" if r["ok"] else
                      "the delivery check found - fix ALL of it before anyone sees the page: " + "; ".join(r["issues"])) +
-                    ((" | also worth knowing: " + "; ".join(r.get("notes") or [])) if r.get("notes") else ""))
+                    ((" | also worth knowing: " + "; ".join(r.get("notes") or [])) if r.get("notes") else "") + _eye)
         r = KSL.job(who, scope=j.get("scope"), price=j.get("price"), currency=j.get("currency"), deposit=j.get("deposit"),
                     due=j.get("due"), status=j.get("status"), site=j.get("site") or j.get("url"), note=j.get("note") or j.get("text"))
         if not r:
@@ -2340,11 +2383,12 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 except Exception:
                     pass
             seen = _act(j, person, W)
+            _visual_note(a, j, seen)
             st = {"thought": str(j.get("thought") or "")[:200], "action": a,
                   "detail": str(j.get("cmd") or j.get("path") or j.get("q") or j.get("url") or j.get("text") or j.get("to") or j.get("what") or "")[:300],
                   "seen": seen[:400]}
             rec["steps"].append(st)
-            hist.append("- %s | %s %s\n  -> %s" % (st["thought"], a, st["detail"][:200], seen[:5000 if a in ("see", "touch", "hear", "deploy") else 1500]))   # what his senses bring back is kept whole
+            hist.append("- %s | %s %s\n  -> %s" % (st["thought"], a, st["detail"][:200], seen[:5000 if a in ("see", "touch", "hear", "deploy", "qa") else 1500]))   # what his senses bring back is kept whole
             if a in ("toot", "skeet", "xpost", "post", "publish", "email", "mission", "outreach", "social_post", "social_reply",
                      "help_task", "help_ask", "help_pay", "invoice", "card", "telegram", "notify", "deploy", "site", "domain_buy"):
                 done_w.append("- step %d %s %s -> %s" % (i + 1, a, str(j.get("id") or j.get("url") or j.get("to") or "")[:90],

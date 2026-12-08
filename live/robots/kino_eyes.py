@@ -63,13 +63,13 @@ def from_files(paths):
     return out, bad
 
 
-def _capture(url, folder):
+def _capture(url, folder, width=390):
     if CAPTURE:
         return CAPTURE(url, folder)
     err = ""
     for _try in range(2):                      # a busy server sometimes fails to start the capture browser
         try:
-            subprocess.run(["node", SHOT, folder, url + ("&" if "?" in url else "?") + "s=%d" % int(time.time()), "390", "page"],
+            subprocess.run(["node", SHOT, folder, url + ("&" if "?" in url else "?") + "s=%d" % int(time.time()), str(width), "page"],
                            capture_output=True, timeout=150)
             p = os.path.join(folder, "page.png")
             if os.path.exists(p):
@@ -97,8 +97,16 @@ def from_page(url, local=False):
     return [_b64(c) for c in cuts], h / k
 
 
-def look(paths=None, url="", question="", W=None, page=""):
-    """page: a .html file of his world, looked at as a phone shows it (a draft, before anyone else can see it)"""
+def from_computer(url):
+    """the same page on a computer screen: its first two screens (where a layout made for a phone shows its faults)"""
+    from PIL import Image
+    im = Image.open(_capture(url, tempfile.mkdtemp(prefix="keyes_"), 1280)).convert("RGB")
+    return _b64(im.crop((0, 0, im.size[0], min(im.size[1], int(im.size[0] * 1.25)))))
+
+
+def look(paths=None, url="", question="", W=None, page="", computer=False):
+    """page: a .html file of his world, looked at as a phone shows it (a draft, before anyone else can see it)
+    computer: for a page, the LAST image is the same page on a computer screen"""
     try:
         note, imgs = "", []
         if page:
@@ -108,9 +116,13 @@ def look(paths=None, url="", question="", W=None, page=""):
                     "tall)." % (os.path.basename(page), len(imgs), max(1, round(tall / SCREEN))))
         elif url:
             imgs, tall = from_page(url)
+            if computer:
+                imgs = imgs[:MAX_IMAGES - 1] + [from_computer(url)]
             note = ("This is the page %s as a phone shows it, from the top, in %d image(s) in order (the page is about %d "
                     "phone screens tall%s)." % (url, len(imgs), max(1, round(tall / SCREEN)),
-                                               "; the last image holds the rest of the page, shrunk" if tall > SCREEN * 2 * MAX_IMAGES else ""))
+                                               "; the last image holds the rest of the page, shrunk" if tall > SCREEN * 2 * MAX_IMAGES and not computer else ""))
+            if computer:
+                note += " The LAST image is not the phone: it is the top of the same page on a computer screen."
         else:
             imgs, bad = from_files(paths)
             if bad and not imgs:

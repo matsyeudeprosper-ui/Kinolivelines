@@ -124,3 +124,58 @@ s = KW._sensed("https://example.org", W)
 ok("YOUR FINGER ON IT" in s and "YOUR EYES ON IT" in s and "a red square" in s, "after a publish he is shown what he sees and what he feels")
 KT.RUN, KE.CAPTURE = None, None
 print("SENSES: OK (%d checks)" % N[0])
+
+# ---- 2026-12-08 (owner review, point 7): what is made to be looked at does not leave his hands unseen
+import kino_verify as KV
+KV.session([])
+world = r"C:\KinoWorld\projects\kctest_senses"
+ok(KV.unseen() == ([], False), "a session that made nothing visual owes no look")
+KV.made(world + r"\notes.txt")
+ok(KV.unseen()[0] == [], "a text file is not something people look at")
+KV.made(world + r"\logo.png")
+KV.made(world + r"\site\index.html")
+KV.made(world + r"\site\style.css")
+ok(len(KV.unseen()[0]) == 3, "a picture, a page and its style are owed a look")
+KV.looked(world + r"\other.png")
+ok(len(KV.unseen()[0]) == 3, "looking at something else clears nothing")
+KV.looked(world + r"\logo.png")
+ok(len(KV.unseen()[0]) == 2, "the picture he looked at is cleared")
+KV.looked(world + r"\site\index.html")
+ok(KV.unseen()[0] == [], "a draft page looked at clears the page and its style")
+KV.made(world + r"\site\index.html")
+ok(len(KV.unseen()[0]) == 1, "changed again after the look: owed again")
+KV.made("https://x.example.org", folder=world + r"\site")
+ok(KV.unseen()[0] == ["https://x.example.org"], "published: the page online stands for the files it was made from")
+KV.looked("https://other.example.org")
+ok(len(KV.unseen()[0]) == 1, "a look at another site clears nothing")
+KV.looked("https://x.example.org", False)
+ok(KV.unseen() == (["https://x.example.org"], True), "eyes that could not run: still owed, and known as blind")
+KV.looked("https://x.example.org/?v=2")
+ok(KV.unseen() == ([], False), "seen online: cleared")
+KV.session(None)
+KV.made(world + r"\logo.png")
+ok(KV.unseen()[0] == [], "outside a work session nothing is tracked")
+
+# the session's own bookkeeping, from what a step DID
+KV.session([])
+KW._visual_note("write", {"path": r"C:\KinoWorld\projects\kctest_senses\a.svg"}, "written: x (10 characters)")
+ok(len(KV.unseen()[0]) == 1, "a written picture is noted by the session")
+KW._visual_note("see", {"path": r"C:\KinoWorld\projects\kctest_senses\a.svg"}, "could not look: no answer")
+ok(KV.unseen()[1] is True and len(KV.unseen()[0]) == 1, "a look that could not run clears nothing")
+KW._visual_note("see", {"path": r"C:\KinoWorld\projects\kctest_senses\a.svg"}, "a red square")
+ok(KV.unseen() == ([], False), "a look that ran clears it")
+KW._visual_note("deploy", {"path": r"C:\KinoWorld\projects\kctest_senses"}, "live at https://k.example.org (this deployment: d1) - run qa\n\nYOUR EYES ON IT, JUST NOW:\nall fine")
+ok(KV.unseen()[0] == [], "a publish that came back with his eyes on it owes nothing more")
+KW._visual_note("deploy", {"path": r"C:\KinoWorld\projects\kctest_senses"}, "live at https://k.example.org (this deployment: d2) - run qa\n\nYOUR EYES ON IT, JUST NOW:\ncould not look: x")
+ok(KV.unseen() == (["https://k.example.org"], True), "a publish his eyes could not see is owed a look")
+KV.session(None)
+
+# the close of a job: kept open, never a false success
+import kino_missions as KM
+src = open(KM.__file__, encoding="utf-8").read()
+ok("_KV.unseen()" in src and "pending verification (the visual check could not run)" in src, "the close of a job asks what is unseen")
+
+# the delivery check: a look that cannot run is not a pass
+import kino_sales as KS
+ok(callable(KS.qa_seen), "the delivery check records whether it was looked at")
+print("SENSES + VISUAL VERIFICATION: OK (%d checks)" % N[0])

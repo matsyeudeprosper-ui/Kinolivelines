@@ -40,6 +40,10 @@ DEFAULT_CEILINGS = {
     "analysers_usd_day": 18.0,   # measured 12-07: 25 USD with the readers on Opus; ~13 expected after the tiering
     "inner_usd_day": 14.0,       # measured 12-07: 18.5 USD; ~11 expected after the tiering
     "desk_usd_day": 20.0,        # measured 12-07: 19 USD; 30 d avg 9.8
+    # 2026-12-08 (owner review, point 3: "Education must receive meaningful, protected capacity within the existing authorised
+    # resources"; measured: 0 experiences - study only ran when the WHOLE day had room, and the day was full by 09:39 UTC).
+    # Education's own share, TAKEN OUT of the inner lane (inner may use inner_usd_day minus this): no ceiling is raised.
+    "edu_usd_day": 2.0,
     # 2026-12-08 (owner, after a member's gallery promised "before 18 h" sat blocked at the ceiling): "A promise must be
     # done, don't let the ceiling break that rule for any user." Work a member is waiting for (the jobs lane) may go this
     # far past the point where the engines stop. Members' replies keep their own reserve ABOVE it (they never pay for it).
@@ -92,6 +96,8 @@ MEMORY = ("kino_commit:", "kino_said:", "kino_episodes:", "kino_life:story", "ki
 
 def lane_of(src="", tag="", job="", member=False):
     src, tag, job = str(src or ""), str(tag or ""), str(job or "")
+    if job == "edu":
+        return "edu"            # 2026-12-08: his education has its own protected share (it was booked as work for people)
     if job and job not in ("fairuse", "media"):
         return "jobs"
     if any(src.startswith(a) for a in MEMORY):
@@ -218,9 +224,14 @@ def _applies(lane, payer):
         tot = float(C.get("total_usd_day") or 0)
         pro = float(C.get("promise_usd_day") or 0)
         eng = max(0.0, tot - float(C.get("talk_reserve_usd") or 0))       # where the engines stop
-        keys.append(("total_usd_day", 0.0 if not tot else tot + pro if lane == "talk" else eng + pro if lane == "jobs" else eng))
+        edu = float(C.get("edu_usd_day") or 0)
+        # education's share is PROTECTED: a busy day of other engines cannot use it up before he has studied - it runs to
+        # the same line as work for people; its own small ceiling, and owed work first (reserve), keep it in its place
+        keys.append(("total_usd_day", 0.0 if not tot else tot + pro if lane == "talk" else eng + pro if lane in ("jobs", "edu") else eng))
         if lane in ("analysers", "inner", "desk"):
-            keys.append((lane + "_usd_day", float(C.get(lane + "_usd_day") or 0)))
+            keys.append((lane + "_usd_day", max(0.0, float(C.get(lane + "_usd_day") or 0) - (edu if lane == "inner" else 0.0))))
+        if lane == "edu":
+            keys.append(("edu_usd_day", edu))
     return keys
 
 
@@ -256,6 +267,17 @@ def reserve(lane, model, api=False, usd=None):
                 if cap and _used(st, key) + est > cap:
                     _save(st)
                     return None, "%s %.2f/%.2f" % (key, _used(st, key), cap)
+            if lane in ("inner", "edu"):
+                # 2026-12-08 (owner review, point 6: "accepted commitments must receive priority over optional internal
+                # activities"): his own inner activity waits while the work he owes people today would no longer fit behind it
+                try:
+                    owed = __import__("kino_commit").owed_steps() * STEP_USD
+                    jcap = dict(_applies("jobs", "plan")).get("total_usd_day") or 0.0
+                    if owed and jcap and _used(st, "total_usd_day") + est + owed > jcap:
+                        _save(st)
+                        return None, "owed work first (%.2f owed, %.2f room)" % (owed, jcap - _used(st, "total_usd_day"))
+                except Exception:
+                    pass
             rid = uuid.uuid4().hex[:12]
             st["res"][rid] = {"t": time.time(), "lane": lane, "payer": payer, "usd": est, "pid": os.getpid()}
             _save(st)
