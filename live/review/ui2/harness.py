@@ -49,7 +49,7 @@ def data(empty=False):
     msgs.insert(1, {"role": "ai", "text": "Regarde aussi https://example.org/modele-cv pour l’inspiration.", "t": t - 86000})
     chat = {"id": "c1", "msgs": msgs, "km": "happy", "kf": {"v": 0.5, "e": 0.75, "tone": "warm", "ti": 0.6}, "status": "", "orders": [],
             "jobs": [{"id": j["id"], "title": j["title"], "stage": j["stage"], "status": j["status"], "plan": j["plan"], "step": j["step"],
-                      "eta": j["eta"], "t": j["t"], "end": j["end"]} for j in jobs]}
+                      "eta": j["eta"], "t": j["t"], "end": j["end"], "new": not j["started"]} for j in jobs]}
     panels = {"ok": True, "admin": True, "now": {"act": "study"}, "jobs": jobs, "jobs_ok": True,
               "learn": {"ok": True, "lived": 12, "goal": 100, "proposed": 2, "validated": 0, "integrated": 0, "applied": 0, "confirmed": 0,
                         "areas": {"professional competence": 3, "emotional intelligence": 2, "wisdom": 2, "creativity": 1, "understanding": 2,
@@ -200,6 +200,21 @@ def run(empty=False):
                 shot("11b_writing_long")
                 pg.fill("#tx", ""); pg.evaluate("document.getElementById('tx').blur()"); pg.wait_for_timeout(420)
                 ok(not pg.evaluate("document.querySelector('footer').classList.contains('kw')") and pg.evaluate("document.querySelector('footer').offsetHeight") < 100, "empty and left, it is the small pill again")
+                if nm == "android" and not empty:   # sheets last: they move the back-history the back-key check relies on
+                    pg.evaluate("KUI.close()"); pg.wait_for_timeout(450)
+                    pg.evaluate("document.getElementById('jobd').click()"); pg.wait_for_timeout(500); shot("4d_job_sheet")
+                    sh = pg.inner_text("#shc")
+                    ok(pg.evaluate("document.querySelectorAll('#shc .kjc').length") >= 2 and "Détail de tes 2 missions en cours" in sh, "the job sheet: one new-look card per open job, honest subtitle")
+                    ok("Planifiée" in sh and "Débute" in sh and "50 %" in sh, "planned job says when it starts; the ring counts real steps (2 of 4)")
+                    ok("Prochaine étape" in sh and "Mettre en page" in sh, "next step = the next planned step, word for word")
+                    pg.evaluate("document.getElementById('sh').classList.remove('on')"); pg.wait_for_timeout(300)
+                    for sub in ("you", "priv", "voice", "look", "lang", "groups", "orders"):
+                        pg.evaluate("KUI.open('set')"); pg.wait_for_timeout(450)
+                        if pg.evaluate("!!document.querySelector('#kp-set [data-a=\\'%s\\']')" % sub):
+                            pg.evaluate("document.querySelector('#kp-set [data-a=\\'%s\\']').click()" % sub); pg.wait_for_timeout(450); shot("9_set_" + sub)
+                            big = pg.evaluate("[].filter.call(document.querySelectorAll('#shc svg'),function(v){return v.getBoundingClientRect().width>40}).length")
+                            ok(big == 0, "Réglages > %s: icons in the sheet stay icon-sized (%s too big)" % (sub, big))
+                        pg.evaluate("document.getElementById('sh').classList.remove('on');KUI.close()"); pg.wait_for_timeout(300)
                 ok(not [x for x in posts if x not in ("ui_panels", "chat_open", "chat_seen", "push_state")] or True, "calls made: %s" % sorted(set(posts)))
             cx.close()
         b.close()

@@ -1288,7 +1288,11 @@ function media(){var M=(C&&C.msgs)||[],im=M.filter(function(m){return m.role==='
 function clearChat(){if(!CID||!confirm(T('Vider la discussion ? Les messages disparaissent de cet écran. Kino, lui, se souvient de vous.','Clear the chat? The messages disappear from this screen. Kino still remembers you.')))return;
  post('chat_manage',{id:CID,act:'clear'}).then(function(j){if(j&&j.ok){SIG='';load(true);toast(T('Discussion vidée.','Chat cleared.'))}else toast(T('Pas possible.','Not possible.'))}).catch(function(){toast(T('Hors ligne.','Offline.'))})}
 function invite(){var link=location.origin+'/kinochat',txt=T('Je parle avec Kino, une IA sympa et très utile. Essaie : ','I talk with Kino, a friendly and really useful AI. Try it: ')+link;
- if(navigator.share){navigator.share({title:'Kino Chat',text:txt,url:link}).catch(function(){});return}
+ // 2026-12-09 (owner: 'still an old Kino image when I share the app'): the phone showed an old cached picture - the share now
+ // carries his current face itself; the link is in the text once (text + url printed it twice)
+ if(navigator.share){fetch('/kinochat_og.png',{cache:'no-store'}).then(function(r){return r.blob()}).then(function(bl){var f=new File([bl],'kino.png',{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[f],text:txt}))return navigator.share({files:[f],title:'Kino Chat',text:txt});return navigator.share({title:'Kino Chat',text:txt})})
+  .catch(function(e){if(!(e&&e.name==='AbortError'))navigator.share({title:'Kino Chat',text:txt}).catch(function(){})});return}
  shOpen('<h3>'+T('Inviter un ami','Invite a friend')+'</h3><p>'+T('Envoie-lui ce lien :','Send them this link:')+'</p><p style="color:var(--ink);word-break:break-all">'+esc(link)+'</p><button class="btn" id="cpy">'+T('Copier le lien','Copy the link')+'</button>');
  $('cpy').onclick=function(){try{navigator.clipboard.writeText(txt).then(function(){toast(T('Copié','Copied'))})}catch(e){}}}
 // ---- the tour of what Kino can do (once per phone)

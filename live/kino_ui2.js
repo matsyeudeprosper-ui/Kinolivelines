@@ -281,5 +281,45 @@ function show(t){if(t==='chat'){closeAll();return true}if(t==='att'){closeAll();
 function lead(){if(GID||!C||!C.msgs||!C.msgs.length||C.status==='thinking')return;var m=C.msgs[C.msgs.length-1];if(!m||m.role!=='ai'||!m.ui)return;
  var t=+m.t||0,ts=t>1e12?t/1000:t;if(String(t)===lsg('kcUiT','')||Date.now()/1000-ts>180)return;try{localStorage.setItem('kcUiT',String(t))}catch(e){}
  setTimeout(function(){try{show(m.ui)}catch(e){}},1100)}
+// 2026-12-08 (owner's picture: "redesign that same card to look like this"): the job sheet card, new look. Every line is a
+// real field of the job: the title (or what they asked), a state pill, when it starts / the next point, a ring only when
+// there is something true to count (a written plan, or not started = 0), the next planned step, live words while he works.
+function jhm(t){var d=new Date(t*1000);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
+function jday(t){var d=new Date(t*1000),n=new Date(),m=new Date(n.getFullYear(),n.getMonth(),n.getDate()+1);
+ return d.toDateString()===n.toDateString()?T('aujourd’hui','today'):(d.toDateString()===m.toDateString()?T('demain','tomorrow'):d.toLocaleDateString(EN?'en-GB':'fr-FR',{weekday:'long'}))}
+function ring(p){var r=26,c=2*Math.PI*r;return '<div class="jring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="'+r+'"/>'+(p>0?'<circle class="v" cx="32" cy="32" r="'+r+'" stroke-dasharray="'+(c*p/100).toFixed(1)+' '+c.toFixed(1)+'"/>':'')+'</svg><b>'+p+' %</b></div>'}
+var _jobCards=jobCards;
+jobCards=function(){try{
+ var dg=C.doing&&C.doing.text?C.doing:null,out='',now=Date.now()/1000;
+ var J=(C.jobs||[]).slice().sort(function(a,b){var ra=(a.status==='done'?2:0)-(dg&&dg.mid===a.id?1:0),rb=(b.status==='done'?2:0)-(dg&&dg.mid===b.id?1:0);return ra-rb||b.t-a.t});
+ if(dg&&!J.some(function(j){return j.id===dg.mid}))J=J.concat([{id:dg.mid,title:'',stage:'',eta:0,t:dg.since||dg.t}]);
+ J.forEach(function(j){
+  var live=dg&&dg.mid===j.id,done=j.status==='done',fresh=!live&&!done&&(j.new||j.started===false),soon=j.eta&&j.eta>now+120;
+  var P=j.plan||[],st=done?P.length:Math.min(j.step||0,P.length),title=j.title||j.what||T('Ta demande','Your request');
+  var pill=done?['ok',ic('check'),T('Terminée','Finished')]:live?['live','<i class="dot"></i>',T('En direct','Live')]:
+   j.watch?['',ic('bell'),T('Je veille','Keeping watch')]:fresh&&soon?['',ic('clock'),T('Planifiée','Planned')]:['',ic('pulse'),T('En cours','In progress')];
+  var h='<div class="dg kjc'+(live?' on':'')+(done?' dn':'')+'"><div class="jh"><span class="jt2">'+ic(done?'check':(live?'spark':'work'))+'</span><div class="jhx"><b>'+esc(title)+'</b>'+
+   '<span class="jp '+pill[0]+'">'+pill[1]+pill[2]+'</span></div></div>';
+  var when='';
+  if(done&&j.end)when=T('Terminée ','Finished ')+jday(j.end)+' · '+jhm(j.end);
+  else if(live){var mn=Math.max(0,Math.floor((now-(dg.since||dg.t))/60));when=T('Je travaille dessus','Working on it')+(mn?' · '+mn+' min':'')}
+  else if(soon)when=(fresh?T('Débute ','Starts '):T('Prochain point ','Next update '))+jday(j.eta)+' · '+jhm(j.eta);
+  if(when)h+='<div class="jw">'+ic(live?'pulse':'clock')+'<span>'+when+'</span></div>';
+  if(!done){
+   var pct=P.length?Math.round(100*st/P.length):(fresh?0:null);
+   var stg=j.stage||(fresh?T('Pas encore commencée','Not started yet'):T('En cours','In progress'));
+   h+='<div class="jg">'+(pct!==null?ring(pct):'')+'<div class="jgx"><span>'+esc(stg)+'</span>'+(pct!==null?'<div class="jb"><s style="width:'+pct+'%"></s></div>':'')+'</div></div>';
+   if(P.length>1)h+='<div class="cl">'+P.map(function(p,i){var k=i<st?'d':(i===st?'n':'w');return '<div class="ci '+k+'"><b>'+(k==='d'?'✓':(k==='n'?'●':'○'))+'</b>'+esc(p)+'</div>'}).join('')+'</div>';
+   var nx=live?dg.text:(P[st]||'');
+   if(nx||(soon&&!fresh))h+='<div class="jn">'+ic(live?'spark':'pulse')+'<div class="jnx"><b>'+(live?T('En ce moment','Right now'):T('Prochaine étape','Next step'))+'</b>'+(nx?'<span>'+esc(nx)+'</span>':'')+'</div>'+
+    (soon&&!fresh&&!live?'<span class="jq">'+T('Mise à jour vers ','Update around ')+jhm(j.eta)+'</span>':'')+'</div>';
+  }
+  out+=h+jobOrder(j)+'</div>'});
+ var _on={};J.forEach(function(j){if(j.order)_on[j.order.ref]=1});
+ (C.orders||[]).forEach(function(o){if(o.status!=='waiting'||_on[o.ref])return;out+='<div class="dg kjc"><div class="jh"><div class="jhx"><b>'+esc(o.what||'')+'</b></div></div>'+jobOrder({order:o})+'</div>'});
+ return out}catch(e){return _jobCards()}};
+var _jobOpen=jobOpen;
+jobOpen=function(){_jobOpen();try{var h=document.querySelector('#shc h3');if(h&&!h.nextElementSibling.classList.contains('jsub')){var n=(C.jobs||[]).filter(function(j){return j.status!=='done'}).length;
+ h.insertAdjacentHTML('afterend','<div class="jsub">'+(n>1?T('Détail de tes '+n+' missions en cours','Your '+n+' jobs in progress'):T('Détail de ta mission en cours','Your job in progress'))+'</div>')}}catch(e){}};
 window.KUI={open:open,close:closeAll,state:state,show:show};
 })();
