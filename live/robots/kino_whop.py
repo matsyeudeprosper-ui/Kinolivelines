@@ -161,7 +161,8 @@ def checkout(mid, amount=None, currency=None, title=None, redirect_url=None):
     body = {"account_id": _creds(e).get("account_id"), "mode": "payment",
             "variant": {"title": str(title or m.get("title") or m.get("what") or "Kinoverse mission")[:80],
                         "billing_type": "one_time", "initial_price": round(amt, 2), "currency": ccy,
-                        "stock": 1, "unlimited_stock": False, "visibility": "hidden"},
+                        "stock": 1, "unlimited_stock": False, "visibility": "hidden",
+                        "override_tax_type": "inclusive"},      # owner 12-08: the agreed price is what the customer pays, tax inside
             "metadata": {"kino_mission": str(mid), "kino_ref": ref, "kino_env": e}}
     if redirect_url:
         body["redirect_url"] = redirect_url
@@ -215,7 +216,8 @@ def checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_
     kref = uuid.uuid4().hex[:12]
     body = {"account_id": _creds(e).get("account_id"), "mode": "payment",
             "variant": {"title": str(title)[:80], "billing_type": "one_time", "initial_price": amt, "currency": ccy,
-                        "stock": 1, "unlimited_stock": False, "visibility": "hidden"},
+                        "stock": 1, "unlimited_stock": False, "visibility": "hidden",
+                        "override_tax_type": "inclusive"},      # owner 12-08: the agreed price is what the customer pays, tax inside
             "metadata": {"kino_mission": ref, "kino_ref": kref, "kino_env": e}}
     if redirect_url:
         body["redirect_url"] = redirect_url
