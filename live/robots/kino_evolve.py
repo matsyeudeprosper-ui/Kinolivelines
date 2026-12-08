@@ -434,6 +434,14 @@ def evidence():
         L.append("THE FRIEND-OR-COACH JUDGE (0-10, an outside model reading real chats; columns: %s):\n%s" % (rows[0], "\n".join(rows[-4:])))
     except Exception:
         pass
+    try:                                   # 2026-12-08: he saw the judge's grades, never its words - a grade does not say what
+        tx = open(os.path.join(st, "kino_quality_last.txt"), encoding="utf-8").read().splitlines()      # to change; the remark does
+        say = [l.split(")", 1)[-1].strip() for l in tx if l.startswith("== ") and ")" in l] + [l.strip() for l in tx if l.strip().startswith("FIX:")]
+        if say:
+            L.append("WHAT THAT JUDGE SAID IN WORDS, last reading (one line per talk, then what it would change - an outside "
+                     "opinion to weigh, not an order):\n" + "\n".join(x[:400] for x in say[:10]))
+    except Exception:
+        pass
     try:
         rows = open(os.path.join(st, "kino_humanity.csv"), encoding="utf-8").read().splitlines()
         L.append("YOUR HUMANITY NUMBERS (measured on real chats; header + last rows):\n%s\n%s" % (rows[0], "\n".join(rows[-3:])))
