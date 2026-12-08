@@ -29,6 +29,25 @@ sys.path.insert(0, ROB)
 if "--code" in sys.argv:            # a frozen earlier version of his mind code (+ its stores as they were) - review/wisdom_eval/<v>/
     sys.path.insert(0, os.path.join(HERE, sys.argv[sys.argv.index("--code") + 1]))
 os.makedirs(RUNS, exist_ok=True)
+sys.path.append(os.path.dirname(HERE))
+import eval_allowance as EA      # 2026-12-08: measured - this harness's calls were booked on Kino's own lanes (his inner lane was
+#                                  full by 04:30 UTC). They now go on the evaluation's own meter, like adaptive_eval's.
+
+
+class _Metered:
+    """robot_warm, but every call is tagged as evaluation and is only made while the allowance says yes"""
+    def __getattr__(self, name):
+        import robot_warm as W
+        f = getattr(W, name)
+        if name not in ("ask_json", "ask_text"):
+            return f
+
+        def g(*a, **k):
+            EA.enter()
+            return f(*a, **k) if EA.ok() else None
+        return g
+
+
 
 BASE_SYS = "You are a helpful AI assistant. Reply in the user's language."
 # 2026-12-08 DEEP UNDERSTANDING: --scen understanding.json = the Understanding Challenge; system kino_u = kino + the live
@@ -66,7 +85,8 @@ def _wblock(m, talk, lang):
 
 
 def _understanding(case):
-    import robot_warm as W, kino_read as KR, kino_person as KP
+    import kino_read as KR, kino_person as KP
+    W = _Metered()
     talk = "\n".join(("[Kino]: " if r == "kino" else "[him]: ") + t for r, t in case["turns"])
     user = "WHAT KINO KNOWS (an invented test case): %s\n\nTHE TALK (latest last):\n%s\n\nJSON only." % (
         case.get("context") or "-", talk)
@@ -80,7 +100,8 @@ def _understanding(case):
 
 
 def _kino_reply(case, with_read=False):
-    import robot_warm as W, kino_one as KO
+    import kino_one as KO
+    W = _Metered()
     lang = case.get("lang") or "fr"
     talk = ((case.get("context") or "") + " " + " ".join(t for _, t in case["turns"])).strip()
     try:                                # as in a live chat: the cue is embedded when the message arrives (kino_recall.prime)
@@ -107,7 +128,7 @@ def _kino_reply(case, with_read=False):
 
 
 def _base_reply(case):
-    import robot_warm as W
+    W = _Metered()
     msgs = "\n".join(("ASSISTANT: " if r == "kino" else "USER: ") + t for r, t in case["turns"])
     user = ("Context: %s\n\n" % case["context"] if case.get("context") else "") + msgs + "\n\nWrite the assistant's next reply."
     return W.ask_text(BASE_SYS, user, model="sonnet", timeout=180, log=LOG, warm=False) or "", 0, {}
@@ -143,7 +164,7 @@ def _json_of(txt):
 
 
 def _judge_one(judge, case, reply):
-    import robot_warm as W
+    W = _Metered()
     msg = "SITUATION: %s\n\nCONVERSATION:\n%s\n\nRUBRIC - ideal: %s\nRUBRIC - bad: %s\n\nTHE AI'S REPLY:\n<<<\n%s\n>>>\nJSON only." % (
         case.get("context") or "(none)", _convo(case, "AI", "person"), case["ideal"], case["bad"], reply[:3000])
     for _ in range(2):
