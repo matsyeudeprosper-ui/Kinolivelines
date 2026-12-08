@@ -187,8 +187,8 @@ def offer_to(uid, admin=False):
     e = env()
     if not e or not _creds(e).get("api_key"):
         return False
-    if e == "production":
-        return True
+    if e == "production" and not cfg().get("production_pilot"):
+        return True                                # pilot = real money, but only the owner's own accounts until he has verified it
     return bool(admin) or str(uid or "").startswith(("kctest", "probe")) or str(uid or "") in TEST_UIDS
 
 
@@ -501,6 +501,10 @@ if __name__ == "__main__":
     assert not os.path.exists(os.path.join(t, "pay_production.json")), "sandbox touched production records"
     globals()["cfg"] = lambda: {"env": "production", "production_enabled": False}
     assert env() is None, "production ran without the owner's approval"
+    globals()["cfg"] = lambda: {"env": "production", "production_enabled": True, "production_pilot": True, "production": {"api_key": "k"}}
+    assert offer_to("someone") is False and offer_to("x", admin=True) is True, "the pilot showed real card payments to a member"
+    globals()["cfg"] = lambda: {"env": "production", "production_enabled": True, "production": {"api_key": "k"}}
+    assert offer_to("someone") is True
     globals()["cfg"] = lambda: {"env": "sandbox"}
     assert env() == "sandbox"
     print("kino_whop self-test OK")
