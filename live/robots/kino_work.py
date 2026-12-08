@@ -2298,7 +2298,11 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         _doing_cids = set()
         try:                                   # 2026-12-07 MONETISATION V2: what a missions session costs is booked to the jobs it
             import robot_warm as _RWj, kino_missions as _KMj      # serves ("job" on each cost line; kino_economy splits it)
-            _RWj._TL.job = ",".join(m["id"] for m in _KMj.due())[:200] if rec.get("care") == "missions" else ""
+            if rec.get("care") == "missions":      # 2026-12-08 (owner review, point 5): one session = one person's jobs
+                _KMj.session_open()
+            else:
+                _KMj.session_close()
+            _RWj._TL.job = ",".join(_KMj.session_ids())[:200] if rec.get("care") == "missions" else ""
         except Exception:
             pass
         care_set(rec.get("care") or "own")         # 2026-12-08: the session's kind, for the authority gate (code-set)
@@ -2382,7 +2386,14 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                         _doing_cids.add(_mm["cid"])
                 except Exception:
                     pass
-            seen = _act(j, person, W)
+            _fo = ""
+            try:                               # 2026-12-08: a step that names another person's job is not run (by code)
+                import kino_missions as _KMf
+                _fo = next((str(j.get(k)) for k in ("id", "mission", "for") if j.get(k) and _KMf.foreign(j.get(k))), "")
+            except Exception:
+                _fo = ""
+            seen = ("not done: %s is another person's job - it has its own session, and nothing of it belongs in this one"
+                    % _fo) if _fo else _act(j, person, W)
             _visual_note(a, j, seen)
             st = {"thought": str(j.get("thought") or "")[:200], "action": a,
                   "detail": str(j.get("cmd") or j.get("path") or j.get("q") or j.get("url") or j.get("text") or j.get("to") or j.get("what") or "")[:300],

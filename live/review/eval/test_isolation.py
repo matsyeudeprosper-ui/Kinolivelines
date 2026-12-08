@@ -74,3 +74,34 @@ KC.risk_tick({"event": lambda cid, uid, text: E_.append((uid, text))}, now)
 for uid, text in E_:
     clean(text, uid, "word at risk")
 print("ISOLATION: OK (%d checks)" % N[0])
+
+# ---- the desk: one work session = one person's jobs
+N[0] -= 0
+import threading
+now = time.time()
+MS = []
+for i, (u, C) in enumerate(M.items()):
+    MS.append({"id": "m%06x" % (i + 1), "uid": u, "cid": u + "_1", "name": u, "what": "a present for %s in %s, call %s" % tuple(C),
+               "status": "open", "next_t": now - 100 + i, "t": now - 500, "log": [{"t": now - 50, "kind": "note", "text": "asked %s" % C[0]}]})
+json.dump({"missions": MS}, open(KM.STORE, "w"))
+res = {}
+def ses():
+    o = KM.session_open()
+    res["o"], res["block"], res["ids"] = o, KM.block(), KM.session_ids()
+    res["foreign"] = [KM.foreign(m["id"]) for m in MS]
+    KM.session_close()
+    res["after"] = [KM.foreign(m["id"]) for m in MS]
+KM._TURN.update(o=None, n=0)
+t = threading.Thread(target=ses); t.start(); t.join()
+ok(res["o"] == "kctest991" and res["ids"] == [MS[0]["id"]], "a session is given one person, and books only their job")
+clean(res["block"], "kctest991", "work session")
+ok("Zorvelle" in res["block"] and "2 more job(s), of other people" in res["block"], "their own job is whole; the others are only counted")
+ok(res["foreign"] == [False, True, True], "another person's job cannot be acted on inside the session")
+ok(res["after"] == [False, False, False] and not KM.foreign(MS[1]["id"]), "outside a session nothing is closed")
+clean(KM.block(), "kctest991", "the session's first brief")
+t = threading.Thread(target=ses); t.start(); t.join()
+ok(res["o"] == "kctest991", "the same person a second time")
+t = threading.Thread(target=ses); t.start(); t.join()
+ok(res["o"] == "kctest992", "after two sessions for one person, the next person's turn")
+clean(res["block"], "kctest992", "work session (next person)")
+print("ISOLATION, with the desk: OK (%d checks)" % N[0])

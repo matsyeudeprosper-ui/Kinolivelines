@@ -1208,9 +1208,67 @@ def route_block(m):
     return "\n".join(L)
 
 
+# ------------------------------------------------------------------ 2026-12-08 (owner review, point 5: "privacy enforcement must
+# be deterministic and independent of the model's judgement"): ONE WORK SESSION = ONE PERSON'S JOBS. Up to six people's jobs,
+# with their conversations, used to stand in one session's prompt - nothing but his care kept one person's matter out of
+# another's update. Now the session is given one person; the others' jobs are not in front of him, and cannot be acted on.
+_SES = threading.local()
+_TURN = {"o": None, "n": 0}
+
+
+def _who(m):
+    try:
+        return __import__("kino_promises").person_of(m.get("uid")) or m.get("uid")
+    except Exception:
+        return m.get("uid")
+
+
+def _pick(D):
+    """whose turn: the first due job's person (paid first, then the oldest wait) - and after two sessions in a row for the
+    same person while others wait, the next person (nobody's job starves behind one that does not move)"""
+    P = []
+    for m in D:
+        if _who(m) not in P:
+            P.append(_who(m))
+    if not P:
+        return ""
+    return P[1] if len(P) > 1 and _TURN["o"] == P[0] and _TURN["n"] >= 2 else P[0]
+
+
+def session_open():
+    """called by the work session itself, in its own thread, before its first step -> the person it works for"""
+    o = _pick(sorted(due(), key=lambda m: (not m.get("paid"), m["next_t"])))
+    _TURN.update(o=o, n=(_TURN["n"] + 1) if _TURN["o"] == o else 1)
+    _SES.owner = o
+    return o
+
+
+def session_close():
+    _SES.owner = None
+
+
+def foreign(mid):
+    """inside a session: is this job another person's? (outside any session: never)"""
+    o = getattr(_SES, "owner", None)
+    if o is None:
+        return False
+    m = get(str(mid or ""))
+    return bool(m) and _who(m) != o
+
+
+def session_ids():
+    o = getattr(_SES, "owner", None)
+    return [m["id"] for m in due() if o is None or _who(m) == o]
+
+
 def block(limit=6):
-    """for his work session: the missions due now, with their history"""
-    D = sorted(due(), key=lambda m: (not m.get("paid"), m["next_t"]))[:limit]
+    """for his work session: the missions due now, with their history - one person's only"""
+    D = sorted(due(), key=lambda m: (not m.get("paid"), m["next_t"]))
+    o = getattr(_SES, "owner", None)
+    if o is None:
+        o = _pick(D)
+    _rest = len([m for m in D if _who(m) != o])
+    D = [m for m in D if _who(m) == o][:limit]
     if not D:
         return ""
     L = []
@@ -1269,6 +1327,8 @@ def block(limit=6):
                 {"en": "ENGLISH", "fr": "FRENCH"}.get(m.get("lang", "fr"), str(m.get("lang")).upper())), m["what"], _adp, hist,
             ("\n  THE CONVERSATION NOW (what you - chat or another job - already told them; stay consistent, never "
              "contradict it, never repeat it):\n  " + _conv.replace("\n", "\n  ")[-2500:]) if _conv else ""))
+    if _rest:
+        L.append("(%d more job(s), of other people, wait for a session of their own - they are not part of this one.)" % _rest)
     return "\n".join(L)
 
 
