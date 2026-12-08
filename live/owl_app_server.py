@@ -32217,6 +32217,15 @@ def ui_panels(user, body):
     return _KU.panels(user.get("id"), _KU.own_cid(user.get("id"), cid, c), want)
 
 
+def _ui2_preview(user):
+    """accounts that see the approved interface before everyone (the app cannot type ?ui=2): ids listed in kino_ui2_for.json"""
+    try:
+        l = json.load(open(os.path.join(DIR, "kino_ui2_for.json"), encoding="utf-8"))
+        return isinstance(l, list) and str((user or {}).get("id") or "") in [str(x) for x in l]
+    except Exception:
+        return False
+
+
 def _kinochat_page(ui2):
     """the Kino Chat page; with ui2 the approved interface is laid over it: one stylesheet, one script placed INSIDE the
     page's own script, so every function the page already has keeps working unchanged"""
@@ -43231,7 +43240,7 @@ class H(BaseHTTPRequestHandler):
                 # 2026-11-08 (owner: "a WhatsApp kind of simple screen"): Kino Chat = its own light page, same account, same chats
                 if sub == "kinochat":           # 2026-12-08: ?ui=2 = the approved interface (preview); kino_ui2.on = for everyone, ?ui=1 = the former one
                     _u2 = (_q.get("ui") or [""])[0]
-                    _ap = _kinochat_page(_u2 == "2" or (_u2 != "1" and os.path.exists(os.path.join(DIR, "kino_ui2.on"))))
+                    _ap = _kinochat_page(_u2 == "2" or (_u2 != "1" and (os.path.exists(os.path.join(DIR, "kino_ui2.on")) or _ui2_preview(user))))
                 else:
                     _ap = open(os.path.join(DIR, "owl_atelier_page.html"), encoding="utf-8").read()
                 self._send(_ap, "text/html; charset=utf-8")
