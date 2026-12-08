@@ -2045,9 +2045,15 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         import robot_warm as _RWp              # session's brain call would be refused anyway - its world view (disk walks,
         if _RWp.bg_paused():                   # files, the day) was still built first, stealing time from real replies
             return None
+        if _RWp.desk_resting():                # 2026-12-08: the same when the day's ceiling is reached and no off-plan brain
+            import kino_spend_guard as _SGp    # can take the desk (29 sessions in a day started, built everything, did 0 steps)
+            _rid, _why = _SGp.reserve("jobs", "sonnet", api=False)     # the widest lane: refused = nothing at the desk can run
+            if _rid is None:
+                return None
+            _SGp.release(_rid)
     except Exception:
         pass
-    _ls = __import__("kino_state").lease("work_" + lane)    # 2026-12-05 (worker split): one session per lane across ALL processes
+    _ls =__import__("kino_state").lease("work_" + lane)    # 2026-12-05 (worker split): one session per lane across ALL processes
     if not _ls.take(wait=0):                                # (the lane can move between the app and a worker mid-session)
         return None
     _BUSY[lane] = True
