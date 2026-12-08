@@ -108,7 +108,7 @@ def _pace(k):
         time.sleep(30)
 
 
-EVAL_PER_HOUR = 100          # all eval processes together (2026-12-08: ~500/hour used up the plan's 5-hour window; a member waited 25 min)
+EVAL_PER_HOUR = 60           # all eval processes together (2026-12-08: ~500/hour used up the plan's 5-hour window; a member waited 25 min)
 _LF = {"t": 0.0, "v": ""}
 
 
