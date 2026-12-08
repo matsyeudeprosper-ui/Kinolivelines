@@ -949,6 +949,10 @@ You can make things public on your own, under your own name, with nobody approvi
   tapped for real on a phone screen: where each leads and whether it answers, which phone number or WhatsApp chat it
   opens, what a tap changes, what is too small or hidden under something else. Free. A page people will use, you try with
   your finger before they do. After a deploy the app already looks and touches once and shows you both - read them.
+  A tap that does something is not yet a tap that does the RIGHT thing: add "expect": [{"name": "the label on the page",
+  "to": "the number, address or file it must lead to, from what the person gave you"}] and each is compared for you.
+  Both senses end with what they ESTABLISH and the STATE of the thing (seen / something wrong / changed but not looked at
+  again / corrected and looked at again): the app keeps that state, and the one who checks your work reads it.
 - hear: YOUR EARS (2026-12-08). "path" of a sound or video file in your world -> the words said in it, any language
   (words only: not the tone, the music or the noises). A few cents of real money a listen.
 - manage: you own your channels (owner 05/11: "manage them freely - no limits but budgets"). "op": delete | edit | like |
@@ -1315,13 +1319,18 @@ def _visual_note(a, j, seen):
         s = str(seen or "")
         if a in ("see", "touch"):
             ok = not s.startswith(("could not", "the image must", "the page must"))
+            _fd = getattr(__import__("kino_eyes" if a == "see" else "kino_touch").LAST, "found", None) if ok else None
+            _df = None if _fd is None else list(_fd.get("defects") or [])
+            _st = []
             for x in ([j.get("url")] if j.get("url") and not (j.get("path") or j.get("paths")) else
                       (j.get("paths") if isinstance(j.get("paths"), list) else [j.get("path")])):
                 fp = x if str(x or "").lower().startswith("http") else _inside(x)
                 if fp:
-                    KV.looked(fp, ok)
+                    KV.looked(fp, ok, _df)
+                    _st.append(KV.state_of(fp))
             if not ok:
                 KV.looked("-", False)
+            return "\n".join(x for x in _st if x)
         elif a == "write" and s.startswith("written:"):
             KV.made(_inside(j.get("path")))
         elif a == "deploy" and ("live at " in s[:120] or "uploaded " in s[:40]):
@@ -1330,7 +1339,15 @@ def _visual_note(a, j, seen):
             url = u.group(0) if u else str(j.get("domain") or j.get("ftp_host") or "the published site")
             KV.made(url if url.startswith("http") else "https://" + url, folder=_inside(j.get("path")) or "")
             if "YOUR EYES ON IT, JUST NOW:\n" in s:
-                KV.looked(url, "YOUR EYES ON IT, JUST NOW:\ncould not look" not in s)
+                _ok = "YOUR EYES ON IT, JUST NOW:\ncould not look" not in s
+                _df = None
+                if _ok:
+                    _fe = getattr(__import__("kino_eyes").LAST, "found", None)
+                    _ft = getattr(__import__("kino_touch").LAST, "found", None)
+                    if _fe is not None or _ft is not None:
+                        _df = list((_fe or {}).get("defects") or []) + list((_ft or {}).get("defects") or [])
+                KV.looked(url, _ok, _df)
+                return KV.state_of(url)
     except Exception:
         pass
 
@@ -1890,7 +1907,7 @@ def _act0(j, person, W=None):
         fp = _inside(j.get("path")) if j.get("path") else None
         if j.get("path") and not fp:
             return "the page must be a file in your world"
-        return KTC.touch(url=str(j.get("url") or "").strip(), path=fp or "", W=W)
+        return KTC.touch(url=str(j.get("url") or "").strip(), path=fp or "", W=W, expect=j.get("expect"))
     if a == "hear":                        # 2026-12-08: his ears - the words of a sound or video file
         import kino_ears as KEA
         fp = _inside(j.get("path"))
@@ -2435,7 +2452,9 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                         seen += "\n[%d line(s) left out: they hold another person's matter, not this job's]" % _tn
             except Exception:
                 pass
-            _visual_note(a, j, seen)
+            _vn = _visual_note(a, j, seen)
+            if _vn and isinstance(seen, str):
+                seen += "\n\n" + _vn
             st = {"thought": str(j.get("thought") or "")[:200], "action": a,
                   "detail": str(j.get("cmd") or j.get("path") or j.get("q") or j.get("url") or j.get("text") or j.get("to") or j.get("what") or "")[:300],
                   "seen": seen[:400]}

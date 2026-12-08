@@ -178,4 +178,44 @@ ok("_KV.unseen()" in src and "pending verification (the visual check could not r
 # the delivery check: a look that cannot run is not a pass
 import kino_sales as KS
 ok(callable(KS.qa_seen), "the delivery check records whether it was looked at")
-print("SENSES + VISUAL VERIFICATION: OK (%d checks)" % N[0])
+
+# ---- 2026-12-08 second review, point 5: seen / wrong / corrected / verified are four facts; tapped / effect / meant are three
+txt, fd = KE._found('The label is cut on the right.\nFOUND {"answered": true, "defects": ["label cut on the right", ""]}')
+ok(fd == {"answered": True, "defects": ["label cut on the right"]} and "FOUND" not in txt, "the eyes say what is wrong as a list, read by code")
+ok(KE._found("a red square")[1] is None, "eyes that did not say: not taken for 'nothing wrong'")
+pg = r"C:\KinoWorld\projects\kctest_senses\p.html"
+KV.session([])
+KE.LAST.found = {"answered": True, "defects": ["title cut off"]}
+n1 = KW._visual_note("see", {"path": pg}, "the title is cut")
+ok("SEEN, 1 THING(S) WRONG, NOT CORRECTED YET" in n1 and KV.open_defects() == [pg.replace("\\", "\\")] or "NOT CORRECTED YET" in n1, "a look that finds a defect: seen is not fixed")
+ok(len(KV.open_defects()) == 1, "the defect stays open")
+KW._visual_note("write", {"path": pg}, "written: p.html (10 characters)")
+ok("NOT LOOKED AT AGAIN" in KV.state_of(pg) and "title cut off" in KV.state_of(pg) and len(KV.unseen()[0]) == 1,
+   "corrected is not verified: the change is owed a second look")
+KE.LAST.found = {"answered": True, "defects": ["title still cut off"]}
+KW._visual_note("see", {"path": pg}, "still cut")
+ok("still wrong after 1 correction" in KV.state_of(pg), "a correction that did not hold is known as such")
+KW._visual_note("write", {"path": pg}, "written: p.html (12 characters)")
+KE.LAST.found = {"answered": True, "defects": []}
+n2 = KW._visual_note("see", {"path": pg}, "all fine")
+ok("corrected AND looked at again" in n2 and KV.open_defects() == [] and KV.unseen()[0] == [], "seen again and clean: verified")
+ok("corrected AND looked at again" in KV.record(), "the second pair of eyes gets the states as facts")
+KE.LAST.found = None
+KW._visual_note("see", {"path": r"C:\KinoWorld\projects\kctest_senses\q.png"}, "a thing")
+ok("was not established" in KV.state_of(r"C:\KinoWorld\projects\kctest_senses\q.png"), "a look that did not say stays 'not established'")
+KV.session(None)
+R_ = {"title": "T", "links": [{"label": "Call", "kind": "tel", "to": "+33 6 12 34 56 78", "ok": True},
+                              {"label": "Menu", "kind": "page", "to": "menu.html", "ok": False},
+                              {"label": "Map", "kind": "web", "to": "https://maps.example.org/x", "ok": True, "status": 200}],
+      "taps": [{"label": "Book", "tag": "button", "what": "nothing happened"},
+               {"label": "Photos", "tag": "button", "what": "something opened over the page (a large view, a menu or a window)"}]}
+S_ = KT._sum(R_)
+ok(S_["tried"] == 5 and S_["effect"] == 3 and S_["nothing"] == ["Book"] and S_["broken"] == ["Menu"], "tapped, effect seen, nothing, broken: counted apart")
+t1 = KT._tell(R_, "x")
+ok("NOT CONFIRMED for any of them" in t1 and "NOTHING happened for: \"Book\"" in t1, "an effect is not yet the right effect - he reads it")
+S2 = KT._sum(R_, [{"name": "call", "to": "0033612345678"}, {"name": "Map", "to": "https://other.example.org"}, {"name": "Pay", "to": "x"}])
+ok(len(S2["meant_ok"]) == 1 and len(S2["meant_bad"]) == 2, "what each thing was meant to do is compared by code")
+ok(any("no such thing" in x for x in S2["meant_bad"]) and any("should lead to" in x for x in S2["defects"]), "a wrong target is a defect")
+t2 = KT._tell(R_, "x", [{"name": "Call", "to": "+33612345678"}])
+ok("1 confirmed" in t2 and KT.LAST.found["meant_ok"], "confirmed only where it was compared")
+print("SENSES + VISUAL VERIFICATION + STATES: OK (%d checks)" % N[0])

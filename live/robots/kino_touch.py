@@ -235,7 +235,64 @@ def _probe(target):
     return out
 
 
-def _tell(r, target):
+LAST = __import__("threading").local()                                                               # .found of this thread's last touch
+
+
+def _digits(s):
+    return "".join(c for c in str(s or "") if c.isdigit())
+
+
+def _sum(r, expect=None):
+    """the three different facts about a thing on a page, counted by code from what the finger really met:
+       tried (it was tapped or its address was asked) / an effect was seen / the effect is the one that was MEANT.
+    "meant" is known only when he says what each thing should do (expect: [{"name": its label, "to": where it must lead -
+    a number, an address, a file}]): compared here, never judged. -> {"tried", "effect", "nothing": [..], "broken": [..],
+    "meant_ok": [..], "meant_bad": [..], "defects": [..]}"""
+    S = {"tried": 0, "effect": 0, "nothing": [], "broken": [], "meant_ok": [], "meant_bad": [], "defects": []}
+    nm = lambda d: str(d.get("label") or ("a %s with no name" % d.get("tag", "link")))[:60]
+    for d in r.get("links") or []:
+        S["tried"] += 1
+        if d.get("ok") is False:
+            S["broken"].append(nm(d))
+        elif d.get("ok") is None or d.get("kind") == "script":
+            S["nothing"].append(nm(d))
+        else:
+            S["effect"] += 1
+    for d in r.get("taps") or []:
+        S["tried"] += 1
+        w = str(d.get("what") or "")
+        if w == "nothing happened":                # the probe's own constant for "no change of any kind was measured"
+            S["nothing"].append(nm(d))
+        elif w.startswith(("the finger could not reach", "could not try", "no longer on the page")):
+            S["broken"].append(nm(d))
+        else:
+            S["effect"] += 1
+    every = list(r.get("links") or []) + list(r.get("taps") or [])
+    for x in (expect or [])[:20]:
+        if not isinstance(x, dict):
+            continue
+        name, to = " ".join(str(x.get("name") or x.get("label") or "").split()).lower(), str(x.get("to") or "").strip()
+        hit = [d for d in every if " ".join(str(d.get("label") or "").split()).lower() == name] if name else []
+        if not hit:
+            S["meant_bad"].append("\"%s\": no such thing on the page" % (x.get("name") or x.get("label") or "?"))
+            continue
+        d = hit[0]
+        got = "%s %s" % (d.get("to") or "", d.get("what") or "")
+        same = (_digits(to)[-9:] in _digits(got)) if len(_digits(to)) >= 6 and len(_digits(to)) >= len(to) * 0.6 else (to.lower().rstrip("/") in got.lower())
+        if to and same and d.get("ok") is not False:
+            S["meant_ok"].append("\"%s\" -> %s" % (nm(d), to[:80]))
+        else:
+            S["meant_bad"].append("\"%s\" should lead to %s - it %s" % (nm(d), to[:80] or "(not said)", (
+                "does not answer" if d.get("ok") is False else "leads to %s" % (str(d.get("to") or d.get("what") or "nothing"))[:100])))
+    S["defects"] = (["\"%s\" does not work" % x for x in S["broken"]] + S["meant_bad"]
+                    + ["\"%s\" is hidden under something" % nm(d) for d in every if d.get("under") and d["under"] != "gone"]
+                    + (["the page slides sideways on a phone"] if r.get("wide") else [])
+                    + ["picture not loaded: %s" % b for b in (r.get("broken") or [])[:4]]
+                    + ["script error: %s" % x for x in sorted(set(r.get("errors") or []))[:2]])[:10]
+    return S
+
+
+def _tell(r, target, expect=None):
     L = ["TOUCHED on a phone: %s%s" % (target, (" (\"%s\")" % r["title"]) if r.get("title") else "")]
 
     def extra(d):
@@ -284,11 +341,26 @@ def _tell(r, target):
         L.append("A message box appeared: %s" % " | ".join(r["dialogs"][:3]))
     if r.get("errors"):
         L.append("SCRIPT ERRORS: %s" % " | ".join(sorted(set(r["errors"]))[:4]))
-    L.append("(What the finger found is fact. Whether a number, an address or a name is the RIGHT one - compare with what the person gave you.)")
+    S = _sum(r, expect)
+    LAST.found = S
+    L.append("WHAT THIS TOUCH ESTABLISHES - three different things:")
+    L.append("  1. TRIED: %d thing(s) were tapped or asked for." % S["tried"])
+    L.append("  2. AN EFFECT WAS SEEN for %d of them%s%s." % (
+        S["effect"], ("; NOTHING happened for: %s" % ", ".join("\"%s\"" % x for x in S["nothing"][:6])) if S["nothing"] else "",
+        ("; DOES NOT WORK: %s" % ", ".join("\"%s\"" % x for x in S["broken"][:6])) if S["broken"] else ""))
+    if expect:
+        L.append("  3. DOES WHAT WAS MEANT (compared with what you said each must do): %d confirmed%s%s." % (
+            len(S["meant_ok"]), (" - " + "; ".join(S["meant_ok"][:6])) if S["meant_ok"] else "",
+            (" | NOT AS MEANT: " + "; ".join(S["meant_bad"][:6])) if S["meant_bad"] else ""))
+    else:
+        L.append("  3. DOES WHAT WAS MEANT: NOT CONFIRMED for any of them - an effect is not yet the right effect. To confirm, touch "
+                 "again with \"expect\": [{\"name\": \"the label\", \"to\": \"the number, address or file it must lead to\"}] taken "
+                 "from what the person gave you; it is compared for you.")
     return "\n".join(L)[:7000]
 
 
-def touch(url="", path="", W=None):
+def touch(url="", path="", W=None, expect=None):
+    LAST.found = None
     try:
         if path:
             target = "file:///" + os.path.abspath(path).replace("\\", "/")
@@ -305,7 +377,7 @@ def touch(url="", path="", W=None):
                 raise RuntimeError(((p.stderr or b"").decode("utf-8", "replace").strip().split("\n") or ["no answer"])[-1][:160])
             r = json.loads(txt)
         _log("TOUCH %s | %d links, %d taps" % (target[:120], len(r["links"]), len(r["taps"])))
-        return _tell(r, url or os.path.basename(path))
+        return _tell(r, url or os.path.basename(path), expect if isinstance(expect, list) else None)
     except Exception as e:
         _log("TOUCH failed: %s" % str(e)[:160])
         return "could not touch: %s" % str(e)[:160]

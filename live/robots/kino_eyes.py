@@ -14,6 +14,7 @@ reader the chat uses for images). Nothing is published, sent or changed by looki
 """
 import base64, io, os, subprocess, tempfile, time
 
+import json
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHOT = os.path.join(os.path.dirname(HERE), "review", "url_shot.mjs")
 LOG = os.path.join(HERE, "kino_eyes.log")
@@ -30,7 +31,24 @@ a face or a person who can be recognised (also in a mirror, a screen, a backgrou
 subject cut off or too small, blur, too dark or burnt by a flash, colours that look wrong, text that cannot be read or is
 misspelt, an empty or broken image, things overlapping or out of place on a page, two pictures that are the same.
 If two or more images are shown, say which is which (first, second...) and what differs.
-What you cannot tell from the image, say you cannot tell. Short, plain text, in English."""
+What you cannot tell from the image, say you cannot tell. Short, plain text, in English.
+Then end with ONE last line, exactly in this form (it is read by a program):
+FOUND {"answered": true|false, "defects": ["each thing that is wrong, a few words each"]}
+"answered": could you really answer his question from what is visible. "defects": an empty list when nothing is wrong."""
+LAST = __import__("threading").local()       # .found = {"answered", "defects"} of this thread's last look, None when not said
+
+
+def _found(r):
+    """-> (the text without its last machine line, {"answered": bool, "defects": [..]} or None when the eyes did not say)"""
+    i = r.rfind("FOUND {")
+    if i < 0:
+        return r, None
+    try:
+        j = json.loads(r[i + 6:].strip().split("\n")[0])
+        d = [" ".join(str(x).split())[:140] for x in (j.get("defects") or []) if str(x).strip()][:8]
+        return r[:i].rstrip(), {"answered": bool(j.get("answered", True)), "defects": d}
+    except Exception:
+        return r[:i].rstrip(), None
 
 
 def _log(s):
@@ -107,6 +125,7 @@ def from_computer(url):
 def look(paths=None, url="", question="", W=None, page="", computer=False):
     """page: a .html file of his world, looked at as a phone shows it (a draft, before anyone else can see it)
     computer: for a page, the LAST image is the same page on a computer screen"""
+    LAST.found = None
     try:
         note, imgs = "", []
         if page:
@@ -134,7 +153,13 @@ def look(paths=None, url="", question="", W=None, page="", computer=False):
         content = [{"type": "image", "source": {"type": "base64", "media_type": mt, "data": b}} for mt, b in imgs] + \
                   [{"type": "text", "text": note + "\nHIS QUESTION: " + (str(question or "").strip()[:600] or "what does it look like?")}]
         r = W.ask_text(SYSTEM, content, model="sonnet", timeout=120, log=LOG, warm=False)
-        r = str(r or "").strip()
+        r, LAST.found = _found(str(r or "").strip())
+        if r and LAST.found is not None:
+            F_ = LAST.found
+            r += "\n\nWHAT THIS LOOK ESTABLISHES: %s; %s." % (
+                "your question was answered from what is visible" if F_["answered"] else
+                "YOUR QUESTION COULD NOT BE ANSWERED from what is visible - seeing the thing is not yet understanding it",
+                ("%d thing(s) wrong: %s" % (len(F_["defects"]), "; ".join(F_["defects"]))) if F_["defects"] else "nothing wrong was found")
         _log("LOOK %s | %d image(s) | %s" % (url or ", ".join(os.path.basename(str(p)) for p in (paths or [])[:MAX_IMAGES]), len(imgs),
                                            "seen" if r else "no answer"))
         return r[:2500] if r else "could not look right now (no answer) - do not say you saw it; try again in a moment"

@@ -60,7 +60,7 @@ is empty."""
 def session(hist):
     """the session loop hands over its own list of what came back (a reference: it grows as he works)"""
     _TL.hist = hist
-    _TL.made, _TL.blind = {}, False
+    _TL.made, _TL.blind, _TL.sense = {}, False, {}
 
 
 # 2026-12-08 (owner review, point 7: "for visually dependent deliverables ... integrate appropriate visual inspection into the
@@ -89,13 +89,21 @@ def made(what, folder=""):
         return
     M = _TL.__dict__.setdefault("made", {})
     M[k] = {"name": str(what)[:160], "folder": (_key(folder)[5:] + "/") if folder else ""}
+    # 2026-12-08 (owner, second review, point 5): a thing that was LOOKED AT and is changed afterwards is in a new state -
+    # "changed since it was seen". When the look had found something wrong, the change is a correction NOT YET VERIFIED.
+    for o, s in (_TL.__dict__.setdefault("sense", {})).items():
+        same = o == k or (o.startswith("file:") and o.endswith((".html", ".htm")) and k.startswith(o.rsplit("/", 1)[0] + "/")) \
+            or (o.startswith("url:") and k.startswith("url:") and o[4:].split("/")[0] == k[4:].split("/")[0])
+        if same and s["state"] != "changed":
+            s.update(state="changed", had=list(s.get("defects") or []) or list(s.get("had") or []), defects=[])
     if folder:                               # what was written in that folder is now seen THROUGH the page that serves it
         for o in [o for o in M if o.startswith("file:" + M[k]["folder"])]:
             M.pop(o, None)
 
 
-def looked(what, ok=True):
-    """his eyes or his finger were on this; ok False = they could not run"""
+def looked(what, ok=True, defects=None):
+    """his eyes or his finger were on this; ok False = they could not run. defects: what that look found wrong, as a list
+    ([] = it said nothing is wrong; None = it did not say)"""
     if getattr(_TL, "hist", None) is None or not what:
         return
     if not ok:
@@ -103,6 +111,14 @@ def looked(what, ok=True):
         return
     _TL.blind = False
     M, k = _TL.__dict__.setdefault("made", {}), _key(what)
+    S = _TL.__dict__.setdefault("sense", {})
+    p = S.get(k) or {}
+    if defects:
+        S[k] = {"name": str(what)[:160], "state": "defect", "defects": [str(x)[:140] for x in defects][:8], "had": [],
+                "rounds": int(p.get("rounds") or 0) + (1 if p.get("state") == "changed" and p.get("had") else 0)}
+    else:
+        S[k] = {"name": str(what)[:160], "defects": [], "had": list(p.get("had") or []), "rounds": int(p.get("rounds") or 0),
+                "state": "unknown" if defects is None else ("verified" if p.get("state") == "changed" and p.get("had") else "seen")}
     if k.startswith("url:"):                 # a look at a page of a site he published: that site has been looked at
         host = k[4:].split("/")[0]
         gone = [o for o in M if o.startswith("url:") and o[4:].split("/")[0] == host and (o == k or "/" not in o[4:])]
@@ -115,6 +131,37 @@ def looked(what, ok=True):
         M.pop(o, None)
 
 
+def state_of(what):
+    """-> one plain line: where this thing stands between seen and verified ("" when it was never looked at)"""
+    s = (getattr(_TL, "sense", None) or {}).get(_key(what))
+    if not s:
+        return ""
+    if s["state"] == "defect":
+        return ("STATE of %s: SEEN, %d THING(S) WRONG, NOT CORRECTED YET (%s)%s. Correcting it is one step; looking at it again "
+                "afterwards is another - only that second look makes it verified." % (
+                    s["name"], len(s["defects"]), "; ".join(s["defects"][:5]),
+                    (" - still wrong after %d correction(s)" % s["rounds"]) if s.get("rounds") else ""))
+    if s["state"] == "changed":
+        return ("STATE of %s: CHANGED since it was looked at%s - NOT LOOKED AT AGAIN. A correction that was not seen is not "
+                "verified." % (s["name"], (" (the look had found: %s)" % "; ".join(s["had"][:5])) if s.get("had") else ""))
+    if s["state"] == "verified":
+        return "STATE of %s: corrected AND looked at again - nothing wrong found in the corrected version (was: %s)." % (
+            s["name"], "; ".join(s["had"][:5]))
+    if s["state"] == "unknown":
+        return "STATE of %s: seen; whether anything is wrong was not established by that look." % s["name"]
+    return "STATE of %s: seen, nothing wrong found; not changed since." % s["name"]
+
+
+def senses():
+    """every thing he looked at or touched in this session, each with its state (for him, and for the second pair of eyes)"""
+    return [x for x in (state_of(s["name"]) for s in (getattr(_TL, "sense", None) or {}).values()) if x]
+
+
+def open_defects():
+    """-> names of things a look found wrong and that were not corrected-and-seen-again"""
+    return [s["name"] for s in (getattr(_TL, "sense", None) or {}).values() if s["state"] == "defect"]
+
+
 def unseen():
     """-> (names of what he made for people's eyes and has not looked at since, True when his eyes could not run)"""
     return [x["name"] for x in (getattr(_TL, "made", None) or {}).values()], bool(getattr(_TL, "blind", False))
@@ -123,6 +170,12 @@ def unseen():
 def record(extra=None, limit=14000):
     """what really came back in this session (+ the job's own history) as text for the second look"""
     L = list(getattr(_TL, "hist", None) or []) + [str(x) for x in (extra or []) if str(x).strip()]
+    try:
+        _s = senses()
+        if _s:
+            L.append("WHAT HIS EYES AND HIS FINGER ESTABLISHED IN THIS SESSION (kept by the app, not his words):\n" + "\n".join(_s))
+    except Exception:
+        pass
     return "\n".join(L)[-limit:]
 
 
