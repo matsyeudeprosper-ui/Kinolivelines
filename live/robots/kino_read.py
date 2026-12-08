@@ -147,11 +147,87 @@ def understood(j):
     return r
 
 
+# 2026-12-08 (intelligence audit, "a faster short read first"). Measured on 527 replies (7 d): the full read above takes
+# about 20 s (60 fields, 1,300 tokens written) and was finished before the reply STARTED in 65 of them - 9 times out of 10 he
+# answered with his read of the message BEFORE, told to him as if it were this one. A person does not study someone for 20 s
+# before answering: he takes them in at a glance, answers, and thinks it over afterwards. The glance = the same intuition,
+# the same definitions (the lines of SYSTEM, not a second wording), only what the reply needs; it lands while he gathers his
+# memory (6 s median), so it adds no wait. The full read still runs beside the reply and feeds everything else.
+QUICK_KEYS = ("mood", "confused", "they_see", "lang_mix", "calls_for_answer", "reaching_for", "on_his_mind", "moment", "lang",
+              "asked", "nature", "intent_said", "intent_guessed", "missing", "next_move", "move_why", "assume", "ask_one",
+              "stakes", "weight")
+
+
+def _quick_system():
+    L = SYSTEM.split("\n")
+    keep = []
+    for ln in L[4:-1]:
+        k = ln.lstrip(" {")
+        if k.startswith('"') and k.split('"')[1] in QUICK_KEYS:
+            keep.append(" " + ln.strip().lstrip("{").rstrip("}").rstrip(","))
+    return "\n".join(L[:3] + ["Kino is about to answer: take in his LAST message at a glance - only this, short values. JSON only:",
+                              "{" + ",\n".join(keep).lstrip() + "}", L[-1]])
+
+
+QUICK = _quick_system()
+
+
+def quick_model():
+    """the owner's switch: kino_economy_config.json "quick_read": "haiku" | "sonnet" (absent or false = off, until measured)"""
+    try:
+        m = json.load(open(os.path.join(HERE, "kino_economy_config.json"), encoding="utf-8")).get("quick_read")
+        return m if m in ("haiku", "sonnet", "opus") else None
+    except Exception:
+        return None
+
+
+def _upto(M):
+    return max([float(m.get("t") or 0) for m in M if m.get("role") == "user"] or [0.0])
+
+
+def quick(W, uid, chat, local_hour=None, log=None, model=None):
+    """the glance -> the short read (dict) or None; stored over what he already sensed of them (kino_person.set_read glance)"""
+    M = chat.get("msgs") or []
+    model = model or quick_model()
+    if not model or not any(m.get("role") == "user" for m in M[-3:]):
+        return None
+    upto = _upto(M)
+    user = "HIS LOCAL HOUR: %s\nTHE LAST EXCHANGES (UTC):\n%s\n\nJSON only." % (
+        "-" if local_hour is None else "%02dh" % local_hour, _transcript(M, 8))
+    try:
+        j = W.ask_json(QUICK, user, models=(model,), timeout=12, log=log, warm=True)
+    except Exception:
+        return None
+    if not isinstance(j, dict) or not j.get("mood"):
+        return None
+    r = {k: " ".join(str(j.get(k) or "").split())[:160] for k in ("mood", "energy", "engaged", "reaching_for", "on_his_mind")}
+    r["calls"] = str(j.get("calls_for_answer") or "").lower().strip()[:10]
+    r["confused"] = str(j.get("confused") or "").lower().startswith("y")
+    r["moment"] = str(j.get("moment") or "").lower().strip()[:12]
+    r["mix"] = str(j.get("lang_mix") or "").lower().strip()[:6]
+    r["see"] = " ".join(str(j.get("they_see") or "").split())[:200]
+    r["lang"] = str(j.get("lang") or "").strip().lower()[:3]
+    r["asked"] = str(j.get("asked") or "").strip().lower()[:20]
+    try:
+        r["valence"] = max(-1.0, min(1.0, float(j.get("valence"))))
+    except Exception:
+        pass
+    r.update(understood(j))
+    r["upto"], r["glance"] = upto, True
+    try:
+        import kino_person as KP
+        KP.set_read(uid, chat.get("id"), r, glance=True)
+    except Exception:
+        return None
+    return r
+
+
 def read(W, uid, chat, cues="", local_hour=None, log=None):
     """one intuition pass -> the read (dict) or None; stored in kino_person"""
     M = chat.get("msgs") or []
     if not any(m.get("role") == "user" for m in M[-3:]):
         return None
+    _upto_m = _upto(M)                                 # 2026-12-08: which message this read is about (it lands ~20 s later)
     _kt = ""
     try:                                               # 2026-10-31 (watch): his TRUE self-test scores were read as slips ("he
         import kino_selfmodel as KSF                   # claimed a 1 out of 3 grade") - the intuition must know what is true about him
@@ -283,6 +359,7 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
     # 2026-12-08 DEEP UNDERSTANDING (owner: "distinguish confirmed intentions from inferred intentions"; "intelligent
     # clarification" act / investigate / reversible assumption / ask; "never turn ordinary conversations into questionnaires")
     r.update(understood(j))
+    r["upto"] = _upto_m
     r["asked"] = str(j.get("asked") or "").strip().lower()[:20]
     try:                                               # 2026-11-22 (owner: no word lists): a lasting constraint, read in any language
         _cs = str(j.get("constraint") or "").strip().lower()

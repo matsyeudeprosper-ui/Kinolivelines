@@ -48,7 +48,7 @@ def weight(uid, cid, since=0.0, wait_s=0.0, reads=None, sleep=time.sleep, now=ti
             r = (((reads or _reads)().get(uid) or {}).get("read") or {}).get(cid) or {}
         except Exception:
             r = {}
-        if r and float(r.get("t") or 0) >= float(since or 0) - FRESH_S:
+        if r and float(r.get("upto") or r.get("t") or 0) >= float(since or 0) - FRESH_S:    # 12-08: the message it read
             w = r.get("weight")
             if isinstance(w, (int, float)) and not isinstance(w, bool):
                 return max(0.0, min(1.0, float(w)))

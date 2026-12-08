@@ -16015,7 +16015,11 @@ def _one_fresh(user, c, slim=False):
     L += _fresh3_ready((uid, c.get("id"), bool(slim)), _p3)
     try:                                               # 2026-10-28 (engine 2) his gut read of them right now - 12-08 DEEP
         import kino_person as _KPr                     # UNDERSTANDING: read live (a JSON read), not from the 6-h ready copy,
-        _br = _KPr.block_one(c.get("uid") or uid, cid) # so the request he understands is THIS one, not the one before
+        _gl = _GLANCE.get(cid)                         # so the request he understands is THIS one, not the one before
+        if _gl and _gl[0].is_alive():                  # 12-08: the glance at their last message, about to land
+            _gl[0].join(timeout=max(0.0, GLANCE_WAIT - (time.time() - _gl[1])))
+        _lut_g = max([float(m.get("t") or 0) for m in c.get("msgs") or [] if m.get("role") == "user"] or [0.0])
+        _br = _KPr.block_one(c.get("uid") or uid, cid, since=_lut_g)
         if _br:
             L.append(_br)
     except Exception:
@@ -19278,6 +19282,50 @@ def _ctx_get(user, cid, c):
     return tuple(_out)
 
 
+_GLANCE = {}       # cid -> (thread, started): the glance at their last message, running beside the reply's preparation
+_GLANCE_WARM = {"t": 0.0}
+GLANCE_WAIT = 4.0  # the reply waits for it this long at most, counted from its start (his memory takes 6 s median to gather)
+
+
+def _glance_warm():
+    """they are typing / just wrote: his glance is ready for when they finish (one process, the same for everyone)"""
+    try:
+        if time.time() - _GLANCE_WARM["t"] < 45:
+            return
+        _GLANCE_WARM["t"] = time.time()
+        _rc()
+        import kino_read as _KRw
+        _m = _KRw.quick_model()
+        if _m:
+            _rc().W.prewarm(_KRw.QUICK, _m)
+    except Exception:
+        pass
+
+
+def _glance_start(user, cid):
+    """2026-12-08 (intelligence audit): they stopped writing - he takes the message in at a glance while he gathers what he
+    knows (kino_read.quick), so the request he understands when he answers is THIS one"""
+    def run():
+        try:
+            _rc()
+            _rc().W.member_turn(True)                 # reading the member who just wrote = chat work, not background
+            import kino_read as _KRq
+            c = json.load(open(_chat_path(cid), encoding="utf-8"))
+            _KRq.quick(_rc().W, c.get("uid") or user.get("id"), c, local_hour=_local_hour(c.get("uid") or user.get("id")),
+                       log=os.path.join(DIR, "robots", "kino_read.log"))
+        except Exception:
+            pass
+    try:
+        _rc()
+        if not __import__("kino_read").quick_model():
+            return
+        th = threading.Thread(target=run, daemon=True)
+        _GLANCE[cid] = (th, time.time())
+        th.start()
+    except Exception:
+        pass
+
+
 def _read_them(user, cid):
     """2026-10-28 (KINO_V3_HUMAN engine 2): his intuition reads them while they finish typing - ready for the turn, or the next"""
     try:
@@ -19327,6 +19375,7 @@ def _chat_listen(cid, user):
         threading.Thread(target=_one_prefetch, args=(user, cid), daemon=True).start()
     if _c1.get("brain") == "one" or _person_uids(user.get("id"))[1:]:
         threading.Thread(target=_read_them, args=(user, cid), daemon=True).start()
+        threading.Thread(target=_glance_warm, daemon=True).start()
     else:
         _CTX_T[cid] = threading.Thread(target=_ctx_prefetch, args=(user, cid), daemon=True)
         _CTX_T[cid].start()
@@ -19352,6 +19401,8 @@ def _chat_listen(cid, user):
     except Exception:
         pass
     _CHAT_Q[cid] = _CHAT_Q.get(cid, 0) + 1
+    if _c1.get("brain") == "one":
+        _glance_start(user, cid)
     _chat_quick(cid, user)
 
 
@@ -19360,6 +19411,7 @@ def chat_typing(user, body):
     cid = str(body.get("id") or "")
     if _chat_load(user, cid) is not None:
         _CHAT_TYPING[cid] = time.time()
+        threading.Thread(target=_glance_warm, daemon=True).start()
     return {"ok": True}
 
 

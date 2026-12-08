@@ -197,15 +197,31 @@ def block(uid, cid, lang="fr"):
     return "\n".join(L)
 
 
-def set_read(uid, cid, r, t=None):
-    """2026-10-28 (kino_read): the intuition's full read of them, with its guess of how they answer next"""
+# 2026-12-08 (the glance): what in a read is about ONE message - it does not carry over to the next one
+MOMENT_KEYS = ("nature", "intent_said", "intent_guessed", "missing", "assume", "ask_one", "move_why", "move", "stakes", "weight",
+               "calls", "confused", "see", "asked", "teach", "kino_did")
+GLANCE_KEYS = MOMENT_KEYS + ("mood", "energy", "engaged", "reaching_for", "on_his_mind", "moment", "lang", "mix", "valence")
+
+
+def set_read(uid, cid, r, t=None, glance=False):
+    """2026-10-28 (kino_read): the intuition's full read of them, with its guess of how they answer next.
+    2026-12-08: glance=True = the short read made just before the reply - it goes OVER what he already sensed of them (the
+    slower things stay: their humour, the field, ...), and what was about the earlier message is dropped. A full read that
+    lands after a glance of a NEWER message (it took 20 s, they wrote again) does not undo that glance."""
     t = t or time.time()
     r = dict(r, t=t)
     nxt = str(r.get("next") or "")
 
     def f(d):
         u = _u(d, uid)
-        u.setdefault("read", {})[cid] = r
+        old = (u.setdefault("read", {}).get(cid) or {})
+        new = r
+        if glance:
+            new = dict({k: v for k, v in old.items() if k not in MOMENT_KEYS}, **r)
+        elif float(old.get("upto") or 0) > float(r.get("upto") or 0):
+            new = {k: v for k, v in r.items() if k not in GLANCE_KEYS}
+            new.update({k: old[k] for k in GLANCE_KEYS + ("upto", "t", "glance") if k in old})
+        u["read"][cid] = new
         if len(u["read"]) > 12:
             for k in sorted(u["read"], key=lambda k: u["read"][k].get("t", 0))[:-12]:
                 u["read"].pop(k, None)
@@ -257,18 +273,26 @@ def understood_line(r):
     return s
 
 
-def block_one(uid, cid):
-    """for the one mind: his gut feeling about them right now (plain, can be wrong) + what was measured + how good his gut has been"""
+def block_one(uid, cid, since=None):
+    """for the one mind: his gut feeling about them right now (plain, can be wrong) + what was measured + how good his gut has been.
+    2026-12-08: since = when they last wrote. A read made of an EARLIER message is told as that - how they were a moment ago -
+    and what it understood of that earlier request (the move, the question to ask, 'it closes the exchange') is left out:
+    measured, 9 replies in 10 were getting the request before as if it were this one."""
     u = _load().get(uid) or {}
     r = (u.get("read") or {}).get(cid) or {}
     if not r or time.time() - float(r.get("t") or 0) > 6 * 3600:
         return ""
+    if since and float(r.get("upto") or r.get("t") or 0) < float(since) - 1.0:
+        r = {k: v for k, v in r.items() if k not in MOMENT_KEYS}
+        r["_before"] = True
     k, n = score(uid)
     sg = signals(uid, cid)
     s = ("Ta lecture de lui en ce moment (ton intuition, il y a %d min - elle peut se tromper) : humeur %s ; énergie %s ; dans la "
          "conversation : %s ; ce qu'il cherche dans cet échange : %s ; ce qui l'occupe vraiment : %s." % (
              max(0, (time.time() - float(r["t"])) / 60), r.get("mood") or "-", r.get("energy") or "-", r.get("engaged") or "-",
              r.get("reaching_for") or "-", r.get("on_his_mind") or "-"))
+    if r.get("_before"):
+        s += " (C'était AVANT son dernier message : celui-là, tu ne l'as pas encore pris en compte ici - lis-le tel qu'il est.)"
     if r.get("moment"):
         s += " Ce qu'est ce moment entre vous : %s." % r["moment"]
     if r.get("kino_did"):                      # 2026-12-08: he hears what his own messages DID (meaning, not word counts)
