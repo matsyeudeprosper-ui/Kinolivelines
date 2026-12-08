@@ -1134,6 +1134,9 @@ def block(limit=6):
             if _rb:
                 _adp += "\n  " + _rb.replace("\n", "\n  ")
             _adp += "\n  " + _KSb.block((m.get("objective") or "") + " " + m["what"], "fr" if m.get("lang") == "fr" else "en").replace("\n", "\n  ")
+            _unb = __import__("kino_university").block((m.get("objective") or "") + " " + m["what"])   # 12-08 University of Life:
+            if _unb:                           # only lessons an independent test bore out, said as practice - never as lived
+                _adp += "\n  " + _unb
         except Exception:
             pass
         L.append("- %s for %s (%s%s, opened %s, status %s%s): %s%s\n  so far: %s%s" % (

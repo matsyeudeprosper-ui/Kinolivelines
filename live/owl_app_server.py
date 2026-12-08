@@ -28216,6 +28216,10 @@ def _urge_tick():
                     __import__("kino_whop").ON_PAID = _whop_paid            # 2026-11-29: a Whop card payment confirmed
                     if pm == "kino":                                        # 2026-11-28 (KINO V7 projects): a due stage starts
                         __import__("kino_evolve").tick(_rc().W)
+                        try:                                                # 2026-12-08 University of Life: he studies in his own
+                            __import__("kino_university").spawn()           # low-priority process, when the day has room
+                        except Exception:
+                            pass
                         try:                                                # 2026-11-29 (KINO V7 §1): his continuity thread
                             __import__("kino_core").checkpoint()
                             __import__("kino_core").coherence_tick()      # Unified Self item 3: what in him does not add up

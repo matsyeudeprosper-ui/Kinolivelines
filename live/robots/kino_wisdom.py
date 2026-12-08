@@ -52,8 +52,8 @@ STORE = os.path.join(_DIR, "kino_wisdom.json")
 LOG = os.path.join(_DIR, "kino_wisdom.log")
 _LOCK = __import__("kino_state").xlock("kino_wisdom" if _DIR == HERE else "kino_wisdom_sandbox")
 
-SOURCES = ("lived", "learned", "imagined")
-WEIGHT = {"lived": 1.0, "learned": 0.5, "imagined": 0.0}     # what each source may do to CERTAINTY
+SOURCES = ("lived", "learned", "simulated", "imagined")
+WEIGHT = {"lived": 1.0, "learned": 0.5, "simulated": 0.35, "imagined": 0.0}     # what each source may do to CERTAINTY
 SIM = 0.58                     # an experience this close in meaning to a lesson/belief is checked against it
 NEW_Q_SIM = 0.50               # below this to everything he holds, a stinging experience opens a question
 CYCLE_GAP_S = 45 * 60          # a quiet moment for the cycle at most this often
@@ -567,9 +567,9 @@ def cycle(W, log=None, now=None):
 
 
 # ------------------------------------------------------------------ 3 judgement: what he brings to a talk
-WORD = {"fr": {"lived": "vécu", "learned": "appris, pas encore vécu", "imagined": "imaginé seulement",
+WORD = {"fr": {"lived": "vécu", "learned": "appris, pas encore vécu", "imagined": "imaginé seulement", "simulated": "appris en exercice simulé, pas vécu avec de vraies personnes",
                "validated": "vérifié dans plusieurs vrais cas", "provisional": "encore à l'essai", "doubted": "mis en doute par des faits"},
-        "en": {"lived": "lived", "learned": "learned, not lived yet", "imagined": "imagined only",
+        "en": {"lived": "lived", "learned": "learned, not lived yet", "imagined": "imagined only", "simulated": "learned in simulated practice, not lived with real people",
                "validated": "borne out in several real cases", "provisional": "still on trial", "doubted": "doubted by real cases"}}
 
 

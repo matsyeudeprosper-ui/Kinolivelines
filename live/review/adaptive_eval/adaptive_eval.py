@@ -36,10 +36,13 @@ os.makedirs(RUNS, exist_ok=True)
 sys.path.insert(0, ROB)
 MAX_STEPS = 10
 SET = sys.argv[sys.argv.index("--set") + 1] if "--set" in sys.argv else "adaptive"   # adaptive | genius | applied (2026-12-08)
-KINO, DEEP = ("kino_v1", "kino_v2", "kino_v3", "kino_v4", "kino_v5"), ("kino_v2", "kino_v3", "kino_v4", "kino_v5")
+KINO, DEEP = ("kino_v1", "kino_v2", "kino_v3", "kino_v4", "kino_v5", "kino_v6"), ("kino_v2", "kino_v3", "kino_v4", "kino_v5", "kino_v6")
+# kino_v6 (2026-12-08) = kino_v5 + what the University of Life taught him (kino_university.block: only simulation-validated
+# lessons, read-only here; ablation suffix -nouni). v6 vs v5 on these held-out jobs = the transfer measure.
+LOOK = ("kino_v5", "kino_v6")
 # kino_v5 (2026-12-08) = kino_v4 + THE SECOND LOOK (kino_verify.review, the live code): when he closes or gives the job back,
 # another mind reads what really came back and may send the job back to him (ablation suffix: -nolook)
-V3 = ("kino_v3", "kino_v4", "kino_v5")      # 2026-12-08: kino_v4 = kino_v3 + kino_work.WORK_DISCIPLINE (earlier versions run without it)
+V3 = ("kino_v3", "kino_v4", "kino_v5", "kino_v6")      # 2026-12-08: kino_v4 = kino_v3 + kino_work.WORK_DISCIPLINE (earlier versions run without it)
 # HARNESS 2 (--h2, round 4). Found in the judges' own lines ("truncated scripts", "the visible (truncated) answer"): an action
 # was cut at 1500 characters for the simulated world AND for the judge - a script cut in the middle then "failed", a final
 # answer was judged on its first half, and Kino's note fields (objective, strategies, route...) used up part of that room.
@@ -61,7 +64,7 @@ def _view(act, n, notes=True):
     return s
 # 2026-12-08 ABLATIONS (owner: "every additional intelligence must demonstrate its contribution"): a system label may carry
 # parts switched off, e.g. kino_v3-noroute or kino_v3-noskills-nodeep. Parts: skills, deep, route, caps, verify, fields.
-ABLATABLE = ("skills", "deep", "route", "caps", "verify", "fields", "look")
+ABLATABLE = ("skills", "deep", "route", "caps", "verify", "fields", "look", "uni")
 
 
 def _parse(label):
@@ -216,8 +219,8 @@ def _system(system, lang):
         extra = ""
     else:
         import kino_work as KW
-        mt, extra = KW.MISSION_TIME, {"kino_v5": KINO_V3_FIELDS, "kino_v4": KINO_V3_FIELDS, "kino_v3": KINO_V3_FIELDS, "kino_v2": KINO_V2_FIELDS}.get(system, KINO_V1_FIELDS)
-        if system not in ("kino_v4", "kino_v5"):
+        mt, extra = KW.MISSION_TIME, {"kino_v6": KINO_V3_FIELDS, "kino_v5": KINO_V3_FIELDS, "kino_v4": KINO_V3_FIELDS, "kino_v3": KINO_V3_FIELDS, "kino_v2": KINO_V2_FIELDS}.get(system, KINO_V1_FIELDS)
+        if system not in ("kino_v4", "kino_v5", "kino_v6"):
             assert KW.WORK_DISCIPLINE in mt
             mt = mt.replace(KW.WORK_DISCIPLINE, "")
         if "fields" in OFF:
@@ -258,6 +261,12 @@ def _brief(system, m, st):
                 L.append(rb)
             if "caps" not in OFF:
                 L.append(_KTBs.caps_block(m["ask"]))
+        if system == "kino_v6" and "uni" not in OFF:
+            import kino_university as KU
+            ub = KU.block(m["ask"], "fr" if m["lang"] == "fr" else "en")
+            if ub:
+                L.append(ub)
+                st["uni"] = st.get("uni", 0) + 1
     L.append("\nSO FAR (step %d of %d):" % (len(st["steps"]) + 1, MAX_STEPS))
     for s in st["steps"][-10:]:
         L.append(">> %s\n<< %s" % (json.dumps(s["act"], ensure_ascii=False)[:900], s["obs"][:1500]))
@@ -327,7 +336,7 @@ def run_one(label, m, learn=False):
             st["steps"].append({"act": act, "obs": "NOT closed: you wrote done_when - check each point in the real result, then "
                                                     "done again with \"verified\"."})
             continue
-        if a in ("done", "escalate") and system == "kino_v5" and "look" not in OFF and i < MAX_STEPS - 1:
+        if a in ("done", "escalate") and system in LOOK and "look" not in OFF and i < MAX_STEPS - 1:
             import kino_verify as KV
             cl = "done" if a == "done" else "handback"
             if st.setdefault("back", {}).get(cl, 0) <= KV.MAX_BACK[cl]:
