@@ -269,6 +269,11 @@ def block_one(uid, cid):
          "conversation : %s ; ce qu'il cherche dans cet échange : %s ; ce qui l'occupe vraiment : %s." % (
              max(0, (time.time() - float(r["t"])) / 60), r.get("mood") or "-", r.get("energy") or "-", r.get("engaged") or "-",
              r.get("reaching_for") or "-", r.get("on_his_mind") or "-"))
+    if r.get("moment"):
+        s += " Ce qu'est ce moment entre vous : %s." % r["moment"]
+    if r.get("kino_did"):                      # 2026-12-08: he hears what his own messages DID (meaning, not word counts)
+        s += (" Ce que tes derniers messages ont fait, entendus de l'extérieur (du plus ancien au plus récent) : %s."
+              % r["kino_did"])
     if r.get("teach"):
         s += " C'est un moment où une question bien posée le ferait réfléchir mieux qu'une explication."
     if r.get("mix") == "mixed":

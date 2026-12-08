@@ -42,6 +42,8 @@ Read him RIGHT NOW. JSON only:
  "his_humour": "if his last message shows HIS OWN way of being funny (dry, absurd, self-mockery, teasing, wordplay, exaggeration, memes...): that style in a few words; else empty",
  "callback_reused": "if Kino's last message brought back one of their earlier shared jokes or nicknames: that joke in a few words; else empty",
  "loose_end": "if one of Kino's last 2 messages said he has not checked / verified / does not know something that matters to the person, that public information could settle (a rule, a price, a supplier, a place, an address, a fact), and nobody has settled it since: a web search query for it, under 15 words, in the language that finds the best sources for their country; else empty",
+ "moment": "what this moment between them IS, from his last messages - one of: work (he wants something done or moved, or asks about a job) | personal (he shares himself: his day, a worry, a feeling, someone in his life) | ideas (thinking together about a subject) | play (banter, teasing) | closing (the exchange is ending)",
+ "kino_did": "what each of Kino's last 4 messages DID, oldest first, comma separated - each one of: stayed-with-him | answered | advised | asked-about-him | asked-to-move-a-task | brought-up-a-task | reported-status | joked | shared-his-own | disagreed",
  "domain": "what the talk is about right now, 1-3 words: trading, robots, kino, news, his life, family, health - or, when it is about a trade, a business, a craft or a skill, THAT field by name (e.g. 'bakery', 'car repair', 'real estate', 'cooking')",
  "in_passing": "something about his life he mentioned in passing that a friend would be curious about (a person, a plan, a worry); else empty",
  "shared": "how much his last message confides about himself: none|a little|a lot",
@@ -262,6 +264,8 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
     r["calls"] = str(j.get("calls_for_answer") or "").lower().strip()[:10]
     r["confused"] = str(j.get("confused") or "").lower().startswith("y")
     r["teach"] = str(j.get("teaching_moment") or "").lower().startswith("y")
+    r["moment"] = str(j.get("moment") or "").lower().strip()[:12]          # 2026-12-08: what the moment is (kino_one puts work
+    r["kino_did"] = " ".join(str(j.get("kino_did") or "").split())[:200]   # at the back of his mind outside work) + his own moves, heard
     r["mix"] = str(j.get("lang_mix") or "").lower().strip()[:6]
     r["see"] = " ".join(str(j.get("they_see") or "").split())[:200]
     r["domain"] = " ".join(str(j.get("domain") or "").lower().split())[:40]

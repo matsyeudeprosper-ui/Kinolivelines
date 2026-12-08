@@ -837,6 +837,21 @@ _KNOW_CUE = ("A JOB IS IN THE AIR IN THIS CHAT: your business know-how (YOUR BUS
 def work_in_air(chat, event=None):
     """is a job in the air right now? (recall cue for his business know-how) - leans to YES when unsure"""
     now = time.time()
+    if event and str(event).startswith(("YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER", "MISSION", "JOB", "PAID", "HELPER")):
+        return True
+    # 2026-12-08 (owner: friend-not-coach 5.0 - investigate the cause, not the tone). Cause found in the reports: a job open
+    # anywhere in the chat put his whole work desk in front of him on EVERY turn - during her dream, her worry - and he kept
+    # coming back to the CV. A person carries work at the back of the mind; it comes forward when the moment is about it.
+    # His intuition's read of THIS message says what the moment is; when it says it is not work, the desk stays behind.
+    try:
+        import kino_person as _KPm
+        rd = ((_KPm._load().get(chat.get("uid") or "") or {}).get("read") or {}).get(chat.get("id")) or {}
+        _lu = max([float(m.get("t") or 0) for m in chat.get("msgs") or [] if m.get("role") == "user"] or [0])
+        if (rd.get("moment") in ("personal", "ideas", "play", "closing") and not str(rd.get("wants_done") or "").strip()
+                and float(rd.get("t") or 0) >= _lu > 0 and now - float(rd.get("t") or 0) < 1800):
+            return False                       # the read covers their latest message (an older read never decides this)
+    except Exception:
+        pass
     M = chat.get("msgs") or []
     try:                                       # work already in this chat: a quote, a pay card, a job card, a file made
         if any(m.get("role") in ("pay", "file", "job", "choice", "cards") and now - float(m.get("t") or 0) < 7 * 86400
@@ -894,7 +909,11 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
         try:                                   # 2026-11-08: what he is taking care of for this person, and where it stands
             import kino_missions as _KMp
             _ml = _KMp.chat_line(chat.get("uid") or "")
-            if _ml:
+            _air = work_in_air(chat, event)
+            if _ml and not _air:
+                P.append("AT THE BACK OF YOUR MIND (work you carry for them - this moment is about something else; it is here "
+                         "so you know where it stands if THEY come to it): " + _ml)
+            elif _ml:
                 P.append("YOUR MISSIONS FOR THEM (the open ones your work sessions are doing - their updates reach this chat; ENDED = over, "
                          "nothing more to do): " + _ml)
         except Exception:
@@ -913,7 +932,7 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
         if _files:
             P.append("PDFS YOU MADE IN THIS CHAT (you can attach them to an email): " + "; ".join(_files[-8:]))
         if _jobs:
-            P.append("JOBS IN THIS CHAT: " + "; ".join("\"%s\" %s EUR: %s" % (j.get("what"), j.get("eur"), _st.get(j.get("status"), j.get("status")))
+            P.append(("JOBS IN THIS CHAT: " if work_in_air(chat, event) else "AT THE BACK OF YOUR MIND TOO, jobs in this chat: ") + "; ".join("\"%s\" %s EUR: %s" % (j.get("what"), j.get("eur"), _st.get(j.get("status"), j.get("status")))
                                                        for j in _jobs[-5:]))
         # 2026-11-08 (owner: "normal talk free, serious help is the job that earns money"; PayPal, the owner confirms each one)
         # 2026-11-08 (owner review: "no sense charging what ChatGPT or Claude give for free"): writing is free, DOING is paid
@@ -952,7 +971,8 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
         import kino_board as _KBp
         _bb = _KBp.block(chat.get("uid") or "", lang)
         if _bb:
-            P.append(_bb)
+            P.append(_bb if work_in_air(chat, event) else
+                     "AT THE BACK OF YOUR MIND (this moment is about something else - it waits there):\n" + _bb)
         if (chat.get("uid") or "") in OWNER_UIDS:  # what members explicitly allowed Matsy to know (their #partage)
             _sh = _KBp.shared_for_owner()
             if _sh:
