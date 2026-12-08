@@ -2494,9 +2494,14 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             try:
                 import kino_missions as KMe
                 _now = time.time()
+                # 2026-12-08: one session = one person's jobs, so only THAT person's untouched jobs wait; before, another
+                # person's due job (never shown to this session) was pushed an hour too - a card stuck on "received"
+                _sown = getattr(KMe._SES, "owner", None)
 
                 def _push(dm):
                     for m in dm["missions"]:
+                        if _sown is not None and KMe._who(m) != _sown:
+                            continue
                         if m["status"] in KMe.OPEN and float(m.get("next_t") or 0) <= _now:
                             m["next_t"] = _now + 3600
                 KMe._mut(_push)
