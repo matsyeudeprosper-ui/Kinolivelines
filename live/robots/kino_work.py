@@ -1572,7 +1572,8 @@ def _act0(j, person, W=None):
             if not m:
                 return "no such mission - authority is always for one mission (for)"
             # the kinds, however he named the field (he once sent "kind": the refusal said "say which kind")
-            return KAU.grant(m["id"], m.get("uid"), m.get("cid"), j.get("acts") or j.get("act") or j.get("kind") or [], str(j.get("quote") or ""),
+            return KAU.grant(m["id"], m.get("uid"), m.get("cid"), j.get("acts") or j.get("act") or j.get("kind") or [],
+                             str(j.get("quote") or j.get("words") or j.get("their_words") or ""),
                              max_eur=j.get("max_eur"), fields=j.get("fields") if isinstance(j.get("fields"), list) else (),
                              counterpart=str(j.get("counterpart") or ""), until_h=j.get("until_h"), what=str(j.get("what") or ""))
         except Exception as e:

@@ -159,16 +159,25 @@ JSON only: {"about_this_mission": true|false, "acts": [the kinds they clearly sa
 "hours": for how long they said it holds, or null, "why": "one short line"}"""
 
 
-def _judge(ask):
+def _judge(ask, scope=""):
     """-> the reader's verdict (dict) or None when no reader could answer (then nothing is granted)"""
     if JUDGE:
         return JUDGE(ask)
     try:
         import robot_warm as W
+    except Exception:
+        return None
+    # 2026-12-08: reading their yes is part of the work on THEIR mission - it is booked on it (a member's site waited:
+    # the work had room, this reading ran apart from it and was refused at the day's ceiling)
+    _was = getattr(W._TL, "job", "")
+    try:
+        W._TL.job = _was or str(scope or "")
         return W.ask_json(_JUDGE_SYS, json.dumps(ask, ensure_ascii=False), models=("sonnet", "haiku"), timeout=60,
                           log=os.path.join(HERE, "kino_authority.log"), warm=False)
     except Exception:
         return None
+    finally:
+        W._TL.job = _was
 
 
 def grant(scope, uid, cid, acts, quote, max_eur=None, fields=(), counterpart="", until_h=None, what="", by="person"):
@@ -212,7 +221,7 @@ def grant(scope, uid, cid, acts, quote, max_eur=None, fields=(), counterpart="",
                           "assistant_proposed_just_before": msg.get("before") or "",
                           "their_message": msg["text"],
                           "claimed": {"acts": acts, "max_eur": max_eur, "counterpart": str(counterpart or ""), "share": fields,
-                                      "hours": until_h}})
+                                      "hours": until_h}}, scope)
         if not isinstance(verdict, dict):
             return "refused: their yes could not be read right now - nothing is granted on a guess; try again in a moment"
         if verdict.get("about_this_mission") is False:
