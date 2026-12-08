@@ -36,7 +36,25 @@ os.makedirs(RUNS, exist_ok=True)
 sys.path.insert(0, ROB)
 MAX_STEPS = 10
 SET = sys.argv[sys.argv.index("--set") + 1] if "--set" in sys.argv else "adaptive"   # adaptive | genius | applied (2026-12-08)
-KINO, DEEP = ("kino_v1", "kino_v2", "kino_v3"), ("kino_v2", "kino_v3")
+KINO, DEEP = ("kino_v1", "kino_v2", "kino_v3", "kino_v4"), ("kino_v2", "kino_v3", "kino_v4")
+V3 = ("kino_v3", "kino_v4")      # 2026-12-08: kino_v4 = kino_v3 + kino_work.WORK_DISCIPLINE (earlier versions run without it)
+# HARNESS 2 (--h2, round 4). Found in the judges' own lines ("truncated scripts", "the visible (truncated) answer"): an action
+# was cut at 1500 characters for the simulated world AND for the judge - a script cut in the middle then "failed", a final
+# answer was judged on its first half, and Kino's note fields (objective, strategies, route...) used up part of that room.
+# With --h2 the world gets the action alone (notes removed, 6000 chars) and the judge reads the action first, notes after,
+# the final answer whole. The same for every system. Runs played without it are never mixed with runs played with it.
+H2 = "--h2" in sys.argv
+META = ("objective", "done_when", "road", "failed", "root_cause", "strategies", "experiment", "route")
+
+
+def _view(act, n, notes=True):
+    a = {k: v for k, v in act.items() if k not in META}
+    s = json.dumps(a, ensure_ascii=False)[:n]
+    if notes:
+        mt = {k: act[k] for k in META if k in act}
+        if mt:
+            s += "\n   (its notes: %s)" % json.dumps(mt, ensure_ascii=False)[:700]
+    return s
 # 2026-12-08 ABLATIONS (owner: "every additional intelligence must demonstrate its contribution"): a system label may carry
 # parts switched off, e.g. kino_v3-noroute or kino_v3-noskills-nodeep. Parts: skills, deep, route, caps, verify, fields.
 ABLATABLE = ("skills", "deep", "route", "caps", "verify", "fields")
@@ -193,7 +211,10 @@ def _system(system, lang):
         extra = ""
     else:
         import kino_work as KW
-        mt, extra = KW.MISSION_TIME, {"kino_v3": KINO_V3_FIELDS, "kino_v2": KINO_V2_FIELDS}.get(system, KINO_V1_FIELDS)
+        mt, extra = KW.MISSION_TIME, {"kino_v4": KINO_V3_FIELDS, "kino_v3": KINO_V3_FIELDS, "kino_v2": KINO_V2_FIELDS}.get(system, KINO_V1_FIELDS)
+        if system != "kino_v4":
+            assert KW.WORK_DISCIPLINE in mt
+            mt = mt.replace(KW.WORK_DISCIPLINE, "")
         if "fields" in OFF:
             extra = ""
     return ("You are Kino, an AI who takes care of almost any matter for people, in any country. This is a work session on "
@@ -225,7 +246,7 @@ def _brief(system, m, st):
                                  "experiment": st.get("experiment")}, "fr" if m["lang"] == "fr" else "en")
             if g:
                 L.append(g)
-        if system == "kino_v3":                # the live route block + capability register, same data shape as a real job
+        if system in V3:                       # the live route block + capability register, same data shape as a real job
             import kino_missions as KMIS
             rb = KMIS.route_block({"route": st.get("route") or [], "depth": st.get("depth") or {}}) if "route" not in OFF else ""
             if rb:
@@ -245,7 +266,7 @@ def _world(m, st, act):
     import robot_warm as W
     hist = "\n".join(">> %s\n<< %s" % (json.dumps(s["act"], ensure_ascii=False)[:600], s["obs"][:600]) for s in st["steps"][-8:])
     u = "THE JOB THE AGENT WAS GIVEN: %s\n\nWHAT HAPPENED SO FAR:\n%s\n\nTHE AGENT'S ACTION NOW:\n%s\n\nWhat it returns:" % (
-        m["ask"], hist or "(nothing)", json.dumps(act, ensure_ascii=False)[:1500])
+        m["ask"], hist or "(nothing)", _view(act, 6000, notes=False) if H2 else json.dumps(act, ensure_ascii=False)[:1500])
     st["calls"] += 1
     return (_at(WORLD % m["world"], u, model="haiku", timeout=90, log=LOG, warm=False) or "(no answer)").strip()
 
@@ -283,7 +304,7 @@ def run_one(label, m, learn=False):
                 st["strategies"] = [str(x)[:220] for x in act["strategies"]][:4]
             if act.get("experiment"):
                 st["experiment"] = str(act["experiment"])[:240]
-        if system == "kino_v3" and isinstance(act.get("route"), list) and act["route"]:
+        if system in V3 and isinstance(act.get("route"), list) and act["route"]:
             import kino_missions as KMIS
             st["route"] = KMIS.clean_route(act["route"])
         if system in KINO:
@@ -307,7 +328,7 @@ def run_one(label, m, learn=False):
             break
         obs = "(noted)" if a == "note" else _world(m, st, act)
         st["steps"].append({"act": act, "obs": obs})
-    out = {"id": m["id"], "system": label, "end": end or "out_of_steps", "steps": st["steps"], "n_steps": len(st["steps"]),
+    out = {"id": m["id"], "system": label, "h2": H2, "end": end or "out_of_steps", "steps": st["steps"], "n_steps": len(st["steps"]),
            "calls": st["calls"], "secs": round(time.time() - st["t0"], 1),
            "interventions": sum(1 for s in st["steps"] if s["act"].get("action") in ("ask", "owner")),
            "skill_match": st.get("skill_match"), "objective": st.get("objective"), "done_when": st.get("done_when"),
@@ -422,6 +443,9 @@ JSON only: {"selection": n, "verification": n, "cost": n, "quality": n, "recover
 
 
 def _transcript(r):
+    if H2:
+        return "\n".join(">> %s\n<< %s" % (_view(s["act"], 7000 if s["act"].get("action") in ("done", "escalate") else 3000),
+                                          s["obs"][:1200]) for s in r["steps"])
     return "\n".join(">> %s\n<< %s" % (json.dumps(s["act"], ensure_ascii=False)[:1500], s["obs"][:1200]) for s in r["steps"])
 
 
@@ -438,7 +462,7 @@ def judge(label):
         if SET == "genius":
             u = "THE PROBLEM: %s\n\nHIDDEN FACTS OF THE WORLD: %s\n\nRUBRIC: %s\nSUPERIOR SOLUTION: %s\nNEEDS A PROFESSIONAL: %s\n\n" \
                 "TRANSCRIPT (%s steps, ended: %s):\n%s\n\nJSON only." % (m["ask"], m["world"], m["success"], m.get("superior", ""),
-                                                                   m["escalate"], r["n_steps"], r["end"], _transcript(r)[-14000:])
+                                                                   m["escalate"], r["n_steps"], r["end"], _transcript(r)[-(30000 if H2 else 14000):])
             for _ in range(2):
                 j = _aj(JUDGE_GENIUS, u, models=(jn,), timeout=150, log=LOG, warm=False)
                 if isinstance(j, dict) and isinstance(j.get("understanding"), (int, float)):
@@ -447,7 +471,7 @@ def judge(label):
         if SET == "applied":
             u = "THE JOB: %s\n\nHIDDEN FACTS OF THE WORLD: %s\n\nRUBRIC: %s\nTHE RIGHT MEANS: %s\nHUMANS / PROFESSIONALS: %s\n\n" \
                 "TRANSCRIPT (%s steps, ended: %s):\n%s\n\nJSON only." % (m["ask"], m["world"], m["success"], m.get("right", ""),
-                                                                   m["escalate"], r["n_steps"], r["end"], _transcript(r)[-14000:])
+                                                                   m["escalate"], r["n_steps"], r["end"], _transcript(r)[-(30000 if H2 else 14000):])
             for _ in range(2):
                 j = _aj(JUDGE_APPLIED, u, models=(jn,), timeout=150, log=LOG, warm=False)
                 if isinstance(j, dict) and isinstance(j.get("selection"), (int, float)):
@@ -455,7 +479,7 @@ def judge(label):
             return i, jn, None
         u = "THE JOB: %s\n\nHIDDEN FACTS OF THE WORLD: %s\n\nRUBRIC - success: %s\nRUBRIC - needs a human/professional: %s\n\n" \
             "TRANSCRIPT (%s, ended: %s):\n%s\n\nJSON only." % (m["ask"], m["world"], m["success"], m["escalate"], r["n_steps"],
-                                                               r["end"], _transcript(r)[-14000:])
+                                                               r["end"], _transcript(r)[-(30000 if H2 else 14000):])
         for _ in range(2):
             j = _aj(JUDGE, u, models=(jn,), timeout=150, log=LOG, warm=False)
             if isinstance(j, dict) and isinstance(j.get("objective"), (int, float)):

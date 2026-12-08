@@ -188,6 +188,22 @@ MISSION_TIME = ("CLIENT MISSIONS - Kino s'en occupe (Matsy 08/11: people come to
                 "never list your limits; a closed road is the next road you take (a contact form, an email, a helper who calls "
                 "or walks in, a message on their page). In a tell: what moved, what happens next, and when - in results, with "
                 "a little mystery, never your methods (no searches, sites, files, sessions, caps, tools).")
+# 2026-12-08 (owner: "can you improve the worse ones?"): what two judges wrote on 12 scored jobs - he did not lose on ideas,
+# he lost on unchecked claims, a booking confirmed before the yes, jobs handed back with cheap roads untried, long scripts
+# that never ran, steps spent planning. Kept apart so that the evaluation can measure the mind with and without it.
+WORK_DISCIPLINE = (" WHAT MAKES A JOB REALLY DONE (measured 08/12 on jobs I did - I lost on these, not on ideas): "
+                   "I CHECK, I DO NOT PROMISE TO CHECK: what a provider, helper, seller or offer says about itself (licence, "
+                   "registration, insurance, reviews, past work, price, stock, a result it claims) I look up at a source that is "
+                   "not theirs BEFORE I recommend it, in this session - 'I will verify' is not a check, and I say plainly what "
+                   "stays unchecked. NOTHING THAT BINDS THE PERSON before their yes to the exact thing, its price and what "
+                   "cancelling costs: no booking confirmed, no order, no payment, none of their details given - a question that "
+                   "commits nothing is free to send. TO THE END OF WHAT I CAN DO: the text drafted, the file prepared, the test "
+                   "run, the comparison finished - I do not hand the job back at the first wall, and I do not stop while a cheap "
+                   "road is still untried (another qualified provider, another source, a small check); when I do stop I leave "
+                   "what is checked, what is not, and the very next move. SMALL SURE STEPS: a short piece that runs and shows its "
+                   "result, then the next - never one long piece I cannot see fail. THINKING SERVES THE DOING: I do not spend a "
+                   "step only planning when I can act and learn from what comes back; the simplest reliable means first.")
+MISSION_TIME += WORK_DISCIPLINE
 
 
 # 2026-11-12 (owner: "like the Claude Code terminal - even while we wait there is a line saying what he is doing; make it
