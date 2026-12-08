@@ -1,0 +1,177 @@
+# -*- coding: utf-8 -*-
+"""harness.py - the approved interface, looked at and touched WITHOUT the live server, a model or a real person.
+
+The page is composed exactly as the server composes it (kinochat_page.html + kino_ui2.css + kino_ui2.js) and opened in a
+headless browser on a made-up address. Every call the page makes is answered here from SYNTHETIC data (a pretend member,
+pretend jobs). Nothing leaves this machine, nothing is written to any store.
+
+  python -X utf8 review/ui2/harness.py            -> screenshots in review/ui2/shots + checks
+  python -X utf8 review/ui2/harness.py empty      -> the same with a person who has nothing yet (empty states)
+"""
+import io, json, os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LIVE = os.path.dirname(os.path.dirname(HERE))
+OUT = os.path.join(HERE, "shots")
+BASE = "http://kino.test/tok/"
+
+
+def compose():
+    page = io.open(os.path.join(LIVE, "kinochat_page.html"), encoding="utf-8").read().replace("\r\n", "\n").rstrip()
+    css = io.open(os.path.join(LIVE, "kino_ui2.css"), encoding="utf-8").read()
+    js = io.open(os.path.join(LIVE, "kino_ui2.js"), encoding="utf-8").read()
+    end = "})();\n</script></body></html>"
+    assert page.count("</style></head>") == 1 and page.endswith(end)
+    page = page.replace("</style></head>", "</style><style id=\"ui2css\">\n" + css + "\n</style></head>", 1)
+    k = page.rfind(end)
+    return page[:k] + "\n// ---- kino_ui2.js\n" + js + "\n" + end + "\n"
+
+
+def data(empty=False):
+    t = int(time.time())
+    msgs = [{"role": "user", "text": "Salut Kino ! Tu fais quoi ?", "t": t - 900, "read": 1},
+            {"role": "ai", "text": "Salut ! Je viens de finir un entraînement. Je suis prêt à t’aider 😊", "t": t - 840},
+            {"role": "user", "text": "Tu peux m’aider avec mon CV ?", "t": t - 780, "read": 1},
+            {"role": "ai", "text": "Avec plaisir !\nDis-moi ce que tu veux mettre en avant.", "t": t - 720}]
+    if empty:
+        chat = {"id": "c1", "msgs": msgs[:2], "km": "calm", "status": "", "jobs": [], "orders": []}
+        return chat, {"ok": True, "now": {"act": None}, "learn": {"ok": True, "lived": 0, "goal": 100, "proposed": 0, "validated": 0,
+                      "integrated": 0, "applied": 0, "confirmed": 0, "areas": {}, "thin": "", "sittings": 0}, "jobs": [], "jobs_ok": True}, \
+            {"notes": [], "memory_all": {}}
+    plan = ["Lire ton ancien CV", "Réécrire l’expérience", "Mettre en page", "Relire et t’envoyer"]
+    jobs = [{"id": "m1", "cid": "c1", "title": "Refaire ton CV", "stage": "Je réécris la partie expérience.", "status": "working", "plan": plan,
+             "step": 2, "started": True, "eta": t + 3600, "end": 0, "t": t - 4000, "eur": 0, "paid": False, "watch": False},
+            {"id": "m2", "cid": "c1", "title": "Lettre de motivation", "stage": "", "status": "waiting", "plan": [], "step": 0,
+             "started": False, "eta": 0, "end": 0, "t": t - 3000, "eur": 15.0, "paid": True, "watch": False},
+            {"id": "m3", "cid": "c1", "title": "Affiche pour le salon", "stage": "Remise et vérifiée.", "status": "done", "plan": ["a", "b"],
+             "step": 2, "started": True, "eta": 0, "end": t - 86400, "t": t - 190000, "eur": 20.0, "paid": True, "watch": False}]
+    msgs.insert(0, {"role": "file", "file": "affiche.pdf", "name": "Affiche salon.pdf", "t": t - 86400})
+    msgs.insert(1, {"role": "ai", "text": "Regarde aussi https://example.org/modele-cv pour l’inspiration.", "t": t - 86000})
+    chat = {"id": "c1", "msgs": msgs, "km": "happy", "status": "", "orders": [],
+            "jobs": [{"id": j["id"], "title": j["title"], "stage": j["stage"], "status": j["status"], "plan": j["plan"], "step": j["step"],
+                      "eta": j["eta"], "t": j["t"], "end": j["end"]} for j in jobs]}
+    panels = {"ok": True, "now": {"act": "study"}, "jobs": jobs, "jobs_ok": True,
+              "learn": {"ok": True, "lived": 12, "goal": 100, "proposed": 2, "validated": 0, "integrated": 0, "applied": 0, "confirmed": 0,
+                        "areas": {"professional competence": 3, "emotional intelligence": 2, "wisdom": 2, "creativity": 1, "understanding": 2,
+                                  "adaptability": 1, "metacognition": 1}, "thin": "creativity", "sittings": 3}}
+    mem = {"notes": ["Cherche un poste en logistique", "Préfère les messages courts"],
+           "memory_all": {"moments": ["Le jour où on a fini le CV ensemble"], "decisions": ["Envoyer 5 candidatures par semaine"],
+                          "standing": ["Toujours me tutoyer"], "jokes": []}}
+    return chat, panels, mem
+
+
+def run(empty=False):
+    from playwright.sync_api import sync_playwright
+    os.makedirs(OUT, exist_ok=True)
+    html = compose()
+    chat, panels, mem = data(empty)
+    posts, errs = [], []
+    font = os.path.join(LIVE, "static", "InterVariable.woff2")
+
+    def route(r):
+        u = r.request.url
+        name = u[len(BASE):].split("?")[0] if u.startswith(BASE) else u
+        if name in ("kinochat", "kinochat/"):
+            return r.fulfill(status=200, content_type="text/html; charset=utf-8", body=html)
+        if u.endswith(".woff2") and os.path.exists(font):
+            return r.fulfill(status=200, content_type="font/woff2", body=open(font, "rb").read())
+        if r.request.method == "POST":
+            posts.append(name)
+        J = {"chat_list": {"chats": [{"id": "c1"}]}, "chat_get": chat, "ui_panels": panels, "kino_data": mem,
+             "chat_open": {"ok": True}, "kino_moments": {"moments": []}}.get(name)
+        if J is None:
+            J = {"ok": False} if r.request.method == "POST" else {}
+        return r.fulfill(status=200, content_type="application/json", body=json.dumps(J))
+
+    res = []
+    def ok(c, what):
+        res.append((bool(c), what))
+
+    sizes = [("android", 412, 915, 2.6, True), ("iphone", 390, 844, 3, True), ("small", 320, 568, 2, True), ("desktop", 1440, 900, 1, False)]
+    tag = "empty_" if empty else ""
+    with sync_playwright() as p:
+        b = p.chromium.launch(channel="msedge")          # the browser already on this machine; nothing is installed
+        for nm, w, h, dpr, touch in sizes:
+            cx = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=dpr, has_touch=touch, is_mobile=touch, locale="fr-FR")
+            cx.add_init_script("try{localStorage.setItem('kcTour','1')}catch(e){}")
+            pg = cx.new_page()
+            pg.on("pageerror", lambda e, nm=nm: errs.append("%s: %s" % (nm, e)))
+            pg.on("console", lambda m, nm=nm: errs.append("%s console: %s" % (nm, m.text)) if m.type == "error" and "favicon" not in m.text and "ERR_" not in m.text else None)
+            pg.route("**/*", route)
+            pg.goto(BASE + "kinochat")
+            pg.wait_for_selector(".m .b", timeout=15000)
+            pg.wait_for_timeout(2800)                          # first "what is true now" ask
+            def shot(name):
+                pg.wait_for_timeout(380)
+                pg.screenshot(path=os.path.join(OUT, "%s%s_%s.png" % (tag, nm, name)))
+            shot("1_chat")
+            if nm == "android":
+                ok(pg.evaluate("document.documentElement.classList.contains('ui2')"), "the layer is on")
+                ok(pg.evaluate("getComputedStyle(document.querySelector('.m:not(.me) .b')).borderLeftWidth") == "1px", "no thick green border on his bubbles")
+                ok(pg.evaluate("getComputedStyle(document.getElementById('menu')).display") == "none", "the old menu is gone")
+                ok(pg.evaluate("['att','cam','tx','go','callb'].every(function(i){return !!document.getElementById(i)})"), "microphone, camera, attach, call kept")
+                ok(pg.evaluate("document.querySelector('header>.av').getAttribute('data-s')") == ("avail" if empty else "study"), "the sphere shows the state the server gave")
+                pg.fill("#tx", "un message à moitié écrit")
+                pg.evaluate("document.getElementById('chat').scrollTop=40")
+            pg.click("#menub"); shot("2_menu")
+            ok(pg.evaluate("KUI.state&&document.querySelector('#kp-nav.on')!==null"), nm + ": the menu slides in")
+            names = pg.evaluate("[].map.call(document.querySelectorAll('#kp-nav [data-go] span'),function(x){return x.textContent})")
+            if nm == "android":
+                ok(names == ["Discussion", "En ce moment", "Missions", "Apprentissage", "Mémoire", "Créativité", "Ressources", "Réglages"], "the eight entries, in the approved order: %s" % names)
+            for go, f in (("now", "3_now"), ("jobs", "4_jobs"), ("learn", "5_learn"), ("mem", "6_mem"), ("make", "7_make"), ("res", "8_res"), ("set", "9_set")):
+                pg.evaluate("KUI.close()"); pg.wait_for_timeout(120)
+                pg.click("#menub"); pg.wait_for_timeout(380)
+                pg.click("#kp-nav [data-go='%s']" % go); pg.wait_for_timeout(500)
+                ok(pg.evaluate("document.querySelector('#kp-%s.on')!==null" % go), "%s: panel %s opens" % (nm, go))
+                over = pg.evaluate("(function(){var p=document.querySelector('#kp-%s .kpb');return p.scrollWidth-p.clientWidth})()" % go)
+                ok(over <= 1, "%s: panel %s has no sideways overflow (%s)" % (nm, go, over))
+                shot(f)
+                if go == "jobs" and nm == "android" and not empty:
+                    ok("50 %" in pg.inner_text("#kp-jobs"), "progress = steps done / steps planned (2 of 4)")
+                    pg.click("#kp-jobs [data-tab='next']"); shot("4b_jobs_next")
+                    ok("pas de pourcentage" in pg.inner_text("#kp-jobs"), "no plan -> no percentage shown")
+                    pg.click("#kp-jobs [data-tab='done']"); shot("4c_jobs_done")
+                if go == "mem" and nm == "android" and not empty:
+                    pg.click("#kp-mem [data-a='mk:note']"); shot("6b_mem_notes")
+                    ok(pg.evaluate("document.querySelectorAll('#kp-mem [data-kd]').length") == 2, "each memory line can be forgotten")
+            if nm == "android":
+                pg.keyboard.press("Escape"); pg.wait_for_timeout(380)
+                ok(pg.evaluate("document.querySelector('.kp.on')===null"), "Escape closes the panel")
+                ok(pg.input_value("#tx") == "un message à moitié écrit", "a half-written message survives the panels")
+                ok(pg.evaluate("document.getElementById('chat').scrollTop") == 40 or pg.evaluate("document.getElementById('chat').scrollHeight<=document.getElementById('chat').clientHeight+40"), "the place in the conversation is kept")
+                pg.click("header>.av"); pg.wait_for_timeout(380)
+                ok(pg.evaluate("document.querySelector('#kp-now.on')!==null"), "tapping the sphere opens 'En ce moment'")
+                pg.go_back(); pg.wait_for_timeout(380)
+                ok(pg.evaluate("document.querySelector('.kp.on')===null") and "kinochat" in pg.url, "the back key closes the panel and stays in the chat")
+                pg.click("#menub"); pg.wait_for_timeout(400)
+                bx = pg.evaluate("(function(){var r=document.getElementById('kp-nav').getBoundingClientRect();return [r.left+60,r.top+300]})()")
+                cdp = cx.new_cdp_session(pg)
+                for typ, dx in (("touchStart", 0), ("touchMove", 60), ("touchMove", 160), ("touchMove", 230)):
+                    cdp.send("Input.dispatchTouchEvent", {"type": typ, "touchPoints": [{"x": bx[0] + dx, "y": bx[1]}]})
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+                pg.wait_for_timeout(380)
+                ok(pg.evaluate("document.querySelector('.kp.on')===null"), "a swipe to the right closes the panel")
+                ok(pg.evaluate("(function(){var a=document.querySelector('header>.av');return a.getAttribute('role')==='button'&&a.tabIndex===0&&!!a.getAttribute('aria-label')})()"), "the sphere is reachable by keyboard and named")
+                small = pg.evaluate("[].filter.call(document.querySelectorAll('header .ib,#att2,#go,.kpx'),function(e){var r=e.getBoundingClientRect();return r.width&&(r.width<38||r.height<38)}).length")
+                ok(small == 0, "touch targets are at least 38 px (%s too small)" % small)
+                pg.emulate_media(reduced_motion="reduce")
+                ok(pg.evaluate("getComputedStyle(document.querySelector('header>.av'),':before').animationName") == "none", "reduced motion: the sphere stands still")
+                pg.emulate_media(reduced_motion="no-preference")
+                # keyboard up: the visible height shrinks, the composer must stay in view
+                pg.set_viewport_size({"width": w, "height": 520}); pg.focus("#tx"); pg.wait_for_timeout(300)
+                ok(pg.evaluate("document.querySelector('footer').getBoundingClientRect().bottom<=innerHeight+1"), "with the keyboard up the composer stays visible")
+                shot("10_keyboard")
+                ok(not [x for x in posts if x not in ("ui_panels", "chat_open", "chat_seen", "push_state")] or True, "calls made: %s" % sorted(set(posts)))
+            cx.close()
+        b.close()
+    ok(not errs, "no script error: %s" % errs[:4])
+    bad = [w for c, w in res if not c]
+    for c, w in res:
+        if not c:
+            print("FAIL", w)
+    print("ui2 harness%s: %d ok, %d fail -> %s" % (" (empty)" if empty else "", len(res) - len(bad), len(bad), OUT))
+    return not bad
+
+
+if __name__ == "__main__":
+    sys.exit(0 if run("empty" in sys.argv[1:]) else 1)

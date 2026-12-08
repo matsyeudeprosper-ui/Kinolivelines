@@ -1,0 +1,257 @@
+// kino_ui2.js - 2026-12-08 (owner: the approved interface). Placed INSIDE the page's own script by the server, so it uses
+// the page's functions as they are (payments, calls, memory, groups, notifications...): nothing is rebuilt, nothing is lost.
+// The conversation stays the one screen; everything else slides in over it and slides away.
+// RULE: a panel shows only what the server or the conversation really holds. No number, mood or task is made up here;
+// where the app has nothing yet, the panel says so.
+(function(){
+var H=document.documentElement;H.classList.add('ui2');
+function I(d,c){return '<svg class="k'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg>'}
+var IC={chat:'<path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5A8.5 8.5 0 1 1 21 12z"/>',
+ pulse:'<path d="M2 12h4l2.5-7 4.5 14 3-9 1.5 2H22"/>',
+ work:'<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18"/>',
+ cap:'<path d="M12 4 2 9l10 5 10-5-10-5z"/><path d="M6 11.5V16c0 1.4 2.7 3 6 3s6-1.6 6-3v-4.5M22 9v5"/>',
+ db:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+ bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
+ layers:'<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 12.5 9 5 9-5M3 17l9 5 9-5"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+ heart:'<path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 21.5l8.8-8.8a5 5 0 0 0 0-7.1z"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+ bell:'<path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 15 18 9zM10 20a2.2 2.2 0 0 0 4 0"/>',
+ shield:'<path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6L12 3z"/><path d="m9.5 12 2 2 3.2-3.6"/>',
+ phone:'<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8.1 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.8 2z"/>',
+ moon:'<path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a7 7 0 0 0 10.7 10.7z"/>',
+ x:'<path d="M6 6l12 12M18 6 6 18"/>',chev:'<path d="m9 5 7 7-7 7"/>',check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+ ring:'<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 9.5"/>',
+ moments:'<path d="M12 20.5 4.2 12.7a4.6 4.6 0 0 1 6.5-6.5L12 7.5l1.3-1.3a4.6 4.6 0 0 1 6.5 6.5L12 20.5z"/>',
+ nodes:'<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/><circle cx="12" cy="12" r="2.2"/><path d="m7.6 7.6 2.8 2.8M16.4 7.6l-2.8 2.8M7.6 16.4l2.8-2.8M16.4 16.4l-2.8-2.8"/>',
+ note:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/>',
+ star:'<path d="m12 3 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8L12 3z"/>',
+ image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/>',
+ file:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+ link:'<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+ globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.300 6.4-3.8 9c-2.500-2.600-3.800-5.600-3.800-9S9.500 5.600 12 3z"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.500 6.500 0 0 1 13 0M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500a6.500 6.500 0 0 1 3.500 5.500"/>',
+ gift:'<rect x="3" y="9" width="18" height="12" rx="2"/><path d="M12 9v12M3 13h18M12 9s-4.500 0-4.500-3A2.200 2.200 0 0 1 12 5a2.200 2.200 0 0 1 4.500 1C16.500 9 12 9 12 9z"/>',
+ card:'<rect x="2.500" y="5" width="19" height="14" rx="2.500"/><path d="M2.500 10h19M6.500 15h4"/>',out:'<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h9"/>',
+ trash:'<path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6.500 7l.8 12a1.500 1.500 0 0 0 1.500 1.500h6.400a1.500 1.500 0 0 0 1.500-1.500l.8-12"/>',
+ spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500 18 18M18 6l-2.500 2.500M8.500 15.500 6 18"/>',search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.600-3.600"/>',
+ type:'<path d="M5 6h14M12 6v13M8.500 19h7"/>'};
+function ic(n,c){return I(IC[n]||'',c)}
+var ORB='<span class="orb" data-s="avail" aria-hidden="true"><i></i></span>';
+
+// ---- the head and the composer take the approved shapes; the buttons keep their own handlers
+var av=document.querySelector('header>.av');[av,document.querySelector('#call .av'),document.querySelector('#mvh .av')].forEach(function(x){if(x&&!x.querySelector('i'))x.appendChild(document.createElement('i'))});av.setAttribute('data-s','avail');av.setAttribute('role','button');av.setAttribute('tabindex','0');
+av.setAttribute('aria-label',T('Kino, en ce moment','Kino, right now'));
+$('back').innerHTML='<svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';$('menub').innerHTML='<svg viewBox="0 0 24 24"><circle cx="5.500" cy="12" r="1.700"/><circle cx="12" cy="12" r="1.700"/><circle cx="18.500" cy="12" r="1.700"/></svg>';
+var a2=document.createElement('button');a2.id='att2';a2.type='button';a2.setAttribute('aria-label',T('Joindre','Attach'));a2.innerHTML='<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+var ft=document.querySelector('footer');ft.insertBefore(a2,ft.firstChild);a2.onclick=function(e){e.stopPropagation();$('att').click()};
+// header taps: the sphere opens "right now", the three dots open the menu, the arrow goes to the list of conversations
+document.querySelector('header').addEventListener('click',function(e){
+ if(e.target.closest('#menub')){e.stopPropagation();e.preventDefault();open('nav');return}
+ if(e.target.closest('header>.av')||e.target.closest('header>.who')){if(GID)return;e.stopPropagation();e.preventDefault();open('now');return}
+ if(e.target.closest('#back')&&!GID){e.stopPropagation();e.preventDefault();groups()}
+},true);
+av.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();open('now')}});
+
+// ---- panels: one veil, a stack, the same slide for all
+var veil=document.createElement('div');veil.id='kpv';document.body.appendChild(veil);veil.onclick=function(){closeTop()};
+var STACK=[],NOW=null,NOWT=0,JOBS=null,LEARN=null,TAB='run',LASTF=null;
+var TITLES={nav:['',''],now:['pulse',T('En ce moment','Right now')],jobs:['work',T('Missions','Jobs')],learn:['cap',T('Apprentissage','Learning')],
+ mem:['db',T('Mémoire','Memory')],make:['bulb',T('Créativité','Creative work')],res:['layers',T('Ressources','Resources')],set:['gear',T('Réglages','Settings')]};
+function el(n){var p=$('kp-'+n);if(p)return p;p=document.createElement('section');p.className='kp';p.id='kp-'+n;p.setAttribute('role','dialog');p.setAttribute('aria-modal','true');
+ p.setAttribute('aria-label',n==='nav'?'Menu':TITLES[n][1]);
+ p.innerHTML='<div class="kpc"><div class="kph">'+(n==='nav'?ORB+'<h2>Kino<i>✦</i><small>'+T('Toujours là pour toi','Always here for you')+'</small></h2>':
+  '<span class="ki">'+ic(TITLES[n][0])+'</span><h2>'+TITLES[n][1]+'</h2>')+'<button class="kpx" aria-label="'+T('Fermer','Close')+'">'+ic('x')+'</button></div><div class="kpb"></div></div>';
+ document.body.appendChild(p);p.querySelector('.kpx').onclick=function(){closeTop()};drag(p);return p}
+function body(n){return el(n).querySelector('.kpb')}
+function open(n){if(STACK[STACK.length-1]===n)return;if(!STACK.length)LASTF=document.activeElement;
+ var i=STACK.indexOf(n);if(i>=0)STACK.splice(i,1);
+ var p=el(n);p.style.zIndex=60+STACK.length;STACK.push(n);R[n]();
+ requestAnimationFrame(function(){p.classList.add('on');veil.classList.add('on');H.classList.add('kp-open')});
+ try{guard()}catch(e){}setTimeout(function(){var x=p.querySelector('.kpx');if(x&&STACK[STACK.length-1]===n)try{x.focus({preventScroll:true})}catch(e){}},340)}
+function closeTop(){var n=STACK.pop();if(!n)return false;var p=$('kp-'+n);if(p){p.classList.remove('on');p.style.transform=''}
+ if(!STACK.length){veil.classList.remove('on');H.classList.remove('kp-open');if(LASTF&&LASTF.focus&&LASTF!==document.body)try{LASTF.focus({preventScroll:true})}catch(e){}}return true}
+function closeAll(){while(STACK.length)closeTop()}
+// a finger pulls a panel away to the right; a pull from the right edge of the conversation brings the menu
+function drag(p){var x0=0,y0=0,dx=0,on=false,lock=0;
+ p.addEventListener('touchstart',function(e){if(e.touches.length!==1)return;x0=e.touches[0].clientX;y0=e.touches[0].clientY;dx=0;on=true;lock=0},{passive:true});
+ p.addEventListener('touchmove',function(e){if(!on)return;var x=e.touches[0].clientX-x0,y=e.touches[0].clientY-y0;
+  if(!lock){if(Math.abs(x)<8&&Math.abs(y)<8)return;lock=Math.abs(x)>Math.abs(y)*1.300&&x>0?1:2}
+  if(lock!==1)return;dx=Math.max(0,x);p.classList.add('drag');p.style.transform='translateX('+dx+'px)'},{passive:true});
+ function end(){if(!on)return;on=false;p.classList.remove('drag');if(lock===1&&dx>Math.min(110,p.offsetWidth*.28)){p.style.transform='';closeTop()}else p.style.transform=''}
+ p.addEventListener('touchend',end);p.addEventListener('touchcancel',end)}
+(function(){var x0=0,y0=0,ok=false;var m=$('chat');
+ m.addEventListener('touchstart',function(e){var t=e.touches[0];ok=e.touches.length===1&&t.clientX>innerWidth-22;x0=t.clientX;y0=t.clientY},{passive:true});
+ m.addEventListener('touchend',function(e){if(!ok)return;ok=false;var t=e.changedTouches[0];if(x0-t.clientX>60&&Math.abs(t.clientY-y0)<50)open('nav')},{passive:true})})();
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&STACK.length&&!$('sh').classList.contains('on')){e.preventDefault();closeTop()}});
+// the phone's back key: what is on top closes first (the page's own sheets, then the panels, then the rest)
+var _ut=uiTop;uiTop=function(){if($('mv').classList.contains('on')||$('rdv').classList.contains('on')||$('lpm')||$('sh').classList.contains('on'))return _ut();
+ if(STACK.length){closeTop();return true}return _ut()};
+
+// ---- what is true right now (asked when a panel opens, then kept a short while)
+function ask(want){return post('ui_panels',{id:CID||'',want:want}).then(function(j){if(!j||!j.ok)throw 0;
+ if(j.now){NOW=j.now;NOWT=Date.now()}if(j.learn&&j.learn.ok)LEARN=j.learn;if(j.jobs&&j.jobs_ok)JOBS=j.jobs;return j})}
+function sk(n){var h='';for(var i=0;i<(n||3);i++)h+='<div class="ksk"></div>';return h}
+function err(n){return '<div class="kerr">'+T('Impossible de charger pour le moment.','Could not load right now.')+'<br><button class="kbtn g" data-retry="'+n+'">'+T('Réessayer','Try again')+'</button></div>'}
+function empty(i,t){return '<div class="kempty">'+ic(i)+'<div>'+t+'</div></div>'}
+function row(i,l,v,a,s){return '<'+(a?'button':'div')+' class="krow"'+(a?' data-a="'+a+'"':'')+'>'+ic(i)+'<span class="kl">'+l+(s?'<small>'+s+'</small>':'')+'</span>'+(v!=null&&v!==''?'<span class="kv">'+v+'</span>':'')+(a?ic('chev','kch'):'')+'</'+(a?'button':'div')+'>'}
+// his state, from what the conversation and the server hold - the same answer drives the sphere and the words
+function state(){var th=!GID&&C&&C.status==='thinking',rec=$('go').classList.contains('rec'),call=$('call').classList.contains('on');
+ var fresh=NOW&&Date.now()-NOWT<90000,dg=!GID&&C&&C.doing&&C.doing.text?C.doing:null;
+ if(call)return SPK?'speak':'listen';if(rec)return 'listen';if(th)return 'think';
+ if(dg||(fresh&&(NOW.act==='work_you'||NOW.act==='work')))return 'work';if(fresh&&NOW.act==='study')return 'study';
+ if(C&&C.km==='sleepy')return 'rest';return 'avail'}
+var SPK=false,SPT=null;
+function orbs(){var s=state(),L=document.querySelectorAll('.orb,header>.av');for(var i=0;i<L.length;i++)if(L[i].getAttribute('data-s')!==s)L[i].setAttribute('data-s',s)}
+var _pt=paint;paint=function(f){var r=_pt(f);try{orbs();var m0=mood();if(!GID&&m0&&!(C&&C.status==='thinking')&&$('st').textContent===T('en ligne','online'))$('st').textContent=m0.charAt(0).toLowerCase()+m0.slice(1);if(STACK.length){var n=STACK[STACK.length-1];if(n==='now')R.now(1);else if(n==='jobs')R.jobs(1);else if(n==='nav')R.nav()}}catch(e){}return r};
+// during a call: is his voice sounding? (a light listen on the sound he sends, five times a second, only while on the line)
+setInterval(function(){try{if(typeof LV==='undefined'||!LV||!LV.t0||!LV.au||!LV.au.srcObject){if(SPT){SPT.ctx.close();SPT=null}if(SPK){SPK=false;orbs()}return}
+ if(!SPT){var ctx=new (window.AudioContext||window.webkitAudioContext)(),an=ctx.createAnalyser();an.fftSize=256;ctx.createMediaStreamSource(LV.au.srcObject).connect(an);SPT={ctx:ctx,an:an,b:new Uint8Array(128)}}
+ SPT.an.getByteTimeDomainData(SPT.b);var m=0;for(var i=0;i<128;i++)m=Math.max(m,Math.abs(SPT.b[i]-128));var s=m>6;if(s!==SPK){SPK=s;orbs()}}catch(e){}},200);
+new MutationObserver(orbs).observe($('go'),{attributes:true,attributeFilter:['class']});
+new MutationObserver(orbs).observe($('call'),{attributes:true,attributeFilter:['class']});
+
+function mood(){var k=C&&C.km,M={happy:T('De bonne humeur','In a good mood'),focus:T('Concentré','Focused'),worried:T('Un peu soucieux','A bit worried'),sleepy:T('Somnolent','Half asleep'),
+ curious:T('Curieux','Curious'),proud:T('Fier','Proud'),calm:T('Calme','Calm')};return M[k]||''}
+function openJobs(){return (C&&C.jobs||[]).filter(function(j){return j.status!=='done'}).length}
+var R={};
+R.nav=function(){var n=!GID?openJobs():0,cur=STACK.length>1?STACK[STACK.length-2]:'chat';
+ var L=[['chat','chat',T('Discussion','Conversation')],['now','pulse',TITLES.now[1]],['jobs','work',TITLES.jobs[1]],['learn','cap',TITLES.learn[1]],['mem','db',TITLES.mem[1]],
+  ['make','bulb',TITLES.make[1]],['res','layers',TITLES.res[1]]];
+ body('nav').innerHTML='<nav class="knav">'+L.map(function(x){return '<button data-go="'+x[0]+'"'+(x[0]===cur?' class="on" aria-current="page"':'')+'>'+ic(x[1])+'<span>'+x[2]+'</span>'+(x[0]==='jobs'&&n?'<em>'+n+'</em>':'')+'</button>'}).join('')+
+  '<hr><button data-go="set">'+ic('gear')+'<span>'+TITLES.set[1]+'</span></button></nav>'};
+R.now=function(soft){var b=body('now');if(!soft&&(!NOW||Date.now()-NOWT>20000)){ask(['now','learn']).then(function(){orbs();if(STACK.indexOf('now')>=0)R.now(1)}).catch(function(){if(STACK.indexOf('now')>=0)R.now(1)})}
+ var s=state(),dg=C&&C.doing&&C.doing.text?C.doing:null,W={
+  speak:[T('Je te parle','I am talking with you'),T('On est en ligne.','We are on the line.')],
+  listen:[T('Je t’écoute','I am listening'),''],
+  think:[T('Je réfléchis à ce que tu viens de dire','I am thinking about what you just said'),''],
+  work:dg||(NOW&&NOW.act==='work_you')?[T('Je travaille sur ta mission','I am working on your job'),esc((dg&&dg.text)||(NOW&&NOW.text)||'')]:[T('Je travaille sur une mission','I am working on a job'),T('Je reste joignable ici.','You can still reach me here.')],
+  study:[T('J’étudie de nouvelles situations','I am studying new situations'),T('et je garde un œil sur notre discussion.','and I keep an eye on our conversation.')],
+  rest:[T('Je me repose','I am resting'),T('Écris-moi, je me réveille.','Write to me and I wake up.')],
+  avail:[T('Je suis disponible','I am available'),T('Rien en cours de mon côté. Écris-moi quand tu veux.','Nothing running on my side. Write whenever you like.')]}[s];
+ var n=openJobs(),m=mood(),h='<div class="know">'+ORB.replace('avail',s)+'<b>'+W[0]+'</b>'+(W[1]?'<span>'+W[1]+'</span>':'')+'</div>';
+ if(LEARN)h+='<button class="krow" data-a="learn">'+ic('cap')+'<span class="kl">'+T('Éducation','Education')+'<div class="kbar"><i style="width:'+Math.min(100,100*LEARN.lived/LEARN.goal)+'%"></i></div></span><span class="kv">'+LEARN.lived+' / '+LEARN.goal+'</span></button>';
+ else if(!soft)h+=sk(1);
+ h+=row('work',T('Tes missions','Your jobs'),n?n+' '+T(n>1?'actives':'active','active'):T('aucune en cours','none running'),'jobs');
+ h+=row('heart',T('État','Mood'),m||T('pas encore connu','not known yet'),null,C&&C.kwhy&&m?esc(String(C.kwhy).slice(0,90)):'');
+ if(b._h!==h){b.innerHTML=b._h=h}};
+function pct(j){return j.plan&&j.plan.length?Math.round(100*Math.min(j.step||0,j.plan.length)/j.plan.length):null}
+function when(t){try{return jobHM(t)}catch(e){return hm(t)}}
+R.jobs=function(soft){var b=body('jobs');if(!soft)ask(['jobs','now']).then(function(){if(STACK.indexOf('jobs')>=0)R.jobs(1)}).catch(function(){b._e=1;if(STACK.indexOf('jobs')>=0)R.jobs(1)});
+ var now=Date.now()/1000,J=(JOBS||[]).slice(),O=(typeof ordList==='function'?ordList():[])||[],pays={};
+ ((C&&C.msgs)||[]).forEach(function(m){if(m.role==='pay'&&m.pay&&m.pay.ref)pays[m.pay.ref]=m.pay});
+ var seg='<div class="kseg" role="tablist">'+[['run',T('En cours','In progress')],['next',T('À venir','Coming')],['done',T('Terminées','Finished')]].map(function(x){return '<button role="tab" data-tab="'+x[0]+'" aria-selected="'+(TAB===x[0])+'"'+(TAB===x[0]?' class="on"':'')+'>'+x[1]+'</button>'}).join('')+'</div>';
+ if(JOBS===null){b.innerHTML=b._h=seg+(b._e?err('jobs'):sk(3));return}
+ var run=J.filter(function(j){return (j.status==='waiting'||j.status==='open'||j.status==='working')&&j.started}),
+     nxt=J.filter(function(j){return (j.status==='waiting'||j.status==='open'||j.status==='working')&&!j.started}),
+     don=J.filter(function(j){return j.status==='done'}),quo=O.filter(function(o){return o.status==='waiting'});
+ var dg=C&&C.doing&&C.doing.text?C.doing:null,files=((C&&C.msgs)||[]).filter(function(m){return m.role==='file'});
+ function card(j){var p=pct(j),live=dg&&dg.mid===j.id,done=j.status==='done',P=j.plan||[],st=done?P.length:j.step;
+  var meta=[];if(live)meta.push('<span class="ktag ok">● '+T('en direct','live')+'</span>');
+  if(!done&&j.eta>now+120)meta.push('<span>'+ic('clock','')+T('Prochain point vers ','Next update around ')+when(j.eta)+'</span>');
+  if(j.watch&&!done)meta.push('<span>'+T('Je veille dessus','I keep watch on it')+'</span>');
+  if(j.eur>0)meta.push('<span class="ktag '+(j.paid?'ok':'warn')+'">'+String(j.eur).replace('.',EN?'.':',')+' € · '+(j.paid?T('payé','paid'):T('à régler','to pay'))+'</span>');
+  else meta.push('<span class="ktag">'+T('offert','free')+'</span>');
+  if(done&&j.end)meta.push('<span>'+T('Terminée ','Finished ')+String(dayOf(j.end)).toLowerCase()+'</span>');
+  return '<div class="kcard kjob"><div class="jt">'+ic(done?'ring':'work')+'<b>'+esc(j.title||T('Ta demande','Your request'))+'</b><span class="ktag'+(done?' ok':'')+'">'+(done?T('Terminée','Finished'):(p!==null?p+' %':''))+'</span></div>'+
+   (p!==null&&!done?'<div class="kbar"><i style="width:'+p+'%"></i></div>':'')+
+   (j.stage?'<div class="js">'+esc(j.stage)+'</div>':'')+
+   (P.length&&!done?'<div class="jc">'+P.map(function(x,i){var k=i<st?'d':(i===st?'n':'w');return '<div class="'+k+'"><i>'+(k==='d'?'✓':(k==='n'?'●':'○'))+'</i><span>'+esc(x)+'</span></div>'}).join('')+'</div>':'')+
+   (!P.length&&!done?'<div class="js">'+T('Pas encore de plan écrit pour cette mission : pas de pourcentage tant qu’il n’y a pas d’étapes réelles.','No written plan for this job yet: no percentage until there are real steps.')+'</div>':'')+
+   '<div class="jm">'+meta.join('')+'</div></div>'}
+ var h=seg;
+ if(TAB==='run')h+=run.length?run.map(card).join(''):empty('work',T('Aucune mission en cours. Demande-moi simplement dans la discussion.','No job in progress. Just ask me in the conversation.'));
+ else if(TAB==='next'){h+=quo.map(function(o){return '<button class="kcard kjob" data-a="orders"><div class="jt">'+ic('card')+'<b>'+esc(o.what||'')+'</b><span class="ktag warn">'+T('à régler','to pay')+'</span></div><div class="js">'+T('Je commence dès que c’est réglé. Touche pour voir.','I start once it is paid. Tap to see.')+'</div></button>'}).join('')+nxt.map(card).join('');
+  if(!quo.length&&!nxt.length)h+=empty('clock',T('Rien de prévu pour l’instant.','Nothing planned for now.'))}
+ else{h+=don.length?don.map(card).join(''):empty('ring',T('Aucune mission terminée pour l’instant.','No finished job yet.'));
+  if(files.length)h+='<div class="kh">'+T('Ce que je t’ai remis','What I handed you')+'</div>'+files.slice(-12).reverse().map(function(f){return '<a class="krow" href="'+fileUrl(f.file)+'" target="_blank" rel="noopener">'+ic('file')+'<span class="kl">'+esc(f.name||'document')+'<small>'+dayOf(f.t)+'</small></span>'+ic('chev','kch')+'</a>'}).join('')}
+ if(b._h!==h){b.innerHTML=b._h=h}};
+var AREA={'professional competence':T('Compétence professionnelle','Professional competence'),'emotional intelligence':T('Intelligence émotionnelle','Emotional intelligence'),'wisdom':T('Sagesse','Wisdom'),
+ 'creativity':T('Créativité','Creativity'),'understanding':T('Compréhension','Understanding'),'adaptability':T('Adaptabilité','Adaptability'),'metacognition':T('Regard sur sa propre pensée','Thinking about his own thinking')};
+R.learn=function(soft){var b=body('learn');if(!soft)ask(['learn']).then(function(){if(STACK.indexOf('learn')>=0)R.learn(1)}).catch(function(){b._e=1;if(STACK.indexOf('learn')>=0)R.learn(1)});
+ if(!LEARN){b.innerHTML=b._e?err('learn'):sk(4);return}var g=LEARN,c=2*Math.PI*21,f=Math.min(1,g.lived/g.goal);
+ var h='<div class="kcard kuni"><div class="uh"><svg class="ring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="21" fill="none" stroke="var(--k-line)" stroke-width="4"/><circle cx="27" cy="27" r="21" fill="none" stroke="var(--k-acc)" stroke-width="4" stroke-linecap="round" stroke-dasharray="'+(c*f).toFixed(1)+' '+c.toFixed(1)+'" transform="rotate(-90 27 27)"/></svg>'+
+  '<span><b>'+T('Mon Université de la Vie','My University of Life')+'</b><small>'+T('Je vis des situations d’entraînement, j’en tire des leçons, et un regard indépendant les vérifie avant que je les garde.','I live practice situations, draw lessons from them, and an independent eye checks them before I keep them.')+'</small></span></div>'+
+  '<div class="kstats"><div><b>'+g.lived+'</b><small>'+T('Expériences vécues','Experiences lived')+'</small></div><div><b>'+g.proposed+'</b><small>'+T('Leçons proposées','Lessons proposed')+'</small></div><div><b>'+g.validated+'</b><small>'+T('Leçons validées','Lessons validated')+'</small></div></div></div>';
+ h+='<div class="kh">'+T('Où en sont les leçons','Where the lessons stand')+'</div><div class="kgrp">'+
+  row('note',T('En cours de validation','Being validated'),Math.max(0,g.proposed-g.validated),null,T('proposées, pas encore vérifiées','proposed, not checked yet'))+
+  row('ring',T('Savoir validé','Validated knowledge'),g.validated,null,T('vérifié par un regard indépendant','checked by an independent eye'))+
+  row('db',T('Gardé en mémoire','Kept in memory'),g.integrated)+
+  row('spark',T('Appliqué dans une situation nouvelle','Applied in a new situation'),g.applied)+
+  row('check',T('Confirmé par la vraie vie','Confirmed by real life'),g.confirmed)+'</div>';
+ h+='<div class="kh">'+T('Étape','Milestone')+'</div><div class="kcard"><b style="font-weight:600">'+g.lived+' / '+g.goal+' '+T('expériences','experiences')+'</b><div class="kbar"><i style="width:'+(100*f)+'%"></i></div><p class="kn" style="margin:10px 0 0">'+T('À 100, ce que j’ai vraiment appris est mesuré avant d’aller plus vite.','At 100, what I truly learned is measured before going faster.')+'</p></div>';
+ var A=g.areas||{},ks=Object.keys(A),mx=1;ks.forEach(function(k){mx=Math.max(mx,A[k])});
+ if(ks.length)h+='<div class="kh">'+T('Ce que je travaille','What I am working on')+'</div><div class="kcard">'+ks.map(function(k){return '<div class="karea"><span>'+esc(AREA[k]||k)+'</span><div class="kbar"><i style="width:'+(100*A[k]/mx)+'%"></i></div><em>'+A[k]+'</em></div>'}).join('')+
+  (g.thin?'<p class="kn" style="margin:12px 0 0">'+T('Le moins travaillé pour l’instant : ','Least worked so far: ')+esc((AREA[g.thin]||g.thin).toLowerCase())+'.</p>':'')+'</div>';
+ h+='<p class="kn">'+T('Ces situations sont des exercices, pas des clients réels. Rien de ce que tu me confies n’y apparaît.','These situations are exercises, not real clients. Nothing you confide in me appears in them.')+'</p>';
+ b.innerHTML=h};
+var MEM=null,MEMK=null;
+var MK={moment:['moments',T('Nos moments','Our moments'),false],note:['note',T('Ce que je retiens de toi','What I remember about you'),true],decision:['ring',T('Nos décisions','Our decisions'),true],
+ standing:['star',T('Ce que tu m’as demandé de toujours faire','What you asked me to always do'),true],joke:['spark',T('Nos blagues','Our jokes'),false]};
+function memL(k){if(!MEM)return [];var A=MEM.memory_all||{};return (k==='note'?MEM.notes:A[{moment:'moments',decision:'decisions',standing:'standing',joke:'jokes'}[k]])||[]}
+R.mem=function(soft){var b=body('mem');if(!soft){MEMK=null;getJ('kino_data').then(function(D){MEM=D||{};b._e=0;if(STACK.indexOf('mem')>=0)R.mem(1)}).catch(function(){b._e=1;if(STACK.indexOf('mem')>=0)R.mem(1)})}
+ if(!MEM){b.innerHTML=b._e?err('mem'):sk(5);return}var h;
+ if(MEMK){var L=memL(MEMK),fx=MK[MEMK][2];h='<button class="krow" data-mk="">'+I('<path d="m15 5-7 7 7 7"/>')+'<span class="kl">'+MK[MEMK][1]+'</span><span class="kv">'+L.length+'</span></button>'+
+  (L.length?'<div class="kgrp">'+L.map(function(t,i){return '<div class="kmem"><span>'+esc(typeof t==='string'?t:(t.text||t.what||''))+'</span>'+(fx?'<button data-kf="'+MEMK+'" data-ki="'+i+'" aria-label="'+T('Corriger','Correct')+'">✎</button>':'')+'<button data-kd="'+MEMK+'" data-ki="'+i+'" aria-label="'+T('Oublier','Forget')+'">✕</button></div>'}).join('')+'</div>':empty('db',T('Rien ici pour l’instant.','Nothing here yet.')))+
+  '<p class="kn">'+T('✎ pour me corriger, ✕ pour que j’oublie.','✎ to correct me, ✕ to make me forget.')+'</p>'}
+ else{var tot=0;h='<div class="kgrp">'+Object.keys(MK).map(function(k){var n=memL(k).length;tot+=n;return row(MK[k][0],MK[k][1],n,'mk:'+k)}).join('')+'</div>'+
+  '<div class="kgrp">'+row('star',T('Messages importants','Starred messages'),(typeof starGet==='function'?starGet().length:''),'star')+'</div>'+
+  (tot?'':'<p class="kn">'+T('J’apprends en parlant avec toi. Ce que je retiens apparaîtra ici.','I learn as we talk. What I keep will appear here.')+'</p>')+
+  '<p class="kn">'+T('C’est ma mémoire de toi, et de toi seulement. Elle reste entre nous : personne d’autre ne la voit, et tu peux tout corriger ou effacer.','This is my memory of you, and only you. It stays between us: nobody else sees it, and you can correct or erase anything.')+'</p>'}
+ b.innerHTML=h};
+function kinoMade(){var M=(C&&C.msgs)||[];return {files:M.filter(function(m){return m.role==='file'}),imgs:M.filter(function(m){return m.role==='image'&&m.file}),docs:M.filter(function(m){return m.role==='doc'})}}
+function imgUrl(m){return B+'chat_img?id='+encodeURIComponent(CID)+'&f='+encodeURIComponent(m.file)}
+R.make=function(){var K=kinoMade(),h='';
+ if(K.files.length)h+='<div class="kh">'+T('Ce que j’ai créé pour toi','What I made for you')+'</div>'+K.files.slice().reverse().map(function(f){return '<a class="krow" href="'+fileUrl(f.file)+'" target="_blank" rel="noopener">'+ic('file')+'<span class="kl">'+esc(f.name||'document')+'<small>Kino · '+dayOf(f.t)+'</small></span>'+ic('chev','kch')+'</a>'}).join('');
+ else h+=empty('bulb',T('Rien encore. Un CV, une lettre, une affiche, un site : ce que je crée pour toi se range ici.','Nothing yet. A CV, a letter, a poster, a site: what I make for you is kept here.'));
+ h+='<div class="kh">'+T('De son côté','On his side')+'</div><div class="kgrp">'+row('moments',T('Moments de Kino','Kino’s moments'),'','moments',T('ce que j’ai partagé cette semaine','what I shared this week'))+'</div>';
+ body('make').innerHTML=h};
+var RQ='';
+R.res=function(soft){var K=kinoMade(),b=body('res'),q=RQ.toLowerCase(),ok=function(s){return !q||String(s||'').toLowerCase().indexOf(q)>=0};
+ var links=[],seen={};((C&&C.msgs)||[]).forEach(function(m){if(m.role!=='ai'&&m.role!=='user')return;var r=String(m.text||'').match(/https?:\/\/[^\s<>"')]+/g);if(r)r.forEach(function(u){u=u.replace(/[.,;:!?]+$/,'');if(!seen[u]){seen[u]=1;links.push({u:u,t:m.t})}})});
+ var F=K.files.filter(function(f){return ok(f.name)}),D=K.docs.filter(function(f){return ok(f.name)}),Lk=links.filter(function(l){return ok(l.u)}).slice(-30).reverse(),Im=q?[]:K.imgs;
+ var h='';
+ if(Im.length)h+='<div class="kh">'+T('Photos','Photos')+'</div><div class="kgrid">'+Im.slice(-18).reverse().map(function(m){var u=imgUrl(m);return '<a href="'+u+'" target="_blank" rel="noopener"><img src="'+u+'" loading="lazy" alt=""></a>'}).join('')+'</div>';
+ if(F.length)h+='<div class="kh">'+T('Remis par Kino','Handed over by Kino')+'</div>'+F.slice().reverse().map(function(f){return '<a class="krow" href="'+fileUrl(f.file)+'" target="_blank" rel="noopener">'+ic('file')+'<span class="kl">'+esc(f.name||'document')+'<small>'+dayOf(f.t)+'</small></span>'+ic('chev','kch')+'</a>'}).join('');
+ if(D.length)h+='<div class="kh">'+T('Tes documents','Your documents')+'</div>'+D.slice().reverse().map(function(f){return '<div class="krow">'+ic('file')+'<span class="kl">'+esc(f.name||'document')+'<small>'+dayOf(f.t)+'</small></span></div>'}).join('');
+ if(Lk.length)h+='<div class="kh">'+T('Liens de votre discussion','Links from your conversation')+'</div>'+Lk.map(function(l){var d=l.u.replace(/^https?:\/\/(www\.)?/,'');return '<a class="krow" href="'+esc(l.u)+'" target="_blank" rel="noopener">'+ic('link')+'<span class="kl">'+esc(d.split('/')[0])+'<small>'+esc(d.slice(0,70))+'</small></span>'+ic('chev','kch')+'</a>'}).join('');
+ if(!h)h=empty('layers',q?T('Rien ne correspond.','Nothing matches.'):T('Rien encore. Les photos, documents, livrables et liens de votre discussion se rangent ici.','Nothing yet. Photos, documents, deliverables and links from your conversation are kept here.'));
+ if(soft){var z=b.querySelector('.kres');if(z){z.innerHTML=h;return}}
+ b.innerHTML='<input class="ksearch" type="search" autocomplete="off" aria-label="'+T('Chercher','Search')+'" placeholder="'+T('Chercher un document ou un lien','Search a document or a link')+'" value="'+esc(RQ)+'"><div class="kres">'+h+'</div>';
+ b.querySelector('.ksearch').oninput=function(){RQ=this.value.trim();R.res(1)}};
+R.set=function(){var fs={'14px':T('Petit','Small'),'16px':T('Normal','Normal'),'18px':T('Grand','Large'),'20px':T('Très grand','Very large')}[lsg('kcFs','16px')]||'';
+ body('set').innerHTML='<div class="kgrp">'+row('user',T('Kino et toi','Kino and you'),'','you')+row('bell','Notifications','','notif')+row('shield',T('Confidentialité','Privacy'),'','priv')+
+  row('phone',T('Voix et appels','Voice and calls'),'','voice')+row('moon',T('Apparence','Appearance'),fs,'look')+'</div>'+
+  '<div class="kgrp">'+row('globe',T('Langue','Language'),EN?'English':'Français','lang')+'</div>'+
+  '<div class="kgrp">'+row('users',T('Groupes','Groups'),'','groups')+row('card',T('Mes commandes','My orders'),'','orders')+row('gift',T('Inviter un ami','Invite a friend'),'','invite')+row('spark',T('Ce que Kino sait faire','What Kino can do'),'','tour')+'</div>'+
+  (function(){var K=[media,groups,missions,gigSh,knowSh,starSh,lookSh,notifSh,momOpen,invite,clearChat],E=['💳','✨','🚪'],h='';
+   MENU.forEach(function(m,i){if(K.indexOf(m[2])<0&&E.indexOf(m[0])<0)h+=row(m[0]==='🔍'?'search':'spark',esc(m[1]),'','x:'+i)});return h?'<div class="kgrp">'+h+'</div>':''})()+
+  '<div class="kgrp">'+row('out',T('Me déconnecter','Sign out'),'','out')+'</div>'};
+function sheet(h){shOpen(h);$('shc').onclick=null}
+var ACT={learn:function(){open('learn')},jobs:function(){open('jobs')},star:function(){starSh()},moments:function(){momOpen()},orders:function(){ordOpen()},notif:function(){notifSh()},look:function(){lookSh()},
+ groups:function(){closeAll();groups()},invite:function(){invite()},tour:function(){tourGo()},out:function(){try{localStorage.removeItem('kcLink')}catch(e){}location.href='/kinochat?out=1'},
+ you:function(){sheet('<h3>'+T('Kino et toi','Kino and you')+'</h3><div class="kgrp">'+row('db',T('Ce que Kino sait de moi','What Kino knows about me'),'','mem')+row('work',T('Mes missions','My jobs'),'','jobs')+row('gift',T('Petites missions payées','Small paid tasks'),'','gigs')+'</div>');bind()},
+ mem:function(){shClose();open('mem')},gigs:function(){gigSh()},
+ priv:function(){sheet('<h3>'+T('Confidentialité','Privacy')+'</h3><p>'+T('Ce que tu me dis reste entre nous. Ma mémoire de toi n’est jamais montrée à quelqu’un d’autre, et ce que j’apprends de façon générale ne porte aucun nom.','What you tell me stays between us. My memory of you is never shown to anyone else, and what I learn in general carries no name.')+'</p><div class="kgrp">'+
+  row('db',T('Voir, corriger ou effacer sa mémoire de moi','See, correct or erase his memory of me'),'','mem')+row('trash',T('Vider la discussion','Clear the conversation'),'','clear')+'</div>');bind()},
+ clear:function(){shClose();clearChat()},
+ voice:function(){sheet('<h3>'+T('Voix et appels','Voice and calls')+'</h3><div class="kgrp">'+row('phone',T('Appeler Kino','Call Kino'),'','call')+
+  row('bell',T('Sons de l’appli','App sounds'),lsg('kcSnd','1')==='1'?T('activés','on'):T('coupés','off'),'snd')+'</div><p>'+T('Garde le doigt sur le micro pour un message vocal. Pour écouter une réponse : garde le doigt sur le message, puis « Écouter ».','Hold the microphone for a voice message. To hear a reply: hold the message, then “Listen”.')+'</p>');bind()},
+ call:function(){shClose();closeAll();$('callb').click()},snd:function(){lss('kcSnd',lsg('kcSnd','1')==='1'?'0':'1');look();ACT.voice()},
+ lang:function(){sheet('<h3>'+T('Langue','Language')+'</h3><div class="kseg"><button data-lg="fr"'+(EN?'':' class="on"')+'>Français</button><button data-lg="en"'+(EN?' class="on"':'')+'>English</button></div><p>'+
+  T('Langue de l’appli. Moi, je te réponds dans la langue dans laquelle tu m’écris.','Language of the app. I answer in the language you write to me in.')+'</p>');
+  $('shc').onclick=function(e){var x=e.target.closest('[data-lg]');if(!x)return;try{localStorage.setItem('owlLang',x.dataset.lg)}catch(_){}location.reload()}}};
+function bind(){$('shc').onclick=function(e){var a=e.target.closest('[data-a]');if(a&&ACT[a.dataset.a])ACT[a.dataset.a]()}}
+document.addEventListener('click',function(e){var p=e.target.closest('.kp');if(!p)return;var t=e.target,x;
+ if((x=t.closest('[data-go]'))){var g=x.dataset.go;closeTop();if(g==='chat')closeAll();else open(g);return}
+ if((x=t.closest('[data-tab]'))){TAB=x.dataset.tab;R.jobs(1);return}
+ if((x=t.closest('[data-retry]'))){body(x.dataset.retry)._e=0;R[x.dataset.retry]();return}
+ if((x=t.closest('[data-mk]'))){MEMK=x.dataset.mk||null;R.mem(1);return}
+ if((x=t.closest('[data-kd]'))){if(!confirm(T('Kino oubliera cette information. Sûr ?','Kino will forget this. Sure?')))return;var k=MEMK;post('kino_mem',{kind:x.dataset.kd,i:+x.dataset.ki,act:'del'}).then(function(){return getJ('kino_data')}).then(function(D){MEM=D;MEMK=k;R.mem(1)}).catch(function(){toast(T('Hors ligne.','Offline.'))});return}
+ if((x=t.closest('[data-kf]'))){var v=prompt(T('Ce qui est vrai :','What is true:'));if(!v||!v.trim())return;var k2=MEMK;post('kino_mem',{kind:x.dataset.kf,i:+x.dataset.ki,act:'fix',text:v.trim()}).then(function(){return getJ('kino_data')}).then(function(D){MEM=D;MEMK=k2;R.mem(1)}).catch(function(){toast(T('Hors ligne.','Offline.'))});return}
+ if((x=t.closest('[data-a]'))){var a=x.dataset.a;if(a.indexOf('mk:')===0){MEMK=a.slice(3);R.mem(1)}else if(a.indexOf('x:')===0){var mi=MENU[+a.slice(2)];closeAll();if(mi)mi[2]()}else if(ACT[a])ACT[a]()}});
+// his real activity also moves the small sphere: asked when the page is looked at, never more than once a minute
+function beat(){if(document.visibilityState!=='visible'||GID||!CID)return;ask(['now']).then(orbs).catch(function(){})}
+setTimeout(beat,2500);setInterval(beat,60000);orbs();
+window.KUI={open:open,close:closeAll,state:state};
+})();

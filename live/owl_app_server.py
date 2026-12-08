@@ -32208,6 +32208,35 @@ def opt_photos(user, body):
     return dict(_KCph.photos(str(body.get("url") or "")[:500]), ok=True)
 
 
+def ui_panels(user, body):
+    _rc()
+    import kino_ui as _KU
+    cid = str(body.get("id") or "")
+    c = _chat_load(user, cid) if cid else None
+    want = [w for w in (body.get("want") or ["now", "learn", "jobs"]) if w in ("now", "learn", "jobs")]
+    return _KU.panels(user.get("id"), _KU.own_cid(user.get("id"), cid, c), want)
+
+
+def _kinochat_page(ui2):
+    """the Kino Chat page; with ui2 the approved interface is laid over it: one stylesheet, one script placed INSIDE the
+    page's own script, so every function the page already has keeps working unchanged"""
+    page = open(os.path.join(DIR, "kinochat_page.html"), encoding="utf-8").read()
+    if not ui2:
+        return page
+    try:
+        css = open(os.path.join(DIR, "kino_ui2.css"), encoding="utf-8").read()
+        js = open(os.path.join(DIR, "kino_ui2.js"), encoding="utf-8").read()
+        end = "})();\n</script></body></html>"
+        flat = page.replace("\r\n", "\n").rstrip()
+        if flat.count("</style></head>") != 1 or not flat.endswith(end):
+            return page
+        flat = flat.replace("</style></head>", "</style><style id=\"ui2css\">\n" + css + "\n</style></head>", 1)
+        k = flat.rfind(end)
+        return flat[:k] + "\n// ---- kino_ui2.js\n" + js + "\n" + end + "\n"
+    except Exception:
+        return page
+
+
 def reach_map(user, body):
     """2026-11-14 (owner plan step 5): the coverage map - where helpers are, where people wait, the hunt (admin only)"""
     if not is_admin(user):
@@ -40363,7 +40392,7 @@ class H(BaseHTTPRequestHandler):
                                               "chat_start", "chat_send", "chat_edit", "chat_test", "chat_check", "chat_fires", "chat_fires_vote",
                                               "chat_chart", "chat_show", "chat_demo", "chat_open", "chat_image", "ai_nudge_seen",
                                               "kino_forget", "chat_react", "kino_directive", "chat_explain", "chat_apply", "chart_seen", "chart_chat", "chat_order", "chat_auto", "page_seen",
-                                              "chat_ghost", "kino_preflight", "kino_correct", "kino_portrait", "chat_typing", "chat_gig", "gig_optin", "reach_map", "opt_photos", "kino_adopt", "kino_mem", "chat_undo", "chat_doc", "chat_manage", "kino_ways", "chat_why", "chat_luck_cancel", "kino_wish",
+                                              "chat_ghost", "kino_preflight", "kino_correct", "kino_portrait", "chat_typing", "chat_gig", "gig_optin", "reach_map", "ui_panels", "opt_photos", "kino_adopt", "kino_mem", "chat_undo", "chat_doc", "chat_manage", "kino_ways", "chat_why", "chat_luck_cancel", "kino_wish",
                                               "replay_get", "replay_bars", "replay_save", "replay_list", "replay_robot", "school", "robot_rules_vis", "live_session", "live_end", "kino_pref", "chat_search", "live_costs", "voice_wallet", "voice_buy", "msg_pack_buy", "chat_msg_edit", "chat_pin", "chat_like", "chat_ghosts", "share_make", "live_facts", "live_act", "chat_audio", "chat_msg_del", "agenda", "robots_tidy", "live_spec", "live_pos", "live_side", "live_spark", "live_ahead", "research_board", "robot_risk", "test_guess"):
             _ru = user_by_token(_parts[0])
             # 2026-10-27: Kino's routes for every member; building / testing robots by hand, markets, research = Pro and up
@@ -40390,7 +40419,7 @@ class H(BaseHTTPRequestHandler):
                        "chat_react": chat_react, "kino_directive": kino_directive,
                        "chat_explain": chat_explain, "chat_apply": chat_apply, "chart_seen": chart_seen, "chart_chat": chart_chat, "chat_order": chat_order, "chat_auto": chat_auto, "page_seen": page_seen, "chat_ghost": chat_ghost,
                        "kino_preflight": kino_preflight, "kino_correct": kino_correct, "kino_portrait": kino_portrait,
-                       "chat_typing": chat_typing, "chat_gig": chat_gig, "gig_optin": gig_optin, "reach_map": reach_map, "opt_photos": opt_photos, "kino_adopt": kino_adopt, "kino_mem": kino_mem, "chat_undo": chat_undo, "chat_doc": chat_doc, "chat_manage": chat_manage, "kino_ways": kino_ways_api, "chat_why": chat_why, "chat_luck_cancel": chat_luck_cancel, "kino_wish": kino_wish, "kino_req": kino_req, "kino_post_switch": kino_post_switch,
+                       "chat_typing": chat_typing, "chat_gig": chat_gig, "gig_optin": gig_optin, "reach_map": reach_map, "ui_panels": ui_panels, "opt_photos": opt_photos, "kino_adopt": kino_adopt, "kino_mem": kino_mem, "chat_undo": chat_undo, "chat_doc": chat_doc, "chat_manage": chat_manage, "kino_ways": kino_ways_api, "chat_why": chat_why, "chat_luck_cancel": chat_luck_cancel, "kino_wish": kino_wish, "kino_req": kino_req, "kino_post_switch": kino_post_switch,
                        "replay_get": replay_get, "replay_bars": replay_bars, "school": school, "robot_rules_vis": robot_rules_vis, "replay_save": replay_save, "replay_list": replay_list, "replay_robot": replay_robot, "live_session": live_session, "live_end": live_end, "kino_pref": kino_pref, "chat_search": chat_search, "live_costs": live_costs, "voice_wallet": voice_wallet, "voice_buy": voice_buy, "msg_pack_buy": msg_pack_buy,
                        "chat_msg_edit": chat_msg_edit, "chat_pin": chat_pin, "chat_like": chat_like, "chat_ghosts": chat_ghosts,
                        "share_make": share_make, "live_facts": live_facts, "live_act": live_act, "chat_audio": chat_audio, "chat_msg_del": chat_msg_del, "agenda": agenda, "robots_tidy": robots_tidy, "live_spec": live_spec, "live_pos": live_pos, "live_side": live_side, "live_spark": live_spark, "live_ahead": live_ahead, "research_board": research_board, "robot_risk": robot_risk, "test_guess": test_guess}[_parts[1]]
@@ -43200,7 +43229,11 @@ class H(BaseHTTPRequestHandler):
                     except Exception:
                         pass
                 # 2026-11-08 (owner: "a WhatsApp kind of simple screen"): Kino Chat = its own light page, same account, same chats
-                _ap = open(os.path.join(DIR, "kinochat_page.html" if sub == "kinochat" else "owl_atelier_page.html"), encoding="utf-8").read()
+                if sub == "kinochat":           # 2026-12-08: ?ui=2 = the approved interface (preview); kino_ui2.on = for everyone, ?ui=1 = the former one
+                    _u2 = (_q.get("ui") or [""])[0]
+                    _ap = _kinochat_page(_u2 == "2" or (_u2 != "1" and os.path.exists(os.path.join(DIR, "kino_ui2.on"))))
+                else:
+                    _ap = open(os.path.join(DIR, "owl_atelier_page.html"), encoding="utf-8").read()
                 self._send(_ap, "text/html; charset=utf-8")
             elif not _ok:
                 self._send(json.dumps({"err": "strategy"}), "application/json")
