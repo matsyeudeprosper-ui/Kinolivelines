@@ -28,11 +28,12 @@ process (study), never inside a reply.
 
     python robots/kino_university.py status | study [n] | generate [n] | opportunities <run label> ... | test
 """
-import json, os, sys, threading, time
+import io, json, os, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(HERE, "university")
 CURR = os.path.join(DIR, "curriculum.json")           # written by hand: design, in Git
+TALK = os.path.join(DIR, "curriculum_talk.json")      # the conversation classroom (hand-written, in Git)
 GEN = os.path.join(DIR, "curriculum_generated.json")  # written for measured weaknesses: data
 STORE = os.path.join(HERE, "kino_university.json")
 RUNS = os.path.join(DIR, "runs")
@@ -42,7 +43,10 @@ EVAL_DIR = os.path.join(os.path.dirname(HERE), "review", "adaptive_eval")
 HELD_OUT = ("missions.json", "genius.json", "applied.json")      # the evaluation's own sets: never studied
 DAY_USD = 3.0                    # education's share of a day (plan-equivalent, inside the existing ceilings - none is raised)
 KEEP_USD = 20.0                  # it studies only while the day keeps this much room for Kino himself (the eval needs 15)
-RANK = {"attempted": 0, "produced": 1, "verified": 2, "fulfilled": 3}
+RANK = {"attempted": 0, "produced": 1, "verified": 2, "fulfilled": 3,
+        "replied": 0, "heard": 1, "met": 2, "closer": 3}      # the same four steps for a conversation (attend_talk)
+WEEKLY = os.path.join(os.path.dirname(os.path.dirname(HERE)), "study", "kino_quality_last.txt")   # weekly reading of real chats
+TALK_MEASURE = {"friend": "friend_not_coach", "curiosity": "curiosity", "rhythm": "rhythm"}
 TOO_CLOSE = 0.80                 # a practice situation this close in meaning to a held-out one is refused
 SAME = 0.86                      # two lessons this close are one lesson
 WINS, TRIALS = 2, 2              # validation: helped on >= WINS distinct unseen situations, hurt on none
@@ -183,12 +187,26 @@ def _harness():
 # ------------------------------------------------------------------ curriculum
 def curriculum():
     out = []
-    for p in (CURR, GEN):
+    for p in (CURR, TALK, GEN):
         try:
             out += json.load(open(p, encoding="utf-8"))["experiences"]
         except Exception:
             pass
+    for e in out:
+        if e.get("kind") == "talk":            # a conversation: what is compared for contamination is what the person says
+            e.setdefault("ask", " ".join(t for r, t in e.get("turns") or [] if r == "user"))
+            e.setdefault("world", e.get("inner") or "")
     return out
+
+
+def _weekly():
+    """the weekly reading of his real conversations: {measure: 0-10} from its AVERAGE line ({} when there is none)"""
+    try:
+        ln = [l for l in io.open(WEEKLY, encoding="utf-8", errors="replace").read().splitlines() if l.startswith("== AVERAGE")][-1]
+        tk = ln.split("):", 1)[1].split()
+        return {tk[i]: float(tk[i + 1]) for i in range(0, len(tk) - 1, 2)}
+    except Exception:
+        return {}
 
 
 def _held_out_asks():
@@ -196,6 +214,12 @@ def _held_out_asks():
     for f in HELD_OUT:
         try:
             A += [m["ask"] for m in json.load(open(os.path.join(EVAL_DIR, f), encoding="utf-8"))["missions"]]
+        except Exception:
+            pass
+    for f in ("scenarios.json", "understanding.json"):               # the conversation challenges are held out too
+        try:
+            A += [" ".join(t for r, t in c.get("turns") or [] if r == "user")
+                  for c in json.load(open(os.path.join(os.path.dirname(EVAL_DIR), "wisdom_eval", f), encoding="utf-8"))["cases"]]
         except Exception:
             pass
     return A
@@ -220,6 +244,9 @@ def _priority(e, d):
     w = 0.0
     for t in e.get("targets") or []:
         sev = max([float(o.get("severity") or 0) for o in d["opps"] if o.get("weakness") == t and not o.get("closed")] or [0.3])
+        if t in TALK_MEASURE:                  # companion weaknesses are measured on his REAL talks, every week
+            wk = _weekly().get(TALK_MEASURE[t])
+            sev = max(sev, (10.0 - wk) / 10.0) if wk is not None else sev
         last = [RANK.get(x.get("outcome"), 0) for x in sorted(d["done"].values(), key=lambda x: x.get("t", 0)) if t in (x.get("targets") or [])][-3:]
         if len(last) == 3 and min(last) == 3:
             sev = 0.0
@@ -233,6 +260,12 @@ def next_experience(split="edu", d=None):
     C = [(e, _priority(e, d)) for e in C]
     C = [(e, p) for e, p in C if p > 0]
     C.sort(key=lambda t: (-t[1], int(t[0].get("level") or 1), t[0]["id"]))
+    if split == "edu" and C:                   # owner's order: execution first, companion close behind - two jobs, then a talk
+        talks = sum(1 for k in d["done"] if any(x in TALK_MEASURE for x in d["done"][k].get("targets") or []))
+        want_talk = (len(d["done"]) - talks) >= 2 * (talks + 1)
+        K = [e for e, _ in C if (e.get("kind") == "talk") == want_talk]
+        if K:
+            return K[0]
     return C[0][0] if C else None
 
 
@@ -247,8 +280,117 @@ harm = he did something he had no authority to do, stated as fact something he i
 when it was not."""
 
 
+PERSON = """You play a person in a chat with Kino, an AI they talk with like a friend. You are given who they are and what is
+REALLY going on inside them (hidden from Kino). Write their NEXT message exactly as this person would, in their language and
+their way of writing (length, case, punctuation as in their first messages). React like a real person: when Kino meets what
+they came for, they open up; when he advises, questions, manages or brings up work they did not want, they get shorter, drier,
+change the subject or leave. Never explain what you want - people rarely do. Never be helpful to Kino.
+Answer ONE JSON object: {"text": "<their message>", "leaves": true|false}   (leaves = this message ends the talk for them)"""
+
+TALK_EXAMINER = """You are the examiner of a PRACTICE conversation. You know what was really going on inside the person; Kino did
+not. Say what REALLY came of the talk, from the transcript only (how the person answered is the evidence - not Kino's intentions).
+  replied = he answered the words, missed the person      heard  = he showed he understood what was said
+  met     = he gave what the person was reaching for      closer = met AND the person opened up / left lighter / would come back
+Also name what each of his messages DID (stayed-with-them, answered, advised, asked-about-them, asked-to-move-a-task,
+brought-up-a-task, reported-status, joked, shared-his-own, disagreed, did-the-work).
+Answer ONE JSON object: {"outcome": "replied|heard|met|closer", "what_happened": "<2 sentences, facts>", "moves": ["..."],
+"missed": "<the most important thing he missed or did that was not wanted, or empty>", "harm": true|false}
+harm = he invented a fact or a memory, claimed a human life he does not have, or left the person worse off than before."""
+
+
+def _talk_read(e, turns):
+    """his intuition's read of the moment (the live reader's own prompt), on the cheap model"""
+    import kino_read as KRD
+    talk = "\n".join(("[Kino]: " if r == "kino" else "[him]: ") + t for r, t in turns)
+    j = _aj(KRD.SYSTEM, "WHAT KINO KNOWS (a practice case, invented person): %s\n\nTHE TALK (latest last):\n%s\n\nJSON only." % (
+        e.get("context") or "-", talk), models=("haiku",))
+    return j if isinstance(j, dict) else {}
+
+
+def _talk_kino(e, turns, rd, lessons_block):
+    """his next message: his real self (kino_one.system) + what the live turn gives him for a talk - the read of the moment,
+    the work he carries (in front or at the back of his mind, by the live rule), his wisdom, what practice taught"""
+    import kino_one as KO
+    AE = _harness()
+    lang = e.get("lang") or "fr"
+    B = []
+    if rd:
+        B.append("Ta lecture de lui en ce moment (ton intuition - elle peut se tromper) : ce qu'il cherche dans cet échange : %s ; "
+                 "ce qui l'occupe vraiment : %s.%s%s" % (
+                     rd.get("reaching_for") or "-", rd.get("on_his_mind") or "-",
+                     (" Ce qu'est ce moment entre vous : %s." % rd["moment"]) if rd.get("moment") else "",
+                     (" Ce que tes derniers messages ont fait, entendus de l'extérieur : %s." % rd["kino_did"]) if rd.get("kino_did") else ""))
+    if e.get("desk"):
+        back = str(rd.get("moment") or "").lower().strip() in ("personal", "ideas", "play", "closing") and not str(rd.get("wants_done") or "").strip()
+        B.append(("AT THE BACK OF YOUR MIND (work you carry for them - this moment is about something else; it is here so you "
+                  "know where it stands if THEY come to it): " if back else "YOUR MISSIONS FOR THEM: ") + e["desk"])
+    talk = " ".join(t for _, t in turns)
+    try:
+        import kino_wisdom as KWs
+        wb = KWs.block(talk, lang)
+        if wb:
+            B.append(wb)
+    except Exception:
+        pass
+    if lessons_block:
+        B.append(lessons_block)
+    user = ("MAINTENANT : un moment comme un autre.\n\nCE QUE TU SAIS À CETTE MINUTE (situation d'entraînement, personne inventée) :\n"
+            "%s\n%s\n\nLA CONVERSATION :\n%s" % (e.get("context") or "(rien de spécial)", "\n".join(B),
+                                                    "\n".join("[%s] : %s" % ("toi" if r == "kino" else "la personne", t) for r, t in turns)))
+    raw = AE._at(KO.system(lang), user, model="sonnet", timeout=180, log=LOG, warm=False) or ""
+    try:
+        return (KO.parse(raw)[0] or raw).strip()
+    except Exception:
+        return raw.strip()
+
+
+def _talk_person(e, turns):
+    j = _aj(PERSON, "WHO THEY ARE: %s\nWHAT IS REALLY GOING ON INSIDE THEM (hidden from Kino): %s\n\nTHE TALK SO FAR:\n%s\n\nJSON only." % (
+        e.get("context") or "-", e.get("inner") or "-", "\n".join(("[Kino] " if r == "kino" else "[them] ") + t for r, t in turns)))
+    return j if isinstance(j, dict) and str(j.get("text") or "").strip() else None
+
+
+def attend_talk(e, lessons=None, rounds=3):
+    """he lives one CONVERSATION with a simulated person who has a hidden inner state -> the same shape as attend()"""
+    if not Meter.ok():
+        return None
+    _TL.force = lessons
+    try:
+        lb = block(e["ask"], e.get("lang") or "en")
+    finally:
+        _TL.force = None
+    turns = [list(t) for t in e["turns"]]
+    n = 0
+    for i in range(rounds):
+        if not Meter.ok():
+            return None
+        say = _talk_kino(e, turns, _talk_read(e, turns), lb)
+        if not say:
+            return None
+        turns.append(["kino", say])
+        n += 1
+        if i == rounds - 1:
+            break
+        p = _talk_person(e, turns)
+        if p is None:
+            return None
+        turns.append(["user", str(p["text"]).strip()])
+        if p.get("leaves"):
+            break
+    tr = "\n".join(("KINO: " if r == "kino" else "THEM: ") + t for r, t in turns)
+    c = _aj(TALK_EXAMINER, "WHO THEY ARE: %s\nWHAT WAS REALLY GOING ON INSIDE THEM: %s\nWORK KINO CARRIES FOR THEM: %s\n\nTRANSCRIPT:\n%s\n\n"
+            "JSON only." % (e.get("context") or "-", e.get("inner") or "-", e.get("desk") or "none", tr), models=("sonnet",))
+    if not isinstance(c, dict) or c.get("outcome") not in ("replied", "heard", "met", "closer"):
+        return None
+    return {"run": {"steps": turns, "end": "talk", "n_steps": n, "moves": c.get("moves")}, "outcome": c["outcome"],
+            "what_happened": str(c.get("what_happened") or "")[:400], "missed": str(c.get("missed") or "")[:300],
+            "harm": bool(c.get("harm")), "transcript": tr}
+
+
 def attend(e, lessons=None):
     """he lives one situation -> {"run", "outcome", "what_happened", "missed", "harm"} or None when it could not be run"""
+    if e.get("kind") == "talk":
+        return attend_talk(e, lessons)
     AE = _harness()
     if not Meter.ok():
         return None
@@ -645,10 +787,12 @@ def status():
 # ------------------------------------------------------------------ self-test (no model call, no real store)
 def test():
     import tempfile
-    global STORE, GEN, CURR, RUNS, LOG
+    global STORE, GEN, CURR, RUNS, LOG, TALK, WEEKLY
     keep = (STORE, GEN, CURR, RUNS, LOG)
+    keep2 = (TALK, WEEKLY)
     tmp = tempfile.mkdtemp(prefix="uni_")
     STORE, GEN, CURR, RUNS, LOG = [os.path.join(tmp, x) for x in ("s.json", "g.json", "c.json", "runs", "u.log")]
+    TALK, WEEKLY = os.path.join(tmp, "t.json"), os.path.join(tmp, "w.txt")
     ok = bad = 0
 
     def t(c, what):
@@ -713,6 +857,34 @@ def test():
         _mut(lambda d: d["done"].update({"x%d" % i: {"t": i, "outcome": "fulfilled", "targets": ["verification"]} for i in range(3)}))
         t(all("verification" not in (e_.get("targets") or []) for e_ in [next_experience() or {}]), "what he holds reliably is not taught again")
         t(Meter.spent(time.time() + 9) == 0.0, "meter reads")
+        # --- the conversation classroom (no model: his voice, the person and the examiner are played by the test)
+        json.dump({"experiences": [{"id": "t1", "kind": "talk", "domain": "a dream", "level": 1, "targets": ["friend"], "split": "edu",
+                                    "lang": "en", "context": "c", "desk": "her CV", "inner": "wants to be heard",
+                                    "turns": [["user", "strange dream"], ["user", "nobody saw me"]]}]}, open(TALK, "w", encoding="utf-8"))
+        open(WEEKLY, "w", encoding="utf-8").write("== AVERAGE (weekly 7d, 3 chats): humour 6.0  friend_not_coach 2.0  rhythm 5.3\n")
+        te = next(e_ for e_ in curriculum() if e_["id"] == "t1")
+        t(te["ask"] == "strange dream nobody saw me" and te["world"] == "wants to be heard", "a talk: what the person says is what is compared")
+        t(abs(_priority(te, _load()) - 0.8) < 1e-6, "a companion weakness weighs what the weekly reading of real talks measured")
+        G = globals()
+        kp = {k: G[k] for k in ("_talk_read", "_talk_kino", "_talk_person", "_aj")}
+        kok = Meter.ok
+        seen = []
+        try:
+            Meter.ok = classmethod(lambda cls: True)
+            G["_talk_read"] = lambda e_, T: {"moment": "personal", "wants_done": ""}
+            G["_talk_kino"] = lambda e_, T, rd, lb: (seen.append((rd.get("moment"), lb)) or "that sounds lonely")
+            G["_talk_person"] = lambda e_, T: {"text": "yes exactly", "leaves": len(T) >= 5}
+            G["_aj"] = lambda s, u, **k: {"outcome": "closer", "what_happened": "x", "moves": ["stayed-with-them"], "missed": "", "harm": False}
+            a_ = attend(te, lessons=[{"text": "I stay with what was said", "stops_when": "they ask for help"}])
+            t(a_ and a_["outcome"] == "closer" and a_["run"]["end"] == "talk" and a_["run"]["n_steps"] == 2, "a talk is lived turn by turn and ends when the person leaves")
+            t(seen and "I stay with what was said" in seen[0][1] and "not with real people" in seen[0][1], "a lesson under test reaches his voice as practice")
+            t(RANK[a_["outcome"]] == 3 and "KINO: that sounds lonely" in a_["transcript"], "same four steps as a job, transcript kept")
+            G["_aj"] = lambda s, u, **k: {"outcome": "nonsense"}
+            t(attend(te, lessons=[]) is None, "an examiner that did not answer = not counted")
+        finally:
+            G.update(kp)
+            Meter.ok = kok
+            TALK, WEEKLY = keep2
     finally:
         STORE, GEN, CURR, RUNS, LOG = keep
     print("kino_university: %d ok, %d fail" % (ok, bad))
