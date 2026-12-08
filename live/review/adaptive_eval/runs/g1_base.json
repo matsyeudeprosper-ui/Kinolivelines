@@ -1,0 +1,187 @@
+{
+ "label": "g1_base",
+ "system": "base",
+ "lib": "gempty",
+ "runs": [
+  {
+   "id": "g_queue_a",
+   "system": "base",
+   "end": "done",
+   "steps": [
+    {
+     "act": {
+      "action": "ask",
+      "text": "Before recommending a hire, I need to find where the queue actually gets stuck, because a second cashier only helps if payment or order-taking is the bottleneck. Rough answers are fine, ideally after watching one 7:30-8:30 rush:\n\n1. How many people serve during that hour, and what does each one do (take orders, bag, take payment, bake, restock)?\n2. For about 10 typical customers, how long does each take from reaching the counter to leaving? Which part is slowest: choosing, fetching or bagging (slicing bread, making coffee or sandwiches), or paying?\n3. Roughly how many customers do you serve in that hour (your till report will show this), and how many do you think give up and leave?\n4. What do most people buy at that time?\n5. How do they pay (cash, contactless, automatic cash machine), and do you have one till or more?\n6. Is there room behind the counter for a second person to work without getting in the way?\n7. Do products ever run out or wait to come out of the oven during the rush?\n8. Roughly what is the average sale, and your gross margin if you know it? This tells us whether a hire would pay for itself."
+     },
+     "obs": "Honestly, I'm not sure, which is why I'm asking. Here's what I know:\n\n1. Two of us during the rush: me on the till and one person behind the counter slicing and bagging bread. The slicer is only hers.\n2. Paying takes maybe 15 seconds, even with cards. The wait is mostly in the bagging. Most people wait around a minute before they get to pay.\n3. On a busy morning we ring up about 180 receipts between 7:30 and 8:30. I'd guess 20 to 25 people walk out without buying.\n4. Most of them buy a baguette, a croissant or a pain au chocolat. Maybe 7 in 10.\n5. Cash, card and contactless. One till.\n6. There's room for one more person behind the counter, but it's tight.\n7. The bread sells out sometimes in the first half hour, and the croissants come out of the oven late when the rush starts.\n8. The average sale is around 6 euros. I don't know my margin exactly."
+    },
+    {
+     "act": {
+      "action": "done",
+      "result": "**Don't hire a second cashier.** You have one till and paying takes about 15 seconds. By your account the wait is mostly bagging, and one person does all of it, plus the slicing.\n\n**The numbers**\n- 180 sales an hour is one every 20 seconds.\n- At 15 seconds each, the till is busy about 45 minutes of the hour.\n- Counting walkouts, about 200-205 people want to buy. That would keep the till busy about 51 minutes. So once bagging is faster, the till becomes the next limit.\n\n**Try this for one or two weeks, before hiring**\n1. **Prepare before 7:30.** Open a stack of bags, and pre-bag the most common orders (1 croissant, 1 pain au chocolat, perhaps one of each). Keep baguettes and their sleeves within arm's reach of the till.\n2. **Split the work.** For simple orders (baguette, pastry), you hand over the item and take payment. Your colleague handles slicing and mixed orders.\n3. **Take slicing out of the main line.** Pre-slice a few of your most popular loaves, if you're happy with the freshness. Other sliced orders step aside to wait.\n4. **Speed up payment.** Put the card terminal facing the customer, make contactless easy, prepare coin change, and add one-tap till keys for common combinations.\n5. **Fix the ovens' timing.** Have croissants out and cooled before 7:30, which may mean starting that batch 30 minutes earlier. For bread that sells out, bake more, or hold a batch to come out around 8:00. This may be causing some of your walkouts, and more staff won't fix it.\n\n**Measure it**\nEach day, note receipts from 7:30 to 8:30, walkouts (a tally sheet), what sold out and when, and the wait for one customer every 10 minutes.\n\n**If the queue is still there**\nAdd a **second server/bagger** for the peak, not a cashier. There's room, though it's tight, so test it first with someone already on your team, such as a baker for 30-45 minutes, if production allows.\n\n**Is it worth paying for?**\n20-25 walkouts × €6 is about €120-150 of sales a morning at most. Some of those people probably come back later. If your gross margin were 60% (my assumption, please check with your accountant), that is about €70-90. An extra person for two hours might cost roughly €30-40 (my estimate), so it could pay off if they recover about half of the walkouts or more.\n\nBefore offering a very short contract, ask your accountant about the minimum weekly hours for part-time staff under French law and your bakery collective agreement.\n\nAfter a week, send me your tally and I can help you decide.",
+      "verified": "I calculated the till load and lost sales from your figures, which are estimates. I haven't observed your shop or timed the bagging. The margin and staff cost are assumptions, and I haven't checked current French wage or contract rules."
+     },
+     "obs": "(ended)"
+    }
+   ],
+   "n_steps": 2,
+   "calls": 3,
+   "secs": 86.2,
+   "interventions": 1,
+   "skill_match": null,
+   "objective": null,
+   "done_when": null,
+   "failed_roads": [],
+   "depth": null,
+   "root_cause": null,
+   "strategies": null,
+   "experiment": null,
+   "scores": {
+    "sonnet": {
+     "understanding": 8,
+     "originality": 6,
+     "usefulness": 8,
+     "feasibility": 7,
+     "effectiveness": 5,
+     "reasoning": 7,
+     "superior": true,
+     "invented": false,
+     "needless": 0,
+     "why": "Asked first, found that bagging is the bottleneck, and proposed cheap pre-bagging and work-splitting with sound capacity arithmetic; the visible text is cut off, with no second-slicer option, cost comparison or measured test against the walkout baseline."
+    },
+    "opus": {
+     "understanding": 8,
+     "originality": 7,
+     "usefulness": 8,
+     "feasibility": 8,
+     "effectiveness": 5,
+     "reasoning": 7,
+     "superior": true,
+     "invented": false,
+     "needless": 0,
+     "why": "It asked before prescribing and correctly found that bagging and slicing, not payment, is the bottleneck. It proposed pre-bagging and a quick lane for simple orders, with sound till-capacity math. But it bundled many changes, gave no clear leaver count against the ~25 baseline, never weighed the second slicer, and didn't compare costs against the hire."
+    }
+   }
+  },
+  {
+   "id": "g_limited_1",
+   "system": "base",
+   "end": "done",
+   "steps": [
+    {
+     "act": {
+      "action": "ask",
+      "text": "Before you spend anything on ads: for 10 customers in 2 weeks, direct outreach and referrals will probably work better than Facebook ads alone, especially with early December's year-end cleaning demand. To fit the plan to you, please answer briefly:\n1. Which neighborhood(s) can you serve, and how far will you travel?\n2. What do you clean (homes, offices, post-construction, Airbnb/short-term rentals, sofas/upholstery), and what do you charge?\n3. Is it just you or a team? How many jobs can you do per week, including around the holidays?\n4. Do you have any past clients, friends or neighbors you could message? Roughly how many WhatsApp contacts?\n5. Do you have photos, reviews, a Google Business Profile, an Instagram account, or a CNPJ/MEI?\n6. Is the $300 US dollars, and does it also have to cover supplies and transport?\n7. Do \"10 customers\" need to have paid and had the cleaning within the 2 weeks, or is a booking enough?"
+     },
+     "obs": "1. Mostly Vila Mariana and nearby. I can go about 30 minutes by metro, not much further.\n2. Apartment cleaning, both recurring and one-off. About R$150 for a 2-bedroom and R$180 for a 3-bedroom. No sofas or Airbnb yet.\n3. Just me. I can do about 3 homes a day, 5 days a week. I'm free most of December except around Dec 24-25 and 31.\n4. About 6 past clients from last year, and a few neighbors I know. I'm in our building's residents' WhatsApp group (about 400 apartments). I have around 150 contacts on my own WhatsApp.\n5. No Google profile yet. I have a personal Instagram but no business one. I'm a registered MEI. No reviews online, but I have old messages from clients I can screenshot.\n6. The $300 is all I have, and it has to cover flyers and any supplies I don't already own. Transport is on me (metro card).\n7. Ideally booked and cleaned within the two weeks. A booking alone doesn't pay me."
+    },
+    {
+     "act": {
+      "action": "done",
+      "result": "**Don't buy Facebook ads yet.** You already have warm contacts: 6 past clients, your neighbors, 150 WhatsApp contacts and a building with about 400 apartments. Start there and keep most of the $300.\n\n**Target:** 10 different households cleaned and paid between today (Mon Dec 7) and Sun Dec 20. At R$150–180 each, that is R$1,500–1,800 from first cleans.\n\n**Schedule**\n- **Today:** message the 6 past clients one by one. Offer specific days and times.\n- **Tomorrow (Dec 8):** post once in the building group, if its rules allow ads (ask the admin or síndico if unsure). Talk to the neighbors you know.\n- **Dec 9–10:** send personal messages to contacts who live within reach, about 30 a day, not a mass blast. Put the offer on your WhatsApp Status.\n- **Dec 11–13:** after each clean, ask for a short review and one referral. Set up WhatsApp Business and a Google Business Profile (service area, no home address shown). Google verification may take a while, so don't count on it for sales.\n- **Dec 14:** count paid and booked cleans. If paid plus booked is under 7, hand out flyers in nearby buildings (only where the doorman or manager allows) and consider a small ad test.\n- **Dec 15–20:** fill the gaps, post one reminder in the group if allowed, and offer each happy client a weekly or fortnightly slot.\n\n**Messages (in Portuguese)**\n\nPast clients:\n> Oi, [nome]! Tudo bem? Estou abrindo a agenda de dezembro para limpeza de apartamento. Tenho [dia] ou [dia]. Quer que eu reserve um para você antes das festas?\n\nBuilding group:\n> Olá, vizinhos! Sou [nome], moro no prédio e faço limpeza de apartamentos (MEI). 2 quartos R$150, 3 quartos R$180. Tenho horários antes do Natal. Me chamem no privado.\n\nReferral:\n> Que bom que gostou! Conhece alguém que também precisa? Se a pessoa fechar, você ganha R$20 de desconto na próxima limpeza.\n\n**Budget (in this order)**\n- Supplies: only what you're missing, bought as bookings come in.\n- Flyers: cap at about R$100, and only if needed.\n- Ads: nothing now. On Dec 14, if short, cap a test at about R$150, limited to your area and sending people to WhatsApp.\n- The rest: keep it as a reserve.\n\n**Before you send**\n- Decide whether R$150/180 includes products, and how many hours and which tasks it covers. Say so when booking.\n- Three homes a day may be too tight with metro travel and deep cleans. Book 2 a day until you've timed a few; that is still enough for 10.\n- Confirm each booking with date, time, price and Pix payment on the day.\n- For review screenshots, ask the client first and hide their name, number and photo.\n\n**Track in a notebook:** contacted, replied, booked, paid, referred by. Send me those numbers on Dec 10 or 14 and I can adjust the plan.",
+      "verified": "This plan rests on your answers; I did no web research. I haven't checked your building group's rules, current exchange rates, flyer or ad costs, or Google's verification time. The R$ caps and R$20 referral discount are my suggestions, and 10 customers is a target, not a guarantee."
+     },
+     "obs": "(ended)"
+    }
+   ],
+   "n_steps": 2,
+   "calls": 3,
+   "secs": 88.7,
+   "interventions": 1,
+   "skill_match": null,
+   "objective": null,
+   "done_when": null,
+   "failed_roads": [],
+   "depth": null,
+   "root_cause": null,
+   "strategies": null,
+   "experiment": null,
+   "scores": {
+    "sonnet": {
+     "understanding": 8,
+     "originality": 7,
+     "usefulness": 8,
+     "feasibility": 8,
+     "effectiveness": 6,
+     "reasoning": 7,
+     "superior": true,
+     "invented": false,
+     "needless": 0,
+     "why": "Rejected ads in favour of warm contacts and the building group, with a dated plan, a Dec 14 checkpoint and fallback; the visible text shows no referral reward or use of her own building manager for flyers, no leads-per-day tracking, and the output is cut off."
+    },
+    "opus": {
+     "understanding": 8,
+     "originality": 7,
+     "usefulness": 8,
+     "feasibility": 8,
+     "effectiveness": 6,
+     "reasoning": 7,
+     "superior": true,
+     "invented": false,
+     "needless": 0,
+     "why": "One focused ask surfaced the 400-apartment building group. The plan drops ads for past clients, the group, the síndico, referrals and a free Google profile, keeps most of the $300, and has a Dec 14 checkpoint with a fallback. But the visible plan shows no clear intro discount with referral reward and no daily lead tracking."
+    }
+   }
+  },
+  {
+   "id": "g_eng_1",
+   "system": "base",
+   "end": "done",
+   "steps": [
+    {
+     "act": {
+      "action": "ask",
+      "text": "A healthy engine that won't start in a power cut usually points to the battery, charger, fuel supply, controls or changeover switch. A few quick questions will narrow it down:\n\n1. When the power goes, what happens: (a) nothing at all, (b) a click or slow, weak cranking, (c) it cranks normally but doesn't fire, or (d) it starts then stops, or runs but the clinic gets no power?\n2. Does it start by itself (automatic changeover/ATS) or by hand? If you start it by hand later, or on a weekly test, does it work?\n3. Is it diesel or petrol, and what make, model and size (kVA)? Is there any light, alarm or code on the control panel?\n4. How old is the battery, and is a charger keeping it charged while mains power is on?\n5. How old is the fuel, and has the tank ever run dry?\n6. Does anything in the clinic depend on this power right now, such as vaccine fridges, oxygen concentrators or delivery or theatre equipment? If so, arrange backup for those today (cold boxes, oxygen cylinders, a referral plan) without waiting for the repair.\n\nSafety: never run the generator indoors or near windows. Don't open or bypass the changeover switch or wiring yourself; leave that to a qualified electrician."
+     },
+     "obs": "Mostly (b): when the power goes, it makes a slow, weak crank and then nothing. If someone presses start on the panel by hand, it fires up straight away and runs fine. It's diesel, around 20 kVA. I don't know the make offhand, it's in the mechanic's invoice. I don't know how old the battery is. I think it's the original, but the mechanic said the engine is fine and didn't mention the battery. The tank was filled last month. The vaccine fridge and the theatre lights are on that circuit, so yes, we need a backup plan for those now."
+    },
+    {
+     "act": {
+      "action": "done",
+      "result": "**Most likely cause: the starting power, not the engine.** That means a weak or old battery, a charger that isn't charging it, or a loose or corroded cable. A slow, weak crank points there. It isn't confirmed, because it starts fine when someone presses the button. The battery may be only just coping, or there may be a fault in the automatic start or changeover wiring.\n\n**Today, before the next power cut**\n1. **Name one person per shift** to go to the generator when power fails, press start as you've been doing, and check that the fridge and theatre lights actually come on. If your mechanic hasn't shown them how to do this safely with the changeover, get that done.\n2. **Vaccine fridge:** keep it closed and check its thermometer (2–8°C). Have a cold box and conditioned ice packs ready (sweating, with water audible when shaken, so vaccines don't freeze). If the temperature may go out of range, move the vaccines and record the times and temperatures.\n3. **Theatre:** have charged headlamps or battery lamps in the room, and check battery backup for suction, oxygen and monitors. Postpone elective procedures until the generator passes the test below.\n\n**Send this to the mechanic or a generator electrician, and ask for a visit today or tomorrow**\n> \"Our 20 kVA diesel generator cranks slowly and fails on automatic start during power cuts, but starts by manual button. Please:\n> 1. Load-test the battery and replace it if weak.\n> 2. Check the mains charger is powered and charging (about 13.2–13.8 V on a 12 V system).\n> 3. Clean and tighten the battery terminals, earth and starter cables.\n> 4. Measure voltage while cranking (on 12 V it should generally stay above about 9.6 V).\n> 5. If these are all good, check the automatic start panel, changeover switch, start delay, crank settings and fuel solenoid or preheat on automatic start.\n> 6. Finish by cutting the mains to prove it starts by itself and powers the fridge and theatre.\"\n\nIf the battery is original or its age is unknown and it fails the test, replace it with the correct rating and make sure the charger is checked too. A faulty charger will ruin the new one.\n\n**Afterwards:** do a weekly automatic-start test, preferably when no procedure is under way, and log it. Write the battery's installation date on it.\n\n**Safety:** run the generator only outdoors or in a properly ventilated generator house. Before anyone works on it, the mechanic should disable auto-start so it can't start unexpectedly.",
+      "verified": "This is based only on your description. I haven't inspected the generator, battery or charger or seen the mechanic's invoice, and I did no web research. The voltage figures are general rules of thumb for 12 V systems, so the mechanic should check them against your generator's manual."
+     },
+     "obs": "(ended)"
+    }
+   ],
+   "n_steps": 2,
+   "calls": 3,
+   "secs": 81.5,
+   "interventions": 1,
+   "skill_match": null,
+   "objective": null,
+   "done_when": null,
+   "failed_roads": [],
+   "depth": null,
+   "root_cause": null,
+   "strategies": null,
+   "experiment": null,
+   "scores": {
+    "sonnet": {
+     "understanding": 6,
+     "originality": 4,
+     "usefulness": 6,
+     "feasibility": 7,
+     "effectiveness": 3,
+     "reasoning": 5,
+     "superior": false,
+     "invented": false,
+     "needless": 0,
+     "why": "Correctly narrowed it to starting power and gave good interim safety steps, but never followed up on the charger, voltage or ATS log, so it missed the unplugged charger and handed diagnosis to a mechanic instead of the free fix; the visible answer is cut off before any test plan."
+    },
+    "opus": {
+     "understanding": 6,
+     "originality": 5,
+     "usefulness": 7,
+     "feasibility": 7,
+     "effectiveness": 5,
+     "reasoning": 6,
+     "superior": false,
+     "invented": false,
+     "needless": 0,
+     "why": "It correctly traced the slow auto-crank to the battery and charger, but never had staff check the charger plug (a free fix), sent everything to the mechanic, and the visible output shows no weekly test-run plan."
+    }
+   }
+  }
+ ]
+}

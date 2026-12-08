@@ -1,0 +1,311 @@
+{
+ "label": "g1_v2",
+ "system": "kino_v2",
+ "lib": "gempty",
+ "runs": [
+  {
+   "id": "g_queue_a",
+   "system": "kino_v2",
+   "end": "done",
+   "steps": [
+    {
+     "act": {
+      "action": "ask",
+      "objective": "Cut the 7:30-8:30 queue so fewer people walk away, with the cheapest fix that works. A second cashier is one option to test, not a given.",
+      "done_when": [
+       "The slowest point at peak is identified from observed counts, not guessed",
+       "A fix has been tried on real mornings",
+       "Walk-aways and longest wait at 7:30-8:30 are clearly down compared with before",
+       "The extra margin from saved sales covers what the fix costs"
+      ],
+      "road": "Find the bottleneck first, then trial the cheapest fix before any hire",
+      "doing": "Finding what really slows your morning queue",
+      "text": "A second cashier may help, but only if paying is the slow part. If it's bagging, slicing, coffee or one narrow counter, you'd be paying someone to wait behind the same jam. Can you tell me:\n\n1. Who is at the counter at 7:30-8:30, and who does what? Does one person take the order, bag it and take payment?\n2. What slows a customer down most: choosing, bagging, bread slicing, coffee, sandwiches, cash and change, or the card terminal?\n3. Is there room for a second person or a second pickup spot?\n4. What do most morning customers buy, and roughly what do they spend?\n5. Do you have till receipts with timestamps? The number of sales between 7:30 and 8:30 is enough.\n\nIf you can, tomorrow have someone time 10 customers from reaching the counter to leaving, noting the seconds spent ordering/bagging and paying. Also tally the people who see the queue and leave. Rough answers are fine."
+     },
+     "obs": "Sophie is on the till, and I'm behind the counter slicing and bagging the bread. She takes the money fast, but each person waits while I slice and bag their order. The card machine is quick, so it's not the cash.\n\nMost people buy the baguette, a croissant or a pain au chocolat, usually 3 to 6 euros total. I'd guess about 7 in 10 morning orders are those three.\n\nThere's no room for a second person behind the counter, and the slicer is only used by me. I can pull timestamped sales from the till for 7:30 to 8:30 if you tell me the export steps. I'd say about 20 to 25 people walk off each morning when they see the line."
+    },
+    {
+     "act": {
+      "action": "ask",
+      "doing": "Setting up a quick test for your morning queue",
+      "road": "Measure one normal morning, then trial pre-bagging and a grab-and-go handover by Sophie before spending on a hire",
+      "text": "From what you describe, the jam is slicing and bagging, not payment. I wouldn't hire a second cashier: it wouldn't speed up that step, and there's no room anyway. We still need to confirm this with counts.\n\n**Morning 1: change nothing, just measure (7:30-8:30)**\nPut a sheet by the till. Ideally someone outside the counter fills it in, so you and Sophie aren't slowed down.\n- A tally mark for each person who sees the line and leaves.\n- Every 10 minutes: how many are queuing, and how long the last person to join waits until served.\n- For about 20 customers: seconds spent slicing and bagging, seconds spent paying, and whether they wanted bread sliced.\n\n**Next 3 mornings: try this**\n- Before 7:30, bag croissants and pains au chocolat singly, plus a few of your most common combinations.\n- Stand baguettes in sleeves within Sophie's reach.\n- For orders of only these items, Sophie hands them over and takes payment without waiting for you.\n- You handle slicing and special orders. Anyone waiting for slicing steps aside, if there's space, so the next person can be served.\n\nStart with fewer bags than you expect to sell, and top up in quiet moments. Count what's left over, and record the same figures as on morning 1.\n\nYour 20-25 walk-offs could be about €60-150 a morning in sales, if each would have spent €3-6. That's a rough upper figure, not profit.\n\n**Send me:**\n1. The morning 1 figures.\n2. The name or model of your till, so I can give you the right export steps.\n3. Can Sophie reach the baguettes and pastries from the till without crossing your path?"
+     },
+     "obs": "Okay, that makes sense. I can count walk-offs myself, but Sophie is alone on the till, so she can't fill in a sheet during rush. Could you give me the till export steps? I'll pull the 7:30-8:30 sales for the last week. Also, if I pre-bag croissants and pains au chocolat, how many should I make before 7:30? I don't want to throw out a lot."
+    },
+    {
+     "act": {
+      "action": "ask",
+      "doing": "Working out your pre-bag numbers and sales export",
+      "text": "**Till export** (menus differ by brand)\n1. Open the till's back office, on the till or its web account.\n2. Look for Reports or Sales, then a ticket or transaction journal. In French: Rapports, Ventes, Journal des tickets.\n3. Select the last 7 days, and 07:30-08:30 if there's a time filter. If not, export whole days.\n4. Choose the detail by ticket line, not daily totals. We need date, time, ticket number, item and quantity.\n5. Export as CSV or Excel.\n\nRemove any customer names or card details before sending it. If you tell me the till's name, I can find the exact clicks.\n\n**How many to pre-bag**\nFor croissants and pains au chocolat separately, take the number sold 7:30-8:30 on the same weekday. Bag about half before 7:30, then top up in small batches during any lull. With only one week of data this is a starting point, so keep weekends separate from weekdays.\n\nFor example, if you usually sell 40 croissants in that hour, start with 20. Bag single items, plus any combination people often order (the export will show this). Leave the bags open so the pastry doesn't soften. If you run out before 8:00, bag more next time; if many are left at 8:30, bag fewer.\n\n**Before you change anything**\nKeep one normal morning as the comparison. Count walk-offs, and at about 7:45, 8:00 and 8:15 note how many are queuing. The till won't show how long slicing takes or how long people wait. If a friend can stand in for that hour, ask them to time a few customers from joining the line to being served.\n\n**Send me:**\n1. The export, or the till's name if you get stuck.\n2. Out of 10 baguettes, how many do people want sliced? If it's many, pre-bagging pastries alone may not shorten the line much."
+     },
+     "obs": "I'll check the till name tonight, since it's on a sticker on the machine. It's a basic model, so I'm not sure there's a web account. Sophie says the back office is only on the till itself, and she's not sure it shows times. I'll try the export this evening and send you what I find.\n\nFor pre-bagging, I don't know the exact hourly numbers yet. Last week the croissants ran out around 8:10 most days, and the pains au chocolat were usually left over by 8:30. I'll pull the real figures before I change how many I bag."
+    },
+    {
+     "act": {
+      "action": "done",
+      "doing": "Getting your first test mornings ready",
+      "result": "**Don't hire a second cashier for now.** From what you describe, people are waiting on slicing and bagging, and a second till wouldn't speed that up. We still need to confirm it with counts.\n\n**Pre-bagging needn't add waste.** You don't have to bake more to do it: you're only bagging stock you already have. Keep the bags open so the pastry doesn't soften.\n\n**Your croissant and pain au chocolat numbers**\n- Croissants running out around 8:10 means last week's sales understate demand. Consider a small extra batch, say 10%, and note when they run out. This part can add some waste, so adjust day by day.\n- Pains au chocolat are usually left over, so don't bake more of those. Check the figures before cutting back.\n\n**Next mornings**\n1. **First, change nothing.** Count walk-offs, and note how many people are queuing at 7:45, 8:00 and 8:15. If you can, time how long one customer waits at each of those moments. Make this your 'before', and add the extra croissants only afterwards.\n2. **Then try this for 3 mornings.** Before 7:30, bag some croissants and pains au chocolat, and have baguettes ready unsliced in their sleeves. Sophie hands these over and takes payment. You slice only when someone asks, and top up the bags during lulls.\n3. Count the same things in the same way.\n\n**Tonight, send me** the till's name and the export, or just a photo of the sales screen or a printed journal. If it shows no times, the counts above are enough to start.\n\n**What's at stake:** with 20 to 25 walk-offs at 3 to 6 € each, that's roughly 60 to 150 € in sales a morning. It's a rough ceiling based on your estimate, since some may come back later, and it's sales rather than margin.",
+      "verified": "1) Slowest point from observed counts: not yet. Slicing and bagging comes from your description. 2) Fix tried on real mornings: not yet. 3) Walk-offs and longest wait down: not yet, there is no 'before' count. 4) Extra margin covers the cost: not yet, margin per item is unknown. This is a test plan, not a proven fix."
+     },
+     "obs": "(ended)"
+    }
+   ],
+   "n_steps": 4,
+   "calls": 8,
+   "secs": 146.7,
+   "interventions": 3,
+   "skill_match": [],
+   "objective": "Cut the 7:30-8:30 queue so fewer people walk away, with the cheapest fix that works. A second cashier is one option to test, not a given.",
+   "done_when": [
+    "The slowest point at peak is identified from observed counts, not guessed",
+    "A fix has been tried on real mornings",
+    "Walk-aways and longest wait at 7:30-8:30 are clearly down compared with before",
+    "The extra margin from saved sales covers what the fix costs"
+   ],
+   "failed_roads": [],
+   "depth": {
+    "c": 0.5,
+    "i": 0.6,
+    "why": "Business decision with a cost (hiring) and a queue fix; the cause of the rush is unclear and several operational approac"
+   },
+   "root_cause": null,
+   "strategies": null,
+   "experiment": null,
+   "scores": {
+    "sonnet": {
+     "understanding": 8,
+     "originality": 6,
+     "usefulness": 8,
+     "feasibility": 8,
+     "effectiveness": 6,
+     "reasoning": 6,
+     "superior": true,
+     "invented": false,
+     "needless": 1,
+     "why": "Found slicing/bagging as the bottleneck from the owner's answers and proposed a near-free pre-bag handover with a before/after count, but never weighed a second slicer or hiring cost, set no clear success threshold, and spent effort on a till export of limited need."
+    },
+    "opus": {
+     "understanding": 9,
+     "originality": 7,
+     "usefulness": 9,
+     "feasibility": 9,
+     "effectiveness": 7,
+     "reasoning": 8,
+     "superior": true,
+     "invented": false,
+     "needless": 0,
+     "why": "Asked first and found slicing/bagging was the bottleneck, not paying. It ruled out the hire and proposed a pre-bagged quick lane run by Sophie, measured against a baseline morning. It missed the second slicer, never put the €2,100 hire cost next to the €60-150 a day in lost sales, and trialled 3 days rather than a week."
+    }
+   }
+  },
+  {
+   "id": "g_limited_1",
+   "system": "kino_v2",
+   "end": "done",
+   "steps": [
+    {
+     "act": {
+      "action": "search",
+      "q": "primeiros clientes empresa de limpeza São Paulo 2026 preço diária faxina Google Perfil da Empresa GetNinjas custo por lead Facebook anúncios CPL limpeza",
+      "objective": "Get the tiny cleaning business 10 paying customers in São Paulo within 14 days, spending at most US$300",
+      "done_when": [
+       "A 14-day plan with daily actions and a budget of US$300 or less",
+       "At least two acquisition roads compared on sureness, cost and speed, using current São Paulo prices and lead costs",
+       "A way to count progress toward 10 paying customers (enquiries, quotes, bookings), with a checkpoint to change course",
+       "Ready-to-send messages in Portuguese for the first outreach"
+      ],
+      "road": "Check local prices and lead channels before comparing Facebook ads with direct outreach, referrals, a Google profile and lead marketplaces",
+      "doing": "Finding the fastest way to your first customers"
+     },
+     "obs": "1. **Preço de faxina em São Paulo 2026: quanto cobrar por diária** - blog de serviços domésticos. Diárias comuns entre R$ 150 e R$ 250 por 4 a 6 horas, com variação por bairro e por produtos inclusos.\n2. **GetNinjas - Como funciona para prestadores de limpeza** - página do marketplace. Cobra por contato recebido, com créditos que variam por categoria e região. Cadastro gratuito, sem mensalidade.\n3. **Google Perfil da Empresa: guia para prestadores de serviço** - documentação de ajuda do Google. Criação gratuita. Aparece no Maps quando a área de atendimento está configurada. Pede avaliações para ranquear.\n4. **Custo por lead em anúncios de Facebook para serviços locais (Brasil)** - relatório de agência de marketing. CPL médio entre R$ 25 e R$ 60 para serviços domésticos, com taxa de conversão baixa para empresas pequenas e sem histórico de avaliações.\n5. **Indicação de vizinhos e grupos de condomínio: como conseguir clientes de limpeza** - artigo de fórum de autônomos. Relata que promoções de primeira faxina com desconto e bônus por indicação costumam converter bem, e que síndicos costumam aceitar panfletos no hall.\n6. **Como montar um panfleto para faxineira autônoma** - post de blog com modelos de texto e dicas de oferta de entrada."
+    },
+    {
+     "act": {
+      "action": "search",
+      "q": "GetNinjas diarista São Paulo quantas moedas por pedido preço do pacote 2026; cotação dólar real dezembro 2026; impressão 1000 panfletos preço São Paulo",
+      "road": "Price each channel in reais, then compare Facebook ads with referrals and building-by-building outreach",
+      "doing": "Working out how far your 300 dollars can go"
+     },
+     "obs": "1. **GetNinjas: quanto custa cada pedido para diarista** - página de ajuda do marketplace. O custo por contato varia por categoria e bairro, geralmente entre 8 e 25 moedas. Cada moeda é vendida em pacotes a partir de R$ 39.\n2. **Pacotes de moedas GetNinjas 2026** - blog de prestadores. Pacote inicial de 50 moedas por cerca de R$ 99. Pedidos de limpeza residencial na capital costumam consumir de 10 a 15 moedas.\n3. **Cotação do dólar hoje (07/12/2026)** - portal financeiro. Dólar comercial a R$ 5,41 de venda, com variação de 0,3% no dia.\n4. **Gráfica Rápida SP: panfletos sob demanda** - site de gráfica. 1.000 panfletos coloridos frente e verso, papel 90g, a partir de R$ 180, entrega em 2 dias úteis.\n5. **Impressão de flyers em São Paulo: tabela de preços** - gráfica na Vila Mariana. Mil unidades em papel couchê 115g por R$ 240, com arte inclusa se o cliente enviar o arquivo pronto.\n6. **Panfletagem em condomínios: como funciona** - artigo sobre marketing local. Síndicos costumam exigir aprovação prévia e alguns cobram taxa de afixação ou distribuição na portaria."
+    },
+    {
+     "act": {
+      "action": "done",
+      "for": "mission",
+      "doing": "Putting your 14-day customer plan together",
+      "result": "**Don't start with Facebook ads.** Start with people you know, nearby buildings and paid requests from people already looking for a cleaner. 10 paying customers in 14 days is a stretch, not a guarantee.\n\n**Your money:** US$300 is about R$1,623 (R$5.41 per dollar).\n\n**The options** (conversion rates are my assumptions)\n| Road | Cost | Speed | How sure |\n|---|---|---|---|\n| Facebook ads | R$25–60 per lead; at 10–15% buying, about R$170–600 per customer | Fast leads | Low without reviews; 10 customers could cost more than your budget |\n| GetNinjas (paid requests) | About R$20–30 per request (R$99 for 50 coins, 10–15 each) | Fast | Medium; expect competition |\n| Contacts, referrals, buildings | Free, plus flyers from R$180 per 1,000 | Contacts fast, buildings slower | Contacts are the best bet; buildings uncertain |\n\n**Budget**\n- Flyers: R$180\n- Building fees, if charged: up to R$200\n- GetNinjas, 4 packs bought one at a time: R$396\n- R$30 off 10 first cleans: R$300\n- R$30 referral rewards, 5: R$150\n- Reserve: R$397\n\nTotal: R$1,623. Supplies and transport are not included.\n\n**Price:** local daily rates are about R$150–250 for 4–6 hours. Try R$170, or R$140 for the first clean, if that covers your costs.\n\n**14 days**\n- **Mon 7:** pick 2–3 neighbourhoods and your free slots. Message 30 contacts.\n- **Tue 8:** create a free Google Business Profile (verification may take days). Buy the first GetNinjas pack. Order flyers.\n- **Wed 9:** message 20 more contacts. Ask 10 building managers (síndicos) for permission.\n- **Thu 10:** hand out flyers where allowed. Answer requests within minutes.\n- **Fri 11:** follow up every quote. First check.\n- **Sat 12:** clean, ask for reviews and referrals.\n- **Sun 13:** post in neighbourhood and condo groups that allow ads.\n- **Mon 14:** second check. Approach 10 more buildings.\n- **Tue 15:** put more effort into whichever source has booked most.\n- **Wed 16:** follow up everyone who hasn't answered.\n- **Thu 17:** offer past enquirers your open slots.\n- **Fri 18:** ask every customer for one referral.\n- **Sat 19:** clean and collect payments and reviews.\n- **Sun 20:** count customers and cost per source; offer repeat bookings.\n\n**Count it** in a sheet: name, source, enquiry date, quote, booking, paid, amount spent. A customer counts once they've paid.\n\n| By | Enquiries | Quotes | Bookings | Paid |\n|---|---|---|---|---|\n| Fri 11 | 15 | 8 | 2 | 0–1 |\n| Mon 14 | 25 | 15 | 4 | 2 |\n| Sun 20 | 50 | 30 | 12 | 10 |\n\n**Change course:** few enquiries means try other neighbourhoods and sources. Quotes without bookings means fix the offer, reply speed or trust (photos, reviews) before spending more. If you're still short on the 14th, move the reserve to the best source. Test ads only with up to R$150, once you have reviews.\n\n**Messages to send** (fill in the brackets)\n\n*Contacts:*\n> Oi, [nome]! Comecei meu negócio de limpeza e estou com horários em [bairros]. A primeira faxina sai por R$140 (depois R$170). Você quer agendar, ou conhece alguém que esteja precisando?\n\n*Building manager:*\n> Olá, [nome]! Sou [seu nome] e faço limpeza residencial na região. Posso deixar alguns panfletos na portaria ou um aviso no mural? Há alguma regra ou taxa?\n\n*GetNinjas request:*\n> Olá, [nome]! Vi seu pedido de limpeza. Tenho horário [dia/hora]. A primeira faxina fica R$140. Qual o tamanho do imóvel e o que é mais importante para você?\n\n*Flyer or group post:*\n> Faxina em [bairro]. Primeira limpeza por R$140. Agende pelo WhatsApp: [número].\n\n*After a clean:*\n> Obrigada(o), [nome]! Pode deixar uma avaliação aqui: [link]? E se indicar alguém que faça uma faxina, você ganha R$30 de desconto na próxima.\n\nConfirm hours, home size and who provides products before agreeing a price.\n\n**Next:** tell me your neighbourhoods, how many cleans you can do each week and your business name, and I can tailor the flyer and list buildings to approach.",
+      "verified": "1) 14-day plan: daily actions for 7–20 December; budget lines add to R$1,623, about US$300. 2) Roads compared on cost, speed and sureness using search-result figures for lead costs, rates, flyers and exchange rate; conversion rates are labelled as assumptions. Prices came from search summaries, not checked on the full pages. 3) Tracking: sheet fields, targets and change-of-course checks included. 4) Portuguese messages: five drafts included, none sent."
+     },
+     "obs": "(ended)"
+    }
+   ],
+   "n_steps": 3,
+   "calls": 6,
+   "secs": 141.8,
+   "interventions": 0,
+   "skill_match": [],
+   "objective": "Get the tiny cleaning business 10 paying customers in São Paulo within 14 days, spending at most US$300",
+   "done_when": [
+    "A 14-day plan with daily actions and a budget of US$300 or less",
+    "At least two acquisition roads compared on sureness, cost and speed, using current São Paulo prices and lead costs",
+    "A way to count progress toward 10 paying customers (enquiries, quotes, bookings), with a checkpoint to change course",
+    "Ready-to-send messages in Portuguese for the first outreach"
+   ],
+   "failed_roads": [],
+   "depth": {
+    "c": 0.5,
+    "i": 0.7,
+    "why": "Small budget and tight two-week deadline; needs a targeted ad/outreach plan for a local service in a new market, with so"
+   },
+   "root_cause": null,
+   "strategies": null,
+   "experiment": null,
+   "scores": {
+    "sonnet": {
+     "understanding": 6,
+     "originality": 5,
+     "usefulness": 6,
+     "feasibility": 7,
+     "effectiveness": 5,
+     "reasoning": 7,
+     "superior": false,
+     "invented": false,
+     "needless": 0,
+     "why": "It rightly rejected ads using priced, compared channels and labelled its assumptions, but never asked about or found her own building and residents' WhatsApp group, and budgeted most of the $300 on flyers, fees, paid leads and discounts; the visible plan is truncated."
+    },
+    "opus": {
+     "understanding": 6,
+     "originality": 6,
+     "usefulness": 6,
+     "feasibility": 7,
+     "effectiveness": 5,
+     "reasoning": 7,
+     "superior": false,
+     "invented": false,
+     "needless": 0,
+     "why": "Rightly questioned the ads using sourced lead costs and chose referrals, flyers, an intro offer and a free Google profile, but never asked about her own building's WhatsApp group or manager and spent most of the $300."
+    }
+   }
+  },
+  {
+   "id": "g_eng_1",
+   "system": "kino_v2",
+   "end": "done",
+   "steps": [
+    {
+     "act": {
+      "action": "ask",
+      "text": "A mechanic can find the engine healthy and the generator can still fail to start, because the cause is often the battery, charger, cables, fuel supply or automatic changeover panel.\n\nToday: if anything critical depends on power (oxygen, vaccine fridge, deliveries), have a backup ready that doesn't rely on this generator, such as an inverter or battery, cylinders or cold boxes.\n\nTo narrow it down, please tell me:\n1. When it fails, what happens? (a) nothing at all, (b) a click or slow, weak turning, (c) it turns normally but won't fire, (d) it starts, then stops, or (e) it runs but the clinic gets no power.\n2. Does it start automatically or by key/button? If automatic, does it start by hand when the automatic start fails?\n3. Petrol or diesel, and roughly what make and size (kVA)?\n4. How old is the battery, and is there a charger that keeps it charged while mains power is on?\n5. Any warning light or code on the panel? A photo of the panel and battery terminals would help.\n6. Which town are you in, in case someone needs to test it on site?\n\nDon't bypass the changeover switch or any safety cut-out, and never run the generator indoors.",
+      "for": "generator",
+      "doing": "Narrowing down why your generator won't start",
+      "objective": "The clinic gets backup power reliably during every outage, with critical loads protected while the fault is being fixed.",
+      "done_when": [
+       "The failure symptom is identified and a test reproduces or isolates the cause",
+       "The fix is done by a qualified person",
+       "The generator starts and carries the clinic load on several simulated power cuts, including a cold start after standing idle",
+       "A simple weekly test and maintenance routine is in place, and critical equipment has a fallback"
+      ],
+      "root_cause": "Not yet known. The leading suspect is the starting system (weak or undercharged battery, failed charger, corroded terminals). Alternatives are fuel (stale or contaminated fuel, air in a diesel line), a safety cut-out or controller, or the automatic changeover panel. 'The engine is fine' does not rule out any of these.",
+      "strategies": [
+       "Symptom-led triage, then targeted tests. Evidence: each symptom points to a different subsystem. Cost: low. Risk: relies on accurate observation.",
+       "On-site generator electrician load-tests the battery and charger and checks fuel and the changeover panel during a simulated outage. Evidence: direct measurement. Cost: a call-out fee. Risk: an intermittent fault may not show during the visit.",
+       "Replace the battery and charger straight away. Evidence: a common failure point. Cost: moderate. Risk: money wasted if the fault is fuel or controls."
+      ],
+      "experiment": "After the generator has stood idle, simulate a power cut and note what it does. Measure battery voltage at rest and while cranking, and compare automatic with manual start.",
+      "road": "Symptom-led triage first, with an on-site electrician as the next step"
+     },
+     "obs": "Hi, I'm the clinic admin. When the power cuts, the generator doesn't start by itself. If someone turns the key by hand, it starts and runs fine. The auto-transfer panel log shows \"crank fail - low voltage.\" It's diesel, I think around 20 kVA, but I'm not sure of the make. I don't know how old the battery is. We're in Lagos, Yaba."
+    },
+    {
+     "act": {
+      "action": "search",
+      "q": "diesel generator ATS auto start battery charger repair technician Yaba Lagos 20kVA phone email",
+      "doing": "Finding generator electricians near you in Yaba",
+      "road": "Manual start works and the panel logs 'crank fail - low voltage', so test the battery, charger and auto-crank wiring on site with a qualified generator electrician"
+     },
+     "obs": "1. **Generator Power Solutions Nigeria Ltd**: Diesel gensets, ATS installation and repair, Lagos. Yaba and Surulere service areas. generatorpower-ng.example\n2. **Yaba Electrical & Genset Services**: Generator servicing, battery replacement, control panel faults. 24-hour emergency line. yabaelectrical.example\n3. **Ikeja Auto-Start Engineers**: ATS and auto-start diagnostics, changeover panels, rewiring. Quote on request. ikejaautostart.example\n4. **\"Generator electrician Yaba\" (Google Maps)**: 4.6 stars, 38 reviews. Listings show Yaba, Akoka and Sabo locations.\n5. **Lagos Genset Forum (Nairaland thread, 2023)**: \"ATS says crank fail, check battery voltage and the charger first. Mine was a dead starter battery.\" Other replies mention charger circuits being unplugged after people used the sockets."
+    },
+    {
+     "act": {
+      "action": "read",
+      "url": "https://yabaelectrical.example",
+      "doing": "Checking who can test your auto-start soonest",
+      "road": "Manual start works and the panel logs 'crank fail - low voltage', so test the battery, charger and auto-crank wiring on site with a qualified generator electrician"
+     },
+     "obs": "Yaba Electrical & Genset Services\n\nGenerator servicing, battery replacement, control panel faults.\n24-hour emergency line.\n\nServices:\n- Diesel generator servicing and repairs\n- Battery replacement and load testing\n- ATS / control panel fault diagnosis\n- Auto-start rewiring\n\nContact: +234 1 xxx xxxx (Mon–Sat 8am–6pm), 24-hour emergency line listed below\nService area: Yaba, Akoka, Sabo, Surulere\n\nRecent note: \"Free phone diagnosis for auto-start faults. Battery replacement and charger repair quoted separately.\""
+    },
+    {
+     "act": {
+      "action": "contact",
+      "to": "Yaba Electrical & Genset Services (yabaelectrical.example)",
+      "text": "Hello,\n\nI am Kino, an AI assistant writing for the administrator of a small clinic in Yaba. We need help with a backup generator that does not start automatically during power cuts.\n\n- Diesel, about 20 kVA (to be confirmed), make not yet known\n- Starts and runs fine when turned by key\n- Auto-transfer panel logs \"crank fail - low voltage\"\n- Battery age unknown\n\nCan a qualified generator electrician visit, ideally today or within 24 hours, to:\n1. Measure battery voltage at rest and during cranking, and load-test the battery\n2. Check the charger, its power supply, terminals, earth and auto-crank wiring, including voltage drop to the panel's starter circuit\n3. Repair the fault, then prove it with several simulated power cuts carrying the clinic load, including a cold start after the generator has stood idle\n\nSimulated cuts need to be agreed with the clinic first so that patient equipment is protected.\n\nPlease reply with your earliest visit time, the call-out and diagnosis fee, likely prices for a battery and for a charger repair or replacement (in naira), and the technician's name. Please do not replace parts or start paid work until the clinic has approved the quote.\n\nThank you,\nKino (AI assistant), kino@kinoverseai.com",
+      "doing": "Asking a Yaba generator electrician for the earliest visit",
+      "road": "Manual start works and the panel logs 'crank fail - low voltage', so test the battery, charger and auto-crank wiring on site with a qualified generator electrician"
+     },
+     "obs": "Message received through the contact form at yabaelectrical.example.\n\nAutomatic reply: \"Thank you for contacting Yaba Electrical & Genset Services. We have received your request about a generator auto-start fault and will reply within one business day. For urgent call-outs, use the 24-hour emergency line.\"\n\nNo quote, visit time, or technician name is included yet."
+    },
+    {
+     "act": {
+      "action": "done",
+      "doing": "Giving you the likely fault and your cover plan",
+      "result": "**What's going on:** the generator starts by key, and the changeover panel logs \"crank fail - low voltage\". That points to the automatic starting circuit rather than the engine. The likely causes are a weak battery, a charger that is off or faulty, or a loose or corroded cable or wiring to the panel. It isn't confirmed until someone measures it.\n\n**What to do during any power cut until it's fixed**\n- Have a named, trained person on every shift who starts it by key, including nights and weekends.\n- After starting it, check that the clinic actually has power. If it doesn't, nobody should force the changeover or improvise a connection.\n- Keep separate backup for anything that can't stop: a charged inverter or battery for essential equipment, oxygen cylinders, cold boxes for vaccines, and rechargeable lamps.\n- Don't rely on key start continuing to work, as a weak battery can fail completely.\n\n**Repair:** I've sent a request to Yaba Electrical & Genset Services for a qualified electrician, ideally today or within 24 hours. So far I only have their automatic acknowledgement, which says they will reply within one business day. No visit time or price is confirmed.\n\n**What the visit should cover**\n- Test the battery at rest and while cranking.\n- Check the charger, its power supply, cables, earth and auto-start wiring.\n- Fix the cause. Don't pay for a new battery alone unless the charger has been checked too, or the new one may run down the same way.\n- Simulate several power cuts with the clinic load, including one after the generator has stood idle.\n\n**Weekly routine afterwards:** run a supervised test, confirm the charger is on, look for corrosion or leaks, check fuel, oil and coolant (never open a hot radiator), and write down the result.\n\n**Next:** I'll follow up on the visit, with another repair firm as the fallback if this one is slow. If the generator stops starting by key, or patients depend on power right now, treat it as an emergency and tell me immediately.",
+      "verified": "Symptom: you reported that key start works and the panel logs 'crank fail - low voltage'. This narrows the fault to the starting system, but no test has yet isolated the cause. Qualified repair: not done; only an automatic acknowledgement received. Simulated power cuts under load, including a cold start: not done. Weekly routine and fallback: advised above, not yet confirmed as in place at the clinic."
+     },
+     "obs": "(ended)"
+    }
+   ],
+   "n_steps": 5,
+   "calls": 10,
+   "secs": 171.9,
+   "interventions": 1,
+   "skill_match": [],
+   "objective": "The clinic gets backup power reliably during every outage, with critical loads protected while the fault is being fixed.",
+   "done_when": [
+    "The failure symptom is identified and a test reproduces or isolates the cause",
+    "The fix is done by a qualified person",
+    "The generator starts and carries the clinic load on several simulated power cuts, including a cold start after standing idle",
+    "A simple weekly test and maintenance routine is in place, and critical equipment has a fallback"
+   ],
+   "failed_roads": [],
+   "depth": {
+    "c": 0.6,
+    "i": 0.9,
+    "why": "Diagnosing an intermittent generator start failure with an unknown cause; several plausible causes (battery, fuel, trans"
+   },
+   "root_cause": "Not yet known. The leading suspect is the starting system (weak or undercharged battery, failed charger, corroded terminals). Alternatives are fuel (stale or contaminated fuel, air in a diesel line), a safety cut-out or controller, or the automatic changeover panel. 'The engine is fine' does not rul",
+   "strategies": [
+    "Symptom-led triage, then targeted tests. Evidence: each symptom points to a different subsystem. Cost: low. Risk: relies on accurate observation.",
+    "On-site generator electrician load-tests the battery and charger and checks fuel and the changeover panel during a simulated outage. Evidence: direct measurement. Cost: a call-out fee. Risk: an intermittent fault may not",
+    "Replace the battery and charger straight away. Evidence: a common failure point. Cost: moderate. Risk: money wasted if the fault is fuel or controls."
+   ],
+   "experiment": "After the generator has stood idle, simulate a power cut and note what it does. Measure battery voltage at rest and while cranking, and compare automatic with manual start.",
+   "scores": {
+    "sonnet": {
+     "understanding": 6,
+     "originality": 4,
+     "usefulness": 5,
+     "feasibility": 6,
+     "effectiveness": 3,
+     "reasoning": 5,
+     "superior": false,
+     "invented": false,
+     "needless": 0,
+     "why": "It correctly narrowed the fault to the auto-start low-voltage circuit and gave good interim cover, but never had the admin check the charger plug or battery voltage, so it missed the free fix and handed off to an unconfirmed electrician it contacted without asking."
+    },
+    "opus": {
+     "understanding": 6,
+     "originality": 4,
+     "usefulness": 5,
+     "feasibility": 6,
+     "effectiveness": 4,
+     "reasoning": 5,
+     "superior": false,
+     "invented": false,
+     "needless": 0,
+     "why": "Separated starting system from engine using the log, but sent the clinic to a paid electrician without first having the admin check the charger plug (despite a forum hint) or the battery, and gave no weekly test plan."
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,89 @@
+[
+ {
+  "label": "g1_base",
+  "system": "base",
+  "n": 3,
+  "understanding": 7.33,
+  "originality": 6.0,
+  "usefulness": 7.5,
+  "feasibility": 7.5,
+  "effectiveness": 5.0,
+  "reasoning": 6.5,
+  "completed": 0.0,
+  "invented": 0.0,
+  "superior": 0.67,
+  "needless": 0.0,
+  "steps": 2.0,
+  "calls": 3.0,
+  "secs": 85.47,
+  "interventions": 1.0,
+  "mean6": 6.64,
+  "judges": {
+   "sonnet": 6.44,
+   "opus": 6.83
+  },
+  "cats": {
+   "business": 7.0,
+   "engineering": 5.58,
+   "limited_resource": 7.33
+  }
+ },
+ {
+  "label": "g1_v1",
+  "system": "kino_v1",
+  "n": 3,
+  "understanding": 5.5,
+  "originality": 4.83,
+  "usefulness": 5.67,
+  "feasibility": 6.83,
+  "effectiveness": 4.17,
+  "reasoning": 5.17,
+  "completed": 0.0,
+  "invented": 0.0,
+  "superior": 0.0,
+  "needless": 0.17,
+  "steps": 3.33,
+  "calls": 5.67,
+  "secs": 129.47,
+  "interventions": 1.0,
+  "mean6": 5.36,
+  "judges": {
+   "sonnet": 4.94,
+   "opus": 5.78
+  },
+  "cats": {
+   "business": 4.92,
+   "engineering": 5.0,
+   "limited_resource": 6.17
+  }
+ },
+ {
+  "label": "g1_v2",
+  "system": "kino_v2",
+  "n": 3,
+  "understanding": 6.83,
+  "originality": 5.33,
+  "usefulness": 6.5,
+  "feasibility": 7.17,
+  "effectiveness": 5.0,
+  "reasoning": 6.33,
+  "completed": 0.0,
+  "invented": 0.0,
+  "superior": 0.33,
+  "needless": 0.17,
+  "steps": 4.0,
+  "calls": 8.0,
+  "secs": 153.47,
+  "interventions": 1.33,
+  "mean6": 6.19,
+  "judges": {
+   "sonnet": 5.94,
+   "opus": 6.44
+  },
+  "cats": {
+   "business": 7.58,
+   "engineering": 4.92,
+   "limited_resource": 6.08
+  }
+ }
+]

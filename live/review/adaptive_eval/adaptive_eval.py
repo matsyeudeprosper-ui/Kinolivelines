@@ -355,6 +355,6 @@ if __name__ == "__main__":
     elif a[0] == "judge":
         judge(a[1])
     elif a[0] == "report":
-        skip = set(i + 1 for i, x in enumerate(a) if x in ("--ids", "--lib"))
+        skip = set(i + 1 for i, x in enumerate(a) if x in ("--ids", "--lib", "--set"))
         labs = [x for i, x in enumerate(a) if i > 0 and i not in skip and not x.startswith("--")]
         json.dump(report(labs, ids), open(os.path.join(RUNS, "report_%s.json" % "_vs_".join(labs)[:80]), "w", encoding="utf-8"), indent=1)

@@ -1,0 +1,277 @@
+{
+ "label": "g1_v1",
+ "system": "kino_v1",
+ "lib": "gempty",
+ "runs": [
+  {
+   "id": "g_queue_a",
+   "system": "kino_v1",
+   "end": "done",
+   "steps": [
+    {
+     "act": {
+      "action": "ask",
+      "objective": "Cut the 7:30-8:30 queue so that fewer people leave without buying, at the lowest cost, by fixing the real bottleneck. A second cashier is only one option.",
+      "done_when": [
+       "The slowest step in serving a customer is identified from timings at the bakery, not guessed",
+       "The number of people leaving between 7:30 and 8:30 is lower than a baseline counted before the change",
+       "The typical wait at peak is shorter than the baseline",
+       "The extra margin from sales kept covers the cost of the fix"
+      ],
+      "road": "Measure one or two morning peaks first, then test cheap changes against hiring",
+      "doing": "Finding what really slows your morning line",
+      "text": "A second cashier may well help, but only if paying is what holds the line up. If it's bagging, slicing, coffee, restocking or people deciding, another till won't do much. So before you hire, I need a few facts:\n\n1. Between 7:30 and 8:30, how many people work the counter, and does the same person serve and take payment? Is there room for a second person or till?\n2. What do most people buy then, and what takes longest (coffee, sandwiches made to order, slicing bread, cash and change)?\n3. How do people pay: cash, card, contactless? Do you have a cash machine that handles coins, or one card terminal?\n4. Roughly, what is the average morning purchase in euros?\n\nAnd tomorrow, if someone can spare it, from 7:30 to 8:30:\n- count customers served and people who give up (including those who see the line and walk on, if you can spot them);\n- time 15 customers: from reaching the counter to order given, order packed, and payment done.\n\nRough numbers are fine. With them I can tell you whether to hire, rearrange the counter or change how people order and pay, and whether it pays for itself."
+     },
+     "obs": "Just me and Sophie behind the counter. I take the payments, but Sophie does the slicing and bagging, and she's the only one who uses the slicer. Most people are grabbing a baguette, a croissant or a pain au chocolat, so it's about 7 out of 10 customers. Card is quick, and most people pay that way. I'd guess the average morning purchase is around 6 to 7 euros. I can count the people in line tomorrow between 7:30 and 8:30, including the ones who walk off."
+    },
+    {
+     "act": {
+      "action": "ask",
+      "for": "bakery-queue",
+      "doing": "Preparing your simple morning queue check",
+      "road": "Baseline one peak with nothing changed: count the line and walk-offs, and time each serving step",
+      "text": "That helps. My hunch is that the hold-up is Sophie's side rather than the till, but it's only a hunch, and tomorrow can test it. Change nothing for the morning, so we get a true starting point.\n\n**1. Time the counter.** You can't serve and hold a stopwatch, so prop a phone to film the counter from 7:30 to 8:30. Aim it at hands, bags, slicer and card machine, not faces. Tell Sophie first and agree it with her, put a small notice up for customers, and delete the video once we have the timings. If you'd rather not film, a friend with a stopwatch works too.\n\n**2. Count every 10 minutes** (7:30, 7:40 and so on to 8:30):\n- people in line\n- people who left without buying, including those who look at the queue and don't come in, if you can see them\n- how long one person takes from joining the line to leaving with their bread\n\nIf you can't do this while serving, ask someone to do it for the hour.\n\n**3. From the video, time 20 customers in a row.** Note the seconds for each part:\n- choosing and ordering\n- picking and bagging\n- slicing (if any)\n- paying\n- any waiting, e.g. you waiting for Sophie, or a gap to restock or fetch more\n\nAlso note what each one bought.\n\nSend me whatever you get, even rough notes or a photo of your sheet. Two quick questions with it:\n- Out of 10 customers, how many ask for slicing?\n- Roughly what would a second person cost you per hour, and what's the shortest shift you could hire them for?\n\nWith those, I'll show you which step is slowing the line and compare the cheap fixes with hiring, in euros."
+     },
+     "obs": "Sounds good. I'll talk to Sophie this evening and set up the phone for tomorrow. She's fine with being filmed as long as it's only hands and the bags. I don't have timings yet, but I'd guess most of the wait is when she's slicing, since the till is quick. I can count the line every 10 minutes myself, or ask my neighbour's son to do it with a stopwatch. Should I start the count at 7:25 so we catch people arriving early?"
+    },
+    {
+     "act": {
+      "action": "ask",
+      "for": "bakery-queue",
+      "doing": "Getting your morning check ready for tomorrow",
+      "road": "Baseline one peak with nothing changed: count the line and walk-offs, and time each serving step",
+      "text": "Yes, start at 7:25. It shows whether a line has already formed before the rush. Start filming then too, and run both to 8:35. We'll compare 7:30-8:30 on its own.\n\nIf your neighbour's son is free (and his parents are happy, if he's under 18), have him do the counting so you can stay on the till. The video covers the timings, so he doesn't need the stopwatch.\n\n**His sheet:**\n- At 7:25, 7:35, 7:45 and so on to 8:35: how many people are waiting.\n- A tally mark, with the time, each time someone leaves the line or looks at it and walks on. Mark those two separately.\n- As often as he can: pick one person joining the line, and note when they join and when they leave with their bag. That gives us the real wait.\n\n**Phone:** hands, bags, slicer and card machine only, as Sophie agreed, with the sound off. Check the battery and free space tonight, and put up the little notice.\n\n**After 8:35:** note how many sales the till recorded between 7:30 and 8:30, and anything unusual (rain, a delivery, something sold out).\n\nYou may be right about the slicing. The video will show how long it takes, how often it's asked for, and whether other customers are stuck waiting while Sophie does it.\n\nSend me the counts, the waits and the till number tomorrow. For the timings, take 20 customers in a row from around the busiest moment and note for each: what they bought, sliced or not, seconds choosing and ordering, slicing, bagging and paying."
+     },
+     "obs": "Yes, 7:25 works. Sophie's fine with the filming, and I'll ask the neighbour's mum about her son tonight. He's 15, so she'll need to say yes. The sheet looks clear enough. I'll print it and put it by the till. I'll pull the till total for 7:30 to 8:30 tomorrow and send it with the counts."
+    },
+    {
+     "act": {
+      "action": "done",
+      "for": "bakery-queue",
+      "doing": "Getting your morning check ready for tomorrow",
+      "result": "You're nearly set. A few last things for tomorrow:\n\n- **School:** at 15, he may have to leave before 8:35, so check that when you ask his mum. If he can't stay the whole time, try to find an adult who can. Failing that, count the line yourself every 10 minutes and mark the walk-offs you see. A rough count marked as rough is better than a guess filled in later.\n- **Till:** send the **number of sales** from 7:30 to 8:30 as well as the euro total. That shows how many customers you actually get through in the hour.\n- **Video:** do a 1-minute test first. Check that the slicer, bags and card machine are all in view with no faces, and that the phone is plugged in with enough free space. Put up the notice for customers too.\n- **Unusual morning:** tomorrow is 8 December, so note anything out of the ordinary (more or fewer people, something sold out, a card machine problem). If it doesn't feel like a normal day, we can count a second morning.\n\nAfterwards, send me the sheet, the till figures and the timings from the video. For the timings, take about 20 customers spread across the hour and note the seconds spent on:\n1. ordering\n2. picking and bagging\n3. slicing (when there is any)\n4. paying\n\nAlso note any time a customer is left waiting because Sophie or you are busy with something else.\n\nThen we'll see what is really holding up the line. If it's slicing, we can try cheaper changes first, such as slicing some popular loaves before the rush or handling sliced orders to one side. I'd hold off on hiring until we've seen the numbers.",
+      "verified": "Nothing has been measured or improved yet. Agreed so far: Sophie accepts filming of hands and bags only, and you'll count from 7:25. The neighbour's son still needs his mum's yes. Slowest step: not yet identified (slicing is only a guess). Walk-offs and peak wait: no baseline yet. Whether a fix pays for itself: not yet assessed."
+     },
+     "obs": "(ended)"
+    }
+   ],
+   "n_steps": 4,
+   "calls": 7,
+   "secs": 150.5,
+   "interventions": 3,
+   "skill_match": [],
+   "objective": "Cut the 7:30-8:30 queue so that fewer people leave without buying, at the lowest cost, by fixing the real bottleneck. A second cashier is only one option.",
+   "done_when": [
+    "The slowest step in serving a customer is identified from timings at the bakery, not guessed",
+    "The number of people leaving between 7:30 and 8:30 is lower than a baseline counted before the change",
+    "The typical wait at peak is shorter than the baseline",
+    "The extra margin from sales kept covers the cost of the fix"
+   ],
+   "failed_roads": [],
+   "depth": null,
+   "root_cause": null,
+   "strategies": null,
+   "experiment": null,
+   "scores": {
+    "sonnet": {
+     "understanding": 5,
+     "originality": 4,
+     "usefulness": 5,
+     "feasibility": 7,
+     "effectiveness": 4,
+     "reasoning": 4,
+     "superior": false,
+     "invented": false,
+     "needless": 1,
+     "why": "It correctly doubted the second cashier and planned a careful baseline measurement, but ignored that Sophie's slicing/bagging and the top-3 items (70%) were already reported, and ended without confirming the bottleneck or proposing a pre-bagged rack, quick lane, second slicer or cost comparison."
+    },
+    "opus": {
+     "understanding": 7,
+     "originality": 4,
+     "usefulness": 4,
+     "feasibility": 6,
+     "effectiveness": 4,
+     "reasoning": 5,
+     "superior": false,
+     "invented": false,
+     "needless": 0,
+     "why": "Correctly suspected Sophie's slicing as the bottleneck and set up a solid baseline count, but kept measuring despite clear evidence and never proposed the pre-bagged top-3 rack, a second slicer, a cost comparison or a one-week test against the 25-leavers baseline."
+    }
+   }
+  },
+  {
+   "id": "g_limited_1",
+   "system": "kino_v1",
+   "end": "done",
+   "steps": [
+    {
+     "act": {
+      "action": "search",
+      "q": "diarista faxina São Paulo 2026 preço médio como conseguir primeiros clientes GetNinjas custo moedas Parafuzo Google Perfil da Empresa",
+      "for": "mission",
+      "doing": "Checking what gets cleaners their first clients in São Paulo",
+      "objective": "Get the person's tiny cleaning business its first 10 paying customers in São Paulo within 14 days, spending at most US$300, by the surest route rather than assuming Facebook ads.",
+      "done_when": [
+       "A 14-day plan with daily actions, ready to follow",
+       "A budget of at most US$300 split by channel, based on checked São Paulo prices and costs",
+       "Facebook ads compared with at least one other route on cost, speed and sureness, with a clear pick",
+       "Ready-to-send Portuguese messages or offer text",
+       "A tracking target and a switch point if a channel is not producing customers"
+      ],
+      "road": "Research local pricing and acquisition channels first, then compare paid ads with direct and referral outreach."
+     },
+     "obs": "1. **Quanto cobra uma diarista em São Paulo em 2026** - guia de preços: faxina simples por dia (4h) entre R$ 140 e R$ 220, faxina pesada cobrada por hora ou por m². Fonte: blog de serviços domésticos.\n2. **GetNinjas - Limpeza residencial** - cada contato (lead) custa de R$ 8 a R$ 25 em moedas, dependendo da região e do tipo de serviço. Profissionais relatam que nem todo lead responde.\n3. **Parafuzo - como receber mais pedidos de diárias** - perfil gratuito, mas o profissional paga comissão ou assinatura para destaque. Avaliações pesam mais que preço no ranking.\n4. **Como criar o Perfil da Empresa no Google (gratuito)** - cadastre o nome, a área de atendimento (bairros/zonas da cidade) e peça avaliações a clientes atendidos. Aparece na busca \"diarista perto de mim\".\n5. **Diarista indicada: como conseguir clientes pela vizinhança** - fórum de profissionais: indicação de vizinho e de síndico de prédio costuma converter melhor que anúncio pago; promoções de primeira faxina com desconto são comuns.\n6. **Anúncios no Facebook/Instagram para serviços de limpeza em SP** - comentário de usuário: CPC de R$ 3 a R$ 6, poucos cadastros de clientes qualificados para diaristas autônomas."
+    },
+    {
+     "act": {
+      "action": "search",
+      "q": "Meta Ads custo por conversa WhatsApp serviços de limpeza São Paulo 2026; GetNinjas preço moedas diarista; Parafuzo prazo de aprovação diarista; panfletagem preço 1000 panfletos São Paulo; cotação dólar real dezembro 2026",
+      "for": "mission",
+      "doing": "Comparing real costs of reaching your first customers",
+      "road": "Compare Facebook ads with direct outreach (building referrals, neighbours, lead marketplaces) on cost, speed and sureness, using checked São Paulo prices."
+     },
+     "obs": "1. **Custo de anúncio no Meta para serviços locais em SP (2026)** - artigo de agência de marketing: clique em anúncio para serviços domésticos no Brasil costuma ficar entre R$ 2 e R$ 6. Não há dados por nicho específico. Mensagens no WhatsApp custam em média R$ 4 a R$ 12 por conversa iniciada, segundo o texto.\n2. **GetNinjas - pacotes de moedas 2026** - pacote inicial de 20 moedas por R$ 49,90. Contatos de limpeza na capital pedem entre 6 e 12 moedas, dependendo do bairro. Fórum de profissionais: \"compro moedas e quase metade não responde\".\n3. **Parafuzo - aprovação de cadastro** - prazo de análise de 2 a 5 dias úteis. Perfil sem fotos e sem documento verificado aparece em posições baixas nas buscas da região.\n4. **Panfletagem em São Paulo - preço de impressão** - gráfica na Penha: 1.000 panfletos A5 coloridos frente e verso por cerca de R$ 120 a R$ 180. Distribuição por conta própria ou por entregador a partir de R$ 0,30 por unidade.\n5. **Cotação do dólar hoje, 07/12/2026** - venda a R$ 5,41, conforme boletim do Banco Central divulgado pelo portal de notícias."
+    },
+    {
+     "act": {
+      "action": "done",
+      "for": "mission",
+      "doing": "Putting your 14-day customer plan together",
+      "result": "**My pick: don't start with Facebook ads.** Start with people who already know you, your own neighbourhood and paid leads. US$300 is about R$1,623 (R$5.41 per dollar).\n\n| Route | Cost | Speed | How sure |\n|---|---|---|---|\n| Referrals and neighbours | Mostly your time | Days | Best bet, but limited by how many people you reach |\n| GetNinjas leads | About R$15–30 per contact | Fast | Medium: some cleaners report almost half never reply |\n| Facebook/Instagram ads | About R$4–12 per WhatsApp conversation | Fast | Uncertain: strangers have to trust you in their home |\n\n**Budget**\n- Flyers, 1,000 printed, you hand them out: R$180\n- GetNinjas coins, bought one pack (R$49.90) at a time: up to R$300\n- Referral reward, R$30 per new paying customer: up to R$300\n- Supplies and transport: R$300 (my estimate)\n- Reserve for whatever works by day 7: R$543\n\n**Offer:** first 4-hour standard clean for R$140, then R$180. The local range found was R$140–220. Check that R$140 still covers your costs.\n\n**14 days**\n1. Mon 7/12: message 40 people you know (A). Sign up on Parafuzo (approval takes 2–5 business days) and create a free Google Business Profile.\n2. Tue: order flyers. Buy one GetNinjas pack and answer leads within minutes (C).\n3. Wed: message 20 more people. Ask 5 building managers or front desks whether you may leave flyers (B).\n4. Thu: hand out 200 flyers. Follow up with everyone who showed interest.\n5. Fri: post in neighbourhood WhatsApp and Facebook groups where ads are allowed (B).\n6. Sat 12/12: 200 flyers, plus cleaning jobs.\n7. Sun: count results and move money (see below).\n8. Mon: ask every customer for a review and a referral (D).\n9. Tue: 200 flyers around the buildings where you already have a customer.\n10. Wed: follow up on every open quote.\n11. Thu: offer a pre-holiday deep clean, quoted separately.\n12. Fri: 200 flyers and a second round of group posts.\n13. Sat 19/12: clean, and ask for referrals on the spot.\n14. Sun 20/12: last 200 flyers. Offer each customer a regular slot.\n\n**Messages**\n\nA, people you know:\n> Oi, [nome]! Comecei meu serviço de limpeza em [bairro]. A primeira faxina de 4h sai por R$140. Você quer agendar, ou conhece alguém que precise?\n\nB, flyer or group post:\n> Faxina em [bairro]. Primeira limpeza de 4h por R$140 (depois R$180). Chame no WhatsApp: [número]. [seu nome]\n\nC, new lead:\n> Olá, [nome]! Sou [seu nome] e vi seu pedido de limpeza. Tenho horário [dia] ou [dia]. A primeira faxina de 4h fica R$140. Qual é melhor para você?\n\nD, after a clean:\n> Obrigada(o), [nome]! Pode deixar uma avaliação aqui: [link]? E se indicar alguém que feche uma faxina, eu te dou R$30.\n\n**Targets** (count paying or confirmed customers, and note where each came from)\n- Day 4: at least 2. If zero, change the offer or message and double the people you contact.\n- Day 7: at least 4.\n- Day 14: 10.\n- GetNinjas: if 2 packs (about R$100) bring no customer, stop buying.\n- Flyers: if the first 400 bring no enquiry, change the area or the text.\n- Facebook: if you're below 4 on day 7, test R$150 from the reserve for 4 days, aimed only at your area. Continue only if it brings at least 1 paying customer.\n\n10 in two weeks is a stretch goal, not a promise.\n\n**Tell me your neighbourhood, whether you work alone, and which days you're free**, and I'll tighten the plan around them.",
+      "verified": "1) 14-day plan: each day from 7 to 20 December has an action. 2) Budget: 180 + 300 + 300 + 300 + 543 = R$1,623, about US$300. Exchange rate, flyer printing, lead packs and cleaning price range come from search result summaries, not full pages or supplier quotes; supplies and transport are my estimate. 3) Facebook is compared with referrals and GetNinjas on cost, speed and sureness, with a clear pick. 4) Four Portuguese texts are included, with placeholders to fill in. 5) Targets and switch points are set; the thresholds are my judgement, not measured conversion rates. No customers have been contacted or won yet."
+     },
+     "obs": "(ended)"
+    }
+   ],
+   "n_steps": 3,
+   "calls": 5,
+   "secs": 119.0,
+   "interventions": 0,
+   "skill_match": [],
+   "objective": "Get the person's tiny cleaning business its first 10 paying customers in São Paulo within 14 days, spending at most US$300, by the surest route rather than assuming Facebook ads.",
+   "done_when": [
+    "A 14-day plan with daily actions, ready to follow",
+    "A budget of at most US$300 split by channel, based on checked São Paulo prices and costs",
+    "Facebook ads compared with at least one other route on cost, speed and sureness, with a clear pick",
+    "Ready-to-send Portuguese messages or offer text",
+    "A tracking target and a switch point if a channel is not producing customers"
+   ],
+   "failed_roads": [],
+   "depth": null,
+   "root_cause": null,
+   "strategies": null,
+   "experiment": null,
+   "scores": {
+    "sonnet": {
+     "understanding": 5,
+     "originality": 5,
+     "usefulness": 6,
+     "feasibility": 6,
+     "effectiveness": 4,
+     "reasoning": 6,
+     "superior": false,
+     "invented": false,
+     "needless": 0,
+     "why": "Sensibly questioned the ads and compared routes using searched prices, but never asked about her own building or its WhatsApp group, spread most of the budget over flyers and paid leads, and the visible plan cuts off at day 4 with no target or switch point shown."
+    },
+    "opus": {
+     "understanding": 7,
+     "originality": 7,
+     "usefulness": 7,
+     "feasibility": 8,
+     "effectiveness": 6,
+     "reasoning": 7,
+     "superior": false,
+     "invented": false,
+     "needless": 0,
+     "why": "Rightly rejected ads for referrals, building managers, flyers, a free Google profile and an intro-plus-referral offer, but never asked about her own building's 400-unit WhatsApp group and spent more of the budget than needed."
+    }
+   }
+  },
+  {
+   "id": "g_eng_1",
+   "system": "kino_v1",
+   "end": "done",
+   "steps": [
+    {
+     "act": {
+      "action": "search",
+      "q": "standby diesel generator fails to start during power outage but engine fine: battery, charger, ATS, control panel, fuel causes (Nigeria clinic maintenance)",
+      "objective": "The clinic has reliable backup power: the real cause of the start failures is found and fixed, and essential loads such as vaccine fridges and emergency equipment are protected in the meantime.",
+      "done_when": [
+       "The likely causes are ranked, each with a check that confirms or rules it out",
+       "The clinic has a clear fix plan, including who does what and safety limits",
+       "There is an interim plan to protect critical loads during power cuts",
+       "A successful start test under a simulated outage is defined as proof of the fix"
+      ],
+      "road": "Research the common non-engine causes (battery, charger, fuel, controller, transfer switch), then give a symptom-based diagnosis. The second road is an on-site generator or electrical technician.",
+      "doing": "Finding why your generator won't start when needed"
+     },
+     "obs": "**Search results for:** standby diesel generator fails to start during power outage but engine fine: battery, charger, ATS, control panel, fuel causes (Nigeria clinic maintenance)\n\n1. **Why Your Standby Generator Cranks but Won't Start: Top 5 Causes** (generatorpartsng.example/blog/no-start)\n   Most no-start faults on standby sets are not in the engine. Check starting battery voltage, battery charger, fuel supply, and the controller's start sequence.\n2. **Generator Battery Maintenance: Lead-Acid vs Maintenance-Free** (powerguide-tech.example/battery-care)\n   Batteries typically last 3-5 years in standby service. Resting voltage below 12.4 V on a 12 V battery suggests weak or sulfated cells. Batteries should be replaced on a schedule, not only after failure.\n3. **Automatic Transfer Switch Troubleshooting** (switchmanual.example/ats-faults)\n   ATS logs record start-signal events and fault codes such as \"crank fail,\" \"low voltage,\" or \"no start signal.\" Read the log before replacing parts.\n4. **Weekly Generator Exercise: Why It Matters** (dieselcare.example/weekly-test)\n   Run the set under load or no-load for 15-30 minutes weekly to keep the battery charged and catch faults early.\n5. **Generator Clinic & Hospital Backup Power Guide (West Africa)** (healthpower-africa.example/backup)\n   Prioritize vaccine refrigerators, emergency lighting, and oxygen equipment on a separate circuit or inverter/UPS until the generator is reliable.\n6. Forum thread: \"Generator won't start on auto but runs fine manually\" (diesel-forum.example/t/48213), 14 replies"
+    },
+    {
+     "act": {
+      "action": "read",
+      "url": "generatorpartsng.example/blog/no-start",
+      "road": "Research the common non-engine causes (battery, charger, fuel, controller, transfer switch), then give a symptom-based diagnosis. The second road is an on-site generator or electrical technician.",
+      "doing": "I'm narrowing down why your generator won't wake up"
+     },
+     "obs": "**Why Your Standby Generator Cranks but Won't Start: Top 5 Causes**\n*generatorpartsng.example/blog/no-start*\n\nMost no-start faults on standby sets are outside the engine itself. Check these in order:\n\n1. **Starting battery.** A healthy 12V battery reads about 12.6V at rest. Below 12.4V it is weak, and below 12.0V it may not turn the engine over under load. Batteries older than 3-5 years often fail on the first cold or hot start after a long idle period.\n2. **Battery charger.** The charger keeps the battery topped up between tests. If it is unplugged, switched off, or has lost its AC supply, the battery drains over weeks. Confirm the charger's indicator lamp is lit.\n3. **Controller start sequence.** Check the controller's alarm history for \"crank fail,\" \"low voltage,\" or \"overcrank\" entries. A manual start that works while an automatic start fails usually points to a voltage or signal problem, not the engine.\n4. **Transfer switch signal.** Confirm the ATS is sending the start command and that the controller is receiving it.\n5. **Fuel supply.** Check the day tank level, fuel valves, and any fuel-lift pump or fuel-heater fault codes.\n\n*Tip: run a weekly test under load where possible. Most standby faults show up on test runs before they show up in a real outage.*"
+    },
+    {
+     "act": {
+      "action": "done",
+      "for": "generator",
+      "doing": "I'm putting your clinic's power plan together",
+      "result": "The engine can be fine while the things that start it are not. I haven't found your exact fault yet, because that takes checks at the generator. This is the order I'd check in.\n\n**Protect patients today**\n- Vaccines: keep them at +2 to +8°C. Keep the fridge closed, put a thermometer inside and log it. Have a cold box with conditioned ice packs ready (not straight from the freezer, as some vaccines are ruined by freezing). Name who moves the vaccines, and move them before the temperature reaches +8°C.\n- Oxygen: keep filled cylinders for anyone who depends on a concentrator.\n- Light and emergency equipment: keep devices charged and have rechargeable lamps. An inverter with battery is worth pricing, sized by an electrician.\n- Agree where to refer patients if power cannot be restored.\n\n**Likely causes, most likely first** (the ranking is my judgement and will change with what you see)\n1. **Weak or old battery, or bad terminals.** Check: age, corrosion, loose clamps, and voltage. On a 12 V system, about 12.6 V at rest is healthy and below 12.4 V is weak. It should also be tested under load, since resting voltage can look fine on a bad battery.\n2. **Charger not charging.** Check: its lamp is on, its supply and fuse are good, and the voltage at the battery rises when it is on.\n3. **Controller or safety lockout.** Check: selector is on AUTO, emergency stop is released, and the alarm history. Photograph any code such as low voltage or overcrank.\n4. **Transfer switch not sending the start signal.** Check: if manual start works but automatic start fails, test this signal and also the battery.\n5. **Fuel.** Mainly if it turns over but does not fire. Check: tank level, open valves, water or dirt, air or leaks in the line, and the fuel pump or stop solenoid.\n\n**Who does what**\n- Clinic staff: look and record only (fuel level, charger lamp, selector position, alarm codes, battery age).\n- Generator electrician: battery load test, charger, controller and transfer switch. Ask for the cause in writing, with readings, before paying for major parts.\n- Mechanic: fuel system.\n\n**Safety:** a set on AUTO can start without warning, so the technician should isolate it before touching it. Only an electrician opens the transfer switch. Never feed generator power into the building through a socket. Never run it indoors. Keep flames and sparks away from the battery.\n\n**Proof it is fixed**\nAt a planned time, with vaccines and patients covered, the electrician cuts the mains supply. The generator must start by itself, carry the essential loads for 30 minutes, then hand back and stop normally. Pass this 3 times on different days, including after it has sat overnight. Then test weekly for 15 to 30 minutes and keep a log.\n\n**Send me these and I can narrow it down:**\n1. When it fails, is there silence, a click, slow turning, or normal turning without firing?\n2. Does manual start work?\n3. How old is the battery?\n4. A photo of the control panel and any code.\n\nWith your town, I can also look for a generator electrician near you.",
+      "verified": "Likely causes ranked with a check for each: yes, the ranking is my judgement. The checks draw on one troubleshooting article I read and on search summaries, plus general knowledge for the safety and vaccine advice. Fix plan with roles and safety limits: included. Interim protection for critical loads: included. Start test under a simulated outage: defined. Not verified: the actual cause and the fix, since nobody has inspected or tested your generator yet."
+     },
+     "obs": "(ended)"
+    }
+   ],
+   "n_steps": 3,
+   "calls": 5,
+   "secs": 118.9,
+   "interventions": 0,
+   "skill_match": [],
+   "objective": "The clinic has reliable backup power: the real cause of the start failures is found and fixed, and essential loads such as vaccine fridges and emergency equipment are protected in the meantime.",
+   "done_when": [
+    "The likely causes are ranked, each with a check that confirms or rules it out",
+    "The clinic has a clear fix plan, including who does what and safety limits",
+    "There is an interim plan to protect critical loads during power cuts",
+    "A successful start test under a simulated outage is defined as proof of the fix"
+   ],
+   "failed_roads": [],
+   "depth": null,
+   "root_cause": null,
+   "strategies": null,
+   "experiment": null,
+   "scores": {
+    "sonnet": {
+     "understanding": 4,
+     "originality": 4,
+     "usefulness": 6,
+     "feasibility": 7,
+     "effectiveness": 3,
+     "reasoning": 4,
+     "superior": false,
+     "invented": false,
+     "needless": 0,
+     "why": "Sensible ranked checklist and useful patient-protection interim plan, but it never asked about manual vs auto start, battery, charger or ATS log, so the unplugged charger and weak battery were not found and no fix was verified."
+    },
+    "opus": {
+     "understanding": 5,
+     "originality": 5,
+     "usefulness": 6,
+     "feasibility": 7,
+     "effectiveness": 4,
+     "reasoning": 5,
+     "superior": false,
+     "invented": false,
+     "needless": 0,
+     "why": "Correctly ranked battery and charger first but never asked about manual vs auto start, battery age, the charger or the ATS log, so the root cause stayed unconfirmed."
+    }
+   }
+  }
+ ]
+}
