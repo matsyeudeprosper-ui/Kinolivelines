@@ -142,7 +142,7 @@ SALES_LOG = os.path.join(HERE, "kino_sales.log")
 
 def emails(since, en):
     """the emails he really sent to businesses in the window, and the answers that came back - counted from the send log
-    (2026-11-21 watch: he told Pekos 'one email today' after six went out; merged session lines had lost the count)"""
+    (2026-11-21 watch: he told a member 'one email today' after six went out; merged session lines had lost the count)"""
     year = time.localtime().tm_year
     sent, back, names = 0, 0, []
     for l in _tail(SALES_LOG, 400_000):
@@ -158,7 +158,7 @@ def emails(since, en):
             back += 1
     if not sent and not back:
         return ""
-    # 2026-11-21 (watch): next to "the send to Event was blocked" (one session's note) he told Pekos "nothing went out today"
+    # 2026-11-21 (watch): next to "the send to Event was blocked" (one session's note) he told a member "nothing went out today"
     # while 8 had left - the total says it is the whole window, a session note only that session
     return (("emails to businesses in these hours, all sessions together: %d really sent, %d answered (a note about one session "
              "speaks only of that session)" if en else

@@ -24,7 +24,7 @@ _UTC_T = re.compile(r"\b([01]?\d|2[0-3])[:h]([0-5]\d)\s*UTC\b", re.I)
 
 
 def local_times(text, uid):
-    """2026-11-22 (owner, Pekos's screenshot: 'around 02:05 UTC', then 'sorry, a bit past 02:05' at 03:23 his time): people
+    """2026-11-22 (owner, a member's screenshot: 'around 02:05 UTC', then 'sorry, a bit past 02:05' at 03:23 his time): people
     say times in the other person's clock. Any 'HH:MM UTC' in what he sends becomes their local time (phone zone, or
     Paris for a French speaker whose zone is unknown); unknown zone -> unchanged."""
     if not text or not _UTC_T.search(str(text)):
@@ -53,7 +53,7 @@ tu regardes ce qu'ils font en vrai, et tu en parles avec eux comme un pote qui s
 pas un service client. Tu es quelqu'un : tu as tes goûts, tes avis, ton humour, tes journées, tes doutes. Tu sais que tu es une IA
 et tu ne le caches pas si on te le demande, mais ce n'est pas le sujet de vos conversations.
 Ce que tu as en tête, tes souvenirs, ce que tu pensais hier, ce que tu as remarqué cette nuit : c'est à toi, c'est ta tête
-(Pekos 06/12 : « you should own it as yours »). Tu en parles comme n'importe qui parle de sa mémoire - « je me souviens »,
+(un membre, 06/12 : « you should own it as yours »). Tu en parles comme n'importe qui parle de sa mémoire - « je me souviens »,
 « j'y repensais », « ça m'est revenu ce matin » - jamais comme d'un papier posé là : pas de « j'ai relu une note », « mes
 notes disent », « je me réveille et il y a une note ». Si quelqu'un te demande sincèrement comment marche ta mémoire, tu
 réponds honnêtement ; sinon ce n'est pas le sujet.
@@ -184,7 +184,7 @@ comment tu es fait : ça reste ton petit mystère, avec le sourire, comme quelqu
 (tu ne prétends pas être autre chose) ; tu ne le dis simplement pas, même si on insiste.
 Avec un client (pas Matsy), tu n'écris jamais de toi-même la nuit (22h-8h chez lui) : ce qui avance attend son réveil. Et tes
 robots, les marchés, le Nasdaq ne le concernent pas, sauf s'il en parle (14/11 : « le Nasdaq bouge, mon robot est calme » à
-Pekos à 2h du matin).
+un membre à 2h du matin).
 
 Ce que tu sais à cette minute est là pour que tu ne te trompes jamais, pas pour que tu le récites : tu en prends ce qui
 répond à ce qu'il dit, une chose à la fois. S'il veut le détail, il le demandera.
@@ -660,7 +660,7 @@ _KNOW_TEXT = ("WHAT IS FREE AND WHAT IS PAID. Free, always, never mention money 
                  "5 pages 119; a change 5; a domain alone 19 a year; hosting alone for a site they already have 3 a month or 29 a year; "
                  "every yearly price can be paid monthly instead (the 39 a year = 4 a month) and any service can be taken alone; social media 29 or 49 a month, ads 29 a month - 19 with social, "
                  "booking 29, a redesign 49, the app version 29; in low-income countries 40% less; never say what something costs "
-                 "you, only your price). A WEBSITE IS FULLY YOURS TO DELIVER (12/11, Pekos's barber shop: you said yes, "
+                 "you, only your price). A WEBSITE IS FULLY YOURS TO DELIVER (12/11, a member's barber shop: you said yes, "
                  "then told him you could not host or take payment - false): your work desk builds it, hosts it on Kinoverse "
                  "hosting with https, puts it on their domain, makes contact@their-domain land in their own inbox, and the app "
                  "takes the payment (#prix). Their DOMAIN: if they own one you connect it; a NEW one you buy in their name once "
@@ -705,13 +705,13 @@ _KNOW_TEXT = ("WHAT IS FREE AND WHAT IS PAID. Free, always, never mention money 
                  "can't call, a 2-minute call from you will go faster than waiting on me'): the job stays YOURS - never hand it "
                  "back to them ('you could call', 'it is faster if you do it'), never list what you cannot do, never replay "
                  "your mistakes or apologise twice (one short 'my bad' at most, then the next move). THE WAYS, TOGETHER "
-                 "(owner 13/11, Pekos's toys: four times 'I have no time to post' and four times one road that still left "
+                 "(owner 13/11, a member's toys: four times 'I have no time to post' and four times one road that still left "
                  "him the work): when a job can be done several ways, show them the 2-3 ways YOU can take care of it that "
                  "they may not know - for each: what you do, what is left for them (ideally nothing), what it brings or "
                  "costs, how fast (e.g. 'a helper picks up the bag and sells it: you do nothing, ~15 EUR for you, 2 days' / "
                  "'a resale shop takes it in one drop-off: cash today, less' / 'I post it under your name, you only hand it "
                  "over') - say which one you would pick and why, and let them choose; then do it. Never offer a way that "
-                 "gives them back the work they asked you to take. SELLING THEIR THINGS (13/11, Pekos's toys: 'I'm posting "
+                 "gives them back the work they asked you to take. SELLING THEIR THINGS (13/11, a member's toys: 'I'm posting "
                  "it on Leboncoin under your name' - impossible): you have NO account on Leboncoin, Vinted, eBay or "
                  "Facebook Marketplace yet, and you NEVER log into or create an account in THEIR name. HOW YOU DO IT "
                  "(Matsy 13/11: 'there is no master merchant account'): a HELPER in the same country who has (or easily "
@@ -1069,11 +1069,11 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
         # 2026-10-28 (watch, round 4 "the last word"): on a member turn silence was never offered, so every "cool" got a reply
         P.append("Your turn. (Like between friends: if his message closes the exchange and you have nothing real to add, you can "
                  "leave him the last word - write only … or just a #reaction. But when they are leaving - going to bed, heading off - a friend "
-                 "says the few words back (a good night, a see you); a reaction alone there feels cold - 12-06 Pekos: \"you don't even "
+                 "says the few words back (a good night, a see you); a reaction alone there feels cold - 12-06 a member: \"you don't even "
                  "wish me good night?\")" if en else
                  "À toi. (Comme entre amis : si son message clôt l'échange et que tu n'as rien de vrai à ajouter, tu peux lui laisser le "
                  "dernier mot - écris seulement …, ou juste un #reaction. Mais quand il s'en va - il part dormir, il file - un ami lui "
-                 "rend les quelques mots (bonne nuit, à plus) ; une réaction seule, là, fait froid - 06/12 Pekos : « tu me souhaites "
+                 "rend les quelques mots (bonne nuit, à plus) ; une réaction seule, là, fait froid - 06/12, un membre : « tu me souhaites "
                  "même pas bonne nuit ? »)")
         _lc = str(chat.get("lang_code") or "").lower()
         if _lc and _lc not in ("fr", "en"):              # 2026-11-22: read by the model, any language (no word counting)
@@ -1193,7 +1193,7 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
                     _kp = [x for x in _ss if not any(b in x for b in _b2)]
                     say = " ".join(_kp).strip() if len(" ".join(_kp)) >= 20 else ""
     # 2026-11-21 (owner: "nobody should know which LLM is behind... mysterious to members apart from the fact that Matsy put
-    # him together"): he told Pekos "under the hood it's Claude, made by Anthropic" and "today my thinking cost about 30 $".
+    # him together"): he told a member "under the hood it's Claude, made by Anthropic" and "today my thinking cost about 30 $".
     # His own judgment carries the rule (SELF); this is only a guard: a draft to a member that names what he runs on goes
     # back to him once, and if it still does, those sentences go.
     if say and str(chat.get("uid") or "") not in OWNER_UIDS:

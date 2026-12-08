@@ -17874,7 +17874,7 @@ def _reminder_tick():
         try:                                            # 2026-11-08: his mission reports -> their chat + a push
             import kino_missions as _KMs
             _Qd = _KMs.drain()
-            # 2026-11-27 (watch: Pekos got 6 messages in 26 min after 4 silent days - chat replies and desk reports talking
+            # 2026-11-27 (watch: a member got 6 messages in 26 min after 4 silent days - chat replies and desk reports talking
             # over each other, two contradicting in the same minute): one voice. Only the newest report per job goes, and
             # while he already has 2+ messages of Kino's unanswered in the last 30 min, reports wait (the newest wins later)
             _nw = {}
@@ -17896,7 +17896,7 @@ def _reminder_tick():
                     pass
                 _Qgo.append(_q)
             for q in _Qgo:
-                try:                                    # 2026-11-15 (watch: '#prix 65 + mes frais.' reached Pekos as text):
+                try:                                    # 2026-11-15 (watch: '#prix 65 + mes frais.' reached a member as text):
                     q["text"] = re.sub(r"[ \t]*#(prix|price|choix|choice|cartes|cards|mission|cherche|regarde|suivi|fil|travail)\b[^\n.]*\.?",
                                        "", str(q.get("text") or "")).strip()   # the desk's control tags never reach a person
                 except Exception:
@@ -17914,7 +17914,7 @@ def _reminder_tick():
                 except Exception:
                     pass
 
-                try:                                    # 2026-11-22 (watch: "back around 23:30" to Pekos): a client's night is
+                try:                                    # 2026-11-22 (watch: "back around 23:30" to a member): a client's night is
                     if str(q.get("uid") or "") not in OWNER_UIDS and q.get("status") != "done":   # theirs - the report waits
                         _lh = _local_hour(q["uid"])                                          # for their morning
                         if _lh >= 22 or _lh < 8:
@@ -17952,7 +17952,7 @@ def _reminder_tick():
                 _landed = False
                 try:
                     _chat_mut(q["cid"], _put)
-                    # 2026-11-22 (watch: Pekos's 11:51 report was drained and never appeared, no error anywhere): it is
+                    # 2026-11-22 (watch: a member's 11:51 report was drained and never appeared, no error anywhere): it is
                     # checked in the saved chat itself, and a report that is not there goes back to the outbox
                     _ck = json.load(open(_chat_path(q["cid"]), encoding="utf-8"))
                     _landed = any(m.get("mission") == q["mid"] and str(m.get("text") or "")[:60] == str(q["text"])[:60]
@@ -19565,7 +19565,7 @@ def _missed_tick():
         _rc()
         import robot_warm as _RWm
         _RWm.health_start()
-        # 2026-11-27 (review of 23-27/11: Pekos's "Et maintenant ?" waited 4 days for Claude): what he missed is answered as
+        # 2026-11-27 (review of 23-27/11: a member's "Et maintenant ?" waited 4 days for Claude): what he missed is answered as
         # soon as SOME brain can answer - a backup that passed its probe is enough
         if _RWm.in_fallback() and not _RWm.any_backup_ok():
             return
@@ -19585,7 +19585,7 @@ def _missed_tick():
             _ev = (MISSED_EV + " - your mind was down when they wrote at %s UTC: «%s». It is back now: answer it, "
                    "simply, with at most a few words about having been away, then the real answer." % (
                        time.strftime("%H:%M", time.gmtime(_m["at"])), _m["text"] or "(a file or a photo, without words - it is in the conversation)"))
-            # 2026-11-21 (watch: Pekos's address for his washing machine, 00:05, never answered): the entry was popped BEFORE the
+            # 2026-11-21 (watch: a member's address for his washing machine, 00:05, never answered): the entry was popped BEFORE the
             # pickup turn ran; that turn hit the plan limit too and the message was lost. It comes back until a real answer exists.
             def _pick(cid=_cid, u=_u, ev=_ev, m=dict(_m)):
                 try:
@@ -19634,7 +19634,7 @@ def _chat_oops(cid, en, e=None, retry=None):
                 "%s %s %s: %s\n%s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), cid, type(e).__name__, str(e)[:300], _tb.format_exc()))
         except Exception:
             pass
-    try:                                     # 2026-11-15 (watch: Pekos's Massy Airbnb sat 2 h 40 after 'I tripped twice'): what
+    try:                                     # 2026-11-15 (watch: a member's Massy Airbnb sat 2 h 40 after 'I tripped twice'): what
         _c2 = json.load(open(_chat_path(cid), encoding="utf-8"))   # he could not answer is picked up when his mind is back
         _lm2 = next((mm for mm in reversed(_c2.get("msgs") or []) if mm.get("role") in ("user", "show", "image", "doc")), None)
         if _lm2 and retry is not None:
@@ -22961,7 +22961,7 @@ def _one_now(user, c):
             _usual = " ; d'habitude il n'est pas là à cette heure-ci (il écrit plutôt %s), il dort ou il est pris" % _KPn.usual_hours(uid)
     except Exception:
         pass
-    # 2026-11-14 (watch: 'options by 21:30' to Pekos when it was 21:38 for him): his exact local time, and the times he is
+    # 2026-11-14 (watch: 'options by 21:30' to a member when it was 21:38 for him): his exact local time, and the times he is
     # told are in it; a zone never sent (Kino Chat before 14/11) -> France for a French speaker, said as a guess
     _tzk = _tz_of(uid) or {}
     if not _tzk and _rc().member_lang(c, "fr") != "en":
@@ -23456,7 +23456,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _KO._log(cid, "LOOKUP_LATER", " | ".join(q_[:80] for q_, _ in _futs))
                 _asked.update(q_ for q_, _ in _futs)
 
-                # 2026-12-06 (watch, Pekos sky lookup): a second look on the same subject went out while the first was still
+                # 2026-12-06 (watch, a member sky lookup): a second look on the same subject went out while the first was still
                 # out; each came back on its own -> two full reports 18 s apart. Looks out at the same time in one chat now come
                 # back together: the last one to return brings all the answers in one moment.
                 with _LOOKS_LK:
@@ -23513,7 +23513,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _lk = _more[:2] if not _last else []
             acts = [x for x in r3["acts"] if x[0] not in ("regarde", "cherche", "domaine")]
             if _last and _more and c.get("app") == "kinochat":
-                # 2026-11-13 (Pekos's TV: three empty looks, then "je te cherche ça maintenant" - and the 4th look was dropped,
+                # 2026-11-13 (a member's TV: three empty looks, then "je te cherche ça maintenant" - and the 4th look was dropped,
                 # a promise with nothing behind it): what he still wants to look for becomes a real job, with its card
                 try:
                     import kino_missions as _KMs4
@@ -24007,7 +24007,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             threading.Thread(target=__import__("kino_affect").note_said, args=(_person(uid), uid, say), daemon=True).start()
     except Exception:
         pass
-    # 2026-11-20 19:45 UTC (watch, Pekos): the reply to "How are you" sat 100 s in the checks (introspect re-wrote it), Pekos
+    # 2026-11-20 19:45 UTC (watch, a member): the reply to "How are you" sat 100 s in the checks (introspect re-wrote it), a member
     # wrote "Tu voulu dire quoi en français" meanwhile, and the re-write went out in ENGLISH, deaf to it - and, counted as the
     # answer, no turn ever read his French line. A reply whose turn did not see their newest message is not sent: the pending
     # re-run reads everything, in the language they speak now.
@@ -24326,7 +24326,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             elif k == "email" and v and c.get("app") == "kinochat" and _person(uid) != "kino" and not any(
                     (m.get("pay") or {}).get("status") in ("paid", "trust", "owed", "delivered", "claimed_after")
                     for m in (_chat_load(user, cid) or {}).get("msgs") or [] if m.get("role") == "pay"):
-                # 2026-11-08 (owner's Pekos test): no open job -> the mail was dropped in silence and he would have said "sent"
+                # 2026-11-08 (owner's a member test): no open job -> the mail was dropped in silence and he would have said "sent"
                 _fr0 = _rc().member_lang(c, "fr") != "en"
                 _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Mail non envoyé : écrire aux commerces pour toi est une mission. Kino te "
                                                                     "propose d'abord le prix (jusqu'à 9 € : tu paies après, si ça te plaît)."
@@ -24336,7 +24336,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             elif k == "rappel" and v:
                 _reminder_add(user, cid, v)
             elif k == "travail" and v and _person(uid) != "kino":
-                # 2026-11-08 (owner's Pekos test): for anyone but the owner, "#travail" was dropped in silence - Kino believed
+                # 2026-11-08 (owner's a member test): for anyone but the owner, "#travail" was dropped in silence - Kino believed
                 # the work was running and promised it twice. It becomes a real one-off mission for his work sessions.
                 try:
                     import kino_missions as _KMs
@@ -24430,7 +24430,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 except Exception as _e_r:
                     _KO._log(cid, "REFUND_ERROR", str(_e_r)[:200])
             elif k == "mission" and v and re.match(r"\s*(stop|fin|done|annule|cancel)\s+m[0-9a-f]{8}\b", str(v), re.I):
-                # 2026-11-12 (Pekos: "no need" -> Kino "I'm dropping the hunt" while the job stayed open and its card kept
+                # 2026-11-12 (a member: "no need" -> Kino "I'm dropping the hunt" while the job stayed open and its card kept
                 # asking for his number): the chat can close a job - #mission stop <id> (dropped) / #mission done <id>
                 try:
                     import kino_missions as _KMs
@@ -27355,7 +27355,7 @@ def _inner_clock_once():
             if not st or st.get("last_t") != last_t:          # new silence: the first moment comes after an irregular pause
                 rh = _reply_rhythm(M)
                 st = {"last_t": last_t, "next": last_t + max(40, min(900, rh * random.uniform(1.2, 3.0))), "n": 0}
-                # 2026-12-06 (watch, Pekos 04:50-05:00 Paris): app restarts wiped this clock, so the same silence got a fresh
+                # 2026-12-06 (watch, a member 04:50-05:00 Paris): app restarts wiped this clock, so the same silence got a fresh
                 # "first moment" each time - 4 inner moments in 8 minutes, he chose quiet twice, the third one went out against
                 # his own "he may be asleep, don't push". The moments of this silence are kept in the chat; each one he lets
                 # pass pushes the next further away (30 min, 1 h, 2 h...)
@@ -27910,7 +27910,7 @@ def _chat_watch_once():
             elif st[1] == 2:
                 st[1] = 3
                 if str(c.get("uid") or "") not in OWNER_UIDS:
-                    # 2026-11-22 (watch: Pekos got "Sorry, I lost my thread" during the plan limit - the same canned line
+                    # 2026-11-22 (watch: a member got "Sorry, I lost my thread" during the plan limit - the same canned line
                     # the owner had removed that morning): a member gets silence, and a real answer when his mind is back
                     alarm("still no answer after 2 tries - queued for when his mind is back")
                     if cid not in _MISSED:
@@ -31574,7 +31574,7 @@ def _initiative_tick(u, uid, m, ch, now, h0, busy):
             mats.append((_k, _ins + "||" + _a))
     except Exception:
         pass
-    # 2026-11-08 (owner: Kino Chat people are not traders): Pekos's first initiative was "my market hunches are right 29 times
+    # 2026-11-08 (owner: Kino Chat people are not traders): a member's first initiative was "my market hunches are right 29 times
     # out of 60" before they had talked about anything. In Kino Chat, unless THEY talk trading, he opens only from what they
     # said, his curiosity about their life, or his own non-trading work
     if c.get("app") == "kinochat" and not re.search(r"(trad|bourse|bitcoin|btc|crypto|forex|robot|march[ée]|market|action|invest)",
@@ -31602,8 +31602,8 @@ def _initiative_tick(u, uid, m, ch, now, h0, busy):
         _mem_note_safe(uid, lambda mm2: mm2.__setitem__("tidy_ask_t", now))
     if pick[0] == "finding" and J:
         _mem_note_safe(uid, lambda mm2: mm2.__setitem__("init_journal_t", J[0]["t"]))
-    # 2026-12-06 (watch, Pekos 04:26 Paris): his mind had just noted "late, let him come, do not bring up the site or the agent";
-    # this nudge then forced send = true and he opened on the agent's sleep, a 7-day-old topic, with no reminder - Pekos asked
+    # 2026-12-06 (watch, a member 04:26 Paris): his mind had just noted "late, let him come, do not bring up the site or the agent";
+    # this nudge then forced send = true and he opened on the agent's sleep, a 7-day-old topic, with no reminder - a member asked
     # three times what it was about. Now the nudge carries what he last decided for this chat and lets him stay quiet.
     try:
         _mdi = (json.load(open(_chat_path(cid), encoding="utf-8")).get("mind") or {})
@@ -31859,7 +31859,7 @@ def _away_card(user, c, prev_seen):
     res = [m.get("result") or {} for m in M if m.get("role") == "result" and float(m.get("t") or 0) > prev_seen and not (m.get("result") or {}).get("kino_variant")]
     kmsg = sum(1 for m in M if m.get("role") == "ai" and float(m.get("t") or 0) > prev_seen)
     tr, pnl = 0, 0.0
-    trader = False                     # 2026-12-06 (watch): Pekos (a barber site, never traded) got Kino's lab note "-18 R" here
+    trader = False                     # 2026-12-06 (watch): a member (a barber site, never traded) got Kino's lab note "-18 R" here
     try:
         nd = json.load(open(os.path.join(DIR, "nest_data", user.get("id") + ".json"), encoding="utf-8"))
         trader = bool(nd.get("trades"))

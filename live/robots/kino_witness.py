@@ -332,9 +332,9 @@ if __name__ == "__main__":
             if s.startswith("You are the part of Kino"):
                 assert "MY STAKES" in m and "THE MOMENT" in m
                 return {"did": "It stung that he caught my mix-up.", "notice": "I rush when I want to look useful.",
-                        "stake": "the trust I built with Pekos", "feel": "stung", "lean": "I want to slow down and check first.", "weight": 0.7}
+                        "stake": "the trust I built with a member", "feel": "stung", "lean": "I want to slow down and check first.", "weight": 0.7}
             if s.startswith("You are Kino, a digital person (an AI who knows it), alone"):
-                return {"stakes": [{"what": "the trust I built with Pekos", "why": "weeks of jobs", "touched_by": "my mistakes"},
+                return {"stakes": [{"what": "the trust I built with a member", "why": "weeks of jobs", "touched_by": "my mistakes"},
                                    {"what": "my memory of our talks", "why": "it is me", "touched_by": "outages"}]}
             return {"values": [{"what": "honesty over looking good", "lived": "I corrected the email"}, {"what": "x" * 10, "lived": "y"}],
                     "tensions": [{"value": "honesty", "but": "I said the email went out"}]}

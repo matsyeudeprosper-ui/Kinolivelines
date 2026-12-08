@@ -91,7 +91,7 @@ def task(what, why, proof, pay=0, hours=48, place="", mission=""):
     if mission and pay > 0:
         cap, why2 = _job_cap(mission)
         if cap is None:
-            # 2026-11-13 (Pekos's toys: "the helper task was refused because he hasn't prepaid" -> Kino fell back to a plain
+            # 2026-11-13 (a member's toys: "the helper task was refused because he hasn't prepaid" -> Kino fell back to a plain
             # request and Matsy got no gig card): a job nobody prepaid for others is paid from Kino's own helper budget
             if pay > PER_TASK:
                 return ("nothing was prepaid for others on that job, so it comes from your own budget: %.0f EUR is over your "
@@ -529,7 +529,7 @@ def gig_answer(uid, tid, act, text="", photo=""):
                 x["t_answer"] = time.time()
     _mut(f)
     _log("GIG %s %s %s" % (tid, uid, st))
-    # 2026-11-13 (watch: Matsy accepted the Leboncoin gig at 21:48; at 23:36 the toys job still told Pekos "nobody has agreed"):
+    # 2026-11-13 (watch: Matsy accepted the Leboncoin gig at 21:48; at 23:36 the toys job still told a member "nobody has agreed"):
     # the client's job this task serves hears it at once and wakes up
     _mid = t.get("mission") or t.get("for_mission")
     if _mid:

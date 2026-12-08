@@ -1324,7 +1324,7 @@ def member_lang(chat, default="fr", dominant=False):
             break
     if len(L) == 2 and L[0] == L[1]:
         return L[0]
-    # 2026-11-13 (watch: Pekos switched to French - "Bon je veux une nouvelle TV" then "5000 euro max" - and the second
+    # 2026-11-13 (watch: a member switched to French - "Bon je veux une nouvelle TV" then "5000 euro max" - and the second
     # reply came in English): when the last two clear sentences disagree, a real recent sentence (5+ words, < 30 min)
     # (within 12 h) is the language they speak NOW; a short phrase (a test's name) still cannot flip the chat
     if L and _first[0] >= 5 and time.time() - _first[1] < 43200:

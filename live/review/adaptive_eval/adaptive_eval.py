@@ -137,6 +137,7 @@ def _pace(k):
 
 
 EVAL_PER_HOUR = 60           # all eval processes together (2026-12-08: ~500/hour used up the plan's 5-hour window; a member waited 25 min)
+QUIET_S = 1200               # how long after a member's last message a background run keeps out of the way
 _LF = {"t": 0.0, "v": ""}
 
 
@@ -154,10 +155,10 @@ def _live_first():
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "robots")
         cd = os.path.join(root, "chats")
         for f in os.listdir(cd):
-            if f.endswith(".json") and not f.startswith("kctest") and now - os.path.getmtime(os.path.join(cd, f)) < 1200:
+            if f.endswith(".json") and not f.startswith("kctest") and now - os.path.getmtime(os.path.join(cd, f)) < QUIET_S:
                 # the file also changes when Kino himself writes (a card, a restart): only a PERSON'S message counts
                 ms = (json.load(open(os.path.join(cd, f), encoding="utf-8")).get("msgs") or [])[-40:]
-                if any(m.get("role") == "user" and now - float(m.get("t") or 0) < 1200 for m in ms):
+                if any(m.get("role") == "user" and now - float(m.get("t") or 0) < QUIET_S for m in ms):
                     v = "a member is talking"
                     break
         if not v:

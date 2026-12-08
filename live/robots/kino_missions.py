@@ -81,7 +81,7 @@ def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repe
         # (kino_missions.admit already asked the project judge before creating)
         _same = next((m for m in reversed(M) if ref and m["uid"] == uid and m["cid"] == cid and m["status"] in OPEN
                       and time.time() - m["t"] < 180 and not m.get("ref")), None)
-        # 2026-11-12 (Pekos chat): the same "find the two replies, word for word" was opened 4 min apart (outside the 3-min
+        # 2026-11-12 (a member chat): the same "find the two replies, word for word" was opened 4 min apart (outside the 3-min
         # merge), both waited 3.5 h for a work session and BOTH delivered. An open, unpaid mission in this chat asking the
         # same thing (most of its words) is that mission, whatever its age.
         if _same is None and not ref:
@@ -152,7 +152,7 @@ def remember_options(mid, items):
 
 
 def _in_their_lang(text, lang):
-    """2026-11-21 (watch: Pekos writes English, his washing-machine update went out in French - the desk ran on a backup brain
+    """2026-11-21 (watch: a member writes English, his washing-machine update went out in French - the desk ran on a backup brain
     that ignored 'their language'): an update in the wrong language is translated before it lands; on any doubt, as written"""
     want = str(lang or "").strip()
     if not want or not str(text or "").strip():
@@ -811,7 +811,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
     if tell:
         _m0 = get(mid)
         if _m0 is not None:
-            # 2026-11-12 (Pekos chat): two missions for one ask -> the same replies pasted twice, 4 min apart. A report that
+            # 2026-11-12 (a member chat): two missions for one ask -> the same replies pasted twice, 4 min apart. A report that
             # repeats the one still showing in this chat (each mission's LAST report - a newer one within 15 min replaces
             # the older bubble) in the last 6 h does not go out again, and is not logged as told.
             _lasts = []
@@ -820,7 +820,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                     T = [x for x in m["log"] if x["kind"] == "tell"]
                     if T:
                         _lasts.append(dict(T[-1], _mid=m["id"]))
-            # 2026-11-22 (watch: Pekos's 13:54 "still waiting, update around 17:00" was blocked as a repeat of 11:51 and he
+            # 2026-11-22 (watch: a member's 13:54 "still waiting, update around 17:00" was blocked as a repeat of 11:51 and he
             # missed the promised 14:30 news): the guard is for TWO jobs pasting the same text; the same job saying "still
             # waiting" again later, with a new time, is news - only a near-copy within 30 min of its own last report is held
             _dup = next((x for x in _lasts if _alike(tell, x["text"], 0.90) and (
@@ -831,7 +831,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 tell = ""
     if tell and status not in ("done", "stuck", "cancelled"):
         # 2026-11-28 (owner: "a business coach pretending to be a friend" - the judge: "near-identical repeated status messages"):
-        # five "still no delivery price" reports in 19 h to Pekos (22-23/11). A friend says "still waiting" once, then speaks
+        # five "still no delivery price" reports in 19 h to a member (22-23/11). A friend says "still waiting" once, then speaks
         # when something moved. A report while the job made no step since the last one, that they have not answered, within
         # 20 h of it, goes on the job card they see (no bubble, no push) instead of their chat.
         try:
@@ -1043,11 +1043,11 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             except Exception:
                 pass
         elif m["status"] in OPEN and not (tell or note or status):
-            # 2026-11-22 (watch: Pekos's washing machine slid to +24 h at 01:41 while Kino promised 'around 02:05'): a bare
+            # 2026-11-22 (watch: a member's washing machine slid to +24 h at 01:41 while Kino promised 'around 02:05'): a bare
             # card/stage touch ('what I'm doing now') is not a step - it leaves the schedule where it is
             pass
         elif m["status"] in OPEN:                  # no time given: a watcher keeps its rhythm, the rest comes back tomorrow
-            # 2026-11-21 (watch: Pekos's washing machine, step during the plan limit, no time -> +24 h while the chat promised
+            # 2026-11-21 (watch: a member's washing machine, step during the plan limit, no time -> +24 h while the chat promised
             # "around 02:05"): a job that has not given its first news yet comes back within the hour
             _told = any(x.get("kind") == "tell" for x in m["log"])
             m["next_t"] = now + (float(m["repeat_h"]) if m.get("repeat_h") else (24 if _told else 1)) * 3600
@@ -1090,7 +1090,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                     _cards = None
             _shown = (choices(choices_) if choices_ else ((_cards or {}).get("items")[:6] if _cards else None))
             _lg = out.get("lang")
-            try:                               # 06/12 (watch): job stored 'en', Pekos writes French now - the French update was
+            try:                               # 06/12 (watch): job stored 'en', a member writes French now - the French update was
                 import robot_chat as RCl       # "translated" to English. The language they write in NOW wins here too.
                 _lg = RCl.member_lang(json.load(open(os.path.join(HERE, "chats", out["cid"] + ".json"), encoding="utf-8")), _lg or "fr")
             except Exception:
@@ -1128,7 +1128,7 @@ INFLIGHT = OUTBOX + ".inflight"
 
 
 def drain():
-    """the app takes the reports to deliver. 2026-11-22 (watch: Pekos's 17:12 report vanished - the app was restarted between
+    """the app takes the reports to deliver. 2026-11-22 (watch: a member's 17:12 report vanished - the app was restarted between
     taking it and putting it in the chat): what is taken waits in an in-flight file until done() - a report taken by a
     process that died is delivered by the next one"""
     with _LK:
@@ -1215,7 +1215,7 @@ def block(limit=6):
         return ""
     L = []
     for m in D:
-        try:                                   # 13/11 (watch): Pekos switched to French, the job kept writing English - the
+        try:                                   # 13/11 (watch): a member switched to French, the job kept writing English - the
             import robot_chat as RCl           # language is the one they write in NOW, not the one at the job's start
             _c = json.load(open(os.path.join(HERE, "chats", m["cid"] + ".json"), encoding="utf-8"))
             m = dict(m, lang=RCl.member_lang(_c, m.get("lang") or "fr"))
@@ -1227,7 +1227,7 @@ def block(limit=6):
                 "★ " if o.get("pick") else "", o.get("title"), o.get("price") or "?", (" " + o["url"]) if o.get("url") else "")
                 for o in m["options"])
         _conv = ""
-        try:                                   # 15/11 (watch): two sessions told Pekos opposite things 12 min apart ("I'll
+        try:                                   # 15/11 (watch): two sessions told a member opposite things 12 min apart ("I'll
             import kino_one as K1              # book Hippopotamus" / "confirm when you book") - each knew only its own job.
             _conv = K1.transcript((_c.get("msgs") or [])[-8:], n=8, lang=m.get("lang") or "fr")   # The conversation as it is
         except Exception:
@@ -1277,10 +1277,10 @@ def chat_line(uid):
     M = for_uid(uid)
     if not M:
         return ""
-    # 2026-11-12 (Pekos chat): "open" read as "my desk is opening the files now" four times while the job sat untouched
+    # 2026-11-12 (a member chat): "open" read as "my desk is opening the files now" four times while the job sat untouched
     # for 3.5 h. A mission nobody has worked on yet says so.
     # 2026-11-14 (watch: Matsy had accepted the Leboncoin gig, the chat side did not know and "corrected" a true message
-    # three times in the night, offering Pekos to paste the ad himself): the helper tasks of each job, as they stand
+    # three times in the night, offering a member to paste the ad himself): the helper tasks of each job, as they stand
     try:
         import kino_helpers as KHc
         _T = KHc._j().get("tasks") or []
@@ -1308,7 +1308,7 @@ def chat_line(uid):
         if m["status"] not in OPEN:
             return _hp(m)
         mins = (float(m.get("next_t") or 0) - time.time()) / 60
-        # 2026-11-12 (watch): "nothing is running" while a 'waiting' job sat on Pekos's card - open = still yours, still on their card
+        # 2026-11-12 (watch): "nothing is running" while a 'waiting' job sat on a member's card - open = still yours, still on their card
         return (" | STILL OPEN, its card shows in their chat: \"%s\", next update %s" % (m.get("stage") or "in progress",
                                                                "in about %d min" % mins if mins > 2 else "now")) + _hp(m)
     return "; ".join("%s%s \"%s\" - %s%s%s" % ("" if m["status"] in OPEN else "ENDED ", m["id"], m["what"][:120], m["status"],

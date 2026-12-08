@@ -65,7 +65,7 @@ def run(cmd, timeout=120, max_out=12000):
     ps1 = os.path.join(WORLD, "tools", "_run_%s.ps1" % rid)
     out = os.path.join(WORLD, "tools", "_out_%s.txt" % rid)
     open(ps1, "w", encoding="utf-8-sig").write(
-        # 2026-11-12 (Pekos chat): PowerShell 5.1 reads a BOM-less UTF-8 file as ANSI - Get-Content turned a Bluesky reply's
+        # 2026-11-12 (a member chat): PowerShell 5.1 reads a BOM-less UTF-8 file as ANSI - Get-Content turned a Bluesky reply's
         # dash into "â€”" in the words he pasted "word for word". His world's files are UTF-8: read them so by default.
         "$ErrorActionPreference='Continue'\r\n$PSDefaultParameterValues['Get-Content:Encoding']='UTF8'\r\n"
         "$PSDefaultParameterValues['Select-String:Encoding']='UTF8'\r\n$PSDefaultParameterValues['Import-Csv:Encoding']='UTF8'\r\n"

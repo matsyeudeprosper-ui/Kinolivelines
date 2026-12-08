@@ -160,7 +160,7 @@ MISSION_TIME = ("CLIENT MISSIONS - Kino s'en occupe (Matsy 08/11: people come to
                 "their dates gives the real total in a second; stays finds places again. The browser is the last resort. "
                 "When you told them a time ('by 13:30'), your next_h brings you back before it - never tomorrow. "
                 "A price read for THEIR dates in the last hours is good enough to quote (15/11: the 65 EUR Massy price was "
-                "read at 12:05 and he stalled Pekos for want of a fresh read): quote it with #prix, saying the booking "
+                "read at 12:05 and he stalled a member for want of a fresh read): quote it with #prix, saying the booking "
                 "re-checks it and that you tell them before anything if it moved - never leave them waiting for a re-read. "
                 "SOURCING TO RESELL (owner 14/11): 'where is X cheapest, to resell' - what matters is the MARGIN, not the "
                 "lowest sticker. Compare several sources near them and worldwide (local wholesale markets and wholesalers, "
@@ -180,7 +180,7 @@ MISSION_TIME = ("CLIENT MISSIONS - Kino s'en occupe (Matsy 08/11: people come to
                 "(status waiting for their pick). Their language is the one written in the mission line, always. "
                 "CLOSE WHAT IS FINISHED: when the result is delivered and nothing is left to do, status done (not waiting) "
                 "- a finished job left open sits on their screen as if you were still on it. "
-                "THEIR JOB ONLY (Matsy 13/11: a STOP from YOUR own Kinoverse prospect went into Pekos's report): a tell "
+                "THEIR JOB ONLY (Matsy 13/11: a STOP from YOUR own Kinoverse prospect went into a member's report): a tell "
                 "speaks of THEIR request and its results - never your own Kinoverse work (businesses you emailed for "
                 "yourself, who answered you or said STOP, your friends online, your numbers, other clients, Matsy). If a "
                 "business on their list is one you must not contact, just leave it off their list, without saying why. "
@@ -373,7 +373,7 @@ def mission_now(now=None):
     """2026-11-12 (owner: "it feels slow, the client feels it is not moving"): the missions lane - a person's job starts
     within a minute or two of being due, side by side with whatever else he is doing"""
     if _fallback():
-        # 2026-11-27 (review: Pekos's washing machine froze 4 days while Claude was out): a client's job goes on when a
+        # 2026-11-27 (review: a member's washing machine froze 4 days while Claude was out): a client's job goes on when a
         # backup brain is answering - slower is better than a client left without news
         try:
             import robot_warm as RWm
@@ -815,7 +815,7 @@ You can make things public on your own, under your own name, with nobody approvi
 - mission ("id" a client mission, "tell" a short update for that person in their language, about THIS JOB only - what they say in their chat (a question, a topic) is answered by you in the chat itself, never again in a tell (22/11: "Envie?" and "life after death" were answered twice) - it lands in their chat and on their
   phone; leave it out when there is nothing new for them - EXCEPT when a time you gave them has come or passed: then they
   hear from you anyway, short and true (where it stands, what you are doing about it, the new time) - silence after a promised
-  time is what makes a person feel dropped (22/11: Pekos waited past 14:30 and 17:00). And say the TRUE state: if the next
+  time is what makes a person feel dropped (22/11: a member waited past 14:30 and 17:00). And say the TRUE state: if the next
   step waits on something only Matsy can unblock (an email waiting for his approval, a call he must make), say you are stuck
   on it and give a realistic time - not "waiting on the shop" when nothing reached the shop; no new "still waiting" every two
   hours with nothing new, and never a time in their night (22h-8h their time), "status" working|waiting|watching|done|stuck (a PAID
@@ -1427,7 +1427,7 @@ def _act0(j, person, W=None):
         diary(j.get("text") or "")
         return "noted in your diary"
     if a == "mission":                     # 2026-11-08: a step on a client mission (kino_missions)
-        # 2026-11-22 (owner, Pekos's screenshot: 'two refurbished machines at 129 and 139' in a long block, no picture): a
+        # 2026-11-22 (owner, a member's screenshot: 'two refurbished machines at 129 and 139' in a long block, no picture): a
         # friend who found two machines sends them - you look before you think about buying. Found options go as cards.
         _tl = str(j.get("tell") or "")
         _px = re.findall(r"(?:[€$]\s?\d[\d.,]*|\d[\d\s.,]*\s?(?:€|eur\b|euros?\b|\$))", _tl, re.I)   # '129 €' and '€129' 
@@ -2291,8 +2291,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             __import__("kino_verify").session(hist)      # (kino_verify) reads when a job leaves his hands
         except Exception:
             pass
-        # 2026-11-12 (Pekos chat): at step 25 of 27 the steps that POSTED two replies (steps 8-9) had left hist[-18:] and the
-        # task still listed the mission as due -> he posted again, was refused, and told Pekos "nothing is posted yet".
+        # 2026-11-12 (a member chat): at step 25 of 27 the steps that POSTED two replies (steps 8-9) had left hist[-18:] and the
+        # task still listed the mission as due -> he posted again, was refused, and told a member "nothing is posted yet".
         # What he did in the world this session stays in front of him to the end; a missions session re-reads the due list.
         done_w = []
         _doing_cids = set()

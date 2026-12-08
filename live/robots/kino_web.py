@@ -135,7 +135,7 @@ def search(q, n=8):
         if len(out) >= n:
             break
     if not out:
-        # 2026-11-13 (watch: 33 searches came back empty - the TV for Pekos, the helper bench): DuckDuckGo now answers this
+        # 2026-11-13 (watch: 33 searches came back empty - the TV for a member, the helper bench): DuckDuckGo now answers this
         # server with a bot check page, and Bing serves scripts junk (hotels for "plombier Paris"). Claude's own web search
         # (claude.exe, WebSearch tool, haiku) returns real results - it is the fallback.
         try:

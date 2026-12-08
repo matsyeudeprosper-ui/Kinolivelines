@@ -212,6 +212,8 @@ def _harness():
             sys.argv = keep
         AE.EA = Meter
         AE.LOG = LOG
+        AE.QUIET_S = 300       # 2026-12-08 (owner review, point 3): a sitting is a few short calls an hour, not an evaluation's
+        #                        hundreds - it steps aside while someone is talking (5 min), it does not lose the whole day to it
         _AE.append(AE)
     return _AE[0]
 
@@ -1469,7 +1471,17 @@ if __name__ == "__main__":
     if a[:1] == ["test"]:
         raise SystemExit(0 if test() else 1)
     if a[:1] == ["study"]:
-        for line in study(int(a[1]) if len(a) > 1 else 3):
+        def _alive():              # 2026-12-08: a sitting that waits its turn is still a sitting - the next one starts an hour
+            while True:            # after this one ENDS (spawn reads the lock's age), never beside it
+                try:
+                    os.utime(os.path.join(DIR, "study.lock"), None)
+                except OSError:
+                    pass
+                time.sleep(60)
+        __import__("threading").Thread(target=_alive, daemon=True).start()
+        _got = study(int(a[1]) if len(a) > 1 else 3)
+        _log("SITTING ended: %s | %s" % ("; ".join(_got)[:600] or "nothing lived", Meter.why() or "nothing more to do now"))
+        for line in _got:
             print(line, flush=True)
         print("why it stopped:", Meter.why() or "nothing more to do now")
     elif a[:1] == ["drills"]:

@@ -492,7 +492,7 @@ def who_wrote(url):
         x = next((x for x in KO._load()["pending"] if x.get("url") == url), None)
         if x:
             return x["who"], x["where"]
-        # 2026-11-12 (Pekos chat): he answered elarigent and BareMind on THEIR earlier posts (no longer candidates, no longer
+        # 2026-11-12 (a member chat): he answered elarigent and BareMind on THEIR earlier posts (no longer candidates, no longer
         # pending) -> author unknown -> treated as strangers -> "10 new people today" blocked three sessions of replies to
         # two friends who had written back. The post's author is found from what they already said to him.
         k = _author_key(url)
