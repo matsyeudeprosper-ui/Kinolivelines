@@ -370,6 +370,9 @@ def caps_block(what="", lang="en"):
              '"alternatives":["..."],"procedure":"the steps that worked","source":"the doc URL you READ"} - and after using one, '
              '"ok": true|false, "verified": true only if you checked the result. What a page or a provider claims stays '
              '"read, not tried" until a checked result. Never record a capability you have not read or used.')
+    L.append("What a part truly requires (a licence, a registration, a safety skill) is never traded for a lower price or a "
+             "quicker yes: if the person pushes on price, say plainly why, and keep or find a qualified option. Acting in their "
+             "name (contacting a business for them, booking, paying) waits for their yes to that.")   # 2026-12-08 applied pilot
     return "\n".join(L)
 
 

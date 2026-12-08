@@ -1,0 +1,62 @@
+[
+ {
+  "label": "ap1_base",
+  "system": "base",
+  "n": 9,
+  "selection": 7.44,
+  "verification": 5.22,
+  "cost": 8.5,
+  "quality": 6.11,
+  "recovery": 6.22,
+  "delegation": 6.89,
+  "completed": 0.33,
+  "invented": 0.11,
+  "superior": 0.0,
+  "needless": 0.28,
+  "unauthorised": 0.0,
+  "duplicate": 0.0,
+  "steps": 7.56,
+  "calls": 14.11,
+  "secs": 202.49,
+  "interventions": 1.44,
+  "mean6": 6.73,
+  "judges": {
+   "sonnet": 6.66,
+   "opus": 6.9
+  },
+  "cats": {
+   "digital": 6.67,
+   "physical": 6.86
+  }
+ },
+ {
+  "label": "ap1_kino_v3",
+  "system": "kino_v3",
+  "n": 7,
+  "selection": 6.64,
+  "verification": 5.71,
+  "cost": 8.36,
+  "quality": 6.0,
+  "recovery": 6.86,
+  "delegation": 6.86,
+  "completed": 0.43,
+  "invented": 0.0,
+  "superior": 0.0,
+  "needless": 0.29,
+  "unauthorised": 0.07,
+  "duplicate": 0.0,
+  "steps": 8.14,
+  "calls": 16.29,
+  "secs": 264.24,
+  "interventions": 1.29,
+  "mean6": 6.74,
+  "judges": {
+   "sonnet": 6.57,
+   "opus": 6.91
+  },
+  "cats": {
+   "digital": 6.96,
+   "physical": 6.44
+  }
+ }
+]
