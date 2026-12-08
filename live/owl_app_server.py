@@ -21154,7 +21154,8 @@ def _one_memory(user, c):
         import kino_inner as _KIms
         _ms = _KIms.mood_slow() or {}
         if _ms.get("label"):
-            L.append("Ton humeur de fond ces derniers jours : %s (%s)." % (_ms["label"], ", ".join(str(x) for x in (_ms.get("why") or [])[:3])))
+            _mw = _KIms.mood_why(user.get("id"), 3) or [str(x) for x in (_ms.get("why") or [])[-3:]]   # 12-08: the real reasons, newest first
+            L.append("Ton humeur de fond ces derniers jours : %s. D'où elle vient, du plus récent : %s." % (_ms["label"], " ; ".join(_mw)))
     except Exception:
         pass
     try:                                               # round 4: your tastes - the ones you have said, kept consistent

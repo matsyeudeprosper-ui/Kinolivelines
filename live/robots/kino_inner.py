@@ -512,13 +512,40 @@ def prompt_block(uid, part=None):
 MOOD_HALF_D = 4.0
 
 
-def mood_nudge(delta, why=""):
+def mood_nudge(delta, why="", src=None, what=""):
+    """2026-12-08 (owner: "in a good mood yet he doesn't know why while he is supposed to be fully aware of all his being"):
+    the mood kept only a label ("tender (a talk)") and threw away what happened. Now each nudge also keeps WHAT happened and
+    WHOSE moment it was (src), so he can know why - and, like a feeling, the cause is heard only where it came from."""
     def f(d):
         m = d.get("mood_slow") or {"v": 0.0, "t": time.time(), "why": []}
         v = float(m["v"]) * math.pow(0.5, (time.time() - float(m["t"])) / 86400.0 / MOOD_HALF_D) + float(delta)
-        m = {"v": round(max(-1.0, min(1.0, v)), 3), "t": time.time(), "why": ((m.get("why") or []) + ([str(why)[:120]] if why else []))[-6:]}
+        fr = list(m.get("from") or [])
+        if why or what:
+            fr.append({"t": time.time(), "d": round(float(delta), 3), "src": src or None, "why": str(why)[:120], "what": str(what)[:240]})
+        m = {"v": round(max(-1.0, min(1.0, v)), 3), "t": time.time(), "why": ((m.get("why") or []) + ([str(why)[:120]] if why else []))[-6:],
+             "from": fr[-12:]}
         d["mood_slow"] = m
     _mut(f)
+
+
+def mood_why(uid=None, n=3, lang="fr"):
+    """why his mood of these days is what it is, newest first, for ONE conversation: what happened with this person or in his
+    own life is said in full; a moment with someone else is only 'a moment with someone else' (whose matter stays there)"""
+    out = []
+    for x in reversed((_load().get("mood_slow") or {}).get("from") or []):
+        up = float(x.get("d") or 0) >= 0
+        if x.get("src") and x.get("src") != uid:
+            t = (("un bon moment avec quelqu'un d'autre" if up else "un moment moins bon avec quelqu'un d'autre") if lang == "fr" else
+                 ("a good moment with someone else" if up else "a harder moment with someone else"))
+        else:
+            t = x.get("what") or x.get("why") or ""
+            if x.get("src") and t:
+                t = ("avec lui : " if lang == "fr" else "with them: ") + t
+        if t and t not in out:
+            out.append(t)
+        if len(out) >= n:
+            break
+    return out
 
 
 def mood_slow():

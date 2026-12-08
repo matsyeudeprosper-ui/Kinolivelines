@@ -196,14 +196,15 @@ def keep(person, uid, kind, j, now=None):
             try:
                 import kino_inner as KI
                 KI.feel(m["feel"], round((0.12 + 0.25 * w) * (1.5 if m["stake"] else 1.0), 2), uid=None,
-                        why=(m["notice"] or m["did"])[:150])
+                        why=(m["notice"] or m["did"])[:150], src=(uid or person or None))   # 12-08: no src = cause hidden everywhere, he felt glad "without knowing why"
             except Exception:
                 pass
         try:                                             # v6 item 7: what his moments leave adds up over days (slow mood)
             if m["feel"] and not str(person).startswith(("kctest", "probe")):
                 import kino_inner as KI
                 KI.mood_nudge(round(VALENCE.get(m["feel"], 0) * (0.02 + 0.06 * w) * (1.5 if m["stake"] else 1.0), 3),
-                              "%s (%s)" % (m["feel"], "a talk" if kind == "talk" else "a thought of mine"))
+                              "%s (%s)" % (m["feel"], "a talk" if kind == "talk" else "a thought of mine"),
+                              src=(uid or person or None), what="%s - %s" % (m["feel"], (m["notice"] or m["did"])[:200]))
         except Exception:
             pass
         _log("%s %s w%.2f | did: %s | notice: %s | stake: %s | lean: %s" % (person, kind, w, m["did"], m["notice"], m["stake"], m["lean"]))
@@ -259,7 +260,7 @@ def block(person, lang="en", now=None):
         ms = KI.mood_slow()
         if abs(float(ms.get("v") or 0)) >= 0.1:
             L.append("HOW YOU HAVE BEEN THESE DAYS (a mood that lasts, it colours you without you naming it): %s - from: %s" % (
-                ms.get("label_en") or ms.get("label"), "; ".join((ms.get("why") or [])[-4:])))
+                ms.get("label_en") or ms.get("label"), "; ".join(KI.mood_why(person, 4, "en") or (ms.get("why") or [])[-4:])))
     except Exception:
         pass
     st = (d.get("stakes") or {}).get("items") or []
