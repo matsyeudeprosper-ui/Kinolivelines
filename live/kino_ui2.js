@@ -45,6 +45,14 @@ av.setAttribute('aria-label',T('Kino, en ce moment','Kino, right now'));
 $('back').innerHTML='<svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';$('menub').innerHTML='<svg viewBox="0 0 24 24"><circle cx="5.500" cy="12" r="1.700"/><circle cx="12" cy="12" r="1.700"/><circle cx="18.500" cy="12" r="1.700"/></svg>';
 var a2=document.createElement('button');a2.id='att2';a2.type='button';a2.setAttribute('aria-label',T('Joindre','Attach'));a2.innerHTML='<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
 var ft=document.querySelector('footer');ft.insertBefore(a2,ft.firstChild);a2.onclick=function(e){e.stopPropagation();$('att').click()};
+// writing: the pill opens into a card while he is in the field or has text (class kw on the footer); the field grows with the text
+(function(){var bt=null;function vh(){return window.visualViewport?visualViewport.height:innerHeight}
+ function grow(){if(!ft.classList.contains('kw'))return;tx.style.height='auto';tx.style.height=Math.min(Math.round(vh()*.4),Math.max(62,tx.scrollHeight))+'px'}
+ function set(){var on=document.activeElement===tx||!!tx.value.trim();if(on!==ft.classList.contains('kw')){ft.classList.toggle('kw',on);if(!on){try{auto0()}catch(e){}}}grow()}
+ var auto0=auto;auto=function(){auto0();set()};
+ tx.addEventListener('input',set);tx.addEventListener('focus',set);tx.addEventListener('blur',function(){clearTimeout(bt);bt=setTimeout(set,260)});
+ try{new ResizeObserver(function(){document.documentElement.style.setProperty('--fh',ft.offsetHeight+'px')}).observe(ft)}catch(e){}
+ set()})();
 // the three ways to send something: quiet line drawings on glass tiles, in the sphere's colours (no emoji discs)
 (function(){var m=$('atm');if(!m)return;var S={fimg:['image',T('Galerie','Gallery')],fcam:['cam',T('Appareil photo','Camera')],fdoc:['file',T('Document','Document')]};[].forEach.call(m.querySelectorAll('[data-f]'),function(b){var s=S[b.dataset.f];if(!s)return;b.className='katm k'+b.dataset.f;b.innerHTML='<i>'+ic(s[0])+'</i><span>'+s[1]+'</span>'})})();
 // header taps: the sphere opens "right now", the three dots open the menu, the arrow goes to the list of conversations
@@ -113,7 +121,7 @@ function face(){if(C&&C.kf)KF=C.kf;var f=KF,t=tone(),L=document.querySelectorAll
   var sat=t==='low'?1-f.ti*.5:1,lum=f?1+f.v*.12:1,fl=!f||o.getAttribute('data-s')==='rest'||(Math.abs(sat-1)<.03&&Math.abs(lum-1)<.03)?'':'saturate('+sat.toFixed(2)+') brightness('+lum.toFixed(2)+')';if(s.filter!==fl)s.filter=fl}}
 function faceWords(){var f=KF;if(!f)return null;var t=tone(),W={'':T('mes couleurs à moi','my own colours'),warm:T('dorée : content','golden: glad'),curious:T('violette : intrigué','violet: intrigued'),uneasy:T('rouge orangé : préoccupé','orange-red: something on my mind'),low:T('voilée : un peu bas','veiled: a bit low')}[t];
   return [W,f.e<.45?T('elle tourne lentement, je suis fatigué','it turns slowly, I am tired'):f.e>.8?T('elle tourne vivement, j’ai de l’énergie','it turns lively, I have energy'):T('elle tourne à un rythme calme','it turns at a calm pace')]}
-var _pt=paint;paint=function(f){var r=_pt(f);try{orbs();var m0=mood();if(!GID&&m0&&!(C&&C.status==='thinking')&&$('st').textContent===T('en ligne','online'))$('st').textContent=m0.charAt(0).toLowerCase()+m0.slice(1);if(STACK.length){var n=STACK[STACK.length-1];if(n==='now')R.now(1);else if(n==='jobs')R.jobs(1);else if(n==='nav')R.nav()}}catch(e){}return r};
+var _pt=paint;paint=function(f){var r=_pt(f);try{orbs();lead();var m0=mood();if(!GID&&m0&&!(C&&C.status==='thinking')&&$('st').textContent===T('en ligne','online'))$('st').textContent=m0.charAt(0).toLowerCase()+m0.slice(1);if(STACK.length){var n=STACK[STACK.length-1];if(n==='now')R.now(1);else if(n==='jobs')R.jobs(1);else if(n==='nav')R.nav()}}catch(e){}return r};
 // during a call: is his voice sounding? (a light listen on the sound he sends, five times a second, only while on the line)
 setInterval(function(){try{if(typeof LV==='undefined'||!LV||!LV.t0||!LV.au||!LV.au.srcObject){if(SPT){SPT.ctx.close();SPT=null}if(SPK){SPK=false;orbs()}return}
  if(!SPT){var ctx=new (window.AudioContext||window.webkitAudioContext)(),an=ctx.createAnalyser();an.fftSize=256;ctx.createMediaStreamSource(LV.au.srcObject).connect(an);SPT={ctx:ctx,an:an,b:new Uint8Array(128)}}
@@ -264,5 +272,12 @@ document.addEventListener('click',function(e){var p=e.target.closest('.kp');if(!
 // his real activity also moves the small sphere: asked when the page is looked at, never more than once a minute
 function beat(){if(document.visibilityState!=='visible'||GID||!CID)return;ask(['now']).then(orbs).catch(function(){})}
 setTimeout(beat,2500);setInterval(beat,60000);orbs();
-window.KUI={open:open,close:closeAll,state:state};
+// he opens a part of the screen himself (#ecran -> m.ui on his message, ids = kino_face.SCREEN): once, only for his newest
+// message, only while it is fresh - a reload or an old conversation never throws a panel at the person
+function show(t){if(t==='chat'){closeAll();return true}if(t==='att'){closeAll();if(!$('atm').classList.contains('on'))$('att').click();return true}
+ if(t==='nav'||TITLES[t]){open(t);return true}return false}
+function lead(){if(GID||!C||!C.msgs||!C.msgs.length||C.status==='thinking')return;var m=C.msgs[C.msgs.length-1];if(!m||m.role!=='ai'||!m.ui)return;
+ var t=+m.t||0,ts=t>1e12?t/1000:t;if(String(t)===lsg('kcUiT','')||Date.now()/1000-ts>180)return;try{localStorage.setItem('kcUiT',String(t))}catch(e){}
+ setTimeout(function(){try{show(m.ui)}catch(e){}},1100)}
+window.KUI={open:open,close:closeAll,state:state,show:show};
 })();

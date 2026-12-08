@@ -45,6 +45,19 @@ def _():
     assert ("evolution", "mesurer mes trous") in acts, acts
 
 
+@check("screen: his map of the interface matches the page")
+def _():
+    import io, os, re, kino_face as KF
+    js = io.open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kino_ui2.js"), encoding="utf-8").read()
+    page = set(re.findall(r"(\w+):\[", js[js.index("var TITLES={"):js.index("function el(n)")]))
+    mine = set(x[0] for x in KF.SCREEN)
+    assert page == mine - {"att", "chat"}, ("the page has panels his map does not (or the reverse): update kino_face.SCREEN", page ^ (mine - {"att", "chat"}))
+    assert KF.target("Réglages") == "set" and KF.target("reglages.") == "set" and KF.target("n'importe quoi") is None
+    import kino_one as KO
+    say, acts, _ = KO.parse("Regarde, c'est là.\n#ecran Réglages")
+    assert "#" not in say and ("ecran", "Réglages") in acts, (say, acts)
+
+
 @check("mystery: naming his model is caught")
 def _():
     import kino_one as KO

@@ -347,7 +347,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|mains|hands|preuve|proof)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|mains|hands|preuve|proof|ecran|écran|screen)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -564,6 +564,8 @@ def parse(raw, partial=False):
             acts.append(("regle", v))
         elif k in ("followup",):
             acts.append(("suivi", v))
+        elif k in ("écran", "screen"):       # 2026-12-08: he opens a part of the screen in front of the person
+            acts.append(("ecran", v))
         elif k in ("react",):
             acts.append(("reaction", v))
         elif k in ("diagram", "chart"):

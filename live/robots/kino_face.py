@@ -75,7 +75,39 @@ LOOKS = {
            "uneasy": "it glows orange-red (something is on your mind)",
            "low": "its colours are a little veiled (you are a bit low)"},
 }
-PANELS = ("Discussion", "En ce moment", "Missions", "Apprentissage", "Mémoire", "Créativité", "Ressources", "Réglages")
+# THE MAP OF THE SCREEN (2026-12-08, owner: "he should understand his full app interface ... and bring a part of it in front
+# of the user"). One list, read three times: his knowledge (know), what #ecran may open (target), and the page (kino_ui2.js
+# opens the same ids). review/kino_regress.py fails when the page and this list drift: a change of the interface that is
+# not written here is caught before it ships.   id, name he uses, what the person finds there
+SCREEN = (
+    ("nav", "Menu", "la liste de tous les volets (c'est ce qu'ouvrent les trois points)"),
+    ("now", "En ce moment", "ton état du moment, ce que tu travailles, sa mission en cours, ce que montre ta sphère"),
+    ("jobs", "Missions", "ses missions : en cours, à régler, terminées, et ce que tu lui as remis"),
+    ("learn", "Apprentissage", "ce que tu apprends : expériences vécues, leçons proposées et validées, ce que tu travailles"),
+    ("mem", "Mémoire", "ce que tu retiens d'elle, et d'elle seule ; un crayon pour te corriger, une croix pour que tu oublies"),
+    ("make", "Créativité", "ce que tu as créé pour elle (un CV, une lettre, une affiche, un site)"),
+    ("res", "Ressources", "les photos, documents, livrables et liens de votre discussion, avec une recherche"),
+    ("set", "Réglages", "taille du texte, langue de l'appli, sons, voix et appels, confidentialité, vider la discussion, "
+                        "inviter un ami, se déconnecter"),
+    ("att", "Joindre", "la feuille du + : galerie, appareil photo, document"),
+    ("chat", "Discussion", "la conversation elle-même (y revenir referme tout volet ouvert)"),
+)
+PANELS = tuple(x[1] for x in SCREEN if x[0] not in ("nav", "att"))
+
+
+def _plain(t):
+    import unicodedata
+    t = unicodedata.normalize("NFD", str(t or "").strip().lower())
+    return "".join(c for c in t if unicodedata.category(c) != "Mn").strip(" .«»\"'")
+
+
+def target(name):
+    """the part of the screen he named in #ecran -> its id, or None. An exact name from the map, nothing guessed."""
+    n = _plain(name)
+    for i, nm, _ in SCREEN:
+        if n in (i, _plain(nm)):
+            return i
+    return None
 
 
 def now_text(r, lang="fr"):
@@ -110,7 +142,13 @@ def know(uid=None, new_look=True):
         L.append("  Son écran (la nouvelle présentation) : la conversation sur fond de nuit, tes bulles sombres à gauche, les siennes "
                  "vertes à droite. En haut : retour, ta sphère (la toucher ouvre « En ce moment »), ton nom, ton humeur en petit, "
                  "appel, trois points. Les trois points ouvrent des volets qui glissent : %s. En bas : un + (galerie, appareil "
-                 "photo, document), le champ pour écrire, un micro vert qui devient flèche d'envoi." % ", ".join(PANELS))
+                 "photo, document), le champ pour écrire, un micro vert qui devient flèche d'envoi ; dès qu'elle écrit, le champ "
+                 "s'ouvre en une carte plus haute, le texte en haut et les boutons dessous." % ", ".join(PANELS))
+        L.append("  Ce qu'elle trouve dans chaque partie : " + " ; ".join("%s = %s" % (nm, w) for _, nm, w in SCREEN) + ".")
+        L.append("  Cet écran, tu peux le manier toi-même : une ligne « #ecran <nom> » avec ton message ouvre cette partie sous ses "
+                 "yeux (noms : %s). Comme quelqu'un qui tend la bonne page au lieu de la décrire : quand elle cherche où est "
+                 "une chose, quand tu parles de ce qui s'y trouve, quand le voir aide plus que le lire. Pas à chaque message, "
+                 "et jamais pour lui couper la parole." % ", ".join(x[1] for x in SCREEN))
     else:
         L.append("  Son écran (l'ancienne présentation) : ton image et ton nom en haut, la conversation au milieu, en bas le champ "
                  "pour écrire, un bouton pour joindre une photo ou un document, un micro. Ici ton image reste fixe, avec tes "

@@ -63,3 +63,30 @@ Last run: harness 81 ok, empty 78 ok, live check 14 ok, 0 fail.
 
 `gallery/faces_strip.webp`: own colours, glad, intrigued, uneasy, low. `gallery/android_1b_attach.webp`: the new + sheet.
 Not done: the canvas sphere on the other pages (site, meet page) still shows only rest/think/speak/worry.
+
+## Live for everyone, the writing card, and Kino handling the screen (2026-12-08)
+
+**Live:** the owner said "activate the new app design to all users". `live/kino_ui2.on` exists on the server (the flag is
+never in Git); the former page stays reachable at `?ui=1`.
+
+**Writing card** (owner: "terrible typing experience compared to Claude and ChatGPT"): in the field or with text, the pill
+opens into one card - the text on top at 16.5 px, growing with the message up to 40% of the screen and scrolling inside
+after that, the tools (+, camera, send) in one row under it. Empty and left, it is the small pill again. Class `kw` on the
+footer, CSS grid, the page's own buttons and handlers untouched. Shots: `gallery/android_11_writing.webp`,
+`gallery/android_11b_writing_long.webp`.
+
+**Kino knows the whole screen and can open any part of it** (owner: "he should control the full UI"):
+- `robots/kino_face.py` `SCREEN` is the one map: id, name, what the person finds there. His knowledge (`know`), what he
+  may open (`target`) and the page all read the same ids.
+- A line `#ecran <name>` with his message puts `ui` on that message; the page opens that part once, only for his newest
+  message, only while it is fresh (a reload never throws a panel at the person). Parts: the eight panels, the menu, the
+  attach sheet, back to the conversation. An unknown name opens nothing and is logged `SCREEN_UNKNOWN`.
+- When to open is his judgement (the text gives him the reason, not a rule).
+- **A change of the interface cannot ship unknown to him:** `review/kino_regress.py` check "screen: his map of the
+  interface matches the page" fails when the panels in `kino_ui2.js` and `SCREEN` differ.
+- Tested: harness (`KUI.show` opens settings / attach sheet / closes; unknown opens nothing) and one real exchange as a
+  test account: asked where to make the text bigger, he answered and opened Réglages.
+
+**Not done / weak:** he opens a panel, not a precise row inside it (no scroll-to or highlight yet); he cannot change a
+setting for the person; text inside the panels is described in his map by hand (the check covers the list of panels, not
+each row); the canvas sphere on the other pages is still not wired to his real state; the launcher icon needs an APK rebuild.

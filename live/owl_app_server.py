@@ -24069,6 +24069,16 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             cc["held"] = [h for h in cc.get("held") or [] if float(h.get("t") or 0) > _held_cut]
         if say:
             _m_ai = _chat_msg(cc, "ai", text=say, chips=[], quick=True, one=True, event=bool(event), ekind=str(event or "")[:90])
+            try:                                       # 2026-12-08 (owner: "he should control the full UI"): the part of the
+                _sc = [v for k, v in acts if k == "ecran" and v][:1]      # screen he opens goes with his message; the page opens it
+                if _sc and isinstance(_m_ai, dict):
+                    import kino_face as _KFs
+                    _to = _KFs.target(_sc[0])
+                    if _to:
+                        _m_ai["ui"] = _to
+                    _KO._log(cid, "SCREEN" if _to else "SCREEN_UNKNOWN", _sc[0][:60])
+            except Exception:
+                pass
             try:                                       # 2026-12-06 (roadmap: multimodal step 2): his own diagrams, checked
                 _rc()                                  # (numbers and short texts only) and drawn by the page
                 import kino_cards as _KCd

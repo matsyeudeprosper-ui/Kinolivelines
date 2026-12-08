@@ -142,8 +142,21 @@ html.ui2 #rbar{background:var(--k-glass);border:1px solid var(--k-line);border-r
 html.ui2 #jobd.on,html.ui2 #jobq.on{background:var(--k-glass);border:1px solid var(--k-line);border-radius:var(--r-3);margin:4px 14px 0;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 html.ui2 #menu{display:none!important}
 
+/* ---------- writing (owner 12-08: "it must feel great even for a long message"): once he is in the field or has text,
+   the pill opens into one card - the text on top, growing up to 40% of the screen, the tools in one row under it.
+   The page is not rebuilt: the footer becomes a grid and the pill lets its children through (class kw, set in kino_ui2.js) */
+html.ui2 footer.kw{display:grid;grid-template-columns:auto auto 1fr auto;align-items:center;column-gap:2px;row-gap:0;width:calc(100% - 20px);margin:0 auto max(10px,env(safe-area-inset-bottom));padding:6px 8px 8px;border-radius:26px;
+ background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,0) 46%),color-mix(in srgb,var(--k-bg) 78%,#2a3b45);border:1px solid var(--k-line2);box-shadow:0 10px 34px rgba(0,0,0,.5);transition:border-color .16s}
+html.ui2 footer.kw:focus-within{border-color:color-mix(in srgb,var(--k-acc) 42%,transparent)}
+html.ui2 footer.kw .box{display:contents}
+html.ui2 footer.kw #tx{grid-column:1/-1;grid-row:1;width:100%;min-height:62px;max-height:40vh;padding:10px 10px 6px;font-size:16.5px;line-height:1.5;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--k-line2) transparent;background:none;border:0;outline:0;resize:none}
+html.ui2 footer.kw #tx::-webkit-scrollbar{width:4px}html.ui2 footer.kw #tx::-webkit-scrollbar-thumb{background:var(--k-line2);border-radius:4px}
+html.ui2 footer.kw #att2{grid-column:1;grid-row:2;width:42px;height:42px;background:none;border:0;box-shadow:none}
+html.ui2 footer.kw #cam{grid-column:2;grid-row:2;width:42px;height:42px;color:var(--k-mut)}
+html.ui2 footer.kw #go{grid-column:4;grid-row:2;width:44px;height:44px;box-shadow:0 0 0 1px rgba(120,255,190,.35) inset,0 6px 16px rgba(22,190,110,.35)}
+html.ui2 footer.kw #go svg{width:21px;height:21px}
 /* ---------- the three ways to send something (opened by +): one glass sheet, three tiles */
-html.ui2 body>#atm{left:12px;right:12px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;padding:10px;gap:8px;border-radius:var(--r-5);
+html.ui2 body>#atm{left:12px;right:12px;bottom:calc(var(--fh,80px) + 12px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;padding:10px;gap:8px;border-radius:var(--r-5);
  background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 40%),color-mix(in srgb,var(--k-bg) 80%,#2a3b45);border:1px solid var(--k-line2);box-shadow:var(--k-sh);font-family:var(--k-font)}
 html.ui2 #atm.on{animation:kup .26s var(--k-ease)}
 html.ui2 #atm .katm{gap:10px;padding:16px 4px 13px;border-radius:var(--r-4);background:var(--k-glass2);border:1px solid var(--k-line);color:var(--k-ink);
