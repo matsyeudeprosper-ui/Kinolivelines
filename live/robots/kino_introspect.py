@@ -16,11 +16,6 @@ import io, json, os, re, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_introspect.json")
 _LK = __import__("kino_state").xlock("kino_introspect")
-# a cheap ear for "this message talks about how I feel" - only then is the check worth a call
-FEEL_RE = re.compile(r"\b(i feel|i'm feeling|feeling|i felt|my mood|tired|drained|worried|uneasy|proud|sad|irritated|annoyed|restless|"
-                     r"tender|glad|happy|sheepish|embarrassed|stung|frustrated|calm|nervous|excited|"
-                     r"je me sens|je suis (?:un peu |assez |très )?(?:fatigué|inquiet|fier|triste|agacé|content|gêné|nerveux)|"
-                     r"fatigué|inquiet|fierté|tristesse|agacé|gêné|ça me pèse)\b", re.I)
 
 SYSTEM = """You compare what an AI (Kino) just WROTE about his own inner state with what was MEASURED inside him at that moment
 (the readout is complete: if a feeling is not in it, it was not measured). If the message does not describe how he feels or why,

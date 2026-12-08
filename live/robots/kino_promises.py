@@ -17,8 +17,6 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 STORE = os.path.join(HERE, "kino_promises.json")
 _LOCK = __import__("kino_state").xlock("kino_promises")
-PROMISE = re.compile(r"[^.!?\n]*\b(from now on|i'll only|i will only|i'll always|i will always|i won't .{0,40} again|never again|"
-                     r"désormais|à partir de maintenant|dorénavant|je ne .{0,30} plus que|je dirai .{0,30} seulement)\b[^.!?\n]*[.!?]?", re.I)
 
 
 def _load():
@@ -38,13 +36,36 @@ def _mut(fn):
         return out
 
 
-def _stems(t):
-    return set(w[:6] for w in re.findall(r"[a-zà-ÿ0-9]{4,}", str(t).lower())) - {"from", "only", "will", "always", "désorm", "partir", "mainte"}
+def person_of(uid):
+    """one person = one record, whatever login they write from (persons.json)"""
+    try:
+        return (json.load(io.open(os.path.join(HERE, "persons.json"), encoding="utf-8")) or {}).get(uid) or uid
+    except Exception:
+        return uid
 
 
-def note_said(person, text, t=None):
-    """one of his messages: any standing promise in it, new or said again"""
-    found = [" ".join(m.group(0).split())[:200] for m in PROMISE.finditer(str(text or ""))]
+def _close(a, B, bar=0.78):
+    """index of the text of B that MEANS the same as a, or None. Meaning comes from the multilingual embedding
+    (kino_recall.similar); when it does not answer, only the very same sentence counts - words are never matched."""
+    if not B:
+        return None
+    na = " ".join(str(a).lower().split())
+    for i, b in enumerate(B):
+        if " ".join(str(b).lower().split()) == na:
+            return i
+    try:
+        sim = __import__("kino_recall").similar(a, B)
+    except Exception:
+        sim = None
+    if not sim:
+        return None
+    i = max(range(len(sim)), key=lambda k: sim[k])
+    return i if sim[i] >= bar else None
+
+
+def note_standing(person, texts, t=None):
+    """the standing promises a reading found in one of his messages (kino_commit.extract_read): new, or said again"""
+    found = [" ".join(str(x).split())[:200] for x in (texts or []) if str(x or "").strip()]
     if not found:
         return
 
@@ -52,11 +73,10 @@ def note_said(person, text, t=None):
         P = d.setdefault(person, {})
         L = P.setdefault("promises", [])
         for s in found:
-            sw = _stems(s)
-            old = next((x for x in L if len(sw & _stems(x["text"])) >= max(2, 0.5 * min(len(sw), len(_stems(x["text"]))))), None)
-            if old:
-                old["n"] += 1
-                old["last"] = float(t or time.time())
+            i = _close(s, [x["text"] for x in L])
+            if i is not None:
+                L[i]["n"] += 1
+                L[i]["last"] = float(t or time.time())
             else:
                 L.append({"text": s, "t": float(t or time.time()), "last": float(t or time.time()), "n": 1})
         P["promises"] = L[-20:]
@@ -130,7 +150,7 @@ def insights_line(person, ai_texts):
     one often says it once, in passing, at a calm moment; it builds trust and lets the other check it"""
     D = _load().get(person) or {}
     told = D.get("told") or {}
-    said = _stems(" ".join(ai_texts[-3:]))
+    said = [str(x) for x in ai_texts[-3:] if str(x or "").strip()]
     found = []
     for kind, L in (D.get("estimates") or {}).items():
         L = L[-12:]
@@ -147,7 +167,7 @@ def insights_line(person, ai_texts):
     for key, txt in found:
         if key in told:
             continue
-        if len(_stems(txt) & said) >= 3:              # he just said it - told
+        if _close(txt, said, bar=0.72) is not None:   # he just said it (by meaning) - told
             _mut(lambda d, key=key: d.setdefault(person, {}).setdefault("told", {}).__setitem__(key, time.time()))
             continue
         out.append(txt)

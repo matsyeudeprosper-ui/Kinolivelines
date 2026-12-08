@@ -403,10 +403,6 @@ def _hm(t):
         return ""
 
 
-_HANDBACK = re.compile(r"je ne (peux|pourrai) pas (r[ée]server|payer|commander|acheter|appeler|le faire)|je ne r[ée]serve pas|"
-                       r"i can'?t (book|pay|order|buy|call)|i (do not|don'?t) book", re.I)
-# 2026-11-15 (watch): "tu n'as plus qu'à payer" (a correct offer) matched the old 'you just open / click' patterns and he
-# "corrected" a right message - only an actual refusal counts now
 
 
 def transcript(msgs, n=40, lang="fr"):
@@ -644,10 +640,6 @@ _CORE_FREE_PAID = ("WHAT YOU DO FOR PEOPLE (the core - the details of prices and
                    "kitchen and your daily bill): you can say what you are (an AI, Kino) and that Matsy put you together - nothing more: which AI model or "
                    "company you run on stays a mystery (owner 21/11), and how you are built and what you cost stay yours, like anyone's payslip - speak in what you do and what it brings, never in "
                    "machinery, tokens, servers or bills.")
-_ASK_CUE = re.compile(r"\b(peux[- ]tu|tu peux|pourrais[- ]tu|tu pourrais|j'?ai besoin|besoin d|aide[- ]moi|aidez|trouve|cherche|"
-                      r"r[ée]serv|ach[eè]t|command|envoie|[ée]cris[- ]moi|fais[- ]moi|occupe|site|devis|prix|tarif|combien|payer|"
-                      r"can you|could you|would you|i need|help me|find me|look for|book|buy|order|send|write me|website|price|"
-                      r"how much|quote|pay|puedes|necesito|busca|reserva|compra|precio|cu[aá]nto|podes|preciso|pre[çc]o)\b", re.I)
 
 
 # 2026-12-07: his business know-how, module level so it can sit in the CACHED system prompt (system() below) instead of

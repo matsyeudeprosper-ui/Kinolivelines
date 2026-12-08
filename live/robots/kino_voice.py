@@ -39,29 +39,6 @@ BUDGET = 3
 RECENT = None            # set by the server: RECENT(uid, cid) -> [(t, text)] Kino's texts in the member's OTHER chats (last 30 min)
 PRESENT = None           # set by the server: PRESENT(uid) -> bool, they are in the app (engine 5: budget 5/h instead of 3)
 
-HEDGE = re.compile(r"(à vue de nez|je (regarde|vérifie|jette un [oœ]e?il|te sors|me renseigne|vais (regarder|vérifier|voir)|m'y mets|m'en occupe)|"
-                   r"deux secondes|un instant|je te (le )?dis (juste après|dans|tout de suite)|je reviens|i['’]?m (checking|looking|pulling|on it)|"
-                   r"let me (check|look|pull)|one sec|back (with|in))", re.I)
-SERMON = {
-    "test_not_promise": re.compile(r"test (passé|réussi)[^.!?]{0,40}(pas|jamais) une promesse|(pas|jamais) une promesse", re.I),
-    "ghost_weeks": re.compile(r"(3|trois)\s?(à|-|a|ou)\s?(4|quatre) semaines|(trois|3)[ -](4|quatre)?\s?semaines (de |en )?(fantôme|ghost)|"
-                             r"semaines (de |en )?(fantôme|ghost)", re.I),
-    "your_decision": re.compile(r"c'est (toi qui décide|ta décision)|ta décision|your (call|decision)", re.I),
-    "account_safe": re.compile(r"ton compte (réel )?(n'est pas touché|reste intact|n'est jamais touché)|your (real )?account (is|stays) (untouched|intact)", re.I),
-    "nothing_alone": re.compile(r"rien ne (part|se lance) (tout )?seul|nothing (starts|goes live) (on its own|by itself)", re.I),
-    "not_measured": re.compile(r"(c'est|c'est une|une) intuition,? pas (du |une )?mesur|pas (du )?mesuré|not measured", re.I),
-    "password": re.compile(r"avec ton mot de passe|with your (trading )?password", re.I),
-}
-ASKED = {
-    "test_not_promise": r"promesse|promise|garanti|sûr",
-    "ghost_weeks": r"fantôme|ghost|semaine|week|combien de temps|how long",
-    "your_decision": r"décide|decide|je veux|je vais|on le met|put it|lance",
-    "account_safe": r"compte|account|argent|money|réel|real",
-    "nothing_alone": r"automatique|tout seul|alone|live|auto",
-    "not_measured": r"mesur|preuve|proof|sûr|certain",
-    "password": r"mot de passe|password|compte|account",
-}
-CLOSER = re.compile(r"^(mon avis( franc)?\s?:\s?|honnêtement[,:]\s?|franchement[,:]\s?|my (honest )?(take|view)\s?:\s?|honestly[,:]\s?)", re.I)
 _SENT = re.compile(r"(?<=[.!?])\s+")
 
 
@@ -105,97 +82,13 @@ def _told_save(d):
 
 
 def told_block(uid, lang="fr"):
-    """for the prompt: the lines this member has heard enough (count >= 2 in 7 days)"""
-    d = _told_load().get(str(uid)) or {}
-    now = time.time()
-    hot = [k for k, v in d.items() if int(v.get("n") or 0) >= 2 and now - float(v.get("last") or 0) < 7 * 86400]
-    if not hot:
-        return ""
-    names = {"test_not_promise": "a passed test is not a promise", "ghost_weeks": "the 3-4 weeks of ghost", "your_decision": "it is their decision",
-             "account_safe": "their real account is untouched", "nothing_alone": "nothing goes live on its own", "not_measured": "it is an intuition, not measured",
-             "password": "with their password"}
-    return "ALREADY SAID ENOUGH (they heard each of these at least twice this week - do not say them again unless they ask): %s." % "; ".join(names.get(k, k) for k in hot)
-
-
-def _cut_told(uid, text, last_user, cid):
-    """count the sermon lines in the text; remove a sentence whose line was already told twice this week, unless asked"""
-    if not text or not uid:
-        return text
-    d = _told_load()
-    u = d.setdefault(str(uid), {})
-    now = time.time()
-    S = _sentences(text)
-    out, cut = [], []
-    for s in S:
-        keep = True
-        for key, rx in SERMON.items():
-            if not rx.search(s):
-                continue
-            v = u.setdefault(key, {"n": 0, "last": 0})
-            fresh = now - float(v.get("last") or 0) < 7 * 86400
-            n = int(v.get("n") or 0) if fresh else 0
-            asked = bool(re.search(ASKED.get(key, r"$^"), str(last_user or ""), re.I))
-            if n >= 2 and not asked and len(S) > 1:
-                keep = False
-                cut.append(key)
-            else:
-                v["n"], v["last"] = n + 1, now
-            break
-        if keep:
-            out.append(s)
-    if cut:
-        _log(cid, "TOLD_CUT", ",".join(cut))
-        try:
-            _told_save(d)
-        except Exception:
-            pass
-        return " ".join(out).strip() or text
-    try:
-        _told_save(d)
-    except Exception:
-        pass
-    return text
+    """retired 2026-12-08 (owner: no word lists): 'lines heard enough' were counted with French/English phrase lists. His own
+    repeats are now seen by meaning (kino_said self-statements, the day's reading in kino_scorecard)."""
+    return ""
 
 
 def note_told(uid, text):
-    """count the sermon lines in a sent text without cutting anything (the judge decides; this is its data)"""
-    if not text or not uid:
-        return
-    try:
-        d = _told_load()
-        u = d.setdefault(str(uid), {})
-        now = time.time()
-        hit = False
-        for s in _sentences(text):
-            for key, rx in SERMON.items():
-                if rx.search(s):
-                    v = u.setdefault(key, {"n": 0, "last": 0})
-                    fresh = now - float(v.get("last") or 0) < 7 * 86400
-                    v["n"], v["last"] = (int(v.get("n") or 0) if fresh else 0) + 1, now
-                    hit = True
-                    break
-        if hit:
-            _told_save(d)
-    except Exception:
-        pass
-
-
-def _cut_closer(text, prev_ai_texts, cid):
-    """the same opener word closing three messages in a row: keep the sentence, drop the formula"""
-    S = _sentences(text)
-    if not S or not CLOSER.match(S[-1]):
-        return text
-    n = 0
-    for pt in prev_ai_texts[-3:]:
-        ps = _sentences(pt)
-        if ps and CLOSER.match(ps[-1]):
-            n += 1
-    if n >= 2:
-        S[-1] = CLOSER.sub("", S[-1], count=1)
-        S[-1] = S[-1][:1].upper() + S[-1][1:]
-        _log(cid, "CLOSER_CUT")
-        return " ".join(S)
-    return text
+    return
 
 
 def post(c, m):
@@ -231,8 +124,7 @@ def post(c, m):
                     sc = 2.0
                 if sc > best:
                     best, bi = sc, j
-            _ct = re.sub(r"^(petite (correction|nuance|précision)|correction|précision|je me (corrige|reprends)|small (correction|fix)|quick fix)\s*[:,\-–]\s*",
-                         "", text.strip(), flags=re.I)
+            _ct = text.strip()
             S[bi] = (_ct[:1].upper() + _ct[1:]) if _ct else text.strip()
             x["text"] = " ".join(S)
             x["fixed"] = 1
@@ -273,12 +165,6 @@ def post(c, m):
                     return ("drop", "said in another chat")
         except Exception:
             pass
-    # -- told + closer ------------------------------------------------------------------------------------------------
-    prev_ai = [str(x.get("text") or "") for x in msgs if x.get("role") == "ai" and x.get("text")][-3:]
-    if text and not m.get("err"):
-        text = _cut_told(uid, text, (lu or {}).get("text"), cid)
-        text = _cut_closer(text, prev_ai, cid)
-        m["text"] = text
     # -- merge: build/follow reply onto the quick reply of the same member message ----------------------------------
     if m.get("follow") and ai_after:
         qi, q = ai_after[-1]
@@ -286,9 +172,9 @@ def post(c, m):
             qt = str(q.get("text") or "")
             if not text.strip():
                 return ("append", m)
-            if HEDGE.search(qt) and len(qt) <= 260 or _overlap(qt, text) >= 0.6:
+            if _overlap(qt, text) >= 0.6:
                 q["text"] = text
-                how = "hedge replaced" if HEDGE.search(qt) else "repeat replaced"
+                how = "repeat replaced"
             else:
                 q["text"] = qt.rstrip() + "\n\n" + text.strip()
                 how = "result appended"

@@ -20102,15 +20102,6 @@ def _on_claim(cid, say, sysp, lang="fr", up=""):
                        % (say, "French" if lang != "en" else "English"), models=("sonnet",), timeout=90, warm=False)
         bad = [str(x)[:200] for x in (v.get("unsupported") or [])] if isinstance(v, dict) else []
         corr = str((v or {}).get("say") or "").strip() if isinstance(v, dict) else ""
-        try:                                           # 2026-10-24 11:15: a French correction folded into an English bubble
-            import kino_deed as _KDl
-            if corr and _KDl.lang_of(say, lang) != _KDl.lang_of(corr, lang):
-                v2 = W.ask_json(sysp, "Rewrite this sentence in %s, same meaning, nothing else: <<<%s>>>\nAnswer {\"say\": \"...\"}" % (
-                    "English" if _KDl.lang_of(say, lang) == "en" else "French", corr), models=("haiku", "sonnet"), timeout=40, warm=False)
-                if isinstance(v2, dict) and 10 < len(str(v2.get("say") or "")) < 600:
-                    corr = str(v2["say"]).strip()
-        except Exception:
-            pass
         try:
             io.open(os.path.join(DIR, "robots", "claims.log"), "a", encoding="utf-8").write("%s %s unsupported=%s | %s\n" % (
                 time.strftime("%m-%d %H:%M:%S"), cid, bad, str(say)[:160].replace("\n", " ")))
@@ -24529,10 +24520,6 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _companion_deliver(user, cid, say, important)
         else:                                          # 2026-11-03 (owner: "like WhatsApp, a push for new messages")
             _kino_msg_push(user, cid, say, urgent=any(k == "urgent" for k, _ in acts))
-        try:                                           # kino_promises: a standing promise in what he just said
-            __import__("kino_promises").note_said(_person(uid), say)
-        except Exception:
-            pass
     try:
         open(os.path.join(DIR, "robots", "kino_timing.log"), "a", encoding="utf-8").write("%s %s ev=%s first=%.1f total=%.1f ctx=%.2f one=1 split=%s\n" % (
             time.strftime("%m-%d %H:%M:%S"), cid, (event or "-")[:14].replace(" ", "_"), (r["first"] + _tctx1) if r.get("first") else -1,
@@ -25874,7 +25861,7 @@ def _companion_tick():
                     _mem_note_safe(uid, lambda mm: mm.__setitem__("scorecard", _dys))
                     _rc()
                     import kino_scorecard as _KSC
-                    threading.Thread(target=_KSC.save, args=(uid, _dys), daemon=True).start()
+                    threading.Thread(target=_KSC.save, args=(uid, _dys, _rc().W), daemon=True).start()
             except Exception:
                 pass
             try:                                       # 2026-10-23 (owner: "nothing of his own to tell"): true things to tell, every 3 h
@@ -26932,9 +26919,9 @@ def _kino_tics_night():
     hab = ""
     try:                 # 2026-10-31 (owner: "natural human behaviour"): the same rereading notices his habits of talk, from the
         import kino_scorecard as _KSCh   # day's measured card - redoing what the other just said, how often he asked something
-        _sc = _KSCh.score_day("kino", time.strftime("%Y-%m-%d", time.gmtime(now - 86400)))
+        _sc = _KSCh.score_day("kino", time.strftime("%Y-%m-%d", time.gmtime(now - 86400)), _rc().W)
         _rp = int(_sc.get("replies") or 0)
-        if _rp >= 5:
+        if _rp >= 5 and _sc.get("mirror_pct") is not None:      # the day was read by meaning; no reading = no remark
             hab = ("en relisant mes réponses d'hier à lui (%d), j'ai remarqué que %d commençaient par redire ce qu'il venait d'écrire, "
                    "et que %d se terminaient par une vraie question." % (
                        _rp, round((_sc.get("mirror_pct") or 0) * _rp / 100.0), round((_sc.get("question_pct") or 0) * _rp / 100.0)))
@@ -27042,13 +27029,6 @@ def _kino_night_mind():
         import kino_mind as _KM
         _KM.reflect()
         _KM.build_playbook()
-        try:              # 2026-10-20 (owner list 8 item 2): the nightly humanity exam on made-up conversations
-            # 2026-11-05 (cost, measured by the named log: ~23 old-engine calls, 1.35 $ a run): every 3rd night, like the probe
-            if int(time.time() // 86400) % 3 == 0:
-                import kino_exam as _KX
-                _KX.run()
-        except Exception:
-            pass
         try:              # 2026-10-23 (engine 2): the day's conversations become episodes; weekly, episodes become facts
             import kino_episodes as _KE
             _KE.night(users(), lambda u: [x for x in (_chat_load(u, y["id"]) for y in (chat_list(u).get("chats") or [])[:12]) if x],

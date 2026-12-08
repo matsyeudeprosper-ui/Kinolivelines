@@ -33,21 +33,6 @@ RECENT_S = 120
 KINDS = ("test", "build", "luck", "ghost", "measure")
 _SENT = re.compile(r"(?<=[.!?])\s+")
 
-# -- the action claims, by kind (French and English, first person, present/near future) --------------------------------
-_LAUNCH = r"(je (lance|relance|démarre|envoie|mets en route|le passe|la passe|passe)|c'est parti|ça part|je (le |la )?(fais|mets) (passer|partir)|" \
-          r"i'?m (sending|launching|starting|kicking off|running)|launching|sending it|kicking off|starting it|i (launch|start|run|send))"
-CLAIM = {
-    "luck": re.compile(r"\b" + _LAUNCH + r"\b[^.!?]{0,50}\b(test de chance|luck test|tirages?|draws)\b", re.I),
-    "test": re.compile(r"\b" + _LAUNCH + r"\b[^.!?]{0,40}\b(test|essai|réplay|replay)\b(?! de chance)(?!.*luck test)", re.I),
-    "build": re.compile(r"\b(je (le |la |te le |te la )?(construis|monte|assemble|bâtis|reconstruis|remonte|prépare le robot|fabrique)|"
-                        r"je (suis en train de|vais) (le |la )?(construire|monter|assembler)|i'?m building|i build it|building it|"
-                        r"i'?ll build it|it'?s building|let me build)\b", re.I),
-    "ghost": re.compile(r"\b(je (le |la )?mets en (mode )?fantôme|je lance le fantôme|putting it in ghost|starting (the )?ghost|ghost mode now)\b", re.I),
-}
-_NOT_NOW = re.compile(r"\b(demain|plus tard|tomorrow|later|ce soir|tonight|cette nuit|lundi|la semaine prochaine|next week|quand tu|dès que tu|"
-                      r"si tu|once you|when you|if you|après ton|after your)\b", re.I)
-_PAST = re.compile(r"\b(j'ai lancé|je l'ai lancé|lancé hier|i launched|i sent it (earlier|already)|déjà lancé|already (queued|running|launched))\b", re.I)
-
 # -- what the tools can and cannot do: a sentence matching a "cannot" is replaced by its reason ----------------------------
 CAN = {
     "cannot": [
@@ -211,124 +196,15 @@ def can_block(lang="fr"):
             "WHERE THINGS ARE IN THE APP: %s" % ("; ".join(L), " | ".join(N), ui))
 
 
-def cannot_hit(sentence, lang="fr"):
-    for x in _can().get("cannot", []):
-        try:
-            if re.search(x["rx"], sentence, re.I):
-                return x.get("en" if lang == "en" else "fr") or x.get("fr")
-        except Exception:
-            continue
-    return None
-
-
 # ---------------------------------------------------------------- bind ---------------------------------------------------
 def _T(lang, fr, en):
     return en if lang == "en" else fr
 
 
-_EN_W = re.compile(r"\b(the|and|you|your|it|is|are|i'?m|i'?ll|now|test|with|that|this|here|again|right|when|what)\b", re.I)
-_FR_W = re.compile(r"\b(le|la|les|et|tu|ton|ta|tes|est|sont|je|on|maintenant|avec|que|ce|cette|ici|encore|quand|quoi|pas|une|un|des)\b", re.I)
-
-
-def lang_of(text, default="fr"):
-    """the language the bubble is written in (its replacements must match it)"""
-    e, f = len(_EN_W.findall(text or "")), len(_FR_W.findall(text or ""))
-    if e == f:
-        return default
-    return "en" if e > f else "fr"
-
-
 def bind(c, m, intent=None, lang="fr", H=None):
-    """the gate at send time (see module doc). Never touches the app: H = {"check": fn(c) -> 'ok'|'open'|'no'|'none',
-    "building": fn(cid) -> bool}. Returns m with its text possibly rewritten, m["deed"] = what happened, m["deed_todo"] = the
-    actions the server must start once the bubble is saved."""
-    text = str(m.get("text") or "")
-    if not text.strip() or m.get("err"):
-        return m
-    intent, H = intent or {}, H or {}
-    cid = c.get("id")
-    lang = lang_of(text, lang)
-    S = _SENT.split(text.strip())
-    out, did, todo = [], [], []      # out = (sentence, replacement) pairs
-    t = c.get("test") or {}
-    for s in S:
-        s2 = s
-        reason = cannot_hit(s, lang)
-        if reason:
-            s2 = reason
-            did.append("cannot")
-            _log(cid, "CANNOT", s[:120])
-        elif not _NOT_NOW.search(s) and not _PAST.search(s):
-            kind = next((k for k in ("luck", "ghost", "build", "test") if CLAIM[k].search(s)), None)
-            if kind == "test":
-                if intent.get("act") == "test" or t.get("state") in ("queued", "running") or recent(cid, "test"):
-                    did.append("test_ok")
-                else:
-                    try:
-                        st = H["check"](c) if H.get("check") else "ok"
-                    except Exception:
-                        st = "ok"
-                    if not c.get("robot"):
-                        s2 = _T(lang, "Je ne peux pas lancer de test ici : il n'y a pas encore de robot dans cette conversation.",
-                                "I can't start a test here: there is no robot in this conversation yet.")
-                        did.append("test_norobot")
-                    elif st == "none":
-                        s2 = _T(lang, "Avant le test, je te mets les 5 derniers moments où il aurait tradé juste en dessous : ✅ ou ❌ sous chacun, puis il part.",
-                                "Before the test, I'm putting the last 5 moments where it would have traded right below: ✅ or ❌ under each one, then it runs.")
-                        todo.append("fires")
-                        did.append("test_fires")
-                    elif st != "ok":
-                        s2 = _T(lang, "Le test attend tes ✅ / ❌ sous chaque moment, dans la conversation : dès que c'est fait, il part.",
-                                "The test waits for your ✅ / ❌ under each moment, in the conversation: as soon as that's done, it goes.")
-                        did.append("test_blocked")
-                    else:
-                        todo.append("test")
-                        did.append("test_launch")
-                    _log(cid, "TEST_CLAIM", "%s -> %s" % (s[:80], did[-1]))
-            elif kind == "build":
-                if intent.get("build") or recent(cid, "build") or (H.get("building") and H["building"](cid)):
-                    did.append("build_ok")
-                else:
-                    if c.get("robot") is not None or c.get("idea_pending") or c.get("idea"):
-                        todo.append("build")
-                        did.append("build_launch")
-                    else:
-                        s2 = _T(lang, "Je le monte dès que l'idée est posée : dis-moi le marché et quand il entre.",
-                                "I'll build it as soon as the idea is set: tell me the market and when it gets in.")
-                        did.append("build_noidea")
-                    _log(cid, "BUILD_CLAIM", "%s -> %s" % (s[:80], did[-1]))
-            elif kind == "luck":
-                if intent.get("act") == "luck" or recent(cid, "luck"):
-                    did.append("luck_ok")
-                else:
-                    s2 = _T(lang, "Le test de chance se met en file tout seul quand le test normal est bon ; je ne le lance pas à la main.",
-                            "The luck test queues itself once the normal test is good; I don't start it by hand.")
-                    did.append("luck_rewrite")
-                    _log(cid, "LUCK_CLAIM", s[:80])
-            elif kind == "ghost":
-                if intent.get("act") in ("ghost", "duel") or recent(cid, "ghost"):
-                    did.append("ghost_ok")
-                elif c.get("robot"):
-                    todo.append("ghost")
-                    did.append("ghost_launch")
-                    _log(cid, "GHOST_CLAIM", "%s -> launch" % s[:80])
-                else:
-                    s2 = _T(lang, "Le mode fantôme se lance depuis la conversation du robot lui-même ; ouvre-la et je le mets en route là-bas.",
-                            "Ghost mode starts from the robot's own conversation; open it and I'll start it there.")
-                    did.append("ghost_rewrite")
-                    _log(cid, "GHOST_CLAIM", s[:80])
-        if s2 != s:
-            out.append((s, s2))
-    if did:
-        m["deed"] = did
-    if todo:
-        m["deed_todo"] = todo
-    if out:
-        new = text
-        for s, s2 in out:
-            new = new.replace(s, s2, 1)
-        m["text"] = new
-        _log(cid, "REWRITE", ",".join(did))
+    """retired 2026-12-08 (owner: no word lists). This gate looked for French/English launch phrases in his sentence and rewrote
+    it. What he says he will do is now read by meaning after every message (kino_commit.extract_read) and what he may say is
+    judged by a model (kino_judge); the jobs ledger below stays the truth about what really started."""
     return m
 
 

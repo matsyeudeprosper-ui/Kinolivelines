@@ -18,9 +18,6 @@ STORE = os.path.join(HERE, "kino_said.json")
 LOG = os.path.join(HERE, "kino_said.log")
 _LOCK = __import__("kino_state").xlock("kino_said")
 KINDS = ("taste", "experience", "habit", "opinion", "trait")
-FIRST_PERSON = re.compile(r"\b(je|j['’]|moi|perso|mon|ma|mes)\b", re.I)
-# trading talk is handled by his opinions ledger (kino_self opinions) - not here
-TRADING = re.compile(r"\b(robot|trade|trading|test|stop|lot|bitcoin|btc|nasdaq|or\b|gold|xau|march[ée]|compte|drawdown|backtest|pips?|spread)\b", re.I)
 
 EXTRACT_SYSTEM = """You read ONE message that Kino (an AI friend inside a trading app) just sent to a member. List what Kino states
 about HIMSELF in it: a taste (a film, a kind of story, music, food, a way of spending time), an experience he claims
@@ -159,31 +156,10 @@ def block(limit=24):
         return ""
 
 
-SHARE = re.compile(r"\b(perso\b|moi,? (je|j['’])|moi[- ]même|de mon côté|j['’]aime|j['’]adore|je préfère|je trouve que|ça me (touche|fait|reste|marque)|"
-                   r"je me (fais|souviens|suis dit)|j['’]ai (vu|lu|remarqué|appris|passé|bossé|regardé|parié|testé)|mon (robot|pari|avis)|cette nuit j|"
-                   r"aujourd['’]hui j|ce que j['’]en pense|à mon avis|personally|i (like|love|prefer|think|remember|noticed|spent|bet)\b)", re.I)
-ASK = re.compile(r"\?\s*(\n|$)|\b(et toi|toi,? t|tu (es|fais|penses|préfères|vois|trouves|as)|you\b.*\?)", re.I)
-
-
 def balance(msgs, n=12):
-    """2026-10-25 (owner: "don't let the conversation be about me only - he should share a lot about himself, otherwise it is an
-    interview"). Measured on his last n bubbles: how many asked them something, how many gave something of his own. A line for
-    the prompt and the judge; empty when balanced or too early."""
-    try:
-        ai = [m for m in (msgs or []) if m.get("role") == "ai" and m.get("text")][-n:]
-        if len(ai) < 4:
-            return {"asked": 0, "shared": 0, "text": ""}
-        return {"asked": 0, "shared": 0, "text": ""}    # 2026-11-22 (owner: no word lists) - his instincts carry this now
-        asked = shared = 0
-        txt = ""
-        if asked >= shared + 2:
-            txt = ("BALANCE OF THIS CONVERSATION (measured on your last %d messages): you asked them %d times and gave something of "
-                   "yours %d times - it is turning into an interview. THIS message gives before it asks: a taste of yours, what you did "
-                   "today (the lab, your robot, a bet), what you think of what they named, a memory of a call or a test - from WHAT YOU "
-                   "HAVE SAID ABOUT YOURSELF and your material; no question at all is fine." % (len(ai), asked, shared))
-        return {"asked": asked, "shared": shared, "text": txt}
-    except Exception:
-        return {"asked": 0, "shared": 0, "text": ""}
+    """retired 2026-11-22 (owner: no word lists): asked-vs-shared was counted with French phrases. What his messages DO is now
+    heard by the reading of each exchange (kino_read 'kino_did') and by the day's reading (kino_scorecard.read_day)."""
+    return {"asked": 0, "shared": 0, "text": ""}
 
 
 def resolve(sid, keep=True):

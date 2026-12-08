@@ -1,5 +1,8 @@
 """Kino's daily humanity scorecard on REAL conversations (owner 2026-10-23: "does it feel human yet?" - judged by eye until
-now). Measured per member and per UTC day, from the chat files and the logs, no model call:
+now). Measured per member and per UTC day, from the chat files and the logs. What a line MEANS (saying back, a stock
+opening, a menu of subjects, sharing, disagreeing, closing the door, their laugh, their 'what?') comes from ONE reading of
+the day by a model, in any language (owner 2026-11-22: no word lists) - read_day(), kept in lab/kino_scorecard_read.json.
+No reading for a day = those numbers are None and nothing is decided from them:
 
   mirror      replies whose first sentence mostly repeats the member's words (restate-and-approve)
   closers     door-closing lines ("je te laisse", "bonne soirée") while the member was there
@@ -21,19 +24,80 @@ from datetime import datetime, timezone, timedelta
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIVE = os.path.dirname(HERE)
 F = os.path.join(LIVE, "lab", "kino_scorecard.json")
-_OPEN = re.compile(r"^\s*(ah|ha|haha|voilà|exactement|c'est ça|tu as raison|t'as raison|je te l'accorde)\b", re.I)
-_DIS = re.compile(r"\b(mouais|pas d'accord|je (ne )?(crois|pense) pas|je parie le contraire|au contraire|franchement non|je dirais plutôt|"
-                  r"pas sûr|je ne suis pas sûr|je te suis pas|moi je (préfère|ferais)|i disagree|not sure|i'd rather|i don't think)\b", re.I)
-_CLOSERS = ("je te laisse", "bonne soirée", "bon vendredi", "bonne nuit", "profite de ta soirée", "i'll leave you", "good night")
-# 2026-10-24 (owner): "tu veux qu'on parle de quoi ?", "si tu veux, on peut parler de X, ou juste...", "on peut repartir sur..." -
-# a menu of topics or a permission to switch subject; a friend just changes the subject
-_MENU = re.compile(r"tu veux (qu['’]on )?parle(r)? de quoi|si tu veux,? (on|ce soir on|on peut|je peux aussi)\b|on peut (aussi|tout aussi bien) (repartir|parler|rester|continuer)|"
-                   r"\bou juste [^.?!]{3,60}[.?!]?\s*$|tu pr[ée]f[èe]res (qu['’]on|parler|qu[e’'] ?l['’]on)|what do you want to talk about|if you want,? we can",
-                   re.I | re.M)
+READ_F = os.path.join(LIVE, "lab", "kino_scorecard_read.json")
+READ_KEYS = ("mirror", "opener", "menu", "asked", "shared", "disagree", "closer", "lost", "laugh")
+READ_SYSTEM = """You reread one day of a real conversation between Kino (an AI friend) and one person, in whatever language or
+languages they wrote. Every line has a number. K = Kino wrote it (K* = a message of his own initiative, not a reply), P = the
+person wrote it. Judge each line by what it MEANS and DOES in the exchange, never by particular words.
+Give the numbers of Kino's lines that:
+ "mirror": open by saying back what the person just wrote before adding anything (restate-and-approve)
+ "opener": open with a stock interjection or an agreement formula - the filler start a speaker falls back on
+ "menu": ask the person what to talk about, lay out a menu of subjects, or ask permission to change subject, instead of choosing
+ "asked": ask the person something about themselves or their life
+ "shared": give something of his own - a taste, an opinion, something he did or noticed, a memory
+ "disagree": take a different view from the person's, or push back on what they said
+ "closer": send the person away or close the talk (wishing a good evening, letting them go) while the person was still there
+           and had not said goodbye
+And the numbers of the person's lines that:
+ "lost": show they did not understand what Kino had just said
+ "laugh": show real amusement at something Kino said (not a polite token)
+A line can be in several lists or in none. Reply with JSON only:
+{"mirror": [], "opener": [], "menu": [], "asked": [], "shared": [], "disagree": [], "closer": [], "lost": [], "laugh": []}"""
 
 
 def _words(t):
-    return re.findall(r"[a-zà-ÿ']{3,}", str(t or "").lower())
+    return re.findall(r"\w{3,}", str(t or "").lower())           # any script: used for sizes and repeats, never for meaning
+
+
+def _read_load():
+    try:
+        return json.load(open(READ_F, encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def read_day(uid, day, msgs, W, log=None):
+    """ONE reading of the day's lines by a model -> {key: count} + what it covered; stored. None when no model answered (the
+    card then shows None for these numbers - it never falls back to matching words)."""
+    lines, kind = [], {}
+    for m in msgs[-140:]:
+        tx = " ".join(str(m.get("text") or "").split())[:280]
+        if not tx:
+            continue
+        n = len(lines) + 1
+        kind[n] = "P" if m["role"] == "user" else ("K*" if m.get("event") else "K")
+        lines.append("%d %s: %s" % (n, kind[n], tx))
+    if not lines or W is None:
+        return None
+    try:
+        j = W.ask_json(READ_SYSTEM, "THE DAY:\n%s\n\nJSON only." % "\n".join(lines), models=("haiku", "sonnet"), timeout=90, log=log, warm=False)
+    except Exception:
+        j = None
+    if not isinstance(j, dict) or not any(k in j for k in READ_KEYS):
+        return None
+    R = {"n_lines": len(lines), "t": time.time(), "last_t": float(msgs[-1].get("t") or 0)}
+    for k in READ_KEYS:
+        want = "P" if k in ("lost", "laugh") else "K"
+        nums = set()
+        for x in j.get(k) or []:
+            try:
+                x = int(x)
+            except Exception:
+                continue
+            if kind.get(x, "").startswith(want):
+                nums.add(x)
+        R[k] = len(nums)
+        if k in ("mirror", "opener"):                     # these two are counted on replies only
+            R[k] = sum(1 for x in nums if kind.get(x) == "K")
+    D = _read_load()
+    D.setdefault(day, {})[uid] = R
+    for old in sorted(D)[:-45]:
+        D.pop(old, None)
+    os.makedirs(os.path.dirname(READ_F), exist_ok=True)
+    tmp = READ_F + ".tmp"
+    io.open(tmp, "w", encoding="utf-8").write(json.dumps(D, ensure_ascii=False, indent=1))
+    os.replace(tmp, READ_F)
+    return R
 
 
 def _shape(t):
@@ -57,7 +121,7 @@ def _person(uid):
     return p, {p} | {k for k, v in P.items() if v == p}
 
 
-def score_day(uid, day=None):
+def score_day(uid, day=None, W=None):
     day = day or time.strftime("%Y-%m-%d", time.gmtime())
     t0, t1 = _day_bounds(day)
     uid, uids = _person(uid)
@@ -81,37 +145,23 @@ def score_day(uid, day=None):
     S["member_msgs"], S["replies"], S["own_msgs"] = len(users), len(replies), len(own)
     if not replies:
         return S
-    # mirror: first sentence of the reply vs the member's last message
-    mir = 0
-    last_user = None
-    by_cid = {}
-    for m in msgs:
-        if m["role"] == "user":
-            by_cid[m["cid"]] = m
-        elif not m.get("event") and m.get("text"):
-            lu = by_cid.get(m["cid"])
-            if lu:
-                a = set(_words(lu.get("text")))
-                first = re.split(r"(?<=[.!?])\s+", str(m["text"]).strip())[0]
-                b = set(_words(first))
-                if a and b and len(a & b) >= max(2, 0.5 * len(b)):
-                    mir += 1
-    S["mirror_pct"] = round(100.0 * mir / len(replies))
-    S["opener_pct"] = round(100.0 * sum(1 for m in replies if _OPEN.search(m["text"])) / len(replies))
-    S["question_pct"] = round(100.0 * sum(1 for m in ai if str(m["text"]).strip().endswith("?")) / len(ai))
-    # 2026-10-24 (owner: "he always asks permission for what to talk about"): menus of topics / permission to switch, measured
-    S["menu_pct"] = round(100.0 * sum(1 for m in ai if _MENU.search(str(m["text"]))) / len(ai))
-    try:                                   # 2026-10-25 (owner: "not an interview"): asked vs gave, per day
-        import kino_said as _KSs
-        S["asked"] = sum(1 for m in ai if _KSs.ASK.search(str(m["text"])))
-        S["shared"] = sum(1 for m in ai if _KSs.SHARE.search(str(m["text"])))
-    except Exception:
-        pass
-    S["disagree"] = sum(1 for m in ai if _DIS.search(m["text"]))
-    S["closers"] = sum(1 for m in ai if any(c in str(m["text"]).lower() for c in _CLOSERS))
+    # what the lines MEAN: the day's reading (a model, any language). Stored once the day is over; with W given, read now
+    R = (_read_load().get(day) or {}).get(uid)
+    if W is not None and (R is None or float(R.get("last_t") or 0) < float(msgs[-1].get("t") or 0)):
+        R = read_day(uid, day, msgs, W) or R
+    S["read"] = bool(R)
+    R = R or {}
+    pct = lambda k, den: round(100.0 * R[k] / den) if k in R and den else None
+    S["mirror_pct"] = pct("mirror", len(replies))
+    S["opener_pct"] = pct("opener", len(replies))
+    S["question_pct"] = round(100.0 * sum(1 for m in ai if str(m["text"]).strip().endswith(("?", "？", "؟"))) / len(ai))
+    S["menu_pct"] = pct("menu", len(ai))                  # 2026-10-24 (owner: "he always asks permission for what to talk about")
+    S["asked"], S["shared"] = R.get("asked"), R.get("shared")     # 2026-10-25 (owner: "not an interview"): asked vs gave
+    S["disagree"] = R.get("disagree")
+    S["closers"] = R.get("closer")
     grams = {}
     for m in ai:
-        w = re.findall(r"[a-zà-ÿ']+", str(m["text"]).lower())
+        w = re.findall(r"[\w']+", str(m["text"]).lower())
         for g in set(" ".join(w[i:i + 4]) for i in range(len(w) - 3)):
             if sum(1 for x in g.split() if len(x.replace("'", "")) >= 4) >= 2:
                 grams[g] = grams.get(g, 0) + 1
@@ -125,10 +175,10 @@ def score_day(uid, day=None):
             delays.append(m["t"] - msgs[i - 1]["t"])
     S["member_reply_delay_med_s"] = int(statistics.median(delays)) if delays else None
     S["member_one_word_pct"] = round(100.0 * sum(1 for m in users if len(_words(m.get("text"))) <= 1) / len(users)) if users else None
-    S["member_quoi"] = sum(1 for m in users if re.search(r"^\s*(quoi|hein|\?)\s*\??\s*$", str(m.get("text") or ""), re.I))
-    laughs = sum(1 for m in users if re.search(r"\b(lol|mdr|ptdr|haha|hihi|xd)\b|\U0001f602|\U0001f923|\U0001f605", str(m.get("text") or ""), re.I))
+    S["member_quoi"] = R.get("lost")
+    laughs = R.get("laugh")
     S["laughs"] = laughs
-    S["laughs_per_100_replies"] = round(100.0 * laughs / len(replies)) if replies else None
+    S["laughs_per_100_replies"] = round(100.0 * laughs / len(replies)) if (replies and laughs is not None) else None
     # his own material
     try:
         import kino_material as KMT
@@ -183,11 +233,6 @@ def score_day(uid, day=None):
         S["judge"] = KJ.counts(loc)
     except Exception:
         S["judge"] = None
-    try:                                   # 2026-10-24 (engine 4): what they asked, answered first?
-        S["asked"] = sum(1 for m in users if (m.get("ear") or {}).get("asked"))
-        S["cutoff_lines"] = sum(1 for m in ai if re.search(r"phrase s'est coupée|sentence (got )?cut", str(m.get("text") or ""), re.I))
-    except Exception:
-        pass
     try:                                   # 2026-10-24 (engine 5: fresh material, no repeated subject)
         import kino_spark as KS
         S["spark"] = KS.counts(loc)
@@ -217,8 +262,8 @@ def score_day(uid, day=None):
     return S
 
 
-def save(uid, day=None):
-    S = score_day(uid, day)
+def save(uid, day=None, W=None):
+    S = score_day(uid, day, W)
     try:
         D = json.load(open(F, encoding="utf-8"))
     except Exception:
@@ -239,10 +284,10 @@ def block(uid):
         return ""
     y = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 86400))
     S = (D.get(y) or {}).get(_person(uid)[0]) or (D.get(y) or {}).get(uid)
-    if not S or not S.get("replies"):
+    if not S or not S.get("replies") or not S.get("read"):       # no reading of that day = nothing to say about it
         return ""
     L = ["YOUR SCORE YESTERDAY WITH THEM (measured on the real conversation, %d replies): restate-and-approve openers %s %%, "
-         "\"Ah/Ha/Voilà\" openers %s %%, replies ending with a question %s %%, times you took a different view %s, door-closing lines %s, "
+         "stock openers %s %%, replies ending with a question %s %%, times you took a different view %s, door-closing lines %s, "
          "phrases you repeated 3+ times %s, distinct reply shapes %s, things of your own you brought %s, their one-word replies %s %%, "
          "menus of topics / permission to switch subject %s %%."
          % (S["replies"], S.get("mirror_pct"), S.get("opener_pct"), S.get("question_pct"), S.get("disagree"), S.get("closers"),
@@ -255,7 +300,7 @@ def block(uid):
         moves.append("stop opening by repeating their words")
     if (S.get("question_pct") or 0) > 50:
         moves.append("fewer questions, more statements and stories")
-    if (S.get("disagree") or 0) == 0:
+    if S.get("disagree") == 0:
         moves.append("take a different view at least once")
     if S.get("tics"):
         moves.append("drop: " + ", ".join('"%s"' % t for t in S["tics"][:2]))
@@ -271,6 +316,11 @@ def block(uid):
 if __name__ == "__main__":
     uid = sys.argv[1] if len(sys.argv) > 1 else "kino"
     day = sys.argv[2] if len(sys.argv) > 2 else None
-    S = save(uid, day)
+    try:                                   # python kino_scorecard.py <uid> <day> read  -> also (re)reads the day with a model
+        sys.path.insert(0, HERE)
+        _W = __import__("robot_warm") if "read" in sys.argv[3:] else None
+    except Exception:
+        _W = None
+    S = save(uid, day, _W)
     for k, v in S.items():
         print("%-26s %s" % (k, v))

@@ -22,11 +22,6 @@ LEDGER = os.path.join(HERE, "kino_commitments.json")
 _LOCK = __import__("kino_state").xlock("kino_commit")
 KINDS = ("test", "build", "show", "check", "tell", "other")
 DEFAULT_MIN = {"test": 3, "build": 10, "show": 2, "check": 10, "tell": 1440, "other": 30}
-# a message worth reading for commitments (the extraction call costs ~$0.002 - not on every "ok")
-GATE = re.compile(r"\b(je (lance|relance|démarre|regarde|vérifie|reviens|m'y mets|creuse|mesure|calcule|compare|cherche|teste|prépare|note|m'en occupe|"
-                  r"te (dis|donne|montre|sors|prépare|envoie|écris|préviens|redis|fais|tiens au courant))|dès que|tout de suite|dans (\d+|quelques|dix|cinq|deux|trois) "
-                  r"(min|minutes|secondes|heures)|i'?ll|let me|right away|i (check|look|run|start|launch|get back|prepare|measure))\b", re.I)
-NOT_NOW = re.compile(r"\b(demain|plus tard|tomorrow|later|ce soir|tonight|cette nuit|la semaine prochaine|next week)\b", re.I)
 
 EXTRACT_SYSTEM = """You read ONE message that Kino (an AI friend who builds trading robots for a member) just sent.
 List what Kino COMMITS TO DO himself after this message - firm, first person: "je lance le test", "je regarde et je te dis",
@@ -40,7 +35,10 @@ minutes = when it must be kept: as Kino said; else test 3, build 10, show 2, che
 what: in the member's language, at most 12 words, the thing itself ("lancer le test du robot Nasdaq").
 asked = true only if the member asked for this work or it answers a need they raised; false if it is Kino's own idea, curiosity
 or side interest (2026-12-05: Kino's own "I want to see if the gold spread widens" became a job pushed to a member who never asked).
-Reply with JSON only: {"items": [{"what": "...", "kind": "...", "minutes": n, "asked": true}]}"""
+SEPARATELY, "standing": a lasting promise about HOW HE WILL BEHAVE with this person from now on, in any language ("from now
+on I only give you numbers I measured", "je ne te relance plus le soir", "nunca más te doy un precio sin comprobarlo") - the
+sentence as he wrote it. Not a one-off task (that is an item), not an offer, not a wish. None = empty list.
+Reply with JSON only: {"items": [{"what": "...", "kind": "...", "minutes": n, "asked": true}], "standing": ["..."]}"""
 
 
 def _load():
@@ -208,12 +206,20 @@ _LASTX = {}
 
 def extract_text(say, W, log=None, their=""):
     """the small model lists the commitments of the text -> [{what, kind, minutes}] (never raises)"""
+    return extract_read(say, W, log, their)["items"]
+
+
+def extract_read(say, W, log=None, their=""):
+    """ONE reading of a message he sent -> {"items": his commitments, "standing": lasting promises about how he will behave}
+    (2026-12-08: the standing promises were found by a French/English phrase list in kino_promises - the same reading names
+    them now, in any language). Never raises."""
+    R = {"items": [], "standing": []}
     try:
         say = str(say or "").strip()
         # 2026-11-22 (owner: "no word matching or regex - multi-language users"): the reader decides, in any language; a gate of
         # French/English verbs kept every Spanish or Romanian promise out. Rate: once per 45 s per text start (cost)
         if len(say) < 20 or time.time() - _LASTX.get(say[:60], 0) < 45:
-            return []
+            return R
         _LASTX[say[:60]] = time.time()
         _th = ("WHAT THE MEMBER WROTE JUST BEFORE:\n<<<\n%s\n>>>\n" % str(their)[:800]) if their else ""
         j = W.ask_json(EXTRACT_SYSTEM, _th + "KINO'S MESSAGE:\n<<<\n%s\n>>>\nJSON only." % say[:1500], models=("haiku", "sonnet"), timeout=60, log=log, warm=False)
@@ -229,9 +235,12 @@ def extract_text(say, W, log=None, their=""):
                     continue                              # "demain je lance" is not for the next 3 minutes
                 out.append({"what": str(it["what"]).strip()[:120], "kind": it.get("kind") if it.get("kind") in KINDS else "other",
                             "minutes": it.get("minutes"), "asked": it.get("asked") is not False})
-        return out[:4]
+        R["items"] = out[:4]
+        R["standing"] = [" ".join(str(x).split())[:200] for x in ((j or {}).get("standing") or []) if str(x or "").strip()][:3] \
+            if isinstance(j, dict) else []
+        return R
     except Exception:
-        return []
+        return R
 
 
 def harvest(uid, cid, say, q, pa, W, H, log=None):
@@ -250,7 +259,14 @@ def harvest(uid, cid, say, q, pa, W, H, log=None):
                            if m.get("role") == "user"), "")
         except Exception:
             _their = ""
-        T = extract_text(say, W, log, their=_their)
+        _rd = extract_read(say, W, log, their=_their)
+        T = _rd["items"]
+        if _rd["standing"]:                               # a promise about how he will be, kept on the person's record
+            try:
+                import kino_promises as _KPs
+                _KPs.note_standing(_KPs.person_of(uid), _rd["standing"])
+            except Exception:
+                pass
         _own = {t["what"] for t in T if not t.get("asked", True)}
         T = [t for t in T if not any(_same(t["what"], f["what"]) or (t["kind"] == f["kind"] and t["kind"] in ("test", "build")) for f in F)]
         try:                                              # 2026-10-24 13:16: a promise about the GOLD rebound launched the chat's BITCOIN test
