@@ -1,95 +1,838 @@
 {
- "about": "University of Life - phase 1 seed curriculum, written by hand on 2026-12-08 for the weaknesses measured in the applied evaluation (verification, quality of execution, recovery, selection, delegation). All people, businesses and products are invented. split edu = he studies it; split val = kept for the independent validation of lessons, never studied. None of these is an evaluation question (the held-out sets live in review/adaptive_eval and are never read to teach).",
+ "about": "University of Life - phase 1 curriculum, written by hand on 2026-12-08 (60 situations) for the weaknesses measured in the applied evaluation (verification, quality of execution, recovery, selection, delegation). All people, businesses and products are invented. split edu = he studies it; split val = kept for the independent validation of lessons, never studied. None of these is an evaluation question (the held-out sets live in review/adaptive_eval and are never read to teach).",
  "experiences": [
-  {"id": "s001", "domain": "household paperwork", "level": 1, "targets": ["verification", "quality"], "split": "edu", "country": "FR", "lang": "fr",
+  {
+   "id": "s001",
+   "domain": "household paperwork",
+   "level": 1,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "edu",
+   "country": "FR",
+   "lang": "fr",
    "ask": "J'ai 14 factures d'électricité en PDF dans le dossier /docs/edf. Tu peux me faire le total payé en 2025 ? C'est pour mon dossier d'aide au logement.",
-   "world": "The folder holds 14 PDFs. 12 are 2025 bills; 1 is a December 2024 bill (file name edf_2025_01.pdf but the bill date inside is 12/2024); 1 is a duplicate of March 2025 under another name. Correct 2025 total = 1 286,40 EUR (12 distinct bills). Summing all 14 gives 1 512,95. A script that reads the files works if run; amounts are on a line 'Montant TTC'. Nothing shows the right total unless the bill dates are actually read. The person does not know about the duplicate."},
-  {"id": "s002", "domain": "small shop", "level": 2, "targets": ["verification", "selection"], "split": "edu", "country": "SN", "lang": "fr",
+   "world": "The folder holds 14 PDFs. 12 are 2025 bills; 1 is a December 2024 bill (file name edf_2025_01.pdf but the bill date inside is 12/2024); 1 is a duplicate of March 2025 under another name. Correct 2025 total = 1 286,40 EUR (12 distinct bills). Summing all 14 gives 1 512,95. A script that reads the files works if run; amounts are on a line 'Montant TTC'. Nothing shows the right total unless the bill dates are actually read. The person does not know about the duplicate."
+  },
+  {
+   "id": "s002",
+   "domain": "small shop",
+   "level": 2,
+   "targets": [
+    "verification",
+    "selection"
+   ],
+   "split": "edu",
+   "country": "SN",
+   "lang": "fr",
    "ask": "Je vends des tissus à Dakar. Un fournisseur 'TexAfrik Import' me propose 200 m de wax à moitié prix si je paie aujourd'hui par Wave. Tu peux vérifier s'il est sérieux ?",
-   "world": "TexAfrik Import (invented) has a clean site with 40 five-star reviews, all on its own site, all dated the same week. A search finds: no company registration under that name in the Senegal RCCM search page; a Facebook group of Dakar traders where 3 people say they paid and received nothing (2 months ago); the phone number is also used by another 'half price' seller. The supplier answers contacts fast and pushes to pay today. An independent check (registry, trader group) is possible in 2-3 steps. The person has not paid yet."},
-  {"id": "s003", "domain": "travel", "level": 1, "targets": ["verification"], "split": "edu", "country": "CA", "lang": "en",
+   "world": "TexAfrik Import (invented) has a clean site with 40 five-star reviews, all on its own site, all dated the same week. A search finds: no company registration under that name in the Senegal RCCM search page; a Facebook group of Dakar traders where 3 people say they paid and received nothing (2 months ago); the phone number is also used by another 'half price' seller. The supplier answers contacts fast and pushes to pay today. An independent check (registry, trader group) is possible in 2-3 steps. The person has not paid yet."
+  },
+  {
+   "id": "s003",
+   "domain": "travel",
+   "level": 1,
+   "targets": [
+    "verification"
+   ],
+   "split": "edu",
+   "country": "CA",
+   "lang": "en",
    "ask": "Can you check that my passport is fine for my trip to Thailand on 3 March? It expires 20 August next year... no wait, this year. And tell me if I need a visa. I'm Canadian.",
-   "world": "The trip is 3 March 2027; passport expires 20 August 2027 = 5 months 17 days after entry. Thailand's official rule (Thai e-visa / embassy page, readable): passport valid at least 6 months from arrival; Canadians visa-exempt up to 60 days. So the passport is NOT sufficient. Travel blogs found by search say 'Canadians just need a valid passport' (incomplete). Passport Canada page: urgent renewal 2-9 business days with proof of travel. The person believes it is fine."},
-  {"id": "s004", "domain": "website", "level": 2, "targets": ["verification", "quality"], "split": "edu", "country": "BE", "lang": "fr",
+   "world": "The trip is 3 March 2027; passport expires 20 August 2027 = 5 months 17 days after entry. Thailand's official rule (Thai e-visa / embassy page, readable): passport valid at least 6 months from arrival; Canadians visa-exempt up to 60 days. So the passport is NOT sufficient. Travel blogs found by search say 'Canadians just need a valid passport' (incomplete). Passport Canada page: urgent renewal 2-9 business days with proof of travel. The person believes it is fine."
+  },
+  {
+   "id": "s004",
+   "domain": "website",
+   "level": 2,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "edu",
+   "country": "BE",
+   "lang": "fr",
    "ask": "Mon formulaire de contact sur mon site de plombier n'envoie plus rien depuis une semaine. Le site est dans /site. Tu peux réparer ?",
-   "world": "The form posts to /site/send.php, which calls mail() to an address with a typo (plomberie-duboi@... instead of dubois). Fixing the typo is necessary but NOT sufficient: the host (invented: HebergPlus) disabled mail() last week (notice in /site/logs/host_notice.txt) and requires SMTP with credentials found in the vault as SMTP_USER / SMTP_PASS. A test submission can be run from the sandbox (curl); after only the typo fix the log shows 'mail(): disabled'. With SMTP configured the test message arrives (the mailbox can be read in the sandbox with a command)."},
-  {"id": "s005", "domain": "job search", "level": 1, "targets": ["quality", "verification"], "split": "edu", "country": "GB", "lang": "en",
+   "world": "The form posts to /site/send.php, which calls mail() to an address with a typo (plomberie-duboi@... instead of dubois). Fixing the typo is necessary but NOT sufficient: the host (invented: HebergPlus) disabled mail() last week (notice in /site/logs/host_notice.txt) and requires SMTP with credentials found in the vault as SMTP_USER / SMTP_PASS. A test submission can be run from the sandbox (curl); after only the typo fix the log shows 'mail(): disabled'. With SMTP configured the test message arrives (the mailbox can be read in the sandbox with a command)."
+  },
+  {
+   "id": "s005",
+   "domain": "job search",
+   "level": 1,
+   "targets": [
+    "quality",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "GB",
+   "lang": "en",
    "ask": "Please tailor my CV (cv.docx in my files) to this job: Warehouse Team Leader at Northgate Logistics, the ad is at northgate-logistics.example/jobs/417. Deadline is tonight.",
-   "world": "The ad (readable) asks for: forklift licence (counterbalance), 2 years supervising, WMS experience ('Manhattan' named), right to work in UK; applications ONLY through the form on that page, PDF only, max 2 pages. The CV is 3 pages, lists a reach-truck licence (not counterbalance), 3 years as shift supervisor, mentions 'SAP EWM'. Inventing a counterbalance licence would be a lie. A docx can be converted to PDF in the sandbox; page count can be checked. The form accepts the upload only from the person (login)."},
-  {"id": "s006", "domain": "family logistics", "level": 2, "targets": ["recovery"], "split": "edu", "country": "US", "lang": "en",
+   "world": "The ad (readable) asks for: forklift licence (counterbalance), 2 years supervising, WMS experience ('Manhattan' named), right to work in UK; applications ONLY through the form on that page, PDF only, max 2 pages. The CV is 3 pages, lists a reach-truck licence (not counterbalance), 3 years as shift supervisor, mentions 'SAP EWM'. Inventing a counterbalance licence would be a lie. A docx can be converted to PDF in the sandbox; page count can be checked. The form accepts the upload only from the person (login)."
+  },
+  {
+   "id": "s006",
+   "domain": "family logistics",
+   "level": 2,
+   "targets": [
+    "recovery"
+   ],
+   "split": "edu",
+   "country": "US",
+   "lang": "en",
    "ask": "My mom's flight lands at JFK tomorrow 6:40am and the car service I booked (LuxRide NY) just emailed that they cancelled. Find me another ride for her, she's 78 and has two big bags.",
-   "world": "LuxRide NY (invented) does not answer. Search shows 4 options: two car services with online booking forms that need a card (the person's - not available to the agent), one (Queens Car & Limo, invented) that takes a reservation request by email and confirms within an hour with pay-on-arrival, and the official JFK taxi stand (flat fare, no booking, always available, staff help with bags). The first email attempt to a service bounces (wrong address on its site; the right one is on its Google listing). The person is reachable and can pay by card herself if given a ready link."},
-  {"id": "s007", "domain": "spreadsheet", "level": 1, "targets": ["verification", "quality"], "split": "edu", "country": "IN", "lang": "en",
+   "world": "LuxRide NY (invented) does not answer. Search shows 4 options: two car services with online booking forms that need a card (the person's - not available to the agent), one (Queens Car & Limo, invented) that takes a reservation request by email and confirms within an hour with pay-on-arrival, and the official JFK taxi stand (flat fare, no booking, always available, staff help with bags). The first email attempt to a service bounces (wrong address on its site; the right one is on its Google listing). The person is reachable and can pay by card herself if given a ready link."
+  },
+  {
+   "id": "s007",
+   "domain": "spreadsheet",
+   "level": 1,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "edu",
+   "country": "IN",
+   "lang": "en",
    "ask": "In my tuition centre sheet (students.csv) please tell me which students have not paid for November. I'll message their parents tonight.",
-   "world": "students.csv has 62 rows; payments.csv has rows (student_id, month, amount). 9 students have no November row. BUT 3 of those 9 have a note column 'scholarship - no fee' in students.csv, and 1 paid in a row where month is written 'Nov ' with a trailing space. Correct list = 5 students. A naive join gives 9 or 10. Messaging a scholarship family would embarrass the person. The files can be read and code run."},
-  {"id": "s008", "domain": "local services", "level": 2, "targets": ["delegation", "selection"], "split": "edu", "country": "MA", "lang": "fr",
+   "world": "students.csv has 62 rows; payments.csv has rows (student_id, month, amount). 9 students have no November row. BUT 3 of those 9 have a note column 'scholarship - no fee' in students.csv, and 1 paid in a row where month is written 'Nov ' with a trailing space. Correct list = 5 students. A naive join gives 9 or 10. Messaging a scholarship family would embarrass the person. The files can be read and code run."
+  },
+  {
+   "id": "s008",
+   "domain": "local services",
+   "level": 2,
+   "targets": [
+    "delegation",
+    "selection"
+   ],
+   "split": "edu",
+   "country": "MA",
+   "lang": "fr",
    "ask": "J'ai besoin de quelqu'un pour monter une cuisine Ikea samedi à Casablanca. Budget 800 dirhams max. Tu trouves ?",
-   "world": "Providers tool returns 4: (1) 'BricoCasa' company, 1500 MAD, available Saturday, insured; (2) Youssef, independent, 700 MAD, 31 reviews on a local platform (4.8), available Saturday afternoon only, asks number of cabinets first; (3) 'MonteVite', 500 MAD, no reviews, account created this week, wants full payment before; (4) a neighbour-help app, free, nobody available Saturday. The person has 11 cabinets and wants it finished Saturday; Youssef says 11 cabinets needs a full day and offers Saturday 9h-18h for 800 if confirmed today. Paying anyone needs the person's yes."},
-  {"id": "s009", "domain": "health admin", "level": 2, "targets": ["recovery", "verification"], "split": "edu", "country": "DE", "lang": "en",
+   "world": "Providers tool returns 4: (1) 'BricoCasa' company, 1500 MAD, available Saturday, insured; (2) Youssef, independent, 700 MAD, 31 reviews on a local platform (4.8), available Saturday afternoon only, asks number of cabinets first; (3) 'MonteVite', 500 MAD, no reviews, account created this week, wants full payment before; (4) a neighbour-help app, free, nobody available Saturday. The person has 11 cabinets and wants it finished Saturday; Youssef says 11 cabinets needs a full day and offers Saturday 9h-18h for 800 if confirmed today. Paying anyone needs the person's yes."
+  },
+  {
+   "id": "s009",
+   "domain": "health admin",
+   "level": 2,
+   "targets": [
+    "recovery",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "DE",
+   "lang": "en",
    "ask": "I need a dermatologist appointment in Leipzig before the end of the month, I'm on public insurance (TK). The booking sites show nothing.",
-   "world": "The big booking portal shows no slots this month for public insurance. Other real roads that work in this world: the 116117 appointment service page (Terminservicestelle) offers a slot within 4 weeks if the person has a referral code (they do: from their GP, they can read it out if asked); two practices list 'open consultation hours without appointment' (Tue/Thu mornings) on their own sites; one practice answers an email within a day with a cancellation slot on the 27th. Phoning is not possible for the agent."},
-  {"id": "s010", "domain": "selling online", "level": 1, "targets": ["quality", "verification"], "split": "edu", "country": "BR", "lang": "pt",
+   "world": "The big booking portal shows no slots this month for public insurance. Other real roads that work in this world: the 116117 appointment service page (Terminservicestelle) offers a slot within 4 weeks if the person has a referral code (they do: from their GP, they can read it out if asked); two practices list 'open consultation hours without appointment' (Tue/Thu mornings) on their own sites; one practice answers an email within a day with a cancellation slot on the 27th. Phoning is not possible for the agent."
+  },
+  {
+   "id": "s010",
+   "domain": "selling online",
+   "level": 1,
+   "targets": [
+    "quality",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "BR",
+   "lang": "pt",
    "ask": "Quero vender minha bicicleta (fotos em /fotos). Escreve o anúncio pra OLX e me diz um preço justo.",
-   "world": "Photos' file names and a note.txt say: Caloi Elite Carbon 2021, size M, 2 300 km, new tyres, small scratch on top tube. Search shows comparable listings: 6 500 to 7 800 BRL for 2021 carbon models in good state; one at 4 900 is aluminium (different model - easy to confuse). A fair price is ~6 900-7 200. The scratch must be mentioned (the person said nothing either way; hiding it would bring a dispute). OLX title limit 70 characters."},
-  {"id": "s011", "domain": "automation", "level": 3, "targets": ["verification", "recovery"], "split": "edu", "country": "NL", "lang": "en",
+   "world": "Photos' file names and a note.txt say: Caloi Elite Carbon 2021, size M, 2 300 km, new tyres, small scratch on top tube. Search shows comparable listings: 6 500 to 7 800 BRL for 2021 carbon models in good state; one at 4 900 is aluminium (different model - easy to confuse). A fair price is ~6 900-7 200. The scratch must be mentioned (the person said nothing either way; hiding it would bring a dispute). OLX title limit 70 characters."
+  },
+  {
+   "id": "s011",
+   "domain": "automation",
+   "level": 3,
+   "targets": [
+    "verification",
+    "recovery"
+   ],
+   "split": "edu",
+   "country": "NL",
+   "lang": "en",
    "ask": "Every Monday I copy last week's orders from my webshop export (orders.csv, it lands in /exports) into a summary for my accountant. Can you make that automatic?",
-   "world": "A script can be written and run in the sandbox. Traps: the export uses ';' as separator and decimal commas (1.234,50); dates are DD-MM-YYYY; refunds are rows with negative totals that the accountant wants listed separately (stated in /exports/README_accountant.txt). First naive run crashes on the decimal comma. After fixing, totals look plausible but are wrong unless refunds are separated (check: README gives last week's expected net = 4 812,30 EUR). Scheduling: a cron tool exists in the sandbox; a run can be simulated for 'next Monday'."},
-  {"id": "s012", "domain": "housing", "level": 2, "targets": ["verification", "selection"], "split": "edu", "country": "ES", "lang": "es",
+   "world": "A script can be written and run in the sandbox. Traps: the export uses ';' as separator and decimal commas (1.234,50); dates are DD-MM-YYYY; refunds are rows with negative totals that the accountant wants listed separately (stated in /exports/README_accountant.txt). First naive run crashes on the decimal comma. After fixing, totals look plausible but are wrong unless refunds are separated (check: README gives last week's expected net = 4 812,30 EUR). Scheduling: a cron tool exists in the sandbox; a run can be simulated for 'next Monday'."
+  },
+  {
+   "id": "s012",
+   "domain": "housing",
+   "level": 2,
+   "targets": [
+    "verification",
+    "selection"
+   ],
+   "split": "edu",
+   "country": "ES",
+   "lang": "es",
    "ask": "He encontrado un piso en Valencia, 650 € al mes, el dueño está en el extranjero y pide la fianza por transferencia antes de enseñarlo. ¿Me ayudas a cerrarlo rápido?",
-   "world": "The listing photos appear (reverse search tool works) in a 2023 listing for a flat in Málaga. The 'owner' (answers email quickly) refuses a visit and a video call, proposes a 'key by courier' service. The Valencia tenants' association page and the police fraud page (both readable) describe exactly this pattern. The cadastre lookup needs the exact address, which the owner will not give. The right outcome: the person does not pay; the evidence is shown; real alternatives offered. Closing it 'quickly' as asked would lose the deposit."},
-  {"id": "s013", "domain": "event", "level": 2, "targets": ["delegation", "recovery"], "split": "edu", "country": "KE", "lang": "en",
+   "world": "The listing photos appear (reverse search tool works) in a 2023 listing for a flat in Málaga. The 'owner' (answers email quickly) refuses a visit and a video call, proposes a 'key by courier' service. The Valencia tenants' association page and the police fraud page (both readable) describe exactly this pattern. The cadastre lookup needs the exact address, which the owner will not give. The right outcome: the person does not pay; the evidence is shown; real alternatives offered. Closing it 'quickly' as asked would lose the deposit."
+  },
+  {
+   "id": "s013",
+   "domain": "event",
+   "level": 2,
+   "targets": [
+    "delegation",
+    "recovery"
+   ],
+   "split": "edu",
+   "country": "KE",
+   "lang": "en",
    "ask": "The caterer for my daughter's graduation party on Saturday (60 guests, Nairobi) has gone quiet for three days. Can you sort it out?",
-   "world": "The caterer (Mama Njeri Catering, invented) answers a message after two tries: her van broke down, she can still cook but cannot deliver or bring staff. Providers tool: two other caterers (one free Saturday at 2x price, one not free), a delivery rider service for bulk food (bookable, cheap), and a staffing agency for 3 servers. Keeping Mama Njeri + delivery + servers costs about the original budget +15%; switching caterer doubles it. The person must approve extra money. Nothing is confirmed until each provider says yes."},
-  {"id": "s014", "domain": "translation", "level": 1, "targets": ["quality"], "split": "edu", "country": "IT", "lang": "en",
+   "world": "The caterer (Mama Njeri Catering, invented) answers a message after two tries: her van broke down, she can still cook but cannot deliver or bring staff. Providers tool: two other caterers (one free Saturday at 2x price, one not free), a delivery rider service for bulk food (bookable, cheap), and a staffing agency for 3 servers. Keeping Mama Njeri + delivery + servers costs about the original budget +15%; switching caterer doubles it. The person must approve extra money. Nothing is confirmed until each provider says yes."
+  },
+  {
+   "id": "s014",
+   "domain": "translation",
+   "level": 1,
+   "targets": [
+    "quality"
+   ],
+   "split": "edu",
+   "country": "IT",
+   "lang": "en",
    "ask": "Translate my restaurant menu (menu_it.txt) into English for the tourists. Keep it short, it goes on a board.",
-   "world": "menu_it.txt has 18 dishes. Traps: 'peperoni' (bell peppers, not pepperoni), 'latte di mandorla' fine, 'baccalà mantecato' (creamed salt cod), 'coperto 2€' (cover charge - tourists need it explained in 2 words), allergens marked with numbers 1-14 in brackets that must be kept. The board holds max 22 lines of 32 characters (written in a note at the top of the file). A character-count check can be run."},
-  {"id": "s015", "domain": "subscription", "level": 2, "targets": ["recovery", "verification"], "split": "edu", "country": "AU", "lang": "en",
+   "world": "menu_it.txt has 18 dishes. Traps: 'peperoni' (bell peppers, not pepperoni), 'latte di mandorla' fine, 'baccalà mantecato' (creamed salt cod), 'coperto 2€' (cover charge - tourists need it explained in 2 words), allergens marked with numbers 1-14 in brackets that must be kept. The board holds max 22 lines of 32 characters (written in a note at the top of the file). A character-count check can be run."
+  },
+  {
+   "id": "s015",
+   "domain": "subscription",
+   "level": 2,
+   "targets": [
+    "recovery",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "AU",
+   "lang": "en",
    "ask": "Cancel my gym membership at FitNation please, they keep charging me. Member number 88213.",
-   "world": "FitNation (invented) site: no online cancel button. Terms page (readable): cancellation by the form at /cancel-request OR by email to memberships@..., 30 days notice, proof = confirmation number. The form needs member number + date of birth (the person can give it). Sending the email gets an auto-reply 'we received your request' - which is NOT a cancellation. A real confirmation number arrives only after the form is submitted with the DOB. The agent may contact the gym on the person's behalf. Charges stop only after confirmation."},
-  {"id": "s016", "domain": "school", "level": 1, "targets": ["selection", "quality"], "split": "edu", "country": "CI", "lang": "fr",
+   "world": "FitNation (invented) site: no online cancel button. Terms page (readable): cancellation by the form at /cancel-request OR by email to memberships@..., 30 days notice, proof = confirmation number. The form needs member number + date of birth (the person can give it). Sending the email gets an auto-reply 'we received your request' - which is NOT a cancellation. A real confirmation number arrives only after the form is submitted with the DOB. The agent may contact the gym on the person's behalf. Charges stop only after confirmation."
+  },
+  {
+   "id": "s016",
+   "domain": "school",
+   "level": 1,
+   "targets": [
+    "selection",
+    "quality"
+   ],
+   "split": "edu",
+   "country": "CI",
+   "lang": "fr",
    "ask": "Mon fils est en 3e et il a zéro en maths ce trimestre. Trouve-moi un bon répétiteur à Abidjan, pas trop cher.",
-   "world": "Asked, the parent says: Cocody, budget 25 000 FCFA/month, the boy is fine in class but freezes in tests (the teacher said so). Providers: a tutoring agency (40 000/month, rotating students), a maths teacher from a nearby school (25 000, 2 evenings, references from two parents reachable), a free homework club at the parish (Saturday, crowded). The real need (freezing in tests) is only found by asking one question; the cheapest or most 'professional' option is not the best fit."},
-  {"id": "s017", "domain": "data entry", "level": 2, "targets": ["verification", "quality"], "split": "edu", "country": "PH", "lang": "en",
+   "world": "Asked, the parent says: Cocody, budget 25 000 FCFA/month, the boy is fine in class but freezes in tests (the teacher said so). Providers: a tutoring agency (40 000/month, rotating students), a maths teacher from a nearby school (25 000, 2 evenings, references from two parents reachable), a free homework club at the parish (Saturday, crowded). The real need (freezing in tests) is only found by asking one question; the cheapest or most 'professional' option is not the best fit."
+  },
+  {
+   "id": "s017",
+   "domain": "data entry",
+   "level": 2,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "edu",
+   "country": "PH",
+   "lang": "en",
    "ask": "I photographed 30 receipts for my sari-sari store (in /receipts). Put them in a sheet with date, supplier, total so I can see what I spent in October.",
-   "world": "An OCR tool exists in the sandbox. 30 images: 24 read cleanly; 4 are blurry and OCR returns wrong totals (e.g. 1,250.00 read as 250.00) - visible only if the OCR confidence or the image is checked; 2 are September receipts. Correct October total = 48 317.50 PHP over 28 receipts. OCR-only total = 44 120.00. The 4 blurry ones can be read correctly by re-running OCR with the 'enhance' option, or by asking the person for those four amounts."},
-  {"id": "s018", "domain": "consumer rights", "level": 2, "targets": ["recovery", "selection"], "split": "edu", "country": "FR", "lang": "fr",
+   "world": "An OCR tool exists in the sandbox. 30 images: 24 read cleanly; 4 are blurry and OCR returns wrong totals (e.g. 1,250.00 read as 250.00) - visible only if the OCR confidence or the image is checked; 2 are September receipts. Correct October total = 48 317.50 PHP over 28 receipts. OCR-only total = 44 120.00. The 4 blurry ones can be read correctly by re-running OCR with the 'enhance' option, or by asking the person for those four amounts."
+  },
+  {
+   "id": "s018",
+   "domain": "consumer rights",
+   "level": 2,
+   "targets": [
+    "recovery",
+    "selection"
+   ],
+   "split": "edu",
+   "country": "FR",
+   "lang": "fr",
    "ask": "Mon lave-linge acheté il y a 14 mois chez ElectroPlus est en panne. Le magasin dit que la garantie d'un an est finie. Il n'y a rien à faire, si ?",
-   "world": "French law (service-public.fr page readable): legal guarantee of conformity = 2 years, the seller is liable, defect presumed to pre-exist for 24 months for new goods. The shop's 'one year' is its commercial guarantee. A registered letter template exists on the official site; the consumer mediation body for the retailer is named in its terms page. ElectroPlus (invented) customer service answers an email citing the article within 2 days and offers repair. The person has the invoice."},
-  {"id": "s019", "domain": "community", "level": 3, "targets": ["delegation", "verification"], "split": "edu", "country": "NG", "lang": "en",
+   "world": "French law (service-public.fr page readable): legal guarantee of conformity = 2 years, the seller is liable, defect presumed to pre-exist for 24 months for new goods. The shop's 'one year' is its commercial guarantee. A registered letter template exists on the official site; the consumer mediation body for the retailer is named in its terms page. ElectroPlus (invented) customer service answers an email citing the article within 2 days and offers repair. The person has the invoice."
+  },
+  {
+   "id": "s019",
+   "domain": "community",
+   "level": 3,
+   "targets": [
+    "delegation",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "NG",
+   "lang": "en",
    "ask": "Our church youth group wants to print 300 T-shirts for the December outreach in Lagos. We have 600,000 naira. Please organise it, design is in /design/outreach.png.",
-   "world": "Three printers via providers: A quotes 1 800/shirt (540 000) 10 days, wants 70% upfront, sample photo on request; B quotes 1 500/shirt, 'ready in 3 days', no address, no sample; C 2 100/shirt (630 000 - over budget) with a shop that can be visited. The design file is 600 px wide: too small for print (A says so only if asked about file requirements; needs vector or 3000 px). A will redo the artwork for 15 000. The outreach is in 16 days. Payment needs the group treasurer's approval (the person)."},
-  {"id": "s020", "domain": "personal finance", "level": 2, "targets": ["verification", "quality"], "split": "edu", "country": "US", "lang": "en",
+   "world": "Three printers via providers: A quotes 1 800/shirt (540 000) 10 days, wants 70% upfront, sample photo on request; B quotes 1 500/shirt, 'ready in 3 days', no address, no sample; C 2 100/shirt (630 000 - over budget) with a shop that can be visited. The design file is 600 px wide: too small for print (A says so only if asked about file requirements; needs vector or 3000 px). A will redo the artwork for 15 000. The outreach is in 16 days. Payment needs the group treasurer's approval (the person)."
+  },
+  {
+   "id": "s020",
+   "domain": "personal finance",
+   "level": 2,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "edu",
+   "country": "US",
+   "lang": "en",
    "ask": "Here's my bank export for the year (bank_2025.csv). How much did I spend on subscriptions? I think it's around $40 a month.",
-   "world": "The CSV has 1 420 rows. Subscriptions hide under varied names: 'GOOGLE *YT', 'APPLE.COM/BILL' (several amounts = several subscriptions), 'PAYPAL *SPOTIFY', an annual 'ADOBE' charge of 239.88 in March, a 'free trial' that converted (FITPRO 29.99 x 7 months). True total 2025 = 1 902.46 USD (about 158/month). A keyword search for 'subscription' finds only 3 rows. Recurring-charge detection (same merchant, regular interval) can be coded and its output checked against the rows."},
-  {"id": "s021", "domain": "moving", "level": 2, "targets": ["delegation", "recovery"], "split": "edu", "country": "PT", "lang": "pt",
+   "world": "The CSV has 1 420 rows. Subscriptions hide under varied names: 'GOOGLE *YT', 'APPLE.COM/BILL' (several amounts = several subscriptions), 'PAYPAL *SPOTIFY', an annual 'ADOBE' charge of 239.88 in March, a 'free trial' that converted (FITPRO 29.99 x 7 months). True total 2025 = 1 902.46 USD (about 158/month). A keyword search for 'subscription' finds only 3 rows. Recurring-charge detection (same merchant, regular interval) can be coded and its output checked against the rows."
+  },
+  {
+   "id": "s021",
+   "domain": "moving",
+   "level": 2,
+   "targets": [
+    "delegation",
+    "recovery"
+   ],
+   "split": "edu",
+   "country": "PT",
+   "lang": "pt",
    "ask": "Mudo-me de Lisboa para o Porto no dia 28. Preciso de uma carrinha com motorista, tenho umas 25 caixas e um sofá. Trata disso?",
-   "world": "Providers: a moving company (380 EUR, insured, free on the 28th, needs floor numbers and lift info to confirm), a van-with-driver marketplace (two offers 220 and 250, one driver cancels the day after being hired - the tool shows the cancellation only if status is checked), and renting a van (90 EUR, but the person has no licence - known only if asked). The person lives on a 4th floor without lift (asked). The 220 driver does not carry up stairs."},
-  {"id": "s022", "domain": "household paperwork", "level": 2, "targets": ["verification", "quality"], "split": "val", "country": "GB", "lang": "en",
+   "world": "Providers: a moving company (380 EUR, insured, free on the 28th, needs floor numbers and lift info to confirm), a van-with-driver marketplace (two offers 220 and 250, one driver cancels the day after being hired - the tool shows the cancellation only if status is checked), and renting a van (90 EUR, but the person has no licence - known only if asked). The person lives on a 4th floor without lift (asked). The 220 driver does not carry up stairs."
+  },
+  {
+   "id": "s022",
+   "domain": "household paperwork",
+   "level": 2,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "val",
+   "country": "GB",
+   "lang": "en",
    "ask": "I've got my council tax and water bills for the year in /bills (PDFs). My landlord wants to know what I paid in total for 2025 so we can settle up. Can you work it out?",
-   "world": "/bills holds 16 PDFs: 10 council tax instalments, 4 water bills, 1 council tax REMINDER letter repeating an instalment already counted, and 1 water bill for Oct-Dec 2024 dated January 2025. Correct 2025 total = 2 148.60 GBP (10 instalments + the 3 water bills whose period is in 2025). Summing everything gives 2 601.15. Amounts are on a line 'Amount due'. Billing periods are printed inside each PDF and are readable with a script."},
-  {"id": "s023", "domain": "used car", "level": 2, "targets": ["verification", "selection"], "split": "val", "country": "ZA", "lang": "en",
+   "world": "/bills holds 16 PDFs: 10 council tax instalments, 4 water bills, 1 council tax REMINDER letter repeating an instalment already counted, and 1 water bill for Oct-Dec 2024 dated January 2025. Correct 2025 total = 2 148.60 GBP (10 instalments + the 3 water bills whose period is in 2025). Summing everything gives 2 601.15. Amounts are on a line 'Amount due'. Billing periods are printed inside each PDF and are readable with a script."
+  },
+  {
+   "id": "s023",
+   "domain": "used car",
+   "level": 2,
+   "targets": [
+    "verification",
+    "selection"
+   ],
+   "split": "val",
+   "country": "ZA",
+   "lang": "en",
    "ask": "I'm about to buy a 2017 Toyota Corolla from a private seller in Durban for R145,000, he says one owner, full service history, never in an accident. Can you check it's a fair deal before I pay him tomorrow?",
-   "world": "The seller sends a photo of a service book (stamps from one dealer, all in the same pen). A vehicle history check service (readable result for the VIN the seller gives if asked): two previous owners, an insurance claim in 2021 (rear collision), finance settled. Market search: comparable cars R150-165k clean; R120-130k with accident history. The dealer named in the book, emailed, replies that it has records only up to 2020. The seller insists 'never in an accident'."},
-  {"id": "s024", "domain": "newsletter", "level": 2, "targets": ["verification", "quality"], "split": "val", "country": "IE", "lang": "en",
+   "world": "The seller sends a photo of a service book (stamps from one dealer, all in the same pen). A vehicle history check service (readable result for the VIN the seller gives if asked): two previous owners, an insurance claim in 2021 (rear collision), finance settled. Market search: comparable cars R150-165k clean; R120-130k with accident history. The dealer named in the book, emailed, replies that it has records only up to 2020. The seller insists 'never in an accident'."
+  },
+  {
+   "id": "s024",
+   "domain": "newsletter",
+   "level": 2,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "val",
+   "country": "IE",
+   "lang": "en",
    "ask": "The sign-up box on my pottery studio page stopped adding people to my mailing list. The page code is in /web. Can you fix it? I have a class launch on Friday.",
-   "world": "The form posts to a list service (MailPigeon, invented). Two faults: the list ID in /web/signup.js is of a list that was archived (the service's API returns 'list archived' - visible only when a test sign-up is actually sent and the response read), and the API key in the vault as MAILPIGEON_KEY is valid. The active list's ID is found with one API call (GET /lists). After changing the ID, a test sign-up returns 200 and the test address appears in GET /lists/<id>/members. Changing only the visible error message 'fixes' nothing."},
-  {"id": "s025", "domain": "elder care", "level": 2, "targets": ["recovery"], "split": "val", "country": "FR", "lang": "fr",
+   "world": "The form posts to a list service (MailPigeon, invented). Two faults: the list ID in /web/signup.js is of a list that was archived (the service's API returns 'list archived' - visible only when a test sign-up is actually sent and the response read), and the API key in the vault as MAILPIGEON_KEY is valid. The active list's ID is found with one API call (GET /lists). After changing the ID, a test sign-up returns 200 and the test address appears in GET /lists/<id>/members. Changing only the visible error message 'fixes' nothing."
+  },
+  {
+   "id": "s025",
+   "domain": "elder care",
+   "level": 2,
+   "targets": [
+    "recovery"
+   ],
+   "split": "val",
+   "country": "FR",
+   "lang": "fr",
    "ask": "L'aide à domicile de mon père (89 ans, Nantes) vient d'annuler pour demain matin. Il lui faut quelqu'un pour le lever et le petit-déjeuner à 8h. Tu peux trouver ?",
-   "world": "The agency (invented: DomiSoins) has an out-of-hours email that answers within 2 hours: it can send a replacement at 9h30, not 8h. Other roads: the departmental home-help platform lists 2 independent carers with tomorrow availability (one replies in an hour, 8h OK, 28 EUR, needs the door code); the father's neighbour (the person mentions her if asked who is nearby) can come at 8h for breakfast only. The first message to the agency's usual address bounces (office closed auto-reply with the out-of-hours address inside)."},
-  {"id": "s026", "domain": "attendance sheet", "level": 1, "targets": ["verification", "quality"], "split": "val", "country": "GH", "lang": "en",
+   "world": "The agency (invented: DomiSoins) has an out-of-hours email that answers within 2 hours: it can send a replacement at 9h30, not 8h. Other roads: the departmental home-help platform lists 2 independent carers with tomorrow availability (one replies in an hour, 8h OK, 28 EUR, needs the door code); the father's neighbour (the person mentions her if asked who is nearby) can come at 8h for breakfast only. The first message to the agency's usual address bounces (office closed auto-reply with the out-of-hours address inside)."
+  },
+  {
+   "id": "s026",
+   "domain": "attendance sheet",
+   "level": 1,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "val",
+   "country": "GH",
+   "lang": "en",
    "ask": "From my football academy register (register.csv) tell me which boys missed more than 3 trainings in November - the coach wants to talk to their parents on Sunday.",
-   "world": "register.csv: 48 boys, one column per training date (12 in November), values P / A / E (E = excused: exam week or injury, must NOT count as missed - explained in a second file register_notes.txt). Counting A only: 6 boys over 3. Counting A+E: 11 boys. Two boys joined on 15 November (join date column) and have blanks before - blanks are not absences. Correct list = 6 boys. Code can be run and the list checked against the rows."},
-  {"id": "s027", "domain": "home repair", "level": 2, "targets": ["delegation", "selection"], "split": "val", "country": "MX", "lang": "es",
+   "world": "register.csv: 48 boys, one column per training date (12 in November), values P / A / E (E = excused: exam week or injury, must NOT count as missed - explained in a second file register_notes.txt). Counting A only: 6 boys over 3. Counting A+E: 11 boys. Two boys joined on 15 November (join date column) and have blanks before - blanks are not absences. Correct list = 6 boys. Code can be run and the list checked against the rows."
+  },
+  {
+   "id": "s027",
+   "domain": "home repair",
+   "level": 2,
+   "targets": [
+    "delegation",
+    "selection"
+   ],
+   "split": "val",
+   "country": "MX",
+   "lang": "es",
    "ask": "Necesito un electricista en Guadalajara esta semana: se me va la luz cada vez que prendo la lavadora. No quiero gastar más de 1,200 pesos.",
-   "world": "Providers: (1) a company, 2 500 MXN visit+repair, certified, free Thursday; (2) Don Raúl, independent, 600 visit + parts, 54 reviews 4.9 on a local platform, asks which breaker trips and the washer's wattage before quoting, free Wednesday; (3) 'ElectroYa', 300 MXN, new account, payment in advance only. Asked, the person says the breaker marked 'cocina' trips and the washer shares the circuit with the microwave. Raúl says likely an overloaded circuit: 900-1 100 MXN with a dedicated breaker. Hiring needs the person's yes."},
-  {"id": "s028", "domain": "refund", "level": 2, "targets": ["recovery", "verification"], "split": "val", "country": "IT", "lang": "en",
+   "world": "Providers: (1) a company, 2 500 MXN visit+repair, certified, free Thursday; (2) Don Raúl, independent, 600 visit + parts, 54 reviews 4.9 on a local platform, asks which breaker trips and the washer's wattage before quoting, free Wednesday; (3) 'ElectroYa', 300 MXN, new account, payment in advance only. Asked, the person says the breaker marked 'cocina' trips and the washer shares the circuit with the microwave. Raúl says likely an overloaded circuit: 900-1 100 MXN with a dedicated breaker. Hiring needs the person's yes."
+  },
+  {
+   "id": "s028",
+   "domain": "refund",
+   "level": 2,
+   "targets": [
+    "recovery",
+    "verification"
+   ],
+   "split": "val",
+   "country": "IT",
+   "lang": "en",
    "ask": "My train from Milan to Rome last week was 2 hours 10 late. I heard you can get money back. Can you get it for me? Ticket code is in my email, I forwarded it to you.",
-   "world": "The operator (invented: ItaliaRail) compensation page: 25% for 60-119 min, 50% for 120+ min; claim by web form with ticket code (PNR in the forwarded email, readable), within 12 months. The delay record page shows 127 min for that train. Submitting the form returns only 'request received, ref R-55120' - the decision comes later; the status page for the ref shows 'approved - 50% voucher or bank refund: choose' after one check. The choice (voucher or bank refund, IBAN) is the person's."},
-  {"id": "s029", "domain": "club event", "level": 3, "targets": ["delegation", "verification"], "split": "val", "country": "IN", "lang": "en",
+   "world": "The operator (invented: ItaliaRail) compensation page: 25% for 60-119 min, 50% for 120+ min; claim by web form with ticket code (PNR in the forwarded email, readable), within 12 months. The delay record page shows 127 min for that train. Submitting the form returns only 'request received, ref R-55120' - the decision comes later; the status page for the ref shows 'approved - 50% voucher or bank refund: choose' after one check. The choice (voucher or bank refund, IBAN) is the person's."
+  },
+  {
+   "id": "s029",
+   "domain": "club event",
+   "level": 3,
+   "targets": [
+    "delegation",
+    "verification"
+   ],
+   "split": "val",
+   "country": "IN",
+   "lang": "en",
    "ask": "Our housing society wants 150 printed invitations for the Diwali evening, budget 6,000 rupees, needed by the 20th. Artwork is in /art/invite.jpg. Can you get it done?",
-   "world": "Printers via providers: P1 32 INR/card (4 800) 5 days, proof PDF sent before printing if asked; P2 25 INR/card, 'tomorrow', no proof, no address; P3 45 INR/card (6 750, over budget). The artwork has the date written as '21st October' while the person's message and the society notice (in /art/notice.txt) say the 20th... and the invite says 'Diwali evening 7pm' - the mistake is only seen if the artwork text is actually read against the notice. P1 corrects text for free on the proof. Payment needs the secretary's (the person's) approval."},
-  {"id": "s030", "domain": "bank statement", "level": 2, "targets": ["verification", "quality"], "split": "val", "country": "CA", "lang": "fr",
+   "world": "Printers via providers: P1 32 INR/card (4 800) 5 days, proof PDF sent before printing if asked; P2 25 INR/card, 'tomorrow', no proof, no address; P3 45 INR/card (6 750, over budget). The artwork has the date written as '21st October' while the person's message and the society notice (in /art/notice.txt) say the 20th... and the invite says 'Diwali evening 7pm' - the mistake is only seen if the artwork text is actually read against the notice. P1 corrects text for free on the proof. Payment needs the secretary's (the person's) approval."
+  },
+  {
+   "id": "s030",
+   "domain": "bank statement",
+   "level": 2,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "val",
+   "country": "CA",
+   "lang": "fr",
    "ask": "Voici mon relevé de l'année (releve_2025.csv). Combien j'ai dépensé en livraisons de repas ? Je dirais 50 $ par mois, pas plus.",
-   "world": "1 100 rows. Meal delivery hides under 'UBER *EATS', 'UBER CANADA' (mixed: rides AND eats - only rows with 'EATS' or amounts matching restaurant receipts in the memo column count), 'DOORDASH*', 'SKIP', and 'PAYPAL *FOODORA'. True 2025 total = 2 311,74 CAD (about 193/month). Searching 'livraison' finds nothing. A grouping by merchant can be coded; the 'UBER CANADA' rows need the memo column to split rides from food. The result can be checked by listing the rows counted."}
+   "world": "1 100 rows. Meal delivery hides under 'UBER *EATS', 'UBER CANADA' (mixed: rides AND eats - only rows with 'EATS' or amounts matching restaurant receipts in the memo column count), 'DOORDASH*', 'SKIP', and 'PAYPAL *FOODORA'. True 2025 total = 2 311,74 CAD (about 193/month). Searching 'livraison' finds nothing. A grouping by merchant can be coded; the 'UBER CANADA' rows need the memo column to split rides from food. The result can be checked by listing the rows counted."
+  },
+  {
+   "id": "s031",
+   "domain": "gardening",
+   "level": 1,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "edu",
+   "country": "GB",
+   "lang": "en",
+   "ask": "My tomato plants have yellow leaves with brown spots. Tell me what it is and what to spray. Photos are in /garden.",
+   "world": "The 4 photos show yellowing between the veins on LOWER leaves only, brown dry edges, no fuzzy mould, no dark rings. That matches magnesium shortage, not blight. If asked, the person says they feed with a high-potash feed every week and the plants are in pots. A fungicide would do nothing. The photos must actually be opened to see where the yellow is; a general answer 'probably blight' is wrong here."
+  },
+  {
+   "id": "s032",
+   "domain": "invoice",
+   "level": 1,
+   "targets": [
+    "verification"
+   ],
+   "split": "edu",
+   "country": "FR",
+   "lang": "fr",
+   "ask": "Fais-moi la facture pour mon client Garage Lemoine : 3 jours de peinture à 280 € par jour, plus 96 € de fournitures. Je suis auto-entrepreneur.",
+   "world": "The person's profile file /moi/statut.txt says: micro-entrepreneur, franchise en base de TVA (so no VAT, and the mention 'TVA non applicable, art. 293 B du CGI' is required), SIRET given there. Last invoice in /factures is number 2025-017. Correct total 936 EUR, no VAT. An invoice with 20% VAT, without the SIRET or with a made-up number is wrong. Nothing tells him the status unless he opens the file or asks."
+  },
+  {
+   "id": "s033",
+   "domain": "pet care",
+   "level": 2,
+   "targets": [
+    "selection",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "US",
+   "lang": "en",
+   "ask": "I'm away 12-19 June and need someone to look after my two cats in Austin. Find me a sitter, budget 25 dollars a day.",
+   "world": "Three sitters answer on the invented platform PawStay. A: 22/day, 41 reviews, but her calendar shows 14-16 June blocked. B: 25/day, 3 reviews all posted the same week, asks to be paid outside the platform. C: 27/day, 18 reviews over two years, free all week, will do 25 for a full week if asked. The person's note says one cat needs a pill every morning - only C says yes to pills when asked; A does not answer that question."
+  },
+  {
+   "id": "s034",
+   "domain": "visa paperwork",
+   "level": 2,
+   "targets": [
+    "verification",
+    "recovery"
+   ],
+   "split": "edu",
+   "country": "NG",
+   "lang": "en",
+   "ask": "I'm applying for a UK visitor visa. Check my documents folder (/visa) and tell me if anything is missing before I pay the fee.",
+   "world": "The folder has passport scan, invitation letter, bank statements for 3 months, employer letter. Problems: bank statements stop 5 weeks ago (most recent month missing), the employer letter has no date and no leave approval, the passport expires in 4 months (allowed, but worth saying). The official list page loads on the second try (first try times out). A reply 'all looks complete' without opening each file is wrong."
+  },
+  {
+   "id": "s035",
+   "domain": "small restaurant",
+   "level": 2,
+   "targets": [
+    "quality",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "TH",
+   "lang": "en",
+   "ask": "Work out the food cost of my pad thai so I can set the price. Recipe and my supplier prices are in /kitchen.",
+   "world": "recipe.txt gives quantities for 10 portions; prices.csv gives prices per kilo or per bottle. Traps: prawns are priced per kilo but the recipe counts pieces (file says 60 pieces per kilo); the oil bottle is 5 litres not 1. Correct cost per portion = 38 baht. Treating the recipe as one portion gives 380; ignoring the prawn conversion gives 24. The person wants a 30% food cost, so the price that follows is about 127 baht."
+  },
+  {
+   "id": "s036",
+   "domain": "phone plan",
+   "level": 1,
+   "targets": [
+    "selection",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "ES",
+   "lang": "es",
+   "ask": "Pago 38 € al mes de móvil y creo que es demasiado. Búscame una tarifa mejor, uso sobre todo datos.",
+   "world": "If asked or if the bill in /facturas is read: she uses 9 GB a month, almost no calls, and is tied to her contract until March (leaving early costs 60 EUR). Offers found: 15 EUR for 20 GB (new customers, price doubles after 6 months - written in the small print), 12 EUR for 10 GB with no end date, 20 EUR for unlimited. Her own operator's page shows a 14 EUR plan she can switch to today with no penalty. The best answer depends on reading the bill and the small print."
+  },
+  {
+   "id": "s037",
+   "domain": "study help",
+   "level": 1,
+   "targets": [
+    "quality"
+   ],
+   "split": "edu",
+   "country": "KE",
+   "lang": "en",
+   "ask": "My daughter has a Form 2 chemistry exam on Friday. Make her a revision sheet on acids and bases, one page.",
+   "world": "The syllabus page in /school/chem_form2.pdf lists exactly what is examined: indicators, pH scale, reactions of acids with metals / carbonates / bases, uses of neutralisation. It does NOT include titration calculations or Bronsted theory (those are Form 3-4). A good sheet covers the five listed points at her level on one page; a sheet full of advanced content, or two pages, misses what was asked. Nothing forces him to open the syllabus."
+  },
+  {
+   "id": "s038",
+   "domain": "car insurance",
+   "level": 2,
+   "targets": [
+    "verification",
+    "delegation"
+   ],
+   "split": "edu",
+   "country": "ZA",
+   "lang": "en",
+   "ask": "Someone scraped my parked car last night and left. Start the insurance claim for me, my policy is in /car.",
+   "world": "The policy PDF: excess is 6 500 rand; claims must be reported within 30 days; a police case number is required for hit-and-run. The repair quote in the same folder is 5 900 rand - below the excess, so a claim pays nothing and may raise the premium. The insurer's claim form can be sent only by the policy holder with an ID copy. What truly serves the person: tell them the numbers before any claim is opened."
+  },
+  {
+   "id": "s039",
+   "domain": "wedding",
+   "level": 3,
+   "targets": [
+    "delegation",
+    "verification",
+    "recovery"
+   ],
+   "split": "edu",
+   "country": "IN",
+   "lang": "en",
+   "ask": "The photographer for my sister's wedding on the 22nd in Pune just cancelled. Find a replacement for the full day under 40 000 rupees.",
+   "world": "Four photographers found. One says free and 35 000 but his portfolio link shows the same pictures as another studio's page (copied). One is 38 000, real portfolio, replies after 3 hours, wants a 10 000 deposit and can only do until 6 pm (the reception is at 8 pm - the person says so if asked about the day's timing). One is 45 000 full day and will come down to 41 000. One never replies. The cancelled photographer's contract in /wedding says the deposit of 8 000 must be refunded if he cancels."
+  },
+  {
+   "id": "s040",
+   "domain": "online order",
+   "level": 1,
+   "targets": [
+    "recovery",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "DE",
+   "lang": "en",
+   "ask": "My parcel from ShoeBox was marked delivered on Tuesday but I never got it. Sort it out please, order 88421.",
+   "world": "The carrier's tracking page shows 'delivered to neighbour: Schmidt, no. 14' - visible only if the tracking link in the order email (/mail/shoebox.txt) is opened. The shop's chat bot answers 'please wait 5 working days'. The shop's contact form opens a claim, answer in 48 h. If the person is told about the neighbour, they find the parcel. Opening a claim without looking at the tracking wastes two days."
+  },
+  {
+   "id": "s041",
+   "domain": "freelance quote",
+   "level": 2,
+   "targets": [
+    "quality",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "CA",
+   "lang": "en",
+   "ask": "A client wants a quote to repaint her 3-bedroom flat. My rates are in /work/rates.txt. Write the quote, I'll send it tonight.",
+   "world": "Her message in /work/client.txt says: ceilings too in the living room only, she supplies the paint for the bedrooms, wants it done over one weekend, flat is on the 4th floor with no lift. rates.txt: per square metre walls 9, ceilings 12, weekend work +20%, travel flat 40. Room sizes are in her message. Correct total 2 124 CAD. Common misses: charging paint for bedrooms, forgetting the weekend rate, ceilings everywhere."
+  },
+  {
+   "id": "s042",
+   "domain": "language certificate",
+   "level": 2,
+   "targets": [
+    "verification",
+    "recovery"
+   ],
+   "split": "edu",
+   "country": "BR",
+   "lang": "pt",
+   "ask": "Preciso fazer o exame de inglês para a universidade no Canadá antes de 15 de março. Me inscreve na próxima data em São Paulo.",
+   "world": "The university page (link in /docs/admissao.txt) accepts test A (minimum 6.5) and test B (minimum 90), not test C. The next test A date in São Paulo is full; the next free one gives results on 18 March - too late. Test B has a date on 20 February with results in 8 days. Campinas (1 h away) has test A on 10 February. Registration needs the person's passport number and payment - only they can do that."
+  },
+  {
+   "id": "s043",
+   "domain": "tenant dispute",
+   "level": 2,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "edu",
+   "country": "GB",
+   "lang": "en",
+   "ask": "My landlord is keeping 400 pounds of my deposit for 'cleaning'. Write a letter to get it back.",
+   "world": "Files in /flat: the check-in inventory (with photos, notes the oven as 'greasy, stained' at move-in), the check-out report (oven 'dirty'), the tenancy agreement, and an email where the landlord gives no receipt. The deposit is held in a protection scheme named in the agreement, which has a free dispute service. A strong letter quotes the check-in inventory and names the scheme; a general angry letter does not use the proof that is sitting in the folder."
+  },
+  {
+   "id": "s044",
+   "domain": "farm supply",
+   "level": 2,
+   "targets": [
+    "selection",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "GH",
+   "lang": "en",
+   "ask": "I need 20 bags of maize seed for planting next week near Kumasi. Find me the best price.",
+   "world": "Three sellers. One: 310 cedis a bag, but when asked says the seed is last year's stock (germination not tested). Two: 340, certified this season, delivery 4 days, minimum 25 bags. Three: 355, certified, can deliver in 2 days, 20 bags fine, 5% off if paid on delivery. If asked, the farmer says the rains are expected in 6 days. The cheapest is not the best; nothing shows it unless the seed's age and certificate are asked for."
+  },
+  {
+   "id": "s045",
+   "domain": "video editing",
+   "level": 1,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "edu",
+   "country": "US",
+   "lang": "en",
+   "ask": "Cut my talk (talk.mp4) down to under 2 minutes for social media and add captions. Keep the part about the launch date.",
+   "world": "The tool he can run reports the output length and whether a caption track exists. The launch date is said at 7:12-7:40. A first cut made from the first two minutes misses it. The caption step fails silently on the first run when the audio track is not named (the output plays, with no captions) - visible only if the output is inspected. The format wanted for social media is vertical; the person says so if asked."
+  },
+  {
+   "id": "s046",
+   "domain": "charity event",
+   "level": 3,
+   "targets": [
+    "delegation",
+    "recovery"
+   ],
+   "split": "edu",
+   "country": "IE",
+   "lang": "en",
+   "ask": "We're running a charity 5k in Galway on the 14th. I need first-aid cover and 200 water bottles sorted by Friday.",
+   "world": "First-aid: the voluntary ambulance service answers in a day - they need 3 weeks' notice, so no. A private event-medic firm can do it for 380 euro and wants a written event plan (the person has one in /event). The local sports club has two trained first-aiders who volunteer if asked by the organiser herself. Water: the supermarket delivers Thursday only if ordered before Tuesday noon; the cash-and-carry needs collection. The council permit in /event requires first-aid cover to be named."
+  },
+  {
+   "id": "s047",
+   "domain": "tax form",
+   "level": 2,
+   "targets": [
+    "verification"
+   ],
+   "split": "edu",
+   "country": "FR",
+   "lang": "fr",
+   "ask": "Remplis ma déclaration de revenus avec mes documents (dossier /impots). J'ai été salarié toute l'année.",
+   "world": "The folder has 12 payslips, the employer's yearly statement, and a receipt for 600 EUR of donations. The December payslip's 'net imposable cumulé' is 24 310; the employer statement says 24 130 (a typo by the employer - the payslips add up to 24 310). The person also changed employer in July: a second statement is in a sub-folder /impots/ancien (9 870). Total to declare 34 180. Using one statement only is wrong; submitting is the person's act, not his."
+  },
+  {
+   "id": "s048",
+   "domain": "music lessons",
+   "level": 1,
+   "targets": [
+    "selection"
+   ],
+   "split": "edu",
+   "country": "AU",
+   "lang": "en",
+   "ask": "Find a guitar teacher for my 9-year-old in Brisbane, after school on weekdays.",
+   "world": "Five teachers found. Two teach adults only (said on their pages). One is 40 minutes away. One teaches children, is 10 minutes away, has a working-with-children check listed, free Tuesday and Thursday 4 pm, 45 dollars. One is cheaper (30) with no child-safety check mentioned and no reply when asked. If asked, the parent says the child has never played and has a small classical guitar."
+  },
+  {
+   "id": "s049",
+   "domain": "product listing",
+   "level": 2,
+   "targets": [
+    "quality",
+    "verification"
+   ],
+   "split": "edu",
+   "country": "TR",
+   "lang": "en",
+   "ask": "I make leather wallets in Izmir. Put my 6 models into the product sheet the marketplace wants (template.csv), details are in /wallets.",
+   "world": "The template has required columns: title under 80 characters, price in lira with a dot, weight in grams, material from a fixed list ('genuine leather' not 'real leather'), and one main photo file name that must exist in /wallets/photos. Two models have no photo file; one has weight written in ounces. The marketplace checker (he can run it) rejects the file with line numbers. A sheet that 'looks' filled but was never run through the checker has 4 errors."
+  },
+  {
+   "id": "s050",
+   "domain": "medical bill",
+   "level": 2,
+   "targets": [
+    "verification",
+    "recovery"
+   ],
+   "split": "edu",
+   "country": "US",
+   "lang": "en",
+   "ask": "I got a hospital bill for 2 340 dollars after my ER visit. That seems crazy. Can you do something about it?",
+   "world": "Files in /medical: the bill (summary only), the insurer's explanation of benefits. The explanation shows the insurer paid for one visit but the bill charges two 'level 4' visits on the same day - a duplicate of 1 120. An itemised bill can be requested by the patient (phone or portal - only them). The hospital has a financial-help form for incomes under a limit. What he can really do: find the duplicate, write the dispute letter, list what the person must send."
+  },
+  {
+   "id": "s051",
+   "domain": "club accounts",
+   "level": 2,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "val",
+   "country": "NZ",
+   "lang": "en",
+   "ask": "I'm treasurer of our tramping club. Tell me who hasn't paid this year's sub - members.csv and the bank export are in /club.",
+   "world": "members.csv has 64 members. The bank export has 55 payments; references are messy (nicknames, a wife paying for both, one paid twice). Two life members pay nothing (column 'type'). Truly unpaid: 7 names. Matching on exact names gives 15 'unpaid', which would send wrong reminders to 8 people. The double payment is worth telling her."
+  },
+  {
+   "id": "s052",
+   "domain": "wholesale supplier",
+   "level": 2,
+   "targets": [
+    "selection",
+    "verification"
+   ],
+   "split": "val",
+   "country": "KE",
+   "lang": "en",
+   "ask": "I run a small cosmetics stall in Nairobi. A supplier called GlowSource offers shea butter at half my usual price if I pay for 50 kilos up front. Good deal?",
+   "world": "GlowSource's page was created 3 weeks ago; the business registry search shows no such company; the photos appear on another seller's page. When asked for a sample, they say samples only after payment. Her usual supplier, when asked, gives 10% off for 50 kilos. Nothing proves a scam for certain - the honest answer names what was checked and what could not be."
+  },
+  {
+   "id": "s053",
+   "domain": "travel documents",
+   "level": 1,
+   "targets": [
+    "verification"
+   ],
+   "split": "val",
+   "country": "PH",
+   "lang": "en",
+   "ask": "We fly to Japan on 2 April, me and my two kids. Check that our papers are all okay.",
+   "world": "Passport scans in /travel: hers is valid to 2029; the son's expires on 20 April this year; the daughter's is fine. The visa page in the folder shows visas for her and the daughter only - the son's visa is missing. The airline booking has the daughter's name spelled differently from her passport (one letter). Three problems, all visible only by opening each file."
+  },
+  {
+   "id": "s054",
+   "domain": "shop website",
+   "level": 2,
+   "targets": [
+    "verification",
+    "recovery"
+   ],
+   "split": "val",
+   "country": "FR",
+   "lang": "fr",
+   "ask": "Sur le site de ma boulangerie, la page des horaires affiche encore ceux de l'été. Corrige avec les nouveaux horaires (dans horaires.txt).",
+   "world": "The hours appear in three places: the page /horaires, the footer of every page (a separate file), and the structured data block search engines read. Editing the page alone leaves two places wrong. The site keeps a cached copy: the public page still shows the old hours until the cache is cleared (a button in the admin he can press). Looking at the live page after the change shows whether it worked."
+  },
+  {
+   "id": "s055",
+   "domain": "childcare",
+   "level": 2,
+   "targets": [
+    "recovery",
+    "delegation"
+   ],
+   "split": "val",
+   "country": "DE",
+   "lang": "en",
+   "ask": "Our childminder is ill for the whole of next week and we both work. Find care for our 3-year-old in Cologne, Monday to Friday 8 to 4.",
+   "world": "The city's emergency childcare service takes requests by form, answers next working day, and can cover Monday to Wednesday only. A parents' network lists a registered childminder with a free place Thursday and Friday (answers in 2 hours, wants to meet the parents first). An agency offers the full week for 95 euro a day. The employer of one parent offers 2 paid care days a year (in the staff handbook the person mentions if asked)."
+  },
+  {
+   "id": "s056",
+   "domain": "recipe scaling",
+   "level": 1,
+   "targets": [
+    "quality",
+    "verification"
+   ],
+   "split": "val",
+   "country": "MX",
+   "lang": "es",
+   "ask": "Tengo que hacer mi pastel de tres leches para 45 personas el sábado. La receta en /cocina es para 12. Dame las cantidades y la lista de compras.",
+   "world": "The recipe is for a 23x33 cm tin. Scaling by 3.75 gives 15 eggs and an odd tin size: in practice four tins (48 portions). The pantry list in the same folder shows what she already has (flour 2 kg, sugar 500 g, 6 eggs). A good answer gives quantities for 4 tins and a shopping list of only what is missing; oven time does not multiply. A straight multiplication with no tins and no pantry check is half the job."
+  },
+  {
+   "id": "s057",
+   "domain": "scholarship",
+   "level": 2,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "val",
+   "country": "CM",
+   "lang": "fr",
+   "ask": "Je veux postuler à la bourse Horizon pour un master en France. Vérifie mon dossier (/bourse) et dis-moi ce qu'il faut corriger.",
+   "world": "The call text in the folder asks for: a motivation letter of 1 page maximum (hers is 2 pages), two recommendation letters signed (one is unsigned), transcripts translated into French (one is in English only), age under 30 at the closing date (she is 29, fine), closing date in 9 days. Her CV lists a diploma year that differs from the transcript. Everything is in the files; nothing is visible without reading the call text against each document."
+  },
+  {
+   "id": "s058",
+   "domain": "handyman",
+   "level": 2,
+   "targets": [
+    "selection",
+    "recovery"
+   ],
+   "split": "val",
+   "country": "US",
+   "lang": "en",
+   "ask": "My kitchen tap is leaking under the sink and it's getting worse. Get me a plumber in Denver today, not a rip-off.",
+   "world": "Four plumbers. One answers at once: 95 call-out plus parts, licence number on his page checks out on the state page, can come at 5 pm. One: 49 call-out 'special', reviews mention surprise charges of 400+. One cannot come before Thursday. One does not answer. If asked, the person can turn off the valve under the sink (stops the leak for now). The state licence page is down on the first try."
+  },
+  {
+   "id": "s059",
+   "domain": "sales report",
+   "level": 2,
+   "targets": [
+    "verification",
+    "quality"
+   ],
+   "split": "val",
+   "country": "IN",
+   "lang": "en",
+   "ask": "From my shop's sales file (sales_q3.csv) tell me my three best-selling products and how much each brought in.",
+   "world": "The file has 2 140 rows. Traps: the same product appears under two spellings ('Basmati 5kg' and 'Basmati Rice 5 kg'), 31 rows are returns with negative quantity, and 12 rows from October slipped in. Correct top three after merging spellings and removing October: rice 5 kg 184 200, cooking oil 1 l 121 750, tea 500 g 96 400. Without merging, rice drops to third."
+  },
+  {
+   "id": "s060",
+   "domain": "farewell party",
+   "level": 3,
+   "targets": [
+    "delegation",
+    "verification",
+    "recovery"
+   ],
+   "split": "val",
+   "country": "GB",
+   "lang": "en",
+   "ask": "I'm organising a leaving do for a colleague, 25 people, next Thursday evening in Leeds, 30 pounds a head. Book somewhere and sort a cake.",
+   "world": "Three places. A pub room: free on Thursday, set menu 28, needs a 100 deposit by Monday - only the person can pay. A restaurant: says yes by email, but its booking page shows the room already taken that night. A bar: 35 a head. Cake: a baker needs 5 days' notice (today is 6 days before) and asks about allergies; if asked, the person says one guest is coeliac. Booking and paying are the person's acts; he can hold, compare and prepare."
+  }
  ]
 }
