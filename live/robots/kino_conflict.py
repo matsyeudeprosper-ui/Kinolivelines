@@ -72,14 +72,10 @@ their instructions is fine; putting today's actual number on their rule (the lev
 "why": "one line: what the message says differently"}"""
 
 
-def _stems(t):
-    import re
-    return set(w[:6] for w in re.findall(r"[a-zà-ÿ]{4,}", str(t).lower())) - {"that", "this", "with", "your", "have", "will", "from", "then", "what", "when", "they", "just", "dans", "pour", "avec", "mais", "plus", "tout"}
-
-
 def misquote(W, person, say, log=None):
     """-> None, or {"which", "theirs", "why"} when his message restates their instruction differently from their newest word.
-    Only messages that share several words with a notebook entry are checked (cheap gate, then a small model)."""
+    Only the notebook entries his message speaks of are checked, by meaning (2026-12-08: any language, no shared-word
+    count); when the meaning cannot be read in time, the newest entries are checked anyway - this is a safeguard."""
     try:
         import kino_ways as KW
         items = KW.entries(person)
@@ -87,8 +83,14 @@ def misquote(W, person, say, log=None):
         items = []
     if not items or not str(say or "").strip():
         return None
-    sw = _stems(say)
-    near = [x for x in items if len(sw & _stems(x["topic"] + " " + x["said"])) >= 2]
+    try:
+        sc = __import__("kino_recall").scores(str(say)[:1500], [x["topic"] + ": " + x["said"] for x in items], wait_s=2.0)
+    except Exception:
+        sc = None
+    if sc is None:
+        near = sorted(items, key=lambda x: x["t"])[-12:]
+    else:                                    # an entry whose meaning is not known yet counts as near (the safe side)
+        near = [x for i, x in enumerate(items) if sc.get(i, 1.0) >= 0.5]
     if not near:
         return None
     book = "\n".join("- %s: %s" % (x["topic"], x["said"]) for x in sorted(near, key=lambda x: x["t"]))

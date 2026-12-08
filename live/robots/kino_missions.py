@@ -55,14 +55,13 @@ def _mut(fn):
         return r
 
 
-def _words(t):
-    import re
-    return {w for w in re.findall(r"\w+", str(t or "").lower()) if len(w) > 3}
-
-
-def _alike(a, b, th):
-    A, B = _words(a), _words(b)
-    return bool(A and B) and len(A & B) / float(min(len(A), len(B))) >= th
+def _alike(a, b, bar):
+    """do the two texts ask or say the same thing - by meaning, any language (2026-12-08: kino_recall, no shared-word
+    count); no answer from the embedding = no"""
+    try:
+        return __import__("kino_recall").same(a, b, bar=bar, timeout=4.0)
+    except Exception:
+        return False
 
 
 def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repeat_h=None, budget=0.0):
@@ -87,7 +86,7 @@ def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repe
         # same thing (most of its words) is that mission, whatever its age.
         if _same is None and not ref:
             _same = next((m for m in reversed(M) if m["uid"] == uid and m["cid"] == cid and m["status"] in OPEN
-                          and not m.get("ref") and _alike(what, m["what"], 0.6)), None)
+                          and not m.get("ref") and _alike(what, m["what"], 0.70)), None)
         if _same is not None:
             if ref:
                 _same.update(ref=ref, eur=float(eur or 0), paid=bool(paid), budget_eur=float(budget or 0))
@@ -811,7 +810,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             # 2026-11-22 (watch: Pekos's 13:54 "still waiting, update around 17:00" was blocked as a repeat of 11:51 and he
             # missed the promised 14:30 news): the guard is for TWO jobs pasting the same text; the same job saying "still
             # waiting" again later, with a new time, is news - only a near-copy within 30 min of its own last report is held
-            _dup = next((x for x in _lasts if _alike(tell, x["text"], 0.7) and (
+            _dup = next((x for x in _lasts if _alike(tell, x["text"], 0.90) and (
                 (x["_mid"] != mid and time.time() - x["t"] < 6 * 3600) or (x["_mid"] == mid and time.time() - x["t"] < 1800))), None)
             if _dup is not None:
                 _dupmsg = " - NOT sent: this chat already has the same report (%s), no need to say it twice" % _ago(_dup["t"])

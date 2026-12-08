@@ -80,11 +80,6 @@ def traits(d=None):
     return T
 
 
-def _words(t):
-    s = re.sub(r"\d[\d,.\s]*", lambda m: re.sub(r"\D", "", m.group(0))[:2] + "#", str(t or "").lower())
-    return {w for w in re.findall(r"[a-zà-ÿ#0-9']{4,}", s)}
-
-
 def _feel(kind, v, uid, why):
     if v < 0.05:
         return
@@ -160,6 +155,7 @@ def apply(person, uid, a, why):
             fe.append((k, v))
     for k, v in fe:
         _feel(k, v, uid if (abm or k in ("hurt", "grateful")) else None, why)
+    _hs = _hopes_like(person, why, "ALIKE") if (cer < 0.75 and rel >= 0.3 and abs(con) >= 0.2) else set()
 
     def f(d):
         P = _p(d, person)
@@ -172,7 +168,7 @@ def apply(person, uid, a, why):
                     continue
                 P["needs"][k] = round(max(0.0, min(1.0, P["needs"][k] - 0.5 * v * max(0.3, rel))), 3)
         if cer < 0.75 and rel >= 0.3 and abs(con) >= 0.2:       # 2. something that may come: a hope or a dread
-            _hope_add(P, why, 1 if con > 0 else -1, rel, max(0.1, cer), None)
+            _hope_add(P, why, 1 if con > 0 else -1, rel, max(0.1, cer), None, _hs)
         if ag == "member" and con < -0.2 and std < -0.2:          # 3. rupture
             R = P["rel"]
             _rel_decay(R, T)
@@ -201,20 +197,31 @@ def _day_mark(P, v):
 
 
 # --------------------------------------------------------------------------------------- 2. anticipation (hope/dread)
-def _hope_add(P, what, val, w, p, when):
-    ws = _words(what)
+def _hopes_like(person, what, bar):
+    """the hopes and dreads he holds that are about this - by meaning, any language (2026-12-08: no shared-word count).
+    Looked at before the store is held."""
+    try:
+        import kino_recall as KR
+        H = [h["what"] for h in (_p(_load(), person).get("hopes") or [])]
+        return set(h for h, k in zip(H, KR.close(what, H, getattr(KR, bar))) if k)
+    except Exception:
+        return set()
+
+
+def _hope_add(P, what, val, w, p, when, same=()):
     for h in P["hopes"]:
-        if ws and len(ws & set(h.get("w") or [])) >= 0.5 * len(ws):
+        if h["what"] == str(what)[:140] or h["what"] in same:
             h.update(val=val, imp=round(max(h["imp"], w), 3), p=round(p, 2), t=time.time())
             return
-    P["hopes"].append({"what": str(what)[:140], "w": sorted(ws), "val": val, "imp": round(w, 3), "p": round(p, 2),
+    P["hopes"].append({"what": str(what)[:140], "val": val, "imp": round(w, 3), "p": round(p, 2),
                        "when": when, "t": time.time()})
     P["hopes"] = P["hopes"][-12:]
 
 
 def hope(person, what, val, imp, p=0.6, when=None):
     """something he waits for (val +1 hope, -1 dread); when = epoch it should land, or None"""
-    _mut(lambda d: _hope_add(_p(d, person), what, val, imp, p, when))
+    _hs = _hopes_like(person, what, "ALIKE")
+    _mut(lambda d: _hope_add(_p(d, person), what, val, imp, p, when, _hs))
 
 
 def _strength(h, now):
@@ -225,15 +232,15 @@ def _strength(h, now):
 def _resolve_hopes(person, what, con, rel):
     """a certain event that matches a hope or a dread: it lands"""
     out = []
-    ws = _words(what)
-    if not ws:
+    hit = _hopes_like(person, what, "ABOUT") if str(what or "").strip() else set()
+    if not hit:
         return out
 
     def f(d):
         P = _p(d, person)
         keep = []
         for h in P["hopes"]:
-            if len(ws & set(h.get("w") or [])) >= 0.4 * min(len(ws), len(h.get("w") or [1])):
+            if h["what"] in hit:
                 good = con > 0
                 kind = ("relieved" if h["val"] < 0 else "glad") if good else ("disappointed" if h["val"] > 0 else "fears confirmed")
                 out.append((kind, h["imp"] * max(0.4, rel)))

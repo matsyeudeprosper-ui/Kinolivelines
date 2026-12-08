@@ -147,10 +147,6 @@ def harvest(W, uid, cid, say, about_member=None, log=None):
         pass
 
 
-def _words(t):
-    return set(re.findall(r"[a-zà-ÿ]{4,}", str(t or "").lower()))
-
-
 def block(uid, context, limit=6):
     """what he believes near the current topic (word overlap with the live talk) + his recent changes of mind"""
     d = _load()
@@ -166,9 +162,8 @@ def block(uid, context, limit=6):
         pass
     if sims:
         A = [x for s, x in sorted(zip(sims, A), key=lambda t: -t[0]) if s >= 0.40][:limit]
-    else:
-        cw = _words(context)
-        A = sorted(A, key=lambda x: -len(cw & _words(x["claim"] + " " + (x.get("topic") or ""))))[:limit]
+    else:                                            # the meaning was not read in time: his newest ones - nothing is
+        A = A[-limit:]                               # guessed from shared words
     if not A:
         return ""
     def word(x):

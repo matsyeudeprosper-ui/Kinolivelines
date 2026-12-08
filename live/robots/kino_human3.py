@@ -44,9 +44,13 @@ def _mut(fn):
         return out
 
 
-def _stems(t):
-    return set(w[:6] for w in re.findall(r"[a-zà-ÿ]{4,}", str(t).lower())) - {"that", "this", "with", "your", "have", "will", "from",
-                                                                               "then", "what", "when", "they", "just", "dans", "pour", "avec"}
+def _close(a, B, bar=None):
+    """which texts of B speak of the same thing as a - by meaning, any language (2026-12-08: no shared-word counting)"""
+    try:
+        import kino_recall as KR
+        return KR.close(a, B, KR.ABOUT if bar is None else getattr(KR, bar))
+    except Exception:
+        return [False] * len(B)
 
 
 # ---- from his intuition read (kino_read), once per message ----------------------------------------------------------
@@ -70,12 +74,19 @@ def from_read(person, j, last_msg=None):
     dom = " ".join(str(j.get("domain") or "").lower().split())[:40]
     ab = " ".join(str(j.get("talking_about") or "").split())[:160]
 
+    _P0 = _load().get(person) or {}                # what is the same thing is looked at before the store is held
+    _Q0 = [q["q"] for q in _P0.get("questions") or []]
+    _ans = set(q for q, k in zip(_Q0, _close(an, _Q0)) if k) if an else set()
+    _dqd = set(q for q, k in zip(_Q0, _close(dq, _Q0)) if k) if len(dq) >= 8 else set()
+    _U0 = [x["what"] for x in _P0.get("upcoming") or [] if not x.get("asked")]
+    _upd = set(u for u, k in zip(_U0, _close(up, _U0, "SAME")) if k) if len(up) >= 6 else set()
+
     def f(d):
         P = d.setdefault(person, {})
         Q = [q for q in P.get("questions") or [] if now - q["t"] < 2 * 86400]
         if an:
-            Q = [q for q in Q if len(_stems(q["q"]) & _stems(an)) < 2]
-        if len(dq) >= 8 and not any(len(_stems(q["q"]) & _stems(dq)) >= 2 for q in Q):
+            Q = [q for q in Q if q["q"] not in _ans]
+        if len(dq) >= 8 and not any(q["q"] == dq or q["q"] in _dqd for q in Q):
             Q.append({"t": now, "q": dq})
         P["questions"] = Q[-5:]
         if dom:
@@ -95,7 +106,7 @@ def from_read(person, j, last_msg=None):
         if len(up) >= 6:
             due = _due(when, now)
             U = P.setdefault("upcoming", [])
-            if not any(len(_stems(x["what"]) & _stems(up)) >= 2 and not x.get("asked") for x in U):
+            if not any((x["what"] == up or x["what"] in _upd) and not x.get("asked") for x in U):
                 U.append({"what": up, "when": when, "due": due, "t": now, "asked": False})
             P["upcoming"] = U[-12:]
         if len(term) >= 2:
@@ -213,17 +224,41 @@ def _due(when, now):
     return now + 86400
 
 
-def followup_line(person, ai_texts):
+def note_said(person, say):
+    """after each of his replies (background): something in their life that is due and that he has now asked about, in his
+    own words and language, is asked"""
     now = time.time()
-    P = _load().get(person) or {}
-    said = _stems(" ".join(ai_texts[-6:]))
-    due = []
+    if not str(say or "").strip():
+        return
+    try:                                               # a QUESTION of his about the rule he follows without knowing why:
+        import kino_recall as KR                       # the why is asked (any language - the question mark and the meaning)
+        _w = _why_cand(person)
+        if _w and KR.spoken([_w["topic"] + ": " + _w["said"]], say, asking=True)[0]:
+            _mut(lambda d: d.setdefault(person, {}).setdefault("why_asked", {}).__setitem__(_w["topic"], now))
+    except Exception:
+        pass
+    U = [x for x in (_load().get(person) or {}).get("upcoming") or [] if not x.get("asked") and x["due"] <= now]
+    if not U:
+        return
+    try:
+        import kino_recall as KR
+        hit = set(x["what"] for x, k in zip(U, KR.spoken([x["what"] for x in U], say)) if k)
+    except Exception:
+        hit = set()
+    if not hit:
+        return
 
     def mark(d):
         for x in (d.get(person) or {}).get("upcoming") or []:
-            if not x.get("asked") and x["due"] <= now and len(_stems(x["what"]) & said) >= 2:
+            if not x.get("asked") and x["due"] <= now and x["what"] in hit:
                 x["asked"] = True
     _mut(mark)
+
+
+def followup_line(person, ai_texts):
+    now = time.time()
+    P = _load().get(person) or {}                      # (whether he asked is noticed after each of his replies: note_said)
+    due = []
     for x in (P.get("upcoming") or []):
         if not x.get("asked") and x["due"] <= now < x["due"] + 3 * 86400:
             due.append(x)
@@ -434,16 +469,16 @@ def why_moment_line(person, msgs):
                if x.get("guess") else "You cannot work the reason out from what you know - this is the kind a sharp friend asks."))
 
 
-def why_line(person, ai_texts):
+def _why_cand(person):
+    """the rule of his he follows without knowing why, that he would ask about first (or None)"""
     try:
         import kino_ways as KW
         items = sorted(KW.entries(person), key=lambda x: -x["t"])
     except Exception:
-        return ""
+        return None
     now = time.time()
     P = _load().get(person) or {}
     asked = P.get("why_asked") or {}
-    said = _stems(" ".join(ai_texts[-4:]))
     cand = [x for x in items if not x.get("why") and now - x["t"] < 14 * 86400 and x["topic"] not in asked]
     try:                                               # the rules that get APPLIED (cases in his casebook) first, then the ones changed
         import kino_cases as KC
@@ -452,11 +487,12 @@ def why_line(person, ai_texts):
         used = set()
     cand = [x for x in cand if x["topic"].lower() in used or x.get("prev")]
     cand.sort(key=lambda x: (x["topic"].lower() in used, bool(x.get("prev")), x["t"]), reverse=True)
-    if not cand:
-        return ""
-    x = cand[0]
-    if ("why" in " ".join(ai_texts[-2:]).lower() or "pourquoi" in " ".join(ai_texts[-2:]).lower()) and len(_stems(x["topic"] + " " + x["said"]) & said) >= 2:
-        _mut(lambda d: d.setdefault(person, {}).setdefault("why_asked", {}).__setitem__(x["topic"], now))
+    return cand[0] if cand else None
+
+
+def why_line(person, ai_texts):
+    x = _why_cand(person)                              # (whether he asked is noticed after each of his replies: note_said)
+    if not x:
         return ""
     return ("A rule of his you follow without knowing why: \"%s\" (%s). A student asks the reason once, at a calm moment, so he can apply it "
             "to cases it does not cover - not in the middle of a trade." % (x["topic"], x["said"][:140]))

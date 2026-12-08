@@ -16083,7 +16083,7 @@ def _one_fresh(user, c, slim=False):
         try:                                           # kino_cases: past cases of his rules; a rule that reads two ways
             import kino_cases as _KCf2
             _sf, _gf = _KCf2.chart_situation() if _auto_on(c) else ("", "")
-            _cbf = _KCf2.cases_block(_person(uid), _gf, " ".join(str(m.get("text") or "") for m in (c.get("msgs") or [])[-4:]))
+            _cbf = _KCf2.cases_block(_person(uid), _gf, _primed_cue(c))
             if _cbf:
                 L.append(_cbf)
             _fk = _KCf2.forks_line(_person(uid), [str(m.get("text") or "") for m in (c.get("msgs") or []) if m.get("role") == "ai"])
@@ -16162,8 +16162,7 @@ def _one_fresh(user, c, slim=False):
     except Exception:
         pass
     try:                                               # 2026-11-04: focus - a few things in mind, the rest in the back of it
-        L = __import__("kino_focus").select(L, " ".join(str(m.get("text") or "") for m in (c.get("msgs") or [])[-4:]
-                                                        if m.get("role") in ("user", "ai")), cid=c.get("id") or "",
+        L = __import__("kino_focus").select(L, _primed_cue(c), cid=c.get("id") or "",
                                             budget=5000 if slim else 9500)      # 2026-11-04 (cost): a watch turn keeps less in focus
     except Exception:
         pass
@@ -20918,14 +20917,16 @@ def _one_memory(user, c):
         import kino_episodes as _KEo
         Mm = [x for x in c.get("msgs") or [] if x.get("role") in ("user", "ai") and x.get("text")]
         cue = " ".join(str(x["text"]) for x in Mm[-4:])
+        _wsq = ""
         try:                                           # 2026-10-31 (kino_workspace): what is on the stage of his mind brings its
-            cue += " " + __import__("kino_workspace").cue(_person(uid))    # own memories back too
+            _wsq = __import__("kino_workspace").cue(_person(uid))          # own memories back too
+            cue += " " + _wsq
         except Exception:
             pass
         # 2026-10-28 (engine 5): one person, all his logins - the shared moments of every thread come back
         E, _seen_e = [], set()
         for _ux in _person_uids(uid) or [uid]:
-            for _rk, x in enumerate(_KEo.recall(_ux, cue, 3, exclude_day=time.strftime("%Y-%m-%d", time.gmtime())) or []):
+            for _rk, x in enumerate(_KEo.recall(_ux, [_primed_cue(c), _wsq], 3, exclude_day=time.strftime("%Y-%m-%d", time.gmtime())) or []):
                 if (_ux, x.get("id")) not in _seen_e:
                     _seen_e.add((_ux, x.get("id")))
                     E.append((_rk, x))
@@ -21532,6 +21533,16 @@ PERSONS_FILE = os.path.join(DIR, "robots", "persons.json")      # {"login uid": 
 
 def _person(uid):
     return (_jload(PERSONS_FILE, {}) or {}).get(uid) or uid
+
+
+def _primed_cue(c):
+    """their last message exactly as it was embedded when it arrived (kino_recall.prime in the read pass): the cue the
+    reply's memory look-ups share, so reading its meaning costs the reply nothing. No message of theirs: the last lines."""
+    M = (c or {}).get("msgs") or []
+    lu = next((m for m in reversed(M) if m.get("role") == "user"), None)
+    if lu and str(lu.get("text") or "").strip():
+        return str(lu.get("text") or "") + " "
+    return " ".join(str(m.get("text") or "") for m in M[-4:] if m.get("role") in ("user", "ai"))
 
 
 def _person_uids(uid):
@@ -23494,7 +23505,14 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         # 2026-11-05 07:34 (watch): he voiced an intention on his own through a wish whose items did not carry it (and before
         # its moment) - whatever turn he says one in, it is said, so it never comes back as a repeat
         if say and not str(event or "").startswith("AUTO-TRADE WATCH"):
-            _KIe.note_said_in_talk(_person(uid), say)
+            def _said_bg(_pn=_person(uid), _sy=say):   # 2026-12-08: what he has now said is compared by MEANING (embedding,
+                for _mod in ("kino_intent", "kino_cases", "kino_human3"):   # seconds on this machine) - beside the reply, never in it
+                    try:
+                        _m = __import__(_mod)
+                        (_m.note_said_in_talk if _mod == "kino_intent" else _m.note_said)(_pn, _sy)
+                    except Exception:
+                        pass
+            threading.Thread(target=_said_bg, daemon=True).start()
     except Exception:
         pass
     _stg("intent")

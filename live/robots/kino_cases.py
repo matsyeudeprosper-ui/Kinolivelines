@@ -39,8 +39,9 @@ def _mut(fn):
         return out
 
 
-def _stems(t):
-    return set(w[:6] for w in re.findall(r"[a-zà-ÿ0-9]{4,}", str(t).lower()))
+def _KR():
+    import kino_recall as KR                 # 2026-12-08: meaning, not shared words (he talks in many languages)
+    return KR
 
 
 def add_case(person, rule, verdict, situation="", sig="", source="his word", t=None):
@@ -48,11 +49,16 @@ def add_case(person, rule, verdict, situation="", sig="", source="his word", t=N
     verdict = " ".join(str(verdict or "").split())[:260]
     if len(verdict) < 8:
         return
+    try:                                     # the same verdict told again is one case (looked at before the store is held)
+        _vs = [c["verdict"] for c in ((_load().get(person) or {}).get("cases") or [])[-30:]]
+        _dup = set(v for v, k in zip(_vs, _KR().close(verdict, _vs, _KR().SAME)) if k)
+    except Exception:
+        _dup = set()
 
     def f(d):
         P = d.setdefault(person, {})
         C = P.setdefault("cases", [])
-        if any(len(_stems(c["verdict"]) & _stems(verdict)) >= max(3, 0.7 * len(_stems(verdict))) for c in C[-30:]):
+        if any(c["verdict"] == verdict or c["verdict"] in _dup for c in C[-30:]):
             return
         C.append({"t": float(t or time.time()), "rule": rule, "verdict": verdict, "situation": " ".join(str(situation).split())[:500],
                   "sig": sig, "source": source})
@@ -73,13 +79,16 @@ def cases_block(person, sig="", topic_text=""):
     _st = settled_line(person)
     if not C:
         return _st
-    tw = _stems(topic_text)
+    try:
+        _near = dict(zip((id(c) for c in C), _KR().rank(topic_text, [c["rule"] + " " + c["verdict"] for c in C])))
+    except Exception:
+        _near = {}
 
     def score(c):
         s = 0.0
         if sig and c.get("sig"):
             s += 3.0 if c["sig"] == sig else (1.5 if c["sig"].split(":")[0] == sig.split(":")[0] and c["sig"][:6] == sig[:6] else 0)
-        s += 0.2 * len(tw & _stems(c["rule"] + " " + c["verdict"]))
+        s += _near.get(id(c), 0.0)
         s += 1.0 if c["source"] == "his word" else 0
         return s + float(c["t"]) / 1e10
     best = sorted(C, key=score, reverse=True)[:4]
@@ -114,14 +123,7 @@ def ambiguity(W, person, topic, said, book="", log=None):
 
 def forks_line(person, ai_texts):
     """an open fork until he has asked it (his own words carry the question) or it is a day old"""
-    now = time.time()
-    said = _stems(" ".join(ai_texts[-4:]))
-
-    def f(d):
-        for x in (d.get(person) or {}).get("forks") or []:
-            if not x["asked"] and len(_stems(x["ask"]) & said) >= max(2, 0.4 * len(_stems(x["ask"]))):
-                x["asked"] = True
-    _mut(f)
+    now = time.time()                                  # (whether he asked it is noticed after each of his replies: note_said)
     F = [x for x in (_load().get(person) or {}).get("forks") or [] if not x["asked"] and now - x["t"] < 3 * 86400]
     if not F:
         return ""
@@ -130,15 +132,42 @@ def forks_line(person, ai_texts):
             % " | ".join("%s - (a) %s / (b) %s - e.g. \"%s\"" % (x["topic"], x["a"], x["b"], x["ask"]) for x in F[-2:]))
 
 
-def settle_fork(person, answer_text):
-    """his answer to a fork question: the fork closes (the answer becomes a case through the read)"""
-    aw = _stems(answer_text)
+def note_said(person, say):
+    """after each of his replies (background): a fork whose question he has now asked, in his own words and language, is
+    asked - it stops coming back"""
+    F = [x for x in (_load().get(person) or {}).get("forks") or [] if not x.get("asked")]
+    if not F or not str(say or "").strip():
+        return
+    try:
+        hit = set(x["ask"] for x, k in zip(F, _KR().spoken([x["ask"] for x in F], say)) if k)
+    except Exception:
+        hit = set()
+    if not hit:
+        return
 
     def f(d):
         for x in (d.get(person) or {}).get("forks") or []:
-            if x["asked"] and len(aw & _stems(x["topic"] + " " + x["a"] + " " + x["b"])) >= 2:
-                x["settled"] = True
+            if not x["asked"] and x["ask"] in hit:
                 x["asked"] = True
+    _mut(f)
+
+
+def settle_fork(person, answer_text):
+    """his answer to a fork question: the fork closes (the answer becomes a case through the read)"""
+    F = [x for x in (_load().get(person) or {}).get("forks") or [] if x.get("asked") and not x.get("settled")]
+    if not F or not str(answer_text or "").strip():
+        return
+    try:
+        hit = set(x["ask"] for x, k in zip(F, _KR().close(answer_text, [x["topic"] + ": " + x["a"] + " / " + x["b"] for x in F])) if k)
+    except Exception:
+        hit = set()
+    if not hit:
+        return
+
+    def f(d):
+        for x in (d.get(person) or {}).get("forks") or []:
+            if x["asked"] and x["ask"] in hit:
+                x["settled"] = True
     _mut(f)
 
 
@@ -210,13 +239,22 @@ def contradictions(W, person, rules, book, log=None):
 
     st = [" ".join(str(x).split())[:260] for x in (j.get("settled") or [])[:4] if str(x).strip()]
 
+    _dupf = set()
+    try:                                               # a fork he already carries is not opened twice (by meaning)
+        _F0 = [x for x in (_load().get(person) or {}).get("forks") or [] if not x.get("settled")]
+        for q in new:
+            if any(_KR().close(q["a"] + " / " + q["b"], [x["a"] + " / " + x["b"] for x in _F0], _KR().ALIKE)):
+                _dupf.add(q["ask"])
+    except Exception:
+        pass
+
     def f(d):
         P = d.setdefault(person, {})
         if st:                                         # how the older and newer words fit, as he understands it
             P["settled"] = {"t": time.time(), "lines": st}
         F = P.get("forks") or []
         for q in new:
-            if not any(len(_stems(x["a"] + x["b"]) & _stems(q["a"] + q["b"])) >= 4 for x in F if not x.get("settled")):
+            if q["ask"] not in _dupf and not any(x["a"] == q["a"] and x["b"] == q["b"] for x in F if not x.get("settled")):
                 F.append(q)
         P["forks"] = F[-8:]
     _mut(f)

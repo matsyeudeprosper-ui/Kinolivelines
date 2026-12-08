@@ -38,10 +38,6 @@ URGENCY = (
 )
 
 
-def _stems(t):
-    return set(w[:6] for w in re.findall(r"[a-zà-ÿ0-9]{4,}", str(t).lower()))
-
-
 def _urgency(line):
     for p, u in URGENCY:
         if line.startswith(p):
@@ -69,13 +65,16 @@ def select(lines, talk, budget=BUDGET, cid=""):
     total = sum(len(x) for x in lines)
     if total <= budget:
         return lines
-    tw = _stems(talk)
+    try:                                     # 2026-12-08: what the talk touches, by meaning (was: shared word stems)
+        near = __import__("kino_recall").rank(talk, lines, wait_s=0.4)
+    except Exception:
+        near = [0.0] * len(lines)
     keep, scored = set(), []
     for i, x in enumerate(lines):
         if x.startswith(PINNED):
             keep.add(i)
         else:
-            rel = len(tw & _stems(x)) / max(4.0, len(_stems(x)) ** 0.5 * 2)
+            rel = max(0.0, near[i] - 0.40) * 1.6            # 0.40 unrelated -> 0, 0.70 and over -> the full 0.5
             scored.append((_urgency(x) + min(0.5, rel), i))
     used = sum(len(lines[i]) for i in keep)
     for s, i in sorted(scored, reverse=True):

@@ -51,11 +51,6 @@ def _save(d):
     os.replace(tmp, STORE)
 
 
-def _stems(t):
-    return set(w[:6] for w in re.findall(r"[a-zà-ÿ]{4,}", str(t).lower())) - {"that", "this", "with", "your", "have", "will", "from",
-                                                                               "then", "what", "when", "they", "just", "dans", "pour", "avec"}
-
-
 def _res_strength(r, now):
     half = RES_HALF * (1.0 + 0.5 * min(6, int(r.get("n", 0))))
     return float(r.get("s", 1.0)) * math.pow(0.5, (now - float(r.get("tr") or r["t"])) / half)
@@ -77,12 +72,18 @@ def stir(person, kind, what, w=None):
         pass
     now = time.time()
     hit = None
+    _tested = set()
+    try:                                               # 2026-12-08: a resolve this moment speaks of - by meaning, any
+        import kino_recall as _KRr                     # language; looked at before the store is held
+        _R0 = list((_load().get(person) or {}).get("res") or [])
+        _tested = set(r["text"] for r, k in zip(_R0, _KRr.close(what, [str(r.get("situation", "")) + " " + r["text"] for r in _R0])) if k)
+    except Exception:
+        pass
     with _LOCK:
         d = _load()
         P = d.setdefault(person, {"open": [], "res": []})
-        sw = _stems(what)
         for r in P.get("res") or []:
-            if len(sw & _stems(r.get("situation", "") + " " + r["text"])) >= 2 and _res_strength(r, now) > 0.2:
+            if r["text"] in _tested and _res_strength(r, now) > 0.2:
                 r["s"] = min(3.0, _res_strength(r, now) + 0.5)
                 r["tr"], r["n"] = now, int(r.get("n", 0)) + 1
                 r["tested"] = {"t": now, "what": str(what)[:160]}

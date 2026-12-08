@@ -20,11 +20,6 @@ import io, json, os, re, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_episodes.json")
 _LOCK = __import__("kino_state").xlock("kino_episodes")
-_STOP = set(("avec dans pour cette celui celle ceux elle elles nous vous leur leurs mais donc alors comme très plus moins tout tous toute toutes "
-             "être avoir fait faire dire être aussi encore déjà quand même chose choses autre autres juste bien entre sans sous vers chez "
-             "that this with from have been were they them their what when your will would could should about there here just like "
-             "into than then also some more most only very much many such over").split())
-STRIP = re.compile(r"[a-zà-ÿ0-9]{4,}")
 
 EP_SYSTEM = """You are Kino's memory. Kino is an AI friend who builds trading robots with members of a small lab. You read ONE DAY of
 Kino's conversations with ONE member (Kino is "YOU", the member is "MEMBER") and write the EPISODES worth remembering, the way
@@ -75,10 +70,6 @@ def _u(d, uid):
     return d.setdefault(uid, {"episodes": [], "facts": [], "n": 0, "last_t": 0, "last_consol": 0})
 
 
-def _words(t):
-    return set(w for w in STRIP.findall(str(t or "").lower()) if w not in _STOP)
-
-
 def day_text(chats, since, until):
     """the member's conversations between two times, as text for the memory (YOU / MEMBER / results / charts)"""
     out, n_user = [], 0
@@ -120,6 +111,17 @@ def write_day(uid, chats, since, until, W, log=None):
     if not isinstance(E, list):
         return []
     day = time.strftime("%Y-%m-%d", time.gmtime(since))
+    _dupe = set()
+    try:                                     # the same moment of the same day, told again: one episode (by meaning, looked
+        import kino_recall as _KRe           # at before the store is held)
+        _E0 = [x["what"] for x in (_u(_load(), uid).get("episodes") or []) if x.get("day") == day]
+        for e in E[:6]:
+            if isinstance(e, dict) and str(e.get("what") or "").strip():
+                _w = str(e["what"]).strip()[:320]
+                if any(_KRe.close(_w, _E0, _KRe.SAME)):
+                    _dupe.add(_w)
+    except Exception:
+        pass
 
     def f(d):
         u = _u(d, uid)
@@ -128,7 +130,7 @@ def write_day(uid, chats, since, until, W, log=None):
             if not isinstance(e, dict) or not str(e.get("what") or "").strip():
                 continue
             what = str(e["what"]).strip()[:320]
-            if any(x["day"] == day and _overlap(x["what"], what) >= 0.7 for x in u["episodes"]):
+            if what in _dupe or any(x["day"] == day and x["what"] == what for x in u["episodes"]):
                 continue
             try:
                 imp = max(1, min(5, int(e.get("importance") or 3)))
@@ -144,11 +146,6 @@ def write_day(uid, chats, since, until, W, log=None):
         u["episodes"] = u["episodes"][-400:]
         return ids
     return _mut(f)
-
-
-def _overlap(a, b):
-    A, B = _words(a), _words(b)
-    return len(A & B) / max(1, min(len(A), len(B))) if A and B else 0.0
 
 
 _POS = re.compile(r"\b(joy|glad|happy|proud|relie|fun|laugh|warm|excit|content|fier|heureu|joie|rire|soulag|chaleur|plaisir|bien)", re.I)
@@ -174,22 +171,30 @@ def _mood():
 
 
 def recall(uid, query, n=4, exclude_day=None):
-    """episodes matching the cue, best first - and each one remembered gets a little stronger"""
-    q = _words(query)
-    if len(q) < 2:
+    """episodes the cue brings back, best first - and each one remembered gets a little stronger.
+    2026-12-08: by MEANING (kino_recall, any language; before: shared words and tags). query = one cue or a list of cues
+    (their words, what is on his mind); a moment comes back when any of them is close to it. Only vectors already known
+    are used on the reply's path - a moment not learned yet comes back from the next turn on."""
+    cues = [str(c) for c in (query if isinstance(query, (list, tuple)) else [query]) if str(c or "").strip()]
+    if not cues:
         return []
     now = time.time()
     d = _load()
     u = d.get(uid) or {}
     hits = []
     mood = _mood()
-    for x in u.get("episodes") or []:
-        if exclude_day and x.get("day") == exclude_day:
-            continue
-        if x.get("let_go"):                         # 2026-11-22 (v5 kino_dream): a moment he let go of at night is not recalled
-            continue
-        T = set(x.get("tags") or []) | _words(x.get("what")) | _words(x.get("outcome"))
-        ov = len(q & T)
+    X = [x for x in u.get("episodes") or [] if not (exclude_day and x.get("day") == exclude_day)
+         and not x.get("let_go")]                   # 2026-11-22 (v5 kino_dream): a moment he let go of at night is not recalled
+    near = [0.0] * len(X)
+    try:
+        import kino_recall as _KRr
+        _tx = [(str(x.get("what") or "") + " " + str(x.get("outcome") or "")).strip() for x in X]
+        for c in cues[:2]:
+            near = [max(a, b) for a, b in zip(near, _KRr.rank(c, _tx, wait_s=0.5))]
+    except Exception:
+        pass
+    for x, _nr in zip(X, near):
+        ov = (_nr - 0.40) * 10.0                    # 0.60 (speaks of the same thing) = 2, as two shared words were
         if ov < 2 and not (ov >= 1 and int(x.get("imp", 3)) >= 5):     # 2026-10-28 (round 6): vivid moments intrude
             continue
         age_d = (now - float(x.get("t") or now)) / 86400
@@ -288,6 +293,19 @@ def consolidate(uid, W, force=False, log=None):
         j = {}
     F = (j or {}).get("facts") if isinstance(j, dict) else None
     keep = set(str(k) for k in ((j or {}).get("keep") or [])) if isinstance(j, dict) else set()
+    _fdup = {}
+    try:                                     # a fact he already holds, said another way: the same fact (by meaning)
+        import kino_recall as _KRf
+        _F0 = [x["text"] for x in (_u(_load(), uid).get("facts") or [])]
+        for ft in F or []:
+            if isinstance(ft, dict) and str(ft.get("text") or "").strip() and _F0:
+                _t = str(ft["text"]).strip()[:240]
+                _sm = _KRf.similar(_t, _F0) or []
+                _b = max(range(len(_sm)), key=lambda k: _sm[k]) if _sm else None
+                if _b is not None and _sm[_b] >= _KRf.SAME:
+                    _fdup[_t] = _F0[_b]
+    except Exception:
+        pass
 
     def f(d):
         uu = _u(d, uid)
@@ -296,7 +314,7 @@ def consolidate(uid, W, force=False, log=None):
             if not isinstance(ft, dict) or not str(ft.get("text") or "").strip():
                 continue
             txt = str(ft["text"]).strip()[:240]
-            dup = next((x for x in uu["facts"] if _overlap(x["text"], txt) >= 0.6), None)
+            dup = next((x for x in uu["facts"] if x["text"] == txt or x["text"] == _fdup.get(txt)), None)
             try:
                 imp = max(1, min(5, int(ft.get("importance") or 3)))
             except Exception:

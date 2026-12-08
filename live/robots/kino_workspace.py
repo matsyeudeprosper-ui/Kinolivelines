@@ -51,10 +51,6 @@ def _mut(fn):
         return r
 
 
-def _words(t):
-    return {w for w in re.findall(r"[a-zà-ÿ']{4,}", str(t or "").lower())}
-
-
 def _probing():
     try:
         import kino_inner as KI
@@ -154,11 +150,24 @@ def candidates(person, uid, en=False):
 def compete(person, uid, context="", en=False, write=True):
     """one round of the competition -> what is on stage (dict) or None (a quiet mind). write=False: look without changing anything"""
     now = time.time()
-    cw = _words(context)
     C = candidates(person, uid, en)
     d = _load()
     S = (d.get(person) or {}).get("stage")
     B = [b for b in ((d.get(person) or {}).get("bias") or []) if b["until"] > now]
+    # 2026-12-08: what a thought touches - the talk, or what he chose to hold or let go of - is a matter of MEANING (any
+    # language; before: shared words). Only vectors already known are used here (this runs on the reply's path).
+    _ctx, _bs, _AB = {}, {}, 0.60
+    try:
+        import kino_recall as _KRw
+        _AB = _KRw.ABOUT
+        _tx = [c[3] for c in C]
+        if _tx and str(context or "").strip():
+            _ctx = dict(zip(_tx, _KRw.rank(context, _tx, wait_s=0.4)))
+        for b in B:
+            if _tx and b.get("what"):
+                _bs[b["t"]] = dict(zip(_tx, _KRw.rank(b["what"], _tx, wait_s=0.4)))
+    except Exception:
+        pass
     scored = []
     for key, s, age, text, kind, them in C:
         on = S and S.get("key") == key
@@ -166,12 +175,11 @@ def compete(person, uid, context="", en=False, write=True):
         v = s * 0.5 ** (held / FADE_MIN)                            # habituation while it holds the stage
         if not on and age <= 10:
             v += ONSET                                              # something new grabs attention
-        if cw and len(_words(text) & cw) >= 2:
+        if _ctx.get(text, 0.0) >= _AB:
             v += 0.15                                               # it touches what is being said
         how = "grabbed" if (not on and age <= 10) else "drift"
         for b in B:                                                 # his own steering (top-down attention)
-            bw = set(b["w"])
-            if bw and len(_words(text) & bw) >= max(1, 0.5 * len(bw)):
+            if _bs.get(b["t"], {}).get(text, 0.0) >= _AB:
                 v += b["d"]
                 how = "chosen" if b["d"] > 0 else how
         scored.append((round(v, 3), key, text, kind, them, how))
@@ -220,7 +228,7 @@ def compete(person, uid, context="", en=False, write=True):
                                                    "how": S0.get("how")})
             P["stage"] = {"key": win[1], "text": win[2], "kind": win[3], "s": win[0], "them": win[4], "since": now, "how": win[5]}
             for b in P.get("bias") or []:                           # what he let go of came back onto the stage anyway
-                if b["d"] < 0 and b["until"] > now and len(_words(win[2]) & set(b["w"])) >= max(1, 0.5 * len(b["w"])):
+                if b["d"] < 0 and b["until"] > now and _bs.get(b["t"], {}).get(win[2], 0.0) >= _AB:
                     b["back"] = int(b.get("back") or 0) + 1
             changed.append(P["stage"])
         elif win:
@@ -241,14 +249,18 @@ def compete(person, uid, context="", en=False, write=True):
 def steer(person, what, hold=True, hours=2.0):
     """he turns his attention on purpose: hold something in mind, or let it go (attention control, not a rule - it only
     weighs in the competition, and what he lets go of can still win if it is strong enough)"""
-    w = sorted(_words(what))[:8]
-    if not w:
+    what = " ".join(str(what or "").split())
+    if not what:
         return None
+    try:
+        __import__("kino_recall").prime(what[:120])    # its meaning is learned now, so the next round can weigh it
+    except Exception:
+        pass
 
     def f(d):
         P = d.setdefault(person, {})
-        B = [b for b in P.get("bias") or [] if set(b["w"]) != set(w)]
-        B.append({"w": w, "what": str(what)[:120], "d": 0.3 if hold else -0.45, "t": time.time(), "until": time.time() + hours * 3600})
+        B = [b for b in P.get("bias") or [] if b.get("what") != what[:120]]
+        B.append({"what": what[:120], "d": 0.3 if hold else -0.45, "t": time.time(), "until": time.time() + hours * 3600})
         P["bias"] = B[-8:]
     _mut(f)
     _log("%s STEER %s %s" % (person, "HOLD" if hold else "LET-GO", what[:100]))

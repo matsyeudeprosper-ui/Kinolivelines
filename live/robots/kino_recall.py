@@ -321,6 +321,73 @@ def same(a, b, bar=0.85, timeout=6.0):
     return bool(sim) and sim[0] >= bar
 
 
+# 2026-12-08 (word-matching batch 2): the three distances the mind modules share, measured on bge-m3 with real texts -
+# unrelated sentences sit at 0.32-0.53, the same thing said another way or in another language at 0.64-0.71, the same
+# sentence reworded at 0.9. Nobody matches words any more: they ask one of these.
+SAME, ALIKE, ABOUT = 0.80, 0.70, 0.60     # two different appointments: 0.76; the same one reworded: 0.84-0.90
+
+
+def _n(t):
+    return " ".join(str(t or "").lower().split())
+
+
+def close(a, B, bar=ABOUT, timeout=8.0):
+    """which texts of B speak of the same thing as a (any language) -> [bool per text]. The very same sentence: yes.
+    When no embedding answers, nothing else is close - the caller decides nothing (never a word match)."""
+    B = [str(b or "") for b in B]
+    na = _n(a)
+    out = [bool(na) and _n(b) == na for b in B]
+    if not na or not B:
+        return out
+    try:
+        sim = similar(a, B, timeout=timeout)
+    except Exception:
+        sim = None
+    if sim:
+        out = [o or s >= bar for o, s in zip(out, sim)]
+    return out
+
+
+def pieces(text, cap=12):
+    """a message cut where a person pauses (lines, sentence ends): structure, not meaning. The whole comes first."""
+    whole = " ".join(str(text or "").split())
+    P = [p.strip() for p in re.split(r"[\n\r]+|(?<=[.!?。！？…])\s+", str(text or "")) if len(p.strip()) >= 8]
+    return ([whole[:600]] if whole else []) + (P[-cap:] if len(P) > 1 else [])
+
+
+def spoken(whats, text, bar=ABOUT, timeout=12.0, asking=False):
+    """which of these things does the message speak of, in its own words (any language) -> [bool per thing].
+    asking=True: only the parts of the message that are questions count (the question mark - punctuation, not words).
+    No embedding answer: none (decide nothing)."""
+    whats = [str(w or "") for w in whats]
+    P = pieces(text)
+    if asking:
+        P = [p for p in P[1:] or P if p.rstrip().endswith(("?", "？", "؟", ";"))]
+    if not whats or not P:
+        return [False] * len(whats)
+    try:
+        m, V = embed(whats + P, timeout=timeout)
+    except Exception:
+        V = None
+    if not V or len(V) != len(whats) + len(P):
+        return [False] * len(whats)
+    pv = V[len(whats):]
+    return [bool(w.strip()) and max(_cos(v, q) for q in pv) >= bar for w, v in zip(whats, V)]
+
+
+def rank(cue, blocks, wait_s=0.8):
+    """for the reply's path: how close each block is to the cue (0-1) from vectors already known; an unknown block is 0.0
+    now and learned in the background for the next turn"""
+    blocks = [str(b or "") for b in blocks]
+    try:
+        sc = scores(cue, blocks, wait_s=wait_s) if blocks else None
+    except Exception:
+        sc = None
+    if sc is None and str(cue or "").strip():
+        prime(cue)                               # not in time for this reply: known for the next one
+    return [float((sc or {}).get(i, 0.0)) for i in range(len(blocks))]
+
+
 def scores(cue, blocks, wait_s=3.0):
     """similarity of each memory block to the cue -> {index: 0..1} (only blocks with a known vector), or None when no
     embedding backend answers in time (the caller then uses word overlap)"""

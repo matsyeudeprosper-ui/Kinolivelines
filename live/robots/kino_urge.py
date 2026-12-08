@@ -44,13 +44,6 @@ WEIGHTS = (
 )
 
 
-def _words(t):
-    """content words (numbers rounded to their first two digits: 77,312 and 77,350 are the same price to a person)"""
-    s = str(t or "").lower()
-    s = re.sub(r"\d[\d,.\s]*", lambda m: re.sub(r"\D", "", m.group(0))[:2] + "#", s)
-    return {w for w in re.findall(r"[a-zà-ÿ#0-9']{4,}", s)}
-
-
 def weight_of(event):
     e = str(event or "")
     for k, w in WEIGHTS:
@@ -103,6 +96,16 @@ def add(person, event, w=None, now=None):
     if w is None:
         _log("%s DROPPED (no weight for this kind of reason): %s" % (person, str(event)[:120]))
         return None
+    _unch = False
+    try:                                               # 2026-12-08: is it the thing he already talked about, unchanged? By
+        _mk0 = re.match(r"[A-Z][A-Z' -]*[A-Z]", str(event))    # meaning (a price a few dollars away is the same thing to a
+        _k0 = (_mk0.group(0).strip() if _mk0 else str(event).split(" - ")[0].split(" (")[0])[:40]   # person); before the lock
+        _hb0 = (_st(_load(), person, now).get("seen") or {}).get(_k0) or {}
+        if _hb0.get("text"):
+            import kino_recall as _KRu
+            _unch = _KRu.same(str(event)[:300], _hb0["text"], bar=_KRu.SAME, timeout=3.0)
+    except Exception:
+        _unch = False
     with _LK:
         d = _load()
         st = _st(d, person, now)
@@ -115,9 +118,7 @@ def add(person, event, w=None, now=None):
         # three times about the same open trade). When the thing really changes (most of its words differ), it is new again.
         hb = (st.get("seen") or {}).get(kind)
         if hb:
-            ws = _words(event)
-            same = ws and len(ws & set(hb.get("w") or [])) >= 0.6 * len(ws)
-            if same:
+            if _unch:
                 w = w * 0.5 ** int(hb.get("n") or 1)
             else:
                 st["seen"].pop(kind, None)
@@ -191,7 +192,7 @@ def decide(person, ctx, now=None):
             sn = st.setdefault("seen", {})             # what he was handed now - the next time it comes back unchanged, it pulls less
             for it in fire:
                 prev = sn.get(it["kind"]) or {}
-                sn[it["kind"]] = {"w": sorted(_words(it.get("text"))), "n": int(prev.get("n") or 0) + 1, "t": now}
+                sn[it["kind"]] = {"text": str(it.get("text") or "")[:300], "n": int(prev.get("n") or 0) + 1, "t": now}
             for k_ in [k_ for k_, v_ in sn.items() if now - float(v_.get("t") or 0) > 24 * 3600]:
                 sn.pop(k_, None)                       # a day later it is fresh again
         _save(d)

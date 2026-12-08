@@ -235,11 +235,14 @@ def add_thought(text, kind, strength=0.5, uid=None, src="", half_h=8, extra=None
     if not text or BAD.search(text):
         return None
 
+    _keyed = str(src).startswith(("market:", "bet:", "question:", "attach:"))
+    _lk = set() if _keyed else _like(text, [th["text"] for th in _load().get("thoughts") or [] if th.get("uid") == uid and not th.get("used")])
+
     def f(d):
         T = d.setdefault("thoughts", [])
         for th in T:
-            if th.get("uid") == uid and not th.get("used") and (th.get("src") == src if str(src).startswith(("market:", "bet:", "question:", "attach:"))
-                                                                  else _similar(th["text"], text)):
+            if th.get("uid") == uid and not th.get("used") and (th.get("src") == src if _keyed
+                                                                  else (th["text"] == text or th["text"] in _lk)):
                 th["s"] = round(min(1.0, _strength(th) + strength * 0.5), 3)
                 th["t"] = time.time()
                 return th["id"]
@@ -253,13 +256,15 @@ def add_thought(text, kind, strength=0.5, uid=None, src="", half_h=8, extra=None
     return _mut(f)
 
 
-def _words(t):
-    return set(w for w in re.findall(r"[a-zà-ÿ0-9$+%]{3,}", str(t).lower()) if w not in ("que", "qui", "les", "des", "une", "pour", "dans", "avec", "pas", "est", "son", "mon"))
-
-
-def _similar(a, b):
-    A, B = _words(a), _words(b)
-    return bool(A and B) and len(A & B) / float(min(len(A), len(B))) >= 0.55
+def _like(text, others, timeout=3.0):
+    """which of the other texts say the same thing as this one - by meaning, any language (2026-12-08: kino_recall; before,
+    a share of common words). Called before the store is held; no answer from the embedding = none."""
+    others = list(others)
+    try:
+        import kino_recall as KR
+        return set(o for o, k in zip(others, KR.close(text, others, KR.ALIKE, timeout=timeout)) if k)
+    except Exception:
+        return set()
 
 
 def _strength(th):
@@ -938,9 +943,11 @@ def add_moment(uid, text, kind="moment"):
     if not uid or not text or BAD.search(text):
         return
 
+    _lk = _like(text, [x["text"] for x in (_load().get("moments") or {}).get(uid) or [] if x.get("kind") == kind])
+
     def f(d):
         L = d.setdefault("moments", {}).setdefault(uid, [])
-        if any(_similar(x["text"], text) for x in L if x.get("kind") == kind):
+        if any(x["text"] == text or x["text"] in _lk for x in L if x.get("kind") == kind):
             return
         L.append({"t": time.time(), "text": text, "kind": kind})
         # 2026-12-05 (humour): lines not to cross and their own humour keep their own place - everyday moments never push them out
@@ -951,9 +958,11 @@ def add_moment(uid, text, kind="moment"):
 
 
 def joke_used(uid, words):
+    _lk = _like(words, [x["text"] for x in (_load().get("moments") or {}).get(uid) or [] if x.get("kind") == "joke"])
+
     def f(d):
         for x in (d.get("moments") or {}).get(uid) or []:
-            if x.get("kind") == "joke" and (_similar(x["text"], words) or str(words).lower()[:30] in x["text"].lower()):
+            if x.get("kind") == "joke" and (x["text"] in _lk or str(words).lower()[:30] in x["text"].lower()):
                 x["used"] = time.time()
                 x["n"] = int(x.get("n") or 0) + 1
     _mut(f)

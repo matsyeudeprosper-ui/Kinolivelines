@@ -87,10 +87,6 @@ def _P(d, person):
     return p
 
 
-def _words(t):
-    return {w for w in re.findall(r"[a-zà-ÿ0-9']{4,}", str(t or "").lower())}
-
-
 def _open(p, now):
     return [x for x in p["items"] if x.get("state") in ("waiting", "handed") and now - float(x["t"]) < LIFE_H * 3600]
 
@@ -175,6 +171,17 @@ def _birth(W, person, system, msg, tag, log, now):
         if not isinstance(new, list):
             return []
         added = []
+        _dupn = set()
+        try:                                           # already in mind or already said, by meaning - looked at before the lock
+            import kino_recall as _KRi
+            _p0 = _P(_load(), person)
+            _T0 = [y["text"] for y in _open(_p0, now) + _p0["items"][-12:]]
+            for _x in new[:2]:
+                _t = " ".join(str((_x or {}).get("text") or "").split())[:300] if isinstance(_x, dict) else ""
+                if len(_t) >= 12 and any(_KRi.close(_t, _T0, _KRi.ALIKE)):
+                    _dupn.add(_t)
+        except Exception:
+            pass
         with _LK:
             d = _load()
             p = _P(d, person)
@@ -186,8 +193,7 @@ def _birth(W, person, system, msg, tag, log, now):
                 t = " ".join(str(x.get("text") or "").split())[:300]
                 if k not in KINDS or len(t) < 12:
                     continue
-                w = _words(t)
-                if any(len(w & _words(y["text"])) >= max(3, len(w) // 2) for y in cur + p["items"][-12:]):
+                if t in _dupn or any(y["text"] == t for y in cur + p["items"][-12:]):
                     continue                          # already in mind, or already said
                 if len(cur) >= MAX_OPEN:
                     break
@@ -403,21 +409,29 @@ def block(person, now=None, lang="en"):
 
 
 def note_said_in_talk(person, say, now=None):
-    """he brought one up himself in a normal reply: it is voiced too"""
+    """he brought one up himself in a normal reply: it is voiced too. Runs after the reply, in the background.
+    2026-11-05 07:34 (watch): "did the three-year-old finally sign the peace treaty" voiced "ask whether the three-year-old
+    finally fell asleep" in his own words - a person says it their own way, so it is the meaning that is compared
+    (2026-12-08: kino_recall.spoken, any language; before, a count of shared words)."""
     now = now or time.time()
-    sw = _words(say)
-    if len(sw) < 4:
+    if not str(say or "").strip():
+        return
+    cur0 = [x["text"] for x in _open(_P(_load(), person), now)]
+    if not cur0:
+        return
+    try:
+        import kino_recall as KR
+        hit = set(t for t, k in zip(cur0, KR.spoken(cur0, say)) if k)
+    except Exception:
+        hit = set()
+    if not hit:
         return
     with _LK:
         d = _load()
         p = _P(d, person)
         ch = False
         for x in _open(p, now):
-            xw = _words(x["text"])
-            # 2026-11-05 07:34 (watch): "did the three-year-old finally sign the peace treaty" voiced "ask whether the
-            # three-year-old finally fell asleep" in his own words - 3 shared words of 15; 40 % missed it. A person says it
-            # their own way: a quarter of the words, at least 3
-            if len(xw & sw) >= max(3, int(len(xw) * 0.25)):
+            if x["text"] in hit:
                 x["state"] = "voiced"
                 x["voiced_t"] = now
                 x["said"] = str(say)[:300]
