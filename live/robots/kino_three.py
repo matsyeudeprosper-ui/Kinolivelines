@@ -276,6 +276,24 @@ def settle(W, log=None, now=None):
             d = _load()
             if now - float(d.get("settle_t") or 0) < 18 * 3600:
                 return 0
+        try:                                   # 2026-12-09 (owner privacy): once, what he already holds gets the same check
+            import kino_witness as _KWp
+            if not d.get("general_pass") and d.get("items"):
+                _old = [{"id": x["id"], "text": x["text"]} for x in d["items"] if not x.get("general")]
+                _gen = _KWp.general(W, _old, ("text",), log=log) if _old else []
+                if _gen is not None:
+                    _by = {x["id"]: x["text"] for x in _gen}
+                    with _LK:
+                        d = _load()
+                        for x in d.get("items") or []:
+                            if x["id"] in _by and _by[x["id"]] != x["text"]:
+                                x["history"] = (x.get("history") or [])[-4:] + [{"t": now, "was": x["text"], "how": "general", "why": "privacy pass"}]
+                                x["text"] = _by[x["id"]][:400]
+                            x["general"] = 1
+                        d["general_pass"] = now
+                        _save(d)
+        except Exception as _e:
+            _log("general pass failed %s" % str(_e)[:100])
         mat = _material(now)
         if len(mat) < 200:
             _log("nothing to settle (%d chars)" % len(mat))
@@ -285,6 +303,12 @@ def settle(W, log=None, now=None):
                        models=("opus", "sonnet"), timeout=180, log=log or LOG, warm=False)
         if not isinstance(j, dict):
             return 0
+        # 2026-12-09 (owner privacy, night cognition): what settles from many people's day is read in every conversation -
+        # nothing in it may point to one person (a model reads it; if that read fails, nothing new is written tonight)
+        import kino_witness as _KWg
+        for _k, _f in (("add", ("text", "from")), ("sharpen", ("text",)), ("revise", ("text",))):
+            _l = [a for a in (j.get(_k) or [])[:4] if isinstance(a, dict)]
+            j[_k] = (_KWg.general(W, _l, _f, log=log) or []) if _l else []
         n, new = 0, []
         with _LK:
             d = _load()

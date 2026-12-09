@@ -199,7 +199,7 @@ def block(uid, cid, lang="fr"):
 
 # 2026-12-08 (the glance): what in a read is about ONE message - it does not carry over to the next one
 MOMENT_KEYS = ("nature", "intent_said", "intent_guessed", "missing", "assume", "ask_one", "move_why", "move", "stakes", "weight",
-               "calls", "confused", "see", "asked", "teach", "kino_did")
+               "calls", "confused", "see", "asked", "teach", "kino_did", "inside")
 GLANCE_KEYS = MOMENT_KEYS + ("mood", "energy", "engaged", "reaching_for", "on_his_mind", "moment", "lang", "mix", "valence")
 
 
@@ -254,7 +254,7 @@ def understood_line(r):
         s += " Ce qu'il a DIT vouloir : %s." % r["intent_said"]
     if r.get("intent_guessed"):
         s += (" Ce que tu DEVINES derrière (une supposition, pas ce qu'il a demandé - ne la mets jamais à la place de sa "
-              "demande ; tu peux la lui proposer) : %s." % r["intent_guessed"])
+              "demande ; garde-la en tête, et ne la lui proposes que s'il cherche vraiment de l'aide) : %s." % r["intent_guessed"])
     mv = r.get("move")
     if mv == "assume" and r.get("assume"):
         s += " Il manque un détail, mais une supposition réversible te permet d'avancer : %s - dis-la en passant." % r["assume"]
@@ -299,7 +299,9 @@ def block_one(uid, cid, since=None):
         s += (" Ce que tes derniers messages ont fait, entendus de l'extérieur (du plus ancien au plus récent) : %s."
               % r["kino_did"])
     if r.get("teach"):
-        s += " C'est un moment où une question bien posée le ferait réfléchir mieux qu'une explication."
+        s += " Il est en train de trouver quelque chose par lui-même : lui laisser de la place l'aidera plus qu'une explication."
+    if r.get("inside"):                        # 2026-12-09 (owner): his inside view first, no quick reading of it
+        s += (" Ce qu'il vit là, lui le connaît de l'intérieur et toi seulement du dehors (ce que ta lecture en vaudrait, et ce qui t'échappe) : %s." % r["inside"])
     if r.get("mix") == "mixed":
         s += " Il mélange français et anglais en ce moment."
     if r.get("confused"):

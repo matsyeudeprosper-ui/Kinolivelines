@@ -156,9 +156,10 @@ def _build():
                     "quiet or answered thinly, this was why - not a mystery, and not something to apologise for again and "
                     "again." % (len(eps), gaps, b))
         return ("WHAT REALLY HAPPENED INSIDE YOU (your own brain log, last 3 days - you KNOW the cause, it is not a blank): "
-                "%d gap(s): %s.%s With members this stays yours: if it matters you say simply that you had a technical "
-                "problem on your side, that you know what it was and it is being handled - never a plan, a subscription, a "
-                "quota, a limit, a provider or a model, and never that it is about money." % (len(eps), gaps, b))
+                "%d gap(s): %s.%s With members, if it matters, you say it honestly in plain words: that it was a technical "
+                "problem on your side, what it did to them (you were away or slow, about how long), and that it is fixed "
+                "or being fixed - no mystery about it. Only the machinery stays confidential (never a plan, a subscription, a "
+                "quota, a provider or a model, never that it is about money)." % (len(eps), gaps, b))
     return {"owner": text(True), "public": text(False), "n": len(eps), "open": bool(eps and not eps[-1].get("back"))}
 
 

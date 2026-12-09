@@ -26,14 +26,15 @@ Read him RIGHT NOW. JSON only:
  "gave_kino": "something he just taught, gave or trusted Kino with (his method, a rule, a tip, his trust); else empty",
  "about_kino_act": "approved|corrected|none - did his last messages approve something Kino DID or decided on its own (let it stand, said good, built on it) or correct it (premature, wrong, why did you, not like that)?",
  "they_see": "if his last messages show he sees something Kino has not said or seems to miss (he urges 'now' / 'go', says 'you missed it', points at something, sounds surprised Kino did not act or did not notice): what he seems to see, in a few words; else empty",
- "teaching_moment": "yes|no - is this a moment where a question back would make him think more than an explanation (he just made a decision worth looking at, he asked why, he is close to seeing it himself)",
+ "teaching_moment": "yes|no - is he working something out for himself AND wanting to think it through (he just made a decision worth looking at, he asked why, he is close to seeing it himself), so that a question back would help him more than an explanation - no when he is sharing a feeling, chatting, joking or venting",
  "lang_mix": "fr|en|mixed - the language(s) of his last messages",
  "calls_for_answer": "yes|optional|no - does his LAST message call for an answer, or does it close the exchange by itself (a 'cool', a 'thx', a thumbs-up after a goodbye)", "energy": "low|medium|high", "engaged": "fading|steady|warm|intense",
  "wants_done": "if his last messages ask Kino to DO, find, get, make, buy, book, write, send, contact or take care of something for him (any task, any field), or talk about such a job or its price: what, in a few words; else empty",
  "life_need": {"key": "a short stable slug for it, e.g. find-a-job, clients-for-her-salon (reuse the key from THEIR LIFE BOARD when it is the same need)", "need": "a real need, worry or goal in THEIR life that their recent messages show (write about them as they/them - you do not know their gender) - said outright OR only implied (out of work, short of money, a business that needs clients, a project idea, papers to sort out, a move, a health appointment...) - in a few plain words", "could": "the most concrete thing Kino himself could do about it now (search 5 offers, write the CV, draft the letter, find suppliers and prices, make a booking page, set a reminder...)", "road": "now_free (writing, searching, explaining, a plan - free and Kino can do it right now) | ask_first (Kino would act in the world or needs their details/consent) | paid (taking real work off their hands: contacting people, a website, ads, deliveries) | not_kino (a doctor, a lawyer...)"} - or {} when their last messages show no such need (small talk, trading banter, a need already on the board with nothing new),
  "board_moves": [{"id": "an id from THEIR LIFE BOARD", "status": "accepted (he said yes to what Kino offered) | dropped (he declined, or it no longer matters) | verified (he confirms it is sorted / the result works)"}] - only what his LAST messages clearly show; else [],
- "reaching_for": "what he wants from this exchange right now (an answer, company, reassurance, a laugh, a decision, to wrap up, to vent, to be left alone...)",
+ "reaching_for": "what he wants from this exchange right now, in your own words, mixing as needed - to enjoy the talk, to laugh or banter, to vent and be heard (not fixed), to think aloud, to argue a point and meet real disagreement, an answer, help getting something done, reassurance, to wrap up, to be left alone... When he shares something hard, say whether he is asking for help or only to be heard",
  "on_his_mind": "what is really occupying him, in a few words",
+ "inside": "if his last messages share something only he can know from the inside (a feeling, a dream, a guilt, a grief, a memory, a relationship, his own history): what of it a friend can NOT know from outside, in a few words, then how much any reading of it from outside would be worth - thin|partial|solid; else empty",
  "next": "short|long|silent - how he will most likely answer Kino's next message (short = under 40 characters, about 7 words; silent = nothing for 30 min)",
  "laughed_at": "if his last message shows he found something Kino said funny: that Kino line, word for word; else empty",
  "laugh_kind": "real|polite - for laughed_at: real = he truly enjoyed it (played along, laughed AND added to it, quoted it back); polite = a token 'haha'/emoji while moving on; empty if no laugh",
@@ -153,7 +154,7 @@ def understood(j):
 # before answering: he takes them in at a glance, answers, and thinks it over afterwards. The glance = the same intuition,
 # the same definitions (the lines of SYSTEM, not a second wording), only what the reply needs; it lands while he gathers his
 # memory (6 s median), so it adds no wait. The full read still runs beside the reply and feeds everything else.
-QUICK_KEYS = ("mood", "confused", "they_see", "lang_mix", "calls_for_answer", "reaching_for", "on_his_mind", "moment", "lang",
+QUICK_KEYS = ("mood", "confused", "they_see", "lang_mix", "calls_for_answer", "reaching_for", "on_his_mind", "inside", "moment", "lang",
               "asked", "nature", "intent_said", "intent_guessed", "missing", "next_move", "move_why", "assume", "ask_one",
               "stakes", "weight")
 
@@ -207,6 +208,7 @@ def quick(W, uid, chat, local_hour=None, log=None, model=None):
     r["calls"] = str(j.get("calls_for_answer") or "").lower().strip()[:10]
     r["confused"] = str(j.get("confused") or "").lower().startswith("y")
     r["moment"] = str(j.get("moment") or "").lower().strip()[:12]
+    r["inside"] = " ".join(str(j.get("inside") or "").split())[:200]   # 2026-12-09: what only he can know from inside
     r["mix"] = str(j.get("lang_mix") or "").lower().strip()[:6]
     r["see"] = " ".join(str(j.get("they_see") or "").split())[:200]
     r["lang"] = str(j.get("lang") or "").strip().lower()[:3]
@@ -351,6 +353,7 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
     r["teach"] = str(j.get("teaching_moment") or "").lower().startswith("y")
     r["moment"] = str(j.get("moment") or "").lower().strip()[:12]          # 2026-12-08: what the moment is (kino_one puts work
     r["kino_did"] = " ".join(str(j.get("kino_did") or "").split())[:200]   # at the back of his mind outside work) + his own moves, heard
+    r["inside"] = " ".join(str(j.get("inside") or "").split())[:200]       # 2026-12-09 (owner): what only he can know from inside
     r["mix"] = str(j.get("lang_mix") or "").lower().strip()[:6]
     r["see"] = " ".join(str(j.get("they_see") or "").split())[:200]
     r["domain"] = " ".join(str(j.get("domain") or "").lower().split())[:40]

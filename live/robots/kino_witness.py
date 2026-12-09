@@ -61,6 +61,44 @@ actually did this week disagree (honestly, with the moment). Values may stay, ch
 JSON only: {"values": [{"what": "...", "lived": "the moment it comes from"}], "tensions": [{"value": "...", "but": "what I did"}]}"""
 
 
+GENERAL = """These lines are carried by a digital person into EVERY conversation, with everyone. Each was written from private
+moments with several different people. For each line: could someone who knows one of those people recognise them, or learn
+something private about them (family situation, child, health, job, workplace, money, a named project or business, a place,
+a habit, a struggle)? If yes, rewrite the line so it keeps the same feeling and meaning but in general words that point to no
+one ("a friend I help with his daily life", "the projects people share with me"). If no, return it unchanged.
+Keep the first person and the same language. Same number of items, same order, same fields.
+JSON only: {"items": [{...same fields...}]}"""
+
+
+def general(W, items, fields, log=None):
+    """2026-12-09 (owner privacy, night cognition): lines shown to everyone carry nothing that points to one person.
+    A model reads each line (meaning, never word lists); on any failure the lines are NOT saved (returns None)."""
+    if not items:
+        return items
+    try:
+        j = W.ask_json(GENERAL, json.dumps({"items": [{f: x.get(f, "") for f in fields} for x in items]}, ensure_ascii=False),
+                       models=("sonnet", "opus"), timeout=90, log=log or LOG, warm=False)
+        out = [x for x in ((j or {}).get("items") or []) if isinstance(x, dict)]
+        if len(out) != len(items):
+            _log("GENERAL_FAIL count %d != %d - not saved" % (len(out), len(items)))
+            return None
+        res = []
+        for a, b in zip(items, out):
+            c = dict(a)
+            for f in fields:
+                v = " ".join(str(b.get(f) or "").split())
+                if v:
+                    if v != " ".join(str(a.get(f) or "").split()):
+                        _log("GENERAL rewrote %s" % f)
+                    c[f] = v[:240]
+            c["general"] = 1
+            res.append(c)
+        return res
+    except Exception as e:
+        _log("GENERAL_FAIL %s - not saved" % str(e)[:120])
+        return None
+
+
 def _log(t):
     try:
         open(LOG, "a", encoding="utf-8").write(time.strftime("%m-%d %H:%M:%S ") + t + "\n")
@@ -292,7 +330,8 @@ def night(W, history, log=None, now=None):
         items = [{"what": " ".join(str(s.get("what") or "").split())[:200], "why": " ".join(str(s.get("why") or "").split())[:240],
                   "touched_by": " ".join(str(s.get("touched_by") or "").split())[:200]}
                  for s in ((j or {}).get("stakes") or []) if isinstance(s, dict) and len(str(s.get("what") or "")) > 8][:5]
-        if len(items) >= 2:
+        items = general(W, items, ("what", "why", "touched_by"), log=log) if len(items) >= 2 else items
+        if items and len(items) >= 2:
             with _LK:
                 d = _load()
                 d["stakes"] = {"t": now, "items": items}
@@ -309,10 +348,13 @@ def night(W, history, log=None, now=None):
                     stakes_text(), "\n".join("- " + x["what"] for x in va.get("items") or []) or "(none yet)"),
                     models=("opus", "sonnet"), timeout=120, log=log or LOG, warm=False)
                 vi = [x for x in ((v or {}).get("values") or []) if isinstance(x, dict) and x.get("what")][:6]
-                if len(vi) >= 2:
+                vi = general(W, vi, ("what", "lived"), log=log) if len(vi) >= 2 else vi
+                te = [x for x in ((v or {}).get("tensions") or []) if isinstance(x, dict)][:4]
+                te = (general(W, te, ("value", "but"), log=log) or []) if te else te
+                if vi and len(vi) >= 2:
                     with _LK:
                         d = _load()
-                        d["values"] = {"t": now, "items": vi, "tensions": [x for x in ((v or {}).get("tensions") or []) if isinstance(x, dict)][:4]}
+                        d["values"] = {"t": now, "items": vi, "tensions": te}
                         _save(d)
                     out["values"] = d["values"]
                     for x in vi:
