@@ -177,10 +177,11 @@ def _():
     k = W._key_candidates(sec)[0]
     good = "v1," + _b.b64encode(_hm.new(k, ("m1.%s." % ts).encode() + raw, _h.sha256).digest()).decode()
     hd = {"webhook-id": "m1", "webhook-timestamp": ts, "webhook-signature": good}
-    assert W.verify(hd, raw, sec) and not W.verify(hd, raw, "ws_forged") and not W.verify(hd, raw + b"x", sec)
-    old_store, old_cfg = W._store, W.cfg
+    old_store, old_cfg, old_log = W._store, W.cfg, W.LOG
     t = _tf.mkdtemp()
+    W.LOG = os.path.join(t, "whop.log")       # 2026-12-09 (audit): the test's lines never go to the live payment log
     try:
+        assert W.verify(hd, raw, sec) and not W.verify(hd, raw, "ws_forged") and not W.verify(hd, raw + b"x", sec)
         W._store = lambda e: os.path.join(t, "p_%s.json" % e)
         rec = {"id": "pay_x", "mission": "m", "status": "paid", "substatus": "succeeded", "net": 10.0, "currency": "eur", "fx_usd_per_unit": None}
         W._book("sandbox", rec)
@@ -190,7 +191,7 @@ def _():
         W.cfg = lambda: {"env": "production", "production_enabled": False}
         assert W.env() is None, "production ran without the owner's approval"
     finally:
-        W._store, W.cfg = old_store, old_cfg
+        W._store, W.cfg, W.LOG = old_store, old_cfg, old_log
 
 
 @check("evolution walls: a forged approval link is refused")

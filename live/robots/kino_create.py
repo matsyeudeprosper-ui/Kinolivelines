@@ -62,8 +62,8 @@ def material(now=None):
     try:
         import kino_dream as KD
         D = (KD._load().get("dreams") or [])[-1:]
-        for x in D:
-            if now - float(x["t"]) < 2 * 86400:
+        for x in D:                            # 2026-12-09: what he makes is shared with everyone - only a dream that is nobody's
+            if now - float(x["t"]) < 2 * 86400 and (KD.nobodys(x) if hasattr(KD, "nobodys") else not x.get("src")):
                 L.append("LAST DREAM: %s\nWOKE WITH: %s" % (x["dream"], x.get("woke_with")))
     except Exception:
         pass

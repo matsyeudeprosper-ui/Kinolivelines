@@ -244,12 +244,14 @@ def add_thought(text, kind, strength=0.5, uid=None, src="", half_h=8, extra=None
         return None
 
     _keyed = str(src).startswith(("market:", "bet:", "question:", "attach:"))
-    _lk = set() if _keyed else _like(text, [th["text"] for th in _load().get("thoughts") or [] if th.get("uid") == uid and not th.get("used")])
+    _of = str((extra or {}).get("of") or "")          # 2026-12-09: whose matter a global thought comes from (never merged across)
+    _lk = set() if _keyed else _like(text, [th["text"] for th in _load().get("thoughts") or [] if th.get("uid") == uid and not th.get("used")
+                                             and str(th.get("of") or "") == _of])
 
     def f(d):
         T = d.setdefault("thoughts", [])
         for th in T:
-            if th.get("uid") == uid and not th.get("used") and (th.get("src") == src if _keyed
+            if th.get("uid") == uid and not th.get("used") and str(th.get("of") or "") == _of and (th.get("src") == src if _keyed
                                                                   else (th["text"] == text or th["text"] in _lk)):
                 th["s"] = round(min(1.0, _strength(th) + strength * 0.5), 3)
                 th["t"] = time.time()
@@ -279,11 +281,26 @@ def _strength(th):
     return float(th.get("s") or 0) * math.pow(0.5, (time.time() - float(th.get("t") or 0)) / 3600.0 / float(th.get("half") or 8))
 
 
+def of_ok(th, uid):
+    """2026-12-09 (audit, privacy): a global thought that came from a member's matter ("of" = that person) is on his mind
+    only in that member's conversation or the owner's; "of" "?" (several people) only the owner's; no reader: none"""
+    of = th.get("of")
+    if not of:
+        return True
+    if not uid:
+        return False
+    try:
+        import kino_own as KO
+        return uid in KO.OWNERS or (of != "?" and KO.person(uid) == of)
+    except Exception:
+        return False
+
+
 def thoughts(uid=None, n=3, min_s=0.2):
     """what is on Kino's mind for this member (theirs + global ones), strongest first"""
     d = _load()
     T = [dict(th, now=round(_strength(th), 2)) for th in d.get("thoughts") or [] if not th.get("used")
-         and (th.get("uid") in (None, uid)) and uid not in (th.get("told") or [])]
+         and (th.get("uid") in (None, uid)) and uid not in (th.get("told") or []) and of_ok(th, uid)]
     return sorted([x for x in T if x["now"] >= min_s], key=lambda z: -z["now"])[:n]
 
 

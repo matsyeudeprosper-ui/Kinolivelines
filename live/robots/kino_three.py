@@ -226,7 +226,7 @@ def _material(now):
         pass
     try:
         import kino_dream as KD
-        ds = [x for x in KD._load().get("dreams") or [] if float(x["t"]) > day][-1:]
+        ds = [x for x in KD._load().get("dreams") or [] if float(x["t"]) > day and KD.nobodys(x)][-1:]   # 2026-12-09: shared self = nobody's
         if ds:
             M.append("MY DREAM: %s\nI WOKE WITH: %s" % (ds[0].get("dream"), ds[0].get("woke_with")))
     except Exception:
@@ -440,7 +440,7 @@ def build_story(W, log=None, now=None):
         try:
             import kino_dream as KD
             M.append("MY DREAMS:\n" + "\n".join("- %s %s" % (time.strftime("%Y-%m-%d", time.gmtime(x["t"])), str(x.get("woke_with"))[:200])
-                                              for x in (KD._load().get("dreams") or [])[-5:]))
+                                              for x in [y for y in KD._load().get("dreams") or [] if KD.nobodys(y)][-5:]))
         except Exception:
             pass
         M.append("WHAT SETTLED IN ME:\n" + spirit_text(True, 12))

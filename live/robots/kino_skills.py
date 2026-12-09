@@ -31,6 +31,22 @@ _DIR = os.environ.get("KINO_SKILLS_DIR") or HERE
 STORE = os.path.join(_DIR, "kino_skills.json")
 LOG = os.path.join(_DIR, "kino_skills.log")
 _LK = threading.Lock()
+
+
+def _xl():
+    """2026-12-09 (audit): the library's lock for every process (app + workers), not only this one's threads; a test
+    library (KINO_SKILLS_DIR) has its own"""
+    try:
+        import kino_state as KS
+        if _DIR == HERE:
+            return KS.xlock("kino_skills")
+        import hashlib
+        return KS.xlock("kino_skills_" + hashlib.md5(os.path.abspath(_DIR).encode("utf-8")).hexdigest()[:10])
+    except Exception:
+        import contextlib
+        return contextlib.nullcontext()
+
+
 MATCH = 0.55          # meaning close enough to be "the same kind of job"
 MERGE = 0.66          # close enough to merge two procedures into one skill
 
@@ -51,7 +67,7 @@ def _load():
 
 
 def _save(d):
-    tmp = STORE + ".tmp"
+    tmp = "%s.%d.tmp" % (STORE, os.getpid())        # one temp file per process
     json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     os.replace(tmp, STORE)
 
@@ -220,8 +236,8 @@ def distill(m, cost=None, ok=None, verified=None, ask=None):
            "lesson": _clean(j.get("lesson"), 240)}
     ev = {"mid": m.get("id"), "who": m.get("uid"), "t": float(m.get("closed_t") or time.time()), "ok": bool(ok),
           "verified": bool(verified), "cost": cost if isinstance(cost, (int, float)) else None}
-    F = find(new["task"] + " - " + new["goal"], k=1, wait_s=4.0, th=MERGE)
-    with _LK:
+    F = find(new["task"] + " - " + new["goal"], k=1, wait_s=4.0, th=MERGE)     # meaning read BEFORE the lock (no slow call under it)
+    with _LK, _xl():
         d = _load()
         S = d["skills"]
         s = next((x for x in S if F and x["id"] == F[0][1]["id"]), None)

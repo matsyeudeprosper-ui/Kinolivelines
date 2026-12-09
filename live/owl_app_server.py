@@ -17237,7 +17237,7 @@ def kino_day(user):
     d = _KId._load()
     T = []
     for th in d.get("thoughts") or []:
-        if now - float(th.get("born") or th.get("t") or 0) > 86400 or th.get("uid") not in (None, uid):
+        if now - float(th.get("born") or th.get("t") or 0) > 86400 or th.get("uid") not in (None, uid) or not _KId.of_ok(th, uid):
             continue
         T.append({"t": th.get("born") or th.get("t"), "kind": th.get("kind"), "text": th.get("text"), "measure": th.get("measure")})
     for b in d.get("bets") or []:

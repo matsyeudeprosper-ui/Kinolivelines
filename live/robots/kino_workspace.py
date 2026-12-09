@@ -128,7 +128,7 @@ def candidates(person, uid, en=False):
         pass
     try:                                                            # 2026-11-22 (v5): what he woke up with after his dream
         import kino_dream as KDr
-        dw = KDr.woke_now()
+        dw = KDr.woke_now(reader=uid or person)       # 2026-12-09: a member's matter only in their own conversation
         if dw:
             C.append(("woke:%d" % int(dw["t"]), 0.6, int((time.time() - dw["t"]) / 60),
                       ("you woke up with this, after a dream: " if en else "tu t'es réveillé avec ça, après un rêve : ") + dw["woke_with"],

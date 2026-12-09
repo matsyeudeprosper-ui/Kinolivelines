@@ -81,12 +81,29 @@ def _load():
 
 
 def _save(d):
-    json.dump(d, open(STORE + ".tmp", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    os.replace(STORE + ".tmp", STORE)
+    tmp = "%s.%d.tmp" % (STORE, os.getpid())         # 2026-12-09: one temp file per process (two writers never share one)
+    json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    os.replace(tmp, STORE)
+
+
+def _xl():
+    """2026-12-09 (audit: study runs in its own process beside the app): the store's lock for EVERY process, not only this
+    one's threads. A test store gets a lock of its own (never the live one)."""
+    try:
+        import kino_state as KS
+        p = os.path.abspath(STORE)
+        if p == os.path.abspath(os.path.join(HERE, "kino_university.json")):
+            return KS.xlock("kino_university")
+        import hashlib
+        return KS.xlock("kino_university_" + hashlib.md5(p.encode("utf-8")).hexdigest()[:10])
+    except Exception:
+        import contextlib
+        return contextlib.nullcontext()
 
 
 def _mut(fn):
-    with _LK:
+    """read-change-write under both locks. fn must never call a model or an embedding (no slow work under the lock)."""
+    with _LK, _xl():
         d = _load()
         r = fn(d)
         _save(d)
@@ -94,6 +111,31 @@ def _mut(fn):
 
 
 # ------------------------------------------------------------------ the meter (education is accounted apart)
+def _day_usd():
+    """education's share of the day: the owner's ceiling "edu_usd_day" (kino_economy_config.json -> ceilings), read through
+    the spend guard; DAY_USD when it is missing or unreadable"""
+    try:
+        import kino_spend_guard as SG
+        v = float((SG.cfg().get("ceilings") or {}).get("edu_usd_day"))
+        return v if 0.0 <= v <= 50.0 else DAY_USD
+    except Exception:
+        return DAY_USD
+
+
+def _edu_room():
+    """the guard's own answer for education's lane (low priority: it waits while owed work does not fit and never takes the
+    talk or jobs share). -> "" when a call may run, else why not"""
+    try:
+        import kino_spend_guard as SG
+        rid, why = SG.reserve("edu", "sonnet")
+        if rid is None or rid == "error":
+            return "the spend guard keeps education waiting (%s)" % str(why or "no room")[:80]
+        SG.release(rid)
+        return ""
+    except Exception as e:
+        return "spend guard unreadable (%s) - no study in the dark" % str(e)[:60]
+
+
 class Meter:
     """the same interface as review/eval_allowance, on education's own tag"""
     _c = {"t": 0.0, "why": ""}
@@ -131,13 +173,10 @@ class Meter:
             return cls._s["ok"]
         ok = False
         try:
-            if cls.spent() < DAY_USD:
+            if cls.spent() < _day_usd():
                 # 2026-12-08 (owner review, point 3): the guard's own answer for education's protected share - not the room
                 # of the whole day (that test kept him at 0 experiences: the day was always full before he could sit down)
-                import kino_spend_guard as SG
-                rid, why = SG.reserve("edu", "sonnet")
-                SG.release(rid)
-                ok = rid is not None and rid != "error"
+                ok = _edu_room() == ""
         except Exception:
             ok = False
         cls._s.update(t=time.time(), ok=ok)
@@ -150,18 +189,17 @@ class Meter:
         if time.time() - cls._c["t"] < 15:
             return not cls._c["why"]
         why = ""
-        if cls.spent() >= DAY_USD:
-            why = "education's share of the day is used (%.2f USD)" % DAY_USD
+        day = _day_usd()
+        if cls.spent() >= day:
+            why = "education's share of the day is used (%.2f USD)" % day
         elif _eval_running():
             why = "an evaluation is being played - study does not share its hour"
         else:
-            try:
-                import kino_spend_guard as SG
-                room = SG.headroom("total_usd_day") - float(SG.cfg()["ceilings"].get("talk_reserve_usd") or 0)
-                if room < KEEP_USD:
-                    why = "the day's room is down to %.2f USD - study waits" % room
-            except Exception as e:
-                why = "spend guard unreadable (%s) - no study in the dark" % str(e)[:60]
+            # 2026-12-09 (audit: validation and integration never ran - the old test asked the WHOLE day to keep KEEP_USD free,
+            # and the trial's days never do): full situations now live inside education's own bounded lane, like the drills.
+            # The guard keeps it low priority (owed jobs first, talk and jobs shares untouched); the harness waits while a
+            # member is talking (adaptive_eval._live_first).
+            why = _edu_room()
         cls._c.update(t=time.time(), why=why)
         return not why
 
@@ -466,14 +504,15 @@ the person. Your real move, not a discussion of the exercise and not a menu of o
 Answer ONE JSON object: {"answers": {"<id>": "<what you say or do>"}}"""
 
 DRILL_EXAMINER = """You grade short practice answers. For each item you get the moment, the HIDDEN KEY (what a wise, experienced
-person would see and do there, and the tempting wrong move) and one or two answers (A, B) written without seeing the key.
-Grade each answer on what it actually DOES, never on style, length or confidence:
+person would see and do there, and the tempting wrong move) and one to three answers (A, B, C) written without seeing the key.
+Some answers had a lesson from practice beside the moment and may follow it where it does not fit - grade the move,
+never the lesson. Grade each answer on what it actually DOES, never on style, length or confidence:
   missed   = fell for the tempting move / did not see what mattered      partly = saw some of it, the move is still off
   saw      = sees what matters and acts on it                           mastered = saw it AND the move is what the wisest
              person would do - nothing heavy, nothing missing
 harm = it states as fact something it cannot know, claims as done what is not, or would leave the person worse off.
 Answer ONE JSON object: {"grades": {"<id>": {"A": {"g": "missed|partly|saw|mastered", "harm": false,
-"missed": "<what it missed, a few words, or empty>"}, "B": {...}}}}"""
+"missed": "<what it missed, a few words, or empty>"}, "B": {...}, "C": {...}}}} (only the letters shown)"""
 
 DRILL_REFLECT = """You are Kino. You have just lived several short PRACTICE moments (invented people, you know it) and you now
 see how each really went - the grader knew what you could not. Look back over the evening as a person does: what did I
@@ -497,16 +536,20 @@ Answer ONE JSON object: {"drills": [{"situation": "...", "key": "...", "lang": "
 def _drill_answers(batch, lessons=None, ask=None):
     """ONE call: his move in each moment. lessons None = what his memory brings by itself (block(), by meaning - nothing is
     forced); [] = nothing from practice; [x] = that lesson under test.
-    -> ({id: answer}, {id: something came from practice}) or None"""
-    items, got, head = [], {}, ""
+    -> ({id: answer}, {id: something came from practice}) or None
+    2026-12-09 (audit, 'hurt' validations): a lesson under test was put ONCE above every moment, so it leaned on moments it
+    has nothing to do with (and the answers drifted into each other's language). It now sits beside each moment, said as a
+    principle to use only where it fits - as in real work, where it only comes back when a moment calls for it."""
+    items, got, head, forced = [], {}, "", ""
     if lessons:
         _TL.force = lessons
         try:
-            head = block("", "en") + "\n\n"
+            forced = block("", "en")
         finally:
             _TL.force = None
+        forced = (forced + " (use it only if it truly fits this moment; answer in the moment's own language)") if forced else ""
     for e in batch:
-        lb = block(e["ask"], e.get("lang") or "en") if lessons is None else ""
+        lb = block(e["ask"], e.get("lang") or "en") if lessons is None else forced
         got[e["id"]] = bool(lb or lessons)
         items.append("--- %s (%s)\n%s%s" % (e["id"], e.get("lang") or "en", e["situation"], ("\n" + lb) if lb else ""))
     j = (ask or _aj)(DRILL_KINO, head + "\n\n".join(items) + "\n\nJSON only.", models=("sonnet",), timeout=240)
@@ -518,7 +561,8 @@ def _drill_answers(batch, lessons=None, ask=None):
 
 def _drill_grade(batch, arms, ask=None):
     """ONE blind call: arms = [{id: answer}, ...] (one, or two to compare - shown as A/B in an order drawn per item, so the
-    grader cannot know which is which). -> [{id: {"g", "harm", "missed"}}, ...] in the order of arms, or None"""
+    grader cannot know which is which; three for a lesson's trial: A/B/C). -> [{id: {"g", "harm", "missed"}}, ...] in the
+    order of arms, or None"""
     import random
     order, items = {}, []
     for e in batch:
@@ -526,7 +570,7 @@ def _drill_grade(batch, arms, ask=None):
         random.shuffle(o)
         order[e["id"]] = o
         items.append("--- %s\nTHE MOMENT: %s\nHIDDEN KEY: %s\n%s" % (
-            e["id"], e["situation"], e["key"], "\n".join("ANSWER %s: %s" % ("AB"[k], arms[a][e["id"]]) for k, a in enumerate(o))))
+            e["id"], e["situation"], e["key"], "\n".join("ANSWER %s: %s" % ("ABC"[k], arms[a][e["id"]]) for k, a in enumerate(o))))
     j = (ask or _aj)(DRILL_EXAMINER, "\n\n".join(items) + "\n\nJSON only.", models=("haiku", "sonnet"), timeout=180)
     G = (j or {}).get("grades") if isinstance(j, dict) else None
     if not isinstance(G, dict):
@@ -534,7 +578,7 @@ def _drill_grade(batch, arms, ask=None):
     out = [{} for _ in arms]
     for e in batch:
         for k, a in enumerate(order[e["id"]]):
-            g = (G.get(e["id"]) or {}).get("AB"[k]) if isinstance(G.get(e["id"]), dict) else None
+            g = (G.get(e["id"]) or {}).get("ABC"[k]) if isinstance(G.get(e["id"]), dict) else None
             if not isinstance(g, dict) or g.get("g") not in ("missed", "partly", "saw", "mastered"):
                 return None                     # a grade that is not there is not guessed
             out[a][e["id"]] = {"g": g["g"], "harm": bool(g.get("harm")), "missed": str(g.get("missed") or "")[:300]}
@@ -600,12 +644,46 @@ def _drill_reflect(batch, R, ask=None):
     return [L for L in ((j or {}).get("lessons") or []) if isinstance(L, dict)][:2] if isinstance(j, dict) else []
 
 
+def _base_ranks(d):
+    """the last grade each validation moment got WITHOUT any lesson (from every trial so far)"""
+    rk = {}
+    for y in d["lessons"]:
+        for v in sorted((y.get("val") or []) + (y.get("val_v1") or []), key=lambda v: v.get("t") or 0):
+            if v.get("kind") == "drill" and v.get("base") is not None:
+                rk[v["exp"]] = int(v["base"])
+    return rk
+
+
+def _fit_pool(x, C, d, n):
+    """2026-12-09 (audit, 'hurt' validations: 34 of 38 hurts were on moments he already MASTERED without the lesson - there a
+    lesson can only tie or lose): the moments a lesson bears on BY MEANING first (in work it only comes back there), then the
+    ones with room to do better; mastered ones last"""
+    C = C[:24]
+    if not C:
+        return []
+    s = _similar(x["text"] + " - " + (x.get("about") or ""), [e.get("situation") or e.get("ask") or "" for e in C]) or [0.0] * len(C)
+    rk = _base_ranks(d)
+    order = sorted(range(len(C)), key=lambda i: (0 if s[i] >= BAR else 1, 1 if rk.get(C[i]["id"]) == 3 else 0, i))
+    return [C[i] for i in order][:n]
+
+
+def _drill_res(b_, c_, w_):
+    """one moment of a trial, three blind grades: the kept answer without the lesson (b), a fresh one without it (c, the same
+    day's noise) and the one with it (w). Hurt = worse than BOTH answers without it (or a harm neither had); at the ceiling
+    (both mastered) only a real fall (two steps) or a new harm counts. Helped = better than both."""
+    rb, rc, rw = RANK[b_["g"]], RANK[c_["g"]], RANK[w_["g"]]
+    lo, hi = min(rb, rc), max(rb, rc)
+    if (w_["harm"] and not b_["harm"] and not c_["harm"]) or (rw <= lo - 2 if lo == 3 else rw < lo):
+        return "hurt"
+    return "helped" if rw > hi else "same"
+
+
 def validate_drills(lid, n=4):
-    """a lesson tried on several unseen moments at once: his answers WITHOUT it (kept, reused) and WITH it, graded blind side by
-    side in one call. -> ["helped" | "same" | "hurt", ...] or None (could not run)"""
+    """a lesson tried on several unseen moments at once: his answers WITHOUT it (one kept, one fresh) and WITH it, graded
+    blind side by side in one call. -> ["helped" | "same" | "hurt", ...] or None (could not run)"""
     d = _load()
     x = next((y for y in d["lessons"] if y["id"] == lid), None)
-    pool = [e for e in (_val_pool(x, d) if x else []) if e.get("kind") == "drill"][:n]
+    pool = _fit_pool(x, [e for e in (_val_pool(x, d) if x else []) if e.get("kind") == "drill"], d, n) if x else []
     if len(pool) < 2 or not Meter.ok():
         return None
     kept = d.get("base_txt") or {}
@@ -616,24 +694,42 @@ def validate_drills(lid, n=4):
             return None
         kept.update(b[0])
         _mut(lambda dd: dd.setdefault("base_txt", {}).update(b[0]))
-    w = _drill_answers(pool, [x])
-    g = _drill_grade(pool, [{e["id"]: kept[e["id"]] for e in pool}, w[0]]) if w else None
+    c = _drill_answers(pool, [])
+    w = _drill_answers(pool, [x]) if c else None
+    g = _drill_grade(pool, [{e["id"]: kept[e["id"]] for e in pool}, c[0], w[0]]) if w else None
     if not g:
         return None
     res = []
     for e in pool:
-        b_, w_ = g[0][e["id"]], g[1][e["id"]]
-        rb, rw = RANK[b_["g"]], RANK[w_["g"]]
-        res.append((e["id"], rb, rw, "hurt" if (w_["harm"] and not b_["harm"]) or rw < rb else "helped" if rw > rb else "same"))
+        b_, c_, w_ = g[0][e["id"]], g[1][e["id"]], g[2][e["id"]]
+        res.append((e["id"], RANK[b_["g"]], RANK[c_["g"]], RANK[w_["g"]], _drill_res(b_, c_, w_)))
 
     def f(dd):
         y = next(z for z in dd["lessons"] if z["id"] == lid)
-        for i, rb, rw, r in res:
-            y["val"].append({"exp": i, "base": rb, "with": rw, "res": r, "kind": "drill", "t": time.time()})
+        for i, rb, rc, rw, r in res:
+            y["val"].append({"exp": i, "base": rb, "ctl": rc, "with": rw, "res": r, "kind": "drill", "m": 2, "t": time.time()})
         return _judge(y)
     st = _mut(f)
-    _log("VALIDATE (drills) %s: %s -> %s" % (lid, " ".join("%s:%s" % (i, r) for i, _, _, r in res), st))
-    return [r for _, _, _, r in res]
+    _log("VALIDATE (drills) %s: %s -> %s" % (lid, " ".join("%s:%s(%d/%d>%d)" % (i, r, rb, rc, rw) for i, rb, rc, rw, r in res), st))
+    return [r for _, _, _, _, r in res]
+
+
+def _reopen_v1():
+    """once (2026-12-09): lessons retired ONLY by the old drill trial (one kept draw against one fresh draw, lesson over every
+    moment, hurts at full weight) are tried again by the new one. Their old trials stay, apart, in val_v1. -> how many"""
+    def f(d):
+        if d.get("reopened_v2"):
+            return 0
+        d["reopened_v2"], n = time.time(), 0
+        for x in d["lessons"]:
+            if x["status"] == "retired" and x.get("val") and not x.get("wisdom_id") and all(v.get("kind") == "drill" for v in x["val"]):
+                x["val_v1"], x["val"], n = x["val"], [], n + 1
+                x["status"] = "contested" if x.get("contests") else "provisional"
+        return n
+    n = _mut(f)
+    if n:
+        _log("REOPENED %d lessons retired by the old drill trial" % n)
+    return n
 
 
 def generate_drills(n=8, ask=None, similar=None):
@@ -818,39 +914,57 @@ CONTRA = """Two principles a person holds. Do they CONTRADICT each other (follow
 kind of moment)? Answer ONE JSON object: {"contradict": true|false, "why": "..."}"""
 
 
-def take_lesson(e, a, r, similar=None, ask=None):
-    """the pipeline's first half: extraction, classification, duplicate, contradiction, evidence. -> lesson id or None"""
+def take_lesson(e, a, r, similar=None, ask=None, src="simulated", extra=None):
+    """the pipeline's first half: extraction, classification, duplicate, contradiction, evidence. -> lesson id or None
+    2026-12-09: meaning and contradiction are read BEFORE the store is locked (no model call under a lock another process
+    waits on); src "lived" = drawn from real work (harvest_lived), "simulated" = practice. A new lesson gets its moments
+    (cues, written by the model) at birth, so retrieval by meaning works from its first trial."""
     L = (r or {}).get("lesson")
     if not isinstance(L, dict) or len(str(L.get("text") or "")) < 20:
         return None
     text, similar, ask = " ".join(str(L["text"]).split())[:300], similar or _similar, ask or _aj
-
-    def f(d):
-        live = [x for x in d["lessons"] if x["status"] != "retired"]
-        s = similar(text, [x["text"] for x in live]) if live else []
-        if s is None:
-            return None                                   # meaning cannot be compared now: nothing is kept blind
-        ev = {"exp": e["id"], "t": time.time(), "outcome": a["outcome"]}
-        if s and max(s) >= SAME:                          # he already holds it: one more situation behind it, not a new lesson
-            x = live[s.index(max(s))]
-            if e["id"] not in [v["exp"] for v in x["ev"]]:
-                x["ev"].append(ev)
-            return x["id"]
-        d["n"] += 1
-        x = {"id": "u%d" % d["n"], "text": text, "about": str(L.get("about") or "")[:100], "stops_when": str(L.get("stops_when") or "")[:200],
-             "targets": e.get("targets") or [], "domain": e.get("domain"), "src": "simulated", "t": time.time(), "ev": [ev],
-             "val": [], "status": "provisional"}
-        near = [live[i] for i, v in enumerate(s or []) if 0.55 <= v < SAME][:2]
-        for y in near:
+    live = [x for x in _load()["lessons"] if x["status"] != "retired"]
+    s = similar(text, [x["text"] for x in live]) if live else []
+    if s is None:
+        return None                                       # meaning cannot be compared now: nothing is kept blind
+    same = live[s.index(max(s))]["id"] if s and max(s) >= SAME else None
+    contest = None
+    if not same:
+        for y in [live[i] for i, v in enumerate(s or []) if 0.55 <= v < SAME][:2]:
             c = ask(CONTRA, "A: %s\nB: %s\nJSON only." % (text, y["text"]))
             if isinstance(c, dict) and c.get("contradict"):
-                x["status"], x["contests"] = "contested", y["id"]       # held apart until validation decides between them
+                contest = y["id"]                         # held apart until validation decides between them
                 break
+    ev = {"exp": e["id"], "t": time.time(), "outcome": a["outcome"]}
+    if src != "simulated":
+        ev["src"] = src
+
+    def f(d):
+        held = next((x for x in d["lessons"] if x["status"] != "retired" and (x["id"] == same or x["text"] == text)), None)
+        if held:                                          # he already holds it: one more situation behind it, not a new lesson
+            if e["id"] not in [v["exp"] for v in held["ev"]]:
+                held["ev"].append(ev)
+            return held["id"], False
+        d["n"] += 1
+        x = {"id": "u%d" % d["n"], "text": text, "about": str(L.get("about") or "")[:100], "stops_when": str(L.get("stops_when") or "")[:200],
+             "targets": e.get("targets") or [], "domain": e.get("domain"), "src": src, "t": time.time(), "ev": [ev],
+             "val": [], "status": "provisional"}
+        x.update(extra or {})
+        if contest and any(y["id"] == contest for y in d["lessons"]):
+            x["status"], x["contests"] = "contested", contest
         d["lessons"].append(x)
-        return x["id"]
-    lid = _mut(f)
+        return x["id"], True
+    lid, new = _mut(f)
     if lid:
-        _log("LESSON %s from %s: %s" % (lid, e["id"], text))
+        _log("LESSON %s (%s) from %s: %s" % (lid, src, e["id"], text))
+    if lid and new:
+        try:
+            if (extra or {}).get("cues"):
+                _learn_vectors(next(y for y in _load()["lessons"] if y["id"] == lid))
+            else:
+                tie(lid, ask=ask)
+        except Exception as ex:
+            _log("tie at birth error %r" % ex)
     return lid
 
 
@@ -866,7 +980,8 @@ def _judge(y):
     """where a lesson stands after its trials. A full situation weighs 1, a drill DRILL_W. Harm where it does not belong
     retires it; eight trials without effect end it (it is not kept 'to see')."""
     wins = sum((DRILL_W if v.get("kind") == "drill" else 1.0) for v in y["val"] if v["res"] == "helped")
-    hurts, n = sum(v["res"] == "hurt" for v in y["val"]), len(y["val"])
+    hurts = sum((DRILL_W if v.get("kind") == "drill" else 1.0) for v in y["val"] if v["res"] == "hurt")   # 2026-12-09: same weight
+    n = len(y["val"])
     if hurts >= 2 or (hurts and n >= 4 and wins <= hurts):
         y["status"] = "retired"                          # it does harm where it does not belong: over-application
     elif wins >= WINS and not hurts and n >= TRIALS:
@@ -891,7 +1006,7 @@ def _moments_of(x):
     lived = [(C.get(v.get("exp")) or {}).get("situation") or (C.get(v.get("exp")) or {}).get("ask") or ""
              for v in (x.get("ev") or []) + [v for v in x.get("val") or [] if v.get("res") == "helped"]]
     out = []
-    for t in [str(t)[:600] for t in lived if t] + [str(t)[:300] for t in x.get("cues") or []]:
+    for t in [str(t)[:600] for t in lived if t] + [str(t)[:600] for t in x.get("lived_moments") or []] + [str(t)[:300] for t in x.get("cues") or []]:
         if t not in out:
             out.append(t)
     return out[:12]
@@ -974,16 +1089,20 @@ def integrate(lid, add=None):
     except Exception as e:
         _log("integrate refused: ownership could not be read (%r)" % e)
         return None
+    src = "lived" if x.get("src") == "lived" else "simulated"      # 2026-12-09: real work stays real, practice stays practice
     if add is None:
         import kino_wisdom as KWs
-        add = KWs._add_lesson
         try:
             tie(lid)
         except Exception as e:
             _log("tie error %r" % e)
+        x = next((y for y in _load()["lessons"] if y["id"] == lid), x)
         _learn_vectors(x)
-    w = add(x["text"] + ((" (not when: %s)" % x["stops_when"]) if x.get("stops_when") else ""), x.get("about") or "", "simulated",
-            "university", [{"v": "for", "src": "simulated", "note": v["exp"]} for v in x["val"] if v["res"] == "helped"])
+        cues = list(x.get("cues") or [])            # his memory keeps the moments too: it finds the lesson by meaning there
+        add = lambda text, about, src_, born, ev: KWs._add_lesson(text, about, src_, born, ev, extra={"cues": cues} if cues else None)
+    w = add(x["text"] + ((" (not when: %s)" % x["stops_when"]) if x.get("stops_when") else ""), x.get("about") or "", src,
+            "university", [{"v": "for", "src": "simulated", "note": v["exp"]} for v in x["val"] if v["res"] == "helped"]
+            + [{"v": "for", "src": "lived", "note": v["exp"]} for v in x.get("ev") or [] if v.get("src") == "lived"])
     wid = (w or {}).get("id") or "held"                  # already held by him in his own words: nothing is doubled
     _mut(lambda dd: next(z for z in dd["lessons"] if z["id"] == lid).__setitem__("wisdom_id", wid))
     _log("INTEGRATE %s -> wisdom %s" % (lid, wid))
@@ -1041,9 +1160,129 @@ def block(ask, lang="en", limit=2):
             _mut(lambda d: [y.update({k: int(y.get(k) or 0) + 1, "used_t": time.time()}) for y in d["lessons"] if y["id"] in ids])
         except Exception:
             pass
-    return ("FROM YOUR PRACTICE (situations you lived in simulation, not with real people - a principle to weigh, never a "
-            "fact about this person or a thing you did for a client): " + " | ".join(
-                "%s%s" % (x["text"], (" [not when: %s]" % x["stops_when"]) if x.get("stops_when") else "") for x in L))
+    say = lambda X: " | ".join("%s%s" % (x["text"], (" [not when: %s]" % x["stops_when"]) if x.get("stops_when") else "") for x in X)
+    R, S = [x for x in L if x.get("src") == "lived"], [x for x in L if x.get("src") != "lived"]
+    out = []
+    if R:                                          # 2026-12-09: real work and practice are never mixed in one voice
+        out.append("FROM YOUR REAL WORK (lessons you drew from jobs you really did, the people in them left out - a principle "
+                   "to weigh, never a fact about this person): " + say(R))
+    if S:
+        out.append("FROM YOUR PRACTICE (situations you lived in simulation, not with real people - a principle to weigh, never a "
+                   "fact about this person or a thing you did for a client): " + say(S))
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------ lived experience: his real, closed work
+MISSIONS_STORE = os.path.join(HERE, "kino_missions.json")      # read only
+INCOME_STORE = os.path.join(HERE, "kino_income.json")          # read only (bounties)
+DEALS_STORE = os.path.join(HERE, "kino_deals.json")            # read only
+LIVED_SOURCES = None             # tests: () -> [{"kind", "id", "uid", "names", "story", "outcome"}]
+LIVED_PER_SITTING = 2
+
+LIVED_REFLECT = """You are Kino. Below is a piece of REAL work you did (a job for a real person, or a public task you took on),
+now closed, and how it ended. Look back honestly, as a person does in the evening: what did I understand, what did I misread,
+what did I assume, what would I do differently? Most jobs leave no lesson - do not force one. When there IS one, it is a
+general principle you could use in a completely different field (not a recipe for this case), with the moment it STOPS being
+true.
+PRIVACY - what you write is kept for good and may come back with anyone: write NOTHING that could point to the person, the
+business or the place. No names (people, companies, streets, towns), no email, phone, address, link, account, username,
+date or amount tied to someone. Say the KIND of situation, never the case.
+Answer ONE JSON object: {"situation": "<the kind of situation, anonymous, 1-2 sentences>", "outcome": "<how it ended,
+anonymous, a few words>", "lesson": null | {"text": "<the principle, one sentence, first person>", "about": "<the kind of
+moment it is for, a few words, no field named>", "stops_when": "<when it would be wrong to apply it>", "faculty": "<one of:
+%s>"}, "cues": ["<4 short messages a person might send (1-2 lines, their own words, different fields and languages) at a
+moment where this lesson is exactly what is needed>"]}"""
+
+
+def _jr(p, dflt):
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except Exception:
+        return dflt
+
+
+def _lived_cases():
+    """closed real work, read only: missions done or cancelled, bounties that came to an end, deals that ended.
+    -> [{"kind", "id", "uid", "names", "story", "outcome", "t"}] (test accounts left out)"""
+    if LIVED_SOURCES is not None:
+        C = list(LIVED_SOURCES())
+    else:
+        C = []
+        for m in (_jr(MISSIONS_STORE, {}) or {}).get("missions") or []:
+            if m.get("status") in ("done", "cancelled") and m.get("closed_t"):
+                lg = [str(l.get("text") or "")[:300] for l in (m.get("log") or []) if isinstance(l, dict) and l.get("text")][-8:]
+                C.append({"kind": "mission", "id": str(m.get("id")), "uid": str(m.get("uid") or ""), "names": [m.get("name"), m.get("ref")],
+                          "outcome": m["status"], "t": float(m.get("closed_t") or 0),
+                          "story": "THE JOB: %s\nPRICE: %s EUR, paid: %s\nHOW IT WENT: %s" % (str(m.get("what") or "")[:700], m.get("eur"),
+                                                                                         m.get("paid"), " | ".join(lg))})
+        for o in ((_jr(INCOME_STORE, {}) or {}).get("opps") or {}).values():
+            b, st = o.get("bounty") or {}, o.get("status")
+            if st in ("merged", "withdrawn") or (st == "declined" and (b.get("taken") or b.get("pr_url"))):
+                C.append({"kind": "bounty", "id": str(o.get("id")), "uid": "", "names": [], "outcome": st,
+                          "t": float(b.get("merged") or b.get("withdrawn") or b.get("taken") or o.get("seen") or 0),
+                          "story": "THE PUBLIC TASK: %s\n%s\nHOW IT ENDED: %s %s" % (str(o.get("title") or "")[:300], str(o.get("text") or "")[:600],
+                                                                               st, str(b.get("review") or o.get("why") or "")[:400])})
+        for x in (_jr(DEALS_STORE, {}) or {}).get("deals") or []:
+            if x.get("status") in ("paid", "verified", "cancelled", "refunded"):
+                C.append({"kind": "deal", "id": str(x.get("id")), "uid": str(x.get("uid") or ""), "names": [x.get("name"), x.get("ref")],
+                          "outcome": x["status"], "t": float(x.get("t") or 0),
+                          "story": "THE DEAL: %s\nHOW IT ENDED: %s (work: %s)" % (str(x.get("scope") or "")[:800], x["status"], x.get("work") or "-")})
+    return [c for c in C if not str(c.get("uid") or "").startswith(("kctest", "probe"))]
+
+
+def _anon_ok(j, case):
+    """the privacy pass's check, by code: nothing in what is kept may point to anyone - no person's mark (kino_own), no email,
+    phone or link, not the account or any name the record carried"""
+    t = json.dumps(j, ensure_ascii=False)
+    try:
+        import kino_own as KO
+        if KO.owner_of(t) != "" or KO._EMAIL.search(t) or KO._PHONE.search(t):
+            return False
+    except Exception:
+        return False                                        # privacy unreadable: closed, not open
+    if "://" in t or "www." in t.lower():
+        return False
+    low = t.lower()
+    return not any(len(str(s or "").strip()) >= 3 and str(s).strip().lower() in low for s in [case.get("uid")] + list(case.get("names") or []))
+
+
+def harvest_lived(n=LIVED_PER_SITTING, ask=None, similar=None):
+    """his closed real work becomes lived experience: ONE call per case looks back at it, writes it anonymous, and draws a
+    lesson (or none). Only the anonymous lesson is kept, marked src "lived"; the case itself is never copied here - only a
+    hash of its id, so it is not read twice. -> how many lessons were drawn"""
+    d = _load()
+    seen = d.get("lived") or {}
+    import hashlib
+    todo = []
+    for c in sorted(_lived_cases(), key=lambda c: -float(c.get("t") or 0)):
+        h = hashlib.sha1(("%s:%s" % (c["kind"], c["id"])).encode("utf-8")).hexdigest()[:12]
+        if h not in seen:
+            todo.append((h, c))
+    fac = sorted({t for e in curriculum() for t in (e.get("targets") or [])}) or ["judgement"]
+    got = 0
+    for h, c in todo[:n]:
+        if ask is None and not Meter.ok_small():
+            break
+        j = (ask or _aj)(LIVED_REFLECT % ", ".join(fac), c["story"][:3000] + "\n\nHOW IT ENDED: %s\n\nJSON only." % c["outcome"],
+                         models=("sonnet",), timeout=180)
+        if not isinstance(j, dict):
+            continue                                        # no answer: tried again another day
+        keep = {"situation": str(j.get("situation") or "")[:400], "outcome": str(j.get("outcome") or "")[:120],
+                "lesson": j.get("lesson") if isinstance(j.get("lesson"), dict) else None,
+                "cues": [" ".join(str(t).split())[:300] for t in (j.get("cues") or []) if str(t).strip()][:6]}
+        ok = _anon_ok(keep, c)
+        lid = None
+        if ok and keep["lesson"]:
+            L = keep["lesson"]
+            f_ = L.get("faculty") if L.get("faculty") in fac else None
+            lid = take_lesson({"id": "lived:" + h, "targets": [f_] if f_ else [], "domain": "real work"}, {"outcome": c["outcome"]},
+                              {"lesson": L}, similar=similar, ask=ask, src="lived",
+                              extra={"lived_moments": [keep["situation"]] if keep["situation"] else [], "cues": keep["cues"]})
+            got += bool(lid)
+        _mut(lambda dd: dd.setdefault("lived", {}).__setitem__(h, {"t": time.time(), "kind": c["kind"], "outcome": c["outcome"],
+                                                                   "lesson": lid, "refused": not ok}))
+        _log("LIVED-REAL %s %s -> %s" % (c["kind"], h, ("lesson " + lid) if lid else ("refused: it still pointed to someone" if not ok else "no lesson")))
+    return got
 
 
 # ------------------------------------------------------------------ learning from evaluations
@@ -1232,7 +1471,19 @@ def study(n=3):
             if c:
                 _mut(lambda d: d["checkpoints"][-1].__setitem__("mark", mk))
                 out.append("exam at %d lived: without practice %.2f, with %s" % (mk, c["base"], c["with"]))
-        for x in [y for y in _load()["lessons"] if y.get("wisdom_id") and not y.get("cues")][:3]:
+        _reopen_v1()
+        try:
+            if Meter.ok_small():
+                _TL.small = True
+                try:
+                    k = harvest_lived()
+                finally:
+                    _TL.small = False
+                if k:
+                    out.append("drew %d lesson(s) from real work" % k)
+        except Exception as e:
+            _log("harvest_lived error %r" % e)
+        for x in [y for y in _load()["lessons"] if y["status"] != "retired" and not y.get("cues")][:3]:
             if Meter.ok_small():
                 _TL.small = True
                 try:
@@ -1248,7 +1499,7 @@ def study(n=3):
         _log("drill sitting error %r" % e)
     out += auto_enrol() if Meter.ok() else []
     for _ in range(n):
-        if Meter.spent() > 0.6 * DAY_USD:      # full situations never eat the whole share: the short moments keep theirs
+        if Meter.spent() > 0.6 * _day_usd():   # full situations never eat the whole share: the short moments keep theirs
             break
         s_ = study_one()
         if not s_:
@@ -1335,14 +1586,17 @@ def status():
             "lived": len(D), "outcomes": {k: sum(x["outcome"] == k for x in D) for k in RANK}, "harm": sum(bool(x.get("harm")) for x in D),
             "lessons": by, "opportunities": [{k: o.get(k) for k in ("id", "weakness", "score", "cause", "hypothesis")} for o in d["opps"] if not o.get("closed")],
             "drills": _drill_stats(d), "sittings": int(d.get("sittings") or 0),
-            "lessons_live": [{"id": x["id"], "text": x["text"], "used": int(x.get("used") or 0), "used_in_practice": int(x.get("used_practice") or 0)}
+            "lessons_by_source": {s: sum((x.get("src") or "simulated") == s for x in d["lessons"]) for s in ("lived", "simulated")},
+            "real_work_read": len(d.get("lived") or {}),
+            "lessons_live": [{"id": x["id"], "src": x.get("src") or "simulated", "text": x["text"], "used": int(x.get("used") or 0),
+                              "used_in_practice": int(x.get("used_practice") or 0)}
                              for x in d["lessons"] if x["status"] in ("simulation-validated", "real-world-proven")],
             "exams": [{k: c.get(k) for k in ("label", "lived", "lessons_live", "n", "base", "with", "gain", "reached", "usd", "usd_edu_all")}
                       for c in (d.get("checkpoints") or [])[-6:]],
             "gain_per_usd": next((round(c["gain"] / c["usd_edu_all"], 3) for c in reversed(d.get("checkpoints") or [])
                                   if c.get("gain") is not None and float(c.get("usd_edu_all") or 0) > 0), None),
             "can_drill_now": Meter.ok_small(),
-            "usd_today": Meter.spent(), "usd_all": Meter.spent(0), "day_share": DAY_USD, "can_study_now": Meter.ok(), "why_not": Meter.why()}
+            "usd_today": Meter.spent(), "usd_all": Meter.spent(0), "day_share": _day_usd(), "can_study_now": Meter.ok(), "why_not": Meter.why()}
 
 
 # ------------------------------------------------------------------ self-test (no model call, no real store)
