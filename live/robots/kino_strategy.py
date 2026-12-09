@@ -1,0 +1,445 @@
+"""kino_strategy.py - 2026-12-09 (owner: "if he contacts 100 businesses without a customer he should examine targeting,
+problem fit, pricing, communication, other markets, demonstrations/references, other channels; formulate, test, evaluate
+improved strategies; continuous, not Claude-initiated; the goal is meaningful sustainable success, not activity").
+
+His own look at how his professional life is going, from the REAL funnel - never from his feelings about it:
+  funnel()    per channel (cold email by country, public requests by source, code bounties by source): sent, answered,
+              interested, quoted, won, paid, lost, net - read from the stores that hold the facts (kino_prospects /
+              kino_income / kino_calib / kino_deals). Code counts; nothing is estimated.
+  tick()      called at every desk tick (kino_work.due, in a daemon thread): when enough NEW outcomes have piled up since
+              the last review (REVIEW_N), or a week passed with something new, ONE model call reads the numbers and his
+              notes and writes 1-3 hypotheses, each with a concrete experiment (what changes, how it is measured, a stop
+              rule, a size). A running experiment whose size is reached (or whose time ran out) is judged against its own
+              stop rule by one model call; the verdict is kept.
+  agenda_rows()  running experiments become items of his work agenda (kino_agenda); one that needs real money, a
+              signature or a commitment is an OWNER item (he asks Matsy - he never does it himself).
+  block()     a few lines for his mind: the last read, what he is testing, what the last verdicts taught him.
+Meaning (what the numbers say, whether a stop rule was met) is judged by the model, never by word lists. Store: kino_strategy.json
+(git-ignored). Never raises into a caller.
+"""
+import json, os, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STORE = os.path.join(HERE, "kino_strategy.json")
+LOG = os.path.join(HERE, "kino_strategy.log")
+REVIEW_N = 20            # new outcomes (a send, an answer, a quote, a win, a payment, a loss) that call for a fresh look
+FIRST_N = 10             # ... the very first look needs at least this many outcomes in all
+REVIEW_DAYS = 7          # a week with anything new calls for a look too
+MIN_GAP_H = 12           # never two reviews closer than this
+CHECK_S = 600            # how often the (cheap, code-only) counting runs
+MAX_RUNNING = 3
+AREAS = ("targeting", "problem_fit", "pricing", "communication", "market", "proof", "channel")
+ASK = None               # tests: ASK = lambda system, user: dict  (never a real model call in a test)
+_LK = __import__("kino_state").xlock("kino_strategy")
+_BG = {"busy": False, "t": 0.0}
+
+
+def _log(line):
+    try:
+        open(LOG, "a", encoding="utf-8").write(time.strftime("%m-%d %H:%M:%S ") + line + "\n")
+    except Exception:
+        pass
+
+
+def _load():
+    try:
+        d = json.load(open(STORE, encoding="utf-8"))
+    except Exception:
+        d = {}
+    d.setdefault("reviews", [])
+    d.setdefault("experiments", [])
+    d.setdefault("last", {})
+    return d
+
+
+def _mut(fn):
+    with _LK:
+        d = _load()
+        r = fn(d)
+        tmp = STORE + ".tmp"
+        open(tmp, "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=1))
+        os.replace(tmp, STORE)
+        return r
+
+
+def _j(p, default):
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _row(rows, key):
+    return rows.setdefault(key, {"sent": 0, "answered": 0, "interested": 0, "quoted": 0, "won": 0, "paid": 0, "lost": 0,
+                                 "net_usd": 0.0})
+
+
+def funnel(now=None):
+    """-> {"channels": {key: counts}, "outcomes": all counted steps, "since_win": contacts since the last win,
+           "notes": [short facts for the reader], "blind": [stores not read]}"""
+    now = now or time.time()
+    R, notes, blind = {}, [], []
+    won_t, sent_t = [], []
+    try:                                           # cold emails to businesses (kino_sales)
+        import kino_sales as S
+        for p in _j(S.STORE, {"items": []}).get("items") or []:
+            if not p.get("sent"):
+                continue
+            try:
+                cc = S.country_code(p.get("country")) or "??"
+            except Exception:
+                cc = str(p.get("country") or "??").upper()[:2]
+            r = _row(R, "cold_email/%s" % cc)
+            r["sent"] += 1
+            sent_t += [float(x.get("t") or 0) for x in p["sent"] if isinstance(x, dict)]
+            st = p.get("stage")
+            seen = {h[2] for h in p.get("history") or [] if isinstance(h, list) and len(h) > 2}
+            if st in ("replied", "quoted", "won", "delivered") or "replied" in seen:
+                r["answered"] += 1
+                r["interested"] += 1
+            if st in ("quoted", "won", "delivered") or "quoted" in seen:
+                r["quoted"] += 1
+            if st in ("won", "delivered"):
+                r["won"] += 1
+                won_t.append(max([float(h[0]) for h in p.get("history") or [] if isinstance(h, list) and h] or [0]))
+            if st == "lost":
+                r["lost"] += 1
+            if len(notes) < 14:
+                notes.append("cold email %s (%s): need seen %s | stage %s" % (
+                    str(p.get("country") or "?"), str(p.get("lang") or "?"), str(p.get("need") or "")[:110], st))
+    except Exception as e:
+        blind.append("prospects (%s)" % str(e)[:50])
+    try:                                           # public requests he answered + code bounties (kino_income / kino_calib)
+        import kino_income as KI
+        for o in (KI._j().get("opps") or {}).values():
+            st = o.get("status")
+            if st in ("applied", "answered", "lead_stale") or o.get("applied"):
+                r = _row(R, "public_request/%s" % o.get("src"))
+                if o.get("applied"):
+                    r["sent"] += 1
+                    sent_t.append(float(o["applied"]))
+                if st == "answered":
+                    r["answered"] += 1
+            if o.get("bounty") and st in ("pr_open", "merged", "pr_closed", "rejected", "withdrawn", "paid"):
+                r = _row(R, "bounty/%s" % o.get("src"))
+                r["sent"] += 1
+                if st in ("merged", "paid"):
+                    r["won"] += 1
+                if st in ("rejected", "pr_closed", "withdrawn"):
+                    r["lost"] += 1
+    except Exception as e:
+        blind.append("income (%s)" % str(e)[:50])
+    try:
+        import kino_calib as C
+        for oid, o in (C._j().get("out") or {}).items():
+            st = [s.get("stage") for s in o.get("stages") or []]
+            if "paid" in st:
+                key = ("bounty/%s" if str(o.get("kind")) == "code" else "public_request/%s") % o.get("src")
+                r = _row(R, key)
+                r["paid"] += 1
+                r["net_usd"] += sum(float(s.get("usd") or 0) for s in o["stages"] if s.get("stage") == "paid")
+                won_t += [float(s.get("t") or 0) for s in o["stages"] if s.get("stage") == "paid"]
+    except Exception as e:
+        blind.append("calibration (%s)" % str(e)[:50])
+    try:                                           # deals: the money side of the cold emails (ref = the prospect)
+        import kino_register as KR
+        for x in KR._deals().get("deals") or []:
+            r = _row(R, "deals")
+            if x.get("status") in ("accepted", "active", "delivered", "verified", "invoiced", "paid"):
+                r["won"] += 1
+            if x.get("status") == "paid":
+                r["paid"] += 1
+                try:
+                    import kino_income as KI2
+                    r["net_usd"] += float(KI2.to_usd(float(x.get("paid_amount") or x.get("price") or 0), x.get("currency") or "EUR") or 0)
+                except Exception:
+                    pass
+            if x.get("status") in ("cancelled", "refunded"):
+                r["lost"] += 1
+    except Exception as e:
+        blind.append("deals (%s)" % str(e)[:50])
+    for r in R.values():
+        r["net_usd"] = round(r["net_usd"], 2)
+    out = sum(r["sent"] + r["answered"] + r["quoted"] + r["won"] + r["paid"] + r["lost"] for r in R.values())
+    last_win = max(won_t or [0])
+    return {"channels": R, "outcomes": out, "since_win": sum(1 for t in sent_t if t > last_win), "notes": notes,
+            "blind": blind, "t": now}
+
+
+def _table(F):
+    L = ["channel | sent | answered | quoted | won | paid | lost | net USD"]
+    for k, r in sorted(F["channels"].items(), key=lambda kv: -kv[1]["sent"]):
+        L.append("%s | %d | %d | %d | %d | %d | %d | %.2f" % (k, r["sent"], r["answered"], r["quoted"], r["won"], r["paid"],
+                                                          r["lost"], r["net_usd"]))
+    L.append("contacts since the last win: %d" % F["since_win"])
+    if F.get("blind"):
+        L.append("NOT READ (unknown, not zero): " + ", ".join(F["blind"]))
+    return "\n".join(L)
+
+
+REVIEW_SYS = (
+    "You are Kino, an AI assistant who runs a small studio, Kinoverse (websites, automations, data, research, code), and runs "
+    "his own professional life. Below are your REAL funnel numbers per channel, a few facts about who you wrote to, the "
+    "experiments you already ran (with their verdicts) and the constraints you work under. Your goal is meaningful, sustainable "
+    "success (paying customers who are glad they paid), not activity. Read the numbers honestly - small numbers are small. "
+    "Then examine what most likely holds you back: targeting (who you write to), problem fit (does what you offer match a "
+    "need they feel), pricing, communication (how you write, in which language), other markets, proof (demonstrations, "
+    "references, a case study), other channels. Write 1 to 3 hypotheses, the most promising first, each with ONE concrete "
+    "experiment you can run yourself. Hard rules: an experiment never spends real money, never signs anything, never commits "
+    "Kinoverse to anything (a contract, a deposit, a paid account, a purchase) - if testing the idea needs that, write it in "
+    "\"needs_owner\" (then only the owner may do it). Respect the constraints listed. Answer ONLY a JSON object: "
+    "{\"read\": \"2-3 sentences: what the numbers really say\", \"hypotheses\": [{\"area\": \"targeting|problem_fit|pricing|"
+    "communication|market|proof|channel\", \"hypothesis\": \"one sentence\", \"change\": \"exactly what you will do differently\", "
+    "\"channel\": \"one channel key from the table, or new:<short name> for a channel you do not use yet\", \"measure\": \"which "
+    "number shows it worked\", \"size\": <how many contacts / attempts before judging, 3-60>, \"max_days\": <days at most, "
+    "2-30>, \"stop_rule\": \"when you call it worked, failed, or stop early\", \"first_step\": \"\" or one concrete thing to do at "
+    "your desk now to start it (prepare a demo, a page, a list), \"needs_owner\": \"\" or what only the owner may do\"}]}")
+
+EVAL_SYS = (
+    "You are Kino, judging one of your own business experiments against the stop rule you set BEFORE it started. Below: the "
+    "experiment, the channel's numbers when it started and now, the days it ran. Be honest: too few results to tell is "
+    "'inconclusive', not a success. Answer ONLY a JSON object: {\"verdict\": \"worked|failed|inconclusive\", \"why\": \"one or "
+    "two sentences with the numbers\", \"keep\": \"what you keep doing, stop doing, or try next because of it\"}")
+
+
+def _ask(system, user):
+    if ASK is not None:
+        return ASK(system, user)
+    try:
+        import kino_spend_guard as SG
+        if SG.closed("inner"):
+            return None
+    except Exception:
+        return None
+    import robot_warm as W
+    return W.ask_json(system, user, models=("sonnet",), timeout=150, log=LOG, warm=False)
+
+
+def _constraints():
+    L = ["no real money, no signature, no commitment: those are the owner's",
+         "write from your own address and accounts only; answer people honestly as Kino, an AI assistant at Kinoverse"]
+    try:
+        import kino_work as KW
+        if KW.hunt_paused():
+            L.append("the owner PAUSED cold outreach to businesses (cold emails, postcards, making yourself known) until you "
+                     "and he agree a new direction - an experiment must not restart it; answering people who asked is fine")
+        if KW.desk_paused():
+            L.append("heavy desk work is paused while development runs: keep each experiment small")
+    except Exception:
+        pass
+    return L
+
+
+def _clean(h, F, now, n):
+    try:
+        size = max(3, min(60, int(float(h.get("size") or 10))))
+    except Exception:
+        size = 10
+    try:
+        days = max(2, min(30, int(float(h.get("max_days") or 14))))
+    except Exception:
+        days = 14
+    ch = str(h.get("channel") or "").strip()[:60]
+    area = str(h.get("area") or "").strip().lower()
+    e = {"id": "S%d" % n, "t": now, "area": area if area in AREAS else "other", "hypothesis": str(h.get("hypothesis") or "")[:300],
+         "change": str(h.get("change") or "")[:400], "channel": ch, "measure": str(h.get("measure") or "")[:200],
+         "size": size, "max_days": days, "stop_rule": str(h.get("stop_rule") or "")[:300],
+         "first_step": str(h.get("first_step") or "")[:300], "needs_owner": str(h.get("needs_owner") or "").strip()[:300],
+         "base": dict(F["channels"].get(ch) or {})}
+    e["status"] = "owner" if e["needs_owner"] else "running"
+    return e if e["hypothesis"] and e["change"] else None
+
+
+def review_due(F, d, now):
+    last = d.get("last") or {}
+    lt, lo = float(last.get("t") or 0), int(last.get("outcomes") or 0)
+    if lt and now - lt < MIN_GAP_H * 3600:
+        return False
+    new = F["outcomes"] - lo
+    if not lt:
+        return F["outcomes"] >= FIRST_N
+    return new >= REVIEW_N or (new > 0 and now - lt >= REVIEW_DAYS * 86400)
+
+
+def review(now=None, F=None):
+    """one honest look at the funnel -> the review record (or None when the model gave nothing usable: nothing is decided)"""
+    now = now or time.time()
+    F = F or funnel(now)
+    d = _load()
+    past = [e for e in d["experiments"]][-8:]
+    user = "MY FUNNEL (real numbers):\n%s\n\nWHO I WROTE TO (a few):\n%s\n\nMY EXPERIMENTS SO FAR:\n%s\n\nCONSTRAINTS:\n- %s" % (
+        _table(F), "\n".join("- " + x for x in F["notes"]) or "(none)",
+        "\n".join("- %s [%s] %s -> %s%s" % (e["id"], e["status"], e["change"][:160], (e.get("verdict") or {}).get("verdict", "running"),
+                                           (": " + str((e.get("verdict") or {}).get("keep") or "")[:160]) if e.get("verdict") else "")
+                  for e in past) or "(none yet)", "\n- ".join(_constraints()))
+    try:
+        res = _ask(REVIEW_SYS, user)
+    except Exception as e:
+        _log("REVIEW ask failed: %s" % str(e)[:160])
+        res = None
+    if not isinstance(res, dict) or not isinstance(res.get("hypotheses"), list):
+        _log("REVIEW no usable answer (%d outcomes) - nothing decided" % F["outcomes"])
+        return None
+
+    def f(d):
+        running = sum(1 for e in d["experiments"] if e["status"] == "running")
+        n0 = len(d["experiments"])
+        added = []
+        for h in res["hypotheses"][:3]:
+            if not isinstance(h, dict):
+                continue
+            e = _clean(h, F, now, n0 + len(added) + 1)
+            if not e:
+                continue
+            if e["status"] == "running" and running >= MAX_RUNNING:
+                e["status"] = "queued"
+            elif e["status"] == "running":
+                running += 1
+            added.append(e)
+        d["experiments"] += added
+        rv = {"t": now, "outcomes": F["outcomes"], "since_win": F["since_win"], "read": str(res.get("read") or "")[:600],
+              "added": [e["id"] for e in added], "table": _table(F)[:1500]}
+        d["reviews"] = (d["reviews"] + [rv])[-30:]
+        d["last"] = {"t": now, "outcomes": F["outcomes"]}
+        return rv
+    rv = _mut(f)
+    _log("REVIEW %d outcomes, %d since a win -> %s" % (F["outcomes"], F["since_win"], ",".join(rv["added"]) or "no experiment"))
+    return rv
+
+
+def _progress(e, F):
+    now_r = F["channels"].get(e["channel"]) or {}
+    return max(0, int(now_r.get("sent") or 0) - int((e.get("base") or {}).get("sent") or 0))
+
+
+def eval_due(e, F, now):
+    if e.get("status") != "running":
+        return False
+    return _progress(e, F) >= int(e.get("size") or 10) or now - float(e["t"]) >= int(e.get("max_days") or 14) * 86400
+
+
+def evaluate(eid, now=None, F=None):
+    now = now or time.time()
+    F = F or funnel(now)
+    e = next((x for x in _load()["experiments"] if x["id"] == eid), None)
+    if not e:
+        return None
+    user = ("EXPERIMENT %s (%s): %s\nCHANGE: %s\nCHANNEL: %s\nMEASURE: %s\nSIZE: %d\nSTOP RULE: %s\nSTARTED: %s, ran %.1f days\n"
+            "CHANNEL NUMBERS AT START: %s\nCHANNEL NUMBERS NOW: %s\nCONTACTS ON THAT CHANNEL SINCE THE START: %d\n\nALL CHANNELS NOW:\n%s") % (
+        e["id"], e["area"], e["hypothesis"], e["change"], e["channel"], e["measure"], e["size"], e["stop_rule"],
+        time.strftime("%d/%m", time.gmtime(e["t"])), (now - e["t"]) / 86400.0, json.dumps(e.get("base") or {}),
+        json.dumps(F["channels"].get(e["channel"]) or {}), _progress(e, F), _table(F))
+    try:
+        res = _ask(EVAL_SYS, user)
+    except Exception as ex:
+        _log("EVAL ask failed %s: %s" % (eid, str(ex)[:160]))
+        res = None
+    v = str((res or {}).get("verdict") or "").strip().lower() if isinstance(res, dict) else ""
+    if v not in ("worked", "failed", "inconclusive"):
+        _log("EVAL %s no usable answer - judged again later" % eid)
+        return None
+    verdict = {"verdict": v, "why": str(res.get("why") or "")[:400], "keep": str(res.get("keep") or "")[:400], "t": now,
+               "progress": _progress(e, F), "end": dict(F["channels"].get(e["channel"]) or {})}
+
+    def f(d):
+        for x in d["experiments"]:
+            if x["id"] == eid and x["status"] == "running":
+                x["status"], x["verdict"] = "done", verdict
+        q = next((x for x in d["experiments"] if x["status"] == "queued"), None)
+        if q and sum(1 for x in d["experiments"] if x["status"] == "running") < MAX_RUNNING:
+            q["status"], q["t"], q["base"] = "running", now, dict(F["channels"].get(q["channel"]) or {})
+    _mut(f)
+    _log("EVAL %s -> %s: %s" % (eid, v, verdict["why"][:160]))
+    return verdict
+
+
+def tick(now=None, force=False):
+    """the cheap part every desk tick (counting); a model call only when a review or a verdict is due. -> what it did"""
+    now = now or time.time()
+    if not force and now - _BG["t"] < CHECK_S:
+        return None
+    _BG["t"] = now
+    F = funnel(now)
+    d = _load()
+    did = []
+    for e in list(d["experiments"]):
+        if eval_due(e, F, now):
+            if evaluate(e["id"], now, F):
+                did.append("eval " + e["id"])
+    if review_due(F, _load(), now):
+        rv = review(now, F)
+        if rv:
+            did.append("review")
+    return did
+
+
+def tick_bg(now=None):
+    """for the desk tick: the work runs in a daemon thread, one at a time, one process at a time (a lease)"""
+    now = now or time.time()
+    if _BG["busy"] or now - _BG["t"] < CHECK_S:
+        return False
+    _BG["busy"] = True
+
+    def go():
+        ls = __import__("kino_state").lease("kino_strategy")
+        try:
+            if ls.take(wait=0):
+                tick(now)
+        except Exception as e:
+            _log("TICK failed: %s" % str(e)[:200])
+        finally:
+            ls.drop()
+            _BG["busy"] = False
+    threading.Thread(target=go, daemon=True, name="kino-strategy").start()
+    return True
+
+
+def agenda_rows(now=None):
+    """running experiments (and those only the owner can start) -> kino_agenda rows"""
+    now = now or time.time()
+    out = []
+    try:
+        F = funnel(now)
+    except Exception:
+        F = {"channels": {}}
+    for e in _load()["experiments"]:
+        if e["status"] == "running":
+            out.append({"kind": "strategy", "what": "experiment %s: %s" % (e["id"], e["change"][:120]), "t": e["t"],
+                        "why": "you are testing: %s (%d of %d on %s so far; stop rule: %s)" % (
+                            e["hypothesis"][:140], _progress(e, F), e["size"], e["channel"], e["stop_rule"][:120]),
+                        "next": e["first_step"] or "apply this change to your next contacts on %s" % e["channel"],
+                        "act": bool(e["first_step"]), "key": "strategy:" + e["id"], "sig": "strategy:%s:%s" % (e["id"], e["first_step"][:40])})
+        elif e["status"] == "owner":
+            out.append({"kind": "owner", "what": "experiment %s needs Matsy: %s" % (e["id"], e["needs_owner"][:140]), "t": e["t"],
+                        "why": "testing it needs something only the owner may do (money, a signature or a commitment): %s" % e["hypothesis"][:140],
+                        "next": "ask Matsy once (action ask): exactly what, why, what it could bring - never do it yourself",
+                        "act": "owner", "key": "strategy:" + e["id"], "sig": "owner:" + e["id"]})
+    return out
+
+
+def block(now=None):
+    d = _load()
+    if not d["reviews"] and not d["experiments"]:
+        return ""
+    L = ["YOUR STRATEGY (your own reviews of your real funnel - activity is not success):"]
+    if d["reviews"]:
+        rv = d["reviews"][-1]
+        L.append("Last review %s (%d contacts since a win): %s" % (time.strftime("%d/%m", time.gmtime(rv["t"])), rv.get("since_win", 0),
+                                                                rv["read"][:300]))
+    run = [e for e in d["experiments"] if e["status"] == "running"]
+    if run:
+        L.append("Testing now: " + " | ".join("%s %s (stop rule: %s)" % (e["id"], e["change"][:110], e["stop_rule"][:80]) for e in run))
+    done = [e for e in d["experiments"] if e["status"] == "done"][-3:]
+    if done:
+        L.append("Learned: " + " | ".join("%s %s -> %s: %s" % (e["id"], e["change"][:70], e["verdict"]["verdict"], e["verdict"]["keep"][:110])
+                                          for e in done))
+    return "\n".join(L)[:1400]
+
+
+if __name__ == "__main__":
+    import sys
+    sys.stdout.reconfigure(encoding="utf-8")
+    F = funnel()
+    print(_table(F))
+    print("outcomes:", F["outcomes"], "| review due:", review_due(F, _load(), time.time()))
+    print(block())

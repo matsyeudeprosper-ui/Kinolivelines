@@ -5,6 +5,7 @@ import json, os, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "robots"))
 import kino_spend_guard as G
+G.capacity_switch = lambda: ("off", None)   # this test checks the old guard: never read the live rollout switch
 
 OK = FAIL = 0
 

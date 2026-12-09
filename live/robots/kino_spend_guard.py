@@ -277,7 +277,10 @@ def account(line):
     try:
         j = json.loads(line) if isinstance(line, str) else dict(line)
         sig = limit_of(j)                    # 2026-12-09 (owner #1): the provider's own "limit" words, kept with their reset time
-        ok_plan = provider_of(j.get("m"), j.get("api")) if float(j.get("usd") or 0) and not j.get("err") else None
+        # 2026-12-09 (per provider): a successful call of ANY provider clears that provider's own limit - Codex / free
+        # backups cost 0, so "it answered" (out > 0) counts as well as a priced call
+        ok_plan = provider_of(j.get("m"), j.get("api")) if (float(j.get("usd") or 0) or int(j.get("out") or 0) > 0) \
+            and not j.get("err") and not j.get("skip") else None
         if sig or ok_plan:
             try:
                 _cap_account(j, sig, ok_plan)
@@ -332,12 +335,16 @@ def estimate(lane, model):
     return float((E["talk"] if lane == "talk" else E["other"]).get(str(model), 0.03))
 
 
-def reserve(lane, model, api=False, usd=None, job=None):
+def reserve(lane, model, api=False, usd=None, job=None, provider=None, purpose=None):
     """-> (reservation id, None) when the call may run, (None, reason) when a ceiling would be passed.
     Free payers always pass (0 per call). Never raises. 2026-12-09 (owner): FAIL-CLOSED - a broken guard refuses
     (robot_warm then answers a waiting member through the zero-cost chain; a background engine skips its turn).
     2026-12-09 (owner #1/#2): capacity_mode "shadow" logs what the new ledgers would decide next to this one (this one
-    still decides); "on" lets the new ledgers decide (cash ceiling + provider capacity + mission reservations)."""
+    still decides); "on" lets the new ledgers decide (cash ceiling + provider capacity + mission reservations).
+    2026-12-09 (owner: controlled rollout): "on" + "capacity_lanes": [...] - the new ledgers decide only those lanes, the
+    old guard the rest; both decisions are logged for every lane. provider: who really serves the call (default from the
+    model: claude_plan / claude_api; robot_warm says openai_api) - each provider's own limit window is its own.
+    purpose: what the call is for (caller + a hash of its prompt) - the repeat guard of the new ledgers."""
     payer = payer_of(model, api)
     if payer == "free":
         return "free", None
@@ -345,41 +352,65 @@ def reserve(lane, model, api=False, usd=None, job=None):
     if not C["enabled"]:
         return "off", None
     est = float(usd if usd is not None else estimate(lane, model))
-    mode = capacity_mode()
-    if mode == "on":
-        return _reserve_new(lane, model, payer, est, job)
-    rid, why = _reserve_old(lane, payer, est)
-    if mode == "shadow":
+    pv = provider or provider_of(model, api)
+    mode, lanes = capacity_switch()
+    if mode == "on" and (lanes is None or lane in lanes):
+        rid, why = _reserve_new(lane, model, payer, est, job, pv, purpose)
         try:
-            n_ok, n_why = decide_new(lane, payer, est, job)
-            _shadow_log(lane, payer, est, rid is not None, why, n_ok, n_why)
+            o_why = _old_check(lane, payer, est)
+            _shadow_log(lane, payer, est, o_why is None, o_why, rid is not None, why, "new", pv)
         except Exception:
             pass
+        return rid, why
+    rid, why = _reserve_old(lane, payer, est)
+    if mode in ("shadow", "on"):
+        try:
+            n_ok, n_why = decide_new(lane, payer, est, job, provider=pv, purpose=purpose)
+            _shadow_log(lane, payer, est, rid is not None, why, n_ok, n_why, "old", pv)
+        except Exception:
+            pass
+    if rid is not None:
+        _repeat_note(lane, purpose)          # counted after the shadow look: a call never counts against itself
     return rid, why
+
+
+def _old_why(st, lane, payer, est):
+    """the old guard's decision on a loaded ledger -> None (may run) or why not. Pure (saves nothing)."""
+    if st.get("blind"):
+        return "ledger blind (%s)" % st["blind"]
+    for key, cap in _applies(lane, payer):
+        if cap and _used(st, key) + est > cap:
+            return "%s %.2f/%.2f" % (key, _used(st, key), cap)
+    if lane in OPTIONAL_LANES:
+        # 2026-12-08 (owner review, point 6: "accepted commitments must receive priority over optional internal
+        # activities"): his own inner activity waits while the work he owes people today would no longer fit behind it
+        try:
+            owed = __import__("kino_commit").owed_steps() * STEP_USD
+            jcap = dict(_applies("jobs", "plan")).get("total_usd_day") or 0.0
+            if owed and jcap and _used(st, "total_usd_day") + est + owed > jcap:
+                return "owed work first (%.2f owed, %.2f room)" % (owed, jcap - _used(st, "total_usd_day"))
+        except Exception as e:
+            return "owed work unknown (%s)" % str(e)[:60]     # the owed book unknown: optional activity waits
+    return None
+
+
+def _old_check(lane, payer, est):
+    """read-only: what the old guard would decide now (logged next to the new one when the new one decides)"""
+    try:
+        return _old_why(_load(), lane, payer, est)
+    except Exception as e:
+        return "guard error (%s)" % str(e)[:80]
 
 
 def _reserve_old(lane, payer, est):
     try:
         with _lock():
             st = _load()
-            if st.get("blind"):
-                return None, "ledger blind (%s)" % st["blind"]
-            for key, cap in _applies(lane, payer):
-                if cap and _used(st, key) + est > cap:
+            why = _old_why(st, lane, payer, est)
+            if why:
+                if not st.get("blind"):
                     _save(st)
-                    return None, "%s %.2f/%.2f" % (key, _used(st, key), cap)
-            if lane in OPTIONAL_LANES:
-                # 2026-12-08 (owner review, point 6: "accepted commitments must receive priority over optional internal
-                # activities"): his own inner activity waits while the work he owes people today would no longer fit behind it
-                try:
-                    owed = __import__("kino_commit").owed_steps() * STEP_USD
-                    jcap = dict(_applies("jobs", "plan")).get("total_usd_day") or 0.0
-                    if owed and jcap and _used(st, "total_usd_day") + est + owed > jcap:
-                        _save(st)
-                        return None, "owed work first (%.2f owed, %.2f room)" % (owed, jcap - _used(st, "total_usd_day"))
-                except Exception as e:
-                    _save(st)                # the owed book unknown: optional activity waits (never spends owed room)
-                    return None, "owed work unknown (%s)" % str(e)[:60]
+                return None, why
             rid = uuid.uuid4().hex[:12]
             st["res"][rid] = {"t": time.time(), "lane": lane, "payer": payer, "usd": est, "pid": os.getpid()}
             _save(st)
@@ -424,7 +455,7 @@ def work_room():
     """how much work for people he can still do today, so he knows BEFORE he promises:
     {"usd": room left for the jobs lane, "steps": about that many work steps, "back_s": seconds until the day starts again}"""
     try:
-        if capacity_mode() == "on" and cfg()["enabled"]:
+        if capacity_on("jobs") and cfg()["enabled"]:
             return _work_room_new()
         st = _load()
         cap = dict(_applies("jobs", "plan")).get("total_usd_day") or 0.0
@@ -468,7 +499,7 @@ def closed(lane, payer="plan"):
     try:
         if not cfg()["enabled"]:
             return False
-        if capacity_mode() == "on":
+        if capacity_on(lane):
             return not decide_new(lane, payer, 0.0, None)[0]
         st = _load()
         return any(cap and _used(st, key) >= cap for key, cap in _applies(lane, payer))
@@ -510,8 +541,11 @@ RES_FILE = None                      # kino_reservations.json      per-mission r
 CAP_FILE = None                      # kino_capacity.json          learned capacity (a cache, rebuilt from the cost log)
 SHADOW_LOG = None                    # kino_capacity_shadow.jsonl
 COSTS = None                         # brain_costs.jsonl
+EVENTS_LOG = None                    # kino_capacity_events.jsonl  one line per provider limit / recovery / repeat episode
+HARD_FILE = None                     # brain_hard_down.json        robot_warm's set-aside providers (read only here)
 _NAMES = {"LIMITS_FILE": "kino_provider_limits.json", "RES_FILE": "kino_reservations.json", "CAP_FILE": "kino_capacity.json",
-          "SHADOW_LOG": "kino_capacity_shadow.jsonl", "COSTS": "brain_costs.jsonl"}
+          "SHADOW_LOG": "kino_capacity_shadow.jsonl", "COSTS": "brain_costs.jsonl", "EVENTS_LOG": "kino_capacity_events.jsonl",
+          "HARD_FILE": "brain_hard_down.json"}
 
 
 def _f(name):
@@ -527,20 +561,54 @@ CAP_DEFAULTS = {
     "mission_share": 0.70,     # missions together may hold this share of a day's allowance (the rest: replies, engines)
     "lapse_grace_s": 21600,    # a reservation lapses this long after its deadline
     "learn_every_s": 1800,
+    # 2026-12-09 (owner: "excessive or unproductive computation controlled"): the same caller sending the SAME prompt again
+    # and again (an engine retrying a call whose answer it already threw away) - optional lanes and analysers only; a work
+    # session's own loops are caught by kino_work.loop_seen, members' replies and owed work are never stopped by it
+    "repeat_max": 4,           # this many identical calls ...
+    "repeat_window_s": 1800,   # ... inside this window: the next ones wait until the oldest ages out
 }
+REPEAT_LANES = ("inner", "edu", "desk", "analysers")
+LANES = ("talk", "analysers", "jobs", "inner", "edu", "desk")
 _W = {"5h": 5 * 3600, "24h": 86400, "7d": 7 * 86400}
 _HOLD = {"5h": 1800, "7d": 3 * 3600, "usage": 1800, "rate": 300}     # no readable reset time: look again after this
+# 2026-12-09 (per provider, measured): Codex says "try again at Dec 11th, 2026 8:14 PM." (this machine's local time) - read
+# as a real reset time instead of retrying it every 30 min for two days
+_TRY_RE = re.compile(r"try again at\s+([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:(\d{4}),?\s+)?(?:at\s+)?(\d{1,2}):(\d{2})\s*([AaPp][Mm])", re.I)
 _LIM_RE = re.compile(r"hit your (?:(\d+)-hour|(weekly)|usage) limit|usage limit|rate.?limit|\b429\b|too many requests", re.I)
 _RESET_RE = re.compile(r"resets\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:\(([^)]+)\))?", re.I)
 _MON = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
 
 
 def capacity_mode():
+    return capacity_switch()[0]
+
+
+def capacity_switch():
+    """-> (mode, lanes). Read from kino_economy_config.json at EVERY call (no cache): a rollback ("capacity_mode": "shadow"
+    or "off") takes effect at the next call of every process. lanes: None = every lane; a list = the new ledgers decide only
+    those lanes when mode is "on" (unknown names ignored; an empty list = none)."""
     try:
-        m = str(json.load(open(CFG, encoding="utf-8")).get("capacity_mode") or "off").lower()
-        return m if m in ("off", "shadow", "on") else "off"
+        j = json.load(open(CFG, encoding="utf-8"))
+        m = str(j.get("capacity_mode") or "off").lower()
+        m = m if m in ("off", "shadow", "on") else "off"
+        ln = j.get("capacity_lanes")
+        if isinstance(ln, str):
+            ln = None if ln.strip().lower() in ("", "all") else [ln]
+        lanes = None if not isinstance(ln, list) else tuple(str(x) for x in ln if str(x) in LANES)
+        return m, lanes
     except Exception:
-        return "off"
+        return "off", None
+
+
+def capacity_on(lane=None):
+    """do the new ledgers decide this lane now? lane None: only when they decide EVERY lane (for gates that do not know
+    their lane, e.g. robot_warm's background day-dollar budget - kept while the rollout is partial)"""
+    m, lanes = capacity_switch()
+    if m != "on":
+        return False
+    if lanes is None:
+        return True
+    return lane is not None and lane in lanes
 
 
 def capcfg():
@@ -560,12 +628,26 @@ def provider_of(model="", api=False):
         return "claude_api" if api else "claude_plan"
     if m.startswith("codex"):
         return "codex"
+    if m == "ollama" or m.startswith("ollama:"):
+        return "ollama"
+    if m == "free" or m.startswith("free:"):
+        return "free"
     return ""
 
 
 def reset_at(err, t):
     """'... resets 8:50pm (America/Chicago)' / 'resets Dec 9, 10am (...)' -> epoch seconds, or None"""
     try:
+        m2 = _TRY_RE.search(str(err or ""))
+        if m2:
+            mon, day, yr, hh, mm, ap = m2.groups()
+            lt = time.localtime(float(t))
+            h = int(hh) % 12 + (12 if ap.lower() == "pm" else 0)
+            y = int(yr) if yr else lt.tm_year
+            r = time.mktime((y, _MON[mon.lower()[:3]], int(day), h, int(mm), 0, 0, 0, -1))
+            if not yr and r < float(t) - 86400:
+                r = time.mktime((y + 1, _MON[mon.lower()[:3]], int(day), h, int(mm), 0, 0, 0, -1))
+            return r if float(t) < r < float(t) + 8 * 86400 else None
         m = _RESET_RE.search(str(err or ""))
         if not m:
             return None
@@ -663,6 +745,12 @@ def _cap_account(j, sig, ok_provider):
             cur = L.get(pv) or {}
             if float(cur.get("until") or 0) < until or float(cur.get("t") or 0) < t:
                 L[pv] = {"t": t, "until": until, "kind": kind, "why": str(j.get("err"))[:120]}
+                if float(cur.get("until") or 0) <= t:    # a NEW episode (none active before): one line, not one per call
+                    L[pv]["since"] = t
+                    _event("limit", pv, kind=kind, until=int(until), why=str(j.get("err"))[:120],
+                           then=_RECOVERY.get(pv, "calls to it go to the next provider in the chain"))
+                else:
+                    L[pv]["since"] = cur.get("since") or cur.get("t")
                 _jsave(_f("LIMITS_FILE"), L)
         elif ok_provider:
             L = _jload(_f("LIMITS_FILE"), {})
@@ -670,6 +758,8 @@ def _cap_account(j, sig, ok_provider):
             if cur and float(j.get("t") or 0) > float(cur.get("t") or 0):
                 L.pop(ok_provider, None)     # a call just went through after the signal: the provider has room again
                 _jsave(_f("LIMITS_FILE"), L)
+                _event("recovered", ok_provider, kind=cur.get("kind"), was_until=int(float(cur.get("until") or 0)),
+                       early_s=int(float(cur.get("until") or 0) - float(j.get("t") or 0)))
         u = float(j.get("usd") or 0)
         if u and mids and os.path.exists(_f("RES_FILE")):
             d = _miss_load()
@@ -685,6 +775,73 @@ def _active_limit(pv="claude_plan", now=None):
     now = now or time.time()
     r = _jload(_f("LIMITS_FILE"), {}).get(pv)
     return r if r and float(r.get("until") or 0) > now else None
+
+
+def provider_limited(pv, now=None):
+    """for robot_warm's routing: is this provider inside its own limit window? -> the limit record or None. Never raises
+    (a broken file = not known = the old routing)."""
+    try:
+        return _active_limit(pv, now)
+    except Exception:
+        return None
+
+
+# 2026-12-09 (owner: "unexpected provider exhaustion triggers intelligent recovery"): what happens while each one is out
+_RECOVERY = {"claude_plan": "members' replies and owed mission work go down the zero-cost chain (Codex, free); optional lanes "
+                            "(inner, edu, desk) and analysers pause until the reset",
+             "codex": "skipped in the backup chain and the desk offload until the reset (or its first success)",
+             "claude_api": "real-money route refused: the same call runs on the plan instead",
+             "openai_api": "real-money route refused: the same call runs on the plan instead",
+             "ollama": "skipped in the backup chain until the reset", "free": "skipped in the backup chain until the reset"}
+
+
+def _event(ev, pv, **kw):
+    try:
+        with open(_f("EVENTS_LOG"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(dict({"t": int(time.time()), "ev": ev, "pv": pv}, **kw)) + "\n")
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- repeat guard (in-process; an engine loops in its own process)
+_REP = {"k": {}, "told": set()}
+
+
+def _repeat_why(lane, purpose, now=None):
+    if not purpose or lane not in REPEAT_LANES:
+        return None
+    now = now or time.time()
+    C = capcfg()
+    w, n = float(C["repeat_window_s"]), int(C["repeat_max"])
+    ts = [t for t in _REP["k"].get((lane, purpose), ()) if t > now - w]
+    if len(ts) < n:
+        return None
+    return "repeat guard (%d identical %s calls in %d min, %s)" % (len(ts), lane, int(w // 60), str(purpose)[:60])
+
+
+def _repeat_note(lane, purpose, now=None):
+    if not purpose or lane not in REPEAT_LANES:
+        return
+    try:
+        now = now or time.time()
+        w = float(capcfg()["repeat_window_s"])
+        K = _REP["k"]
+        if len(K) > 3000:
+            for k in [k for k, v in K.items() if not v or v[-1] < now - w]:
+                K.pop(k, None)
+        K[(lane, purpose)] = [t for t in K.get((lane, purpose), ()) if t > now - w][-20:] + [now]
+    except Exception:
+        pass
+
+
+def _repeat_tell(lane, purpose, why):
+    """one event line per looping caller (not per refused call)"""
+    k = (lane, purpose)
+    if k not in _REP["told"]:
+        _REP["told"].add(k)
+        if len(_REP["told"]) > 3000:
+            _REP["told"].clear()
+        _event("repeat", "-", lane=lane, purpose=str(purpose)[:80], why=why)
 
 
 # ---------------------------------------------------------------- learning (from the cost log, never blocking a call)
@@ -758,12 +915,17 @@ def _learn_from(rows, now, C=None, U=None):
     d0 = now - float(C["learn_days"]) * 86400
     U = U or _Use([j for j in rows if float(j.get("t") or 0) < now])
     hits = []
+    ph, okt = {}, {}                         # 2026-12-09 (per provider): every provider's own limit episodes and successes
     for j in rows:
         t = float(j.get("t") or 0)
+        if d0 - 86400 <= t < now and not j.get("err") and (float(j.get("usd") or 0) or int(j.get("out") or 0) > 0):
+            okt.setdefault(provider_of(j.get("m"), j.get("api")) or "other", []).append(t)
         if d0 <= t < now:
             s = limit_of(j)
             if s and s[0] == "claude_plan":
                 hits.append((t, s[1]))
+            if s:
+                ph.setdefault(s[0], []).append((t, s[1], s[2]))
     hits.sort()
     eps, last, lastk = {"5h": [], "7d": [], "any": []}, {}, {}
     for t, k in hits:
@@ -805,7 +967,29 @@ def _learn_from(rows, now, C=None, U=None):
     L["runaway"] = round(float(C["runaway_x"]) * L["normal_24h"], 2) if L["normal_24h"] else round(tot, 2)
     L["u7_at"] = round(U.win(now, _W["7d"]), 4)
     L["last_limit"] = [int(hits[-1][0]), hits[-1][1]] if hits else None
+    L["providers"] = _per_provider(ph, okt, now)
     return L
+
+
+def _per_provider(ph, okt, now):
+    """each provider on its own: limit episodes (2 h apart = a new one), the successful calls it gave in the 24 h before
+    each episode (median of the last few = its learned level, in calls - Codex and the free brains cost 0, so no dollars),
+    the latest limit and its reset"""
+    import bisect
+    out = {}
+    for pv in sorted(set(ph) | set(k for k in okt if k in ("claude_plan", "codex", "claude_api", "openai_api", "ollama", "free"))):
+        hs = sorted(ph.get(pv) or [])
+        ts = sorted(okt.get(pv) or [])
+        eps, last = [], -1e18
+        for t, k, u in hs:
+            if t - last > 2 * 3600:
+                eps.append(t)
+            last = t
+        before = [bisect.bisect_left(ts, t) - bisect.bisect_left(ts, t - 86400) for t in eps[-8:]]
+        out[pv] = {"episodes": len(eps), "calls_24h_before_limit": int(_med(before)) if before else None,
+                   "calls_24h_now": bisect.bisect_left(ts, now) - bisect.bisect_left(ts, now - 86400),
+                   "last_limit": [int(hs[-1][0]), hs[-1][1], int(hs[-1][2])] if hs else None}
+    return out
 
 
 _LEARN = {"busy": False, "mem": None}
@@ -854,7 +1038,7 @@ def _hhmm(t):
     return time.strftime("%m-%d %H:%M UTC", time.gmtime(t))
 
 
-def _ctx(st, now, mids, lane):
+def _ctx(st, now, mids, lane, pv="claude_plan"):
     C = capcfg()
     L = learned()
     hours = st.get("hours") or {}
@@ -890,7 +1074,7 @@ def _ctx(st, now, mids, lane):
             owed = __import__("kino_commit").owed_steps() * STEP_USD
         except Exception:
             owed = None
-    return {"C": C, "L": L, "u5h": u5, "u24h": u24, "u7d": u7, "lim": _active_limit("claude_plan", now), "own": own,
+    return {"C": C, "L": L, "u5h": u5, "u24h": u24, "u7d": u7, "lim": _active_limit(pv, now) if pv else None, "pv": pv, "own": own,
             "other": other, "miss_total": miss_total, "owed": owed,
             "cash_used": _used(st, "cash_usd_day"), "cash_cap": float(cfg()["ceilings"].get("cash_usd_day") or 0)}
 
@@ -899,6 +1083,8 @@ def _decide(lane, payer, est, X):
     """pure: (may run, why not). X = _ctx(...) or a replayed one."""
     if payer == "free":
         return True, None
+    if X.get("lim"):                         # this provider's own limit window (each provider independent of the others)
+        return False, "provider limit (%s %s) until %s" % (X.get("pv") or "claude_plan", X["lim"]["kind"], _hhmm(float(X["lim"]["until"])))
     if payer == "cash":
         cap = X["cash_cap"]
         held = X["other"]["cash"]
@@ -906,8 +1092,6 @@ def _decide(lane, payer, est, X):
             return False, "cash_usd_day %.2f/%.2f%s" % (X["cash_used"], cap, (" (%.2f held for missions)" % held) if held else "")
         return True, None
     C, L = X["C"], X["L"]
-    if X.get("lim"):
-        return False, "provider limit (%s) until %s" % (X["lim"]["kind"], _hhmm(float(X["lim"]["until"])))
     if X["u24h"] + est > L["runaway"]:
         return False, "runaway guard %.2f/%.2f (%sx normal day)" % (X["u24h"], L["runaway"], C["runaway_x"])
     if lane == "talk":
@@ -935,28 +1119,39 @@ def _mids(job):
     return [x.strip() for x in str(job or "").split(",") if x.strip()]
 
 
-def decide_new(lane, payer, est, job=None, now=None):
+def _pv_for(payer, provider):
+    return provider or ("claude_plan" if payer == "plan" else "claude_api" if payer == "cash" else "")
+
+
+def decide_new(lane, payer, est, job=None, now=None, provider=None, purpose=None):
     """read-only: what the new ledgers would decide now (for the shadow and closed())"""
     now = now or time.time()
     try:
         st = _load()
         if st.get("blind"):
             return False, "ledger blind (%s)" % st["blind"]
-        return _decide(lane, payer, est, _ctx(st, now, _mids(job), lane))
+        ok, why = _decide(lane, payer, est, _ctx(st, now, _mids(job), lane, _pv_for(payer, provider)))
+        rw = _repeat_why(lane, purpose, now) if ok and purpose else None
+        return (False, rw) if rw else (ok, why)
     except Exception as e:
         return False, "guard error (%s)" % str(e)[:80]
 
 
-def _reserve_new(lane, model, payer, est, job):
+def _reserve_new(lane, model, payer, est, job, provider=None, purpose=None):
     try:
+        rw = _repeat_why(lane, purpose)
+        if rw:
+            _repeat_tell(lane, purpose, rw)
+            return None, rw
         with _lock():
             st = _load()
             if st.get("blind"):
                 return None, "ledger blind (%s)" % st["blind"]
-            ok, why = _decide(lane, payer, est, _ctx(st, time.time(), _mids(job), lane))
+            ok, why = _decide(lane, payer, est, _ctx(st, time.time(), _mids(job), lane, _pv_for(payer, provider)))
             if not ok:
                 _save(st)
                 return None, why
+            _repeat_note(lane, purpose)
             rid = uuid.uuid4().hex[:12]
             st["res"][rid] = {"t": time.time(), "lane": lane, "payer": payer, "usd": est, "pid": os.getpid()}
             _save(st)
@@ -965,11 +1160,11 @@ def _reserve_new(lane, model, payer, est, job):
         return None, "guard error (%s)" % str(e)[:80]
 
 
-def _shadow_log(lane, payer, est, old_ok, old_why, new_ok, new_why):
+def _shadow_log(lane, payer, est, old_ok, old_why, new_ok, new_why, by="old", pv=""):
     try:
         with open(_f("SHADOW_LOG"), "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": int(time.time()), "lane": lane, "payer": payer, "est": round(est, 4), "old": int(bool(old_ok)),
-                                "new": int(bool(new_ok)), "wo": old_why, "wn": new_why}) + "\n")
+                                "new": int(bool(new_ok)), "wo": old_why, "wn": new_why, "by": by, "pv": pv}) + "\n")
     except Exception:
         pass
 
@@ -1066,8 +1261,13 @@ def capacity_status(st=None):
     X = _ctx(st, now, [], "talk")
     L, C = X["L"], X["C"]
     m = 1.0 - float(C["margin"])
-    return {"mode": capacity_mode(),
-            "learned": {k: L.get(k) for k in ("5h", "24h", "7d", "normal_24h", "runaway", "n", "src")},
+    mode, lanes = capacity_switch()
+    try:
+        limits = {pv: dict(r, active=float(r.get("until") or 0) > now) for pv, r in _jload(_f("LIMITS_FILE"), {}).items()}
+    except Exception as e:
+        limits = {"error": str(e)[:80]}
+    return {"mode": mode, "lanes": list(lanes) if lanes is not None else "all", "limits": limits,
+            "learned": {k: L.get(k) for k in ("5h", "24h", "7d", "normal_24h", "runaway", "n", "src", "providers")},
             "use": {w: round(X["u" + w], 2) for w in ("5h", "24h", "7d")},
             "lines": {cls: {w: round(float(L[w]) * m * f, 2) for w in ("5h", "24h", "7d")}
                       for cls, f in (("optional", float(C["optional_frac"])), ("analysers_edu", float(C["analysers_frac"])),
@@ -1211,7 +1411,7 @@ def replay(hours=24, counterfactual=False, rows=None, owed_usd=None, now=None):
             Lc[hk] = _learn_from(rows, hk * HOUR, C, U=U)
         L = Lc[hk]
         lim = None
-        k = bisect.bisect_left(sig, (t,)) - 1
+        k = bisect.bisect_left(sig, (t,)) - 1 if payer == "plan" else -1
         while k >= 0 and lim is None:
             st_, un_, kd_ = sig[k]
             if un_ > t:
@@ -1221,7 +1421,7 @@ def replay(hours=24, counterfactual=False, rows=None, owed_usd=None, now=None):
             break
         xe = lambda w: sum(u for tt, u in zip(extra_t, extra_u) if t - w <= tt < t) if extra_t else 0.0
         X = {"C": C, "L": L, "u5h": U.win(t, _W["5h"]) + xe(_W["5h"]), "u24h": U.win(t, _W["24h"]) + xe(_W["24h"]),
-             "u7d": U.win(t, _W["7d"]) + xe(_W["7d"]), "lim": lim, "own": {"plan": 0.0, "cash": 0.0},
+             "u7d": U.win(t, _W["7d"]) + xe(_W["7d"]), "lim": lim, "pv": "claude_plan", "own": {"plan": 0.0, "cash": 0.0},
              "other": {"5h": 0.0, "24h": 0.0, "7d": 0.0, "cash": 0.0}, "miss_total": 0.0, "owed": owed_usd,
              "cash_used": ccum[bisect.bisect_left(cts, t)] - ccum[bisect.bisect_left(cts, t - 86400)], "cash_cap": cash_cap}
         new_ok, why = _decide(lane, payer, est, X)
@@ -1252,10 +1452,149 @@ def replay(hours=24, counterfactual=False, rows=None, owed_usd=None, now=None):
             "learned_at_end": {k: last.get(k) for k in ("5h", "24h", "7d", "normal_24h", "runaway", "n", "src")} if last else None}
 
 
+def rollout(hours=24, now=None, learn=True):
+    """READ-ONLY health for the activation decision: the last 'hours' of the shadow log per lane (agreement, what the new
+    ledgers would allow / refuse that the old one did not), every provider's state (limit window, reset, learned level,
+    set-aside), the events, and real cash in the last 24 h against its hard cap. Writes nothing."""
+    now = now or time.time()
+    t0 = now - hours * 3600
+    mode, lanes = capacity_switch()
+    per = {}
+    try:
+        for raw in open(_f("SHADOW_LOG"), "rb"):
+            for j in _fast_rows(raw):
+                t = float(j.get("t") or 0)
+                if t < t0 or t > now:
+                    continue
+                ln = str(j.get("lane") or "?")
+                a = per.setdefault(ln, {"n": 0, "agree": 0, "both_allow": 0, "both_refuse": 0, "new_allows": 0, "new_refuses": 0,
+                                        "decided_by_new": 0, "why_new_refuses": {}, "why_both_refuse": {}})
+                o, nw = int(j.get("old") or 0), int(j.get("new") or 0)
+                a["n"] += 1
+                a["decided_by_new"] += j.get("by") == "new"
+                if o == nw:
+                    a["agree"] += 1
+                    a["both_allow" if o else "both_refuse"] += 1
+                    if not o:
+                        r = " ".join(str(j.get("wn") or "?").split(" ")[:2])
+                        a["why_both_refuse"][r] = a["why_both_refuse"].get(r, 0) + 1
+                elif nw:
+                    a["new_allows"] += 1
+                else:
+                    a["new_refuses"] += 1
+                    r = " ".join(str(j.get("wn") or "?").split(" ")[:2])
+                    a["why_new_refuses"][r] = a["why_new_refuses"].get(r, 0) + 1
+    except FileNotFoundError:
+        pass
+    tot = {"n": sum(a["n"] for a in per.values()), "agree": sum(a["agree"] for a in per.values()),
+           "new_allows": sum(a["new_allows"] for a in per.values()), "new_refuses": sum(a["new_refuses"] for a in per.values())}
+    for a in list(per.values()) + [tot]:
+        a["agree_pct"] = round(100.0 * a["agree"] / a["n"], 1) if a["n"] else None
+    try:
+        lim = _jload(_f("LIMITS_FILE"), {})
+    except Exception as e:
+        lim = {"error": {"why": str(e)[:80]}}
+    try:
+        hard = json.load(open(_f("HARD_FILE"), encoding="utf-8"))
+    except Exception:
+        hard = {}
+    L = None
+    if learn:
+        try:
+            C = capcfg()
+            L = _learn_from(_tail_rows((float(C["learn_days"]) + 7) * 86400), now, C)     # in memory, never saved
+        except Exception as e:
+            L = {"error": str(e)[:80]}
+    pvs = {}
+    names = set(lim) | set({"openai": "openai_api"}.get(k, k) for k in hard) | set(((L or {}).get("providers") or {}))
+    for pv in sorted(n for n in names if n != "error"):
+        r = lim.get(pv) or {}
+        h = hard.get({"openai_api": "openai"}.get(pv, pv)) or {}
+        p = {"limit_now": bool(r and float(r.get("until") or 0) > now)}
+        if r:
+            p.update(kind=r.get("kind"), until=_hhmm(float(r.get("until") or 0)), since=_hhmm(float(r.get("since") or r.get("t") or 0)),
+                     why=str(r.get("why") or "")[:90])
+        if h and float(h.get("until") or 0) > now:
+            p["set_aside_until"] = _hhmm(float(h["until"]))
+            p["set_aside_why"] = str(h.get("why") or "")[:90]
+        lp = ((L or {}).get("providers") or {}).get(pv)
+        if lp:
+            p["learned"] = lp
+        if pv == "claude_plan" and L and "5h" in L:
+            p["learned_usd"] = {k: L.get(k) for k in ("5h", "24h", "7d", "normal_24h", "runaway")}
+            p["learned_src"] = L.get("src")
+        pvs[pv] = p
+    ev = []
+    try:
+        for raw in open(_f("EVENTS_LOG"), "rb"):
+            for j in _fast_rows(raw):
+                if float(j.get("t") or 0) >= t0:
+                    ev.append(dict(j, t=_hhmm(float(j["t"]))))
+    except FileNotFoundError:
+        pass
+    try:
+        st = _load()
+        cap = float(cfg()["ceilings"].get("cash_usd_day") or 0)
+        cash = {"used_24h": round(_used(st, "cash_usd_day"), 2), "cap": cap, "blind": st.get("blind")}
+        plan = {"plan_usd_24h": round(float(st["spent"].get("plan", 0.0)), 2)}
+    except Exception as e:
+        cash, plan = {"error": str(e)[:80]}, {}
+    risk = []
+    for ln in ("talk", "jobs"):
+        if (per.get(ln) or {}).get("new_refuses"):
+            risk.append("new would refuse %d %s calls the old allowed" % (per[ln]["new_refuses"], ln))
+    if cash.get("cap") and cash.get("used_24h", 0) >= cash["cap"]:
+        risk.append("cash cap reached")
+    return {"hours": hours, "switch": {"mode": mode, "lanes": list(lanes) if lanes is not None else "all"}, "total": tot,
+            "lanes": per, "providers": pvs, "events": ev[-30:], "cash": cash, "plan": plan,
+            "watch": risk or ["nothing: talk and jobs are never refused more by the new ledgers in this window"]}
+
+
+def _print_rollout(R):
+    p = print
+    s = R["switch"]
+    p("capacity switch: mode=%s lanes=%s   (window: last %s h of the shadow log)" % (s["mode"], s["lanes"], R["hours"]))
+    t = R["total"]
+    p("all lanes: %d decisions, agree %s%%, new would ALLOW %d the old refused, new would REFUSE %d the old allowed" % (
+        t["n"], t["agree_pct"], t["new_allows"], t["new_refuses"]))
+    p("%-10s %6s %7s %9s %9s %10s %10s %7s" % ("lane", "n", "agree%", "both_ok", "both_no", "new_allows", "new_refuse", "by_new"))
+    for ln in sorted(R["lanes"]):
+        a = R["lanes"][ln]
+        p("%-10s %6d %7s %9d %9d %10d %10d %7d" % (ln, a["n"], a["agree_pct"], a["both_allow"], a["both_refuse"], a["new_allows"],
+                                                   a["new_refuses"], a["decided_by_new"]))
+        for k in ("why_new_refuses", "why_both_refuse"):
+            if a[k]:
+                p("           %s: %s" % (k, ", ".join("%s x%d" % kv for kv in sorted(a[k].items(), key=lambda kv: -kv[1])[:4])))
+    p("providers:")
+    for pv, q in R["providers"].items():
+        line = "  %-12s %s" % (pv, ("LIMIT %s until %s (since %s)" % (q.get("kind"), q.get("until"), q.get("since"))) if q["limit_now"] else "available")
+        if q.get("set_aside_until"):
+            line += " | set aside until %s: %s" % (q["set_aside_until"], q.get("set_aside_why", "")[:60])
+        p(line)
+        lp = q.get("learned")
+        if lp:
+            p("               episodes %s, calls/24h before a limit %s, calls last 24h %s, last limit %s" % (
+                lp["episodes"], lp["calls_24h_before_limit"], lp["calls_24h_now"],
+                ("%s %s reset %s" % (_hhmm(lp["last_limit"][0]), lp["last_limit"][1], _hhmm(lp["last_limit"][2]))) if lp["last_limit"] else "-"))
+        if q.get("learned_usd"):
+            p("               learned plan-equivalent USD: %s" % json.dumps(q["learned_usd"]))
+            p("               sources: %s" % json.dumps(q.get("learned_src")))
+    p("events (%d):" % len(R["events"]))
+    for e in R["events"]:
+        p("  %s %s %s %s" % (e["t"], e["ev"], e.get("pv"), {k: v for k, v in e.items() if k not in ("t", "ev", "pv")}))
+    c = R["cash"]
+    p("cash (real money, rolling 24 h): %s / %s USD hard cap%s   plan-equivalent 24 h: %s USD" % (
+        c.get("used_24h"), c.get("cap"), ("  BLIND: %s" % c["blind"]) if c.get("blind") else "", R["plan"].get("plan_usd_24h")))
+    p("watch: " + "; ".join(R["watch"]))
+
+
 if __name__ == "__main__":
     import sys
     a = sys.argv[1:]
-    if a[:1] == ["replay"]:
+    if a[:1] == ["rollout"]:
+        _R = rollout(float(a[1]) if len(a) > 1 and a[1].replace(".", "").isdigit() else 24)
+        print(json.dumps(_R, indent=1)) if "json" in a else _print_rollout(_R)
+    elif a[:1] == ["replay"]:
         print(json.dumps(replay(float(a[1]) if len(a) > 1 else 24, counterfactual="cf" in a), indent=1))
     elif a[:1] == ["shadow"]:
         print(json.dumps(shadow_report(float(a[1]) if len(a) > 1 else 24), indent=1))

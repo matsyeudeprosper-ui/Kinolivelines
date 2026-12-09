@@ -84,7 +84,7 @@ ok(L["steps"] <= L["room"] and L["rows"][0]["late"] and L["rows"][0] in L["short
 ok("AFTER the time you said" in KC.owed_line("kctest991", now, room), "and he reads it")
 KC._PACE.update(t=time.time(), step_s=3.0)
 d0 = json.load(open(KM.STORE))
-d0["missions"].append({"id": "m33333333", "uid": "kctest991", "cid": "c991", "what": "later", "status": "open", "next_t": now + 2 * 86400, "by": now + 2 * 86400 + 600})
+d0["missions"].append({"id": "m33333333", "uid": "kctest991", "cid": "c991", "what": "later", "status": "open", "next_t": now + 4 * 86400, "by": now + 4 * 86400 + 600})   # 4 d: beyond the 36 h horizon from the REAL clock at any hour (now = 01:00)
 json.dump(d0, open(KM.STORE, "w"))
 L2 = KC.load(now, room)
 ok(L2["ahead"] == 1 and L2["steps"] == L["steps"] and len(L2["rows"]) == 4, "work owed for the coming days is in the book, apart from today's count")

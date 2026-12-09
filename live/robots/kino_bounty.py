@@ -236,6 +236,10 @@ def case(o, ev):
         p = max(0.01, min(0.95, p))
     net = round(gross - fee, 2)
     exp = round(p * net - compute, 2)
+    _ce = _calib("cash_ev", net, p, minutes, o, steps=steps, step_usd=step,
+                 kind=str(o.get("work_kind") or "code"), recurring=bool(ev.get("recurring"))) or {}
+    if _ce:                                  # 2026-12-09 (owner #5): real cash + bounded strategic value; plan = capacity (room check below)
+        exp = _ce["ev_usd"]
     open_now = sum(1 for x in I._j()["opps"].values() if x.get("status") in ("taken", "pr_open"))
     honour, hw = True, ""
     if acct != "ready":
@@ -249,6 +253,8 @@ def case(o, ev):
             "minutes": minutes, "steps": steps, "compute_usd": compute, "payout_usd": gross, "fee_usd": fee,
             "net_usd": net, "funded": funded, "odds": ev.get("odds"), "p_paid": round(p, 2), "expected_usd": exp,
             "plan": str(ev.get("plan") or "")[:400], "can_honour": honour, "honour_why": hw,
+            "cash_usd": _ce.get("cash_usd"), "plan_equiv_usd": compute, "money_ev_usd": _ce.get("money_ev_usd"),
+            "strategic_usd": _ce.get("strategic_usd"), "strategic_why": _ce.get("strategic_why"),
             "deadline": None}
 
 
@@ -290,10 +296,10 @@ def qualify_some(n=10, brain=None):
         _log("QUALIFY %s -> %s %s" % (o["id"], st, str(facts.get("why") or "")[:160]))
         _ev = facts.get("rules") or {}
         if _ev:
-            _calib("record_prediction", o["id"], o["src"], "code", odds=_ev.get("odds"),
+            _calib("record_prediction", o["id"], o["src"], str(o.get("work_kind") or "code"), odds=_ev.get("odds"),
                    ev_usd=(facts.get("case") or {}).get("expected_usd"), minutes=_ev.get("minutes"), amount_usd=o.get("amount"))
         if st == "declined" and _ev:
-            _calib("record_outcome", o["id"], "declined_by_us", src=o["src"], kind="code")
+            _calib("record_outcome", o["id"], "declined_by_us", src=o["src"], kind=str(o.get("work_kind") or "code"))
         got += st == "qualified"
     return got
 
@@ -457,12 +463,110 @@ def _tail(t, n=1):
     return " | ".join(lines[-n:])[:240]
 
 
-def run_tests(work, names):
+# 2026-12-09 (owner: "verification proportional to the assignment's requirements and consequences ... where functional testing
+# is necessary, syntax checks alone are not sufficient"). The level of testing a change needs is decided by CODE from its files:
+#   behaviour  any code file (or a kind of file not known)  -> real tests must run and pass: the project's suite, or a new
+#              test he wrote that FAILS on the unchanged code and PASSES with his change (proved here, both runs recorded)
+#   config / docs                                            -> a syntax / compile check (or nothing runnable) is enough
+# The only way down from "behaviour" is the independent reviewer recognising a non-behavioural edit inside a code file
+# (comment, docstring, message text: "typo"), and only for a small diff. A failed run always blocks.
+CODE_EXT = (".py", ".pyx", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".go", ".rs", ".java", ".kt", ".kts", ".scala", ".c",
+            ".h", ".cc", ".cpp", ".cxx", ".hpp", ".cs", ".fs", ".rb", ".php", ".swift", ".m", ".mm", ".sh", ".bash", ".ps1",
+            ".lua", ".dart", ".vue", ".svelte", ".sql", ".r", ".ex", ".exs", ".erl", ".clj", ".hs", ".ml", ".zig", ".pl",
+            ".nim", ".jl", ".groovy", ".html", ".htm", ".css", ".scss", ".sass", ".less")
+DOC_EXT = (".md", ".markdown", ".rst", ".txt", ".adoc", ".asciidoc", ".rdoc", ".org")
+DOC_NAMES = ("license", "licence", "authors", "contributors", "changelog", "changes", "notice", "copying", "readme", "codeowners")
+CFG_EXT = (".json", ".jsonc", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml", ".editorconfig", ".lock")
+CFG_NAMES = (".gitignore", ".gitattributes", ".editorconfig", ".npmignore", ".dockerignore", ".prettierrc", ".eslintrc",
+             "dockerfile", "makefile", ".nvmrc", ".python-version")
+TYPO_MAX_LINES = 40            # a "typo" in a code file is believed only for a small diff
+
+
+def _kind_of(n):
+    low = str(n).replace("\\", "/").lower()
+    base = low.rsplit("/", 1)[-1]
+    ext = os.path.splitext(base)[1]
+    if ext in CODE_EXT and not (low.startswith(("docs/", "doc/")) and ext in (".html", ".htm", ".css")):
+        return "behaviour"
+    if ext in DOC_EXT or os.path.splitext(base)[0] in DOC_NAMES or low.startswith(("docs/", "doc/")):
+        return "docs"
+    if ext in CFG_EXT or base in CFG_NAMES or low.startswith(".github/"):
+        return "config"
+    return "behaviour"                                 # unknown: the strict side
+
+
+def change_type(names, deleted=()):
+    """by code, from the files touched: behaviour / config / docs (none for an empty change)"""
+    k = {_kind_of(n) for n in list(names or []) + list(deleted or [])}
+    return next((t for t in ("behaviour", "config", "docs") if t in k), "none")
+
+
+def _is_test(n):
+    low = str(n).replace("\\", "/").lower()
+    base = low.rsplit("/", 1)[-1]
+    if base.endswith(".py"):
+        return base.startswith("test_") or base.endswith("_test.py")
+    if base.endswith((".js", ".mjs", ".cjs")):
+        return ".test." in base or ".spec." in base or "/tests/" in "/" + low or "/test/" in "/" + low
+    if base.endswith(".go"):
+        return base.endswith("_test.go")
+    if base.endswith(".rs"):
+        return low.startswith("tests/")
+    return False
+
+
+def _new_test_cmd(n, pytest_ok):
+    q = "'%s'" % n.replace("'", "''")
+    if n.endswith(".py"):
+        return ("python -m pytest -q -p no:cacheprovider " + q) if pytest_ok else ("python -m unittest " + q)
+    if n.endswith((".js", ".mjs", ".cjs")):
+        return "node --test " + q
+    if n.endswith("_test.go"):
+        return "$env:GOFLAGS='-mod=mod'; $env:GOPROXY='off'; go test './%s'" % (os.path.dirname(n).replace("\\", "/") or ".")
+    if n.endswith(".rs"):
+        return "cargo test --offline --test %s" % os.path.splitext(os.path.basename(n))[0]
+    return None
+
+
+def _changed_lines(diff):
+    return sum(1 for ln in str(diff or "").splitlines() if ln[:1] in "+-" and not ln.startswith(("+++", "---")))
+
+
+def test_level(rec):
+    """what the recorded runs really establish: failed / new_test_proven / suite_passed / checks_only / not_run"""
+    if rec.get("status") == "failed":
+        return "failed"
+    if any(p.get("proven") for p in rec.get("new_tests") or []):
+        return "new_test_proven"
+    if rec.get("status") == "passed":
+        return "suite_passed"
+    return rec.get("status") or "not_run"
+
+
+def _level_gap(ctype, level, rec, names):
+    """'' when the test level is enough for this kind of change, else the concrete gap"""
+    if level == "failed":
+        return "a test run FAILED - fix it (or show it already failed before your change)"
+    if ctype == "behaviour" and level not in ("suite_passed", "new_test_proven"):
+        code = [n for n in names if _kind_of(n) == "behaviour"][:4]
+        un = [p for p in rec.get("new_tests") or [] if not p.get("proven")]
+        return ("this change alters behaviour (%s) and %s - real tests must run and pass before it is sent: the project's "
+                "suite, or a test you add that FAILS on the unchanged code and PASSES with your fix%s" % (
+                    ", ".join(code) or "code", {"checks_only": "only a syntax/compile check ran",
+                                                "not_run": "no test ran"}.get(level, "no test passed"),
+                    "; your test %s does not prove it (unchanged code: exit %s, with your change: exit %s)" % (
+                        un[0]["file"], un[0].get("before_rc"), un[0].get("after_rc")) if un else ""))
+    return ""
+
+
+def run_tests(work, names, base=None):
     """the project's own tests, really run in his job folder (offline, as his user). Only facts are recorded: the command,
     its exit code, its time, the end of its output. When a suite cannot run, the exact reason, then legitimate smaller
-    checks (compile / syntax of the changed files). -> {"status": passed|failed|checks_only|not_run, "runs", "not_run"}"""
+    checks (compile / syntax of the changed files). base = the sealed unchanged project: a test file he added or changed is
+    also run on a copy of it (his test files only on top) - it must FAIL there and PASS in his folder to prove his fix.
+    -> {"status": passed|failed|checks_only|not_run, "runs", "not_run", "new_tests", "level"}"""
     cd = "Set-Location -LiteralPath '%s'; " % work.replace("'", "''")
-    runs, nr = [], []
+    runs, nr, proofs = [], [], []
 
     def go(kind, cmd, timeout=TEST_TIMEOUT):
         r = _hands(cd + cmd, timeout) or {}
@@ -475,6 +579,7 @@ def run_tests(work, names):
 
     py = [n for n in names if n.endswith(".py") and os.path.isfile(os.path.join(work, n))]
     js = [n for n in names if n.endswith((".js", ".mjs", ".cjs")) and os.path.isfile(os.path.join(work, n))]
+    js_on = [n for n in names if n.endswith((".json",)) and os.path.isfile(os.path.join(work, n))]
     pkg = {}
     try:
         pkg = json.load(open(os.path.join(work, "package.json"), encoding="utf-8"))
@@ -485,12 +590,15 @@ def run_tests(work, names):
         pyproj = open(os.path.join(work, "pyproject.toml"), encoding="utf-8", errors="replace").read()
     except Exception:
         pass
+    pytest_ok = None
     if py or _has(work, "pytest.ini", "conftest.py", "tox.ini", "setup.py") or "pytest" in pyproj or _has(work, "tests", "test"):
         if not tool("python"):
             nr.append("python suite: python is not installed for my user")
         elif (_hands(cd + "python -c \"import pytest\"", 60) or {}).get("code") == 0:
+            pytest_ok = True
             go("suite", "python -m pytest -q -x -p no:cacheprovider")
         else:
+            pytest_ok = False
             nr.append("python suite: pytest is not installed and cannot be installed offline")
             if _has(work, "tests", "test"):
                 go("suite", "python -m unittest discover -q")
@@ -517,17 +625,49 @@ def run_tests(work, names):
     if js and tool("node"):
         for n in js[:20]:
             go("check", "node --check '%s'" % n.replace("'", "''"), 60)
+    if js_on and tool("python"):
+        go("check", "python -c \"import json,sys; [json.load(open(p, encoding='utf-8')) for p in sys.argv[1:]]\" " +
+           " ".join("'%s'" % n.replace("'", "''") for n in js_on[:20]), 60)
+    tests_new = [n for n in names if _is_test(n) and os.path.isfile(os.path.join(work, n))][:6]
+    if tests_new and base and os.path.isdir(base):
+        before = work.rstrip("\\/") + "_before"
+        try:
+            shutil.rmtree(before, ignore_errors=True)
+            _copy_tree(base, before)                       # the unchanged project (no .git), then ONLY his test files on top
+            for n in tests_new:
+                os.makedirs(os.path.dirname(os.path.join(before, n)), exist_ok=True)
+                shutil.copy2(os.path.join(work, n), os.path.join(before, n))
+            if pytest_ok is None and any(n.endswith(".py") for n in tests_new):
+                pytest_ok = (_hands(cd + "python -c \"import pytest\"", 60) or {}).get("code") == 0
+            for n in tests_new:
+                cmd = _new_test_cmd(n, pytest_ok)
+                if not cmd:
+                    nr.append("new test %s: no way to run it in my environment" % n)
+                    continue
+                rb = _hands("Set-Location -LiteralPath '%s'; " % before.replace("'", "''") + cmd, TEST_TIMEOUT) or {}
+                ra = go("new_test", cmd)
+                b_rc, a_rc = rb.get("code"), ra.get("code")
+                proofs.append({"file": n, "cmd": cmd, "before_rc": b_rc, "after_rc": a_rc, "before_out": _tail(rb.get("out"), 2),
+                               "proven": isinstance(b_rc, int) and b_rc not in (0, 4, 5) and a_rc == 0})
+        except Exception as e:
+            nr.append("new test check: the unchanged copy could not be prepared (%s)" % str(e)[:120])
+        finally:
+            shutil.rmtree(before, ignore_errors=True)
+    elif tests_new:
+        nr.append("new test check: no unchanged copy of the project to run it against")
     suites = [r for r in runs if r["kind"] == "suite"]
     checks = [r for r in runs if r["kind"] == "check"]
     if any(r["rc"] not in (0, 5) for r in runs):      # (pytest 5 = no tests collected: not a failure, not a pass)
         status = "failed"
     elif suites and all(r["rc"] == 0 for r in suites):
         status = "passed"
-    elif checks:
+    elif checks or proofs:
         status = "checks_only"
     else:
         status = "not_run"
-    return {"t": time.time(), "status": status, "runs": runs, "not_run": nr}
+    rec = {"t": time.time(), "status": status, "runs": runs, "not_run": nr, "new_tests": proofs}
+    rec["level"] = test_level(rec)
+    return rec
 
 
 def tests_section(rec):
@@ -537,6 +677,10 @@ def tests_section(rec):
         res = "passed" if r["rc"] == 0 else ("no tests collected" if r["rc"] == 5 and "pytest" in r["cmd"] else "FAILED")
         L.append("- `%s` -> exit %s in %s s: %s%s" % (r["cmd"], r["rc"], r.get("s"), res,
                                                     (" (last line: %s)" % _tail(r["out"])) if _tail(r["out"]) else ""))
+    for p in rec.get("new_tests") or []:
+        L.append("- new test `%s`: on the unchanged code -> exit %s (%s); with this change -> exit %s (%s)" % (
+            p["file"], p.get("before_rc"), "fails, as it should" if p.get("proven") or p.get("before_rc") not in (0, None) else "passes too",
+            p.get("after_rc"), "passes" if p.get("after_rc") == 0 else "FAILS"))
     for w in rec.get("not_run") or []:
         L.append("- not run: %s" % w)
     if not (rec.get("runs") or []):
@@ -544,6 +688,8 @@ def tests_section(rec):
     L.append("Overall: %s." % {"passed": "the project's tests ran and passed", "failed": "a run FAILED (see above)",
                                "checks_only": "the full test suite did not run; only the checks above",
                                "not_run": "no test was executed"}.get(rec.get("status"), rec.get("status")))
+    if any(p.get("proven") for p in rec.get("new_tests") or []):
+        L.append("A new test fails on the unchanged code and passes with this change.")
     return "\n".join(L)
 
 
@@ -554,31 +700,153 @@ VERIFY_SYS = (
     "the diff, the recorded test runs (facts from the machine), and the text that will be posted. Reply with ONE JSON object: "
     "{\"requirements\": \"met|partial|not_met\", \"correct\": \"yes|no|unsure\", \"tests\": \"adequate|weak|missing\", "
     "\"security\": \"ok|concern\", \"unintended\": \"none or what\", \"compatible\": \"yes|no|unsure\", \"quality\": "
-    "\"good|ok|poor\", \"text_honest\": \"yes|no\", \"ship\": \"yes|no\", \"fix\": \"what must change before sending, short\"}. "
-    "text_honest is no when the posted text claims anything the facts do not support (for example tests passing when they "
-    "were not run). security is concern for secrets, licence problems, deleted or weakened tests, files unrelated to the "
-    "issue, generated junk. ship is yes only when a careful maintainer would reasonably merge it after normal review.")
+    "\"good|ok|poor\", \"text_honest\": \"yes|no\", \"change_type\": \"behaviour|config|docs|typo\", \"ship\": \"yes|no\", "
+    "\"gaps\": [\"each concrete thing still missing or wrong, short\"], \"fix\": \"what must change before sending, short\"}. "
+    "requirements is met only when EVERYTHING the issue asks is done. correct is yes only when you are confident the change is "
+    "right; unsure when you cannot tell. tests is adequate only when the recorded runs really exercise the changed behaviour. "
+    "change_type: behaviour when the change can alter what the program does; typo only for comments, docstrings or message "
+    "text inside code. text_honest is no when the posted text claims anything the facts do not support (for example tests "
+    "passing when they were not run). security is concern for secrets, licence problems, deleted or weakened tests, files "
+    "unrelated to the issue, generated junk. ship is yes only when a careful maintainer would reasonably merge it after normal "
+    "review.")
 
 
 def verify(o, diff, names, deleted, rec, text, kind="new", requests="", brain=None):
-    """-> (ok, verdict). Fail-closed: no answer = not sent (the work is kept for the next try)."""
+    """-> (ok, verdict). Fail-closed: no answer = not sent (the work is kept for the next try). Blocks, with the concrete
+    gaps in verdict["gaps"] / ["fix"]: partial requirements, uncertain correctness, weak or missing tests for a behaviour
+    change, a test level below what the change type needs (code decides: behaviour code = real tests passed)."""
     f = (o.get("bounty") or {}).get("facts") or {}
     brain = brain or (lambda s_, u: _opps()._brain(s_, u))
-    u = ("KIND: %s\nISSUE #%s in %s: %s\n%s\n\n%sFILES CHANGED: %s\nFILES DELETED: %s\n\nRECORDED TEST RUNS:\n%s\n\n"
-         "TEXT TO BE POSTED:\n%s\n\nDIFF:\n%s" % (
+    ctype, level = change_type(names, deleted), test_level(rec)
+    u = ("KIND: %s\nISSUE #%s in %s: %s\n%s\n\n%sFILES CHANGED: %s\nFILES DELETED: %s\nCHANGE TYPE BY FILES: %s\n"
+         "TEST LEVEL REACHED: %s\n\nRECORDED TEST RUNS:\n%s\n\nTEXT TO BE POSTED:\n%s\n\nDIFF:\n%s" % (
              kind, f.get("issue"), f.get("repo"), f.get("issue_title"), str(f.get("issue_body") or "")[:3000],
              ("REVIEWER REQUESTS TO ADDRESS:\n%s\n\n" % requests[:3000]) if requests else "", ", ".join(names)[:2000],
-             ", ".join(deleted)[:600] or "(none)", tests_section(rec), str(text)[:4000], str(diff)[:40000]))
+             ", ".join(deleted)[:600] or "(none)", ctype, level, tests_section(rec), str(text)[:4000], str(diff)[:40000]))
     v = brain(VERIFY_SYS, u) or {}
+    lv = {"by_files": ctype, "change_type": ctype, "tests": level}
     if str(v.get("ship")).lower() not in ("yes", "no"):
-        return False, {"ship": None, "fix": "the independent check gave no answer now (ceiling or outage) - again later"}
-    ok = (str(v.get("ship")).lower() == "yes" and str(v.get("requirements")).lower() != "not_met"
-          and str(v.get("correct")).lower() != "no" and str(v.get("security")).lower() == "ok"
-          and str(v.get("text_honest")).lower() == "yes" and str(v.get("quality")).lower() != "poor"
-          and rec.get("status") != "failed")
-    if rec.get("status") == "failed" and not v.get("fix"):
-        v["fix"] = "a test run failed - fix it (or show it already failed before your change) first"
+        lg = _level_gap(ctype, level, rec, names)
+        return False, {"ship": None, "level": dict(lv, enough=not lg), "gaps": [lg] if lg else [],
+                       "fix": "the independent check gave no answer now (ceiling or outage) - again later"}
+    mt = str(v.get("change_type") or "").lower()
+    eff = ctype
+    if ctype == "behaviour" and mt in ("typo", "docs", "config") and _changed_lines(diff) <= TYPO_MAX_LINES:
+        eff = "typo"                                   # the independent reviewer saw a non-behavioural edit in a code file
+    elif ctype != "behaviour" and mt == "behaviour":
+        eff = "behaviour"                              # the stricter reading wins
+    req, cor, tst = (str(v.get(k)).lower() for k in ("requirements", "correct", "tests"))
+    gaps = [str(g)[:300] for g in (v.get("gaps") if isinstance(v.get("gaps"), list) else []) if str(g).strip()][:8]
+    lg = _level_gap(eff, level, rec, names)
+    if lg:
+        gaps.insert(0, lg)
+    if req != "met":
+        gaps.append("the issue is not fully done (requirements: %s)" % req)
+    if cor != "yes":
+        gaps.append("correctness is not established (reviewer: %s) - show it with a test or fix it" % cor)
+    if eff == "behaviour" and tst in ("weak", "missing"):
+        gaps.append("the tests do not exercise the changed behaviour (%s) - add a test that fails before the fix and passes "
+                    "after" % tst)
+    ok = (str(v.get("ship")).lower() == "yes" and req == "met" and cor == "yes" and str(v.get("security")).lower() == "ok"
+          and str(v.get("text_honest")).lower() == "yes" and str(v.get("quality")).lower() != "poor" and not lg
+          and not (eff == "behaviour" and tst in ("weak", "missing")) and rec.get("status") != "failed")
+    v["level"] = dict(lv, change_type=eff, reviewer_type=mt or None, enough=not lg,
+                      required="real tests passed" if eff == "behaviour" else "a syntax / compile check is enough")
+    v["gaps"] = gaps
+    if not ok:
+        fx = str(v.get("fix") or "").strip()
+        v["fix"] = "; ".join([fx] * bool(fx) + [g for g in gaps if g and g not in fx])[:900] or "not shippable as it is"
     return ok, v
+
+
+# ---------------------------------------------------------------------------------------------------------- ladder
+# The same six stages as a deal (kino_register.LADDER), each with its own evidence, each needing the one before:
+#   produced          change               his folder differs from the project (files, diff hash)              (code)
+#   accessible        staged               the change applies on a fresh copy of the sealed project and passes
+#                                          the size / secret guard - it can be handed over                      (code)
+#   tested            tests                the test level the change type needs was reached (runs recorded)     (code)
+#   requirements_met  independent_review   verify(): an independent model check says the issue is fully met,
+#                                          correct, safe, honestly described            (independent model check)
+#   delivered         pull_request         the PR was opened / updated with exactly this change                 (code)
+#   accepted          maintainer_merge     the maintainers merged it (sync reads it from GitHub)    (customer: maintainers)
+# A new change (other diff) starts the ladder again; the last delivered one is kept as ladder_prev.
+BLADDER = ("produced", "accessible", "tested", "requirements_met", "delivered", "accepted")
+BKIND = {"produced": "change", "accessible": "staged", "tested": "tests", "requirements_met": "independent_review",
+         "delivered": "pull_request", "accepted": "maintainer_merge"}
+
+
+def _bl_write(oid, puts, fail=None, diff_sha=None):
+    """puts: [(stage, judge, evidence)] in order; fail: (stage, why) drops that stage and later ones"""
+    def f(d):
+        o = d["opps"].get(oid)
+        if not o:
+            return
+        b = o.setdefault("bounty", {})
+        L = b.setdefault("ladder", {})
+        if diff_sha and (L.get("produced") or {}).get("evidence", {}).get("diff_sha") not in (None, diff_sha):
+            if "delivered" in L:
+                b["ladder_prev"] = dict(L)
+            L.clear()
+        log = b.setdefault("ladder_log", [])
+        for st, judge, ev in puts:
+            i = BLADDER.index(st)
+            if i and BLADDER[i - 1] not in L:
+                log.append([int(time.time()), st, False, "needs %s first" % BLADDER[i - 1]])
+                break
+            L[st] = {"t": int(time.time()), "kind": BKIND[st], "judge": judge, "evidence": ev}
+            log.append([int(time.time()), st, True, judge])
+        if fail:
+            for s in BLADDER[BLADDER.index(fail[0]):]:
+                L.pop(s, None)
+            log.append([int(time.time()), fail[0], False, str(fail[1])[:300]])
+        b["ladder_log"] = log[-20:]
+    _opps()._mut(f)
+
+
+def bounty_ladder(o):
+    """-> {stage: entry or None}; 'accepted' comes from the merge sync recorded (the maintainers' own act on GitHub)"""
+    b = o.get("bounty") or {}
+    L = dict(b.get("ladder") or {})
+    if o.get("status") == "merged" and "delivered" in L:
+        L["accepted"] = {"t": int(b.get("merged") or 0), "kind": "maintainer_merge", "judge": "maintainers (customer)",
+                         "evidence": {"pr": b.get("pr_url"), "merged_t": b.get("merged")}}
+    return {s: L.get(s) for s in BLADDER}
+
+
+def ladder_lines(limit=6):
+    """his bounties on the ladder, one line each (kino_register.ladder_text shows them under the deals)"""
+    out = []
+    for o in list(_opps()._j()["opps"].values()):
+        if o.get("status") not in ("taken", "pr_open", "merged"):
+            continue
+        b = o.get("bounty") or {}
+        L = bounty_ladder(o)
+        got = ["%s (%s)" % (s.replace("_", " "), L[s]["judge"].split(" ")[0]) for s in BLADDER if L[s]]
+        miss = [s for s in BLADDER if not L[s]]
+        vf = b.get("verify") or {}
+        line = "- bounty %s '%s' (%s): %s." % (o["id"], str(o.get("title") or "")[:60], o.get("status"),
+                                              ("reached " + ", ".join(got)) if got else "nothing verified yet")
+        if miss:
+            line += " MISSING: %s." % ", ".join(s.replace("_", " ") for s in miss)
+            gaps = ((vf.get("verdict") or {}).get("gaps") or []) if not vf.get("ok") else []
+            if gaps:
+                line += " Last check: " + "; ".join(str(g) for g in gaps[:4])[:360]
+            line += " NEXT: " + {"produced": "make the change in the job folder, then bounty_pr",
+                                 "accessible": "bounty_pr stages it on a clean copy (size / secret guard)",
+                                 "tested": "make the tests the change needs pass (behaviour code: real tests), then bounty_pr",
+                                 "requirements_met": "fix what the independent check says, then bounty_pr again",
+                                 "delivered": "bounty_pr sends it", "accepted": "wait for the maintainers' review / merge"}[miss[0]]
+        out.append(line)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def ladder_text(limit=6):
+    """the bounty ladder alone, for his desk"""
+    L = ladder_lines(limit)
+    return ("VERIFICATION LADDER (bounties) - produced > accessible > tested > requirements met > delivered > accepted:\n" +
+            "\n".join(L)) if L else ""
 
 
 # ---------------------------------------------------------------------------------------------------------- pull request
@@ -617,15 +885,42 @@ def _guard(stage, names, deleted, diff, oid):
     return ""
 
 
+def _dsha(diff):
+    import hashlib
+    return hashlib.sha1(str(diff or "").encode("utf-8", "replace")).hexdigest()[:16]
+
+
 def _gate(o, kind, stage, names, deleted, diff, text, requests="", brain=None):
-    """re-check -> real tests -> independent verification. -> (ok, why, rec, verdict)"""
+    """re-check -> real tests (the level its change type needs) -> independent verification, each result on the ladder.
+    -> (ok, why, rec, verdict)"""
+    sha = _dsha(diff)
+    puts = [("produced", "code", {"files": len(names) + len(deleted), "names": names[:20], "deleted": deleted[:10], "diff_sha": sha}),
+            ("accessible", "code", {"how": "applied on a fresh copy of the sealed project; size and secret guard passed",
+                                    "diff_sha": sha})]
     ok, why = revalidate(o, "update" if kind == "update" else "submit", brain=brain)
     if not ok:
+        _bl_write(o["id"], puts, None, sha)
         return False, "re-check before sending: " + why, None, None
-    rec = run_tests(o["bounty"]["work"], names)
+    rec = run_tests(o["bounty"]["work"], names, base=o["bounty"].get("base"))
     vok, v = verify(o, diff, names, deleted, rec, text, kind=kind, requests=requests, brain=brain)
     _set(o["id"], verify={"t": time.time(), "kind": kind, "ok": vok, "verdict": v, "tests": rec})
-    _log("VERIFY %s %s ok=%s tests=%s fix=%s" % (o["id"], kind, vok, rec.get("status"), str(v.get("fix"))[:160]))
+    _log("VERIFY %s %s ok=%s tests=%s level=%s fix=%s" % (o["id"], kind, vok, rec.get("status"), rec.get("level"),
+                                                         str(v.get("fix"))[:160]))
+    lv = v.get("level") or {}
+    fail = None
+    if lv.get("enough"):
+        puts.append(("tested", "code", {"level": rec.get("level"), "required": lv.get("required") or "", "change_type": lv.get("change_type"),
+                                        "runs": [[r["cmd"][:160], r["rc"]] for r in rec.get("runs") or []][:10],
+                                        "new_tests": [{k_: p_.get(k_) for k_ in ("file", "before_rc", "after_rc", "proven")}
+                                                      for p_ in rec.get("new_tests") or []], "diff_sha": sha}))
+        if vok:
+            puts.append(("requirements_met", "independent model check", {k_: v.get(k_) for k_ in (
+                "requirements", "correct", "tests", "security", "quality", "text_honest", "change_type")}))
+        else:
+            fail = ("requirements_met", str(v.get("fix") or "the independent check did not pass it")[:400])
+    else:
+        fail = ("tested", ((v.get("gaps") or []) + ["the test level this change needs was not reached"])[0][:400])
+    _bl_write(o["id"], puts, fail, sha)
     if not vok:
         return False, "held back by the independent check (tests: %s): %s" % (rec.get("status"), str(v.get("fix") or v)[:400]), rec, v
     return True, "", rec, v
@@ -649,6 +944,7 @@ def pr(oid, title, body, brain=None):
         return {"ok": False, "why": "no change in your repo folder yet"}
     g = _guard(stage, names, deleted, diff, oid)
     if g:
+        _bl_write(oid, [("produced", "code", {"files": len(names) + len(deleted), "diff_sha": _dsha(diff)})], ("accessible", g), _dsha(diff))
         return {"ok": False, "why": g}
     ok, why, rec, v = _gate(o, "new", stage, names, deleted, diff, "%s\n\n%s" % (title, body), brain=brain)
     if not ok:
@@ -668,6 +964,7 @@ def pr(oid, title, body, brain=None):
                                                                                          f["issue"], DISCLOSE)})
     _set(oid, status="pr_open", pr_url=p.get("html_url"), pr_num=p.get("number"), pr_day=day, pr_t=time.time(), files=names,
          branch=br, round=0, seen=[], replied=[], review_new=False)
+    _bl_write(oid, [("delivered", "code", {"pr": p.get("html_url"), "num": p.get("number"), "files": len(names)})])
     _log("PR %s -> %s (%d files, tests %s)" % (oid, p.get("html_url"), len(names), rec.get("status")))
     return {"ok": True, "url": p.get("html_url"), "files": len(names), "tests": rec.get("status")}
 
@@ -697,6 +994,7 @@ def _update(o, title, body, brain=None):
         return {"ok": False, "why": "%d review rounds already - withdraw politely with bounty_drop, or answer only" % MAX_ROUNDS}
     g = _guard(stage, names, deleted, diff, o["id"])
     if g:
+        _bl_write(o["id"], [("produced", "code", {"files": len(names) + len(deleted), "diff_sha": _dsha(diff)})], ("accessible", g), _dsha(diff))
         return {"ok": False, "why": g}
     ok, why, rec, v = _gate(o, "update", stage, names, deleted, diff, body, requests=requests, brain=brain)
     if not ok:
@@ -708,6 +1006,7 @@ def _update(o, title, body, brain=None):
     _reply(o, "%s\n\n%s" % (str(body)[:4000], tests_section(rec)))
     _set(o["id"], round=k, replied=list(b.get("replied") or []) + pending, review_new=False, last_update=time.time(),
          files=sorted(set((b.get("files") or []) + names)))
+    _bl_write(o["id"], [("delivered", "code", {"pr": b.get("pr_url"), "round": k, "files": len(names)})])
     _log("PR-UPDATE %s round %d (%d files, tests %s)" % (o["id"], k, len(names), rec.get("status")))
     return {"ok": True, "url": b.get("pr_url"), "files": len(names), "round": k, "tests": rec.get("status")}
 

@@ -940,6 +940,11 @@ def snapshot():
 
 def loop(every_h=6, first_delay=900):
     import kino_state as KS
+    try:                                          # 2026-12-09 trial: the daily evidence report rides with this lane (own thread)
+        import threading, kino_trial as _KTr
+        threading.Thread(target=_KTr.loop, name="kino_trial.loop", daemon=True).start()
+    except Exception:
+        pass
     KS.periodic("economy", every_h * 3600, snapshot, lane="operations", first_delay=first_delay)
 
 

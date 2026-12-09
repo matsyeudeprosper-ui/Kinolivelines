@@ -50,6 +50,11 @@ ACCOUNTS = {
     # 2026-12-09 (owner #5, kino_sources): read-only, no new account
     "github": {"status": "ready", "need": "Kino's own GitHub (kinoverse26-byte); payment method confirmed with the maintainer before work"},
     "hn_freelance": {"status": "ready", "need": "none - leads answered by email from his own address"},
+    # 2026-12-09 (owner #4, kino_feeds): demand feeds, read-only, answered by email / from his own fediverse server
+    "hn_hiring": {"status": "ready", "need": "none - contract posts answered by email from his own address"},
+    "fedi": {"status": "ready", "need": "none - answered from his own fediverse server or by email"},
+    "dealwork": {"status": "excluded", "need": "12-09: every listing posted by an AI agent, none funded - no real demand"},
+    "toku": {"status": "excluded", "need": "payout through Stripe Connect (owner rule: skip Stripe)"},
 }
 
 
@@ -185,8 +190,20 @@ def _from_hn():
     return S.from_hn_freelance()
 
 
+def _from_hn_hiring():
+    import kino_feeds as F
+    return F.from_hn_hiring()
+
+
+def _from_fedi():
+    import kino_feeds as F
+    return F.from_fedi()
+
+
 SOURCES = {"jobbi": _from_jobbi, "promotedby": _from_promotedby, "makefun": _from_makefun,
-           "github": _from_github, "hn_freelance": _from_hn}         # 2026-12-09 owner #5: wider, fresher sources
+           "github": _from_github, "hn_freelance": _from_hn,          # 2026-12-09 owner #5: wider, fresher sources
+           "hn_hiring": _from_hn_hiring, "fedi": _from_fedi}          # 2026-12-09 owner #4: demand, not only bounties
+MAIL = os.path.join(HERE, "kino_mail.json")
 
 
 def _screen(o):
@@ -283,7 +300,9 @@ def discover():
                 o["status"], o["why"] = "gone", "no longer listed"
         if len(d["opps"]) > 4000:                            # keep the store small: drop old rejected/gone first
             old = sorted((k for k, o in d["opps"].items() if o.get("status") in ("rejected", "gone")),
-                         key=lambda k: d["opps"][k].get("seen", 0))
+                         key=lambda k: d["opps"][k].get("seen", 0)) + sorted(
+                (k for k, o in d["opps"].items() if o.get("status") in ("lead_skip", "lead_stale")),
+                key=lambda k: d["opps"][k].get("seen", 0))
             for k in old[:len(d["opps"]) - 4000]:
                 del d["opps"][k]
     _mut(f)
@@ -300,7 +319,8 @@ EVAL_SYS = (
     "well, including tests>, \"risk\": \"low|medium|high\" (rejected work, competition, unclear acceptance), "
     "\"ai_allowed\": \"yes|no|unknown\" (does the task or project say AI/agents may NOT do it?), \"looks_real\": true/false "
     "(false for spam, test entries, 'do not apply', scams, engagement farming, fake reviews, posting links for someone), "
-    "\"plan\": \"2-3 short steps you would take\"}. Refuse (can_do false) anything deceptive, against a platform's rules, "
+    "\"plan\": \"2-3 short steps you would take\", \"kind\": \"code|website|automation|data|research|writing|design|other\", "
+    "\"recurring\": true/false (ongoing or repeat work likely)}. Refuse (can_do false) anything deceptive, against a platform's rules, "
     "spammy, or that needs pretending to be a human.")
 
 
@@ -348,11 +368,17 @@ def evaluate(n=EVAL_PER_RUN, brain=None):
         # judge saw it is real AND that an AI may do it. "unknown" is not a yes: such a task waits for a rules check
         # ("needs_rules") and is never applied to; a currency we cannot convert is never worth doing either.
         ai_ok = str(ev.get("ai_allowed") or "").strip().lower() == "yes"
-        good = bool(ev.get("can_do")) and ev.get("looks_real") is True and ai_ok and nt is not None and nt > 0
+        # 2026-12-09 (owner #5): worth = REAL-cash expected value + bounded strategic value (kino_calib.cash_ev); the
+        # old net (which subtracts plan-equivalent minutes as if they were money) is kept for display
+        ce = _cash_ev_of(o, ev, mins)
+        if ce:
+            ev["cash_ev"] = ce
+        worth = nt is not None and (nt > 0 or (ce or {}).get("ev_usd", 0) > 0)
+        good = bool(ev.get("can_do")) and ev.get("looks_real") is True and ai_ok and worth
         acc = account(o["src"]).get("status")
         if good:
             st = "ready_to_apply" if acc == "ready" else "blocked_account"
-        elif bool(ev.get("can_do")) and ev.get("looks_real") is not False and str(ev.get("ai_allowed") or "unknown").lower() != "no"                 and nt is not None and nt > 0:
+        elif bool(ev.get("can_do")) and ev.get("looks_real") is not False and str(ev.get("ai_allowed") or "unknown").lower() != "no"                 and worth:
             st = "needs_rules"
         else:
             st = "declined"
@@ -361,6 +387,8 @@ def evaluate(n=EVAL_PER_RUN, brain=None):
         def f(d, o=o, ev=ev, nt=nt, st=st, acc=acc):
             x = d["opps"].get(o["id"])
             if x:
+                if ev.get("kind"):
+                    x["work_kind"] = str(ev["kind"])[:20]
                 x.update({"eval": ev, "net": nt, "status": st, "evaluated": time.time(),
                           "why": "" if st != "blocked_account" else account(o["src"]).get("need", "")})
                 _bump(d, "evaluated")
@@ -371,6 +399,253 @@ def evaluate(n=EVAL_PER_RUN, brain=None):
         _log("EVAL %s %s %.2f %s -> %s net %.2f (%s)" % (o["src"], o["id"][:60], o["amount"], o["currency"], st, nt,
                                                        str(ev.get("why"))[:100]))
     return done
+
+
+RISK_P = {"low": 0.45, "medium": 0.25, "high": 0.08}      # chance of being paid by the judge's risk (before calibration)
+LEAD_P = {"high": 0.25, "medium": 0.12, "low": 0.04}      # chance a cold, honest offer to a public request is accepted
+LEAD_DEFAULT_USD = 150.0                                  # no budget stated: the studio's smallest offer (150 EUR floor ~)
+LEAD_FRESH_D = 10                                         # an unanswered public request older than this is stale
+APPLY_PER_DAY = 3                                         # offers to public requests a day (quality over volume)
+LEAD_BATCH = 10
+
+
+def _calib_p(src, kind, p0, mid):
+    """the judge's odds, scaled by real outcomes once kino_calib has learned this source / kind"""
+    try:
+        import kino_calib as C
+        pr = C.prior(src, kind)
+        if str(pr.get("basis", "")).startswith("learned"):
+            return max(0.01, min(0.95, float(pr["p"]) * p0 / mid))
+    except Exception:
+        pass
+    return p0
+
+
+def _cash_ev_of(o, ev, mins):
+    try:
+        import kino_calib as C
+        rate = USD_PER.get(str(o.get("currency") or "USD").upper().strip())
+        if rate is None:
+            return None
+        kind = str(ev.get("kind") or o.get("work_kind") or "code")
+        p = _calib_p(o.get("src"), kind, RISK_P.get(str(ev.get("risk") or "").lower(), 0.15), RISK_P["medium"])
+        return C.cash_ev((o["amount"] - _fees(o)) * rate, p, mins, o, kind=kind, recurring=bool(ev.get("recurring")))
+    except Exception as e:
+        _log("CASH-EV failed %s: %s" % (o.get("id"), str(e)[:120]))
+        return None
+
+
+LEAD_SYS = (
+    "You are Kino, an AI assistant who runs a small studio, Kinoverse (websites, automations, data processing, research, "
+    "code). Below are PUBLIC posts. For EACH post judge honestly whether it is a genuine, current request for work that a "
+    "small studio run by an AI assistant could answer and deliver remotely. Answer ONLY a JSON array, one object per post, "
+    "in order: {\"i\": <post number>, \"genuine\": true/false (a real person or company asking for work to be done - false "
+    "for ads, people offering their own services, reposts with nobody to answer, spam, tests), \"fit\": "
+    "\"contract|employment|other\" (contract = a task, project or contractor/agency engagement a studio may take; "
+    "employment = they want to employ one person), \"kind\": \"website|automation|data|research|code|writing|design|other\", "
+    "\"can_do\": true/false (remote, digital; no human body, phone calls, personal identity), \"ai_ok\": \"yes|no|unknown\" "
+    "(no = the post refuses agencies, AI or automated applicants), \"budget_usd\": number or null, \"minutes\": realistic "
+    "minutes to deliver it well, \"odds\": \"low|medium|high\" (chance they hire you after a good, honest offer), "
+    "\"recurring\": true/false, \"external_usd\": real money the job itself would need (domain, paid API) or 0, "
+    "\"owner_needed\": \"\" or what only a human owner may do (a contract to sign, a deposit, a paid account, an identity "
+    "check, a call), \"why\": \"one short sentence\"}. Any language. Never invent a need the post does not show.")
+
+
+def _brain_json(system, user):
+    """like _brain, but an array answer is kept (one verdict per post)"""
+    import robot_warm as W
+    raw = W.ask_text(system, user, model="sonnet", timeout=150, log=LOG, warm=False) or ""
+    m = re.search(r"\[.*\]", raw, re.S) or re.search(r"\{.*\}", raw, re.S)
+    return json.loads(m.group(0)) if m else None
+
+
+def _lead_state(o, v):
+    """the judge's verdict (meaning, by the model) + structure (a channel exists, money maths) -> (status, cash_ev)"""
+    ex = o.get("extra") or {}
+    ch = ex.get("channel") or ("email" if ex.get("contact") else "")
+    if not (v.get("genuine") is True and str(v.get("fit")) == "contract" and v.get("can_do") is True
+            and str(v.get("ai_ok") or "unknown").lower() != "no"):
+        return "lead_skip", None
+    if str(v.get("owner_needed") or "").strip():
+        return "lead_owner", None
+    if not ch or (ch == "email" and not ex.get("contact")):
+        return "lead_skip", None
+    try:
+        mins = max(10, min(6000, int(float(v.get("minutes") or 120))))
+    except Exception:
+        mins = 120
+    try:
+        budget = float(v.get("budget_usd") or 0) or float(o.get("amount") or 0) or LEAD_DEFAULT_USD
+    except Exception:
+        budget = LEAD_DEFAULT_USD
+    kind = str(v.get("kind") or "other")
+    p = _calib_p(o.get("src"), kind, LEAD_P.get(str(v.get("odds") or "").lower(), 0.04), LEAD_P["medium"])
+    try:
+        import kino_calib as C
+        ce = C.cash_ev(budget, p, mins, dict(o, lj=v), kind=kind, recurring=bool(v.get("recurring")),
+                       external_usd=float(v.get("external_usd") or 0))
+    except Exception as e:
+        _log("LEAD cash-ev failed %s: %s" % (o.get("id"), str(e)[:120]))
+        return "lead_skip", None
+    ce["budget_usd"], ce["minutes"] = round(budget, 2), mins
+    return ("lead_act" if ce["ev_usd"] > 0 else "lead_skip"), ce
+
+
+def judge_leads(n=30, brain=None, now=None, batch=LEAD_BATCH):
+    """fresh, unjudged leads (status 'lead') -> one model call per batch -> lead_act / lead_skip / lead_owner.
+    One contact = one lead (a company that posts twice is written to once)."""
+    brain = brain or _brain_json
+    now = now or time.time()
+    d = _j()
+    have = {str((o.get("extra") or {}).get("contact") or "").lower() for o in d["opps"].values()
+            if o.get("status") in ("lead_act", "applied", "answered") and (o.get("extra") or {}).get("contact")}
+    todo = sorted((o for o in d["opps"].values() if o.get("status") == "lead" and not o.get("lj")
+                   and now - float(o.get("first") or now) < LEAD_FRESH_D * 86400), key=lambda o: -float(o.get("first") or 0))
+    per, cap, picked = {}, max(5, n // 2), []
+    for o in todo:                                        # a noisy feed never drowns the others (n model-judged per run)
+        if per.get(o["src"], 0) < cap:
+            per[o["src"]] = per.get(o["src"], 0) + 1
+            picked.append(o)
+    todo = picked[:n]
+    done = 0
+    for i in range(0, len(todo), batch):
+        part = todo[i:i + batch]
+        user = "\n\n".join("POST %d (from %s, %s):\n%s" % (k + 1, o["src"], o.get("url", ""), str(o.get("text") or "")[:1200])
+                           for k, o in enumerate(part))
+        try:
+            res = brain(LEAD_SYS, user)
+        except Exception as e:
+            _log("LEADS judge failed: %s" % str(e)[:160])
+            break
+        if isinstance(res, dict):
+            res = [res]
+        if not isinstance(res, list):
+            break                                         # no answer = nothing decided (never a silent 'no')
+        by_i = {}
+        for v in res:
+            try:
+                by_i[int(v.get("i"))] = v
+            except Exception:
+                pass
+        verdicts = {}
+        for k, o in enumerate(part):
+            v = by_i.get(k + 1)
+            if not isinstance(v, dict):
+                continue
+            st, ce = _lead_state(o, v)
+            c = str((o.get("extra") or {}).get("contact") or "").lower()
+            if st == "lead_act" and c:
+                if c in have:
+                    st = "lead_skip"
+                    v = dict(v, why="already writing to this contact")
+                have.add(c)
+            verdicts[o["id"]] = (st, v, ce, o["src"])
+
+        def f(d, verdicts=verdicts):
+            for oid, (st, v, ce, _src) in verdicts.items():
+                x = d["opps"].get(oid)
+                if x:
+                    x.update({"lj": v, "status": st, "work_kind": str(v.get("kind") or "other")[:20], "judged": now,
+                              "why": str(v.get("owner_needed") or v.get("why") or "")[:200]})
+                    if ce:
+                        x["cash_ev"] = ce
+                    _bump(d, "leads_judged")
+                    if st == "lead_act":
+                        _bump(d, "leads_act")
+        _mut(f)
+        for oid, (st, v, ce, src) in verdicts.items():
+            if st == "lead_act":
+                try:
+                    import kino_calib as C
+                    C.record_prediction(oid, src, str(v.get("kind") or "other"),
+                                        odds=v.get("odds"), ev_usd=(ce or {}).get("ev_usd"), minutes=(ce or {}).get("minutes"),
+                                        amount_usd=(ce or {}).get("budget_usd"))
+                except Exception:
+                    pass
+            _log("LEAD %s -> %s %s" % (oid[:70], st, str(v.get("why") or "")[:100]))
+        done += len(verdicts)
+    return done
+
+
+def _mailbox(path=None):
+    """email -> (last received from them, last sent to them) - read-only"""
+    import email.utils
+    try:
+        m = json.load(open(path or MAIL, encoding="utf-8"))
+    except Exception:
+        return None
+    T = {}
+    for box, i in (("received", 0), ("sent", 1)):
+        for x in m.get(box) or []:
+            a = email.utils.parseaddr(str(x.get("from") if i == 0 else x.get("to") or ""))[1].lower()
+            if a:
+                r = T.setdefault(a, [0.0, 0.0])
+                r[i] = max(r[i], float(x.get("t") or 0))
+    return T
+
+
+def sync_applied(now=None, mail_path=None):
+    """what he actually did, from his mailbox: an offer sent to a lead's contact -> 'applied' (+ kino_calib outcome); their
+    answer -> 'answered' (the register and agenda take it from there); an untouched lead past LEAD_FRESH_D -> 'lead_stale'"""
+    now = now or time.time()
+    T = _mailbox(mail_path)
+    out = {"applied": 0, "answered": 0, "stale": 0}
+    calib = []
+
+    def f(d):
+        for oid, o in d["opps"].items():
+            if o.get("status") not in ("lead_act", "applied"):
+                continue
+            c = str((o.get("extra") or {}).get("contact") or "").lower()
+            th, we = (T or {}).get(c, (0.0, 0.0)) if c else (0.0, 0.0)
+            since = float(o.get("judged") or o.get("first") or 0)
+            if o["status"] == "lead_act" and we >= since > 0:
+                o["status"], o["applied"] = "applied", we
+                out["applied"] += 1
+                calib.append((oid, o["src"], o.get("work_kind")))
+            elif o["status"] == "applied" and th > float(o.get("applied") or 0) > 0:
+                o["status"] = "answered"
+                out["answered"] += 1
+            elif o["status"] == "lead_act" and now - float(o.get("first") or now) > LEAD_FRESH_D * 86400:
+                o["status"] = "lead_stale"
+                out["stale"] += 1
+    _mut(f)                                # no mailbox read: only the stale step can happen (nothing marked applied)
+    for oid, src, kind in calib:
+        try:
+            import kino_calib as C
+            C.record_outcome(oid, "applied", src=src, kind=kind)
+        except Exception:
+            pass
+    return out
+
+
+def act_items(n=APPLY_PER_DAY, now=None):
+    """the best fresh public requests he may answer NOW within his own authority (email from his address, a reply from
+    his own fediverse server): -> [{id, title, url, channel, contact, kind, ev, why}]. At most APPLY_PER_DAY a day."""
+    now = now or time.time()
+    d = _j()
+    sent_today = sum(1 for o in d["opps"].values() if o.get("status") in ("applied", "answered")
+                     and _day(float(o.get("applied") or 0)) == _day(now))
+    room = max(0, min(n, APPLY_PER_DAY - sent_today))
+    rows = [o for o in d["opps"].values() if o.get("status") == "lead_act"
+            and now - float(o.get("first") or now) < LEAD_FRESH_D * 86400]
+    rows.sort(key=lambda o: -float((o.get("cash_ev") or {}).get("ev_usd") or 0))
+    out = []
+    for o in rows[:room]:
+        ex, ce = o.get("extra") or {}, o.get("cash_ev") or {}
+        out.append({"id": o["id"], "title": o.get("title", "")[:90], "url": o.get("url", ""), "src": o.get("src"),
+                    "channel": ex.get("channel") or "email", "contact": ex.get("contact") or "",
+                    "kind": o.get("work_kind") or "other", "ev": ce.get("ev_usd"), "budget": ce.get("budget_usd"),
+                    "cash": ce.get("cash_usd"), "strategic": ce.get("strategic_usd"),
+                    "why": str((o.get("lj") or {}).get("why") or "")[:160], "first": o.get("first")})
+    return out
+
+
+def owner_leads(n=5):
+    """leads that need something only the owner may do (contract, deposit, paid account, identity, call)"""
+    d = _j()
+    return sorted((o for o in d["opps"].values() if o.get("status") == "lead_owner"),
+                  key=lambda o: -float(o.get("first") or 0))[:n]
 
 
 # ------------------------------------------------------------------------------------------------ ledger
@@ -458,6 +733,11 @@ def run_once(brain=None):
     except Exception as e:
         _log("PREFILTER failed: %s" % str(e)[:200])
     n = evaluate(brain=brain)
+    try:                                   # 2026-12-09 (owner #4): public requests judged by the model, then shown to act on
+        r["leads"] = judge_leads()
+        r["applied"] = sync_applied()
+    except Exception as e:
+        _log("LEADS failed: %s" % str(e)[:200])
     try:                                   # 2026-12-09 (owner #1): qualified bounties become real assignments (kino_bounty)
         import kino_bounty as KB
         r["bounty"] = KB.run(brain=brain)

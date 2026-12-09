@@ -143,8 +143,15 @@ check("the Whop record of this deal is received, with Whop's own fee", R.paid(di
       and R._find(R._deals(), did)["fees"] == 2.5 and R._find(R._deals(), did)["proof_kind"] == "platform")
 R.move(did, "delivered")
 check("a dead delivered address cannot complete it", R.complete(did, url="https://example.invalid/dead")["ok"] is False)
+# 2026-12-09 owner rule (intentional change): HTTP 200 proves only 'accessible' - it never completes the work by itself.
+# Here the requirement split is "model down" (no network, no browser): accessible is set, nothing above it, not completed.
+R.SPLIT = lambda scope, msg: None
 r = R.complete(did, url="https://example.invalid/live-site")
-check("the delivered address answering live completes it (evidence kept)", r["ok"] and R._find(R._deals(), did)["completed"]["status"] == 200)
+L = R._find(R._deals(), did).get("ladder") or {}
+check("the delivered address answering live sets only 'accessible' - not completed (owner: 200 is not requirements met)",
+      r["ok"] is False and "accessible" in L and "tested" not in L and "requirements_met" not in L
+      and R._find(R._deals(), did).get("work") == "delivered")
+R.SPLIT = None
 
 print("7. payouts")
 base = len(I._j()["ledger"])

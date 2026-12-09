@@ -27,7 +27,10 @@ Store: kino_deals.json
                channel, recipient). A material change (price / currency / scope) = a new version and voids an earlier yes.
   accept       needs a message FROM the customer's own address, written AFTER that offer version was sent, that explicitly
                agrees (meaning read by a model; identity, time and version by code). An older "yes" never accepts a newer offer.
-  complete     needs the customer's confirmation written after the delivery, or the delivered address answering live now.
+  complete     = requirements met + delivered, with evidence: the verification LADDER (produced > accessible > tested >
+               requirements_met > delivered > accepted, see verify_delivery). The delivered address answering (HTTP 200)
+               sets only 'accessible'; requirements are judged on eyes + finger evidence by an independent model check;
+               the customer's own words after the delivery are their acceptance (and their judgement of requirements).
   paid         needs a platform record (Whop payment for this deal) or an owner-confirmed manual entry (owner_paid) - a free
                proof string is not evidence.
   payouts      kino_payouts.json: per platform (bountyhub, whop, paypal, bank) due / pending / paid / failed / disputed /
@@ -502,25 +505,305 @@ def _delivered_t(x):
     return max([h[0] for h in x.get("history") or [] if len(h) > 2 and h[2] == "delivered"] or [0])
 
 
+# ---- the verification ladder (2026-12-09, owner: "HTTP 200 proves accessible, not that the site fulfils the customer's
+# requirements"; "distinguish and never confuse: work produced, accessible, functionally tested, requirements fulfilled,
+# delivered, customer acceptance"). Six different facts, each set only with ITS OWN kind of evidence, each on top of the
+# stages it needs, each saying who judged it (code / independent model check / customer). x["ladder"] = {stage: entry}.
+#   produced          artifact            the delivered address exists and serves the work                    (code)
+#   accessible        http                it answers HTTP 200 right now - and nothing more is claimed by that  (code)
+#   tested            functional          eyes (phone + computer, model look) and finger (every link/button tapped,
+#                                         counted by code) ran, nothing broken                                (code + eyes)
+#   requirements_met  independent_review  the agreed scope of the ACCEPTED offer version, split into checkable
+#                                         requirements, each judged met on that evidence by a separate model call
+#                                         that did not make the work                       (independent model check)
+#                     customer            their own words after the delivery confirm it                         (customer)
+#   delivered         handover            requirements met + the work handed over (work "delivered")             (code)
+#                     customer            their own words after the handover show they have it                  (customer)
+#   accepted          customer            their own words after the delivery (the existing rule)                (customer)
+# A model that cannot answer leaves its stage UNSET (fail closed) - never assumed. A check that fails, or cannot run, drops
+# that stage and every later code/model-judged stage (the customer's own words stay - they are history).
+# work "completed" = requirements_met + delivered, with that evidence (complete()).
+LADDER = ("produced", "accessible", "tested", "requirements_met", "delivered", "accepted")
+LADDER_KINDS = {"produced": ("artifact",), "accessible": ("http",), "tested": ("functional",),
+                "requirements_met": ("independent_review", "customer"), "delivered": ("handover", "customer"),
+                "accepted": ("customer",)}
+LADDER_NEEDS = {("produced", "artifact"): (), ("accessible", "http"): ("produced",), ("tested", "functional"): ("accessible",),
+                ("requirements_met", "independent_review"): ("tested",), ("delivered", "handover"): ("requirements_met",),
+                ("delivered", "customer"): (), ("requirements_met", "customer"): ("delivered",),
+                ("accepted", "customer"): ("delivered", "requirements_met")}
+CHECKS = ("look", "touch", "links", "mobile", "content")
+VERIFY_FRESH = 6 * 3600       # complete() reuses a verification this recent (same address, same agreed scope), else re-runs it
+EYES = None       # tests: (url, question) -> (text, found)  found = {"answered", "defects"} or None (eyes could not say)
+TOUCH = None      # tests: (url, expect) -> (text, found)    found = kino_touch._sum dict or None (finger could not touch)
+SPLIT = None      # tests: (scope, offer_message) -> {"requirements": [{"text", "check"}]} or None
+REVIEW = None     # tests: (scope, requirements, evidence) -> {"verdicts": [{"id", "met", "seen", "gap"}]} or None
+
+
+def _ladder_log(x, stage, ok, why):
+    x.setdefault("ladder_log", []).append([_now(), stage, bool(ok), str(why)[:300]])
+    x["ladder_log"] = x["ladder_log"][-20:]
+
+
+def _ladder_put(x, stage, kind, judge, evidence):
+    """caller holds _LK. -> "" or why refused: a stage only with its own kind of evidence, on top of the stages it needs"""
+    if stage not in LADDER or kind not in LADDER_KINDS[stage]:
+        return "%s cannot be set with %s evidence" % (stage, kind)
+    L = x.setdefault("ladder", {})
+    miss = [s for s in LADDER_NEEDS[(stage, kind)] if s not in L]
+    if miss:
+        return "%s needs %s first" % (stage, ", ".join(miss))
+    L[stage] = {"t": _now(), "kind": kind, "judge": judge, "evidence": evidence}
+    _ladder_log(x, stage, True, judge)
+    return ""
+
+
+def _ladder_drop(x, stage, why):
+    """this stage no longer holds (failed, or could not be judged now): it and every later code/model-judged stage go"""
+    L = x.get("ladder") or {}
+    for s in LADDER[LADDER.index(stage):]:
+        if s in L and L[s].get("kind") != "customer":
+            L.pop(s)
+    _ladder_log(x, stage, False, why)
+
+
+def _agreed_scope(D, x):
+    """the scope of the ACCEPTED offer version, as text whose hash is the one the customer accepted, + the offer message
+    really sent (email or chat). -> (scope, message, hash, why)"""
+    a = x.get("acceptance")
+    if not a:
+        return None, "", "", "no written acceptance yet - there is no agreed scope to check the work against"
+    o = next((o for o in D.get("offers") or [] if o.get("id") == a.get("offer") and o.get("v") == a.get("v")), None)
+    h = a.get("scope_hash") or (o or {}).get("scope_hash") or ""
+    msg, ref = "", str((o or {}).get("msg") or "")
+    if ref.startswith("mail:"):
+        t = _f(ref[5:])
+        m = next((m for m in _j(os.path.join(HERE, "kino_mail.json"), {}).get("sent") or [] if abs(_f(m.get("t")) - t) < 2), None)
+        if m:
+            msg = str(m.get("subject") or "") + " " + str(m.get("text") or "")
+    elif ref.startswith("chat:"):
+        who, _s, t = ref[5:].rpartition("@")
+        P = (_j(os.path.join(HERE, "kino_online.json"), {}).get("people") or {})
+        msg = next((str(s.get("text") or "") for k in (who, "mailto:" + who) for s in (P.get(k) or {}).get("said") or []
+                    if s.get("dir") == "out" and abs(_f(s.get("t")) - _f(t)) < 2), "")
+    for cand in (a.get("scope"), (o or {}).get("scope"), msg):
+        if cand and str(cand).strip() and scope_hash(cand) == h:
+            return str(cand), msg, h, ""
+    return None, msg, h, "the agreed scope text does not match the accepted offer (its hash) - it cannot be checked against"
+
+
+SPLIT_SYS = (
+    "You turn the work a customer agreed to pay for into a short checklist of requirements that can each be checked on the "
+    "delivered work (usually a website). Only what was agreed - never invent extras, never drop something agreed. Any language "
+    "in, English out, faithful to the meaning. For each requirement say how it is best checked: look (seen on the page), touch "
+    "(a button / form / link must work when tapped), links (where links lead), mobile (right on a phone), content (a given text, "
+    "information or section is present). Answer only JSON: {\"requirements\": [{\"text\": \"...\", \"check\": \"look|touch|links|"
+    "mobile|content\"}]} with at most 15 items.")
+REVIEW_SYS = (
+    "You are an independent checker of a delivered piece of work for a paying customer. You did not make it and you owe its "
+    "maker nothing. You get the agreed scope, the checklist of requirements taken from it, and the EVIDENCE gathered just now on "
+    "the live work: what eyes saw on a phone and on a computer, and what a finger found tapping every link and button. Judge each "
+    "requirement ONLY from that evidence: met = the evidence shows it is there and works as agreed. If the evidence does not "
+    "show it, it is NOT met - say concretely what is missing or wrong, so it can be fixed. A visible defect a customer would "
+    "notice in what a requirement is about means not met. Do not invent requirements. Answer only JSON: {\"verdicts\": [{\"id\": "
+    "\"r1\", \"met\": true or false, \"seen\": \"the evidence that shows it, short\", \"gap\": \"what is missing, empty when met\"}]}")
+
+
+def _ask(system, user, timeout=120):
+    try:
+        import robot_warm as W
+        return W.ask_json(system, user, models=("sonnet", "haiku"), timeout=timeout, warm=False)
+    except Exception:
+        return None
+
+
+def _split(scope, msg):
+    """one model call (meaning, any language) -> [{"id", "text", "check"}] or None (not answered / malformed: not trusted)"""
+    r = SPLIT(scope, msg) if SPLIT is not None else _ask(SPLIT_SYS, "AGREED SCOPE (the version the customer accepted):\n%s\n\n"
+                                                          "THE OFFER MESSAGE THEY ACCEPTED:\n%s" % (scope[:1500], msg[:3000] or "(same as the scope)"))
+    items = r.get("requirements") if isinstance(r, dict) else None
+    if not isinstance(items, list) or not items:
+        return None
+    out = []
+    for i, q in enumerate(items[:15]):
+        if not isinstance(q, dict) or not str(q.get("text") or "").strip():
+            return None
+        ck = str(q.get("check") or "").lower().strip()
+        out.append({"id": "r%d" % (i + 1), "text": " ".join(str(q["text"]).split())[:240], "check": ck if ck in CHECKS else "look"})
+    return out
+
+
+def _eyes(url, question):
+    if EYES is not None:
+        return EYES(url, question)
+    import kino_eyes as KE
+    t = str(KE.look(url=url, question=question, computer=True) or "")
+    return t, (None if t.startswith("could not") else getattr(KE.LAST, "found", None))
+
+
+def _touch(url, expect):
+    if TOUCH is not None:
+        return TOUCH(url, expect)
+    import kino_touch as KT
+    t = str(KT.touch(url=url, expect=expect if isinstance(expect, list) else None) or "")
+    return t, (None if t.startswith("could not") else getattr(KT.LAST, "found", None))
+
+
+def _review(scope, reqs, evidence):
+    """a SEPARATE model call that did not make the work -> requirements with met / seen / gap, or None when its answer is
+    missing or incomplete (one requirement without a true/false verdict = no verdict at all)"""
+    if REVIEW is not None:
+        r = REVIEW(scope, reqs, evidence)
+    else:
+        r = _ask(REVIEW_SYS, "AGREED SCOPE:\n%s\n\nREQUIREMENTS:\n%s\n\nEVIDENCE (gathered just now on the live work):\n%s" % (
+            scope[:1500], "\n".join("%s [%s]: %s" % (q["id"], q["check"], q["text"]) for q in reqs), evidence[:9000]))
+    V = {str(v.get("id")): v for v in ((r or {}).get("verdicts") or []) if isinstance(v, dict)} if isinstance(r, dict) else {}
+    out = []
+    for q in reqs:
+        v = V.get(q["id"])
+        if not v or not isinstance(v.get("met"), bool):
+            return None
+        out.append(dict(q, met=v["met"], seen=str(v.get("seen") or "")[:240], gap=str(v.get("gap") or "")[:240]))
+    return out
+
+
+def _deal_of(D, did_or_who):
+    return _find(D, did_or_who) or next((d for d in D["deals"] if d["status"] not in ("cancelled",) and (
+        d.get("ref") == did_or_who or _norm(d.get("name")) == _norm(did_or_who))), None)
+
+
+def verify_delivery(did, url="", expect=None):
+    """check the delivered work against what the customer ACCEPTED, step by step up the ladder, recording evidence for each:
+    the address answers (accessible) -> eyes + finger on the live page (tested) -> the agreed scope split into requirements,
+    each judged met by an independent model check on that evidence (requirements_met) -> handed over (delivered, when the work
+    is already 'delivered'). expect = optional [{"name": label, "to": where it must lead}] for the finger.
+    -> {"ok": requirements met, "reached", "gaps", "requirements", "why"}. Nothing is assumed when a check cannot run."""
+    D = _deals()
+    x = _deal_of(D, did)
+    if not x:
+        return {"ok": False, "why": "no such deal"}
+    did = x["id"]
+    old = (x.get("ladder") or {}).get("accessible") or {}
+    url = str(url or (old.get("evidence") or {}).get("url") or "").strip()
+    if not url:
+        return {"ok": False, "why": "give the delivered address (url) to verify"}
+    scope, msg, h, why = _agreed_scope(D, x)
+    if not scope:
+        return {"ok": False, "why": why}
+    puts, fail, gaps, verdicts, et, tt, reqs = [], None, [], None, "", "", None
+    code, final = _url_live(url)
+    if code != 200:
+        fail = ("produced", "the delivered address does not answer (%s) - nothing to verify" % (code or "no answer"))
+    else:
+        puts += [("produced", "artifact", "code", {"url": url[:300], "final": str(final)[:300]}),
+                 ("accessible", "http", "code", {"url": url[:300], "final": str(final)[:300], "status": code,
+                                                 "note": "answers - this proves it can be opened, not that it does what was agreed"})]
+        R = x.get("requirements") or {}
+        reqs = R.get("items") if R.get("scope_hash") == h else None
+        if not reqs:
+            reqs = _split(scope, msg)
+        if not reqs:
+            fail = ("tested", "the agreed scope could not be turned into requirements just now (model unavailable or unclear) - "
+                              "nothing further is assumed; verify again later")
+        elif not url.lower().startswith("https://"):
+            fail = ("tested", "the finger only opens https addresses - deliver over https")
+        else:
+            et, ef = _eyes(url, "This is about to be delivered to a paying customer. Check it against EACH agreed requirement - "
+                                "for each, say what you see (there / missing / wrong), on the phone and on the computer:\n" +
+                           "\n".join("%s: %s" % (q["id"], q["text"]) for q in reqs))
+            tt, tf = _touch(url, expect)
+            fd = [d for d in (tf or {}).get("defects") or [] if not str(d).startswith("script error")]
+            if ef is None:
+                fail = ("tested", "the eyes could not look just now (%s) - not tested, not assumed" % str(et)[:120])
+            elif tf is None:
+                fail = ("tested", "the finger could not touch the page just now (%s) - not tested, not assumed" % str(tt)[:120])
+            elif fd:
+                gaps += fd
+                fail = ("tested", "the finger found what does not work: " + "; ".join(fd)[:300])
+            elif not ef.get("answered"):
+                fail = ("tested", "the eyes could not tell from the page whether the requirements are there - not tested")
+            else:
+                puts.append(("tested", "functional", "code (finger counts) + eyes (model look)", {
+                    "url": url[:300], "views": "phone + computer",
+                    "touch": {"tried": tf.get("tried"), "effect": tf.get("effect"), "nothing": list(tf.get("nothing") or [])[:8],
+                              "meant_ok": list(tf.get("meant_ok") or [])[:8]},
+                    "eyes": {"answered": True, "defects": list(ef.get("defects") or [])[:8]}}))
+                gaps += ["seen: %s" % d for d in (ef.get("defects") or [])[:6]]
+                ev = ("WHAT THE EYES SAW (phone screens, then the computer):\n%s\n\nWHAT THE FINGER FOUND:\n%s\n\nEYES DEFECTS: %s\n"
+                      "FINGER DEFECTS (script errors only informative): %s" % (str(et)[:4000], str(tt)[:4000],
+                                                                              "; ".join(ef.get("defects") or []) or "none",
+                                                                              "; ".join(tf.get("defects") or []) or "none"))
+                verdicts = _review(scope, reqs, ev)
+                if verdicts is None:
+                    fail = ("requirements_met", "the independent check gave no complete answer just now - requirements NOT "
+                                                "established (fail closed); verify again later")
+                elif not all(v["met"] for v in verdicts):
+                    bad = [v for v in verdicts if not v["met"]]
+                    gaps = ["%s '%s': %s" % (v["id"], v["text"][:80], v["gap"] or "not shown") for v in bad] + gaps
+                    fail = ("requirements_met", "%d of %d agreed requirements not met (independent check): %s" % (
+                        len(bad), len(verdicts), "; ".join(gaps[:len(bad)])[:400]))
+                else:
+                    a = x["acceptance"]
+                    puts.append(("requirements_met", "independent_review", "independent model check", {
+                        "url": url[:300], "scope_hash": h, "offer": a.get("offer"), "v": a.get("v"),
+                        "requirements": [{k: v[k] for k in ("id", "text", "check", "met", "seen")} for v in verdicts]}))
+                    if (x.get("work") or "proposed") in ("delivered", "completed"):
+                        puts.append(("delivered", "handover", "code", {"url": url[:300], "handover_t": _delivered_t(x)}))
+    with _LK:
+        D = _deals()
+        y = _find(D, did)
+        for st, kind, judge, ev in puts:
+            w = _ladder_put(y, st, kind, judge, ev)
+            if w:
+                fail = fail or (st, w)
+                break
+        if fail:
+            _ladder_drop(y, fail[0], fail[1])
+        if reqs and code == 200:                   # same agreed scope = same checklist next time (no second split)
+            y["requirements"] = {"scope_hash": h, "t": _now(), "items": reqs}
+        L = y.get("ladder") or {}
+        reached = next((s for s in reversed(LADDER) if s in L), None)
+        y["verification"] = {"t": _now(), "url": url[:300], "ok": not fail and "requirements_met" in L, "reached": reached,
+                             "failed": fail[0] if fail else None, "why": fail[1] if fail else "", "gaps": gaps[:12],
+                             "requirements": verdicts or (y.get("requirements") or {}).get("items") or [],
+                             "eyes": str(et)[:1500], "touch": str(tt)[:1500]}
+        _w(DEALS, D)
+    ok = not fail and "requirements_met" in L
+    return {"ok": ok, "reached": reached, "gaps": gaps[:12], "requirements": verdicts or [],
+            "why": "" if ok else (fail[1] if fail else "requirements not established")}
+
+
+def _fresh_rm(x, url=""):
+    """the independent requirements check of this deal still stands: same agreed scope, same address, recent"""
+    e = (x.get("ladder") or {}).get("requirements_met") or {}
+    ev = e.get("evidence") or {}
+    a = x.get("acceptance") or {}
+    return (e.get("kind") == "independent_review" and ev.get("scope_hash") == a.get("scope_hash")
+            and (not url or str(url).strip() == ev.get("url")) and _now() - int(e.get("t") or 0) <= VERIFY_FRESH)
+
+
 def complete(did, proof="", quote="", ref="", url=""):
-    """the work is done AND confirmed, with evidence that can be checked:
-      - the customer's own words (quote, + message id) in a message FROM their address written AFTER the delivery that
-        confirm it (meaning read by a model; identity and time by code), or
-      - url = the delivered artefact, answering live right now (HTTP 200).
+    """the work is COMPLETED = requirements met + delivered, with evidence (the ladder, owner 2026-12-09):
+      - url (or a recent verification on record): verify_delivery() is run (or re-used when fresh and the address still
+        answers): eyes + finger + the agreed scope judged requirement by requirement by an independent check. HTTP 200
+        alone sets only 'accessible' and never completes anything.
+      - quote (+ message id): the customer's own words in a message FROM their address written AFTER the delivery that
+        confirm it (meaning read by a model; identity and time by code) -> delivered, requirements_met and accepted, each
+        judged by the customer. On an already completed deal their words add 'accepted'.
     A free-text proof alone is not evidence (an old-style proof is tried as their words, or as the url if it is one)."""
     p = str(proof or "").strip()
     if p and not quote and not url:
         url, quote = (p, "") if p.lower().startswith(("http://", "https://")) else ("", p)
-    if not str(quote).strip() and not str(url).strip():
-        return {"ok": False, "why": "completed needs the customer's confirmation (their words) or the delivered address to check"}
     D = _deals()
     x = _find(D, did)
+    if not str(quote).strip() and not str(url).strip() and not (x and (x.get("ladder") or {}).get("requirements_met")):
+        return {"ok": False, "why": "completed needs the customer's confirmation (their words) or the delivered address to verify"}
     if not x:
         return {"ok": False, "why": "no such deal"}
-    if (x.get("work") or "proposed") != "delivered":
-        return {"ok": False, "why": "deliver first (work is %s)" % x.get("work")}
+    work = x.get("work") or "proposed"
+    if work not in ("delivered", "completed") or (work == "completed" and not str(quote).strip()):
+        return {"ok": False, "why": "deliver first (work is %s)" % work if work != "completed" else "already completed"}
     dt = _delivered_t(x)
-    ev = None
+    ev, why = None, ""
     if str(quote).strip():
         addr = _deal_email(x)
         q = _norm(quote)
@@ -539,23 +822,111 @@ def complete(did, proof="", quote="", ref="", url=""):
                 "" if yes else "their message does not confirm the delivered work")
             if yes:
                 ev = {"how": "customer", "ref": after[-1]["ref"], "msg_t": after[-1]["t"], "quote": str(quote)[:300], "from": addr}
-        if not ev and not url:
+        if not ev and (not str(url).strip() or work == "completed"):
             return {"ok": False, "why": why}
-    if not ev and str(url).strip():
-        code, final = _url_live(str(url).strip())
+    if ev:
+        with _LK:
+            D = _deals()
+            x = _find(D, did)
+            if (x.get("work") or "proposed") not in ("delivered", "completed"):
+                return {"ok": False, "why": "deliver first (work is %s)" % x.get("work")}
+            cev = {"ref": ev["ref"], "msg_t": ev["msg_t"], "quote": ev["quote"], "from": ev["from"], "handover_t": dt}
+            L = x.setdefault("ladder", {})
+            for st in ("delivered", "requirements_met", "accepted"):
+                if st == "accepted" or st not in L:
+                    _ladder_put(x, st, "customer", "customer", cev)
+            if x.get("work") != "completed":
+                ev.update(t=_now(), proof=ev["ref"][:300])
+                x["work"], x["completed"] = "completed", ev
+                x["history"].append([_now(), "work", "completed"])
+            _w(DEALS, D)
+        return {"ok": True, "how": "customer"}
+    # the verified road: requirements met (independent check on fresh evidence) + handed over
+    u = str(url).strip() or str((((x.get("ladder") or {}).get("requirements_met") or {}).get("evidence") or {}).get("url") or "")
+    if _fresh_rm(x, u):
+        code, _fin = _url_live(u)
+        r = {"ok": code == 200, "why": "the delivered address does not answer now (%s)" % (code or "no answer")}
         if code != 200:
-            return {"ok": False, "why": "the delivered address does not answer (%s) - nothing to verify" % (code or "no answer")}
-        ev = {"how": "url", "url": str(url)[:300], "final": str(final)[:300], "status": code}
+            verify_delivery(did, u)                        # records the drop (accessible gone) with its reason
+    else:
+        r = verify_delivery(did, u)
+    if not r.get("ok"):
+        return {"ok": False, "why": "not completed - %s%s" % (r.get("why") or "requirements not established", (
+            ". To fix: " + "; ".join(r.get("gaps") or [])[:500]) if r.get("gaps") else "")}
     with _LK:
         D = _deals()
         x = _find(D, did)
         if (x.get("work") or "proposed") != "delivered":
             return {"ok": False, "why": "deliver first (work is %s)" % x.get("work")}
-        ev.update(t=_now(), proof=(ev.get("ref") or ev.get("url") or "")[:300])
+        L = x.get("ladder") or {}
+        if "delivered" not in L:
+            w = _ladder_put(x, "delivered", "handover", "code", {"url": u[:300], "handover_t": dt})
+            if w:
+                return {"ok": False, "why": w}
+        rm = L["requirements_met"]
+        ev = {"how": "verified", "url": u[:300], "status": 200, "requirements": len((rm.get("evidence") or {}).get("requirements") or []),
+              "verified_t": rm["t"], "judge": rm["judge"], "t": _now(), "proof": u[:300]}
         x["work"], x["completed"] = "completed", ev
         x["history"].append([_now(), "work", "completed"])
         _w(DEALS, D)
-    return {"ok": True, "how": ev["how"]}
+    return {"ok": True, "how": "verified"}
+
+
+def ladder(did):
+    """-> {"stages": {stage: entry or None}, "reached", "missing", "verification"} for one deal"""
+    x = _deal_of(_deals(), did)
+    if not x:
+        return None
+    L = x.get("ladder") or {}
+    return {"stages": {s: L.get(s) for s in LADDER}, "reached": next((s for s in reversed(LADDER) if s in L), None),
+            "missing": [s for s in LADDER if s not in L], "verification": x.get("verification")}
+
+
+_NEXT = {"produced": "put the work online, then action completed {who, url}: it is verified for you (eyes, finger, independent check)",
+         "accessible": "the address must answer - fix it, then completed {who, url} again",
+         "tested": "fix what the eyes / finger found, then completed {who, url} again (re-verified)",
+         "requirements_met": "fix the requirements not met, then completed {who, url} again (re-verified)",
+         "delivered": "hand it over to the customer (job status delivered), then completed {who, url}",
+         "accepted": "ask them plainly if all is right; their own words after the delivery -> completed {who, quote, ref}"}
+
+
+def _dm(t):
+    return time.strftime("%d/%m %H:%M", time.gmtime(t)) if t else "?"
+
+
+def ladder_text(limit=8, bounties=True):
+    """for his desk / agenda: per open deal (and bounty) which stage is reached, with what evidence, and what is missing"""
+    L = ["VERIFICATION LADDER - produced > accessible > tested > requirements met > delivered > accepted. Each needs its own "
+         "evidence; a page answering (HTTP 200) is only 'accessible'; completed = requirements met + delivered."]
+    n = 0
+    for x in sorted(_deals()["deals"], key=lambda d: -(d.get("history") or [[0]])[-1][0]):
+        lad = x.get("ladder") or {}
+        if not x.get("acceptance") or x["status"] in ("cancelled", "refunded") or \
+                (x.get("work") == "completed" and "accepted" in lad):
+            continue
+        n += 1
+        if n > limit:
+            break
+        got = ["%s (%s, %s)" % (s.replace("_", " "), lad[s]["judge"].split(" ")[0], _dm(lad[s]["t"])) for s in LADDER if s in lad]
+        miss = [s for s in LADDER if s not in lad]
+        v = x.get("verification") or {}
+        line = "- deal %s %s (%s): %s." % (x["id"], x["name"], str(x.get("scope") or "")[:60],
+                                          ("reached " + ", ".join(got)) if got else "nothing verified yet")
+        if miss:
+            line += " MISSING: %s." % ", ".join(s.replace("_", " ") for s in miss)
+            if v.get("failed") in miss and v.get("why"):
+                line += " Last check %s: %s" % (_dm(v.get("t")), str(v["why"])[:240])
+                if v.get("gaps"):
+                    line += " | to fix: " + "; ".join(v["gaps"][:5])[:300]
+            line += " NEXT: " + _NEXT[miss[0]]
+        L.append(line)
+    if bounties:
+        try:
+            import kino_bounty as KB
+            L += KB.ladder_lines(limit)
+        except Exception as e:
+            L.append("- (bounty ladder not readable: %s)" % str(e)[:80])
+    return "\n".join(L) if len(L) > 1 else ""
 
 
 def _proof_used(proof):
@@ -680,6 +1051,283 @@ def reconcile(did, refunded=0.0, lost=False, disputed=False, why=""):
     return {"ok": True, "booked": delta}
 
 
+# ------------------------------------------------------------------------------------------------ payment lifecycle
+# 2026-12-09 (7-day professional trial, job 1: reliable payment reconciliation). The money of a deal has distinct states:
+#   offered (proposed) -> promised (their written yes) -> requested (payment link / request sent, with a due date)
+#   -> partially_received -> received (a VERIFIED payment: platform record, authenticated provider email, or the owner)
+#   -> reconciled (matched to this deal, fee known, net computed); refunded / held (amount, currency or match unclear:
+#   never income until sorted out) / cancelled.
+# A payment line = one verified piece of money on one deal: provider, reference, message id, gross, fee (None = not known
+# yet), net, date. kino_paynotice records them from authenticated provider emails (matched by code; a model only reads
+# meaning); an ambiguous one is never guessed - it waits in money_due() for Kino to check.
+PAY_DUE_DAYS = 7                     # a payment asked for without an agreed date is due 7 days later
+PAYOUT_LATE_DAYS = 14                # a platform payout due / pending this long is worth a look
+
+
+def _pay_key(ev):
+    return "%s:%s" % (str(ev.get("provider") or "?")[:20], str(ev.get("txn") or ev.get("message_id") or "")[:100])
+
+
+def _paid_lines(x, kind="payment"):
+    return [p for p in x.get("payments") or [] if p.get("kind") == kind]
+
+
+def _have(x):
+    """money received on this deal so far (agreed currency): payment lines, or the older one-shot paid() amount"""
+    L = _paid_lines(x)
+    if L:
+        return round(sum(float(p["gross"]) for p in L), 2)
+    return round(float(x.get("paid_amount") or 0), 2) if x.get("status") in ("paid", "refunded") else 0.0
+
+
+def request_payment(did, due_t=None, due_days=None, channel="", link="", note=""):
+    """the payment was asked for (card link, PayPal request, invoice sent) -> status invoiced with a due date: the agreed
+    date (due_t / due_days) or PAY_DUE_DAYS after the first request. Past that date it is overdue in money_due()."""
+    with _LK:
+        D = _deals()
+        x = _find(D, did)
+        if not x:
+            return {"ok": False, "why": "no such deal"}
+        if not x.get("acceptance"):
+            return {"ok": False, "why": "no written yes from the customer yet - " + MISSING_YES}
+        if x["status"] in ("paid", "refunded", "cancelled"):
+            return {"ok": False, "why": "already " + x["status"]}
+        now = _now()
+        x["requested_t"] = int(x.get("requested_t") or now)
+        if due_t:
+            x["due_t"] = int(float(due_t))
+        elif due_days is not None:
+            x["due_t"] = now + int(float(due_days) * 86400)
+        elif not x.get("due_t"):
+            x["due_t"] = x["requested_t"] + PAY_DUE_DAYS * 86400
+        if channel:
+            x["pay_channel"] = str(channel)[:40]
+        if link:
+            x["pay_request"] = str(link)[:300]
+        if note:
+            x["pay_note"] = str(note)[:200]
+        if x["status"] != "invoiced":
+            _hist(x, "invoiced")
+            x["before_invoice"], x["status"] = x["status"], "invoiced"
+        due = x["due_t"]
+        _w(DEALS, D)
+    return {"ok": True, "due_t": due}
+
+
+def record_payment(did, gross, currency, evidence, fee=None, net=None, kind="payment"):
+    """one VERIFIED piece of money on a deal. evidence = {provider, verified_by, message_id, txn, date, payer, how};
+    verified_by is 'mail' (a provider email authenticated by DKIM/DMARC), 'api', 'webhook' or 'owner' - nothing else.
+    kind 'payment' or 'refund'. Partial payments add up until the agreed price; more than what is outstanding, another
+    currency, a cancelled deal or no written yes -> held (payment_issue), never income. One reference once in the register.
+    -> {"ok", "state", "booked"} or {"ok": False, "why", "held"/"dup"}"""
+    ev = {k: str(v)[:200] for k, v in dict(evidence or {}).items() if v not in (None, "")}
+    if ev.get("verified_by") not in VERIFIED_BY:
+        return {"ok": False, "why": "a payment counts only from a verified source (platform api / webhook, an authenticated "
+                                    "provider email, or the owner) - not from what anyone says"}
+    if not (ev.get("txn") or ev.get("message_id")):
+        return {"ok": False, "why": "no reference (transaction id or message id) - it could be counted twice"}
+    if kind not in ("payment", "refund"):
+        return {"ok": False, "why": "kind is payment or refund"}
+    try:
+        gross = round(float(gross), 2)
+    except Exception:
+        return {"ok": False, "why": "no amount"}
+    if gross <= 0:
+        return {"ok": False, "why": "amount above zero"}
+    ccy = str(currency or "").upper()[:3]
+    fee = None if fee is None else round(float(fee), 2)
+    if fee is None and net is not None and 0 <= gross - float(net) <= gross:
+        fee = round(gross - float(net), 2)
+    if fee is not None and not 0 <= fee <= gross:
+        fee = None                                # a fee bigger than the payment is not a fee we can trust
+    key = _pay_key(ev)
+    with _LK:
+        D = _deals()
+        x = _find(D, did)
+        if not x:
+            return {"ok": False, "why": "no such deal"}
+        used = next((d["id"] for d in D["deals"] for p in d.get("payments") or []
+                     if p.get("key") == key and p.get("kind") == kind), None)
+        if used:
+            return {"ok": False, "dup": True, "why": "this %s (%s) is already recorded on deal %s - never twice" % (kind, key, used)}
+        have = _have(x)
+        issue = None
+        if kind == "payment":
+            out = round(float(x["price"]) - have, 2)
+            if x["status"] in ("cancelled", "refunded"):
+                issue = "money arrived for a deal that is %s" % x["status"]
+            elif not x.get("acceptance"):
+                issue = "money arrived but there is no written yes on this deal"
+            elif ccy != x["currency"]:
+                issue = "paid in %s, the agreed price is in %s" % (ccy or "?", x["currency"])
+            elif gross > out + 0.01:
+                issue = "%.2f %s received, only %.2f %s outstanding" % (gross, ccy, max(out, 0), x["currency"])
+        else:
+            if have <= 0:
+                issue = "a refund of %.2f %s on a deal with no money received" % (gross, ccy)
+            elif ccy != x["currency"]:
+                issue = "refund in %s, the deal is in %s" % (ccy or "?", x["currency"])
+            elif round(float(x.get("refunded") or 0) + gross, 2) > have + 0.01:
+                issue = "refunds would exceed what was received"
+        if issue:
+            x["payment_issue"] = {"t": _now(), "proof": "notice:" + key, "amount": gross, "currency": ccy,
+                                  "agreed": [x["price"], x["currency"]], "why": issue, "evidence": ev, "kind": kind}
+            _w(DEALS, D)
+            return {"ok": False, "held": True, "why": "held: %s - not income until it is sorted out" % issue}
+        line = {"key": key, "kind": kind, "t": _now(), "gross": gross, "fee": fee,
+                "net": None if fee is None else round(gross - fee, 2), "currency": ccy, "evidence": ev}
+        x.setdefault("payments", []).append(line)
+        target = None
+        if kind == "payment":
+            tot = round(have + gross, 2)
+            x["paid_amount"] = tot
+            x["fees"] = round(sum(float(p["fee"]) for p in _paid_lines(x) if p.get("fee") is not None), 2)
+            if tot >= float(x["price"]) - 0.01:
+                _hist(x, "paid")
+                x["status"], x["proof"], x["paid_t"] = "paid", "notice:" + key, _now()
+                x["proof_kind"] = {"mail": "provider_notice", "owner": "owner_confirmed"}.get(ev["verified_by"], "platform")
+                x.pop("partial", None)
+            else:
+                x["partial"] = True
+        else:
+            x["refunded"] = round(float(x.get("refunded") or 0) + gross, 2)
+            target = max(0.0, round(have - x["refunded"], 2))
+            if target <= 0.005 and x["status"] == "paid":
+                _hist(x, "refunded")
+                x["status"] = "refunded"
+        x.pop("payment_issue", None)
+        name, dccy = x["name"], x["currency"]
+        state = money_state(x)
+        _w(DEALS, D)
+    import kino_income as KI
+    booked = 0.0
+    if kind == "payment":
+        if KI.book("revenue", gross, ccy, src=ev.get("provider") or "client", ref="deal:%s:pay:%s" % (did, key), real=True,
+                   status="confirmed", note=("%s (%s)" % (name, ev.get("verified_by")))[:200]) == "ok":
+            booked = gross
+        if fee:
+            KI.book("expense", fee, ccy, src="payment fee", ref="fee:%s:%s" % (did, key), real=True, status="confirmed")
+    else:
+        delta = round(target - _booked_revenue(did), 2)
+        if abs(delta) >= 0.005:
+            KI.book("revenue", delta, dccy, src="client", ref="deal:%s:adj:refund:%s" % (did, key), real=True,
+                    status="confirmed", note=("refund: %s" % name)[:200])
+            booked = delta
+    return {"ok": True, "state": state, "booked": booked}
+
+
+def payment_fee(did, key, fee, proof=""):
+    """the fee of a payment line becomes known (a later statement, the provider's details page) -> the line is reconciled"""
+    try:
+        fee = round(float(fee), 2)
+    except Exception:
+        return {"ok": False, "why": "no fee"}
+    with _LK:
+        D = _deals()
+        x = _find(D, did)
+        p = next((p for p in (x or {}).get("payments") or [] if p.get("key") == key and p.get("kind") == "payment"), None)
+        if not p:
+            return {"ok": False, "why": "no payment %s on deal %s" % (key, did)}
+        if p.get("fee") is not None:
+            return {"ok": False, "why": "the fee of %s is already known (%.2f)" % (key, p["fee"])}
+        if not 0 <= fee <= float(p["gross"]):
+            return {"ok": False, "why": "a fee between 0 and the payment"}
+        p["fee"], p["net"], p["fee_proof"] = fee, round(float(p["gross"]) - fee, 2), str(proof)[:160]
+        x["fees"] = round(sum(float(q["fee"]) for q in _paid_lines(x) if q.get("fee") is not None), 2)
+        ccy = p["currency"]
+        _w(DEALS, D)
+    if fee:
+        import kino_income as KI
+        KI.book("expense", fee, ccy, src="payment fee", ref="fee:%s:%s" % (did, key), real=True, status="confirmed")
+    return {"ok": True}
+
+
+def money_state(x):
+    """offered / promised / requested / partially_received / received / reconciled / refunded / held / cancelled"""
+    st = x.get("status")
+    if st == "cancelled":
+        return "cancelled"
+    if x.get("payment_issue"):
+        return "held"
+    if st == "refunded":
+        return "refunded"
+    L = _paid_lines(x)
+    if st == "paid":
+        if L:
+            return "reconciled" if all(p.get("fee") is not None for p in L) else "received"
+        return "reconciled" if x.get("proof_kind") == "platform" else "received"   # Whop's record carries its fee
+    if L:
+        return "partially_received"
+    if st == "invoiced":
+        return "requested"
+    if x.get("acceptance") and st in ("accepted", "active", "delivered", "verified"):
+        return "promised"
+    return "offered"
+
+
+def _due_of(x):
+    """when the payment of this deal is due (None = not asked for yet)"""
+    if x.get("due_t"):
+        return float(x["due_t"])
+    if x.get("requested_t"):
+        return float(x["requested_t"]) + PAY_DUE_DAYS * 86400
+    t = next((float(h[0]) for h in reversed(x.get("history") or []) if len(h) > 2 and h[2] == "invoiced"), None)
+    return t + PAY_DUE_DAYS * 86400 if t else None
+
+
+def money_due(now=None):
+    """everything about money that needs Kino's attention, most urgent first. For kino_agenda: rows like its own
+    {kind: "money", sub, what, why, next, t} plus deal / amount / currency / days_late.
+      overdue       a payment asked for and not (fully) received by its due date - with days late
+      held          money that arrived but does not fit (amount, currency, no yes, cancelled deal) - never income yet
+      dispute       an open dispute on a paid deal
+      payout_late   a platform payout due / pending for PAYOUT_LATE_DAYS+
+      notice_check  a genuine payment email that could not be matched with certainty (kino_paynotice) - never guessed"""
+    now = now or time.time()
+    R = []
+    for x in _deals()["deals"]:
+        st = money_state(x)
+        if st in ("requested", "partially_received"):
+            due = _due_of(x)
+            if due and now >= due:
+                late = int((now - due) // 86400)
+                out = round(float(x["price"]) - _have(x), 2)
+                R.append({"kind": "money", "sub": "overdue", "deal": x["id"], "name": x["name"], "amount": out,
+                          "currency": x["currency"], "due_t": due, "days_late": late, "t": due,
+                          "what": "%s - %.2f %s still to be paid" % (x["name"], out, x["currency"]),
+                          "why": "payment asked for%s, due %s - %s late" % (
+                              " (%.2f received so far)" % _have(x) if st == "partially_received" else "",
+                              time.strftime("%d/%m", time.gmtime(due)), ("%d day(s)" % late) if late else "less than a day"),
+                          "next": "a short, friendly reminder with the payment link; after two quiet reminders ask whether "
+                                  "something is wrong with the work"})
+        if x.get("payment_issue"):
+            pi = x["payment_issue"]
+            R.append({"kind": "money", "sub": "held", "deal": x["id"], "name": x["name"], "amount": pi.get("amount"),
+                      "currency": pi.get("currency"), "days_late": 0, "t": float(pi.get("t") or now),
+                      "what": "%s - %s %s held" % (x["name"], pi.get("amount"), pi.get("currency")),
+                      "why": "money arrived that does not fit the deal: %s" % pi.get("why"),
+                      "next": "check with the customer (ask the rest, or refund the difference); it is not income until sorted out"})
+        if x.get("disputed"):
+            R.append({"kind": "money", "sub": "dispute", "deal": x["id"], "name": x["name"], "amount": x.get("paid_amount"),
+                      "currency": x["currency"], "days_late": 0, "t": float(x.get("paid_t") or now),
+                      "what": "%s - open dispute" % x["name"], "why": "the payment is disputed: money at risk",
+                      "next": "answer the dispute with the evidence (offer, their yes, delivery checks); tell the owner"})
+    for p in payouts():
+        if p["status"] in ("due", "pending") and now - float(p.get("first_t") or now) >= PAYOUT_LATE_DAYS * 86400:
+            late = int((now - float(p["first_t"])) // 86400) - PAYOUT_LATE_DAYS
+            R.append({"kind": "money", "sub": "payout_late", "deal": "", "name": "%s %s" % (p["platform"], p["ref"]),
+                      "amount": p.get("gross"), "currency": p.get("currency"), "days_late": late, "t": float(p["first_t"]),
+                      "what": "%s payout %s - %s %s %s" % (p["platform"], p["ref"], p.get("gross"), p.get("currency"), p["status"]),
+                      "why": "%s for %d days" % (p["status"], int((now - float(p["first_t"])) // 86400)),
+                      "next": "check the claim on the platform (is anything missing on our side?), then ask politely"})
+    try:
+        import kino_paynotice as KPN
+        R += KPN.checks(now)
+    except Exception:
+        pass
+    return sorted(R, key=lambda r: (-int(r.get("days_late") or 0), -float(r.get("t") or 0)))
+
+
 # ---- real expenses of a deal
 def expense(did, kind, amount, currency=None, proof="", note=""):
     """a real cost of delivering this deal (hosting, a domain, a paid tool, a helper...) - with what shows it was paid"""
@@ -759,14 +1407,17 @@ def deal_net(did):
     if not x:
         return None
     u = lambda a, c=None: KI.to_usd(a, c or x["currency"]) or 0.0
-    kept = u(_booked_revenue(did)) if x["status"] in ("paid", "refunded") else 0.0
-    fees = u(x.get("fees") or 0) if x["status"] in ("paid", "refunded") else 0.0
+    got = x["status"] in ("paid", "refunded") or bool(_paid_lines(x))       # 2026-12-09: partial payments count too
+    kept = u(_booked_revenue(did)) if got else 0.0
+    fees = u(x.get("fees") or 0) if got else 0.0
     tax = u(x.get("tax") or 0) if x["status"] == "paid" else 0.0
     exp = sum(u(e["amount"], e["currency"]) for e in x.get("expenses") or [])
     cc = compute_cost(did)
     return {"received_usd": round(kept, 2), "fees_usd": round(fees, 2), "tax_usd": round(tax, 2), "expenses_usd": round(exp, 2),
             "compute_cash_usd": round(cc["cash_usd"], 2), "compute_plan_estimate_usd": round(cc["plan_usd"], 2),
-            "net_usd": round(kept - fees - tax - exp - cc["cash_usd"], 2), "work": x.get("work"), "money": x["status"]}
+            "net_usd": round(kept - fees - tax - exp - cc["cash_usd"], 2), "work": x.get("work"), "money": x["status"],
+            "money_state": money_state(x),
+            "fee_known": all(p.get("fee") is not None for p in _paid_lines(x)) if _paid_lines(x) else x.get("proof_kind") == "platform"}
 
 
 # ------------------------------------------------------------------------------------------------ jobs -> deals -> Whop
@@ -872,6 +1523,8 @@ def pay_link(who):
             D = _deals()
             y = _find(D, x["id"])
             y["pay_url"], y["checkout"], y["link_price"] = r["url"], r["id"], y["price"]
+            y["requested_t"] = int(y.get("requested_t") or _now())          # 2026-12-09 trial: asked for -> due date
+            y["due_t"] = int(y.get("due_t") or y["requested_t"] + PAY_DUE_DAYS * 86400)
             if y["status"] != "invoiced":
                 _hist(y, "invoiced")
                 y["before_invoice"], y["status"] = y["status"], "invoiced"
@@ -946,7 +1599,7 @@ def sync_payments():
 PAYOUTS = os.path.join(HERE, "kino_payouts.json")
 _POLK = __import__("kino_state").xlock("kino_payouts")
 PAYOUT_STATUS = ("due", "pending", "paid", "failed", "disputed", "withdrawn")
-VERIFIED_BY = ("api", "webhook", "owner")
+VERIFIED_BY = ("api", "webhook", "owner", "mail")     # mail = a provider email authenticated by DKIM/DMARC (kino_paynotice)
 BH_ONE = "https://api.bountyhub.dev/api/bounties/%s"
 
 
@@ -1006,7 +1659,15 @@ def payout(platform, ref, status, gross=None, fees=None, currency=None, verified
         x["counted"] = bool(x.get("counted") or (x["status"] in ("paid", "withdrawn") and x.get("verified_by") in VERIFIED_BY))
         snap = dict(x)
         _w(PAYOUTS, S)
-    return {"ok": True, "status": snap["status"], "booked": _payout_book(snap)}
+    _bk = _payout_book(snap)
+    if snap.get("status") == "paid" and os.path.normcase(os.path.abspath(PAYOUTS)) == os.path.normcase(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_payouts.json")):   # live store only (tests use temp stores)
+        try:                               # 2026-12-09 (circle gap 7): a verified payout teaches his odds per source (once per payout)
+            import kino_calib as _KCa
+            _KCa.record_outcome("%s:%s" % (snap["platform"], snap["ref"]), "paid", usd=float(snap.get("gross") or 0) - float(snap.get("fees") or 0),
+                                ref="payout:%s:%s" % (snap["platform"], snap["ref"]), src=snap["platform"], kind=snap.get("kind"))
+        except Exception:
+            pass
+    return {"ok": True, "status": snap["status"], "booked": _bk}
 
 
 def _payout_book(x):
@@ -1186,6 +1847,8 @@ def money():
             "held_payments_usd": round(sum(u(x, x["payment_issue"].get("amount") or 0) for x in D if x.get("payment_issue")), 2),
             "disputed_usd": round(sum(u(x, x.get("paid_amount") or 0) for x in D if x.get("disputed")), 2),
             "paid_work_not_completed": sum(1 for x in D if x["status"] == "paid" and x.get("work") != "completed"),
+            "partially_received_usd": round(sum(u(x, _have(x)) for x in D if money_state(x) == "partially_received"), 2),
+            "states": {s: sum(1 for x in D if money_state(x) == s) for s in sorted({money_state(x) for x in D})},
             "payouts": payouts_summary()}
 
 
@@ -1244,6 +1907,12 @@ def block():
     if iss:
         line += " PAYMENT PROBLEM (held, not income - tell the owner): " + " | ".join(
             "%s: %s" % (x["name"], (x.get("payment_issue") or {}).get("why") or "open dispute") for x in iss) + "."
+    try:                                          # 2026-12-09 trial: money asked for and late / held / unmatched notices
+        md = money_due()
+        if md:
+            line += " MONEY TO CHASE: " + " | ".join("%s (%s)" % (r["what"], r["why"]) for r in md[:5]) + "."
+    except Exception:
+        pass
     line += (" Money: promised %.2f USD, invoiced %.2f, RECEIVED %.2f, net %.2f. Only received money is income; a 'yes' "
              "is not a payment." % (m["promised_usd"], m["invoiced_usd"], m["received_usd"], m["net_usd"]))
     return line

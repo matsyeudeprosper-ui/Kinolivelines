@@ -205,5 +205,174 @@ rr = [{"t": NOW - 7200, "m": "sonnet", "usd": 0, "skip": "ceiling", "lane": "inn
 out = G.replay(24, rows=rr, owed_usd=0.0, now=NOW)
 check("a past refusal the new ledgers would allow is counted", out["lanes"]["inner"]["new_allows"] == 1)
 check("an allowed reply stays allowed", out["lanes"]["talk"]["new_refuses"] == 0)
+# ===================================================================================== 2026-12-09: per provider, staged rollout
+print("per provider: Codex's own reset time")
+def codex_words(t):
+    lt = time.localtime(t)
+    h12 = lt.tm_hour % 12 or 12
+    return ("empty: ERROR: You\u2019ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit "
+            "https://chatgpt.com/settings/usage to purchase more credits or try again at %s %dth, %d %d:%02d %s." % (
+                time.strftime("%b", lt), lt.tm_mday, lt.tm_year, h12, lt.tm_min, "PM" if lt.tm_hour >= 12 else "AM"))
+tc = time.mktime((2026, 12, 9, 12, 0, 0, 0, 0, -1))
+r = G.reset_at("... or try again at Dec 11th, 2026 8:14 PM.", tc)
+check("'try again at Dec 11th, 2026 8:14 PM' -> that moment, this machine's time", r == time.mktime((2026, 12, 11, 20, 14, 0, 0, 0, -1)))
+check("a 'try again' more than 8 days away is not trusted", G.reset_at("try again at Dec 30th, 2026 8:14 PM.", tc) is None)
+s = G.limit_of({"t": tc, "m": "codex", "err": "empty: ERROR: You\u2019ve hit your usage limit. try again at Dec 11th, 2026 8:14 PM."})
+check("Codex limit keeps its real reset (not 30 min)", s and s[0] == "codex" and s[2] == r)
+check("ollama / free are providers of their own", G.provider_of("ollama") == "ollama" and G.provider_of("free:groq/x") == "free"
+      and G.provider_of("sonnet") == "claude_plan" and G.provider_of("sonnet", True) == "claude_api" and G.provider_of("openai:gpt-5.1") == "openai_api")
+
+print("per provider: independent limit windows (switch ON)")
+setup("on", {})
+def events():
+    try:
+        return [json.loads(x) for x in open(G._f("EVENTS_LOG"), encoding="utf-8").read().splitlines()]
+    except FileNotFoundError:
+        return []
+tn = time.time()
+for k in range(3):                           # three failing Codex calls = ONE episode
+    G.account({"t": tn + k, "m": "codex", "usd": 0, "src": "fallback for sonnet", "err": codex_words(tn + 2 * 86400)})
+check("Codex is inside its own window, until its real reset", G.provider_limited("codex") and
+      abs(float(G.provider_limited("codex")["until"]) - (tn + 2 * 86400)) < 61)
+check("Codex at its limit never blocks the Claude plan", G.reserve("talk", "sonnet")[0] is not None and G.reserve("desk", "sonnet")[0] is not None
+      and not G.provider_limited("claude_plan"))
+ev = events()
+check("one event line for the episode, not one per call (%d)" % len(ev), len(ev) == 1 and ev[0]["ev"] == "limit" and ev[0]["pv"] == "codex")
+G.account({"t": tn + 5, "m": "sonnet", "usd": 0, "src": "kino_mind", "err": "You've hit your 5-hour limit · resets 11:59pm (America/Chicago)"})
+check("the plan's limit is the plan's alone", G.provider_limited("claude_plan") and G.provider_limited("codex"))
+rid, why = G.reserve("inner", "sonnet")
+check("optional lane pauses until the plan's reset, and says so (%s)" % why, rid is None and why.startswith("provider limit (claude_plan 5h) until"))
+G.account({"t": tn + 6, "m": "codex", "usd": 0, "out": 12, "src": "fallback for probe"})
+check("a Codex answer clears Codex only - the plan stays out", not G.provider_limited("codex") and G.provider_limited("claude_plan"))
+ev = events()
+check("events: codex limit, plan limit, codex recovered (%s)" % [(e["ev"], e["pv"]) for e in ev],
+      [(e["ev"], e["pv"]) for e in ev] == [("limit", "codex"), ("limit", "claude_plan"), ("recovered", "codex")])
+check("the plan's event says what pauses and what goes on", "optional lanes" in ev[1]["then"] and "owed mission work" in ev[1]["then"])
+G.account({"t": tn + 7, "m": "openai:gpt-5.1", "usd": 0, "src": "kino_one:turn", "err": "Error code: 429 - too many requests"})
+rid, why = G.reserve("talk", "sonnet", api=True, provider="openai_api")
+check("a cash provider in its window: real-money route refused (%s)" % why, rid is None and "openai_api" in why)
+check("... the Anthropic key is another provider", G.reserve("talk", "sonnet", api=True)[0] is not None)
+check("cash stays capped whatever the windows say", G.cfg()["ceilings"]["cash_usd_day"] == 2.0)
+
+print("recovery in robot_warm: owed work and replies go on, optional pauses (stubs, no model, no cost log)")
+import robot_warm as R
+R._cost_write = lambda line: None            # never the live cost log / its lock
+R._ask_text_core = lambda *a, **k: "CORE"    # never a real model
+CALLS = []
+R._backup = lambda *a, **k: CALLS.append(1) or "BACKUP"
+check("robot_warm sees the same guard module (temp stores)", sys.modules["kino_spend_guard"] is G)
+R._TL.job = "m_owed"
+check("owed mission work under the plan's limit -> zero-cost chain", R.ask_text("s", "u", "sonnet") == "BACKUP" and len(CALLS) == 1)
+R._TL.job = ""
+check("an optional engine under the plan's limit pauses (no backup)", R.ask_text("s", "u2", "sonnet") is None and len(CALLS) == 1)
+R._TL.member = True
+check("a member's reply under the plan's limit -> zero-cost chain", R.ask_text("s", "u3", "sonnet") == "BACKUP" and len(CALLS) == 2)
+R._TL.member = False
+G.account({"t": tn + 8, "m": "codex", "usd": 0, "src": "x", "err": codex_words(tn + 86400)})
+check("routing skips a backup inside its own window (switch on)", R._limited("codex") and not R._limited("claude_api"))
+json.dump({"ceilings": CAPS, "capacity_mode": "shadow"}, open(G.CFG, "w"))
+check("... and not in shadow (the old routing)", not R._limited("codex"))
+setup("on", {"5h": 0.01})
+R._TL.job = "m_owed"
+check("owed work refused by an ESTIMATE (not the provider's limit) skips as before, no backup",
+      R.ask_text("s", "u4", "sonnet") is None and len(CALLS) == 2)
+R._TL.job = ""
+
+print("repeat guard: the same prompt again and again (optional lanes only)")
+setup("on", {})
+G._REP["k"].clear(); G._REP["told"].clear()
+ok4 = []
+for k in range(4):
+    rid, why = G.reserve("inner", "sonnet", purpose="kino_mind:abc")
+    ok4.append(rid is not None)
+    G.release(rid)
+rid, why = G.reserve("inner", "sonnet", purpose="kino_mind:abc")
+check("4 identical calls run, the 5th waits (%s)" % why, all(ok4) and rid is None and why.startswith("repeat guard"))
+G.reserve("inner", "sonnet", purpose="kino_mind:abc")
+check("one event line per looping caller", len([e for e in events() if e["ev"] == "repeat"]) == 1)
+check("another prompt from the same engine runs", G.reserve("inner", "sonnet", purpose="kino_mind:def")[0] is not None)
+for k in range(6):
+    G.reserve("talk", "sonnet", purpose="kino_one:same")
+check("a member's reply is never stopped by it", G.reserve("talk", "sonnet", purpose="kino_one:same")[0] is not None)
+setup("shadow", {})
+G._REP["k"].clear()
+for k in range(5):
+    rid, _ = G.reserve("desk", "sonnet", purpose="kino_post:p")
+    G.release(rid)
+row = json.loads(open(G._f("SHADOW_LOG")).read().splitlines()[-1])
+check("shadow: the old guard lets the 5th run, the log says the new one would stop it (%s)" % row.get("wn"),
+      rid is not None and row["old"] == 1 and row["new"] == 0 and "repeat guard" in row["wn"] and row["by"] == "old")
+
+print("staged rollout: capacity_lanes")
+LRN = {"24h": 200.0, "5h": 1000.0, "7d": 9000.0}
+setup("on", LRN)
+G._REP["k"].clear()
+cfgj = json.load(open(G.CFG))
+cfgj["capacity_lanes"] = ["inner"]
+json.dump(cfgj, open(G.CFG, "w"))
+spend(60.0, "kino_mind", ago_h=6)           # old: inner lane cap 12 passed and the engines' 60 reached; new (24 h 200): room
+check("switch reads mode + lanes", G.capacity_switch() == ("on", ("inner",)))
+check("capacity_on per lane", G.capacity_on("inner") and not G.capacity_on("desk") and not G.capacity_on())
+rid, why = G.reserve("inner", "sonnet")
+row = json.loads(open(G._f("SHADOW_LOG")).read().splitlines()[-1])
+check("a lane in the list: the new ledgers decide (%s)" % why, rid is not None and row["by"] == "new" and row["old"] == 0 and row["new"] == 1)
+G.release(rid)
+rid, why = G.reserve("desk", "sonnet")
+row = json.loads(open(G._f("SHADOW_LOG")).read().splitlines()[-1])
+check("a lane outside it: the old guard decides, the new one is still logged (%s)" % why,
+      rid is None and row["by"] == "old" and row["old"] == 0 and row["new"] == 1)
+check("closed() follows the same split", not G.closed("inner") and G.closed("desk"))
+cfgj["capacity_lanes"] = "all"
+json.dump(cfgj, open(G.CFG, "w"))
+check("'all' = every lane", G.capacity_switch()[1] is None and G.capacity_on())
+cfgj["capacity_lanes"] = ["inner", "nonsense"]
+json.dump(cfgj, open(G.CFG, "w"))
+check("unknown lane names are ignored", G.capacity_switch()[1] == ("inner",))
+cfgj["capacity_mode"] = "shadow"
+json.dump(cfgj, open(G.CFG, "w"))
+check("rollback: mode back to shadow takes effect at the very next call (no cache, no restart)", G.reserve("inner", "sonnet")[0] is None)
+cfgj["capacity_mode"] = "off"
+json.dump(cfgj, open(G.CFG, "w"))
+nlog = len(open(G._f("SHADOW_LOG")).read().splitlines())
+check("rollback to off: old guard, nothing new logged", G.reserve("inner", "sonnet")[0] is None and not G.capacity_on("inner")
+      and len(open(G._f("SHADOW_LOG")).read().splitlines()) == nlog)
+
+print("learning per provider (pure)")
+rows = []
+for k in range(4):
+    te = NOW - (4 - k) * 86400
+    rows += [{"t": te - 3600 * (i + 1) / 2.0, "m": "sonnet", "usd": 2.0} for i in range(5)]
+    rows.append({"t": te, "m": "sonnet", "usd": 0, "err": "You've hit your 5-hour limit · resets 9pm (America/Chicago)"})
+base5 = G._learn_from(rows, NOW)["5h"]
+cx = [{"t": NOW - 3 * 86400 - 60 * i, "m": "codex", "usd": 0, "out": 10} for i in range(1, 31)]
+cx += [{"t": NOW - 3 * 86400, "m": "codex", "usd": 0, "err": "empty: ERROR: You\u2019ve hit your usage limit."},
+       {"t": NOW - 3 * 86400 + 600, "m": "codex", "usd": 0, "err": "empty: ERROR: You\u2019ve hit your usage limit."}]
+cx += [{"t": NOW - 86400 - 60 * i, "m": "codex", "usd": 0, "out": 10} for i in range(1, 11)]
+cx.append({"t": NOW - 86400, "m": "codex", "usd": 0, "err": "empty: ERROR: You\u2019ve hit your usage limit."})
+Lp = G._learn_from(rows + cx, NOW)
+pc = Lp["providers"]["codex"]
+check("Codex: 2 episodes, its own level in calls (median of 30 and 10 = 20) (%s)" % pc,
+      pc["episodes"] == 2 and pc["calls_24h_before_limit"] == 20 and pc["last_limit"][1] == "usage")
+check("Codex's history leaves the plan's learned level alone", Lp["5h"] == base5 and Lp["providers"]["claude_plan"]["episodes"] == 4)
+
+print("rollout health (read-only)")
+setup("shadow", {})
+G._REP["k"].clear()
+spend(59.9, "kino_mind", ago_h=6)
+G.reserve("inner", "sonnet")                 # old refuses, new allows
+G.release(G.reserve("talk", "sonnet")[0])    # both allow
+G.account({"t": time.time(), "m": "codex", "usd": 0, "src": "x", "err": codex_words(time.time() + 86400)})
+before = sorted((f, os.path.getmtime(os.path.join(d, f))) for f in os.listdir(d))
+Ro = G.rollout(24, learn=False)
+check("per lane agreement and what the new ledgers would allow (%s)" % Ro["total"],
+      Ro["total"]["n"] == 2 and Ro["lanes"]["inner"]["new_allows"] == 1 and Ro["lanes"]["talk"]["agree_pct"] == 100.0)
+check("every provider's state is shown", Ro["providers"]["codex"]["limit_now"] and Ro["events"] and Ro["events"][0]["ev"] == "limit")
+check("cash vs its hard cap", Ro["cash"]["cap"] == 2.0 and Ro["cash"]["used_24h"] == 0.0)
+check("the rollout look writes nothing", sorted((f, os.path.getmtime(os.path.join(d, f))) for f in os.listdir(d)) == before)
+import io, contextlib
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    G._print_rollout(Ro)
+check("the printed form names the switch, lanes, providers and cash", all(x in buf.getvalue() for x in ("capacity switch", "inner", "codex", "cash")))
 print("RESULT %s (%d ok, %d fail)" % ("OK" if not FAIL else "FAIL", OK, FAIL))
 sys.exit(1 if FAIL else 0)

@@ -11,6 +11,7 @@ Store robots/kino_missions.json {"missions": [...]}:
   {id, uid, cid, name, lang, what, ref, eur, paid, status open|working|waiting|watching|done|stuck|cancelled, t, next_t,
    repeat_h, log:[{t, kind note|tell|status, text}]}
 """
+import io
 import json
 import os
 import threading
@@ -64,8 +65,10 @@ def _alike(a, b, bar):
         return False
 
 
-def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repeat_h=None, budget=0.0):
-    """budget (12/11) = the part of a paid job the client prepaid for others (provider, helper, item) - Kino may spend up to it"""
+def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repeat_h=None, budget=0.0, est=None):
+    """budget (12/11) = the part of a paid job the client prepaid for others (provider, helper, item) - Kino may spend up to it
+    est (2026-12-09, owner: capacity by the job's real nature): the estimate admit() already made and checked; without one
+    (a paid card, a promise turned job) it is made in the background and the room reserved from it"""
     what = " ".join(str(what or "").split())[:600]
     if not what or not uid or not cid:
         return None
@@ -99,41 +102,351 @@ def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repe
         M.append({"id": mid, "uid": uid, "cid": cid, "name": str(name)[:60], "lang": lang, "what": what, "ref": ref,
                   "eur": float(eur or 0), "paid": bool(paid), "status": "open", "t": time.time(), "next_t": time.time(),
                   "repeat_h": float(repeat_h) if repeat_h else None, "log": [], "budget_eur": float(budget or 0)})
+        if est:
+            M[-1]["cap"] = dict(est)
         d["missions"] = M[-500:]
         return mid
     mid = _mut(f)
     if mid:
         threading.Thread(target=_name_it, args=(mid, what, lang), daemon=True).start()
-        _reserve(mid)
+        if est and (get(mid) or {}).get("cap"):
+            _reserve(mid)                  # no model call: done before the caller says yes
+        else:
+            threading.Thread(target=_reserve, args=(mid,), daemon=True).start()
     return mid
 
 
-def _reserve(mid, by=None):
-    """2026-12-09 (owner #2): each accepted mission holds its own room - execution + verification + recovery - until its
-    deadline; nobody else may use it. Shadow while capacity_mode is not "on" (recorded, never blocks). Never fails the job."""
-    if not os.path.normcase(os.path.abspath(STORE)) == os.path.normcase(os.path.join(HERE, "kino_missions.json")):
-        return                        # a test's temp store: never touch the live reservations
+def _guard_ok():
+    """the live reservations are touched only by the live job store - a test's temp store may reach a guard whose own files
+    were moved to a temp folder too, never the live one"""
+    if os.path.normcase(os.path.abspath(STORE)) == os.path.normcase(os.path.join(HERE, "kino_missions.json")):
+        return True
     try:
         import kino_spend_guard as _G
-        try:
-            import kino_commit as _KCr
-            n = int(_KCr.sitting_steps())
-        except Exception:
-            n = 20
-        _G.mission_reserve(mid, exec_usd=n * _G.STEP_USD, verify_usd=5 * _G.STEP_USD,
-                           deadline=float(by) if by else time.time() + 48 * 3600, note="mission")
+        return os.path.normcase(os.path.abspath(_G._f("RES_FILE"))) != os.path.normcase(os.path.join(HERE, "kino_reservations.json"))
     except Exception:
-        pass
+        return False
+
+
+def _reserve(mid, by=None):
+    """2026-12-09 (owner #2): each accepted mission holds its own room - execution + verification + dependencies + recovery -
+    until its REAL deadline; nobody else may use it. The numbers are the job's own estimate (estimate(): its kind, complexity,
+    dependencies, verification), not a generic sitting. Shadow while capacity_mode is not "on" (recorded, never blocks)."""
+    if by:
+        _mut(lambda d: [x.__setitem__("by", min(float(x.get("by") or 9e18), float(by))) for x in d["missions"] if x["id"] == mid])
+    try:
+        return _replan(mid)
+    except Exception:
+        return None
 
 
 def _release(mid, why):
-    if not os.path.normcase(os.path.abspath(STORE)) == os.path.normcase(os.path.join(HERE, "kino_missions.json")):
+    if not _guard_ok():
         return
     try:
         import kino_spend_guard as _G
         _G.mission_release(mid, why)
     except Exception:
         pass
+
+
+# ------------------------------------------------------------------ 2026-12-09 MISSION CAPACITY (owner: "a five-minute research
+# task, a website development project and a complicated software integration must not receive the same capacity allocation";
+# "use the mission's real deadline"; "reservations must be enforceable BEFORE Kino commits"; "recalculate as work progresses").
+# One cheap model reading says what KIND of job it is (meaning, any language - never word lists); the numbers come from what
+# finished jobs of that kind really took (their own count of desk steps, kept by progress()), and until 3 of a kind are
+# finished, from the table below - MEASURED 12-09 on kino_work.log: every missions sitting from START CLIENT MISSIONS to its
+# DONE line, its steps split over the job ids named in it (63 jobs, 19 finished):
+#   quick        weather 2, tie-knot tutorial 7, eclipse video 7, shop count 7, Bluesky replies 6-7  -> 8
+#   research     trains 10, flights 10, group dinner 19, tower photo 30, shops to revive 47           -> 20
+#   creative     Taco Loco poster 6, bottle drawing 22, self-portrait 36, labels 56, two bottles 58   -> 40
+#   website      site name 23, logo+colours 38, photos 81, gallery 91 / 170                            -> 60
+#   outreach     washing-machine repairers 60, toy lot sale 66, washing machine delivered 209          -> 60
+#   integration  food-truck location study 117, XAUUSD hourly spread study 242                          -> 120
+#   watch        one round of a recurring watch (job offers: 78-80 over 7-14 rounds ~ 6-11 a round)   -> 15 a round
+# verify = the independent look + corrections (kino_commit.VERIFY_STEPS = 2 is one look and one fix; a design or a site gets
+# two rounds). deadline = what the PERSON asked, else the time he gave (promised_by), else this kind's default, stated here.
+KINDS = ("quick", "research", "creative", "website", "outreach", "integration", "watch")
+KIND_TABLE = {                    # kind: (desk steps for the whole job, verification steps, default deadline in hours)
+    "quick": (8, 1, 4), "research": (20, 2, 24), "creative": (40, 4, 48), "website": (60, 4, 72),
+    "outreach": (60, 2, 72), "integration": (120, 6, 168), "watch": (15, 1, 24)}
+UNKNOWN_EST = (60, 4, 72)         # the reading failed: a conservative LARGE job (more room held, never a refusal)
+DEP_STEPS = 3                     # each outside dependency (a reply, a helper, a supplier): a look, a reminder, reading it
+RECOVERY = 0.3                    # = kino_commit.RECOVERY - 1 (measured retry share)
+GROW = 0.8                        # done steps past this share of the plan with the job still open -> the plan grows
+ESTIMATE_SYSTEM = """You size a job an AI assistant will do for a person (any field, any language). Read the request and say:
+kind - ONE of: quick (one lookup, one answer, one short message or document), research (find and compare options,
+several sources), creative (an image, a design, a text with drafts), website (build or change a website or online page),
+outreach (contact businesses or people, negotiate, wait for their replies), integration (software, data, automation,
+several systems together, a technical study), watch (look again every day / repeatedly);
+complexity 0-1 (0 = the obvious way, 1 = unknown way, costly mistakes); deps = how many outside parties or replies the job
+waits on (0 if none); verify = light | normal | strict (strict = money, publishing, something hard to undo);
+deadline_h = hours from NOW until the time the PERSON asked for, ONLY if they stated a date, a time or "today"/"tonight"/
+"tomorrow" (null if they did not); urgent = true if they said it is urgent without a time.
+JSON only: {"kind": "...", "complexity": 0.0, "deps": 0, "verify": "normal", "deadline_h": null, "urgent": false, "why": "few words"}"""
+_HIST = {"t": 0.0, "by": {}}
+_OFFERS = {}                      # (uid, cid) -> the later time offered for an ask that did not fit (their yes brings it back)
+
+
+def _cap_log(line):
+    try:
+        with io.open(os.path.join(HERE, "kino_missions.log"), "a", encoding="utf-8") as f:
+            f.write("%s CAPACITY %s\n" % (time.strftime("%m-%d %H:%M:%S"), str(line)[:600]))
+    except Exception:
+        pass
+
+
+def _kind_history():
+    """the median desk steps of FINISHED jobs of each kind (their own count, kept by progress()) - 3 or more of a kind"""
+    if time.time() - _HIST["t"] > 3600:
+        by = {}
+        for m in _load()["missions"][-300:]:
+            c = m.get("cap") or {}
+            if m.get("status") == "done" and c.get("kind") in KIND_TABLE and float(c.get("done_steps") or 0) >= 1:
+                by.setdefault(c["kind"], []).append(float(c["done_steps"]))
+        _HIST.update(t=time.time(), by={k: sorted(v[-20:])[len(v[-20:]) // 2] for k, v in by.items() if len(v) >= 3})
+    return _HIST["by"]
+
+
+def estimate(what, kind=None, ask=None, paid=False, deadline=None, now=None):
+    """-> {kind, steps, verify_steps, deps, deadline (epoch s), deadline_basis, basis, c, read}. ONE cheap model reading (kind,
+    complexity, dependencies, verification, the person's own deadline); numbers from measured history of that kind, else
+    KIND_TABLE. deadline (a time already given, e.g. a promise's due) wins over everything. Model down -> UNKNOWN_EST."""
+    now = now or time.time()
+    j = None
+    try:
+        if ask is None:
+            import robot_warm as W
+            ask = lambda s, u: W.ask_json(s, u, models=("haiku",), timeout=30, log=os.path.join(HERE, "kino_missions.log"), warm=False)
+        j = ask(ESTIMATE_SYSTEM, "NOW: %s UTC\nTHE REQUEST: %s" % (time.strftime("%A %d %B %Y %H:%M", time.gmtime(now)), str(what)[:800]))
+        if not isinstance(j, dict):
+            j = None
+    except Exception:
+        j = None
+    k = kind if kind in KIND_TABLE else (str((j or {}).get("kind") or "").strip().lower() if j else "")
+    if k in KIND_TABLE:
+        steps, vs, dh = KIND_TABLE[k]
+        hist = _kind_history().get(k)
+        basis = ("median of finished %s jobs (%d steps)" % (k, hist)) if hist else ("table for %s (measured 12-09)" % k)
+        steps = hist or steps
+    else:
+        k, (steps, vs, dh) = "unknown", UNKNOWN_EST
+        basis = "no reading - conservative large job"
+    try:
+        c = max(0.0, min(1.0, float((j or {}).get("complexity"))))
+    except Exception:
+        c = 0.5
+    try:
+        deps = max(0, min(6, int((j or {}).get("deps") or 0)))
+    except Exception:
+        deps = 0
+    steps = int(round(steps * (0.75 + 0.5 * c)))           # complexity 0.5 = the typical job of its kind
+    v = str((j or {}).get("verify") or "normal").lower()
+    vs = max(1, vs // 2) if v == "light" else (vs * 2 if v == "strict" else vs)
+    if paid:
+        vs = max(vs, 2)
+    dl_basis = "default for %s (%d h)" % (k, dh)
+    dl = now + dh * 3600
+    try:
+        ah = (j or {}).get("deadline_h")
+        if ah not in (None, "", False):
+            dl, dl_basis = now + max(0.5, min(60 * 24.0, float(ah))) * 3600, "asked by the person"
+        elif (j or {}).get("urgent") is True:
+            dl, dl_basis = now + max(1.0, dh / 2.0) * 3600, "urgent, no time given (half the %s default)" % k
+    except Exception:
+        pass
+    if deadline:
+        dl, dl_basis = float(deadline), "the time already given"
+    return {"kind": k, "steps": max(1, steps), "verify_steps": vs, "deps": deps, "deadline": round(dl), "deadline_basis": dl_basis,
+            "basis": basis, "c": round(c, 2), "read": bool(j), "t": round(now), "done_steps": 0.0}
+
+
+def _usd(est):
+    import kino_spend_guard as _G
+    return (float(est["steps"]) * _G.STEP_USD, float(est.get("verify_steps") or 0) * _G.STEP_USD,
+            float(est.get("deps") or 0) * DEP_STEPS * _G.STEP_USD)
+
+
+def _room(deadline, exclude=None, now=None):
+    """USD of plan room missions can still hold before this deadline (read only). Asks the guard's mission_room() when it
+    has one; else the same arithmetic as kino_spend_guard.mission_reserve, read from its public state."""
+    import kino_spend_guard as _G
+    now = now or time.time()
+    if hasattr(_G, "mission_room"):
+        return float(_G.mission_room(deadline, exclude=exclude))
+    L, C = _G.learned(), _G.capcfg()
+    lim = _G._active_limit("claude_plan", now)
+    if lim and float(deadline) <= float(lim["until"]):
+        return 0.0
+    days = max(1.0, (float(deadline) - now) / 86400.0)
+    cap = float(L["24h"]) * (1.0 - float(C["margin"])) * float(C["mission_share"]) * days
+    S = _G.mission_status() or {}
+    others = sum(float(r.get("remaining") or 0) for k, r in S.items()
+                 if isinstance(r, dict) and k != exclude and r.get("payer", "plan") == "plan")
+    return cap - others
+
+
+def fit(est, mid=None, now=None):
+    """does this job fit before its deadline, next to every job already holding room? -> {"ok", "need", "room", "why",
+    "offer": None | {"later_by": epoch or None, "first_part": share 0-1 that fits by the deadline, "queue": bool}}"""
+    now = now or time.time()
+    try:
+        e, v, dp = _usd(est)
+        need = (e + v + dp) * (1.0 + RECOVERY)
+        dl = float(est["deadline"])
+        room = _room(dl, exclude=mid, now=now)
+    except Exception as x:
+        return {"ok": True, "need": 0, "room": None, "why": "not measurable (%s)" % str(x)[:60], "offer": None}
+    if need <= room:
+        return {"ok": True, "need": round(need, 3), "room": round(room, 3), "why": "", "offer": None}
+    later = None
+    for i in range(1, 29):                         # every 12 h for two weeks: the first time it would fit
+        t = dl + i * 12 * 3600
+        try:
+            if _room(t, exclude=mid, now=now) >= need:
+                later = t
+                break
+        except Exception:
+            break
+    part = max(0.0, min(1.0, room / need)) if need else 0.0
+    return {"ok": False, "need": round(need, 3), "room": round(room, 3),
+            "why": "needs about %.2f USD of work room before %s, %.2f is free then" % (need, _hhmm(dl), max(0.0, room)),
+            "offer": {"later_by": later, "first_part": round(part, 2) if part >= 0.2 else 0.0, "queue": later is None}}
+
+
+def _hhmm(t):
+    return time.strftime("%a %d %b %H:%M UTC", time.gmtime(float(t)))
+
+
+def _offer_facts(est, F):
+    """the facts of a counter-offer, for his own words (never a sentence for the person)"""
+    o = F.get("offer") or {}
+    L = ["it does not fit before %s (%s)" % (_hhmm(est["deadline"]), est["deadline_basis"])]
+    if o.get("later_by"):
+        L.append("it fits if it is ready by %s" % _hhmm(o["later_by"]))
+    if o.get("first_part"):
+        L.append("a smaller first delivery (about %d%% of it) fits by the original time" % int(100 * o["first_part"]))
+    if o.get("queue"):
+        L.append("no time in the next two weeks fits: it can wait in line and start when room frees - say so plainly")
+    return "; ".join(L) + " - offer them that and ask which they prefer; never say yes to the original time"
+
+
+def _replan(mid, now=None):
+    """(re)reserve a job's room from its estimate and its real deadline (the earliest time given, else its estimate's).
+    The guard keeps what is already consumed. -> the guard's answer {"ok", "would_refuse", "remaining"} or None"""
+    now = now or time.time()
+    m = get(mid)
+    if not m or m.get("status") not in OPEN or not _guard_ok():
+        return None
+    c = m.get("cap")
+    if not c:
+        c = estimate(m.get("what") or "", paid=bool(m.get("paid") or m.get("ref")), deadline=m.get("by"), now=now)
+        _mut(lambda d: [x.__setitem__("cap", dict(c)) for x in d["missions"] if x["id"] == mid and not x.get("cap")])
+        c = (get(mid) or {}).get("cap") or c
+    import kino_spend_guard as _G
+    dl = float(m.get("by") or c["deadline"])
+    if m.get("repeat_h") and dl < now:
+        dl = now + float(m["repeat_h"]) * 3600          # a recurring watch: the next round
+    elif dl < now:
+        dl = now + 12 * 3600                            # late and still open: its room stays held while it is finished
+    e, v, dp = _usd(c)
+    for _i in range(4):                        # a guard file held a moment by a reader (Windows) is not a refusal
+        ok, rec = _G.mission_reserve(mid, exec_usd=e, verify_usd=v, deps_usd=dp, recovery=RECOVERY, deadline=dl, payer="plan",
+                                     lane="jobs", note="%s %d+%d steps" % (c["kind"], c["steps"], c.get("verify_steps") or 0))
+        if ok or not str(rec).startswith("guard error"):
+            break
+        time.sleep(0.1 * (_i + 1))
+    r = {"ok": bool(ok), "t": round(now), "deadline": round(dl)}
+    if ok and isinstance(rec, dict):
+        r.update(total=rec.get("total"), consumed=rec.get("consumed"), remaining=rec.get("remaining"), would_refuse=rec.get("would_refuse"))
+    else:
+        r["refused"] = str(rec)[:160]
+    _mut(lambda d: [x["cap"].__setitem__("reserved", r) for x in d["missions"] if x["id"] == mid and x.get("cap")])
+    if r.get("would_refuse") and _G.capacity_mode() == "shadow":
+        _cap_log("SHADOW %s would not fit: %s" % (mid, r["would_refuse"]))
+    return r
+
+
+def progress(ids, steps, now=None):
+    """2026-12-09 (owner: "recalculate as work progresses ... re-estimate upward and continue"): after a work session on these
+    jobs - its steps are counted on them, the plan grows when it proves too small, the room is re-reserved (the guard keeps
+    what was consumed: real calls with the job's id are booked automatically), and a deadline the remaining work can no
+    longer meet is brought to him ONCE a day, early, to tell the person honestly."""
+    now = now or time.time()
+    ids = [i for i in (ids or []) if i]
+    if not ids:
+        return []
+    share = float(steps or 0) / len(ids)
+    out = []
+    for mid in ids:
+        m = get(mid)
+        if not m:
+            continue
+        if not m.get("cap"):
+            _replan(mid, now)                      # an older job: sized now (one reading), then counted
+        grew = {}
+
+        def f(d, mid=mid, grew=grew):
+            for x in d["missions"]:
+                c = x.get("cap")
+                if x["id"] != mid or not c:
+                    continue
+                c["done_steps"] = round(float(c.get("done_steps") or 0) + share, 2)
+                c["sittings"] = int(c.get("sittings") or 0) + 1
+                if x["status"] in OPEN and c["done_steps"] >= GROW * float(c["steps"]):
+                    new = int(max(float(c["steps"]) * 1.5, c["done_steps"] + 2 * share) + 0.999)
+                    c.setdefault("revisions", []).append({"t": round(now), "from": c["steps"], "to": new,
+                                                          "why": "%.0f steps done, still open" % c["done_steps"]})
+                    c["revisions"] = c["revisions"][-10:]
+                    grew.update(old=c["steps"], new=new)
+                    c["steps"] = new
+        _mut(f)
+        r = _replan(mid, now) if (get(mid) or {}).get("status") in OPEN else None
+        if grew:
+            _cap_log("GREW %s %s -> %s steps" % (mid, grew["old"], grew["new"]))
+        _risk(mid, r, now)
+        out.append((mid, grew or None, r))
+    return out
+
+
+def _risk(mid, r, now=None):
+    """a deadline the job can no longer meet - by its own remaining work at his real pace, or (capacity_mode on) by the
+    room he has - reaches his journal for this person once a day, with the facts; his own words tell them"""
+    now = now or time.time()
+    m = get(mid) or {}
+    c = m.get("cap") or {}
+    if m.get("status") not in OPEN or not c:
+        return False
+    dl = float(m.get("by") or c.get("deadline") or 0)
+    left = max(0.0, float(c["steps"]) + float(c.get("verify_steps") or 0) - float(c.get("done_steps") or 0))
+    try:
+        import kino_commit as _KCp
+        P = _KCp.pace()
+        sit = max(1, int(_KCp.sitting_steps()))
+        eta = now + left * P["step_s"] + (left / sit) * P["gap_s"]
+    except Exception:
+        eta = now
+    told_as = m.get("by") or c.get("deadline_basis") in ("asked by the person", "the time already given")
+    late = bool(dl) and eta > dl and told_as
+    try:
+        import kino_spend_guard as _G
+        tight = bool(r and (not r.get("ok") or r.get("would_refuse"))) and _G.capacity_mode() == "on"
+    except Exception:
+        tight = False
+    if not (late or tight):
+        return False
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    if c.get("risk_day") == day:
+        return False
+    _mut(lambda d: [x["cap"].__setitem__("risk_day", day) for x in d["missions"] if x["id"] == mid and x.get("cap")])
+    _cap_log("AT RISK %s late=%s tight=%s eta=%s by=%s" % (mid, late, tight, _hhmm(eta), _hhmm(dl) if dl else "-"))
+    feedback(m.get("uid"), "The job \"%s\" is bigger than planned: about %d steps of work are left (%d done). %s Do not leave "
+                           "them waiting and do not drop it: tell them now, plainly, with the real time - or a smaller first "
+                           "piece sooner - and keep going." % (
+                               str(m.get("title") or m.get("what"))[:80], left, float(c.get("done_steps") or 0),
+                               ("At my real pace it would be ready about %s, after the time they expect (%s)." % (_hhmm(eta), _hhmm(dl)))
+                               if late else ("My work room before %s is already held by other jobs." % _hhmm(dl))))
+    return True
 
 
 def choices(lines):
@@ -219,6 +532,7 @@ def promised_by(mid, due):
                 m["by"] = min(float(m.get("by") or 9e18), float(due))
     try:
         _mut(f)
+        threading.Thread(target=_replan, args=(mid,), daemon=True).start()     # 12-09: the room is held until THAT time
     except Exception:
         pass
 
@@ -266,7 +580,7 @@ def _refund_failed(m, status, why=""):
         return None
 
 
-def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None):
+def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadline=None, ask=None):
     """2026-12-07 MONETISATION V2 (owner: "Never promise execution unless the mission has actually been accepted by the execution
     system"; "replace the three-free-mission restriction with intelligent resource-based management"): the ONE door a job
     promised in chat goes through.
@@ -275,10 +589,19 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None):
       2. the technical workload limit (jobs active at once) -> held, he is told;
       3. an unpaid job needs the goodwill budget (kino_economy.goodwill_ok) -> if spent, he is told to quote or wait;
       4. otherwise a new job.
-    -> {"ok", "mid", "joined", "why"}. Every refusal reaches his journal; nothing is ever refused for being free alone."""
+      5. (2026-12-09, owner: "reservations must be enforceable BEFORE Kino commits") the job is sized (estimate: its kind,
+         complexity, dependencies, verification, real deadline) and must FIT the work room before that deadline. With
+         capacity_mode "on" a job that does not fit is not opened: he gets the facts of a counter-offer (the time it fits,
+         a smaller first delivery, or waiting in line) in "why" / "offer" and in his journal - never a silent yes, never a
+         silent no. Otherwise (shadow / off) what would have happened is only logged and the job opens as before.
+    deadline: a time already given for it (a promise's due). -> {"ok", "mid", "joined", "why", ("offer")}. Every refusal
+    reaches his journal; nothing is ever refused for being free alone."""
     what = " ".join(str(what or "").split())
     if not what:
         return {"ok": False, "why": "empty"}
+    _eb = {}
+    _et = threading.Thread(target=lambda: _eb.update(e=estimate(what, ask=ask, deadline=deadline)), daemon=True)
+    _et.start()                                # sized while the project judge reads (no added wait in the reply)
     info = {}
     try:
         same = (judge or (lambda u, c, t: which_job(u, c, t, delivered_paid=True, info=info)))(uid, cid, what)
@@ -326,10 +649,13 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None):
         wake(same)
         return {"ok": True, "mid": same, "joined": True, "why": "same project"}
 
-    def no(why):
+    def no(why, offer=None):
         feedback(uid, "I could NOT start a job I offered (%s): \"%s\". I must say so plainly and never say I am working on it."
                  % (why, what[:160]))
-        return {"ok": False, "mid": None, "joined": False, "why": why}
+        r = {"ok": False, "mid": None, "joined": False, "why": why}
+        if offer:
+            r["offer"] = offer
+        return r
 
     if sum(1 for m in for_uid(uid) if active(m)) >= MAX_OPEN_PER_PERSON:
         return no("%d jobs already active for this person - technical workload limit, one must finish first" % MAX_OPEN_PER_PERSON)
@@ -345,9 +671,44 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None):
         ok, why = True, ""
     if not ok:
         return no("free-help budget used: %s - offer a fair quote for it, or say when I can do it free" % why)
-    mid = create(uid, cid, what, name=name, lang=lang)
+    _et.join(20)                               # never a long wait in the reply: no reading yet -> the large default now,
+    est = _eb.get("e") or estimate(what, ask=lambda s, u: None, deadline=deadline)    # the real size when it lands (below)
+    late_read = not _eb.get("e")
+    of = _OFFERS.get((uid, cid))
+    if of and time.time() - of["t"] < 48 * 3600 and not deadline and (of["what"] == what or _alike(what, of["what"], 0.70)):
+        if of.get("later_by") and of["later_by"] > est["deadline"]:   # the later time he offered, brought back = their yes
+            est.update(deadline=round(of["later_by"]), deadline_basis="the later time offered to them")
+    try:
+        import kino_spend_guard as _Gm
+        mode = _Gm.capacity_mode()
+    except Exception:
+        mode = "off"
+    F = fit(est) if (_guard_ok() and mode != "off") else {"ok": True, "offer": None}
+    if not F["ok"]:
+        _cap_log("%s %s/%s %s %d+%d steps by %s: %s | offer %s" % ("REFUSED" if mode == "on" else "WOULD_REFUSE (shadow)", uid, cid,
+                 est["kind"], est["steps"], est["verify_steps"], _hhmm(est["deadline"]), F["why"], json.dumps(F["offer"])))
+        if mode == "on":
+            _OFFERS[(uid, cid)] = {"t": time.time(), "what": what, "later_by": (F["offer"] or {}).get("later_by")}
+            return no("no work room for it in time: " + _offer_facts(est, F), offer=dict(F["offer"] or {}, need=F["need"], deadline=est["deadline"]))
+    est["fit"] = {"ok": F["ok"], "mode": mode, "why": F.get("why") or ""}
+    mid = create(uid, cid, what, name=name, lang=lang, est=est)
     if not mid:
         return no("the job system did not accept it")
+    _OFFERS.pop((uid, cid), None)
+    if late_read:
+        def _later(mid=mid):
+            _et.join(90)
+            e2 = _eb.get("e")
+            if e2:
+                _mut(lambda d: [x.__setitem__("cap", dict(e2, done_steps=float((x.get("cap") or {}).get("done_steps") or 0)))
+                                for x in d["missions"] if x["id"] == mid])
+                _replan(mid)
+        threading.Thread(target=_later, daemon=True).start()
+    rr = ((get(mid) or {}).get("cap") or {}).get("reserved") or {}
+    if rr and not rr.get("ok"):                 # the room went to another job in the same second: said, not hidden
+        _cap_log("RESERVE FAILED after the fit %s: %s" % (mid, rr.get("refused")))
+        feedback(uid, "The job \"%s\" is open but its work room could not be held (%s): give them no firm time yet - say when "
+                      "you will come back with a real one." % (what[:80], rr.get("refused")))
     threading.Thread(target=_know_it, args=(mid, uid, what), daemon=True).start()
     return {"ok": True, "mid": mid, "joined": False, "why": "new"}
 

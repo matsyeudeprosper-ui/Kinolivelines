@@ -379,6 +379,128 @@ def _last_main(d):
     return max([float(x["t"]) for x in d.get("sessions") or [] if x.get("care") not in ("lab", "missions")] or [0])
 
 
+# 2026-12-09 (owner, "the professional circle runs by itself - nobody pushes it"): the top actionable item of his work agenda
+# (kino_agenda) becomes a kept session - through the desk pause too, ahead of development - as long as the spend guard has
+# room. Each item keeps its last session (kino_work.json agenda_seen {key: {t, sig, n}}): it comes back only when it CHANGED
+# (a new sig) or its retry time passed; after AGENDA_MAX sessions on the same unchanged item it waits for a change (the last
+# try is told to find out what blocks it). A mission's own work stays in the missions lane.
+AGENDA_RETRY_H = {"customer": 4, "owed": 3, "money": 24, "deadline": 12, "follow": 48, "bounty": 3, "apply": 24, "strategy": 48,
+                  "owner": 72}
+AGENDA_MAX = {"owner": 1, "strategy": 2}            # others: AGENDA_MAX_N
+AGENDA_MAX_N = 4
+AGENDA_GAP_S = 900                                  # never two main-lane sessions closer than this for the agenda
+AGENDA_DAY = 24                                     # agenda sessions a day at most (each item is paced on its own too)
+AGENDA_MIN_STEPS = 10                               # the jobs room he keeps for people's work before he starts one
+AGENDA_TASK = ("An item of my work agenda needs me now [{kind}]: {what}. Why: {why}. NEXT STEP: {next}. I do exactly this next "
+               "step now, within my own authority (my own address, my own accounts, my own work). Real money, a signature or a "
+               "commitment for Kinoverse are never mine: for those I ask Matsy once (action ask) and stop there. When the step is "
+               "done - or cannot be done - I say plainly in my summary what happened and what the next move is, and whose.")
+AGENDA_STUCK = (" This is my {n}th session on this item and nothing has changed since the first: before doing the same thing "
+                "again I find out WHAT BLOCKS IT (wrong address? no answer possible? a step only Matsy can take? not worth it?) "
+                "and either remove the block, ask Matsy once, or write in my summary that I let it rest and why.")
+_AGC = {"t": 0.0, "rows": []}
+_CIRC = {"busy": False, "t": 0.0}
+
+
+def _agenda_rows(now):
+    if now - _AGC["t"] > 60:
+        try:
+            import kino_agenda as KAGp
+            _AGC["rows"] = KAGp.items(now)[0]
+        except Exception:
+            _AGC["rows"] = []
+        _AGC["t"] = now
+    return _AGC["rows"]
+
+
+def agenda_pick(now=None, d=None):
+    """-> a next_task dict for the most valuable agenda item he can move now, or None. Reads only (marks nothing)."""
+    now = now or time.time()
+    d = d if d is not None else _load()
+    if now - float(_last_main(d)) < AGENDA_GAP_S:
+        return None
+    if sum(1 for s in d.get("sessions") or [] if s.get("agenda_key") and now - float(s.get("t") or 0) < 86400) >= AGENDA_DAY:
+        return None
+    try:
+        import kino_spend_guard as SGa
+        if SGa.closed("desk"):
+            return None
+        _wr = SGa.work_room()
+        if _wr.get("blind") or int(_wr.get("steps") or 0) < AGENDA_MIN_STEPS:
+            return None                                 # the room left is kept for the work he owes people
+    except Exception:
+        return None                                     # capacity unknown: the agenda waits (the missions lane still runs)
+    night = 1 <= time.gmtime(now + 3600).tm_hour < 7
+    seen = d.get("agenda_seen") or {}
+    _lb = max([float(s["t"]) for s in d.get("sessions") or [] if s.get("care") == "bounty"] or [0])
+    for r in _agenda_rows(now):
+        act, key, kind = r.get("act"), r.get("key"), r.get("kind")
+        if not act or not key or r.get("job"):
+            continue
+        if night and kind not in ("customer", "owed"):
+            continue
+        s = seen.get(key) or {}
+        mx = 1 if act == "owner" else AGENDA_MAX.get(kind, AGENDA_MAX_N)
+        same = s.get("sig") == r.get("sig")
+        last = max(float(s.get("t") or 0), _lb if kind == "bounty" else 0.0)
+        if same and int(s.get("n") or 0) >= mx:
+            continue                                    # done all it could on it as it is - waits for something to change
+        if (same or kind == "bounty") and now - last < AGENDA_RETRY_H.get(kind, 12) * 3600:
+            continue
+        n = int(s.get("n") or 0) + 1 if same else 1
+        do = AGENDA_TASK.format(kind=kind, what=str(r.get("what") or "")[:200], why=str(r.get("why") or "")[:300],
+                                next=str(r.get("next") or "")[:400])
+        care = "agenda"
+        if kind == "bounty":
+            try:
+                import kino_bounty as KBa
+                _bt = KBa.desk_task()
+                if _bt:
+                    do, care = _bt + "\n\n(my agenda: " + str(r.get("next") or "")[:300] + ")", "bounty"
+            except Exception:
+                pass
+        if n >= 2 and n >= mx and act != "owner":
+            do += AGENDA_STUCK.format(n=n)
+        return {"do": do, "project": "my work", "why": "my work agenda: %s - %s" % (kind, str(r.get("what") or "")[:120]),
+                "care": care, "agenda_key": key, "agenda_sig": r.get("sig"), "agenda_n": n}
+    return None
+
+
+def _agenda_mark(nt, now):
+    def f(d):
+        A = d.setdefault("agenda_seen", {})
+        A[nt["agenda_key"]] = {"t": now, "sig": nt.get("agenda_sig"), "n": int(nt.get("agenda_n") or 1)}
+        if len(A) > 300:                                # forget the oldest
+            for k in sorted(A, key=lambda k: float(A[k].get("t") or 0))[:len(A) - 300]:
+                A.pop(k, None)
+    _mut(f)
+    _AGC["t"] = 0.0
+
+
+def _circle_bg(now):
+    """2026-12-09 (owner: nothing waits for midnight): the cheap moves between stations (kino_agenda.refresh) and his own
+    strategy review (kino_strategy.tick) - from the desk tick, in a daemon thread, never holding a lock of this module"""
+    if _CIRC["busy"] or now - _CIRC["t"] < 110:
+        return False
+    _CIRC["busy"], _CIRC["t"] = True, now
+
+    def go():
+        try:
+            import kino_agenda as KAGr
+            KAGr.refresh(now)
+        except Exception:
+            pass
+        try:
+            import kino_strategy as KSr
+            KSr.tick_bg(now)
+        except Exception:
+            pass
+        finally:
+            _CIRC["busy"] = False
+    threading.Thread(target=go, daemon=True, name="kino-circle").start()
+    return True
+
+
 def _fallback():
     """2026-11-13 (watch: 600 Ollama calls in 4 h - 23 identical requests to Matsy, invented facts): while the backup brain
     answers, his desk rests - chats go on, background work waits for Claude"""
@@ -610,6 +732,7 @@ def due(person, ctx, now=None):
     if _fallback():
         return False
     now = now or time.time()
+    _circle_bg(now)                            # 2026-12-09: every desk tick, busy or not (its own daemon thread)
     if _BUSY["on"]:
         return False
     d = _load()
@@ -624,6 +747,8 @@ def due(person, ctx, now=None):
     # day's sessions (2026-11-01: a busy Sunday used up the day's count and the first review never happened)
     _fr = time.gmtime(now + 3600)
     if _memory_call(d, now):
+        return True
+    if agenda_pick(now, d):                    # 2026-12-09 (owner): a customer, owed work, money, a deadline... before his rhythm
         return True
     # 2026-11-12: client missions have their own lane now (mission_now / mission_task) - they never queue behind his rhythm
     try:                                       # 2026-11-07 (final review): someone answered him online - he answers first, at any
@@ -1071,6 +1196,20 @@ def _mind(person, uid):
         L.append(KAG.block())
     except Exception:
         pass
+    try:                                       # 2026-12-09 (owner #4): his own reviews of his real funnel and what they taught him
+        import kino_strategy as KST
+        _sb = KST.block()
+        if _sb:
+            L.append(_sb)
+    except Exception:
+        pass
+    try:                                       # 2026-12-09 (owner #3): where each accepted piece of work stands - produced, accessible,
+        import kino_register as KRl            # tested, requirements met, delivered, accepted - and what is missing
+        _lt = KRl.ladder_text(limit=6)
+        if _lt and _lt.strip():
+            L.append("WORK IN DELIVERY (stages proven so far, and the next one):\n" + _lt[:1800])
+    except Exception:
+        pass
     try:
         import kino_selfmodel as KSF
         P = KSF._P(KSF._load(), person)
@@ -1348,7 +1487,7 @@ ON_BEHALF = {"email": "contact", "fbhand": "contact", "xhand": "contact", "teleg
              "help_task": "contact", "help_ask": "contact", "help_offer": "contact", "social_post": "contact",
              "social_reply": "contact", "ads_boost": "purchase", "deploy": "publish", "domain": "commit"}
 NEEDS_MISSION = ("email", "fbhand", "help_task", "help_ask", "help_offer")     # third parties: never loose in a missions session
-OWN_CARES = ("market", "friends", "cards", "wall", "lab", "memory", "replies", "team", "own")   # his own business sessions
+OWN_CARES = ("market", "friends", "cards", "wall", "lab", "memory", "replies", "team", "own", "agenda")   # his own business sessions (agenda = 2026-12-09, same as "own")
 # 2026-12-08 round 3: EVERY consequential action has exactly one gate, named here (a test checks the table is complete):
 #   "authority"  = _not_delegated (their recorded yes for that mission / his own business session)
 #   "prepaid"    = the person paid for exactly that item + the owner places it by hand (buy_request) + authority.use
@@ -1788,6 +1927,15 @@ def _act0(j, person, W=None):
                             "work is kept, pending verification - run qa again later; do not call it delivered or checked" % _eye[:120])
                 _eye = ("\nWHAT THE PAGE LOOKS LIKE (phone, then computer) - this is part of the check: anything wrong here is "
                         "fixed before delivery, then qa again:\n" + _eye)
+                try:                       # 2026-12-09 (owner #3): requirements judged independently against the ACCEPTED offer
+                    import kino_register as KRv
+                    _vd = KRv.verify_delivery(who, url=r["url"], expect=[e for e in (ex if isinstance(ex, list) else []) if isinstance(e, dict)] or None)
+                    if _vd.get("why") != "no such deal":
+                        _eye += ("\nREQUIREMENTS CHECK (independent, against the accepted offer): " + (
+                            "all agreed requirements met - stage %s" % _vd.get("reached") if _vd.get("ok") else "NOT met - %s%s" % (
+                                _vd.get("why"), (" | to fix: " + "; ".join(_vd.get("gaps") or [])) if _vd.get("gaps") else "")))
+                except Exception as _e:
+                    _eye += "\nREQUIREMENTS CHECK could not run (%s) - not verified" % str(_e)[:80]
             return (("the delivery check passed (opened on a phone and a computer)" if r["ok"] else
                      "the delivery check found - fix ALL of it before anyone sees the page: " + "; ".join(r["issues"])) +
                     ((" | also worth knowing: " + "; ".join(r.get("notes") or [])) if r.get("notes") else "") + _eye)
@@ -2300,6 +2448,20 @@ def _step(W, ctx, log, talk=None, new=None):
     return j
 
 
+def owed_words():
+    """spoken promises of work still open, due within a day, that NO job carries (the owner's own, or ones the job system
+    could not take / could not read) -> [what], soonest first. A member's promise is first read and turned into a job by
+    kino_commit.link_words - the missions lane does those."""
+    try:
+        import kino_commit as _KCo
+        _end = time.time() + 86400
+        L = [x for x in _KCo.open_for() if x.get("kind") in ("check", "other") and float(x.get("due") or 0) < _end and (
+             x.get("uid") == "kino" or x.get("link") == "refused" or int(x.get("link_tries") or 0) >= 3)]
+        return [x["what"][:100] for x in sorted(L, key=lambda x: float(x["due"]))][:5]
+    except Exception:
+        return []
+
+
 def session(W, person, uid, log=None, task=None, project="", lane="on", care=None, why=None):
     """one work session -> summary dict or None (lane "on" = the main one, "lab" = the trading lab, side by side)"""
     if _BUSY[lane]:
@@ -2328,7 +2490,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         pass
     try:
         mind = _mind(person, uid)
-        nt = None if (task or lane != "on") else _load().get("next_task")     # 2026-11-01: a session his rhythm set
+        _ag = None if (task or lane != "on") else agenda_pick(t0)    # 2026-12-09: his agenda first (a queued next_task waits)
+        nt = None if (task or lane != "on" or _ag) else _load().get("next_task")     # 2026-11-01: a session his rhythm set
         if nt:
             _mut(lambda d: d.pop("next_task", None))
             if hunt_paused() and (nt.get("care") in ("market", "cards") or "hunt" in str(nt.get("why") or "").lower()):
@@ -2339,6 +2502,9 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 nt = dict(nt, do=DAY_HUNT)
             elif nt and "night hunt" in str(nt.get("why") or ""):
                 nt = dict(nt, do=NIGHT_HUNT)
+        if _ag:
+            nt = _ag
+            _agenda_mark(_ag, t0)
         if not task and not nt and hunt_paused():          # (29/11: this note had split the block above - nt.get on None)
             mind += ("\nMATSY 28/11: your business hunting (client hunt, making yourself known, postcards, cold emails to "
                      "businesses) is PAUSED until he and you talk about a new direction. Choose anything else. Answering "
@@ -2346,9 +2512,17 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         if desk_paused() and lane != "owner":
             # 2026-11-29 (owner: "pause all heavy desk work while we complete development projects, then switch it back on"):
             # only his development, members' jobs (missions) and friends run; an order from Matsy (#travail) always runs
-            _keep = (nt or {}).get("care") in ("friends", "missions", "bounty") or care in ("friends", "missions", "bounty") or \
+            _keep = (nt or {}).get("care") in ("friends", "missions", "bounty", "owed", "agenda") or care in ("friends", "missions", "bounty", "owed") or \
+                bool((nt or {}).get("agenda_key")) or \
                 str(project or "").strip().lower() == "my development" or (task and not care and lane == "on") or \
                 (not hunt_paused() and "hunt" in str((nt or {}).get("why") or "") and (nt or {}).get("do") in (DAY_HUNT, NIGHT_HUNT))   # 2026-12-09 owner "Operation First Revenue": the client hunt (warm customers first) runs through the desk pause
+            if not _keep and not task and not nt:
+                # 2026-12-09 (owner: "Do not allow development ... to unnecessarily delay real professional
+                # responsibilities"): work he OWES someone today goes before the pause and before his lab
+                _ow = owed_words()
+                if _ow:
+                    nt, _keep = {"do": "the work I promised and still owe today: " + " ; ".join(_ow), "care": "owed",
+                                 "why": "owed work comes before development (Matsy 09/12)"}, True
             if not _keep:
                 import kino_evolve as KEv
                 if not task and KEv.dev_waiting():
@@ -2367,6 +2541,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             rec["night"] = True
         if isinstance(ch, dict) and ch.get("care"):
             rec["care"] = ch["care"]
+        if isinstance(ch, dict) and ch.get("agenda_key"):
+            rec["agenda_key"] = str(ch["agenda_key"])[:120]
         try:                                   # 2026-11-27 (owner, option 3): which brain the desk may use this session
             import robot_warm as _RWd
             _low = str(rec.get("care") or "") in ("wall", "memory", "cards") or any(
@@ -2667,6 +2843,13 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 p.update(status="active", last=time.time(), next=rec["summary"][:300])
         _mut(f)
         _log("%s DONE %d steps %ds | %s" % (person, len(rec["steps"]), rec["s"], rec["summary"][:200]))
+        try:                                       # 2026-12-09 (owner: "recalculate as work progresses"): the jobs this
+            if rec.get("care") == "missions":      # sitting served count its steps; their plan and room are re-estimated
+                import kino_missions as _KMp
+                _pids = [x for x in str(getattr(__import__("robot_warm")._TL, "job", "") or "").split(",") if x]
+                threading.Thread(target=_KMp.progress, args=(_pids, len(rec["steps"])), daemon=True).start()
+        except Exception:
+            pass
         try:                                       # 2026-11-22: a round with people = what was waiting has been read
             if str(rec.get("care") or "") == "friends" or "people" in str(rec.get("do") or rec.get("task") or "")[:60].lower():
                 import kino_online as KONs

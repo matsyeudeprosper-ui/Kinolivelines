@@ -238,8 +238,23 @@ def _capacity_on():
     """2026-12-09 (owner #1): with kino_spend_guard capacity_mode "on", plan-equivalent dollars are a metric - the day-dollar
     budget of the background stops gating (the provider's real capacity does, in the spend guard); hourly call count and
     the failure pause stay"""
+    try:                                     # 2026-12-09 (staged rollout): only once the new ledgers decide EVERY lane
+        return __import__("kino_spend_guard").capacity_on()
+    except Exception:
+        return False
+
+
+# 2026-12-09 (owner: "each provider's limits and recovery windows treated independently"): a backup inside ITS OWN limit
+# window (its own words, its own reset time, shared by every process through kino_provider_limits.json) is skipped until
+# then - Codex at its limit never costs a waiting person 40 s, and never stops the Claude plan (or the reverse). Only with
+# the new ledgers on (capacity_mode "on"); "shadow"/"off" = the routing as before.
+_PV_OF = {"claude_api": "claude_api", "codex": "codex", "openai": "openai_api", "ollama": "ollama", "free": "free"}
+
+
+def _limited(name):
     try:
-        return __import__("kino_spend_guard").capacity_mode() == "on"
+        _SGl = __import__("kino_spend_guard")
+        return _SGl.capacity_mode() == "on" and bool(_SGl.provider_limited(_PV_OF.get(name, name)))
     except Exception:
         return False
 
@@ -792,7 +807,7 @@ _DESK_FAILS = {"codex": 0, "openai": 0, "until_codex": 0.0, "until_openai": 0.0}
 def _desk_offload(system, user, model, timeout, log, src):
     """background desk work off the Claude plan -> text or None (then Claude answers as before)"""
     now = time.time()
-    if now >= _DESK_FAILS["until_codex"]:
+    if now >= _DESK_FAILS["until_codex"] and not _limited("codex"):
         r = _codex(system, user, max(int(timeout or 150), 180), log, "desk:" + src)
         if r:
             _DESK_FAILS["codex"] = 0
@@ -800,7 +815,7 @@ def _desk_offload(system, user, model, timeout, log, src):
         _DESK_FAILS["codex"] += 1
         if _DESK_FAILS["codex"] >= 3:                  # Codex down or its plan limit reached: rest it 30 min
             _DESK_FAILS["until_codex"], _DESK_FAILS["codex"] = now + 1800, 0
-    if now >= _DESK_FAILS["until_openai"] and _cash_ok():
+    if now >= _DESK_FAILS["until_openai"] and _cash_ok() and not _limited("openai"):
         try:
             import robot_openai as _ROd
             r = _ROd.ask_text(system, user, model, timeout, log, None)
@@ -815,7 +830,7 @@ def _desk_offload(system, user, model, timeout, log, src):
     # 2026-11-27 (owner, option 3: the desk was 53 % of the Claude plan, Codex mostly empty): low-stakes desk work (his lab,
     # his look back, his own wall, cards) goes to the free brain before Claude; anything that touches people (business
     # emails, client jobs, friends, market) stays on Claude - kino_work.session sets the flag from its own task tags
-    if getattr(_TL, "desk_free", False) and now >= _DESK_FAILS.get("until_free", 0):
+    if getattr(_TL, "desk_free", False) and now >= _DESK_FAILS.get("until_free", 0) and not _limited("free"):
         r = _freellm(system, user, timeout, log, "desk:" + src)
         if r:
             _DESK_FAILS["free"] = 0
@@ -951,7 +966,7 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
         chain = [(n, f) for n, f in chain if n in ("claude_api", "codex")] or \
                 [(n, _fn[n]) for n in ("claude_api", "codex")]
     for name, fn in chain:
-        if time.time() < _BK_DOWN.get(name, 0) or hard_down(name):
+        if time.time() < _BK_DOWN.get(name, 0) or hard_down(name) or _limited(name):
             continue
         _t0b = time.time()
         try:
@@ -1000,10 +1015,20 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
     cash = (getattr(_TL, "brain", None) == "openai") or (bool(getattr(_TL, "api", False)) and not hard_down("claude_api")
                                                         and time.time() > _RA_DOWN["until"])
     _job = getattr(_TL, "job", "") or ""      # 2026-12-09 (owner #2): a mission's own calls may use its reservation
-    rid, why = _SG.reserve(lane, model, api=cash, job=_job)
+    # 2026-12-09 (per provider): who really serves a real-money call (OpenAI when his brain is set to it); and what the call
+    # is FOR (caller + its prompt) - the new ledgers' repeat guard stops an engine sending the same prompt again and again
+    _pv = "openai_api" if cash and getattr(_TL, "brain", None) == "openai" else None
+    _purp = None
+    if lane not in ("talk", "jobs") and not member:
+        try:
+            import hashlib as _hl
+            _purp = "%s:%s" % (src, _hl.sha1(("%s\x00%s" % (system, user)).encode("utf-8", "replace")).hexdigest()[:12])
+        except Exception:
+            _purp = None
+    rid, why = _SG.reserve(lane, model, api=cash, job=_job, provider=_pv, purpose=_purp)
     if rid is None and cash:                  # only the real-money route is full: the same call on the plan instead
         _prev_api = getattr(_TL, "api", False)
-        rid, why2 = _SG.reserve(lane, model, api=False, job=_job)
+        rid, why2 = _SG.reserve(lane, model, api=False, job=_job, purpose=_purp)
         if rid is not None:
             _TL.no_cash = True
             try:
@@ -1018,7 +1043,10 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
                                     "src": src, "skip": "ceiling", "why": why, "lane": lane}) + "\n")
         except Exception:
             pass
-        if lane == "talk" or member:          # a person is waiting: answered by the zero-cost chain, never left alone
+        # 2026-12-09 (owner: "customer commitments and member conversations protected"): the plan's OWN limit (new ledgers)
+        # - work owed to a person keeps going on the zero-cost chain too (never real money: no_cash); optional lanes and
+        # analysers pause until the reset (their refusal says when)
+        if lane == "talk" or member or (lane == "jobs" and str(why or "").startswith("provider limit")):
             _TL.no_cash = True
             try:
                 return _backup(system, user, timeout, log, model, on_text)

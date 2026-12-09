@@ -23,6 +23,8 @@ def check(name, cond):
 d = tempfile.mkdtemp()
 I.STORE, I.LOG = os.path.join(d, "inc.json"), os.path.join(d, "inc.log")
 KB.LOG = os.path.join(d, "b.log")
+import kino_calib as KC
+KC.STORE = os.path.join(d, "calib.json")          # 2026-12-09: the calibration ledger too (was the live one)
 I.set_account("bountyhub", "ready", "synthetic")
 ROOM = {"steps": 400}
 KB._room = lambda: (dict(ROOM), 0.05)

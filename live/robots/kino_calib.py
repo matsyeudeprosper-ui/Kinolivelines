@@ -200,3 +200,112 @@ def block(opps=None):
     lines.append("My odds once I apply: %.0f%% (%s, %d finished)%s" % (
         100 * p["p"], p["basis"], p["n"], "" if c["brier"] is None else "; calibration Brier %.2f" % c["brier"]))
     return "\n".join(lines)
+
+
+
+# ------------------------------------------------------------------------------------------------ commercial judgement
+# 2026-12-09 (owner point 5: "not excessively conservative. Distinguish real cash cost from plan-equivalent compute
+# estimates ... A small job can be worth it for: first reference, experience, reusable capability, long-term customer,
+# access to future work, credibility - value these explicitly but bounded ... calibrate through measured outcomes").
+#
+# CASH  = money that really leaves: API calls paid per token (the share of work steps that fall back to a cash payer) and
+#         outside charges named on the job (a domain, a paid API). Plan use (Claude Max / Codex subscription) is NOT cash -
+#         it is capacity, already guarded by kino_spend_guard.work_room(); it is reported beside, never subtracted as money.
+# VALUE = p x net payout - cash + strategic value (bounded, decaying, switched off when a kind has proved unprofitable).
+STEP_USD = 0.05                      # plan-equivalent USD per work step (kino_spend_guard.STEP_USD, measured)
+CASH_SHARE = 0.10                    # share of work steps paid in cash (API fallback). Measured 30 d to 12-07: 17 USD cash for
+                                     # everything Kino did, the desk almost all on plan - 0.10 is the prudent side
+STRAT = {                            # USD-equivalent of each strategic reason at FULL strength (first time in that kind)
+    "first_reference": 3.0,          # a first paid, delivered job in this kind = a reference he can show
+    "new_capability": 1.5,           # first job of a kind he has never done: a reusable capability
+    "repeat_customer": 2.5,          # the judge saw ongoing / recurring work (x the odds)
+    "new_source": 1.0,               # first win on a source opens its future work
+    "public_credibility": 1.0,       # public, visible proof (a merged pull request, a public site)
+}
+STRAT_ABS_CAP = 6.0                  # never more than this in total, whatever the job
+STRAT_MULT = 3.0                     # ... and never more than this x the job's own cost (cash, with a 1 USD floor)
+STRAT_FLOOR = 1.0
+STRAT_HALF = 1                       # each reference already held in the kind halves the reference/capability value
+PUBLIC_KINDS = ("code", "website")
+
+
+def cash_cost(minutes=None, steps=None, external_usd=0.0, cash_share=None, step_usd=None):
+    """-> {cash_usd, plan_equiv_usd, steps}. steps default: ~1 a minute +60 % (self-review, tests, one recovery) +10"""
+    st = int(steps) if steps is not None else int(max(5, float(minutes or 60)) * 1.6) + 10
+    su = STEP_USD if step_usd is None else float(step_usd)
+    sh = CASH_SHARE if cash_share is None else float(cash_share)
+    plan = round(st * su, 2)
+    return {"steps": st, "plan_equiv_usd": plan, "cash_usd": round(plan * sh + max(0.0, float(external_usd or 0)), 2)}
+
+
+def kind_history(kind, src=None, d=None):
+    """facts about past work of this kind (and source): refs = paid jobs, applied, finished, realised net (paid - cost)"""
+    d = d or _j()
+    h = {"refs": 0, "applied": 0, "finished": 0, "net": 0.0, "src_wins": 0}
+    for o in d["out"].values():
+        st = o.get("stages") or []
+        r = _final(o)
+        if src and o.get("src") == src and r == "win":
+            h["src_wins"] += 1
+        if o.get("kind") != kind:
+            continue
+        h["refs"] += r == "win"
+        h["applied"] += any(s["stage"] == "applied" for s in st)
+        h["finished"] += r is not None
+        h["net"] += sum(float(s.get("usd") or 0) for s in st if s["stage"] == "paid") - sum(float(s.get("cost") or 0) for s in st)
+    h["net"] = round(h["net"], 2)
+    return h
+
+
+def strategic_value(opp, kind=None, cost_usd=0.0, p=None, d=None, recurring=None, money_usd=None):
+    """-> {usd_equiv, reasons, cap}. Bounded by min(STRAT_ABS_CAP, STRAT_MULT x max(cost, STRAT_FLOOR), money_usd = the job's
+    own expected payout p x net, when given - the bonus can at most double what the job is expected to pay); decays with every
+    reference already held in the kind; ZERO once 5+ finished jobs of the kind lost money overall (never a habit of
+    unprofitable work). 'recurring' is the judge's reading of the post (model), never a word match."""
+    opp = opp or {}
+    kind = str(kind or opp.get("work_kind") or "code")
+    h = kind_history(kind, opp.get("src"), d)
+    cap = round(min(STRAT_ABS_CAP, STRAT_MULT * max(float(cost_usd or 0), STRAT_FLOOR),
+                    float("inf") if money_usd is None else max(0.0, float(money_usd))), 2)
+    if h["finished"] >= LEARNED_N and h["net"] < 0:
+        return {"usd_equiv": 0.0, "reasons": ["%s work has lost money over %d finished jobs - no strategic bonus" % (
+            kind, h["finished"])], "cap": cap, "history": h}
+    decay = 0.5 ** (h["refs"] / float(STRAT_HALF))
+    p = 0.4 if p is None else max(0.0, min(1.0, float(p)))
+    if recurring is None:
+        recurring = bool(((opp.get("lj") or opp.get("eval") or {}).get("recurring")))
+    parts = []
+    if h["refs"] < 3:
+        parts.append(("first_reference" if h["refs"] == 0 else "more references", STRAT["first_reference"] * decay * p))
+    if h["applied"] == 0:
+        parts.append(("new_capability", STRAT["new_capability"]))
+    if recurring:
+        parts.append(("repeat_customer", STRAT["repeat_customer"] * p))
+    if h["src_wins"] == 0:
+        parts.append(("new_source", STRAT["new_source"] * p))
+    if kind in PUBLIC_KINDS and h["refs"] < 3:
+        parts.append(("public_credibility", STRAT["public_credibility"] * decay * p))
+    raw = sum(v for _, v in parts)
+    val = round(min(raw, cap), 2)
+    reasons = ["%s ~%.2f" % (k, v) for k, v in parts if v > 0.005]
+    if raw > cap:
+        reasons.append("capped at %.2f" % cap)
+    return {"usd_equiv": val, "reasons": reasons, "cap": cap, "history": h}
+
+
+def cash_ev(net_usd, p, minutes=None, opp=None, steps=None, step_usd=None, external_usd=0.0, kind=None, cash_share=None,
+            recurring=None, d=None):
+    """expected value in REAL money: p x net payout - cash cost + strategic value (bounded). Plan-equivalent compute is
+    returned beside it (capacity, checked by the work room) and never subtracted as money.
+    -> {ev_usd, money_ev_usd, cash_usd, plan_equiv_usd, strategic_usd, strategic_why, p}"""
+    opp = opp or {}
+    ext = external_usd or float(((opp.get("lj") or {}).get("external_usd")) or 0)
+    c = cash_cost(minutes, steps, ext, cash_share, step_usd)
+    p = max(0.0, min(1.0, float(p or 0)))
+    money = round(p * float(net_usd or 0) - c["cash_usd"], 2)
+    sv = strategic_value(opp, kind, c["cash_usd"], p, d, recurring, money_usd=p * float(net_usd or 0))
+    if float(net_usd or 0) <= 0:                      # unpaid work earns no strategic bonus: small yes, free no
+        sv = {"usd_equiv": 0.0, "reasons": ["no payout - no strategic bonus"]}
+    return {"ev_usd": round(money + sv["usd_equiv"], 2), "money_ev_usd": money, "cash_usd": c["cash_usd"],
+            "plan_equiv_usd": c["plan_equiv_usd"], "steps": c["steps"], "strategic_usd": sv["usd_equiv"],
+            "strategic_why": sv["reasons"], "p": round(p, 3)}

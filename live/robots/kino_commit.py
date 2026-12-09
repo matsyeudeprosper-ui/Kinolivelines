@@ -398,12 +398,117 @@ def lapsed_for(uid=None, cid=None):
             and (uid is None or x["uid"] == uid) and (cid is None or x["cid"] == cid)]
 
 
+WORK_JUDGE = """You read ONE promise that Kino (an AI friend who also does real work for people) made in a chat, and the message it
+came from. Is it REAL WORK he owes this person - something to produce, change, find, send, publish or check in the world for
+them (a page to put online, a design, a search, a message to a business, a document)? Or is it conversational - a joke, a
+playful tease, a feeling, a promise about the conversation itself ("tonight you get the original bubble" said in fun, "I'll
+tell you more later")? Any language. JSON only: {"work": true or false, "why": "few words"}"""
+LINK_AFTER_S = 90                # the reply's own path (harvest) turns a promise into a job first; only what it left is read
+LINK_RETRY_S = 1800              # the reading failed: tried again after this, 3 times at most
+_LINK = {"busy": False}
+
+
+def _klog(line):
+    try:
+        with io.open(os.path.join(HERE, "kino_commit.log"), "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%m-%d %H:%M:%S"), str(line)[:500]))
+    except Exception:
+        pass
+
+
+def link_words(now=None, ask=None, admit=None, limit=2):
+    """2026-12-09 (owner: spoken work promises had no executor - "mettre les nouveaux prix en ligne" sat open with no lane to
+    do it): an open word promise ("check" / "other") the reply's own path left is READ once by meaning (one cheap call):
+      - real work for this person -> it becomes (or joins) a mission through kino_missions.admit, with its "due" as the
+        deadline - the same sizing, reservation and fit check as any job; the missions lane does it, and the job's close
+        settles the promise (job_outcome). A job that does not fit: admit tells him the counter-offer, the word stays open.
+      - conversational (a joke, a tease) -> closed "released", "not a work promise", with a log line - never a work item.
+    The owner's own chat (uid "kino") is left as it is. -> [(id, outcome)]"""
+    now = now or time.time()
+    if ask is None:
+        import robot_warm as W
+        ask = lambda s, u: W.ask_json(s, u, models=("haiku",), timeout=40, log=os.path.join(HERE, "kino_commit.log"), warm=False)
+    todo = []
+
+    def pick(d):
+        for x in d["items"]:
+            if len(todo) >= limit:
+                break
+            if x["status"] != "open" or x["kind"] not in ("check", "other") or x.get("uid") in (None, "", "kino"):
+                continue
+            if x.get("link") or now - float(x["t"]) < LINK_AFTER_S or int(x.get("link_tries") or 0) >= 3 \
+                    or now - float(x.get("link_try_t") or 0) < LINK_RETRY_S:
+                continue
+            x["link_tries"], x["link_try_t"] = int(x.get("link_tries") or 0) + 1, now
+            todo.append(dict(x))
+    _mut(pick)
+    out = []
+    for x in todo:
+        try:
+            j = ask(WORK_JUDGE, "PROMISE: %s\nTHE MESSAGE IT CAME FROM:\n<<<\n%s\n>>>" % (x["what"], str(x.get("said") or "")[:600]))
+        except Exception:
+            j = None
+        if not isinstance(j, dict) or not isinstance(j.get("work"), bool):
+            _klog("LINK %s no reading (try %s) - tried again later" % (x["id"], x.get("link_tries")))
+            out.append((x["id"], "unread"))
+            continue
+        why = " ".join(str(j.get("why") or "").split())[:100]
+        if not j["work"]:
+            resolve(x["cid"], x["id"], "released", "not a work promise: %s" % why)
+            _klog("LINK %s NOT WORK (%s): %s" % (x["id"], why, x["what"][:100]))
+            out.append((x["id"], "not work"))
+            continue
+        try:
+            import kino_missions as KM
+            mine = sorted(KM.for_uid(x["uid"]), key=lambda m: float(m.get("t") or 0))
+            lang = (mine[-1].get("lang") if mine else "") or "fr"
+            name = (mine[-1].get("name") if mine else "") or ""
+            r = (admit or KM.admit)(x["uid"], x["cid"], x["what"], name=name, lang=lang, deadline=float(x["due"]))
+        except Exception as e:
+            r = {"ok": False, "why": "job system error %r" % e}
+        if r.get("ok") and r.get("mid"):
+            try:
+                KM.promised_by(r["mid"], float(x["due"]))
+            except Exception:
+                pass
+            _mut(lambda d, i=x["id"], m=r["mid"]: [y.__setitem__("link", m) for y in d["items"] if y["id"] == i])
+            resolve(x["cid"], x["id"], "blocked", "%s job %s" % ("joined" if r.get("joined") else "became", r["mid"]))
+            _klog("LINK %s WORK -> job %s (%s): %s" % (x["id"], r["mid"], "joined" if r.get("joined") else "new", x["what"][:100]))
+            out.append((x["id"], r["mid"]))
+        else:                                  # admit already told him (his journal), with the counter-offer when there is one
+            _mut(lambda d, i=x["id"], w=str(r.get("why"))[:160]: [y.update(link="refused", link_why=w) for y in d["items"] if y["id"] == i])
+            _klog("LINK %s WORK but not opened: %s" % (x["id"], r.get("why")))
+            out.append((x["id"], "refused"))
+    return out
+
+
+def _link_bg():
+    if _LINK["busy"]:
+        return
+    _LINK["busy"] = True
+
+    def run():
+        try:
+            link_words()
+        except Exception:
+            pass
+        finally:
+            _LINK["busy"] = False
+    import threading
+    threading.Thread(target=run, daemon=True).start()
+
+
 def tick(H):
     """every minute from the server: test and build commitments past due are verified - evidence = kept, a second try when
     there was none, then BROKEN and Kino is told to say so. H adds: event(cid, uid, text), building(cid)"""
     now = time.time()
     try:
         lapse()
+    except Exception:
+        pass
+    try:                                                  # 2026-12-09: spoken work promises get an executor (own thread)
+        if os.path.normcase(os.path.abspath(LEDGER)) == os.path.normcase(os.path.join(HERE, "kino_commitments.json")):
+            _link_bg()
     except Exception:
         pass
     try:

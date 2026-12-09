@@ -152,6 +152,7 @@ def check(first_run_quiet=True):
         _ar = (msg.get_all("Authentication-Results") or [""])[0]
         item["auth_gmail"] = bool(str(_ar).strip().startswith("mx.google.com") and "dmarc=pass" in _ar and "header.from=gmail.com" in _ar)
         item["text_lines"] = _text(msg)[:6000]
+        item["auth"] = str(_ar)[:900]              # 2026-12-09 trial: kino_paynotice authenticates provider mail (DKIM / DMARC)
         if _owner_key(item, mid):                  # 2026-12-07: a key from the owner never reaches his inbox, files or mind
             continue
         try:
@@ -180,6 +181,13 @@ def check(first_run_quiet=True):
         KRGh.sync_payments()
     except Exception:
         pass
+    try:                                           # 2026-12-09 (trial): a genuine payment notice -> matched to its deal, or a check
+        import kino_paynotice as KPNh
+        for x in new:
+            KPNh.on_mail(x)
+        KPNh.process()
+    except Exception as e:
+        _log("paynotice error %s" % str(e)[:120])
     for x in new:
         _log("IN from %s | %s" % (x["from"], x["subject"][:120]))
         # 2026-11-01 (owner: clients write to him): who writes to him can be answered, and the mail waits for his answer

@@ -15,7 +15,26 @@ import json, os, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATES = os.path.join(HERE, "kino_agenda_dates.json")
 FOLLOW_DAYS = 4                      # a proposal with no move for this long wants a (gentle) follow-up - kino_sales' own gap
-RANK = {"customer": 0, "owed": 1, "money": 2, "deadline": 3, "follow": 4, "bounty": 5}
+RANK = {"customer": 0, "owed": 1, "money": 2, "deadline": 3, "follow": 4, "bounty": 5, "apply": 6, "strategy": 7, "owner": 8}
+# 2026-12-09 (owner, "the circle runs by itself"): every row also carries
+#   act  True = he can move it now within his own authority | False = the move is someone else's (wait) | "owner" = only
+#        Matsy may do it (money, signature, commitment) - he asks once, never does it himself
+#   key  a stable id of the item (the desk keeps a last-session time per key: kino_work.agenda_pick)
+#   sig  what the item looks like now, WITHOUT relative times: a new sig = something changed = worth another session
+INVOICE_REMIND_D = 3                 # a payment link with no news for this long wants one friendly reminder
+APPLIED_QUIET_D = 30                 # an offer to a public request unanswered this long is recorded as abandoned (calibration)
+REFRESH_S = 120
+_RF = {"t": 0.0}
+
+
+def _apply_next(a):
+    """how to answer one public request, through a channel he already has (no sign-up, no money, no contract)"""
+    who = "say first that you are Kino, an AI assistant at Kinoverse; their need in one line, how you would do it, a price " \
+          "or range and when - short, honest, no pressure"
+    if a.get("channel") == "fedi_reply":
+        return ("apply now: toot with \"url\" = %s (reply from your own server) - %s; ask for an email to send the full offer"
+                % (a.get("url"), who))
+    return "apply now: email to %s (subject = their request) - %s. Read the post first: %s" % (a.get("contact"), who, a.get("url"))
 
 
 def _ago(t, now):
@@ -44,10 +63,15 @@ def _turns():
     return T
 
 
+def _row(R, kind, what, t, why, nxt, act, key, sig):
+    R.append({"kind": kind, "what": what, "t": t, "why": why, "next": nxt, "act": act, "key": key, "sig": sig})
+
+
 def items(now=None):
-    """-> (rows, blind) rows = [{kind, what, why, next, t}] most valuable first; blind = stores that could not be read"""
+    """-> (rows, blind) rows = [{kind, what, why, next, t, act, key, sig}] most valuable first; blind = stores not read"""
     now = now or time.time()
     R, blind = [], []
+    _T, _warm_mail = {}, set()
     try:
         import kino_register as KR
         try:
@@ -55,39 +79,67 @@ def items(now=None):
         except Exception:
             _T = {}
         for c in KR.warm(10, now):
+            _warm_mail.add(str(c.get("email") or "").lower())
             _th, _we = _T.get(str(c.get("email") or "").lower(), (0.0, 0.0))
             if c["bucket"] in ("interested", "negotiations") and _we > _th > 0:
                 # 2026-12-09 (watch: a customer shown as "they answered you" while his offer of 00:13 waited for them)
                 quiet = now - _we >= FOLLOW_DAYS * 86400
-                R.append({"kind": "follow", "what": c["name"], "t": _we,
-                          "why": "your last email is with them (%s ago), they have not answered it yet" % _ago(_we, now),
-                          "next": "one short friendly follow-up" if quiet else
-                          "wait - nothing to send; answer at once when they write (follow up after %d quiet days)" % FOLLOW_DAYS})
+                _row(R, "follow", c["name"], _we, "your last email is with them (%s ago), they have not answered it yet" % _ago(_we, now),
+                     "one short friendly follow-up" if quiet else
+                     "wait - nothing to send; answer at once when they write (follow up after %d quiet days)" % FOLLOW_DAYS,
+                     quiet, "c:%s" % (c.get("email") or c["name"]), "follow:%s:%d:%s" % (c["bucket"], int(_we), quiet))
                 continue
             st = {"interested": "they answered you", "proposals": "your offer is with them", "negotiations": "you are agreeing terms",
                   "accepted": "they said yes"}.get(c["bucket"], c["bucket"])
             stale = now - float(c["last"] or now) >= FOLLOW_DAYS * 86400
+            _k = "c:%s" % (c.get("email") or c["name"])
+            _tw = _T.get(str(c.get("email") or "").lower(), (0.0, 0.0))
             if c["bucket"] == "proposals" and stale:
-                R.append({"kind": "follow", "what": c["name"], "t": c["last"],
-                          "why": "your offer has had no answer for %s" % _ago(c["last"], now),
-                          "next": "one short, friendly follow-up (not pushy), or let it rest if you already followed up twice"})
+                _row(R, "follow", c["name"], c["last"], "your offer has had no answer for %s" % _ago(c["last"], now),
+                     "one short, friendly follow-up (not pushy), or let it rest if you already followed up twice",
+                     True, _k, "stale:%d:%d" % (int(float(c["last"] or 0)), int(_tw[1])))
             elif c["bucket"] == "proposals":
-                R.append({"kind": "follow", "what": c["name"], "t": c["last"], "why": "%s (%s ago)" % (st, _ago(c["last"], now)),
-                          "next": "wait - follow up after %d quiet days" % FOLLOW_DAYS})
+                _row(R, "follow", c["name"], c["last"], "%s (%s ago)" % (st, _ago(c["last"], now)),
+                     "wait - follow up after %d quiet days" % FOLLOW_DAYS, False, _k, "wait:%d" % int(float(c["last"] or 0)))
             else:
-                R.append({"kind": "customer", "what": c["name"], "t": c["last"], "why": "%s, last move %s ago" % (st, _ago(c["last"], now)),
-                          "next": "answer / move it forward: scope, price, what you need from them, when it will be ready"})
+                _row(R, "customer", c["name"], c["last"], "%s, last move %s ago" % (st, _ago(c["last"], now)),
+                     "answer / move it forward: scope, price, what you need from them, when it will be ready",
+                     True, _k, "%s:%d:%d" % (c["bucket"], int(float(c["last"] or 0)), int(_tw[0])))
     except Exception as e:
         blind.append("register (%s)" % str(e)[:60])
     try:
         import kino_register as KR
         for x in KR._deals().get("deals") or []:
-            if x.get("status") in ("accepted", "active", "delivered", "verified", "invoiced"):
-                R.append({"kind": "money", "what": "%s - %s %s %s" % (x.get("name"), x.get("price"), x.get("currency"), x.get("scope") or ""),
-                          "t": x.get("t") or now, "why": "deal %s, not paid yet (%s)" % (x.get("id"), x.get("status")),
-                          "next": "deliver what was agreed, then send the payment link (paylink); paid only when the payment confirms"})
+            _deal_rows(R, KR, x, _T, now)
     except Exception as e:
         blind.append("deals (%s)" % str(e)[:60])
+    try:                                   # 2026-12-09 gap: a public-request lead that ANSWERED him reached no list at all
+        import kino_income as KI
+        for oid, o in (KI._j().get("opps") or {}).items():
+            c = str((o.get("extra") or {}).get("contact") or "").lower()
+            if o.get("status") != "answered" or not c or c in _warm_mail:
+                continue
+            th, we = _T.get(c, (0.0, 0.0))
+            title = str(o.get("title") or oid)[:80]
+            if th > we:
+                _row(R, "customer", "%s (public request, %s)" % (title, o.get("src")), th,
+                     "they answered your offer %s ago" % _ago(th, now),
+                     "read their answer and reply: scope, price, what you need from them, when it will be ready; if they say yes, "
+                     "record the deal (deal + accept with their own words) before any work", True, "lead:" + oid, "lead:%d" % int(th))
+            else:
+                quiet = now - we >= FOLLOW_DAYS * 86400
+                _row(R, "follow", "%s (public request, %s)" % (title, o.get("src")), we,
+                     "you answered them %s ago, their move" % _ago(we, now),
+                     "one short friendly follow-up" if quiet else "wait - answer at once when they write",
+                     quiet, "lead:" + oid, "leadwait:%d:%s" % (int(we), quiet))
+        _ol = KI.owner_leads(5)
+        if _ol:                            # 2026-12-09 gap: owner_leads() was read by nothing - leads only Matsy can take
+            _row(R, "owner", "%d lead(s) only Matsy can take: %s" % (len(_ol), "; ".join(str(o.get("title") or "")[:50] for o in _ol[:3])),
+                 max(float(o.get("first") or 0) for o in _ol), "they need a contract, a deposit, a paid account, an identity or a call",
+                 "tell Matsy once (action ask), shortly: what each is, what it could bring, what he would have to do - never do it yourself",
+                 "owner", "owner:leads", "owner:" + ",".join(sorted(str(o.get("id") or "") for o in _ol)))
+    except Exception as e:
+        blind.append("answered leads (%s)" % str(e)[:60])
     try:
         import kino_commit as KC
         try:
@@ -95,16 +147,25 @@ def items(now=None):
             _st = {m["id"]: m.get("status") for m in KMa._load().get("missions") or []}
         except Exception:
             _st = {}
+        try:                               # a member's spoken promise is first turned into a job (kino_commit.link_words)
+            _wd = {x.get("id"): x for x in KC.open_for()}
+        except Exception:
+            _wd = {}
         for r in KC.book(now):
             due = r["by"] or r["when"]
             if r["kind"] == "job" and _st.get(r["id"]) in ("waiting", "watching"):
-                R.append({"kind": "owed", "what": str(r["what"])[:90], "t": due, "why": "the next move is theirs (job %s waits for "
-                          "their answer)" % r["id"], "next": "nothing unless they answer - then act at once"})
+                _row(R, "owed", str(r["what"])[:90], due, "the next move is theirs (job %s waits for their answer)" % r["id"],
+                     "nothing unless they answer - then act at once", False, "owed:%s" % r["id"], "wait:%s" % _st.get(r["id"]))
                 continue
             if due < now + 72 * 3600:
-                R.append({"kind": "owed", "what": str(r["what"])[:90], "t": due,
-                          "why": "you owe this %s%s" % (_in(due, now), "" if r["by"] else " (no hour given)"),
-                          "next": "do it (about %d steps)" % r["steps"]})
+                _row(R, "owed", str(r["what"])[:90], due, "you owe this %s%s" % (_in(due, now), "" if r["by"] else " (no hour given)"),
+                     "do it (about %d steps)" % r["steps"], True, "owed:%s" % r["id"],
+                     "%s:%d:%s:%s" % (r["kind"], int(due), _st.get(r["id"]), int(due < now)))
+                _x = _wd.get(r["id"]) or {}
+                # a mission (or a promise on its way to becoming one): the missions lane does it (kino_work.mission_now) -
+                # the desk takes only what no job carries, like kino_work.owed_words
+                R[-1]["job"] = r["kind"] == "job" or not (_x.get("uid") == "kino" or _x.get("link") == "refused" or
+                                                          int(_x.get("link_tries") or 0) >= 3)
         if KC.BLIND.get("ledger") or KC.BLIND.get("jobs"):
             blind.append("book of owed work")
     except Exception as e:
@@ -112,8 +173,9 @@ def items(now=None):
     try:
         for d in json.load(open(DATES, encoding="utf-8")).get("dates") or []:
             if float(d["t"]) > now - 86400 and not d.get("done"):
-                R.append({"kind": "deadline", "what": d["what"], "t": float(d["t"]), "why": "deadline %s" % _in(float(d["t"]), now),
-                          "next": d.get("next") or ""})
+                _row(R, "deadline", d["what"], float(d["t"]), "deadline %s" % _in(float(d["t"]), now), d.get("next") or "",
+                     d.get("act", "owner" if d.get("owner") else True), "date:%s:%d" % (str(d["what"])[:40], int(float(d["t"]))),
+                     "date:%s:%s" % (d.get("next") or "", float(d["t"]) < now))
     except FileNotFoundError:
         pass
     except Exception as e:
@@ -122,16 +184,164 @@ def items(now=None):
         import kino_bounty as KB
         if hasattr(KB, "agenda"):
             for b in KB.agenda() or []:
-                R.append({"kind": "bounty", "what": "%s %s" % (b.get("title") or b.get("id"), b.get("url") or ""), "t": b.get("due") or now,
-                          "why": "paid code work: %s" % b.get("status"), "next": b.get("next_step") or ""})
+                _row(R, "bounty", "%s %s" % (b.get("title") or b.get("id"), b.get("url") or ""), b.get("due") or now,
+                     "paid code work: %s" % b.get("status"), b.get("next_step") or "",
+                     b.get("status") not in ("waiting_review",), "bounty:%s" % (b.get("id") or b.get("url")),
+                     "bounty:%s:%s" % (b.get("status"), str(b.get("next_step") or "")[:60]))
         else:
             for o in KB.current() or []:
-                R.append({"kind": "bounty", "what": str(o.get("title") or o.get("id"))[:90], "t": now,
-                          "why": "paid code work: %s" % (o.get("bounty") or {}).get("status"), "next": "continue it"})
+                _row(R, "bounty", str(o.get("title") or o.get("id"))[:90], now,
+                     "paid code work: %s" % (o.get("bounty") or {}).get("status"), "continue it", True,
+                     "bounty:%s" % o.get("id"), "bounty:%s" % (o.get("bounty") or {}).get("status"))
     except Exception as e:
         blind.append("bounties (%s)" % str(e)[:60])
+    try:                                   # 2026-12-09 (owner #4: "act, don't only record"): fresh public requests he may answer now
+        import kino_income as KI
+        for a in KI.act_items(now=now):
+            _row(R, "apply", "%s (%s, %s)" % (a["title"], a["src"], a["kind"]), float(a.get("first") or now),
+                 "a fresh public request you can answer yourself; worth ~%.2f USD expected (budget ~%.0f, real cash "
+                 "~%.2f, strategic %.2f)%s" % (float(a.get("ev") or 0), float(a.get("budget") or 0),
+                                               float(a.get("cash") or 0), float(a.get("strategic") or 0),
+                                               ": " + a["why"] if a.get("why") else ""),
+                 _apply_next(a), True, "apply:%s" % a["id"], "apply:%s" % a["id"])
+    except Exception as e:
+        blind.append("public requests (%s)" % str(e)[:60])
+    try:                                   # 2026-12-09 (owner #3 payments): overdue payments, late payouts, payment notices to
+        import kino_register as KRm        # check - from the reconciliation (kino_register.money_due); a deal that already has
+        _have = set(r.get("key") for r in R)   # its own row above keeps that one (no duplicates)
+        for m in KRm.money_due(now):
+            k = "deal:%s" % m.get("deal") if m.get("deal") else "money:%s:%s" % (m.get("sub"), m.get("name") or m.get("what"))
+            if k in _have:
+                continue
+            _have.add(k)
+            own = m.get("sub") in ("held", "dispute")
+            _row(R, "owner" if own else "money", str(m.get("what") or m.get("name") or "")[:160], float(m.get("t") or now),
+                 str(m.get("why") or "")[:240], str(m.get("next") or "")[:240], "owner" if own else True, k,
+                 "%s:%s" % (m.get("sub"), int(float(m.get("days_late") or 0))))
+    except Exception as e:
+        blind.append("money due (%s)" % str(e)[:60])
+    try:                                   # 2026-12-09 (owner #4): his own strategy experiments (kino_strategy)
+        import kino_strategy as KS
+        R.extend(KS.agenda_rows(now))
+    except Exception as e:
+        blind.append("strategy (%s)" % str(e)[:60])
     R.sort(key=lambda r: (RANK.get(r["kind"], 9), float(r["t"]) if r["kind"] in ("owed", "deadline") else -float(r["t"] or 0)))
     return R, blind
+
+
+def _deal_rows(R, KR, x, T, now):
+    """2026-12-09 gap hunt: one deal -> the ONE next step it is missing (a delivered deal with no payment request, an invoice
+    nobody reminded, money in with the work still owed, a dispute only the owner can settle)"""
+    st, did = x.get("status"), x.get("id")
+    what = "%s - %s %s %s" % (x.get("name"), x.get("price"), x.get("currency"), str(x.get("scope") or "")[:60])
+    k = "deal:%s" % did
+    t0 = float(x.get("t") or now)
+    if st in ("cancelled", "refunded"):
+        return
+    if x.get("disputed") or x.get("payment_issue"):
+        _row(R, "owner", what, t0, "deal %s has a payment problem or a dispute (%s)" % (did, str(x.get("payment_issue") or "disputed")[:80]),
+             "tell Matsy once (action ask) with the facts - refunds, disputes and money decisions are his", "owner", k,
+             "issue:%s:%s" % (x.get("disputed"), str(x.get("payment_issue"))[:40]))
+        return
+    if st in ("accepted", "active"):
+        try:
+            lad = KR.ladder(did) or {}
+            miss = (lad.get("missing") or [None])[0]
+            nxt = KR._NEXT.get(miss) if miss else None
+        except Exception:
+            miss, nxt = None, None
+        _row(R, "money", what, t0, "deal %s, agreed (%s) - the work is not delivered yet%s" % (
+            did, st, (": next stage %s" % miss.replace("_", " ")) if miss else ""),
+             nxt or "do the agreed work, then completed {who, url}: it is verified for you", True, k, "work:%s:%s" % (st, miss))
+    elif st in ("delivered", "verified") and not (x.get("pay_url") or x.get("checkout")):
+        _row(R, "money", what, t0, "deal %s is %s but no payment was asked for" % (did, st),
+             "send the payment link now (action paylink {who}); paid only when the payment confirms", True, k, "pay:%s" % st)
+    elif st in ("delivered", "verified", "invoiced"):
+        inv = max([float(h[0]) for h in x.get("history") or [] if isinstance(h, list) and len(h) > 2 and h[2] == "invoiced"] or [0])
+        sent = 0.0
+        try:
+            sent = float((T or {}).get(KR._deal_email(x), (0.0, 0.0))[1])
+        except Exception:
+            pass
+        last = max(inv, sent)
+        due = bool(last) and now - last >= INVOICE_REMIND_D * 86400
+        _row(R, "money", what, last or t0, "deal %s: payment link sent, not paid yet (%s)" % (did, st),
+             "one friendly reminder with the same payment link (no pressure); a problem on their side -> help them pay" if due else
+             "wait - the payment confirms by itself; remind after %d quiet days" % INVOICE_REMIND_D, due, k,
+             "remind:%d:%s" % (int(last), due))
+    elif st == "paid" and x.get("work") not in ("completed",):
+        _row(R, "owed", what, t0, "deal %s is PAID and the work is not completed (%s)" % (did, x.get("work")),
+             "finish and deliver what they paid for first, then completed {who, url}", True, k, "paidwork:%s" % x.get("work"))
+
+
+def refresh(now=None):
+    """2026-12-09 (owner: nothing waits for a daily cycle): the cheap code-only steps that move items between stations, at most
+    every REFRESH_S, from the desk tick. Never raises.
+      - offers he sent to public requests -> 'applied' NOW (it ran only every 6 h: he could answer the same lead twice)
+      - lead outcomes after 'applied' -> kino_calib (deal accepted / paid; no answer in APPLIED_QUIET_D -> abandoned)"""
+    now = now or time.time()
+    if now - _RF["t"] < REFRESH_S:
+        return None
+    _RF["t"] = now
+    out = {}
+    try:
+        import kino_income as KI
+        out["sync"] = KI.sync_applied(now)
+    except Exception as e:
+        out["sync"] = "failed: %s" % str(e)[:80]
+    try:
+        import kino_income as KI
+        import kino_calib as C
+        byaddr = {}
+        try:
+            import kino_register as KR
+            for x in KR._deals().get("deals") or []:
+                a = KR._deal_email(x)
+                if a:
+                    byaddr.setdefault(a, []).append(x)
+        except Exception:
+            pass
+        todo = []
+
+        def f(d):
+            for oid, o in d["opps"].items():
+                if o.get("status") not in ("applied", "answered"):
+                    continue
+                cal = list(o.get("calib_done") or [])
+                c = str((o.get("extra") or {}).get("contact") or "").lower()
+                for x in byaddr.get(c, []):
+                    if x.get("status") in ("accepted", "active", "delivered", "verified", "invoiced", "paid") and "accepted" not in cal:
+                        cal.append("accepted")
+                        todo.append((oid, "accepted", o.get("src"), o.get("work_kind"), None, x.get("id")))
+                    if x.get("status") == "paid" and "paid" not in cal:
+                        cal.append("paid")
+                        usd = None
+                        try:
+                            usd = KI.to_usd(float(x.get("paid_amount") or x.get("price") or 0), x.get("currency") or "EUR")
+                        except Exception:
+                            pass
+                        todo.append((oid, "paid", o.get("src"), o.get("work_kind"), usd, x.get("id")))
+                if o["status"] == "applied" and not cal and now - float(o.get("applied") or now) >= APPLIED_QUIET_D * 86400:
+                    cal.append("abandoned")
+                    todo.append((oid, "abandoned", o.get("src"), o.get("work_kind"), None, ""))
+                if cal:
+                    o["calib_done"] = cal
+        KI._mut(f)
+        for oid, stage, src, kind, usd, ref in todo:        # outside the income lock (calib takes its own)
+            C.record_outcome(oid, stage, usd=usd, ref=("deal:%s" % ref) if ref else "", src=src, kind=kind)
+        out["calib"] = len(todo)
+    except Exception as e:
+        out["calib"] = "failed: %s" % str(e)[:80]
+    return out
+
+
+def _tries():
+    """key -> how many desk sessions this item already had (kino_work.agenda_pick keeps the count)"""
+    try:
+        import kino_work as KW
+        return {k: int(v.get("n") or 0) for k, v in (KW._load().get("agenda_seen") or {}).items()}
+    except Exception:
+        return {}
 
 
 def block(n=12, now=None):
@@ -145,8 +355,11 @@ def block(n=12, now=None):
                 "work: a qualified bounty, warm leads, then new prospects.")
     L = ["YOUR WORK AGENDA (most valuable first - a customer who wrote comes before any new cold prospect; this is your "
          "professional life, you run it):"]
+    _n = _tries()
     for i, r in enumerate(R[:n], 1):
-        L.append("%d. [%s] %s - %s. Next: %s" % (i, r["kind"], r["what"], r["why"], r["next"]))
+        _k = _n.get(r.get("key") or "", 0)
+        L.append("%d. [%s] %s - %s. Next: %s%s" % (i, r["kind"], r["what"], r["why"], r["next"],
+                                                 (" (already %d session(s) on it)" % _k) if _k else ""))
     if len(R) > n:
         L.append("(+%d more)" % (len(R) - n))
     if blind:

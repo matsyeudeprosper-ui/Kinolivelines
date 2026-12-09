@@ -418,6 +418,9 @@ live/robots/quarantine/
 # 2026-12-09: customer / money / partner data - never in the public repo
 live/robots/kino_deals.json
 live/robots/kino_payouts.json
+live/robots/kino_paynotices.json
+live/robots/kino_paynotice.log
+live/robots/kino_interventions.jsonl
 live/robots/kino_calib.json
 live/robots/kino_calib.json.lock
 live/robots/kino_agenda_dates.json
@@ -425,3 +428,6 @@ live/robots/kino_sources*.json
 live/robots/kino_reserve*.json
 live/robots/kino_capacity*.json
 live/robots/kino_reservations.json
+live/robots/kino_strategy.json
+live/robots/kino_strategy.json.tmp
+live/robots/kino_strategy.log
