@@ -160,7 +160,22 @@ def embed(texts, model=None, timeout=60):
         try:
             fn = _ollama if model == OLLAMA_MODEL else _openai
             _tq = time.time()
-            if _BGP and len(miss) > 1 and not getattr(_CUE, "on", False):
+            if not _BGP and len(miss) > CHUNK and not getattr(_CUE, "on", False) and not _in_reply:
+                # 2026-12-09 (owner review point 2, measured in kino_recall.log: one call of 100-200 texts ran 170 s on 12-08
+                # and 301 s on 12-09 - University retention / learning in the app lane - and every reply's cue queued behind
+                # it on the one local model): a bulk call goes in small pieces, the hold re-checked before each, so a reply
+                # waits at most one piece (~CHUNK x 2 s), never the whole batch
+                E = []
+                for j in range(0, len(miss), CHUNK):
+                    _hw2 = time.time()
+                    while time.time() < _held_until() and time.time() - _hw2 < 90:
+                        time.sleep(0.3)
+                    _e1 = fn([texts[i] for i in miss[j:j + CHUNK]], max(30, timeout * CHUNK / float(len(miss))))
+                    if not _e1:
+                        E = None
+                        break
+                    E += _e1
+            elif _BGP and len(miss) > 1 and not getattr(_CUE, "on", False):
                 # 2026-12-05 (worker split, measured: a worker's 2-text call ran 12.5 s and a reply's views cue timed out
                 # behind it, twice in one probe): in a background worker, one text per call, the hold re-checked before each
                 # - a reply arriving waits at most one line (~2 s), never a whole batch
@@ -221,6 +236,30 @@ def cached(texts, model):
     return out
 
 
+def _known(texts, model):
+    """2026-12-09 (owner review point 2: scoring must not grow with the store): the known vectors of texts in ONE query per
+    500 keys, as a normalised numpy matrix -> (indexes, matrix) or ([], None). numpy cosine, no per-block Python loop."""
+    import numpy as np
+    keys = [_key(model, t) for t in texts]
+    got = {}
+    with _LK:
+        c = _db()
+        try:
+            U = list(dict.fromkeys(keys))
+            for j in range(0, len(U), 500):
+                part = U[j:j + 500]
+                for k, dim, vec in c.execute("SELECT k, dim, vec FROM v WHERE k IN (%s)" % ",".join("?" * len(part)), part):
+                    got[k] = np.frombuffer(vec, dtype=np.float32, count=dim)
+        finally:
+            c.close()
+    idx = [i for i, k in enumerate(keys) if k in got]
+    if not idx:
+        return [], None
+    M = np.vstack([got[keys[i]] for i in idx]).astype(np.float64)
+    M /= (np.linalg.norm(M, axis=1, keepdims=True) + 1e-12)
+    return idx, M
+
+
 def _cos(a, b):
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(y * y for y in b))
@@ -231,6 +270,7 @@ _CUE = threading.local()      # this thread is computing a reply's cue (scores) 
 _PRIO = {"until": 0.0}        # a reply is being prepared: the background learning waits (one model, one queue)
 
 
+CHUNK = 4                     # 2026-12-09: the largest piece a non-reply call sends to the model at once (app lane)
 _BGP = bool(os.environ.get("KINO_LANE"))    # this process is a background worker (cognition/operations/trading): replies go first
 HOLD_FILE = os.path.join(HERE, "workers", "recall_hold.txt")     # 2026-12-05 (worker split): the hold, seen by every process
 
@@ -404,12 +444,19 @@ def scores(cue, blocks, wait_s=3.0):
     if not cv:
         _fill_bg(list(blocks), model)              # warm the model and learn the blocks for the next turn
         return None
-    known = cached(blocks, m)
-    miss = [b for i, b in enumerate(blocks) if i not in known]
+    try:
+        import numpy as np
+        idx, M = _known(blocks, m)
+        q = np.asarray(cv[0], dtype=np.float64)
+        q /= (np.linalg.norm(q) + 1e-12)
+        out = dict(zip(idx, (M @ q).tolist())) if idx else {}
+    except ImportError:
+        known = cached(blocks, m)
+        out = {i: _cos(cv[0], v) for i, v in known.items()}
+    miss = list(dict.fromkeys(b for i, b in enumerate(blocks) if i not in out))
     if miss:
         _fill_bg(miss, m)
-    out = {i: _cos(cv[0], v) for i, v in known.items()}
-    _log("SCORE %s cue %.1fs, %d/%d blocks known" % (m, time.time() - t0, len(known), len(blocks)))
+    _log("SCORE %s cue %.1fs, %d/%d blocks known" % (m, time.time() - t0, len(out), len(blocks)))
     return out
 
 

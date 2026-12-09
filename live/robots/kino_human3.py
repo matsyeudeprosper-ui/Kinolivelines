@@ -74,7 +74,7 @@ def _threads_in(j):
             continue
         it = {"id": tid, "what": what, "status": st, "news": " ".join(str(x.get("news") or "").split())[:200]}
         for k in ("title", "nature", "whose", "entries", "links", "milestone", "stop", "next", "progress", "sensitive",
-                  "importance"):                       # 2026-12-09 universal threads: kino_lifemem keeps these (human3 ignores them)
+                  "importance", "people", "reaction"):                       # 2026-12-09 universal threads: kino_lifemem keeps these (human3 ignores them)
             if x.get(k) not in (None, "", []):
                 it[k] = x[k]
         out.append(it)
@@ -191,6 +191,11 @@ def from_read(person, j, last_msg=None):
         if _lt or P.get("threads"):
             _threads_apply(P, _lt, now, person)
     _mut(f)
+    if _KLM is not None and _lm != "off":
+        try:                                           # 2026-12-09 retrieval v2: who the conversation is about, for the next turns
+            _KLM.mentioned(person, j.get("mentioned") or [], now)
+        except Exception:
+            pass
     if _KLM is not None and _lm != "off" and (_lt_lm or len(up) >= 6):
         try:                                           # after human3's lock is released (never one lock inside the other)
             _upi = {"what": up, "due": _due(when, now)} if len(up) >= 6 else None
@@ -604,6 +609,12 @@ def block(person, msgs, read=None, tz_h=0):
         import kino_lifemem as _KLMb                   # chosen by the moment (their last message) and by time
         if _KLMb.mode() == "on":
             _lmb = _KLMb.block(person, next((str(m.get("text") or "") for m in reversed(msgs) if m.get("role") == "user"), ""))
+            try:                                       # 2026-12-09 point 3: his own life as they know it (reciprocal)
+                _kb = _KLMb.kino_block(person)
+                if _kb:
+                    _lmb = (_lmb + "\n" + _kb) if _lmb else _kb
+            except Exception:
+                pass
     except Exception:
         _lmb = ""
     if _lmb:

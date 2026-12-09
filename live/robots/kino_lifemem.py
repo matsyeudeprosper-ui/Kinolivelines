@@ -98,6 +98,12 @@ def _db():
     c.execute("""CREATE TABLE IF NOT EXISTS link (a TEXT NOT NULL, b TEXT NOT NULL, kind TEXT DEFAULT '', t REAL)""")
     c.execute("CREATE INDEX IF NOT EXISTS link_a ON link(a)")
     c.execute("""CREATE TABLE IF NOT EXISTS focus (person TEXT PRIMARY KEY, sid TEXT, t REAL)""")
+    # 2026-12-09 retrieval v2 (owner review point 1): the people a situation involves (canonical labels the reading gives:
+    # an English role 'mother' and/or a first name 'marie'), and the people the conversation is about right now
+    c.execute("""CREATE TABLE IF NOT EXISTS ent (sid TEXT NOT NULL, person TEXT NOT NULL, label TEXT NOT NULL, t REAL)""")
+    c.execute("CREATE INDEX IF NOT EXISTS ent_p ON ent(person, label)")
+    c.execute("CREATE INDEX IF NOT EXISTS ent_s ON ent(sid)")
+    c.execute("""CREATE TABLE IF NOT EXISTS ment (person TEXT PRIMARY KEY, labels TEXT, t REAL)""")
     _cols(c, "sit", (("title", "TEXT DEFAULT ''"), ("nature", "TEXT DEFAULT ''")))
     _cols(c, "hist", (("who", "TEXT DEFAULT ''"), ("ref", "TEXT DEFAULT ''")))
     return c
@@ -170,6 +176,7 @@ def add(person, what, kind="ongoing", owner="them", importance=3, sensitive=Fals
         finally:
             c.close()
     _log("NEW %s %s %s" % (person, sid, kind))
+    _learn([(" ".join(str(title or "").split())[:120] + ": " + what) if title else what])
     return sid
 
 
@@ -212,6 +219,7 @@ def develop(person, sid, news="", status=None, t=None, importance=None, expect_t
         finally:
             c.close()
     _log("DEV %s %s %s" % (person, sid, status or "-"))
+    _learn([news])
     return True
 
 
@@ -239,7 +247,8 @@ def forget(person, sid, by="member"):
     with _LK:
         c = _db()
         try:
-            words = [r[0] for r in c.execute("SELECT what FROM sit WHERE id=? AND person=?", (g, person))] + \
+            words = [w for r in c.execute("SELECT what, title FROM sit WHERE id=? AND person=?", (g, person))  # 12-09: the
+                     for w in (r[0], (r[1] + ": " + r[0]) if r[1] else "")] + \
                 [r[0] for r in c.execute("SELECT text FROM hist WHERE sid=?", (g,))]
             n = c.execute("UPDATE sit SET what='', title='', nature='', expect_what='', feel='', ext='', forgotten=1 "
                           "WHERE id=? AND person=?",
@@ -247,6 +256,7 @@ def forget(person, sid, by="member"):
             c.execute("DELETE FROM hist WHERE sid=?", (g,))
             c.execute("DELETE FROM told WHERE sid=?", (g,))
             c.execute("DELETE FROM link WHERE a=? OR b=?", (g, g))
+            c.execute("DELETE FROM ent WHERE sid=?", (g,))
             c.execute("DELETE FROM focus WHERE person=? AND sid=?", (person, sid))
             c.execute("INSERT INTO hist (sid, t, kind, text) VALUES (?,?,?,?)", (g, time.time(), "forgotten", by[:20]))
             c.commit()
@@ -276,6 +286,123 @@ def correct(person, sid, what):
             c.close()
     _log("CORRECTED %s %s" % (person, sid))
     return True
+
+
+# ------------------------------------------------------------------ people (retrieval v2, 2026-12-09)
+def _labels(v):
+    """the reading's people ['mother:Marie', 'boss', 'Paul'] -> canonical labels {'mother', 'marie', 'boss', 'paul'}. The
+    reading already gave the canonical form (an English role, a first name) - this only splits and lowercases, it judges
+    no meaning"""
+    out = []
+    for p in (v if isinstance(v, list) else [v] if v else [])[:8]:
+        for part in str(p or "").replace(";", ":").split(":")[:2]:
+            w = " ".join(part.split()).strip(" .,'\"").lower()[:40]
+            if 2 <= len(w) and w not in ("them", "kino", "they", "user", "the member", "none", "-") and w not in out:
+                out.append(w)
+    return out
+
+
+def people(person, sid, labels, t=None):
+    """the people this situation involves (added to, never replaced: a situation gathers the people it touches)"""
+    L = _labels(labels)
+    if not L:
+        return 0
+    g = _gid(person, sid)
+    with _LK:
+        c = _db()
+        try:
+            if not c.execute("SELECT 1 FROM sit WHERE id=? AND person=? AND forgotten=0", (g, person)).fetchone():
+                return 0
+            have = set(r[0] for r in c.execute("SELECT label FROM ent WHERE sid=?", (g,)))
+            for lb in L:
+                if lb not in have:
+                    c.execute("INSERT INTO ent VALUES (?,?,?,?)", (g, person, lb, float(t or time.time())))
+            c.commit()
+        finally:
+            c.close()
+    return len(L)
+
+
+def people_of(person):
+    """-> {short sid: [labels]} for this person's situations"""
+    with _LK:
+        c = _db()
+        try:
+            R = c.execute("SELECT sid, label FROM ent WHERE person=?", (person,)).fetchall()
+        finally:
+            c.close()
+    out = {}
+    for g, lb in R:
+        out.setdefault(_short(g), []).append(lb)
+    return out
+
+
+def mentioned(person, labels, t=None):
+    """the people their last message was about (from the reading) - the conversation's people for the next turns"""
+    L = _labels(labels)
+    with _LK:
+        c = _db()
+        try:
+            c.execute("INSERT OR REPLACE INTO ment VALUES (?,?,?)", (person, json.dumps(L), float(t or time.time())))
+            c.commit()
+        finally:
+            c.close()
+
+
+MENT_S = 1800                                         # the conversation's people stay "in the room" this long
+
+
+def in_talk(person, now=None):
+    now = now or time.time()
+    with _LK:
+        c = _db()
+        try:
+            r = c.execute("SELECT labels, t FROM ment WHERE person=?", (person,)).fetchone()
+        finally:
+            c.close()
+    if not r or now - float(r[1] or 0) > MENT_S:
+        return []
+    try:
+        return list(json.loads(r[0] or "[]"))
+    except Exception:
+        return []
+
+
+_LQ = {"q": [], "busy": False}
+
+
+def _learn(texts):
+    """2026-12-09 (owner review point 2; measured: 17-21% of a reply's memory blocks had no vector yet, so they could not
+    be found that turn): the meaning of a situation is learned when it is WRITTEN, in the background, small pieces, behind
+    any reply (kino_recall's hold) - not at the first reply that needs it"""
+    T = [t for t in texts if t and len(t) >= 3]
+    if not T or EMBED is not None:
+        return
+    with _LK:
+        _LQ["q"] += T
+        if _LQ["busy"]:
+            return
+        _LQ["busy"] = True
+
+    def run():
+        try:
+            import kino_recall as KR
+            while True:
+                with _LK:
+                    part, _LQ["q"] = _LQ["q"][:4], _LQ["q"][4:]
+                if not part:
+                    break
+                try:
+                    KR.embed(part, timeout=120)
+                except Exception:
+                    pass
+        finally:
+            _LQ["busy"] = False
+    threading.Thread(target=run, daemon=True).start()
+
+
+def _mtext(x):
+    return ((x.get("title") or "") + ": " + (x.get("what") or "")) if x.get("title") else (x.get("what") or "")
 
 
 # ------------------------------------------------------------------ reads (always scoped to ONE person first)
@@ -356,8 +483,9 @@ def _relative(S):
     return {i: gate * max(0.0, ((x - med) / (mx - med) - 0.4) / 0.6) for i, x in S.items()}   # the top of the store only
 
 
-def score(x, sim, now, hist_raised_ignored=0):
-    """how much this situation deserves a place in his mind now (0..~1.3) and the reasons, as data"""
+def score(x, sim, now, hist_raised_ignored=0, ent=0.0):
+    """how much this situation deserves a place in his mind now (0..~1.3) and the reasons, as data. ent (0..1) = the
+    conversation is about a person this situation involves (retrieval v2)"""
     imp = (float(x.get("importance") or 3) - 1) / 4.0
     s = max(0.0, min(1.0, float(sim))) if sim is not None else 0.0     # already relative (see _relative)
     last = max(float(x.get("t") or 0), float(x.get("raised_t") or 0))
@@ -380,8 +508,11 @@ def score(x, sim, now, hist_raised_ignored=0):
         _pro = True
     if not _pro and prosp:                            # the member asked: only when THEY bring it up
         prosp, why = 0.0, [w for w in why if w not in ("expected development due", "coming up")]
+    ent = max(0.0, min(1.0, float(ent or 0)))
+    if ent > 0:
+        why.append("about someone the conversation is about")
     if st in ("resolved", "superseded", "archived") or not _pro:
-        base = 0.8 * s + 0.06 * imp if s > 0 else 0.0  # a settled matter comes back only when the moment touches it
+        base = 0.8 * s + 0.06 * imp + 0.2 * ent * s if s > 0 else 0.0  # a settled matter comes back only when the moment touches it
         if s > 0:
             why.append("settled, the moment touches it" if st in ("resolved", "superseded") else
                        "archived, the moment touches it" if st == "archived" else "they keep it for when they bring it up")
@@ -389,7 +520,8 @@ def score(x, sim, now, hist_raised_ignored=0):
         silence = min(1.0, quiet_d / 30.0) * imp * (0.6 if st != "dormant" else 0.35)
         if silence > 0.2:
             why.append("important, untouched %d days" % quiet_d)
-        base = 0.8 * s + 0.12 * imp + 0.35 * prosp + 0.15 * silence    # a strong touch of the moment comes first
+        fresh = max(0.0, 1.0 - quiet_d / 14.0) if st == "active" else 0.0   # what is going on now is nearer the surface
+        base = 0.8 * s + 0.12 * imp + 0.35 * prosp + 0.15 * silence + 0.25 * ent + 0.06 * fresh    # the moment first
         if s > 0.3:
             why.append("the moment touches it")
     if now - float(x.get("raised_t") or 0) < DAY:
@@ -401,17 +533,50 @@ def score(x, sim, now, hist_raised_ignored=0):
     return base, why
 
 
-def attention(person, cue="", now=None, cap=ATTN_CAP, owners=("them",), min_score=0.12, wait_s=0.8):
-    """-> the few situations worth having in mind now: [(score, situation, why, history)], best first"""
+def _latest_news(person, X):
+    """-> {index: the latest development's words} in one query (the second meaning of a situation: where it is NOW)"""
+    if not X:
+        return {}
+    G = {x["id"]: i for i, x in enumerate(X)}
+    with _LK:
+        c = _db()
+        try:
+            R = c.execute("SELECT h.sid, h.text FROM hist h JOIN (SELECT sid, MAX(t) mt FROM hist WHERE kind IN ('news', "
+                          "'development', 'milestone', 'decision', 'next') AND sid LIKE ? GROUP BY sid) m ON h.sid=m.sid AND "
+                          "h.t=m.mt WHERE h.kind IN ('news', 'development', 'milestone', 'decision', 'next')",
+                          (person.replace("%", "") + "/%",)).fetchall()
+        finally:
+            c.close()
+    return {G[g]: t for g, t in R if g in G and t}
+
+
+def attention(person, cue="", now=None, cap=ATTN_CAP, owners=("them",), min_score=0.12, wait_s=0.8, ents=None):
+    """-> the few situations worth having in mind now: [(score, situation, why, history)], best first.
+    2026-12-09 retrieval v2: meaning against each situation's wording AND its latest development (the best of the two);
+    the people the conversation is about (ents, else the reading's last 'mentioned') lift the situations they are in"""
     now = now or time.time()
     X = [x for x in all_for(person) if x["owner"] in owners and x["status"] != "superseded"]
     if not X:
         return []
-    S = _relative(_sims(cue, [x["what"] for x in X], wait_s=wait_s)) if cue else {}
+    S = {}
+    if cue:
+        NW = _latest_news(person, X)
+        T = [_mtext(x) for x in X]
+        J = sorted(NW)
+        raw = _sims(cue, T + [NW[i] for i in J], wait_s=wait_s)
+        S0 = {i: raw[i] for i in range(len(X)) if i in raw}
+        for k, i in enumerate(J):
+            v = raw.get(len(X) + k)
+            if v is not None:
+                S0[i] = max(S0.get(i, -1.0), v)
+        S = _relative(S0)
+    E = set(_labels(ents)) if ents else set(in_talk(person, now))
+    PE = people_of(person) if E else {}
     R, TM = [], []
     for i, x in enumerate(X):
         ig = int((json.loads(x.get("ext") or "{}") or {}).get("ignored") or 0)
-        sc, why = score(x, S.get(i) if S else None, now, ig)
+        en = 1.0 if E and E & set(PE.get(x["sid"]) or []) else 0.0
+        sc, why = score(x, S.get(i) if S else None, now, ig, en)
         if sc >= min_score:
             R.append((sc, x, why))
         if S:
@@ -435,10 +600,10 @@ def _hm(t, f="%d/%m/%y"):
     return time.strftime(f, time.gmtime(float(t or 0)))
 
 
-def block(person, cue="", now=None, cap=ATTN_CAP):
+def block(person, cue="", now=None, cap=ATTN_CAP, ents=None):
     """the lines for the prompt of THEIR OWN chat: what is going on in their life that is worth having in mind now"""
     now = now or time.time()
-    A = attention(person, cue, now, cap)
+    A = attention(person, cue, now, cap, ents=ents)
     _SHOWN[person] = [x["sid"] for sc, x, why, H in A]
     fx = focused(person, now)
     top = ""
@@ -450,6 +615,7 @@ def block(person, cue="", now=None, cap=ATTN_CAP):
     if not A:
         return top
     n = count(person)
+    PE, ALL = people_of(person), {y["sid"]: y for y in all_for(person)}
     L = [HEAD + " (%d situations of their life you know about; these are the ones the moment brings to mind - private to "
          "this chat; yours to bring up when it fits, or to keep in mind without a word):" % n]
     for sc, x, why, H in A:
@@ -473,9 +639,54 @@ def block(person, cue="", now=None, cap=ATTN_CAP):
                 bits.append("open: %s" % " / ".join(q["text"][:90] for q in cd["open"][-2:]))
         except Exception:
             pass
+        try:
+            ch = chain(person, x["sid"], PE, ALL)
+            if ch:
+                bits.append("connected: %s" % " / ".join(ch))
+        except Exception:
+            pass
         L.append("- [%s] %s%s (%s) - why it is in mind: %s" % (x.get("nature") or x["kind"], (x.get("title") + ": ") if
                  x.get("title") else "", x["what"], "; ".join(bits), ", ".join(why) or "-"))
+    try:
+        pl = people_line(person, PE, ALL)
+        if pl:
+            L.append(pl)
+    except Exception:
+        pass
     return ((top + "\n\n") if top else "") + "\n".join(L)
+
+
+def chain(person, sid, PE=None, ALL=None, n=3):
+    """the situations connected to this one - linked by the reading, or about the same person - most recent first, as short
+    names (mother -> her health -> the move -> ...): the chain comes to mind with the situation, compactly"""
+    PE = people_of(person) if PE is None else PE
+    ALL = {x["sid"]: x for x in all_for(person)} if ALL is None else ALL
+    mine = set(PE.get(sid) or [])
+    C = set(l["to"] for l in links(person, sid) if not str(l["to"]).startswith("mission:"))
+    C |= set(o for o, lbs in PE.items() if o != sid and mine & set(lbs))
+    X = sorted((ALL[o] for o in C if o in ALL and ALL[o]["status"] != "superseded"), key=lambda y: -float(y.get("t") or 0))
+    return ["%s%s (%s, %s)" % ("/".join(sorted(mine & set(PE.get(y["sid"]) or []))) + ": " if mine & set(PE.get(y["sid"]) or [])
+                              else "", (y.get("title") or y["what"])[:70], y["status"], _hm(y["t"])) for y in X[:n]]
+
+
+def people_line(person, PE=None, ALL=None, n=8):
+    """who is in their life as far as he knows, with what is going on for each (most active first) - the top of the memory,
+    always cheap to hold; the details come by meaning"""
+    PE = people_of(person) if PE is None else PE
+    ALL = {x["sid"]: x for x in all_for(person)} if ALL is None else ALL
+    by = {}
+    for sid, lbs in PE.items():
+        x = ALL.get(sid)
+        if not x or x["status"] == "superseded" or x["owner"] != "them":
+            continue
+        for lb in lbs:
+            by.setdefault(lb, []).append(x)
+    if not by:
+        return ""
+    order = sorted(by.items(), key=lambda kv: -max(float(y.get("t") or 0) for y in kv[1]))[:n]
+    return "PEOPLE IN THEIR LIFE YOU KNOW OF (and what is going on with each): " + "; ".join(
+        "%s - %s" % (lb, ", ".join((y.get("title") or y["what"])[:40] + ("" if y["status"] == "active" else " (%s)" % y["status"])
+                                    for y in sorted(X, key=lambda y: -float(y.get("t") or 0))[:3])) for lb, X in order)
 
 
 def for_read(person, cue="", cap=10):
@@ -556,6 +767,7 @@ def from_read(person, items, upcoming=None, now=None):
             sid = ""
         if sid:
             _extras(person, sid, it, known, now, redirect)
+            people(person, sid, it.get("people"), now)
             out.append(sid)
     if upcoming and len(str(upcoming.get("what") or "")) >= 6:
         W = [x for x in known.values() if x["kind"] == "event" and x["status"] == "active"]
@@ -670,6 +882,7 @@ def capture_h3(person, items, upcoming, h3_threads, now=None):
             try:                                       # title, nature, typed entries, stop/next/progress - the ids the reading saw
                 ex = dict(it, links=[])                # are kino_human3's here, so no links and no q/p refs resolve (harmless)
                 _extras(person, sid, ex, {x["sid"]: x for x in all_for(person)}, now, redirect)
+                people(person, sid, it.get("people"), now)
             except Exception as e:
                 _log("CAPTURE_EXTRAS_ERR %s %s" % (person, str(e)[:100]))
             out.append(sid)
@@ -735,6 +948,7 @@ def entry(person, sid, kind, text, who="", ref="", t=None):
         finally:
             c.close()
     _log("ENTRY %s %s %s" % (person, sid, kind))
+    _learn([text])
     return True
 
 
@@ -917,20 +1131,87 @@ def kino_from_read(person, it, now=None):
         entry(KINO_P, sid, "told", it["news"], who="kino", ref=person, t=now)
     for k, tx, w, ref in _entries_of(it, "kino"):
         entry(KINO_P, sid, k, tx, who="kino", ref=person, t=now)
-    told(KINO_P, sid, person, now)
+    told(KINO_P, sid, person, now, how=it.get("reaction") or "")
     return sid
 
 
+REACTIONS = ("encouraged", "interested", "challenged", "indifferent")
+
+
 def told(owner_person, sid, person, t=None, how=""):
+    """2026-12-09 (owner review point 3, reciprocal continuity): every time he shares one of his own threads with someone, a
+    row - when, and how they took it (the reading's word: encouraged | interested | challenged | indifferent). The first row
+    says who heard it first; the latest says where things stood with them on it"""
     g = _gid(owner_person, sid)
+    how = str(how or "").strip().lower()
+    how = how if how in REACTIONS else ""
+    t = float(t or time.time())
     with _LK:
         c = _db()
         try:
-            if not c.execute("SELECT 1 FROM told WHERE sid=? AND person=?", (g, person)).fetchone():
-                c.execute("INSERT INTO told VALUES (?,?,?,?)", (g, person, float(t or time.time()), str(how)[:60]))
+            last = c.execute("SELECT t, how FROM told WHERE sid=? AND person=? ORDER BY t DESC LIMIT 1", (g, person)).fetchone()
+            if not last or (how and how != last[1]) or t - float(last[0]) > 6 * 3600:
+                c.execute("INSERT INTO told VALUES (?,?,?,?)", (g, person, t, how))
                 c.commit()
         finally:
             c.close()
+
+
+def self_news(what, kind="development", title="", nature="", t=None):
+    """a VERIFIED development of Kino's own life (his real work, a real result, a real difficulty - written by the code that
+    knows it happened, never by a reading of a chat) -> the thread of his it belongs to (by meaning), or a new one. ref
+    'self': every person who heard of that thread may hear this. -> the thread's short id"""
+    what = " ".join(str(what or "").split())[:300]
+    if len(what) < 4:
+        return ""
+    t = float(t or time.time())
+    known = {x["sid"]: x for x in all_for(KINO_P)}
+    sid = _same_as(KINO_P, title or what, known) if known else ""
+    if not sid:
+        sid = add(KINO_P, title or what, kind="ongoing", owner="kino", t=t, title=title, nature=nature)
+    if sid:
+        entry(KINO_P, sid, kind if kind in ENTRY_KINDS else "development", what, who="kino", ref="self", t=t)
+    return sid
+
+
+def kino_block(person, now=None, n=3):
+    """for THEIR chat: what they know of your own life, how they took it, and what has genuinely happened since you last
+    told them (your verified developments only, and what was said with them - never another person's conversation). Data,
+    not a script: whether to share a development is his judgement, and a professional commitment stays apart from it"""
+    now = now or time.time()
+    with _LK:
+        c = _db()
+        try:
+            R = c.execute("SELECT sid, MIN(t), MAX(t) FROM told WHERE person=? GROUP BY sid", (person,)).fetchall()
+            how = {g: h for g, h in c.execute("SELECT sid, how FROM told WHERE person=? AND how<>'' ORDER BY t", (person,))}
+        finally:
+            c.close()
+    if not R:
+        return ""
+    X = {x["id"]: x for x in all_for(KINO_P)}
+    L = []
+    for g, t_first, t_last in sorted(R, key=lambda r: -r[2]):
+        x = X.get(g)
+        if not x or x["status"] == "superseded":
+            continue
+        H = history(KINO_P, x["sid"], 60)
+        new = [h for h in H if h.get("ref") == "self" and h["t"] > t_last and h["kind"] not in ("told",)]
+        bits = ["you told them %s" % _hm(t_first)]
+        if t_last - t_first > DAY:
+            bits.append("again %s" % _hm(t_last))
+        if how.get(g):
+            bits.append("they %s" % {"encouraged": "encouraged you", "interested": "were interested",
+                                     "challenged": "challenged you on it", "indifferent": "did not seem interested"}[how[g]])
+        if new:
+            bits.append("since then, really: %s" % " / ".join("%s (%s)" % (h["text"][:110], _hm(h["t"])) for h in new[-2:]))
+        L.append((bool(new), "- %s (%s)" % (x.get("title") or x["what"][:90], "; ".join(bits))))
+        if len(L) >= 2 * n:
+            break
+    if not L:
+        return ""
+    L.sort(key=lambda r: not r[0])
+    return ("YOUR OWN LIFE, WHAT THEY KNOW OF IT (your threads you shared with them; yours to bring up when it fits - your life, "
+            "theirs and what you share stay three different things):\n" + "\n".join(l for k, l in L[:n]))
 
 
 def heard_by(sid):
@@ -1007,6 +1288,7 @@ def merge(person, keep, other):
             c.execute("UPDATE link SET b=? WHERE b=?", (gk, go))
             c.execute("DELETE FROM link WHERE a=b")
             c.execute("UPDATE told SET sid=? WHERE sid=?", (gk, go))
+            c.execute("UPDATE ent SET sid=? WHERE sid=?", (gk, go))
             c.execute("INSERT INTO hist (sid, t, kind, text) VALUES (?,?,?,?)", (gk, time.time(), "merged", ow[0] or ow[1]))
             e = {"merged_into": keep}
             c.execute("UPDATE sit SET status='superseded', ext=? WHERE id=?", (json.dumps(e), go))
@@ -1086,6 +1368,7 @@ def forget_person(person):
             c.execute("DELETE FROM hist WHERE ref=? AND sid LIKE ?", (person, KINO_P + "/%"))
             c.execute("DELETE FROM told WHERE person=?", (person,))
             c.execute("DELETE FROM focus WHERE person=?", (person,))
+            c.execute("DELETE FROM ment WHERE person=?", (person,))
             c.commit()
         finally:
             c.close()

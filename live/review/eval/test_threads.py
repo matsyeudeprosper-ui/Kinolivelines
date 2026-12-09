@@ -151,6 +151,45 @@ C = LM.card(R, cs[0]) if cs else {}
 chk(C.get("title") == "Enzymes" and C.get("facts") and C.get("stop"), "shadow capture keeps title, typed entries, stop")
 chk(len(cs) == 1 and R in [p for k in LM.kino_threads_for(R) for p in LM.heard_by(k["sid"])], "shadow: Kino's own life -> his thread")
 
+# --- retrieval v2: people on situations, the conversation's people, chains, the people index
+V = "kctest_th_v2"
+v1 = LM.from_read(V, [{"status": "new", "what": "mother has a hospital check on her heart", "title": "Mum's heart",
+                       "people": ["mother:Marie"]}], now=now - 9 * D)[0]
+v2 = LM.from_read(V, [{"status": "new", "what": "thinking of moving closer to the family", "people": ["mother"]}],
+                  now=now - 5 * D)[0]
+v3 = LM.from_read(V, [{"status": "new", "what": "learning piano chords", "people": []}], now=now - 4 * D)[0]
+chk(sorted(LM.people_of(V).get(v1, [])) == ["marie", "mother"], "people labels split + lowercased")
+chk(any("move" in c or "moving" in c for c in LM.chain(V, v1)), "chain: same person -> connected situation")
+chk("mother" in LM.people_line(V) and "piano" not in LM.people_line(V), "people index lists people only")
+LM.mentioned(V, ["mother"], now)
+chk(LM.in_talk(V, now) == ["mother"], "the conversation's people are kept")
+A = LM.attention(V, "", now, cap=3)
+chk(A and A[0][1]["sid"] in (v1, v2) and "about someone the conversation is about" in A[0][2], "people of the talk lift their situations")
+chk(LM.in_talk(V, now + LM.MENT_S + 5) == [], "the conversation's people fade")
+LM.merge(V, v1, v2)
+chk("mother" in LM.people_of(V).get(v1, []) and v2 not in LM.people_of(V), "merge carries the people")
+LM.forget(V, v1)
+chk(v1 not in LM.people_of(V), "forget erases the people links")
+LM.forget_person(V)
+chk(LM.in_talk(V, now) == [] and not LM.people_of(V), "forget_person erases the conversation's people too")
+
+# --- reciprocal continuity (point 3): what each person knows of Kino's life, how they took it, his real news since
+RA, RB = "kctest_th_ra", "kctest_th_rb"
+kr = LM.from_read(RA, [{"status": "new", "whose": "kino", "what": "Kino is learning to play piano by ear", "title": "Piano by ear",
+                        "news": "told them he got the first tune", "reaction": "encouraged"}], now=now - 6 * D)
+ksid = LM.kino_threads_for(RA)[0]["sid"]
+LM.kino_from_read(RB, {"id": ksid, "what": "Kino is learning to play piano by ear", "news": "B said it is a waste of time",
+                       "reaction": "challenged"}, now - 5 * D)
+chk(LM.self_news("played a whole piano piece by ear for the first time", "milestone", title="Piano by ear", t=now - 2 * D) == ksid,
+    "self_news files a verified development into the right thread of his")
+ka, kb = LM.kino_block(RA, now), LM.kino_block(RB, now)
+chk("encouraged you" in ka and "whole piano piece" in ka, "A: knows the thread, encouraged, sees the real news since")
+chk("challenged you" in kb and "whole piano piece" in kb, "B: challenged, sees the same verified news")
+chk("waste of time" not in ka, "A never sees what was said with B")
+chk(LM.kino_block("kctest_th_nobody", now) == "", "someone who never heard of it sees nothing")
+LM.kino_from_read(RA, {"id": ksid, "what": "Kino is learning to play piano by ear", "news": "told A about the whole piece"}, now - D)
+chk("since then" not in LM.kino_block(RA, now), "once told again, the news is no longer new for them")
+
 # --- privacy: scope and deletion propagate
 chk(all(t["sid"] for t in LM.threads(Q)) and not LM.threads(Q), "member B has no threads of A")
 chk(LM.card(Q, s1) == {}, "member B cannot open A's thread by id")
