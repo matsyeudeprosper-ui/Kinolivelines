@@ -1,0 +1,73 @@
+{
+ "t": 1796854333.507048,
+ "seeds": "100",
+ "sizes": "500",
+ "probes": 80,
+ "runs": [
+  {
+   "seed": 100,
+   "size": 500,
+   "stored": 500,
+   "noise": 154,
+   "methods": {
+    "v1": {
+     "exact_top5": 0.4,
+     "twin_tolerant_top5": 0.412,
+     "chain_top5": 0.425,
+     "false_assoc_top1": 0.45,
+     "by_form": {
+      "field": 0.857,
+      "oblique": 0.053,
+      "named": 0.571
+     },
+     "by_age": {
+      "recent": 0.51,
+      "older": 0.207
+     },
+     "latency_ms_p50": 116.3,
+     "latency_ms_p95": 131.0,
+     "block_chars_median": null,
+     "n": 80
+    },
+    "v2_meaning": {
+     "exact_top5": 0.438,
+     "twin_tolerant_top5": 0.537,
+     "chain_top5": 0.463,
+     "false_assoc_top1": 0.225,
+     "by_form": {
+      "field": 0.762,
+      "oblique": 0.263,
+      "named": 0.429
+     },
+     "by_age": {
+      "recent": 0.588,
+      "older": 0.172
+     },
+     "latency_ms_p50": 163.7,
+     "latency_ms_p95": 180.9,
+     "block_chars_median": 2196,
+     "n": 80
+    },
+    "v2_people": {
+     "exact_top5": 0.45,
+     "twin_tolerant_top5": 0.55,
+     "chain_top5": 0.475,
+     "false_assoc_top1": 0.237,
+     "by_form": {
+      "field": 0.762,
+      "oblique": 0.263,
+      "named": 0.476
+     },
+     "by_age": {
+      "recent": 0.608,
+      "older": 0.172
+     },
+     "latency_ms_p50": 173.3,
+     "latency_ms_p95": 231.1,
+     "block_chars_median": 2196,
+     "n": 80
+    }
+   }
+  }
+ ]
+}

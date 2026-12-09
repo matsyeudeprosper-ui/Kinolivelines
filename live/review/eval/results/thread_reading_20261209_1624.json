@@ -1,0 +1,258 @@
+{
+ "t": 1796854970.3203452,
+ "ok": 15,
+ "fail": 0,
+ "plan_usd_estimate": 0.0,
+ "rows": [
+  {
+   "case": "student continues + answers + demonstrates",
+   "sec": 16.7,
+   "items": [
+    {
+     "id": "s1",
+     "what": "revising derivatives for the January exam",
+     "status": "update",
+     "news": "solved a chain rule exercise alone and understood why the chain rule multiplies; 4 of 10 exercises done",
+     "title": "Calculus revision",
+     "nature": "learning: calculus",
+     "whose": "them",
+     "entries": [
+      {
+       "type": "demonstrated",
+       "who": "them",
+       "text": "solved d/dx sin(3x^2) = 6x cos(3x^2) without help",
+       "answers": ""
+      },
+      {
+       "type": "answered",
+       "who": "them",
+       "text": "the chain rule multiplies because rates stack, like gears turning each other",
+       "answers": "q2"
+      },
+      {
+       "type": "milestone",
+       "who": "them",
+       "text": "4 of 10 exercises done",
+       "answers": ""
+      }
+     ],
+     "milestone": "understood the chain rule and solved it alone",
+     "stop": "after exercise 4, chain rule",
+     "next": "product rule, exercises 5-7 tomorrow",
+     "progress": "4/10"
+    }
+   ],
+   "checks": [
+    [
+     "continues the carried thread, no twin",
+     true
+    ],
+    [
+     "typed entries include ['demonstrated']",
+     true
+    ],
+    [
+     "the open question is closed by its q-id",
+     true
+    ],
+    [
+     "progress from the real count",
+     true
+    ]
+   ]
+  },
+  {
+   "case": "debate: change of mind recorded, fact vs hypothesis",
+   "sec": 16.4,
+   "items": [
+    {
+     "id": "s1",
+     "what": "their ongoing debate about whether free will is real",
+     "status": "redirect",
+     "news": "after reading about Libet and the veto, they no longer think free will is a total illusion",
+     "title": "Free will",
+     "nature": "debate: free will",
+     "whose": "them",
+     "entries": [
+      {
+       "type": "source",
+       "who": "them",
+       "text": "Libet experiments: brain activity precedes reported decision",
+       "answers": ""
+      },
+      {
+       "type": "fact",
+       "who": "kino",
+       "text": "later work: people can veto a movement at the last moment",
+       "answers": ""
+      },
+      {
+       "type": "revised",
+       "who": "them",
+       "text": "old: free will is a total illusion; new: partly real, a veto power; why: the veto findings",
+       "answers": "p6"
+      },
+      {
+       "type": "hypothesis",
+       "who": "them",
+       "text": "decisions mostly prepared unconsciously, we only steer at the end",
+       "answers": ""
+      },
+      {
+       "type": "question",
+       "who": "them",
+       "text": "how could the late-steering hypothesis be proven?",
+       "answers": ""
+      }
+     ],
+     "milestone": "they moved from 'illusion' to 'partly real'",
+     "stop": "their hypothesis of unconscious preparation plus late conscious steering, unproven",
+     "next": "explore how it could be tested, and how close it is to Kino's compatibilism"
+    }
+   ],
+   "checks": [
+    [
+     "continues the carried thread, no twin",
+     true
+    ],
+    [
+     "typed entries include ['revised']",
+     true
+    ],
+    [
+     "also ['hypothesis', 'fact', 'position']",
+     true
+    ],
+    [
+     "the old position is replaced, the change kept",
+     true
+    ]
+   ]
+  },
+  {
+   "case": "life: one new thread, small talk ignored",
+   "sec": 17.6,
+   "items": [
+    {
+     "id": "",
+     "what": "their father is having heart valve surgery on the 20th in the morning; they are scared and waiting to hear if the valve worked",
+     "status": "new",
+     "news": "surgery set for the 20th, in the morning; they feel quite scared",
+     "title": "Dad's heart surgery",
+     "nature": "their father's health",
+     "whose": "them",
+     "entries": [
+      {
+       "type": "fact",
+       "who": "them",
+       "text": "dad's heart valve surgery on Dec 20, morning",
+       "answers": ""
+      },
+      {
+       "type": "question",
+       "who": "them",
+       "text": "will the valve work - the result comes after surgery",
+       "answers": ""
+      }
+     ],
+     "stop": "they shared the fear, then closed with 'anyway thanks'",
+     "next": "check in gently before and after the 20th",
+     "people": [
+      "father"
+     ]
+    }
+   ],
+   "checks": [
+    [
+     "exactly 1 new thread(s)",
+     true
+    ],
+    [
+     "small talk is no thread",
+     true
+    ]
+   ]
+  },
+  {
+   "case": "software project: new thread, decision + reason",
+   "sec": 13.6,
+   "items": [
+    {
+     "id": "",
+     "what": "they are building an inventory app for their shop, two weeks in",
+     "status": "new",
+     "news": "moving from Firebase to Postgres because of read costs",
+     "title": "Inventory app for the shop",
+     "nature": "their software project for their business",
+     "whose": "them",
+     "entries": [
+      {
+       "type": "decision",
+       "who": "them",
+       "text": "switch Firebase to Postgres because monthly read bill grew too much",
+       "answers": ""
+      },
+      {
+       "type": "development",
+       "who": "them",
+       "text": "two weeks into building",
+       "answers": ""
+      }
+     ],
+     "stop": "about to migrate the products table",
+     "next": "migrate the products table"
+    }
+   ],
+   "checks": [
+    [
+     "typed entries include ['decision']",
+     true
+    ],
+    [
+     "exactly 1 new thread(s)",
+     true
+    ],
+    [
+     "a next step recorded",
+     true
+    ]
+   ]
+  },
+  {
+   "case": "Kino's own interest is his thread",
+   "sec": 12.2,
+   "items": [
+    {
+     "id": "",
+     "what": "Kino is learning old sailing navigation, using stars and dead reckoning, and is trying to fix a position by hand from a sextant reading",
+     "status": "new",
+     "news": "Kino has got the sextant position wrong twice so far",
+     "title": "Celestial navigation by hand",
+     "nature": "Kino's own learning: celestial navigation",
+     "whose": "kino",
+     "entries": [
+      {
+       "type": "development",
+       "who": "kino",
+       "text": "trying to work out a position from a sextant reading, wrong twice so far",
+       "answers": ""
+      }
+     ],
+     "stop": "two failed attempts at a hand position fix",
+     "next": "get a correct position fix",
+     "reaction": "interested"
+    }
+   ],
+   "checks": [
+    [
+     "Kino's own interest tagged whose=kino",
+     true
+    ],
+    [
+     "not filed as the member's thread",
+     true
+    ]
+   ]
+  }
+ ]
+}

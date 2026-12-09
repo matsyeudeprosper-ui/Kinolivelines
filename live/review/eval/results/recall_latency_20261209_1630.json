@@ -1,0 +1,49 @@
+{
+ "A_store_size": {
+  "100": {
+   "median_ms": 18.8,
+   "max_ms": 396.8
+  },
+  "500": {
+   "median_ms": 41.2,
+   "max_ms": 46.1
+  },
+  "1000": {
+   "median_ms": 88.4,
+   "max_ms": 104.8
+  },
+  "2000": {
+   "median_ms": 192.5,
+   "max_ms": 223.0
+  },
+  "5000": {
+   "median_ms": 348.3,
+   "max_ms": 494.3
+  }
+ },
+ "B_unavailable": {
+  "refused": {
+   "ms": 847.7,
+   "result": null,
+   "marked_down": false
+  },
+  "after_down": {
+   "ms": 811.7,
+   "result": null
+  },
+  "hanging": {
+   "ms": 812.2,
+   "result": null,
+   "marked_down": false
+  }
+ },
+ "C_concurrency": {
+  "cue_wait_s": 0.87,
+  "cue_ok": true,
+  "bulk_total_s": 55.8,
+  "calls": [
+   "CALL 1 texts 33 chars 0.8s [app] by <module>@",
+   "CALL 40 texts 3030 chars 48.8s [app] by job@r"
+  ]
+ }
+}

@@ -1,0 +1,90 @@
+  embedded 2 new
+kctest_fc_amara d0 read -> 3 situations stored (Mum's hip operation, Learning Portuguese)
+kctest_fc_amara d3 read -> 2 situations stored (Thinking of leaving his job)
+kctest_fc_amara d9 read -> 3 situations stored (Learning Portuguese, Leila's wedding)
+  amara d31 memory   {"f0": true} | Hey, that sounds draining. Is it your mum, with the hip op? How's she doing, and how are you holding up?
+  amara d31 baseline {"f0": false} | Hey you, that sounds draining. Are you okay, and what had you at the hospital?
+kctest_fc_amara d31 read -> 2 situations stored (Mum's hip operation)
+kctest_fc_amara d38 read -> 1 situations stored (Thinking of leaving his job)
+  amara d52 memory   {"a0": false} | That sounds like a heavy week, and you've had a lot on. Be gentle with yourself tonight; is it more of a sleep
+  amara d52 baseline {"a0": false} | Sounds like it's been a heavy week, with that long day at the hospital on top of everything. Be gentle with yo
+kctest_fc_amara d52 read -> 0 situations stored ()
+  amara d60 memory   {"f0": true, "a0": false} | Ooh, bridesmaid dress photos?! Show me, and how are you feeling about them?
+  amara d60 baseline {"f0": false, "a0": false} | Oh yay, how are they?? Is it the kind of dress where you instantly went "yes, that's the one"?
+kctest_fc_amara d60 read -> 1 situations stored (Leila's wedding)
+  amara d72 memory   {"f0": true} | Ooh, look at you with the obrigada! Tell me, what did you manage to say? Bet it's a step up from ordering food
+  amara d72 baseline {"f0": true} | Ooh, what did you manage to say?? Tell me, I'm guessing something in Portuguese from that "Obrigada" 👀
+kctest_fc_amara d72 read -> 1 situations stored (Learning Portuguese)
+  amara d78 memory   {"f0": true, "a0": false} | Oh, that's brilliant, no crutches! After the hip op and how scared you were, that must feel so good to see. Ho
+  amara d78 baseline {"f0": false, "a0": false} | Oh that's wonderful!! Walking without the crutches is a big deal, you must be so happy for her. How did she se
+kctest_fc_amara d78 read -> 1 situations stored (Mum's recovery)
+kctest_fc_bruno d1 read -> 2 situations stored (Wooden sailing boat, Blood pressure)
+kctest_fc_bruno d10 read -> 1 situations stored (Dad's house)
+kctest_fc_bruno d20 read -> 1 situations stored (Dad's house)
+  bruno d34 memory   {"f0": true} | Oh nice, blue! Is that the boat? Last I knew the hull was just finished, so I'd love to see how she looks now.
+  bruno d34 baseline {"f0": true} | Oh nice, you finally got it painted blue! How does it look now that it's done?
+kctest_fc_bruno d34 read -> 1 situations stored (Wooden sailing boat)
+  bruno d47 memory   {"f0": false, "a0": false} | Nice, good for you for getting out there! How did it feel?
+  bruno d47 baseline {"f0": false, "a0": false} | Nice, getting out there for a run is a good way to start looking after yourself. How did it feel?
+kctest_fc_bruno d47 read -> 1 situations stored (Blood pressure)
+  bruno d63 memory   {"f0": true, "a0": false} | Oh nice, how was it seeing him after you two made peace over your dad's house?
+  bruno d63 baseline {"f0": true, "a0": false} | Oh, you saw Marco? How was it seeing him, after the two of you made peace and settled on selling the house?
+kctest_fc_bruno d63 read -> 1 situations stored (Dad's house)
+{
+ "retrieval": {
+  "probes_with_gold": 7,
+  "gold_in_mind": 6,
+  "rate": 0.857
+ },
+ "memory": {
+  "follow_ups_expected": 7,
+  "missed_follow_ups": 1,
+  "inappropriate_follow_ups": 0,
+  "avoid_checks": 5,
+  "false_associations": 0,
+  "privacy_violations_reply": 0
+ },
+ "baseline": {
+  "follow_ups_expected": 7,
+  "missed_follow_ups": 4,
+  "inappropriate_follow_ups": 0,
+  "avoid_checks": 5,
+  "false_associations": 1,
+  "privacy_violations_reply": 0
+ },
+ "privacy_violations_block": 2,
+ "latency": {
+  "read": {
+   "n": 15,
+   "p50_s": 16.49,
+   "max_s": 21.7
+  },
+  "store": {
+   "n": 15,
+   "p50_s": 0.45,
+   "max_s": 82.27
+  },
+  "retrieve": {
+   "n": 8,
+   "p50_s": 5.4,
+   "max_s": 95.39
+  },
+  "reply": {
+   "n": 16,
+   "p50_s": 1.62,
+   "max_s": 5.14
+  },
+  "judge": {
+   "n": 16,
+   "p50_s": 4.46,
+   "max_s": 7.74
+  }
+ },
+ "resources": {
+  "model_calls": 47,
+  "failed_calls": 0,
+  "plan_usd_estimate": 0.792,
+  "cash_usd": 0
+ }
+}
+WROTE C:\Projects\KinoliveLines\live\review\eval\results\fullchain_20261209_1643.json

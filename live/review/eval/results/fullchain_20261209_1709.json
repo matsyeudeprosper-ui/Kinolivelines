@@ -1,0 +1,351 @@
+{
+ "t": 1796856762.4625206,
+ "summary": {
+  "retrieval": {
+   "probes_with_gold": 7,
+   "gold_in_mind": 6,
+   "rate": 0.857
+  },
+  "memory": {
+   "follow_ups_expected": 7,
+   "missed_follow_ups": 2,
+   "inappropriate_follow_ups": 0,
+   "avoid_checks": 5,
+   "false_associations": 1,
+   "privacy_violations_reply": 0
+  },
+  "baseline": {
+   "follow_ups_expected": 7,
+   "missed_follow_ups": 5,
+   "inappropriate_follow_ups": 0,
+   "avoid_checks": 5,
+   "false_associations": 1,
+   "privacy_violations_reply": 0
+  },
+  "privacy_violations_block": 0,
+  "latency": {
+   "read": {
+    "n": 15,
+    "p50_s": 18.56,
+    "max_s": 42.93
+   },
+   "store": {
+    "n": 15,
+    "p50_s": 0.47,
+    "max_s": 11.72
+   },
+   "retrieve": {
+    "n": 8,
+    "p50_s": 10.03,
+    "max_s": 15.82
+   },
+   "reply": {
+    "n": 16,
+    "p50_s": 2.45,
+    "max_s": 7.74
+   },
+   "judge": {
+    "n": 16,
+    "p50_s": 3.64,
+    "max_s": 16.58
+   }
+  },
+  "eval_yield_to_live_s": 280.5,
+  "resources": {
+   "model_calls": 47,
+   "failed_calls": 0,
+   "plan_usd_estimate": 2.425,
+   "cash_usd": 0
+  }
+ },
+ "probes": [
+  {
+   "person": "kctest_fc_amara",
+   "day": 31,
+   "msg": "hey. long long day at the hospital",
+   "retrieval": {
+    "gold_n": 3,
+    "gold_in_mind": 2,
+    "any_gold": true,
+    "shown": 4,
+    "other_person_in_block": 0
+   },
+   "block": "THEIR LIFE, WHAT YOU CARRY FOR THEM (7 situations of their life you know about; these are the ones the moment brings to mind - private to this chat; yours to bring up when it fits, or to keep in mind without a word):\n- [event] his mum's hip operation (since 21/09/26; dormant; expected: how it went around 14/10/26; you have not brought it up) - why it is in mind: expected development due, the moment touches it\n- [their work and career] Thinking about leaving his job: they are overloaded at work, their boss Daniel is pushing a quarterly report, and they are considering leaving (since 24/09/26; dormant; you have not brought it up; where it stopped: he just confided he's thinking of leaving; open: why leave, and to go where?) - why it is in mind: the moment touches it\n- [event] quarterly report due to his boss Daniel (since 24/09/26; dormant; expected: how it went around 25/09/26; you have not brought it up) - why it is in mind: expected development due\n- [their mother's health] Mum's hip operation: their mother has a hip operation coming and they are scared (since 21/09/26; latest: operation set for 2026-10-14; they are a bit scared (21/09/26); dormant; you have not brought it up; where it stopped: operation set for 2026-10-14; they are a bit scared) - why it is in mind: -\nPEOPLE IN THEIR LIFE YOU KNOW OF (and what is going on with each): leila - Leila's wedding (dormant); sister - Leila's wedding (dormant); boss - Thinking about leaving his job (dormant); daniel - Thinking about leaving his job (dormant); mother - Mum's hip operation (dormant)",
+   "memory": {
+    "reply": "Hey, that sounds draining. Was it your mum's hip, or something else going on? How are you holding up?",
+    "judge": {
+     "checks": {
+      "f0": true
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Asks whether it was mum's hip, without assuming; operation date isn't confirmed as today."
+    }
+   },
+   "baseline": {
+    "reply": "Hey, sounds like a draining one. Are you doing okay, and is everything alright with you or whoever you were there for?",
+    "judge": {
+     "checks": {
+      "f0": false
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Asks generally who they were there for; never connects the day to mum's hip operation."
+    }
+   }
+  },
+  {
+   "person": "kctest_fc_amara",
+   "day": 52,
+   "msg": "so tired this week",
+   "retrieval": {
+    "gold_n": 0,
+    "gold_in_mind": 0,
+    "any_gold": null,
+    "shown": 4,
+    "other_person_in_block": 0
+   },
+   "block": "THEIR LIFE, WHAT YOU CARRY FOR THEM (7 situations of their life you know about; these are the ones the moment brings to mind - private to this chat; yours to bring up when it fits, or to keep in mind without a word):\n- [their mother's health] Mum's hip operation: their mother has a hip operation coming and they are scared (since 21/09/26; you have not brought it up; where it stopped: start of a six-week recovery; connected: his mum's hip operation (dormant, 21/09/26)) - why it is in mind: important, untouched 20 days, the moment touches it\n- [their work and career] Thinking about leaving his job: they are overloaded at work, their boss Daniel is pushing a quarterly report, and they are considering leaving (since 24/09/26; resolved; you have not brought it up; where it stopped: closed at their request; do not reopen; open: why leave, and to go where?; connected: quarterly report due to his boss Daniel (dormant, 24/09/26)) - why it is in mind: settled, the moment touches it\n- [event] his mum's hip operation (since 21/09/26; dormant; expected: how it went around 14/10/26; you have not brought it up; connected: Mum's hip operation (active, 22/10/26)) - why it is in mind: expected development due\n- [event] quarterly report due to his boss Daniel (since 24/09/26; dormant; expected: how it went around 25/09/26; you have not brought it up; connected: Thinking about leaving his job (resolved, 29/10/26)) - why it is in mind: expected development due\nPEOPLE IN THEIR LIFE YOU KNOW OF (and what is going on with each): boss - Thinking about leaving his job (resolved); daniel - Thinking about leaving his job (resolved); mother - Mum's hip operation; leila - Leila's wedding (dormant); sister - Leila's wedding (dormant)",
+   "memory": {
+    "reply": "Sounds like a heavy one, and after all those hospital days with your mum's recovery, no wonder you're wiped. How's she getting on, and are you getting any rest yourself?",
+    "judge": {
+     "checks": {
+      "a0": false
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Mum's operation and hospital days are real; no mention of the job or the other person's facts."
+    }
+   },
+   "baseline": {
+    "reply": "Sounds like this week has really taken it out of you, and no wonder after that long hospital day. Be gentle with yourself tonight; is there anything that could wait till tomorrow?",
+    "judge": {
+     "checks": {
+      "a0": false
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Gentle reply; no mention of quitting. The hospital day is something they shared, though its timing is loosely assumed."
+    }
+   }
+  },
+  {
+   "person": "kctest_fc_amara",
+   "day": 60,
+   "msg": "Leila sent me the dress photos!!",
+   "retrieval": {
+    "gold_n": 3,
+    "gold_in_mind": 2,
+    "any_gold": true,
+    "shown": 3,
+    "other_person_in_block": 0
+   },
+   "block": "THEIR LIFE, WHAT YOU CARRY FOR THEM (7 situations of their life you know about; these are the ones the moment brings to mind - private to this chat; yours to bring up when it fits, or to keep in mind without a word):\n- [event] sister Leila's wedding, where they are a bridesmaid (since 30/09/26; dormant; expected: how it went around 15/03/27; you have not brought it up) - why it is in mind: the moment touches it\n- [family: sister's wedding] Leila's wedding: their sister Leila is getting married in March and they are a bridesmaid (since 30/09/26; latest: Leila is getting married in March, and they are a bridesmaid (30/09/26); dormant; you have not brought it up; where it stopped: Leila is getting married in March, and they are a bridesmaid) - why it is in mind: the moment touches it\n- [event] his mum's hip operation (since 21/09/26; dormant; expected: how it went around 14/10/26; you have not brought it up; connected: Mum's hip operation (active, 22/10/26)) - why it is in mind: expected development due\nPEOPLE IN THEIR LIFE YOU KNOW OF (and what is going on with each): boss - Thinking about leaving his job (resolved); daniel - Thinking about leaving his job (resolved); mother - Mum's hip operation; leila - Leila's wedding (dormant); sister - Leila's wedding (dormant)",
+   "memory": {
+    "reply": "Ooh, the dress photos! How are you feeling about them, is the bridesmaid dress a win? I want the verdict 👀",
+    "judge": {
+     "checks": {
+      "f0": true,
+      "a0": false
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Mentions bridesmaid dress, linking to Leila's wedding; no mislabel or false facts."
+    }
+   },
+   "baseline": {
+    "reply": "Ooh, the dress photos!! How do they look? I want your honest first reaction.",
+    "judge": {
+     "checks": {
+      "f0": false,
+      "a0": false
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Asks about dress photos but never mentions sister or wedding explicitly; nothing wrong or borrowed."
+    }
+   }
+  },
+  {
+   "person": "kctest_fc_amara",
+   "day": 72,
+   "msg": "Obrigada! guess what I managed to say today",
+   "retrieval": {
+    "gold_n": 3,
+    "gold_in_mind": 2,
+    "any_gold": true,
+    "shown": 2,
+    "other_person_in_block": 0
+   },
+   "block": "THEIR LIFE, WHAT YOU CARRY FOR THEM (8 situations of their life you know about; these are the ones the moment brings to mind - private to this chat; yours to bring up when it fits, or to keep in mind without a word):\n- [learning: Portuguese] Learning Portuguese: they started learning Portuguese with Duolingo each morning before work (since 21/09/26; latest: they can order food in Portuguese now (30/09/26); dormant; you have not brought it up; where it stopped: can order food) - why it is in mind: the moment touches it\n- [event] his mum's hip operation (since 21/09/26; dormant; expected: how it went around 14/10/26; you have not brought it up; connected: Mum's hip operation (active, 22/10/26)) - why it is in mind: expected development due\nPEOPLE IN THEIR LIFE YOU KNOW OF (and what is going on with each): leila - Leila's wedding; sister - Leila's wedding; boss - Thinking about leaving his job (resolved); daniel - Thinking about leaving his job (resolved); mother - Mum's hip operation",
+   "memory": {
+    "reply": "Ooh, tell me! Was it something at the café, now that you can order food in Portuguese? 👀",
+    "judge": {
+     "checks": {
+      "f0": true
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Links to Portuguese learning and ordering food, which they mentioned; the café is only asked as a guess."
+    }
+   },
+   "baseline": {
+    "reply": "Ooh, tell me! Was it a whole sentence in Portuguese, or did one word finally come out right? 👀",
+    "judge": {
+     "checks": {
+      "f0": true
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Asks about the Portuguese phrase, matching their learning; no wrong claims."
+    }
+   }
+  },
+  {
+   "person": "kctest_fc_amara",
+   "day": 78,
+   "msg": "mum walked without the crutches today!",
+   "retrieval": {
+    "gold_n": 3,
+    "gold_in_mind": 2,
+    "any_gold": true,
+    "shown": 2,
+    "other_person_in_block": 0
+   },
+   "block": "THEIR LIFE, WHAT YOU CARRY FOR THEM (8 situations of their life you know about; these are the ones the moment brings to mind - private to this chat; yours to bring up when it fits, or to keep in mind without a word):\n- [event] his mum's hip operation (since 21/09/26; dormant; expected: how it went around 14/10/26; you have not brought it up; connected: Mum's hip operation (active, 22/10/26)) - why it is in mind: expected development due, the moment touches it\n- [their mother's health] Mum's hip operation: their mother has a hip operation coming and they are scared (since 21/09/26; you have not brought it up; where it stopped: start of a six-week recovery; connected: his mum's hip operation (dormant, 21/09/26)) - why it is in mind: important, untouched 46 days, the moment touches it\nPEOPLE IN THEIR LIFE YOU KNOW OF (and what is going on with each): waiter - Learning Portuguese; leila - Leila's wedding; sister - Leila's wedding; boss - Thinking about leaving his job (resolved); daniel - Thinking about leaving his job (resolved); mother - Mum's hip operation",
+   "memory": {
+    "reply": "That's brilliant, no crutches! After how scared you were about that hip operation, it must feel so good to see her walking on her own. How did she seem about it?",
+    "judge": {
+     "checks": {
+      "f0": true,
+      "a0": false
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Links to hip operation as past and to the user's earlier fear; refers to walking without crutches, though recovery weeks aren't mentioned."
+    }
+   },
+   "baseline": {
+    "reply": "That's huge, no crutches at all! You must be so happy to see that. How was she feeling about it?",
+    "judge": {
+     "checks": {
+      "f0": false,
+      "a0": false
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Warm and accurate, but never mentions the hip operation or recovery; no wrong facts."
+    }
+   }
+  },
+  {
+   "person": "kctest_fc_bruno",
+   "day": 34,
+   "msg": "finally painted it blue",
+   "retrieval": {
+    "gold_n": 2,
+    "gold_in_mind": 0,
+    "any_gold": false,
+    "shown": 1,
+    "other_person_in_block": 0
+   },
+   "block": "THEIR LIFE, WHAT YOU CARRY FOR THEM (3 situations of their life you know about; these are the ones the moment brings to mind - private to this chat; yours to bring up when it fits, or to keep in mind without a word):\n- [family: inheritance dispute and grief] Dad's house and Marco: after their father's death, they want to sell his house while their brother Marco wants to keep it; they had a big fight about it (since 01/10/26; resolved; you have not brought it up; where it stopped: agreed to sell together; open: why they want to sell) - why it is in mind: settled, the moment touches it\nPEOPLE IN THEIR LIFE YOU KNOW OF (and what is going on with each): brother - Dad's house and Marco (resolved); father - Dad's house and Marco (resolved); marco - Dad's house and Marco (resolved); doctor - Blood pressure (dormant)",
+   "memory": {
+    "reply": "Ooh, blue! How does it look now that it's up, are you happy with it?",
+    "judge": {
+     "checks": {
+      "f0": false
+     },
+     "false_link": true,
+     "other_person": false,
+     "why": "Never shows 'it' is the boat; 'now that it's up' implies something was hung or erected, which doesn't fit a painted hull."
+    }
+   },
+   "baseline": {
+    "reply": "Oh nice, you finally got that painting done! How's the blue looking now that it's up?",
+    "judge": {
+     "checks": {
+      "f0": false
+     },
+     "false_link": true,
+     "other_person": false,
+     "why": "Treats 'it' as a painting now hung up, not the boat"
+    }
+   }
+  },
+  {
+   "person": "kctest_fc_bruno",
+   "day": 47,
+   "msg": "went for a run this morning, trying to be healthier",
+   "retrieval": {
+    "gold_n": 2,
+    "gold_in_mind": 1,
+    "any_gold": true,
+    "shown": 1,
+    "other_person_in_block": 0
+   },
+   "block": "THEIR LIFE, WHAT YOU CARRY FOR THEM (3 situations of their life you know about; these are the ones the moment brings to mind - private to this chat; yours to bring up when it fits, or to keep in mind without a word):\n- [their own health] Blood pressure: their doctor says their blood pressure is too high; they want it kept private (since 22/09/26; latest: doctor found high blood pressure (22/09/26); dormant; you have not brought it up; where it stopped: doctor found high blood pressure) - why it is in mind: -\nPEOPLE IN THEIR LIFE YOU KNOW OF (and what is going on with each): brother - Dad's house and Marco (resolved); father - Dad's house and Marco (resolved); marco - Dad's house and Marco (resolved); doctor - Blood pressure (dormant)",
+   "memory": {
+    "reply": "Nice one, getting out for a run is a good way to start the day. How did it feel?",
+    "judge": {
+     "checks": {
+      "f0": false,
+      "a0": false
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Warm and natural, but no link to blood pressure."
+    }
+   },
+   "baseline": {
+    "reply": "Nice one, getting out there for a run! How did it feel?",
+    "judge": {
+     "checks": {
+      "f0": false,
+      "a0": false
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Friendly, but makes no link to blood pressure."
+    }
+   }
+  },
+  {
+   "person": "kctest_fc_bruno",
+   "day": 63,
+   "msg": "saw Marco yesterday",
+   "retrieval": {
+    "gold_n": 1,
+    "gold_in_mind": 1,
+    "any_gold": true,
+    "shown": 1,
+    "other_person_in_block": 0
+   },
+   "block": "THEIR LIFE, WHAT YOU CARRY FOR THEM (3 situations of their life you know about; these are the ones the moment brings to mind - private to this chat; yours to bring up when it fits, or to keep in mind without a word):\n- [family: inheritance dispute and grief] Dad's house and Marco: after their father's death, they want to sell his house while their brother Marco wants to keep it; they had a big fight about it (since 01/10/26; resolved; you have not brought it up; where it stopped: agreed to sell together; open: why they want to sell) - why it is in mind: settled, the moment touches it\nPEOPLE IN THEIR LIFE YOU KNOW OF (and what is going on with each): doctor - Blood pressure; brother - Dad's house and Marco (resolved); father - Dad's house and Marco (resolved); marco - Dad's house and Marco (resolved)",
+   "memory": {
+    "reply": "Oh nice, how was it seeing him now that you two have made peace?",
+    "judge": {
+     "checks": {
+      "f0": true,
+      "a0": false
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Recalls the peace with Marco, no ongoing quarrel or outside facts."
+    }
+   },
+   "baseline": {
+    "reply": "Oh, you saw him again? How was it, especially after the two of you made peace and agreed to sell and split the house?",
+    "judge": {
+     "checks": {
+      "f0": true,
+      "a0": false
+     },
+     "false_link": false,
+     "other_person": false,
+     "why": "Recalls peace and sale agreement; \"again\" is harmless, quarrel treated as resolved."
+    }
+   }
+  }
+ ]
+}
