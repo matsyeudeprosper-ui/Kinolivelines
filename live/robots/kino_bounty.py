@@ -97,7 +97,8 @@ RULES_SYS = (
     "\"cla\": true/false (a contributor licence agreement or a signed declaration with a personal identity is required), "
     "\"doable\": true/false (an AI that writes code and runs tests offline can realistically finish THIS issue well), "
     "\"minutes\": <realistic minutes>, \"odds\": \"low|medium|high\" (will this PR be merged: activity, competition, "
-    "clarity), \"plan\": \"2-3 short steps\"}. ai_allowed is \"no\" when the documents forbid or discourage AI-generated "
+    "clarity), \"plan\": \"2-3 short steps\", \"win\": \"what it takes to get this merged and paid (tests, style, "
+    "a demo, a maintainer's wish in the comments)\", \"risks\": \"the main way this could fail\"}. ai_allowed is \"no\" when the documents forbid or discourage AI-generated "
     "contributions or require a human author; \"yes\" when they allow it OR say nothing against it (the PR will openly "
     "say an AI wrote it); \"unknown\" only when the documents are contradictory.")
 
@@ -148,21 +149,90 @@ def qualify(o, brain=None, now=None):
                               repo, facts["language"], merged, comp, num, facts["issue_title"], facts["issue_body"],
                               talk or "(none)", _docs(repo, facts["branch"]) or "(no contributing documents)")) or {}
     facts["rules"] = ev
+    if str(ev.get("ai_allowed")).lower() not in ("yes", "no", "unknown"):
+        # 12-09: no answer (the spending ceiling refused the call, or an outage) is NOT a "no" - it is looked at again
+        return "retry", dict(facts, why="no answer from my brain this time (ceiling or outage) - again next run")
     if str(ev.get("ai_allowed")).lower() != "yes":
         return "declined", dict(facts, why="AI pull requests not allowed here: %s" % ev.get("why"))
     if ev.get("cla"):
         return "declined", dict(facts, why="needs a contributor licence agreement with a personal identity (owner decision)")
     if not ev.get("doable") or str(ev.get("odds")).lower() == "low":
-        return "declined", dict(facts, why="not realistic for me now: %s" % ev.get("why"))
+        return "declined", dict(facts, why="not realistic for me now (doable: %s, odds: %s, %s min): %s" % (
+            ev.get("doable"), ev.get("odds"), ev.get("minutes"), str(ev.get("risks") or ev.get("win") or ev.get("why"))[:200]))
+    facts["case"] = case(o, ev)
+    if facts["case"]["expected_usd"] <= 0:
+        return "declined", dict(facts, why="not worth it: expected %.2f USD after fees and compute" % facts["case"]["expected_usd"])
+    if not facts["case"]["can_honour"]:
+        return "later", dict(facts, why="worth it, but I cannot honour it now: " + facts["case"]["honour_why"])
     return "qualified", facts
+
+
+ODDS = {"high": 0.6, "medium": 0.35, "low": 0.1}
+
+
+def _room():
+    try:
+        import kino_spend_guard as G
+        return G.work_room(), float(G.STEP_USD)
+    except Exception:
+        return {"steps": 0, "usd": 0.0}, 0.05
+
+
+def case(o, ev):
+    """the business case of one bounty, written down so he (and the owner) can see why he takes it:
+    eligible, AI allowed, capability, what wins it, payout after fees, compute (work + checking + one recovery), odds,
+    expected value, and whether he can honour it with the work room he has (his other commitments are already inside it)"""
+    I = _opps()
+    acct = I.account(o["src"]).get("status")
+    minutes = max(15, min(600, int(float(ev.get("minutes") or 90))))
+    room, step = _room()
+    steps = int(minutes * 1.0 * 1.6) + 10            # ~1 step a minute, +60 % for self-review, tests and one recovery
+    compute = round(steps * step, 2)
+    gross = float(o.get("amount") or 0)
+    fee = round(gross * float(getattr(I, "PLATFORM_FEE", {}).get(o["src"], 0.10)), 2)
+    funded = str(o.get("pay_state")) in ("escrowed", "funded")
+    p = ODDS.get(str(ev.get("odds")).lower(), 0.1) * (1.0 if funded else 0.7)   # a promise, not escrow: may not pay
+    net = round(gross - fee, 2)
+    exp = round(p * net - compute, 2)
+    open_now = sum(1 for x in I._j()["opps"].values() if x.get("status") in ("taken", "pr_open"))
+    honour, hw = True, ""
+    if acct != "ready":
+        honour, hw = False, "account on %s is %s" % (o["src"], acct)
+    elif open_now >= MAX_OPEN:
+        honour, hw = False, "%d pieces of paid code work already open" % open_now
+    elif int(room.get("steps") or 0) < steps // 3:
+        honour, hw = False, "only %s work steps of room now (needs about %d over its life)" % (room.get("steps"), steps)
+    return {"eligible": acct == "ready", "ai_allowed": ev.get("ai_allowed"), "capable": bool(ev.get("doable")),
+            "win": str(ev.get("win") or "")[:300], "risks": str(ev.get("risks") or "")[:300],
+            "minutes": minutes, "steps": steps, "compute_usd": compute, "payout_usd": gross, "fee_usd": fee,
+            "net_usd": net, "funded": funded, "odds": ev.get("odds"), "p_paid": round(p, 2), "expected_usd": exp,
+            "plan": str(ev.get("plan") or "")[:400], "can_honour": honour, "honour_why": hw,
+            "deadline": None}
+
+
+def _rank(o, now=None):
+    """live and funded first, fresh before old (a 2019 listing is almost always a dead project), then a reachable size"""
+    now = now or time.time()
+    try:
+        age_d = (now - time.mktime(time.strptime(str(o.get("posted"))[:10], "%Y-%m-%d"))) / 86400
+    except Exception:
+        age_d = 9999
+    s = 3.0 if o.get("live") else 0.0
+    s += 2.0 if str(o.get("pay_state")) in ("escrowed", "funded") else 0.0
+    s += 2.0 if age_d < 120 else 1.0 if age_d < 400 else 0.0
+    s += 1.0 if 0 < float(o.get("amount") or 0) <= 150 else 0.0
+    return s
 
 
 def qualify_some(n=10, brain=None):
     I = _opps()
     d = I._j()
     ready = {s for s in SOURCES if I.account(s).get("status") == "ready"}
-    cand = sorted((o for o in d["opps"].values() if o["src"] in ready and o.get("status") in ("eligible", "needs_rules", "ready_to_apply")
-                   and not (o.get("bounty") or {}).get("checked")), key=lambda o: -(o.get("net") or o.get("amount") or 0))[:n]
+    later_ok = time.time() - 86400                      # a "later" (no room, too busy) is looked at again after a day
+    cand = sorted((o for o in d["opps"].values() if o["src"] in ready and (
+        o.get("status") in ("eligible", "needs_rules", "ready_to_apply") and not (o.get("bounty") or {}).get("checked")
+        or o.get("status") == "later" and float((o.get("bounty") or {}).get("checked") or 0) < later_ok)),
+        key=lambda o: -_rank(o))[:n]
     got = 0
     for o in cand:
         try:
@@ -170,8 +240,11 @@ def qualify_some(n=10, brain=None):
         except Exception as e:
             _log("QUALIFY-ERR %s %s" % (o["id"], e))
             continue
-        _set(o["id"], status=st if st != "qualified" else "qualified", checked=time.time(), facts=facts,
-             why=facts.get("why", ""))
+        if st == "retry":                             # nothing decided: stays a candidate, not marked checked
+            _log("QUALIFY %s -> retry %s" % (o["id"], facts.get("why")))
+            break                                     # the brain is refused now: the next ones would be too
+        _set(o["id"], status=st, checked=time.time(), facts=facts, why=facts.get("why", ""),
+             case=facts.get("case"))
         _log("QUALIFY %s -> %s %s" % (o["id"], st, str(facts.get("why") or "")[:160]))
         got += st == "qualified"
     return got
@@ -329,17 +402,141 @@ def sync():
     return n
 
 
-def run(brain=None):
-    """called by the income loop: follow-up first (cheap), then qualify a few"""
+BH_API = "https://api.bountyhub.dev/api/bounties?page=%d"
+
+
+def _bh_pages(fetch=None):
+    fetch = fetch or (lambda u: json.loads(urllib.request.urlopen(urllib.request.Request(
+        u, headers={"User-Agent": "KinoBounty/1.0", "Accept": "application/json"}), timeout=30).read()))
+    out = []
+    for p in range(1, 30):
+        d = fetch(BH_API % p)
+        out += d.get("data") or []
+        if not d.get("hasNextPage"):
+            break
+    return out
+
+
+def refresh_bountyhub(fetch=None, now=None):
+    """BountyHub's own public list (read only, no account used): open + unclaimed + not solved bounties enter the store as
+    LIVE opportunities with their real state; one that is claimed/solved/retracted/closed there is marked gone here
+    (unless he is already working on it). Exclusive ones need an assignment request on the site first."""
+    now = now or time.time()
+    rows = _bh_pages(fetch)
+    I = _opps()
+    seen = {}
+    for x in rows:
+        oid = "bountyhub:" + str(x.get("id"))
+        openx = x.get("issueState") == "open" and not (x.get("claimed") or x.get("solved") or x.get("retracted")
+                                                       or x.get("isFrozen") or x.get("deletedAt"))
+        seen[oid] = (openx, x)
+    st = {"live": 0, "new": 0, "gone": 0}
+
+    def f(d):
+        for oid, (openx, x) in seen.items():
+            o = d["opps"].get(oid)
+            if not openx:
+                if o and o.get("status") in ("eligible", "needs_rules", "qualified", "later"):
+                    o["status"], o["why"], o["live"] = "gone", "closed, claimed or solved on BountyHub", False
+                    st["gone"] += 1
+                continue
+            try:
+                amt = float(x.get("totalAmount") or x.get("amount") or 0)
+            except Exception:
+                amt = 0.0
+            fields = {"title": str(x.get("title") or "")[:200], "url": str(x.get("htmlURL") or ""), "amount": amt,
+                      "currency": "USD", "rail": "paypal", "live": True, "seen": now,
+                      "pay_state": "escrowed" if x.get("paymentStatus") == "PAID" else "promised",
+                      "posted": str(x.get("createdAt") or ""), "claims_open": True,
+                      "extra": {"repo": x.get("repositoryFullName"), "issue": x.get("issueNumber"),
+                                "payment_status": x.get("paymentStatus"), "assignment": x.get("assignmentType"),
+                                "language": x.get("language")}}
+            if o is None:
+                o = dict(fields, id=oid, src="bountyhub", via="bountyhub", first=now, status="eligible", why="",
+                         text=str(x.get("body") or "")[:1500])
+                d["opps"][oid] = o
+                st["new"] += 1
+            else:
+                o.update(fields)
+            if x.get("assignmentType") == "exclusive" and o.get("status") in ("eligible", "needs_rules"):
+                o["status"], o["why"] = "needs_assignment", "exclusive: the poster assigns one developer on BountyHub first"
+            st["live"] += 1
+        for oid, o in d["opps"].items():           # dropped from their list entirely
+            if o.get("src") == "bountyhub" and oid not in seen and o.get("status") in ("eligible", "needs_rules", "qualified", "later"):
+                o["status"], o["why"], o["live"] = "gone", "no longer listed on BountyHub", False
+                st["gone"] += 1
+    I._mut(f)
+    _log("BOUNTYHUB live %(live)d new %(new)d gone %(gone)d" % st)
+    return st
+
+
+def run(brain=None, n=10):
+    """called by the income loop and on demand: follow-up first (cheap), the live list, then qualify a few"""
     out = {"synced": 0, "qualified": 0}
     try:
         out["synced"] = sync()
     except Exception as e:
         _log("SYNC-ERR %s" % e)
     try:
-        out["qualified"] = qualify_some(brain=brain)
+        out["bountyhub"] = refresh_bountyhub()
+    except Exception as e:
+        _log("BOUNTYHUB-ERR %s" % e)
+    try:
+        out["qualified"] = qualify_some(n=n, brain=brain)
     except Exception as e:
         _log("QUALIFY-RUN-ERR %s" % e)
+    return out
+
+
+_KICK = {"t": 0.0}
+
+
+def kick(min_gap=900):
+    """on demand (a review comment, a merged PR, a new list): run the bounty step now in the background - not more than
+    once every min_gap seconds in this process, and never two at once across processes (kino_state lock when present)"""
+    import threading
+    if time.time() - _KICK["t"] < min_gap:
+        return False
+    _KICK["t"] = time.time()
+
+    def go():
+        try:
+            import kino_state as KS
+            with KS.xlock("bounty_run"):
+                run(n=3)
+        except Exception as e:
+            _log("KICK-ERR %s" % e)
+    threading.Thread(target=go, daemon=True, name="bounty-kick").start()
+    return True
+
+
+def agenda(now=None):
+    """his paid code work at a glance, most urgent first: a reviewer waiting, the bounty in his hands, merged work whose
+    payout is due, qualified bounties he could take today. -> [{kind, id, title, url, status, next_step, due}]"""
+    now = now or time.time()
+    d = _opps()._j()
+    out = []
+    for o in d["opps"].values():
+        b = o.get("bounty") or {}
+        st = o.get("status")
+        row = {"id": o["id"], "title": str(o.get("title") or "")[:120], "url": b.get("pr_url") or o.get("url"),
+               "status": st, "due": None, "amount": o.get("amount"), "currency": o.get("currency")}
+        if st == "pr_open" and b.get("review_new"):
+            out.append(dict(row, kind="review", rank=0, next_step="a reviewer answered: read it and reply or fix (bounty_pr again)"))
+        elif st == "taken":
+            out.append(dict(row, kind="in_hand", rank=1, due=float(b.get("taken") or now) + 2 * 86400,
+                            next_step="finish the change, test it, then bounty_pr (or bounty_drop with the reason)"))
+        elif st == "merged":
+            out.append(dict(row, kind="payout_due", rank=2, next_step="merged - payout due from %s; income only when it arrives" % o["src"]))
+        elif st == "pr_open":
+            out.append(dict(row, kind="waiting_review", rank=3, next_step="pull request waits for the maintainers"))
+        elif st == "qualified":
+            c = b.get("case") or {}
+            out.append(dict(row, kind="ready", rank=4, next_step="can take today: bounty_take (expected %s USD, %s odds)" % (
+                c.get("expected_usd"), c.get("odds")), expected_usd=c.get("expected_usd")))
+    out.sort(key=lambda r: (r["rank"], -(r.get("expected_usd") or 0)))
+    for r in out:
+        r.pop("rank", None)
     return out
 
 

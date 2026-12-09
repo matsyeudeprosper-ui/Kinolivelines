@@ -51,5 +51,23 @@ check("spending just before midnight still counts just after", G.reserve("jobs",
 print("old state file (v1, calendar day) is rebuilt, not trusted")
 json.dump({"day": "2000-01-01", "spent": {"total": 999}, "res": {}, "built": True}, open(G.STATE, "w"))
 check("v1 file ignored", G._load().get("v") == 2 and G._used(G._load(), "total_usd_day") < 999)
+print("fail-closed (owner 12-09)")
+T[0] = now + 10 * 86400
+os.remove(G.STATE)
+os.mkdir(os.path.join(d, "brain_costs.jsonl"))          # the cost log exists but cannot be read
+rid, why = G.reserve("jobs", "sonnet", usd=0.01)
+check("an unreadable cost log refuses, not 'nothing spent' (%s)" % why, rid is None and "blind" in str(why))
+check("and he sees no room to promise", G.work_room()["steps"] == 0)
+os.rmdir(os.path.join(d, "brain_costs.jsonl"))
+check("readable again -> calls run", G.reserve("jobs", "sonnet", usd=0.01)[0] is not None)
+_l = G._load
+G._load = lambda: (_ for _ in ()).throw(RuntimeError("broken"))
+check("a crash inside the guard refuses (fail-closed)", G.reserve("desk", "sonnet", usd=0.01)[0] is None)
+G._load = _l
+sys.modules["kino_commit"] = type("KC", (), {"owed_steps": staticmethod(lambda: (_ for _ in ()).throw(RuntimeError("x")))})
+check("owed book unknown -> optional desk work waits", G.reserve("desk", "sonnet", usd=0.01)[0] is None)
+check("... but customer work does not", G.reserve("jobs", "sonnet", usd=0.01)[0] is not None)
+sys.modules["kino_commit"] = type("KC", (), {"owed_steps": staticmethod(lambda: 10 ** 4)})
+check("owed work that would not fit stops the desk", "owed work first" in str(G.reserve("desk", "sonnet", usd=0.01)[1]))
 print("RESULT %s (%d ok, %d fail)" % ("OK" if not FAIL else "FAIL", OK, FAIL))
 sys.exit(1 if FAIL else 0)

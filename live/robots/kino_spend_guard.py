@@ -49,6 +49,10 @@ DEFAULT_CEILINGS = {
     # far past the point where the engines stop. Members' replies keep their own reserve ABOVE it (they never pay for it).
     "promise_usd_day": 20.0,
 }
+# 2026-12-09 (owner: "Prioritise urgent customer requests and existing commitments over optional activities"): these lanes
+# wait while the work owed to people (whole missions incl. verification, + a recovery margin, due in the next 36 h) would
+# no longer fit. talk (a member's reply), analysers (run because a member wrote) and jobs (the owed work itself) never wait.
+OPTIONAL_LANES = ("inner", "edu", "desk")
 STEP_USD = 0.05                  # a work step, measured (720 steps, 3 days: median 0.052)
 # a call's ESTIMATE before it runs (median measured cost per call, 7 days, 12-07); the ledger then books the real figure
 DEFAULT_EST = {
@@ -111,6 +115,10 @@ def lane_of(src="", tag="", job="", member=False):
     # its stage and its language were booked as his inner life - that share was used up, so every new card stayed blank.
     # They are work for the person: the jobs lane (same total ceiling, no increase of any cap).
     if src.startswith("kino_missions:"):
+        return "jobs"
+    # 2026-12-09 (owner: "Commercial replies and warm opportunities must take priority"): customer business (sales replies,
+    # offers, the register; judging a paid bounty) is work that earns - it never waits behind his optional desk work. Same total ceiling.
+    if src.startswith(("kino_sales", "kino_register", "kino_bounty", "kino_income")):
         return "jobs"
     if src.split(":")[0] in DESK or tag[:-4] in DESK:
         return "desk"
@@ -179,6 +187,28 @@ def _sum_window(st, now=None):
     return S
 
 
+def _rows(line):
+    """2026-12-09 (measured: two cost rows written at the same instant share one line) - every JSON object on the line,
+    so a glued row is still counted, never silently missing"""
+    out, i, dec = [], 0, json.JSONDecoder()
+    line = line.strip()
+    while i < len(line):
+        try:
+            j, n = dec.raw_decode(line, i)
+        except Exception:
+            k = line.find("{", i + 1)
+            if k < 0:
+                break
+            i = k
+            continue
+        if isinstance(j, dict):
+            out.append(j)
+        i = n
+        while i < len(line) and line[i] in " 	,":
+            i += 1
+    return out
+
+
 def _rebuild(st):
     """first use (or the state file lost / old format): the last 24 hours of spending from the cost log itself"""
     try:
@@ -187,14 +217,20 @@ def _rebuild(st):
         with open(p, "rb") as f:
             f.seek(max(0, os.path.getsize(p) - 12000000))
             for raw in f:
-                try:
-                    j = json.loads(raw.decode("utf-8", "replace"))
-                except Exception:
-                    continue
-                if float(j.get("t") or 0) >= d0 and j.get("usd"):
-                    _add(st, j)
-    except Exception:
-        pass
+                for j in _rows(raw.decode("utf-8", "replace")):
+                    try:
+                        if float(j.get("t") or 0) >= d0 and j.get("usd"):
+                            _add(st, j)
+                    except Exception:
+                        continue
+    except FileNotFoundError:
+        pass                                 # no cost log at all = nothing was ever spent (a fresh install, a test)
+    except Exception as e:
+        # 2026-12-09 (owner: "fail-open path ... Financial protection must remain reliable even when the accounting system
+        # fails"): a log that cannot be read is not an empty one - refuse until it reads, retry at the next look
+        st["blind"] = "cost log unreadable: %s" % str(e)[:80]
+        return
+    st.pop("blind", None)
     st["built"] = True
 
 
@@ -248,7 +284,10 @@ def account(line):
                 _add(st, j)
             _save(st)
     except Exception:
-        pass
+        try:                                 # 2026-12-09: the line is in brain_costs.jsonl - the next look rebuilds from it
+            os.remove(STATE)
+        except Exception:
+            pass
 
 
 def _applies(lane, payer):
@@ -288,7 +327,8 @@ def estimate(lane, model):
 
 def reserve(lane, model, api=False, usd=None):
     """-> (reservation id, None) when the call may run, (None, reason) when a ceiling would be passed.
-    Free payers always pass (0 per call). Never raises: a broken guard lets the call run and says so."""
+    Free payers always pass (0 per call). Never raises. 2026-12-09 (owner): FAIL-CLOSED - a broken guard refuses
+    (robot_warm then answers a waiting member through the zero-cost chain; a background engine skips its turn)."""
     payer = payer_of(model, api)
     if payer == "free":
         return "free", None
@@ -299,11 +339,13 @@ def reserve(lane, model, api=False, usd=None):
     try:
         with _lock():
             st = _load()
+            if st.get("blind"):
+                return None, "ledger blind (%s)" % st["blind"]
             for key, cap in _applies(lane, payer):
                 if cap and _used(st, key) + est > cap:
                     _save(st)
                     return None, "%s %.2f/%.2f" % (key, _used(st, key), cap)
-            if lane in ("inner", "edu"):
+            if lane in OPTIONAL_LANES:
                 # 2026-12-08 (owner review, point 6: "accepted commitments must receive priority over optional internal
                 # activities"): his own inner activity waits while the work he owes people today would no longer fit behind it
                 try:
@@ -312,14 +354,15 @@ def reserve(lane, model, api=False, usd=None):
                     if owed and jcap and _used(st, "total_usd_day") + est + owed > jcap:
                         _save(st)
                         return None, "owed work first (%.2f owed, %.2f room)" % (owed, jcap - _used(st, "total_usd_day"))
-                except Exception:
-                    pass
+                except Exception as e:
+                    _save(st)                # the owed book unknown: optional activity waits (never spends owed room)
+                    return None, "owed work unknown (%s)" % str(e)[:60]
             rid = uuid.uuid4().hex[:12]
             st["res"][rid] = {"t": time.time(), "lane": lane, "payer": payer, "usd": est, "pid": os.getpid()}
             _save(st)
             return rid, None
     except Exception as e:
-        return "error", None
+        return None, "guard error (%s)" % str(e)[:80]
 
 
 def release(rid):
@@ -358,9 +401,11 @@ def work_room():
         if not cap or not cfg()["enabled"]:
             return {"usd": 999.0, "steps": 999, "back_s": 0}
         room = max(0.0, cap - _used(st, "total_usd_day"))
+        if st.get("blind"):
+            return {"usd": 0.0, "steps": 0, "back_s": 600, "blind": st["blind"]}
         return {"usd": round(room, 2), "steps": int(room / STEP_USD), "back_s": _back_s(st, cap, room)}
     except Exception:
-        return {"usd": 999.0, "steps": 999, "back_s": 0}
+        return {"usd": 0.0, "steps": 0, "back_s": 600, "blind": "guard error"}
 
 
 def _back_s(st, cap, room, want=None):
@@ -384,7 +429,7 @@ def work_room_full():
         cap = dict(_applies("jobs", "plan")).get("total_usd_day") or 0.0
         return int(cap / STEP_USD) if cap and cfg()["enabled"] else 999
     except Exception:
-        return 999
+        return 0
 
 
 def closed(lane, payer="plan"):

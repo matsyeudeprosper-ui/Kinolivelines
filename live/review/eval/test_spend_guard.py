@@ -100,7 +100,10 @@ def main():
     SG = setup(tmp, C)
     SG.account({"t": __import__("time").time(), "m": "sonnet", "usd": 4.0, "src": "kino_work:_step", "tag": "kino_work.log"})
     st = json.load(open(SG.STATE)); st["day"] = "2000-01-01"; st["built"] = True; json.dump(st, open(SG.STATE, "w"))
-    check("a new UTC day starts from the cost log, not yesterday's ledger", SG.status()["spent"].get("desk", 0) == 0)
+    # 2026-12-09: rolling 24 h - a day label changing (UTC midnight) erases nothing; spending older than 24 h ages out
+    check("a UTC midnight does not erase the last 24 h of spending", SG.status()["spent"].get("desk", 0) == 4.0)
+    st = json.load(open(SG.STATE)); st["hours"] = {str(int(k) - 90000): v for k, v in st["hours"].items()}; json.dump(st, open(SG.STATE, "w"))
+    check("spending older than 24 h ages out", SG.status()["spent"].get("desk", 0) == 0)
 
     # atomic across PROCESSES: 4 processes x 5 tries on an 8 USD inner ceiling -> exactly 8 granted
     SG = setup(tmp, C)

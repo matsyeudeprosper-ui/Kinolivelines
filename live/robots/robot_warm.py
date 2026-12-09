@@ -617,8 +617,39 @@ def _key_mtime(name):
         return None
 
 
+_HARD_FILE = None                                              # set below (next to the cost log)
+_HARD_SEEN = {"t": 0.0}
+
+
+def _hard_shared():
+    """2026-12-09 (measured: the invalid Anthropic key was retried 42 times in 24 h although each failure set it aside for
+    6 h - the app, the workers and the evaluation are separate processes, each learning it again): the set-aside list is
+    shared through a small file, read at most once a minute"""
+    if time.time() - _HARD_SEEN["t"] < 60:
+        return
+    _HARD_SEEN["t"] = time.time()
+    try:
+        d = json.load(io.open(_HARD_FILE or os.path.join(os.path.dirname(_COSTS), "brain_hard_down.json"), encoding="utf-8"))
+        for n, h in d.items():
+            if float(h.get("until") or 0) > time.time() and float(h.get("until") or 0) > float((_HARD.get(n) or {}).get("until") or 0):
+                _HARD[n] = h
+    except Exception:
+        pass
+
+
+def _hard_save():
+    try:
+        p = _HARD_FILE or os.path.join(os.path.dirname(_COSTS), "brain_hard_down.json")
+        tmp = p + ".%d.tmp" % os.getpid()
+        json.dump({n: h for n, h in _HARD.items() if float(h.get("until") or 0) > time.time()}, io.open(tmp, "w", encoding="utf-8"))
+        os.replace(tmp, p)
+    except Exception:
+        pass
+
+
 def hard_down(name):
     """True while this backup is set aside for a lasting reason (and its key file has not changed since)"""
+    _hard_shared()
     h = _HARD.get(name)
     if not h or time.time() >= h["until"]:
         return False
@@ -632,6 +663,7 @@ def _note_fail(name, since):
     e = _last_err(name, since)
     if e and any(c.lower() in e.lower() for c in _HARD_CODES):
         _HARD[name] = {"until": time.time() + HARD_DOWN_S, "why": e[:160], "key_mtime": _key_mtime(name)}
+        _hard_save()
         try:
             io.open(os.path.join(os.path.dirname(_COSTS), "brain_hard_down.log"), "a", encoding="utf-8").write(
                 "%s %s down %dh: %s\n" % (time.strftime("%m-%d %H:%M:%S", time.gmtime()), name, HARD_DOWN_S // 3600, e[:160]))
@@ -943,7 +975,15 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
     try:
         import kino_spend_guard as _SG
     except Exception:
-        return _ask_text_core(system, user, model, timeout, log, on_text, warm)
+        # 2026-12-09 (owner: no fail-open path): no guard = no priced call. A waiting member is answered by the zero-cost
+        # chain; a background engine skips its turn.
+        if getattr(_TL, "member", False):
+            _TL.no_cash = True
+            try:
+                return _backup(system, user, timeout, log, model, on_text)
+            finally:
+                _TL.no_cash = False
+        return None
     member = bool(getattr(_TL, "member", False))
     src = _caller()
     lane = _SG.lane_of(src, os.path.basename(log) if log else "", getattr(_TL, "job", "") or "", member)
@@ -1252,8 +1292,8 @@ class Talk(object):
             import kino_spend_guard as _SG
             lane = _SG.lane_of(src, os.path.basename(log) if log else "", getattr(_TL, "job", "") or "", False)
             rid, why = _SG.reserve(lane, self.model, api=False)
-        except Exception:
-            _SG, lane, rid, why = None, "", "error", None
+        except Exception as _e:              # 2026-12-09: fail-closed (the warm turn closes; no priced call unguarded)
+            _SG, lane, rid, why = None, "", None, "guard error (%s)" % str(_e)[:60]
         if rid is None or not _budget_ok(log):
             try:
                 _cost_write(json.dumps({"t": int(time.time()), "m": self.model, "usd": 0, "tag": os.path.basename(log) if log else "",

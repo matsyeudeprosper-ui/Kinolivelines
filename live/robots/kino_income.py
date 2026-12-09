@@ -452,6 +452,16 @@ def loop(every_h=6, first_delay=600):
             run_once()
         except Exception as e:
             _log("RUN failed: %s" % str(e)[:200])
+    def bounty():                          # 2026-12-09 (owner: "incoming activity should trigger action promptly, not wait
+        try:                               # for a six-hour cycle"): reviews, merges and the live BountyHub list every hour
+            import kino_bounty as KB
+            KB.run(n=3)
+        except Exception as e:
+            _log("BOUNTY hourly failed: %s" % str(e)[:200])
+    import threading                       # periodic() never returns: the hourly bounty step gets its own thread
+    threading.Thread(target=KS.periodic, args=("income_bounty", 3600, bounty), daemon=True, name="income-bounty",
+                     kwargs={"lane": "operations", "first_delay": first_delay + 300,
+                             "skip": lambda: os.path.exists(os.path.join(HERE, "INCOME_PAUSED.flag"))}).start()
     KS.periodic("income", every_h * 3600, go, lane="operations", first_delay=first_delay,
                 skip=lambda: os.path.exists(os.path.join(HERE, "INCOME_PAUSED.flag")))
 

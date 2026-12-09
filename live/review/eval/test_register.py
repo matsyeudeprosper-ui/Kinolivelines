@@ -21,7 +21,8 @@ def check(name, cond):
 d = tempfile.mkdtemp()
 K.OPTOUT, K.STORE, K.LOG = [os.path.join(d, n) for n in ("o.json", "p.json", "l.log")]
 K._LK = threading.Lock()
-R.DEALS, R._LK = os.path.join(d, "deals.json"), threading.Lock()
+R.DEALS, R._LK, R._PAYLK = os.path.join(d, "deals.json"), threading.RLock(), threading.RLock()
+R.HERE = d                                   # their messages / our offers / cost lines: temp files, never the live ones
 I.STORE, I.LOG = os.path.join(d, "inc.json"), os.path.join(d, "inc.log")
 mode = {"v": "down"}
 
@@ -73,7 +74,15 @@ check("one row per business (3 records -> 1)", sum(1 for x in rows.values() if x
 check("warm customer listed first", [x["name"] for x in R.warm()] == ["Synth Bakery"])
 check("opt-out lands in declined", any(x["email"] == C for x in R.register()["declined_optout"]))
 did = R.deal("Synth Bakery", "one-page site", 59, "EUR", ref=B)["id"]
-R.move(did, "accepted")
+# 2026-12-09 (owner point 5): accepted only with the customer's own written yes - intentional change, the test gives it
+check("accepted without their written yes is refused", R.move(did, "accepted")["ok"] is False)
+json.dump({"received": [{"id": "<m1@example.invalid>", "from": "Synth Bakery <%s>" % B, "subject": "Re: site",
+                         "text": "OK for the one-page site at 59 EUR, go ahead"},
+                        {"id": "<m2@example.invalid>", "from": C, "subject": "Re: site", "text": "Yes we agree, let's do it"}],
+           "sent": [{"to": C, "subject": "offer", "text": "One-page site: 59 EUR, delivered in 3 days."}]},
+          open(os.path.join(d, "kino_mail.json"), "w"))
+check("words they never wrote are refused", R.accept(did, "yes for 99 EUR", ref="<m1@example.invalid>")["ok"] is False)
+check("their real words accept the deal", R.accept(did, "OK for the one-page site at 59 EUR", ref="<m1@example.invalid>")["ok"])
 m = R.money()
 check("an accepted deal is promised, not received", m["promised_usd"] > 0 and m["received_usd"] == 0)
 check("paid without proof is refused", R.paid(did, "")["ok"] is False and R.money()["received_usd"] == 0)
@@ -88,6 +97,11 @@ sys.modules["kino_whop"] = fw
 check("no link before an agreed job", R.pay_link("Synth Salon")["ok"] is False and not calls)
 K.job("c1", scope="one-page site", price="59", currency="EUR", status="agreed")
 R.sync_jobs()
+dj = [x for x in R._deals()["deals"] if x["ref"] == "c1"]
+check("Kino's 'agreed' alone makes a PROPOSED deal that says what is missing (intentional change)",
+      len(dj) == 1 and dj[0]["status"] == "proposed" and dj[0].get("missing") and dj[0]["price"] == 59)
+check("no link before their written yes", R.pay_link("c1")["ok"] is False and not calls)
+check("their yes (price in our written offer) accepts it", R.accept(dj[0]["id"], "Yes we agree", ref="<m2@example.invalid>")["ok"])
 dj = [x for x in R._deals()["deals"] if x["ref"] == "c1"]
 check("the won job became one accepted deal", len(dj) == 1 and dj[0]["status"] == "accepted" and dj[0]["price"] == 59)
 R.sync_jobs()

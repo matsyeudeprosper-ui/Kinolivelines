@@ -134,7 +134,15 @@ def _over_cap(amt, ccy):
     return amt > (m if ccy == "eur" else m * 1.5)
 
 
+_CKLK = __import__("kino_state").xlock("kino_whop_checkout")   # 2026-12-09 (owner point 5): check + create as ONE step
+
+
 def checkout(mid, amount=None, currency=None, title=None, redirect_url=None, admin=False):
+    with _CKLK:                                # two calls at once -> one checkout, the second reuses it
+        return _checkout(mid, amount, currency, title, redirect_url, admin)
+
+
+def _checkout(mid, amount=None, currency=None, title=None, redirect_url=None, admin=False):
     """a private, single-purchase checkout for this mission's agreed price -> {"ok", "url", "id"} or {"ok": False, "err"}.
     The price comes from the mission (its 'eur' field) unless the owner's side passes the agreed amount explicitly."""
     e = env()
@@ -213,6 +221,13 @@ def offer_to(uid, admin=False):
 
 
 def checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_url=None, local=None, uid=None, admin=False):
+    """one lock across "is there an open checkout?" and its creation at Whop: two calls at once (two processes, two
+    threads) get the SAME link, never two checkouts for one deal"""
+    with _CKLK:
+        return _checkout_ref(ref, amount, currency, title, redirect_url, local, uid, admin)
+
+
+def _checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_url=None, local=None, uid=None, admin=False):
     """a chat pay card (its ref and its server-stored price) -> a single-purchase checkout. Same rules as checkout():
     nothing if already paid by Whop or NOWPayments; one open checkout reused"""
     e = env()

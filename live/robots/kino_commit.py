@@ -539,7 +539,7 @@ def book(now=None):
     """-> every piece of work he owes that costs work TODAY: [{id, uid, cid, what, by (the time he gave, or None), when (the
     time it is set to be worked on), steps (what it takes, measured), kind: "word" | "job"}], soonest first"""
     now = now or time.time()
-    end = now + 86400 - now % 86400                       # his working day is the spend guard's day (UTC)
+    end = now + 86400                                     # 2026-12-09: the guard counts the last 24 h -> his "day" is the next 24 h
     R = []
     items, BLIND["ledger"] = _strict(LEDGER, "items")
     for x in items:
@@ -626,13 +626,21 @@ def _blind_said():
             pass
 
 
+COMMIT_HORIZON_S = 36 * 3600     # what is held back for owed work: due within this
+RECOVERY = 1.3                   # + 30 % for a sitting that fails and must be redone (measured retry share, rounded up)
+
+
 def owed_steps():
     """for the spend guard (cheap, cached a minute): the work steps today's book still needs. When the book cannot be read,
     the last count that WAS read stands (and with none: a full day is held back) - his optional activity never spends the
     room of work he may owe and cannot see."""
     if time.time() - _OWED["t"] > 60:
         try:
-            n = sum(r["steps"] for r in book() if r["today"])
+            # 2026-12-09 (owner: "reserve sufficient resources for an entire accepted mission, including verification and
+            # reasonable recovery capacity ... commitments extending across several days"): every piece due in the next
+            # 36 h is held back whole (its verification is in its steps), plus a recovery margin for a failed sitting
+            _h = time.time() + COMMIT_HORIZON_S
+            n = int(sum(r["steps"] for r in book() if (r["by"] or r["when"]) < _h) * RECOVERY + 0.999)
             if BLIND["ledger"] or BLIND["jobs"]:
                 n = max(n, _OWED.get("good", 10 ** 4))
             else:

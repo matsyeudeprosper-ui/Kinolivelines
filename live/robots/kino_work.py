@@ -17,7 +17,7 @@ priority with a time limit, paths outside his world refused by code.
 
 Store robots/kino_work.json (git-ignored), log robots/kino_work.log; his diary: C:\\KinoWorld\\diary\\YYYY-MM-DD.md.
 """
-import json, os, re, threading, time
+import io, json, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 2026-11-28 (owner: "we can pause on business hunting background job" - a new direction to discuss): while this file is
@@ -506,10 +506,40 @@ def reply_task(now=None):
             "or a closing line may just get a like or nothing - your choice. Only these, then done:\n" + "\n".join(lines))
 
 
+LOOP_SAME = 3          # the very same step with the very same result this many times = going round in circles
+LOOP_FAILS = 4         # this many failed steps in a row = stuck on a wall; stop, keep the work, come back later
+_FAIL_HEADS = ("failed", "error", "no such", "not found", "refused", "could not", "cannot", "timed out", "the ", )
+
+
+def loop_seen(steps):
+    """-> why the session is going round in circles, or ''. Code, not judgement: identical step + identical result, or a run
+    of failures. Said in his session record and kino_loops.log (evidence of interruptions)."""
+    try:
+        if len(steps) >= LOOP_SAME:
+            k = lambda x: (x.get("action"), str(x.get("detail"))[:200], str(x.get("seen"))[:200])
+            last = k(steps[-1])
+            if sum(1 for x in steps if k(x) == last) >= LOOP_SAME:
+                return "the same step (%s %s) gave the same result %d times" % (last[0], last[1][:60], LOOP_SAME)
+        if len(steps) >= LOOP_FAILS:
+            def bad(x):
+                h = str(x.get("seen") or "").strip().lower()[:80]
+                return any(h.startswith(w) for w in _FAIL_HEADS[:-1]) or " failed" in h[:40]
+            if all(bad(x) for x in steps[-LOOP_FAILS:]):
+                return "%d failed steps in a row (last: %s)" % (LOOP_FAILS, str(steps[-1].get("seen"))[:80])
+    except Exception:
+        pass
+    return ""
+
+
 def lab_now(now=None):
     """the lab lane: a session every 2 hours, day and night, whatever else he is doing"""
     if _fallback():
         return False
+    try:                                   # 2026-12-09 (watch: a "DESK PAUSED - skipped My trading lab" line + a full mind built
+        if desk_paused():                  # every minute for nothing): the lab waits quietly while Matsy's desk pause holds
+            return False
+    except Exception:
+        pass
     now = now or time.time()
     return not _BUSY["lab"] and _lab_due(_load(), now)
 
@@ -936,8 +966,13 @@ You can make things public on your own, under your own name, with nobody approvi
   won job - your desk then shows what is due and which client is waiting for news (any email you send them counts as news).
   bounty_take ("id"), bounty_pr ("id", "title", "body"), bounty_drop ("id", "why"): your paid code work (Matsy 09/12) - the
   app puts a qualified bounty's code in your job folder, then opens your pull request (it says you are an AI) when you are done.
-  paylink ("who") gives the card payment link (Whop) for the agreed price of their job - only after scope AND price were
-  agreed in writing and recorded with job; a job you mark "paid" yourself is never money, only Whop's confirmation is.
+  accept ("who", "quote" = the customer's OWN words of yes copied from their email/chat, "ref" = that message id if you
+  have it): records their written acceptance of the scope and price on the job - checked against what they really sent;
+  without it a job is only proposed, no payment link exists. done ("who", "proof" = their confirmation words or your
+  verification): the delivered work is COMPLETED (paid is money, done is the work - both are needed). expense ("who",
+  "kind" fee/tax/hosting/domain/other, "amount", "currency", "proof"): a real cost of that job, so its profit is true.
+  paylink ("who") gives the card payment link (Whop) for the agreed price of their job - only after accept recorded their
+  written yes; a job you mark "paid" yourself is never money, only Whop's confirmation is.
   deploy ("who", "path" the folder of your world with the finished site) puts the client's site live on Kinoverse hosting
   (Cloudflare, free, https) and records it on the job; deploy again to update it. domain ("who", "domain" their own address,
   e.g. salon-belle.fr, optional "mail" an address name like "contact" + "forward_to" the client's own email, optional "send":
@@ -1028,6 +1063,11 @@ def _mind(person, uid):
          "time - never use it for dates or times you tell anyone." % (
              time.strftime("%A %d %B %Y, %H:%M", time.gmtime()),
              time.strftime("%A %d %B, %H:%M", time.gmtime(time.time() + 3600)))]
+    try:                                       # 2026-12-09 (owner #3): his professional life, ordered by where his time is worth most
+        import kino_agenda as KAG
+        L.append(KAG.block())
+    except Exception:
+        pass
     try:
         import kino_selfmodel as KSF
         P = KSF._P(KSF._load(), person)
@@ -1691,6 +1731,26 @@ def _act0(j, person, W=None):
                 else "no pull request: " + r.get("why", "?")
         except Exception as e:
             return "the bounty step failed: %s" % str(e)[:300]
+    if a in ("accept", "done", "expense"):  # 2026-12-09 (owner #5): written yes, completed work, real costs - per deal
+        import kino_register as KRa
+        who = j.get("who") or j.get("name") or ""
+        try:
+            if a == "accept":
+                r = KRa.accept(who, j.get("quote") or j.get("text") or "", ref=j.get("ref") or "")
+                return ("their written yes is recorded (deal %s) - now do the work; paylink when it is time to be paid" % r.get("id")) \
+                    if r.get("ok") else "not recorded: " + r.get("why", "?")
+            if a == "done":
+                x = KRa._find(KRa._deals(), who) or next((d for d in KRa._deals().get("deals") or []
+                                                         if KRa._norm(d.get("name")) == KRa._norm(who)), None)
+                r = KRa.complete(x["id"] if x else who, j.get("proof") or j.get("quote") or "")
+                return "the work is COMPLETED on the deal" if r.get("ok") else "not completed: " + r.get("why", "?")
+            x = KRa._find(KRa._deals(), who) or next((d for d in KRa._deals().get("deals") or []
+                                                     if KRa._norm(d.get("name")) == KRa._norm(who)), None)
+            r = KRa.expense(x["id"] if x else who, j.get("kind") or "other", float(j.get("amount") or 0), j.get("currency"),
+                            proof=j.get("proof") or "")
+            return "cost booked on the deal" if r.get("ok") else "not booked: " + r.get("why", "?")
+        except Exception as e:
+            return "the %s step failed: %s" % (a, str(e)[:200])
     if a == "paylink":                     # 2026-12-09 (owner: "Whop"): the client's card link for the agreed price
         import kino_register as KRp
         r = KRp.pay_link(j.get("who") or j.get("name") or "")
@@ -2515,6 +2575,17 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                   "detail": str(j.get("cmd") or j.get("path") or j.get("q") or j.get("url") or j.get("text") or j.get("to") or j.get("what") or "")[:300],
                   "seen": seen[:400]}
             rec["steps"].append(st)
+            _lp = loop_seen(rec["steps"])
+            if _lp:                            # 2026-12-09 (owner #2: "detect repeated failures and loops early")
+                _log("%s LOOP STOP at step %d: %s" % (person, i + 1, _lp))
+                rec["loop"] = _lp
+                rec["summary"] = "stopped early - %s (the work is kept; the next session starts from what is done)" % _lp
+                try:
+                    io.open(os.path.join(HERE, "kino_loops.log"), "a", encoding="utf-8").write("%s %s %s\n" % (
+                        time.strftime("%m-%d %H:%M:%S", time.gmtime()), str(rec.get("care") or "own"), _lp))
+                except Exception:
+                    pass
+                break
             hist.append("- %s | %s %s\n  -> %s" % (st["thought"], a, st["detail"][:200], seen[:5000 if a in ("see", "touch", "hear", "deploy", "qa") else 1500]))   # what his senses bring back is kept whole
             if a in ("toot", "skeet", "xpost", "post", "publish", "email", "mission", "outreach", "social_post", "social_reply",
                      "help_task", "help_ask", "help_pay", "invoice", "card", "telegram", "notify", "deploy", "site", "domain_buy"):
