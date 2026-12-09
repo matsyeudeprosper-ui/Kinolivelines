@@ -100,6 +100,9 @@ MEMORY = ("kino_commit:", "kino_said:", "kino_episodes:", "kino_life:story", "ki
 
 def lane_of(src="", tag="", job="", member=False):
     src, tag, job = str(src or ""), str(tag or ""), str(job or "")
+    if job == "build":
+        return "build"          # 2026-12-09 (owner: "we are building, we should not be limited by that - it's Kino who should"):
+                                # the engineer's evals - plan only, booked apart, never counted in Kino's room (nor limited by it)
     if job == "edu":
         return "edu"            # 2026-12-08: his education has its own protected share (it was booked as work for people)
     if job and job not in ("fairuse", "media"):
@@ -241,7 +244,7 @@ def _add(st, j):
     ln = lane_of(j.get("src"), j.get("tag"), j.get("job"))
     py = payer_of(j.get("m"), j.get("api"))
     S = st.setdefault("hours", {}).setdefault(_hour(j.get("t") or time.time()), {})
-    for k in (ln, py, "total" if py != "free" else None):
+    for k in (ln, py if ln != "build" else None, "total" if py != "free" and ln != "build" else None):
         if k:
             S[k] = round(float(S.get(k, 0.0)) + u, 6)
     st["spent"] = _sum_window(st)
@@ -348,6 +351,8 @@ def reserve(lane, model, api=False, usd=None, job=None, provider=None, purpose=N
     payer = payer_of(model, api)
     if payer == "free":
         return "free", None
+    if lane == "build":                      # the engineer's evals: never real money, never Kino's ceilings
+        return ("build", None) if payer == "plan" else (None, "build evals never use a paid route")
     C = cfg()
     if not C["enabled"]:
         return "off", None

@@ -62,8 +62,22 @@ def spent():
     return round(tot, 4)
 
 
+OVERRIDE = os.path.join(HERE, "eval_owner_override.json")   # 2026-12-09 owner: build evals not limited by Kino's budget
+
+
+def owner_override():
+    try:
+        return bool(json.load(open(OVERRIDE, encoding="utf-8")).get("on"))
+    except Exception:
+        return False
+
+
 def ok():
-    """may ONE more eval call run now? (cached 15 s)"""
+    """may ONE more eval call run now? (cached 15 s). Owner override: yes (plan only, booked in the build lane - apart from
+    Kino's room); a live member's reply still goes first (the harnesses wait on the recall hold)"""
+    if owner_override():
+        _C.update(t=time.time(), why="")
+        return True
     with _LK:
         if time.time() - _C["t"] < 15:
             return not _C["why"]
@@ -95,7 +109,7 @@ def why():
 def enter():
     """call in every thread that makes eval model calls"""
     import robot_warm as W
-    W._TL.job = "eval"
+    W._TL.job = "build" if owner_override() else "eval"
     W._TL.no_cash = True
     W._TL.api = False
 

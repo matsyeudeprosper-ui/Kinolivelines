@@ -455,3 +455,4 @@ live/robots/kino_embed.sqlite
 live/robots/kino_embed.sqlite-*
 live/review/eval/results/lifemem_embed_cache.pkl
 live/review/eval/results/lifemem_v2_embed_cache.pkl
+live/review/eval_owner_override.json
