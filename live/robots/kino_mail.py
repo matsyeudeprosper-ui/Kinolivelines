@@ -250,6 +250,20 @@ def _html(body, link, img_cid):
             % "".join(paras))
 
 
+def _sent_copy(c, raw):
+    """2026-12-09 owner: a copy of every email Kino sends lands in his Gmail Sent folder (Resend keeps none; Gmail sends are saved by Gmail itself)"""
+    try:
+        import imaplib
+        I = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=40)
+        I.login(c["address"], c["app_password"])
+        box = next((b.decode().split(' "/" ')[-1].strip() for b in I.list()[1] if rb"\Sent" in b), None)
+        if box:
+            I.append(box, r"\Seen", imaplib.Time2Internaldate(time.time()), raw)
+        I.logout()
+    except Exception as e:
+        _log("SENT COPY FAILED (%s)" % str(e)[:120])
+
+
 def send_now(to, subject, body, image=None, link=None, files=None):
     """2026-11-07 (owner: "include an image preview of their new site in the email - some people are afraid of links"): with
     image (a file) the email is text + HTML, the picture inline next to the link, clickable"""
@@ -293,6 +307,7 @@ def send_now(to, subject, body, image=None, link=None, files=None):
         S.login("resend", rk)
         S.sendmail(PUBLIC, rcpt, m.as_string())
         S.quit()
+        threading.Thread(target=_sent_copy, args=(c, m.as_bytes()), daemon=True).start()
     except Exception as e:
         _log("RESEND FAILED (%s) - via Gmail" % str(e)[:120])
         del m["From"]
