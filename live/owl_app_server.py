@@ -23648,6 +23648,12 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         pass
     _stg("intent")
     _lut_e = max([float(x.get("t") or 0) for x in (c.get("msgs") or [])[-8:] if x.get("role") == "user"] or [0])   # their last word
+    _after_mode = None                                 # 2026-12-09 (kino_after): one merged read of the turn's after-checks
+    if not event and say and not os.path.exists(os.path.join(DIR, "robots", "FAST_REPLY_OFF.flag")):
+        try:
+            _after_mode = __import__("kino_after").take(c.get("uid") or uid, cid)
+        except Exception:
+            _after_mode = None
     try:                                               # 2026-11-21 (kino_debate): between turns, where the argument stands,
         if not event and say:                          # facts looked up, his own claims checked - ready for his next turn
             import kino_debate as _KDb
@@ -23658,7 +23664,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     except Exception:
         pass
     try:                                               # 2026-11-22 (v5 watcher): what that moment did to him, what he notices,
-        if say and not str(event or "").startswith("AUTO-TRADE WATCH"):    # and the lean on his next moment
+        if say and not _after_mode and not str(event or "").startswith("AUTO-TRADE WATCH"):    # and the lean on his next moment
             import kino_witness as _KWt
             if _KWt.due(_person(uid), "talk"):
                 _trw = __import__("kino_one").transcript((c.get("msgs") or [])[-6:] + [{"role": "ai", "text": say, "t": time.time()}],
@@ -23698,7 +23704,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             try:
                 import kino_beliefs as _KBl
                 _lu = next((m for m in reversed(c.get("msgs") or []) if m.get("role") == "user"), {})
-                _KBl.harvest(_rc().W, _person(uid), cid, say, _lu.get("text"), log=os.path.join(DIR, "robots", "kino_beliefs.log"))
+                if not _after_mode: _KBl.harvest(_rc().W, _person(uid), cid, say, _lu.get("text"), log=os.path.join(DIR, "robots", "kino_beliefs.log"))
             except Exception:
                 pass
             try:                                         # 2026-10-31: a story he told is told (no field to fill: word overlap)
@@ -23769,7 +23775,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     # message back (measured: 25-70 s); they run after it is shown and what they find goes into his mind for the next
     # words. The misquote check (their own rule, a fact) still runs before. Rollback: create robots/FAST_REPLY_OFF.flag
     _fast = not event and not os.path.exists(os.path.join(DIR, "robots", "FAST_REPLY_OFF.flag"))
-    if say and len(say) >= 20:
+    if say and len(say) >= 20 and not _after_mode:
         def _pre_mq(_s=say):
             W.member_turn(_owed(event))                 # 2026-12-04: part of the member's reply (the background pause spares it)
             try:
@@ -23812,7 +23818,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     # 04:0x (watch): on the 03:39 late sell the imagined-reaction rewrite took ~60 s BEFORE the order left - an order on a
     # candle he watches for them is time-critical; his words go as written
     _auto_ord = str(event or "").startswith(AUTO_EV) and any(k == "ordre" for k, _ in acts)
-    if say and len(say) >= 40 and _mdl != "haiku" and not _is_corr and not _auto_ord and _fast:
+    if say and len(say) >= 40 and _mdl != "haiku" and not _is_corr and not _auto_ord and _fast and not _after_mode:
         def _sim_after(_s=say, _msgs=list(c.get("msgs") or [])):       # pictured after it is shown: it shapes what comes next
             try:                                        # 2026-12-08 intelligence on demand (kino_effort): measured, 5.9 % of
                 import kino_effort as _KEs              # 2,699 pictures found anything - he pictures the landing of what weighed
@@ -23837,7 +23843,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             except Exception as e:
                 _KO._log(cid, "IMAGINE_ERROR", "after: %s %s" % (type(e).__name__, e))
         threading.Thread(target=_sim_after, daemon=True).start()
-    elif say and len(say) >= 40 and _mdl != "haiku" and not _is_corr and not _auto_ord:
+    elif say and len(say) >= 40 and _mdl != "haiku" and not _is_corr and not _auto_ord and not _fast:
         try:                                           # 2026-10-31 (kino_depth 1): he pictures how they will take it, before sending
             import kino_depth as _KDs, kino_psyche as _KPr2
             _rd2 = ((_KPr2._load().get("persons") or {}).get(_person(uid)) or {}).get("read") or {}
@@ -24006,6 +24012,18 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     except Exception:
         pass
     _stg("names")
+    if say and _after_mode:
+        try:
+            _KAf = __import__("kino_after")
+            threading.Thread(target=_KAf.run_turn, kwargs=dict(
+                W=W, uid=c.get("uid") or uid, person=_person(uid), cid=cid, say=say, msgs=list(c.get("msgs") or []), lang=lang,
+                mode=_after_mode, since=_lut_e,
+                landing=bool(len(say) >= 40 and _mdl != "haiku" and not _is_corr and not _auto_ord and _fast),
+                readout=(lambda: _inner_readout(uid)),
+                on_misquote=(lambda mq, _u=user: _chat_quick(cid, _u, event=_KAf.misquote_event(mq), notify=True))),
+                daemon=True).start()
+        except Exception as _e_af:
+            _KO._log(cid, "AFTER_ERROR", "%s %s" % (type(_e_af).__name__, _e_af))
     if say and _fast and _pre_th:
         # 2026-12-05 (owner: "do your recommendation for the speed reply"): the misquote check held a waiting person's reply
         # up to 17 s. It now runs after the words are shown; if he did restate their rule wrongly, he notices it and puts it

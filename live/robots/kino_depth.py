@@ -76,6 +76,11 @@ def simulate(W, read, transcript, draft, log=None, lived=""):
             transcript[-3500:], draft[:1500]), models=("opus", "sonnet"), timeout=25, log=log, warm=True)
     except Exception:
         return None
+    return shape(j)
+
+
+def shape(j):
+    """the imagination's answer -> the imagined reaction (dict) or None (2026-12-09: also used by kino_after)"""
     if not isinstance(j, dict) or not j.get("they_feel"):
         return None
     try:

@@ -91,78 +91,104 @@ def after_exchange(W, cid, transcript, last_member="", search=None, fetch=None, 
     try:
         j = W.ask_json(READ, "THE CONVERSATION (latest last):\n%s\n\nJSON only." % str(transcript or "")[-6000:],
                        models=("opus", "sonnet"), timeout=90, log=log or LOG, warm=False)
-        if not isinstance(j, dict):
-            return None
-        with _LK:
-            d = _load()
-            old = d.get(cid) or {}
-            if not j.get("discussion"):
-                if old.get("discussion"):
-                    old["discussion"] = False             # the talk moved on; what was checked stays in memory a while
-                    d[cid] = old
-                    _save(d)
-                return None
-        st = {k: " ".join(str(j.get(k) or "").split())[:400] for k in ("topic", "his", "theirs", "best_his", "best_theirs",
-                                                                         "conceded", "open", "deeper")}
-        st["their_money"] = bool(j.get("their_money"))
-        qs = [("fact", x.get("q"), x.get("why")) for x in (j.get("facts") or []) if isinstance(x, dict) and x.get("q")][:3]
-        qs += [("claim", x.get("q"), x.get("claim")) for x in (j.get("claims") or []) if isinstance(x, dict) and x.get("q")][:2]
-        qs = qs[:MAX_CHECKS]
-        if search is None or fetch is None:
-            import kino_web as _KW
-            search, fetch = search or _KW.search, fetch or _KW.fetch
-        found = []
-        for kind, q, why in qs:
-            try:
-                res = search(q, 5) or []
-            except Exception:
-                res = []
-            page = ""
-            if res:
-                try:
-                    page = str(fetch(res[0].get("url"), 2500))[:2500]
-                except Exception:
-                    page = ""
-            found.append("ITEM (%s): %s\nWHAT: %s\nRESULTS:\n%s\nTOP PAGE %s:\n%s" % (
-                kind, q, why, "\n".join("- %s | %s | %s" % (r.get("title"), r.get("url"), r.get("snippet")) for r in res) or "(none)",
-                res[0].get("url") if res else "", page or "(none)"))
-        v = {}
-        if found:
-            v = W.ask_json(VERIFY, "\n\n".join(found) + "\n\nJSON only.", models=("opus", "sonnet"), timeout=120,
-                           log=log or LOG, warm=False) or {}
-        facts = [{"fact": " ".join(str(x.get("fact") or "").split())[:300], "src": str(x.get("src") or "")[:200], "t": now}
-                 for x in (v.get("facts") or []) if isinstance(x, dict) and x.get("ok") and len(str(x.get("fact") or "")) > 15]
-        fixes = [{"claim": str(x.get("claim") or "")[:250], "truth": str(x.get("truth") or "")[:300], "src": str(x.get("src") or "")[:200],
-                  "t": now} for x in (v.get("claims") or []) if isinstance(x, dict) and x.get("verdict") == "wrong"]
-        with _LK:
-            d = _load()
-            old = d.get(cid) or {}
-            keep = [f for f in old.get("facts") or [] if now - float(f.get("t") or 0) < 6 * 3600]
-            st.update({"discussion": True, "t": now, "their_money": st.get("their_money"),
-                       "facts": (keep + facts)[-10:],
-                       "fixes": ([f for f in old.get("fixes") or [] if not f.get("said")] + fixes)[-4:]})
-            d[cid] = st
-            # a chat file per discussion is enough: drop the ones a week old
-            for k in [k for k, x in d.items() if k != "_views" and now - float((x or {}).get("t") or 0) > 7 * 86400]:
-                d.pop(k, None)
-            _save(d)
-        try:                                          # v6 item 10: where he stands becomes his view, everywhere
-            hold(st.get("topic"), st.get("his"), st.get("best_his"), str(j.get("moved_by") or st.get("conceded") or ""),
-                 changed=bool(j.get("kino_changed_mind")))
-        except Exception:
-            pass
-        _log("%s DISCUSSION %s | his: %s | theirs: %s | %d facts checked, %d of his claims wrong" % (
-            cid, st["topic"], st["his"], st["theirs"], len(facts), len(fixes)))
-        for f in facts:
-            _log("%s   FACT %s [%s]" % (cid, f["fact"], f["src"]))
-        for f in fixes:
-            _log("%s   WRONG %s -> %s [%s]" % (cid, f["claim"], f["truth"], f["src"]))
-        return st
+        return _settle(W, cid, j, search, fetch, log, now)
     except Exception as e:
         _log("%s error %r" % (cid, e))
         return None
     finally:
         _BUSY.discard(cid)
+
+
+def wants(cid, last_member="", now=None):
+    """is this exchange worth the discussion read (2026-12-09: the same first look after_exchange makes)"""
+    now = now or time.time()
+    return cid not in _BUSY and (worth_reading(last_member) or active(cid, now))
+
+
+def after_read(W, cid, j, search=None, fetch=None, log=None, now=None):
+    """the same as after_exchange, with the READ already answered (kino_after's merged read) - never raises"""
+    now = now or time.time()
+    if cid in _BUSY:
+        return None
+    _BUSY.add(cid)
+    try:
+        return _settle(W, cid, j, search, fetch, log, now)
+    except Exception as e:
+        _log("%s error %r" % (cid, e))
+        return None
+    finally:
+        _BUSY.discard(cid)
+
+
+def _settle(W, cid, j, search, fetch, log, now):
+    """the READ's answer -> where the argument stands, facts looked up, his claims checked, stored"""
+    if not isinstance(j, dict):
+        return None
+    with _LK:
+        d = _load()
+        old = d.get(cid) or {}
+        if not j.get("discussion"):
+            if old.get("discussion"):
+                old["discussion"] = False             # the talk moved on; what was checked stays in memory a while
+                d[cid] = old
+                _save(d)
+            return None
+    st = {k: " ".join(str(j.get(k) or "").split())[:400] for k in ("topic", "his", "theirs", "best_his", "best_theirs",
+                                                                     "conceded", "open", "deeper")}
+    st["their_money"] = bool(j.get("their_money"))
+    qs = [("fact", x.get("q"), x.get("why")) for x in (j.get("facts") or []) if isinstance(x, dict) and x.get("q")][:3]
+    qs += [("claim", x.get("q"), x.get("claim")) for x in (j.get("claims") or []) if isinstance(x, dict) and x.get("q")][:2]
+    qs = qs[:MAX_CHECKS]
+    if search is None or fetch is None:
+        import kino_web as _KW
+        search, fetch = search or _KW.search, fetch or _KW.fetch
+    found = []
+    for kind, q, why in qs:
+        try:
+            res = search(q, 5) or []
+        except Exception:
+            res = []
+        page = ""
+        if res:
+            try:
+                page = str(fetch(res[0].get("url"), 2500))[:2500]
+            except Exception:
+                page = ""
+        found.append("ITEM (%s): %s\nWHAT: %s\nRESULTS:\n%s\nTOP PAGE %s:\n%s" % (
+            kind, q, why, "\n".join("- %s | %s | %s" % (r.get("title"), r.get("url"), r.get("snippet")) for r in res) or "(none)",
+            res[0].get("url") if res else "", page or "(none)"))
+    v = {}
+    if found:
+        v = W.ask_json(VERIFY, "\n\n".join(found) + "\n\nJSON only.", models=("opus", "sonnet"), timeout=120,
+                       log=log or LOG, warm=False) or {}
+    facts = [{"fact": " ".join(str(x.get("fact") or "").split())[:300], "src": str(x.get("src") or "")[:200], "t": now}
+             for x in (v.get("facts") or []) if isinstance(x, dict) and x.get("ok") and len(str(x.get("fact") or "")) > 15]
+    fixes = [{"claim": str(x.get("claim") or "")[:250], "truth": str(x.get("truth") or "")[:300], "src": str(x.get("src") or "")[:200],
+              "t": now} for x in (v.get("claims") or []) if isinstance(x, dict) and x.get("verdict") == "wrong"]
+    with _LK:
+        d = _load()
+        old = d.get(cid) or {}
+        keep = [f for f in old.get("facts") or [] if now - float(f.get("t") or 0) < 6 * 3600]
+        st.update({"discussion": True, "t": now, "their_money": st.get("their_money"),
+                   "facts": (keep + facts)[-10:],
+                   "fixes": ([f for f in old.get("fixes") or [] if not f.get("said")] + fixes)[-4:]})
+        d[cid] = st
+        # a chat file per discussion is enough: drop the ones a week old
+        for k in [k for k, x in d.items() if k != "_views" and now - float((x or {}).get("t") or 0) > 7 * 86400]:
+            d.pop(k, None)
+        _save(d)
+    try:                                          # v6 item 10: where he stands becomes his view, everywhere
+        hold(st.get("topic"), st.get("his"), st.get("best_his"), str(j.get("moved_by") or st.get("conceded") or ""),
+             changed=bool(j.get("kino_changed_mind")))
+    except Exception:
+        pass
+    _log("%s DISCUSSION %s | his: %s | theirs: %s | %d facts checked, %d of his claims wrong" % (
+        cid, st["topic"], st["his"], st["theirs"], len(facts), len(fixes)))
+    for f in facts:
+        _log("%s   FACT %s [%s]" % (cid, f["fact"], f["src"]))
+    for f in fixes:
+        _log("%s   WRONG %s -> %s [%s]" % (cid, f["claim"], f["truth"], f["src"]))
+    return st
 
 
 def block(cid, lang="en", now=None):

@@ -126,12 +126,24 @@ def harvest(W, uid, cid, say, about_member=None, log=None):
         say = " ".join(str(say or "").split())
         if len(say) < 60:
             return
-        d = _load()
-        known = [x for x in d["items"] if _visible(x, uid) and x.get("alive", True)][-40:]
-        kt = "\n".join("[%s] %s (topic: %s, certainty %.1f)" % (x["id"], x["claim"], x.get("topic"), x["c"]) for x in known) or "(none yet)"
+        kt = known_text(uid)
         j = W.ask_json(SYSTEM, "HIS KNOWN BELIEFS:\n%s\n\nHIS MESSAGE:\n<<<\n%s\n>>>\n%s\nJSON only." % (
             kt, say[:1500], ("THE MEMBER'S LAST MESSAGE (context): " + str(about_member)[:400]) if about_member else ""),
             models=("opus", "sonnet"), timeout=60, log=log, warm=False)
+        apply(uid, cid, j)
+    except Exception:
+        pass
+
+
+def known_text(uid):
+    """his beliefs this member may see, as the harvest is shown them (2026-12-09: also used by kino_after)"""
+    known = [x for x in _load()["items"] if _visible(x, uid) and x.get("alive", True)][-40:]
+    return "\n".join("[%s] %s (topic: %s, certainty %.1f)" % (x["id"], x["claim"], x.get("topic"), x["c"]) for x in known) or "(none yet)"
+
+
+def apply(uid, cid, j):
+    """the harvest's answer -> bets on the record, beliefs firmed / changed / added (never raises)"""
+    try:
         B = (j or {}).get("bets") if isinstance(j, dict) else None
         if B:                                            # 2026-10-31: a forecast in his own words is a bet on the record
             try:                                         # (kino_belief ledger, settled by the nightly resolver) - nothing to

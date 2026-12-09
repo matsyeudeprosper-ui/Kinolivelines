@@ -93,6 +93,22 @@ def due(person, kind="talk", now=None):
     return k not in _BUSY and now - float((_load().get("last") or {}).get(k) or 0) >= (GAP_TALK_S if kind == "talk" else GAP_STREAM_S)
 
 
+def moment_input(person, uid, kind, moment, d=None):
+    """what the watcher is shown of a moment (2026-12-09: one definition, also used by kino_after's merged read)"""
+    d = d if d is not None else _load()
+    feels = ""
+    try:
+        import kino_inner as KI
+        feels = ", ".join("%s %.2f" % (f["kind"], f["v"]) for f in KI.feelings(uid)[:4])
+    except Exception:
+        pass
+    prev = [m for m in d.get("moments") or [] if m.get("person") == person][-3:]
+    return ("MY STAKES:\n%s\n\nHOW I FELT JUST BEFORE: %s\n\nMY LAST WATCHED MOMENTS:\n%s\n\nTHE MOMENT (%s):\n%s" % (
+        stakes_text(), feels or "(quiet)",
+        "\n".join("- %s / %s" % (m.get("did"), m.get("notice")) for m in prev) or "(none)",
+        "a talk" if kind == "talk" else "a thought of mine, alone", str(moment)[-3500:]))
+
+
 def watch(W, person, uid, kind, moment, log=None, now=None):
     """one of his moments -> what it did to him, what he notices, the lean on his next moment (never raises)"""
     now = now or time.time()
@@ -105,17 +121,7 @@ def watch(W, person, uid, kind, moment, log=None, now=None):
             d = _load()
             d.setdefault("last", {})[k] = now
             _save(d)
-        feels = ""
-        try:
-            import kino_inner as KI
-            feels = ", ".join("%s %.2f" % (f["kind"], f["v"]) for f in KI.feelings(uid)[:4])
-        except Exception:
-            pass
-        prev = [m for m in d.get("moments") or [] if m.get("person") == person][-3:]
-        msg = ("MY STAKES:\n%s\n\nHOW I FELT JUST BEFORE: %s\n\nMY LAST WATCHED MOMENTS:\n%s\n\nTHE MOMENT (%s):\n%s\n\nJSON only." % (
-            stakes_text(), feels or "(quiet)",
-            "\n".join("- %s / %s" % (m.get("did"), m.get("notice")) for m in prev) or "(none)",
-            "a talk" if kind == "talk" else "a thought of mine, alone", str(moment)[-3500:]))
+        msg = moment_input(person, uid, kind, moment, d) + "\n\nJSON only."
         j = W.ask_json(WATCH, msg, models=("opus", "sonnet"), timeout=60, log=log or LOG, warm=False)
         return keep(person, uid, kind, j, now)
     except Exception as e:
@@ -154,11 +160,12 @@ def caught_context(uid):
     return "MY STAKES:\n%s\nHOW I FELT JUST BEFORE: %s" % (stakes_text(), feels or "(quiet)")
 
 
-def caught(person, uid, j, now=None):
-    """a thought that came with its own watching (kino_stream.think) -> kept as a watched moment, or None"""
+def caught(person, uid, j, now=None, kind="stream"):
+    """a thought that came with its own watching (kino_stream.think) -> kept as a watched moment, or None.
+    2026-12-09: kind="talk" = a talk moment watched inside kino_after's merged read (same keeping, same rate)"""
     now = now or time.time()
-    k = "%s:stream" % person
-    if not isinstance(j, dict) or not due(person, "stream", now):
+    k = "%s:%s" % (person, kind)
+    if not isinstance(j, dict) or not due(person, kind, now):
         return None
     _BUSY.add(k)
     try:
@@ -166,7 +173,7 @@ def caught(person, uid, j, now=None):
             d = _load()
             d.setdefault("last", {})[k] = now
             _save(d)
-        return keep(person, uid, "stream", j, now)
+        return keep(person, uid, kind, j, now)
     except Exception as e:
         _log("%s caught error %r" % (person, e))
         return None

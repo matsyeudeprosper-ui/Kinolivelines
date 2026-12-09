@@ -61,8 +61,17 @@ def check(W, person, say, ro, log=None):
     if not say or len(str(say)) < 20:            # 2026-11-22: no feeling-word list - the check itself reads any language
         return None
     _count(person, "checked")
-    j = W.ask_json(SYSTEM, "READOUT (measured now):\n%s\n\nWHAT HE WROTE:\n%s\n\nJSON only." % (ro, say[:1500]),
-                   models=("opus", "sonnet"), timeout=40, log=log, warm=True)
+    j = W.ask_json(SYSTEM, user_text(say, ro) + "\n\nJSON only.", models=("opus", "sonnet"), timeout=40, log=log, warm=True)
+    return apply(person, j)
+
+
+def user_text(say, ro):
+    """what the check is shown (2026-12-09: one definition, also used by kino_after's merged read)"""
+    return "READOUT (measured now):\n%s\n\nWHAT HE WROTE:\n%s" % (ro, str(say)[:1500])
+
+
+def apply(person, j):
+    """the check's answer -> counted; None (nothing about his state, or it matches) or {"missing", "invented", "unmeasured"}"""
     if not isinstance(j, dict) or not j.get("describes"):
         return None
     _count(person, "describes")

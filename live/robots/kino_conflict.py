@@ -76,13 +76,24 @@ def misquote(W, person, say, log=None):
     """-> None, or {"which", "theirs", "why"} when his message restates their instruction differently from their newest word.
     Only the notebook entries his message speaks of are checked, by meaning (2026-12-08: any language, no shared-word
     count); when the meaning cannot be read in time, the newest entries are checked anyway - this is a safeguard."""
+    book = notebook(person, say)
+    if not book:
+        return None
+    j = W.ask_json(QUOTE, "THEIR NOTEBOOK (newest word per topic):\n%s\n\nKINO'S MESSAGE:\n%s\n\nJSON only." % (book, str(say)[:1500]),
+                   models=("haiku", "sonnet"), timeout=25, log=log, warm=False)
+    return shape_quote(j)
+
+
+def notebook(person, say):
+    """the notebook entries his message speaks of, as the check is shown them - or "" (nothing to check).
+    2026-12-09: one definition, also used by kino_after's merged read"""
     try:
         import kino_ways as KW
         items = KW.entries(person)
     except Exception:
         items = []
     if not items or not str(say or "").strip():
-        return None
+        return ""
     try:
         sc = __import__("kino_recall").scores(str(say)[:1500], [x["topic"] + ": " + x["said"] for x in items], wait_s=2.0)
     except Exception:
@@ -92,10 +103,12 @@ def misquote(W, person, say, log=None):
     else:                                    # an entry whose meaning is not known yet counts as near (the safe side)
         near = [x for i, x in enumerate(items) if sc.get(i, 1.0) >= 0.5]
     if not near:
-        return None
-    book = "\n".join("- %s: %s" % (x["topic"], x["said"]) for x in sorted(near, key=lambda x: x["t"]))
-    j = W.ask_json(QUOTE, "THEIR NOTEBOOK (newest word per topic):\n%s\n\nKINO'S MESSAGE:\n%s\n\nJSON only." % (book, str(say)[:1500]),
-                   models=("haiku", "sonnet"), timeout=25, log=log, warm=False)
+        return ""
+    return "\n".join("- %s: %s" % (x["topic"], x["said"]) for x in sorted(near, key=lambda x: x["t"]))
+
+
+def shape_quote(j):
+    """the misquote check's answer -> None or {"which", "theirs", "why"}"""
     if isinstance(j, dict) and j.get("misquote") is True and str(j.get("why") or "").strip():
         return {"which": str(j.get("which") or "")[:80], "theirs": str(j.get("theirs") or "")[:240], "why": " ".join(str(j["why"]).split())[:240]}
     return None

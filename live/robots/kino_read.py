@@ -201,6 +201,9 @@ def quick(W, uid, chat, local_hour=None, log=None, model=None):
     if not isinstance(j, dict) or not j.get("mood"):
         return None
     r = {k: " ".join(str(j.get(k) or "").split())[:160] for k in ("mood", "energy", "engaged", "reaching_for", "on_his_mind")}
+    for k in ("energy", "engaged"):                    # 2026-12-09: not asked at a glance - an empty value must not blank the
+        if not r[k]:                                   # full read's (set_read lays the glance OVER what he sensed before)
+            r.pop(k)
     r["calls"] = str(j.get("calls_for_answer") or "").lower().strip()[:10]
     r["confused"] = str(j.get("confused") or "").lower().startswith("y")
     r["moment"] = str(j.get("moment") or "").lower().strip()[:12]
