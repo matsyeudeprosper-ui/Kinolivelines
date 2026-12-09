@@ -44,6 +44,9 @@ P.NOTIFY = lambda line: pushed.append(line)
 notes = []
 KL.add_entry = lambda text, kind, uid=None, data=None: notes.append((uid, text)) or True
 M.wake = lambda mid: None
+import kino_verify as KV                  # 2026-12-09: the close now has an independent second look (kino_verify.review)
+KV.LOG = os.path.join(tmp, "verify.log")  # never the live log
+KV.review = lambda *a, **k: {"ok": True, "ran": True, "level": "verified", "points": [], "missing": [], "untried": ""}
 ok = fail = 0
 
 
