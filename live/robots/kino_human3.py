@@ -341,6 +341,9 @@ def _due(when, now):
     m = re.search(r"(\d{4})-(\d{2})-(\d{2})", w)
     if m:
         return calendar.timegm((int(m.group(1)), int(m.group(2)), int(m.group(3)), 18, 0, 0))
+    m = re.search(r"(\d{4})-(\d{2})(?!-?\d)", w)            # 2026-12-09: only the month known ('in March') -> mid-month, not tomorrow
+    if m and 1 <= int(m.group(2)) <= 12:
+        return calendar.timegm((int(m.group(1)), int(m.group(2)), 15, 18, 0, 0))
     m = re.search(r"in (\d+) (day|hour)", w)
     if m:
         return now + int(m.group(1)) * (86400 if m.group(2) == "day" else 3600)
