@@ -48,7 +48,7 @@ r = KB.refresh_bountyhub(fetch=pages)
 O = I._j()["opps"]
 check("open bounty is a live candidate", O["bountyhub:syn1"]["status"] == "eligible" and O["bountyhub:syn1"]["live"])
 check("escrow (PAID) read as funded", O["bountyhub:syn1"]["pay_state"] == "escrowed")
-check("exclusive waits for an assignment", O["bountyhub:syn2"]["status"] == "needs_assignment")
+check("exclusive is checked on GitHub first (stays a candidate, marked exclusive)", O["bountyhub:syn2"]["status"] == "eligible" and O["bountyhub:syn2"]["extra"]["assignment"] == "exclusive")
 check("claimed one never enters", "bountyhub:syn3" not in O)
 LIST[0]["claimed"] = True
 KB.refresh_bountyhub(fetch=pages)

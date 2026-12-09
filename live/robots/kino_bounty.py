@@ -143,6 +143,12 @@ def qualify(o, brain=None, now=None):
              "issue_body": str(iss.get("body") or "")[:3000], "assignee": bool(iss.get("assignee"))}
     if facts["assignee"]:
         return "declined", dict(facts, why="someone is assigned to it")
+    if (o.get("extra") or {}).get("assignment") == "exclusive":
+        # 2026-12-09 (owner opened InvenTree #12064 from my list: already assigned on GitHub with a PR in progress): an
+        # exclusive bounty reaches the owner only once GitHub shows it free - no assignee, no open PR naming it
+        if comp:
+            return "declined", dict(facts, why="someone already has a pull request for it")
+        return "needs_assignment", dict(facts, why="exclusive: free on GitHub; someone must press Claim on bountyhub.dev")
     brain = brain or (lambda s, u: _opps()._brain(s, u))
     ev = brain(RULES_SYS, "PROJECT %s (%s), %d PRs merged in 6 months, %d open PRs naming this issue.\nISSUE #%s: %s\n%s\n\n"
                           "RECENT COMMENTS:\n%s\n\nPROJECT DOCUMENTS:\n%s" % (
@@ -458,8 +464,8 @@ def refresh_bountyhub(fetch=None, now=None):
                 st["new"] += 1
             else:
                 o.update(fields)
-            if x.get("assignmentType") == "exclusive" and o.get("status") in ("eligible", "needs_rules"):
-                o["status"], o["why"] = "needs_assignment", "exclusive: the poster assigns one developer on BountyHub first"
+            if x.get("assignee") and o.get("status") in ("eligible", "needs_rules", "needs_assignment"):
+                o["status"], o["why"] = "declined", "already assigned on BountyHub"
             st["live"] += 1
         for oid, o in d["opps"].items():           # dropped from their list entirely
             if o.get("src") == "bountyhub" and oid not in seen and o.get("status") in ("eligible", "needs_rules", "qualified", "later"):
