@@ -23,7 +23,7 @@ _LOCK = __import__("kino_state").xlock("kino_commit")
 KINDS = ("test", "build", "show", "check", "tell", "other")
 DEFAULT_MIN = {"test": 3, "build": 10, "show": 2, "check": 10, "tell": 1440, "other": 30}
 
-EXTRACT_SYSTEM = """You read ONE message that Kino (an AI friend who builds trading robots for a member) just sent.
+EXTRACT_SYSTEM = """You read ONE message that Kino (an AI friend who does real work for people - trading robots, sites, documents, searches, anything) just sent.
 List what Kino COMMITS TO DO himself after this message - firm, first person: "je lance le test", "je regarde et je te dis",
 "je te prépare un robot", "je reviens dans 10 min", "je te dis quand le test tombe".
 NOT: conditionals ("si tu veux je..."), questions, offers, things already done in this message, the member's actions, generic
@@ -535,9 +535,15 @@ def tick(H):
         if x["kind"] == "tell":                           # kept when a result came after the promise; still waiting = not due
             try:
                 c = H["chat"](x["cid"]) or {}
+                # 2026-12-09: the robot-test evidence (a "result" message, a test record) only judges a promise made while a
+                # robot test was in this chat. "I'll tell you when your page is online" is not a robot test: 21 such promises
+                # were marked BROKEN by this rule. Those are left to the work link (link_words -> a job) and to lapse().
+                _tst = c.get("test") or {}
+                _robot = _test_evidence(c, x["t"] - 6 * 3600) or any(
+                    m.get("role") == "result" and float(m.get("t") or 0) > x["t"] - 6 * 3600 for m in c.get("msgs") or [])
                 if any(m.get("role") == "result" and float(m.get("t") or 0) > x["t"] for m in c.get("msgs") or []):
                     resolve(x["cid"], x["id"], "kept", "the result came")
-                elif now > x["due"] and not (c.get("test") or {}).get("state") in ("queued", "running"):
+                elif _robot and now > x["due"] and not _tst.get("state") in ("queued", "running"):
                     resolve(x["cid"], x["id"], "broken", "no result, no test running after the due time")
             except Exception:
                 pass
