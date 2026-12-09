@@ -1,0 +1,12 @@
+   30d   100 fr | cued new top5 0.72 top1 0.45 | meaning-only 0.72 | old top5 0.17 held 0.66 | model 0.03 | prosp new 1.00 old 0.00 | resolved new 0.75 | false 0.00 | 55 ms
+   30d   100 en | cued new top5 0.59 top1 0.31 | meaning-only 0.59 | old top5 0.17 held 0.66 | model 0.03 | prosp new 1.00 old 0.00 | resolved new 0.25 | false 0.00 | 59 ms
+  180d   500 fr | cued new top5 0.47 top1 0.12 | meaning-only 0.57 | old top5 0.07 held 0.30 | model 0.05 | prosp new 1.00 old 0.00 | resolved new 0.47 | false 0.00 | 77 ms
+  180d   500 en | cued new top5 0.30 top1 0.07 | meaning-only 0.50 | old top5 0.07 held 0.30 | model 0.05 | prosp new 1.00 old 0.00 | resolved new 0.33 | false 0.00 | 70 ms
+  365d  1000 fr | cued new top5 0.38 top1 0.10 | meaning-only 0.47 | old top5 0.03 held 0.07 | model 0.00 | prosp new 1.00 old 0.00 | resolved new 0.33 | false 0.00 | 127 ms
+  365d  1000 en | cued new top5 0.40 top1 0.10 | meaning-only 0.47 | old top5 0.03 held 0.07 | model 0.00 | prosp new 0.33 old 0.00 | resolved new 0.33 | false 0.00 | 138 ms
+ 1095d  1000 fr | cued new top5 0.45 top1 0.10 | meaning-only 0.42 | old top5 0.00 held 0.12 | model 0.00 | prosp new - old - | resolved new 0.40 | false 0.00 | 125 ms
+ 1095d  1000 en | cued new top5 0.35 top1 0.10 | meaning-only 0.45 | old top5 0.00 held 0.12 | model 0.00 | prosp new - old - | resolved new 0.40 | false 0.00 | 113 ms
+ 1095d  2000 fr | cued new top5 0.30 top1 0.10 | meaning-only 0.30 | old top5 0.03 held 0.07 | model 0.00 | prosp new 1.00 old 0.50 | resolved new 0.33 | false 0.00 | 155 ms
+ 1095d  2000 en | cued new top5 0.28 top1 0.10 | meaning-only 0.35 | old top5 0.03 held 0.07 | model 0.00 | prosp new 0.00 old 0.50 | resolved new 0.40 | false 0.00 | 111 ms
+isolation: cross-person results 0
+saved C:\Projects\KinoliveLines\live\review\eval\results\lifemem_longitudinal_20261209_1439.json

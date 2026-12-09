@@ -1,0 +1,333 @@
+{
+ "date": "2026-12-09 20:39 UTC",
+ "embedding": "bge-m3 (local Ollama)",
+ "runs": [
+  {
+   "span_d": 30,
+   "n": 100,
+   "significant": 29,
+   "lang": "fr",
+   "cued": {
+    "probes": 29,
+    "new_top5": 0.7241379310344828,
+    "new_top1": 0.4482758620689655,
+    "old_top5": 0.1724137931034483,
+    "old_still_held": 0.6551724137931034,
+    "model_alone": 0.034482758620689655,
+    "meaning_only_top5": 0.7241379310344828,
+    "median_age_d": 14.794049307698453
+   },
+   "prospective": {
+    "due": 2,
+    "new_in_mind": 1.0,
+    "old_in_mind": 0.0,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 4,
+    "new": 0.75,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 54.77571487426758,
+    "max": 553.001880645752
+   }
+  },
+  {
+   "span_d": 30,
+   "n": 100,
+   "significant": 29,
+   "lang": "en",
+   "cued": {
+    "probes": 29,
+    "new_top5": 0.5862068965517241,
+    "new_top1": 0.3103448275862069,
+    "old_top5": 0.1724137931034483,
+    "old_still_held": 0.6551724137931034,
+    "model_alone": 0.034482758620689655,
+    "meaning_only_top5": 0.5862068965517241,
+    "median_age_d": 14.794049307698453
+   },
+   "prospective": {
+    "due": 2,
+    "new_in_mind": 1.0,
+    "old_in_mind": 0.0,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 4,
+    "new": 0.25,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 58.824777603149414,
+    "max": 95.01194953918457
+   }
+  },
+  {
+   "span_d": 180,
+   "n": 500,
+   "significant": 103,
+   "lang": "fr",
+   "cued": {
+    "probes": 40,
+    "new_top5": 0.475,
+    "new_top1": 0.125,
+    "old_top5": 0.075,
+    "old_still_held": 0.3,
+    "model_alone": 0.05,
+    "meaning_only_top5": 0.575,
+    "median_age_d": 107.8468047949037
+   },
+   "prospective": {
+    "due": 2,
+    "new_in_mind": 1.0,
+    "old_in_mind": 0.0,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 15,
+    "new": 0.4666666666666667,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 76.61795616149902,
+    "max": 114.8068904876709
+   }
+  },
+  {
+   "span_d": 180,
+   "n": 500,
+   "significant": 103,
+   "lang": "en",
+   "cued": {
+    "probes": 40,
+    "new_top5": 0.3,
+    "new_top1": 0.075,
+    "old_top5": 0.075,
+    "old_still_held": 0.3,
+    "model_alone": 0.05,
+    "meaning_only_top5": 0.5,
+    "median_age_d": 107.8468047949037
+   },
+   "prospective": {
+    "due": 2,
+    "new_in_mind": 1.0,
+    "old_in_mind": 0.0,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 15,
+    "new": 0.3333333333333333,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 70.40619850158691,
+    "max": 107.34367370605469
+   }
+  },
+  {
+   "span_d": 365,
+   "n": 1000,
+   "significant": 144,
+   "lang": "fr",
+   "cued": {
+    "probes": 40,
+    "new_top5": 0.375,
+    "new_top1": 0.1,
+    "old_top5": 0.025,
+    "old_still_held": 0.075,
+    "model_alone": 0.0,
+    "meaning_only_top5": 0.475,
+    "median_age_d": 276.8579128837061
+   },
+   "prospective": {
+    "due": 3,
+    "new_in_mind": 1.0,
+    "old_in_mind": 0.0,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 15,
+    "new": 0.3333333333333333,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 126.50704383850098,
+    "max": 100983.11042785645
+   }
+  },
+  {
+   "span_d": 365,
+   "n": 1000,
+   "significant": 144,
+   "lang": "en",
+   "cued": {
+    "probes": 40,
+    "new_top5": 0.4,
+    "new_top1": 0.1,
+    "old_top5": 0.025,
+    "old_still_held": 0.075,
+    "model_alone": 0.0,
+    "meaning_only_top5": 0.475,
+    "median_age_d": 276.8579128837061
+   },
+   "prospective": {
+    "due": 3,
+    "new_in_mind": 0.3333333333333333,
+    "old_in_mind": 0.0,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 15,
+    "new": 0.3333333333333333,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 137.65978813171387,
+    "max": 95824.65314865112
+   }
+  },
+  {
+   "span_d": 1095,
+   "n": 1000,
+   "significant": 148,
+   "lang": "fr",
+   "cued": {
+    "probes": 40,
+    "new_top5": 0.45,
+    "new_top1": 0.1,
+    "old_top5": 0.0,
+    "old_still_held": 0.125,
+    "model_alone": 0.0,
+    "meaning_only_top5": 0.425,
+    "median_age_d": 727.185365059293
+   },
+   "prospective": {
+    "due": 0,
+    "new_in_mind": null,
+    "old_in_mind": null,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 15,
+    "new": 0.4,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 125.37908554077148,
+    "max": 62808.321714401245
+   }
+  },
+  {
+   "span_d": 1095,
+   "n": 1000,
+   "significant": 148,
+   "lang": "en",
+   "cued": {
+    "probes": 40,
+    "new_top5": 0.35,
+    "new_top1": 0.1,
+    "old_top5": 0.0,
+    "old_still_held": 0.125,
+    "model_alone": 0.0,
+    "meaning_only_top5": 0.45,
+    "median_age_d": 727.185365059293
+   },
+   "prospective": {
+    "due": 0,
+    "new_in_mind": null,
+    "old_in_mind": null,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 15,
+    "new": 0.4,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 112.96844482421875,
+    "max": 68332.47995376587
+   }
+  },
+  {
+   "span_d": 1095,
+   "n": 2000,
+   "significant": 198,
+   "lang": "fr",
+   "cued": {
+    "probes": 40,
+    "new_top5": 0.3,
+    "new_top1": 0.1,
+    "old_top5": 0.025,
+    "old_still_held": 0.075,
+    "model_alone": 0.0,
+    "meaning_only_top5": 0.3,
+    "median_age_d": 742.5480225318366
+   },
+   "prospective": {
+    "due": 2,
+    "new_in_mind": 1.0,
+    "old_in_mind": 0.5,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 15,
+    "new": 0.3333333333333333,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 155.13229370117188,
+    "max": 44190.030574798584
+   }
+  },
+  {
+   "span_d": 1095,
+   "n": 2000,
+   "significant": 198,
+   "lang": "en",
+   "cued": {
+    "probes": 40,
+    "new_top5": 0.275,
+    "new_top1": 0.1,
+    "old_top5": 0.025,
+    "old_still_held": 0.075,
+    "model_alone": 0.0,
+    "meaning_only_top5": 0.35,
+    "median_age_d": 742.5480225318366
+   },
+   "prospective": {
+    "due": 2,
+    "new_in_mind": 0.0,
+    "old_in_mind": 0.5,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 15,
+    "new": 0.4,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 111.08922958374023,
+    "max": 52723.6909866333
+   }
+  }
+ ],
+ "isolation": {
+  "cross_person_results": 0
+ },
+ "assumptions": {
+  "model_alone": "sees the last ~2 days of chat",
+  "old": "kino_human3 rules before 2026-12-09 evening (12 threads, 30 days, top 5 by kind/age)"
+ }
+}
