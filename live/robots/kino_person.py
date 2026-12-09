@@ -52,7 +52,14 @@ def _save(d):
             return
         except PermissionError:
             time.sleep(0.05)
-    os.replace(tmp, STORE)
+    try:
+        os.replace(tmp, STORE)
+    except Exception:                                  # 2026-12-09: a failed write left a full copy of every member's
+        try:                                           # record behind (177 of them) - never leave it
+            os.remove(tmp)
+        except Exception:
+            pass
+        raise
 
 
 def _mut(fn):
