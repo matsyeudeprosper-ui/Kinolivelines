@@ -1,0 +1,82 @@
+"""test_register.py (2026-12-09, Operation First Revenue) - offline: temp stores, own locks, fake model. No network, no contact.
+1. an unreadable answer (model down) holds contact and is re-read - never a permanent opt-out; a real stop still opts out
+2. duplicate records of one business share the outreach limits
+3. register: one row per business, warm first; money: a yes is promised, only a paid deal with proof is received"""
+import json, os, sys, tempfile, threading, time, types
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "robots"))
+import kino_sales as K
+import kino_register as R
+import kino_income as I
+
+OK = FAIL = 0
+
+
+def check(name, cond):
+    global OK, FAIL
+    OK, FAIL = OK + bool(cond), FAIL + (not cond)
+    print(("  ok    " if cond else "  FAIL  ") + name)
+
+
+d = tempfile.mkdtemp()
+K.OPTOUT, K.STORE, K.LOG = [os.path.join(d, n) for n in ("o.json", "p.json", "l.log")]
+K._LK = threading.Lock()
+R.DEALS, R._LK = os.path.join(d, "deals.json"), threading.Lock()
+I.STORE, I.LOG = os.path.join(d, "inc.json"), os.path.join(d, "inc.log")
+mode = {"v": "down"}
+
+
+def ask_json(*a, **k):
+    if mode["v"] == "down":
+        raise RuntimeError("no model")
+    return {"stop": mode["v"] == "stop"}
+
+
+fake = types.ModuleType("robot_warm")
+fake.ask_json = ask_json
+sys.modules["robot_warm"] = fake
+sys.modules["kino_story"] = types.SimpleNamespace(milestone=lambda *a, **k: None)
+now = time.time()
+A, B, C = "kctest995@example.invalid", "kctest996@example.invalid", "kctest997@example.invalid"
+json.dump({"items": [
+    {"id": "a1", "key": "a1", "name": "Synth Cafe", "email": A, "stage": "contacted", "country": "FR", "history": [[now - 9e4, "found", "contacted"]], "sent": [{"t": now - 86400, "day": "x"}]},
+    {"id": "a2", "key": "a2", "name": "Synth Cafe", "email": A, "stage": "preview", "country": "FR", "preview": "https://example.invalid/p", "history": []},
+    {"id": "a3", "key": "a3", "name": "Synth Cafe", "stage": "lost", "history": []},
+    {"id": "b1", "key": "b1", "name": "Synth Bakery", "email": B, "stage": "contacted", "country": "FR", "history": [[now - 9e4, "found", "contacted"]]},
+    {"id": "c1", "key": "c1", "name": "Synth Salon", "email": C, "stage": "contacted", "country": "FR", "history": [[now - 9e4, "found", "contacted"]]},
+]}, open(K.STORE, "w"))
+
+print("1. stop reader")
+K.on_mail(B, "Re: hi", "what is your price?")
+check("model down: held, not opted out for ever", K.opted_out(B) and B not in json.load(open(K.OPTOUT))["emails"])
+K.recheck_held()
+check("still held while the model is down", len(json.load(open(K.OPTOUT))["held"]) == 1)
+mode["v"] = "nostop"
+K.recheck_held()
+check("re-read as a question: free again and 'replied'", not K.opted_out(B) and K.find(B)["stage"] == "replied")
+mode["v"] = "down"
+K.on_mail(C, "Re: hi", "stop")
+mode["v"] = "stop"
+K._STOP_MEMO.clear()
+K.recheck_held()
+check("a real stop, once readable, is an opt-out", C in json.load(open(K.OPTOUT))["emails"])
+
+print("2. duplicate outreach")
+K.offer = lambda: {"postal_address": "x", "daily_emails": 15}
+r = K.outreach(None, "a2", "hi", "x" * 100 + " https://example.invalid/p")
+check("a second record of the same business sees the first email (%s)" % r, "days after your first email" in r)
+
+print("3. register + money")
+rows = R.customers()
+check("one row per business (3 records -> 1)", sum(1 for x in rows.values() if x["name"] == "Synth Cafe") == 1)
+check("warm customer listed first", [x["name"] for x in R.warm()] == ["Synth Bakery"])
+check("opt-out lands in declined", any(x["email"] == C for x in R.register()["declined_optout"]))
+did = R.deal("Synth Bakery", "one-page site", 59, "EUR", ref=B)["id"]
+R.move(did, "accepted")
+m = R.money()
+check("an accepted deal is promised, not received", m["promised_usd"] > 0 and m["received_usd"] == 0)
+check("paid without proof is refused", R.paid(did, "")["ok"] is False and R.money()["received_usd"] == 0)
+check("paid with proof is received", R.paid(did, "SYNTH-1")["ok"] and R.money()["received_usd"] > 0)
+check("paid twice is refused, no double income", R.paid(did, "SYNTH-1")["ok"] is False and len(I._j()["ledger"]) == 1)
+print("RESULT %s (%d ok, %d fail)" % ("OK" if not FAIL else "FAIL", OK, FAIL))
+sys.exit(1 if FAIL else 0)

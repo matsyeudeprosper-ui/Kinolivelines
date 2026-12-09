@@ -1037,6 +1037,13 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                 P.append(_rb)
         except Exception:
             pass
+        try:                                   # 2026-12-09 (Operation First Revenue): warm customers first, honest money
+            import kino_register as _KRg
+            _rg = _KRg.block()
+            if _rg:
+                P.append(_rg)
+        except Exception:
+            pass
     P.append(("WHAT IS TRUE THIS MINUTE (measured by the app):\n" if en else "CE QUI EST VRAI À CETTE MINUTE (mesuré par l'appli) :\n") + (facts or "-"))
     if memory:
         P.append(("WHAT YOU REMEMBER:\n" if en else "CE DONT TU TE SOUVIENS :\n") + memory)

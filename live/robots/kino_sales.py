@@ -26,6 +26,28 @@ STAGES = ("found", "checked", "preview", "contacted", "opened", "followed_up", "
 _STOP_MEMO = {}
 
 
+def stop_verdict(subject, text):
+    """2026-12-09 (Operation First Revenue: a restaurant asked 'what is your price?' on 11-30 and was opted out for
+    ever - the model could not be reached and 'unsure' was read as 'stop'): True / False, or None when the model cannot be
+    asked. None is not remembered, so it can be asked again later."""
+    key = (str(subject or "")[:200], str(text or "")[:600])
+    if key in _STOP_MEMO:
+        return _STOP_MEMO[key]
+    try:
+        import robot_warm as _W
+        j = _W.ask_json("You read a message a business or a person sent back to an outreach email. Does it ask NOT to be "
+                        "contacted again (unsubscribe, stop, remove me, not interested, do not write again - in ANY language)? "
+                        "A question, a price request, an 'interested', a 'later' is NOT a stop. JSON only: {\"stop\": true|false}",
+                        "SUBJECT: %s\n\nMESSAGE:\n%s\n\nJSON only." % key, models=("haiku", "sonnet"), timeout=45, warm=False)
+        if not (isinstance(j, dict) and "stop" in j):
+            return None
+        v = bool(j.get("stop"))
+    except Exception:
+        return None
+    _STOP_MEMO[key] = v
+    return v
+
+
 def wants_stop(subject, text):
     """2026-11-22 (owner: "no word matching or regex - multi-language users"; the list knew only English and French while his
     emails go to Romania, Greece, Turkey, Portugal...): does this message ask not to be contacted again? Read by a model, in
@@ -219,7 +241,35 @@ def find(ref):
 def opted_out(addr):
     a = email.utils.parseaddr(str(addr or ""))[1].lower()
     O = _j(OPTOUT, {"emails": [], "domains": []})
-    return bool(a) and (a in O["emails"] or a.split("@")[-1] in O["domains"])
+    return bool(a) and (a in O["emails"] or a in [h.get("a") for h in O.get("held") or []] or a.split("@")[-1] in O["domains"])
+
+
+def _hold(a, subject, text):
+    """the stop question could not be answered: nothing is sent to them (law first) until it can be"""
+    with _LK:
+        O = _j(OPTOUT, {"emails": [], "domains": []})
+        H = O.setdefault("held", [])
+        if not any(h.get("a") == a for h in H):
+            H.append({"a": a, "subject": str(subject or "")[:200], "text": str(text or "")[:600], "t": int(time.time())})
+            _w(OPTOUT, O)
+    _log("STOP-UNSURE held %s" % a)
+
+
+def recheck_held():
+    """kino_mail calls this after each mailbox check: a held answer is read again; stop -> opt-out, else -> replied"""
+    O = _j(OPTOUT, {"emails": [], "domains": []})
+    for h in list(O.get("held") or []):
+        v = stop_verdict(h.get("subject"), h.get("text"))
+        if v is None:
+            continue
+        with _LK:
+            O2 = _j(OPTOUT, {"emails": [], "domains": []})
+            O2["held"] = [x for x in O2.get("held") or [] if x.get("a") != h.get("a")]
+            _w(OPTOUT, O2)
+        if v:
+            opt_out(h["a"], "replied (re-read): " + str(h.get("subject") or "")[:60])
+        else:
+            _replied(h["a"])
 
 
 def opt_out(addr, why=""):
@@ -233,7 +283,7 @@ def opt_out(addr, why=""):
             _w(OPTOUT, O)
     p = find(a)
     if p:
-        prospect(p["name"], url=p.get("url"), stage="lost", notes=(p.get("notes") or "") + " | opted out: " + str(why)[:100])
+        prospect(p["name"], url=p.get("url"), key=p["key"], stage="lost", notes=(p.get("notes") or "") + " | opted out: " + str(why)[:100])
     _log("OPT-OUT %s %s" % (a, why[:80]))
 
 
@@ -275,11 +325,20 @@ def on_mail(addr, subject, text):
     p = find(a)
     if not p:
         return
-    if wants_stop(subject, text):
+    v = stop_verdict(subject, text)
+    if v is None:
+        _hold(a, subject, text)
+        return
+    if v:
         opt_out(a, "replied: " + (subject or "")[:60])
         return
-    if p["stage"] in ("contacted", "opened", "followed_up"):
-        prospect(p["name"], url=p.get("url"), stage="replied")
+    _replied(a)
+
+
+def _replied(a):
+    p = find(a)
+    if p and p["stage"] in ("contacted", "opened", "followed_up"):
+        prospect(p["name"], url=p.get("url"), key=p["key"], stage="replied")   # 12-09: by its own key (osm: leads have no url)
         _log("REPLIED %s" % a)
         try:
             import kino_story as KST
@@ -394,6 +453,12 @@ def outreach(W, ref, subject, body, log=None):
     # their own contact form; South Africa (POPIA) allows one message that only asks whether they want to hear more
     cc = country_code(p.get("country"))
     sent = p.get("sent") or []          # (was read below before it was set: every South Africa email crashed once the code fix landed)
+    # 2026-12-09 (Operation First Revenue: no duplicate outreach): one business can have several records (a scan, a preview);
+    # the limits count every email ever sent to this address, whichever record it was sent from
+    _all = [x for q in _j(STORE, {"items": []})["items"] if email.utils.parseaddr(str(q.get("email") or ""))[1].lower() == a
+            for x in q.get("sent") or []]
+    if len(_all) > len(sent):
+        sent = sorted(_all, key=lambda x: float(x.get("t") or 0))
     body = str(body or "").strip()
     yes = p.get("stage") in ("replied", "quoted", "won", "delivered")
     if not p.get("asked") and not yes:
@@ -581,7 +646,7 @@ def preview(W, ref, folder, log=None):
         if st not in (200, 201):
             return "upload of %s failed (%s)" % (rel, st)
     url = "https://%s/previews/%s/" % (KP.BLOG, slug)
-    prospect(p["name"], url=p.get("url"), stage="preview", notes=(p.get("notes") or "") + " | preview: " + url)
+    prospect(p["name"], url=p.get("url"), key=p["key"], stage="preview", notes=(p.get("notes") or "") + " | preview: " + url)
     with _LK:                                          # 2026-11-06: qa checks a preview before any job exists
         d = _j(STORE, {"items": []})
         for x in d["items"]:
@@ -820,6 +885,15 @@ def block():
     opened = sorted([p for p in d if p.get("clicks")], key=lambda p: -p["clicks"][-1]["t"])[:6]
     L = ["KINOVERSE SALES - your prospects: " + (", ".join("%s %d" % (k, by[k]) for k in STAGES if by.get(k)) or "none yet") +
          "; outreach sent today %d of %d." % (_sent_today(), int(o.get("daily_emails") or 10))]
+    try:                                       # 2026-12-09 (Operation First Revenue): warm customers before any new cold prospect
+        import kino_register as _KRg
+        _wm = _KRg.warm(6)
+        if _wm:
+            L.append("WARM CUSTOMERS FIRST (they wrote to you; answer and move each one forward before any new cold email - read "
+                     "their last mail, agree scope and price in writing, never assume a yes is a price): " + " | ".join(
+                         "%s <%s> [%s] %s" % (r["name"], r["email"], r["bucket"], r["notes"][-220:]) for r in _wm))
+    except Exception:
+        pass
     if act:
         L.append("Moving now: " + " | ".join("%s [%s] %s%s" % (p["name"], p["stage"], (p.get("need") or "")[:80],
                                                                  (" - " + p["url"]) if p.get("url") else "") for p in act))

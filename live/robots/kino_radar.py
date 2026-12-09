@@ -319,6 +319,8 @@ def _next(o, paused):
         return "none: Kino cannot do it"
     if o.get("may") is False:
         return "wait: " + (o.get("may_why") or "not allowed to contact")
+    if o.get("src_status") in ("replied", "quoted", "won", "delivered"):   # 2026-12-09 (Operation First Revenue): they wrote
+        return "answer them first: they spoke to you (warm customer)"     # to us - answering is not hunting, no pause applies
     if paused and o["division"] != "funded_work":
         return "wait: business hunting is paused by the owner"
     if o.get("src_status") == "needs_rules":
@@ -338,7 +340,7 @@ def may_contact(oid):
         return False, "no such opportunity"
     if o.get("test"):
         return False, "test account"
-    if os.path.exists(HUNT_PAUSE) and o["division"] != "funded_work":
+    if os.path.exists(HUNT_PAUSE) and o["division"] != "funded_work" and o.get("src_status") not in ("replied", "quoted", "won", "delivered"):
         return False, "business hunting is paused by the owner"
     if o["intent"] in ("noise", "fraud") or o.get("suspicious"):
         return False, o.get("suspicious") or o["intent"]

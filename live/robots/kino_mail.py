@@ -169,6 +169,11 @@ def check(first_run_quiet=True):
         dd["received"] = dd["received"][-100:]
         dd["checked_t"] = time.time()
     _mut(f)
+    try:                                           # 2026-12-09: a stop question that could not be answered is read again
+        import kino_sales as KSLh
+        KSLh.recheck_held()
+    except Exception:
+        pass
     for x in new:
         _log("IN from %s | %s" % (x["from"], x["subject"][:120]))
         # 2026-11-01 (owner: clients write to him): who writes to him can be answered, and the mail waits for his answer
