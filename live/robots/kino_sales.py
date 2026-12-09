@@ -519,7 +519,9 @@ def outreach(W, ref, subject, body, log=None):
         _bl.pop()
     body = "\n".join(_bl).strip() + "\n\nKino"
     body = re.sub(r"\s*(dans l'annuaire public |in the public directory )?OpenStreetMap", "", body)
-    full = body + "\n\n" + footer(p.get("lang") or "en")
+    import kino_mail as _KMc                        # 2026-12-09 owner: a clear sentence with their own Kino Chat link, before the footer
+    _chat = _KMc.chat_invite(a, body) if a else ""
+    full = body + ("\n\n" + _chat if _chat else "") + "\n\n" + footer(p.get("lang") or "en")
     try:
         import kino_post as KP
         ok, why = KP.check(W, "SALES EMAIL to a business (%s, %s, country %s%s)\nSubject: %s\n\n%s\n\nThis is a first contact from an "

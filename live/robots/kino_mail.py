@@ -328,6 +328,27 @@ def send_now(to, subject, body, image=None, link=None, files=None):
     return True
 
 
+def chat_invite(addr, body):
+    """2026-12-09 owner: the Kino Chat link as a clear sentence in the email (not small print) - their own link, the same
+    conversation goes on there; written in the email's own language by the model (no word lists). '' if it cannot be made."""
+    try:
+        import kino_chatapp as KCA
+        line = ("If it is easier for you, you can also write to me directly, whenever you like, in the free Kino Chat app "
+                "(phone or computer, a written chat): %s")
+        try:
+            import robot_warm as _Wm
+            _o = (_Wm.ask_text("Write this one sentence in the same language as the EMAIL below, same meaning, warm and natural "
+                               "(keep the %%s placeholder exactly, and the name 'Kino Chat'). Answer with the sentence only.\n\nSENTENCE: " + line,
+                               "EMAIL:\n" + str(body)[:1200], model="haiku", timeout=40, warm=False) or "").strip()
+            if _o.count("%s") == 1 and len(_o) < 260:
+                line = _o
+        except Exception:
+            pass
+        return line.replace("%s", KCA.invite_link("mailto:" + str(addr).lower()))
+    except Exception:
+        return ""
+
+
 def send(to, subject, body, why="", files=None):
     """he writes: to an allowed contact it goes now; to someone new it waits for the owner's yes"""
     a = email.utils.parseaddr(to)[1].lower()
@@ -343,21 +364,7 @@ def send(to, subject, body, why="", files=None):
             except Exception:
                 pass
         if a != OWNER_EMAIL and "/kinochat" not in str(body):
-            try:                                   # 2026-11-08 (owner): their own Kino Chat link - the same conversation goes on there
-                import kino_chatapp as KCA
-                _inv = "Kino · Let's talk in the free Kino Chat app (phone or computer): %s"
-                try:                               # 2026-11-22 (owner: no word lists): in the email's own language, by the model
-                    import robot_warm as _Wm
-                    _o = (_Wm.ask_text("Write this one line in the same language as the EMAIL below (keep the %%s placeholder "
-                                       "exactly, and 'Kino Chat'). Answer with the line only.\n\nLINE: " + _inv,
-                                       "EMAIL:\n" + str(body)[:1200], model="haiku", timeout=40, warm=False) or "").strip()
-                    if "%s" in _o and len(_o) < 200:
-                        _inv = _o
-                except Exception:
-                    pass
-                body = str(body).rstrip() + "\n\n--\n" + (_inv % KCA.invite_link("mailto:" + a))
-            except Exception:
-                pass
+            body = str(body).rstrip() + "\n\n" + chat_invite(a, body)
         send_now(a, subject, body, files=files)
         try:                                       # 2026-11-05: a mail to a client with a running job is news for them
             import kino_sales as KSL

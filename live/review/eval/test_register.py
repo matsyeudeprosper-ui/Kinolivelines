@@ -36,6 +36,7 @@ fake = types.ModuleType("robot_warm")
 fake.ask_json = ask_json
 sys.modules["robot_warm"] = fake
 sys.modules["kino_story"] = types.SimpleNamespace(milestone=lambda *a, **k: None)
+sys.modules["kino_chatapp"] = types.SimpleNamespace(invite_link=lambda k: "https://example.invalid/kinochat?k=T")  # never the live link store
 now = time.time()
 A, B, C = "kctest995@example.invalid", "kctest996@example.invalid", "kctest997@example.invalid"
 json.dump({"items": [
