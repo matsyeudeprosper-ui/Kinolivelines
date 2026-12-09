@@ -67,6 +67,12 @@ def _j(p, d):
 
 
 def _w(p, d):
+    if os.path.basename(p) == "kino_deals.json":     # 2026-12-09 (review #5): a deal edited by a process that is not Kino's
+        try:
+            import kino_trial as _KTp
+            _KTp.stamp("deal edit", os.path.basename(p), where=os.path.dirname(p))
+        except Exception:
+            pass
     tmp = "%s.%d.%d.tmp" % (p, os.getpid(), __import__("threading").get_ident())
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)

@@ -4,8 +4,13 @@
     python kino_trial.py intervene --who claude|owner --what "..." --why "..." --could_equip "yes: <capability>|no: <reason>"
     python kino_trial.py readme                    (re)write the trial README with the 9 acceptance criteria
 
-Read-only on Kino's live stores: it opens files and reads them, it never writes a robots/*.json. The only file it appends to
-is kino_interventions.jsonl (the human-intervention ledger, git-ignored).
+    python kino_trial.py deploy --commit <sha> --capability ".." --reason ".." --expected ".." [--epoch] [--human ".."]
+    python kino_trial.py measured --commit <sha> --result ".."
+    python kino_trial.py publish [YYYY-MM-DD]     commit + push that day's report in the Bridge repo (the loop does it daily)
+
+Read-only on Kino's live stores: it opens files and reads them, it never writes a robots/*.json. It appends only to its own
+git-ignored files: kino_interventions.jsonl (the logged human interventions), kino_deploys.jsonl (the deployment ledger),
+kino_trial_watch.jsonl (process starts, config / flag changes seen), kino_trial.log; kino_fixed_costs.json is the owner's.
 Every line of the report carries ONE honesty tag, so nothing reads as more than it is:
     [mechanism]  implemented mechanism - the code exists and can do it, nothing more is claimed
     [test]       offline test - shown on synthetic data in a test, not in the real world
@@ -15,7 +20,7 @@ Daily: loop() (KS.periodic, operations lane) calls maybe_daily(): yesterday's re
 import io, json, os, sys, time
 from collections import Counter
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.environ.get("KINO_TRIAL_HOME") or os.path.dirname(os.path.abspath(__file__))   # (an offline test's temp folder)
 LIVE = os.path.dirname(HERE)
 OUT = os.environ.get("KINO_TRIAL_DIR") or r"C:\Projects\KinoLab-Bridge\trial"
 INTERVENTIONS = os.path.join(HERE, "kino_interventions.jsonl")
@@ -385,7 +390,7 @@ def _money(day):
         L.append("  - deal %s: received %s, fees %s, expenses %s, API compute %s -> net %s USD; plan estimate apart %s %s" % (
             x.get("name"), n.get("received_usd"), n.get("fees_usd"), n.get("expenses_usd"), n.get("compute_cash_usd"), n.get("net_usd"),
             n.get("compute_plan_estimate_usd"), REAL if n.get("received_usd") else LIVE_T))
-    L.append("- Not counted here: fixed subscriptions (plan, VPS, domains) - they are real cash but not per deal %s" % MECH)
+    L.append("- Fixed subscriptions (plan, VPS, domains) are not per deal: see section 12 for the net after fixed costs %s" % MECH)
     return L
 
 
@@ -503,7 +508,606 @@ def _human(day):
     return L
 
 
-SECTIONS = (_opportunities, _conversations, _assignments, _work, _payments, _money, _revenue, _problems, _resolved, _lessons, _human)
+# ------------------------------------------------------------------------------------------------ 2026-12-09 review #4-#7
+# Files of this module, all git-ignored, none a robots/*.json store of Kino's:
+FIXED = os.path.join(HERE, "kino_fixed_costs.json")     # fixed monthly costs (placeholders until the owner confirms)
+WATCH = os.path.join(HERE, "kino_trial_watch.jsonl")    # what the watch saw: boots, config / flag changes, snapshots
+DEPLOYS = os.path.join(HERE, "kino_deploys.jsonl")      # the deployment ledger (append-only: deploys + measured results)
+PROV = "kino_provenance.jsonl"                          # writes made for Kino by a process that is not his (stamp())
+TLOG = os.path.join(HERE, "kino_trial.log")
+REPO = os.path.dirname(LIVE)                            # C:/Projects/KinoliveLines - read with git, NEVER committed into
+BRIDGE = os.environ.get("KINO_TRIAL_REPO") or os.path.dirname(OUT)
+GIT_ID = ("-c", "user.name=Prosper", "-c", "user.email=matsyeudeprosper@gmail.com")
+KINO_PROCS = ("owl_app_server.py", "kino_worker.py", "owl_telegram.py", "owl_push_notifier.py", "owl_mode_switch.py")
+WATCHED = ("robots/kino_economy_config.json", "robots/kino_agenda_dates.json", "robots/kino_fixed_costs.json")
+APP_BOOT = "PIN warm process pinned at start"           # owl_app_server writes it to kino_one.log at every start
+
+
+def _tlog(line):
+    try:
+        with io.open(TLOG, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%m-%d %H:%M:%S", time.gmtime()), str(line)[:600]))
+    except Exception:
+        pass
+
+
+def _append(path, rec):
+    try:
+        import kino_state as KS
+        import hashlib
+        lk = KS.xlock("ktrial_" + hashlib.md5(os.path.normcase(os.path.abspath(path)).encode()).hexdigest()[:10])   # per file
+    except Exception:
+        lk = None
+    try:
+        if lk:
+            lk.__enter__()
+        with io.open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    finally:
+        if lk:
+            lk.__exit__(None, None, None)
+
+
+def _all(path):
+    out = []
+    try:
+        with io.open(path, encoding="utf-8") as f:
+            for s in f:
+                try:
+                    out.append(json.loads(s))
+                except Exception:
+                    continue
+    except Exception:
+        pass
+    return out
+
+
+def _git(args, repo, timeout=60):
+    import subprocess
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    p = subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True, timeout=timeout, env=env,
+                       encoding="utf-8", errors="replace")
+    return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+
+
+def head(repo=None):
+    try:
+        rc, out, _ = _git(["rev-parse", "HEAD"], repo or REPO, timeout=15)
+        return out if rc == 0 else ""
+    except Exception:
+        return ""
+
+
+# ---- provenance: who made a write for Kino (his own processes, or a person running something by hand)
+def provenance():
+    a0 = os.path.basename(str(sys.argv[0] if sys.argv else "") or "") or "interactive"
+    by = []
+    try:
+        f = sys._getframe(1)
+        while f is not None and len(by) < 4:
+            m = os.path.basename(f.f_code.co_filename)
+            if m not in ("kino_trial.py",):
+                by.append("%s:%s" % (m.replace(".py", ""), f.f_code.co_name))
+            f = f.f_back
+    except Exception:
+        pass
+    return {"proc": a0, "lane": os.environ.get("KINO_LANE", ""), "pid": os.getpid(), "by": " < ".join(by),
+            "user": str(os.environ.get("USERNAME") or "")[:40]}
+
+
+def kino_proc(proc):
+    return str(proc or "") in KINO_PROCS
+
+
+def kino_owned(p):
+    """one of his processes, a child of a background worker (KINO_LANE is inherited), or his own Windows account (kino)"""
+    p = p or {}
+    return kino_proc(p.get("proc")) or bool(p.get("lane")) or str(p.get("user") or "").lower() == "kino"
+
+
+def stamp(kind, detail, where=None):
+    """a write made for Kino (a deal edited, ...) by a process that is NOT one of his own -> one line in kino_provenance.jsonl
+    beside the store written (`where` = its folder). Kino's own processes are not stamped (nothing to see)."""
+    try:
+        p = provenance()
+        if kino_owned(p):
+            return False
+        _append(os.path.join(where or HERE, PROV), dict(p, t=round(time.time(), 1), kind=str(kind)[:40], detail=str(detail)[:300]))
+        return True
+    except Exception:
+        return False
+
+
+# ---- review #4: fixed costs
+FIXED_DEFAULT = {
+    "_note": "Fixed monthly costs for the trial report. Every value is a PLACEHOLDER until the owner sets the real figure and "
+             "\"confirmed\": true. Per-call costs (model API, SocialCrawl, payment fees) are variable and are NOT listed here.",
+    "currency": "USD",
+    "items": [
+        {"name": "Claude subscription plan", "monthly": 200.0, "placeholder": True, "confirmed": False,
+         "note": "guess: the Max plan price; real tier and price not found in any file"},
+        {"name": "VPS (Windows server running Kino)", "monthly": 40.0, "placeholder": True, "confirmed": False,
+         "note": "guess: host and price not found in any file"},
+        {"name": "Domain kinoverseai.com", "monthly": 1.25, "placeholder": True, "confirmed": False,
+         "note": "guess: about 15 USD a year"},
+        {"name": "Zernio (social posting)", "monthly": 0.0, "placeholder": True, "confirmed": False,
+         "note": "unknown: plan price not found"},
+        {"name": "Email sending (Resend)", "monthly": 0.0, "placeholder": True, "confirmed": False,
+         "note": "guess: free tier"},
+    ],
+}
+
+
+def fixed_costs():
+    """-> {"items": [...], "monthly", "daily", "unconfirmed": [names], "missing": bool}"""
+    d = None
+    try:
+        with io.open(FIXED, encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        d = None
+    items = [i for i in ((d or FIXED_DEFAULT).get("items") or []) if isinstance(i, dict)]
+    mo = sum(float(i.get("monthly") or 0) for i in items)
+    unc = [str(i.get("name")) for i in items if i.get("placeholder") or not i.get("confirmed")]
+    return {"items": items, "monthly": round(mo, 2), "daily": round(mo / 30.0, 2), "unconfirmed": unc, "missing": d is None,
+            "currency": (d or FIXED_DEFAULT).get("currency") or "USD"}
+
+
+def _brain_by_day():
+    """{day: [api_cash_usd, plan_equivalent_usd]} from brain_costs.jsonl (its last ~12 MB)"""
+    out = {}
+    try:
+        with open(os.path.join(HERE, "brain_costs.jsonl"), "rb") as f:
+            size = os.path.getsize(f.name)
+            if size > 12000000:
+                f.seek(size - 12000000)
+                f.readline()
+            for raw in f:
+                try:
+                    j = json.loads(raw.decode("utf-8", "replace"))
+                except Exception:
+                    continue
+                dd = _day_of(j.get("t"))
+                if dd < START:
+                    continue
+                u = float(j.get("usd") or 0)
+                r = out.setdefault(dd, [0.0, 0.0])
+                if j.get("api") or str(j.get("m") or "").startswith("openai:"):
+                    r[0] += u
+                elif str(j.get("m") or "") in ("sonnet", "opus", "haiku"):
+                    r[1] += u
+    except Exception:
+        pass
+    return out
+
+
+def _usd(amount, cur):
+    try:
+        import kino_income as KI
+        return KI.to_usd(amount, cur)
+    except Exception:
+        return None
+
+
+def _received_by_day():
+    """{day: usd} genuine money received: deal payment lines (refunds negative) + paid platform payouts"""
+    out = {}
+    for x in _deals().get("deals") or []:
+        for p in x.get("payments") or []:
+            v = _usd(p.get("net") if p.get("net") is not None else p.get("gross"), p.get("currency") or x.get("currency"))
+            if v is None:
+                continue
+            dd = _day_of(p.get("t"))
+            out[dd] = out.get(dd, 0.0) + (-v if p.get("kind") == "refund" else v)
+    try:
+        import kino_register as KR
+        for p in KR.payouts():
+            if p.get("status") == "paid":
+                v = _usd(p.get("net") if p.get("net") is not None else p.get("gross"), p.get("currency"))
+                if v is not None:
+                    dd = _day_of(p.get("paid_t"))
+                    out[dd] = out.get(dd, 0.0) + v
+    except Exception:
+        pass
+    return out
+
+
+def _expenses_by_day():
+    out = {}
+    for e in (_j("kino_income.json") or {}).get("ledger") or []:
+        if e.get("kind") == "expense" and e.get("real"):
+            v = _usd(e.get("amount"), e.get("currency"))
+            if v is not None:
+                out[_day_of(e.get("t"))] = out.get(_day_of(e.get("t")), 0.0) + v
+    return out
+
+
+def net_view(day):
+    """the day and the trial so far: received, variable real cash, allocated fixed cost, net before / after fixed"""
+    B, R, E, FX = _brain_by_day(), _received_by_day(), _expenses_by_day(), fixed_costs()
+    days = [d for d in sorted(set(list(B) + list(R) + list(E) + [day])) if START <= d <= day]
+    try:
+        n_days = int(round((time.mktime(time.strptime(day, "%Y-%m-%d")) - time.mktime(time.strptime(START, "%Y-%m-%d"))) / 86400)) + 1
+    except Exception:
+        n_days = len(days)
+
+    def one(ds, nd):
+        rec = sum(R.get(d, 0.0) for d in ds)
+        var = sum(B.get(d, [0, 0])[0] + E.get(d, 0.0) for d in ds)
+        fix = FX["daily"] * nd
+        return {"received": round(rec, 2), "variable": round(var, 2), "fixed": round(fix, 2),
+                "net_before_fixed": round(rec - var, 2), "net_after_fixed": round(rec - var - fix, 2),
+                "plan_equivalent": round(sum(B.get(d, [0, 0])[1] for d in ds), 2)}
+    return {"day": one([day], 1), "trial": one(days, max(1, n_days)), "fixed": FX, "n_days": max(1, n_days)}
+
+
+def _net(day):
+    V = net_view(day)
+    FX = V["fixed"]
+    unc = bool(FX["unconfirmed"])
+    tag = " (UNCONFIRMED placeholders)" if unc else ""
+    L = ["## 12. Net result with fixed costs", ""]
+    for lab, x in (("Today", V["day"]), ("Trial so far (%d days)" % V["n_days"], V["trial"])):
+        L.append("- %s: revenue received %.2f USD | variable real cash %.2f USD (model API + real ledger expenses) | allocated "
+                 "fixed %.2f USD%s | net before fixed %.2f USD | net after fixed %.2f USD %s" % (
+                     lab, x["received"], x["variable"], x["fixed"], tag, x["net_before_fixed"], x["net_after_fixed"],
+                     REAL if x["received"] else LIVE_T))
+    L.append("- Fixed costs: %.2f %s a month = %.2f a day (monthly / 30)%s %s" % (
+        FX["monthly"], FX["currency"], FX["daily"], " - file kino_fixed_costs.json missing, built-in placeholders used" if FX["missing"] else "", MECH))
+    for i in FX["items"]:
+        L.append("  - %s: %.2f a month%s%s" % (i.get("name"), float(i.get("monthly") or 0),
+                                              " UNCONFIRMED" if (i.get("placeholder") or not i.get("confirmed")) else " confirmed",
+                                              (" (%s)" % _cut(i.get("note"), 80)) if i.get("note") else ""))
+    if unc:
+        L.append("- FOR THE OWNER: please confirm or correct these fixed costs in live/robots/kino_fixed_costs.json "
+                 "(set \"confirmed\": true): %s %s" % ("; ".join(FX["unconfirmed"]), MECH))
+    L.append("- Plan-equivalent compute (subscription use, NOT cash, already inside the plan's fixed cost): today %.2f, trial %.2f USD %s" % (
+        V["day"]["plan_equivalent"], V["trial"]["plan_equivalent"], LIVE_T))
+    return L
+
+
+# ---- review #5: automatic intervention detection
+def _watched_files():
+    out = [os.path.join(REPO, "live", *w.split("/")) for w in WATCHED]
+    for d in (LIVE, HERE):
+        try:
+            out += [os.path.join(d, n) for n in sorted(os.listdir(d)) if n.endswith(".flag")]
+        except Exception:
+            pass
+    return out
+
+
+def _hash(p):
+    import hashlib
+    try:
+        with open(p, "rb") as f:
+            return hashlib.md5(f.read()).hexdigest()
+    except Exception:
+        return None
+
+
+def _rel(p):
+    try:
+        return os.path.relpath(p, REPO).replace("\\", "/")
+    except Exception:
+        return p
+
+
+def watch_tick(now=None):
+    """compare the watched config / flag files with the last snapshot -> change events (time = the file's mtime) + a new
+    snapshot. A first run only takes the snapshot. -> [events written]"""
+    now = now or time.time()
+    W = _all(WATCH)
+    last = next((w for w in reversed(W) if w.get("ev") == "snap"), None)
+    cur = {}
+    for p in _watched_files():
+        h = _hash(p)
+        if h:
+            try:
+                m = os.path.getmtime(p)
+            except Exception:
+                m = now
+            cur[_rel(p)] = {"h": h, "m": round(m, 1)}
+    evs = []
+    if last is not None:
+        old = last.get("files") or {}
+        for f in sorted(set(old) | set(cur)):
+            a, b = old.get(f), cur.get(f)
+            if a and b and a.get("h") == b.get("h"):
+                continue
+            what = "created" if not a else ("removed" if not b else "edited")
+            evs.append({"ev": "config", "t": (b or {}).get("m") or now, "seen_t": round(now, 1), "file": f, "what": what})
+    for e in evs:
+        _append(WATCH, e)
+    if last is None or evs or now - float(last.get("t") or 0) > 86400:
+        _append(WATCH, {"ev": "snap", "t": round(now, 1), "files": cur})
+    return evs
+
+
+def note_boot(now=None):
+    """this process started (kino_trial.loop runs at the start of the process that owns the operations lane)"""
+    p = provenance()
+    rec = {"ev": "boot", "t": round(now or time.time(), 1), "proc": p["proc"], "lane": p["lane"], "pid": p["pid"], "head": head()}
+    _append(WATCH, rec)
+    return rec
+
+
+def boots(day=None):
+    """process starts: the app's (its PIN line in kino_one.log) + the ones note_boot() saw -> [{t, who, head}]"""
+    out = []
+    yr = time.gmtime().tm_year
+    for s in _lines(os.path.join(HERE, "kino_one.log"), contains=APP_BOOT):
+        try:
+            t = time.mktime(time.strptime("%d-%s" % (yr, s[:14]), "%Y-%m-%d %H:%M:%S")) - time.timezone
+        except Exception:
+            continue
+        if t > time.time() + 86400:
+            t = time.mktime(time.strptime("%d-%s" % (yr - 1, s[:14]), "%Y-%m-%d %H:%M:%S")) - time.timezone
+        out.append({"t": t, "who": "app (owl_app_server)", "head": ""})
+    for w in _all(WATCH):
+        if w.get("ev") == "boot":
+            out.append({"t": float(w["t"]), "who": "%s %s" % (w.get("proc"), w.get("lane") or ""), "head": w.get("head") or ""})
+    out = [b for b in out if day is None or _day_of(b["t"]) == day]
+    return sorted(out, key=lambda b: b["t"])
+
+
+def commits(day=None, since=None):
+    """commits in KinoliveLines (read with git log, never written) -> [{sha, t, author, subject}] oldest first"""
+    try:
+        args = ["log", "--format=%H|%ct|%an|%s"]
+        if day:
+            t0 = time.mktime(time.strptime(day, "%Y-%m-%d")) - time.timezone
+            args += ["--since=@%d" % int(t0), "--until=@%d" % int(t0 + 86400)]
+        elif since:
+            args += ["--since=@%d" % int(since)]
+        else:
+            args += ["-200"]
+        rc, out, _ = _git(args, REPO, timeout=30)
+        if rc != 0:
+            return []
+        R = []
+        for s in out.splitlines():
+            sha, ct, an, subj = (s.split("|", 3) + ["", "", "", ""])[:4]
+            R.append({"sha": sha, "t": float(ct or 0), "author": an, "subject": subj})
+        return sorted(R, key=lambda c: c["t"])
+    except Exception:
+        return []
+
+
+def _mail_explained(m, sessions, sales, reqs=()):
+    """is a sent email explained by his own action logs? -> (True/False, why)"""
+    if m.get("proc"):
+        return (True, "sent by his own process %s" % m["proc"]) if kino_owned(m) else (False, "sent by %s (%s)" % (m["proc"], _cut(m.get("by"), 60)))
+    t, to, subj = float(m.get("t") or 0), str(m.get("to") or "").lower(), str(m.get("subject") or "")[:30]
+    for s in sessions:
+        st = float(s.get("t") or 0)
+        if st - 120 <= t <= st + 4 * 3600:
+            j = json.dumps(s.get("steps") or [], ensure_ascii=False).lower()
+            if (to and to in j) or (subj and subj.lower() in j):
+                return True, "his work session %s" % _hm(st)
+    for s in sales:
+        if to and to in s.lower():
+            return True, "his outreach log"
+    for r in reqs:                                 # a mail he drafted, sent when the owner said yes on its card
+        if r.get("kind") == "email" and to and to in str(r.get("command") or "").lower() and                 abs(float(r.get("done_t") or r.get("decided_t") or 0) - t) < 900:
+            return True, "his own email card, approved"
+    return False, "no session, outreach line or process stamp explains it"
+
+
+def auto_interventions(day):
+    """-> {"engineering": [...], "professional": [...]} for the day - all auto-detected, unconfirmed"""
+    eng, pro = [], []
+    for c in commits(day):
+        eng.append((c["t"], "git commit %s in KinoliveLines by %s: %s" % (c["sha"][:8], c["author"], _cut(c["subject"], 80))))
+    for b in boots(day):
+        eng.append((b["t"], "restart: %s%s" % (b["who"], (" at %s" % b["head"][:8]) if b.get("head") else "")))
+    for w in _all(WATCH):
+        if w.get("ev") == "config" and _day_of(w.get("t")) == day:
+            eng.append((float(w["t"]), "config %s: %s" % (w.get("what"), w.get("file"))))
+    mail = _j("kino_mail.json")
+    sent = [m for m in mail.get("sent") or [] if _day_of(m.get("t")) == day]
+    if sent:
+        S = [s for s in ((_j("kino_work.json") or {}).get("sessions") or []) if _day_of(s.get("t")) in (day, _day_of(time.mktime(time.strptime(day, "%Y-%m-%d")) - time.timezone - 3600))]
+        sales = _lines(os.path.join(HERE, "kino_sales.log"), contains="SENT")
+        sales = [s for s in sales if s[:5] == day[5:]]
+        rq = [r for r in (_j("kino_requests.json", []) or []) if isinstance(r, dict) and r.get("kind") == "email"]
+        for m in sent:
+            ok, why = _mail_explained(m, S, sales, rq)
+            if not ok:
+                pro.append((float(m["t"]), "email to %s \"%s\" - %s" % (_cut(m.get("to"), 40), _cut(m.get("subject"), 60), why)))
+    for p in _all(os.path.join(HERE, PROV)):
+        if _day_of(p.get("t")) == day and p.get("kind") != "email":     # emails: counted from the sent list above
+            pro.append((float(p["t"]), "%s by %s (%s): %s" % (p.get("kind"), p.get("proc"), _cut(p.get("by"), 50), _cut(p.get("detail"), 80))))
+    return {"engineering": sorted(eng), "professional": sorted(pro)}
+
+
+def _auto(day):
+    A = auto_interventions(day)
+    L = ["## 13. Interventions found automatically (auto-detected, unconfirmed)", ""]
+    days = [d for d in _trial_days(day)]
+    trend = []
+    for d in days:
+        try:
+            trend.append("%s %d" % (d[5:], len(auto_interventions(d)["professional"]) if d != day else len(A["professional"])))
+        except Exception:
+            pass
+    L.append("- KPI - professional work done FOR Kino by a person (an email sent, a customer deal edited, a commercial message): "
+             "today %d; by day: %s. This number must go to zero. %s" % (len(A["professional"]), ", ".join(trend) or "-", LIVE_T))
+    for t, s in A["professional"]:
+        L.append("  - %s %s (auto-detected, unconfirmed) %s" % (_hm(t), s, LIVE_T))
+    L.append("- Engineering interventions (commits, restarts, config / flag changes) today: %d %s" % (len(A["engineering"]), LIVE_T))
+    for t, s in A["engineering"][:40]:
+        L.append("  - %s %s (auto-detected, unconfirmed) %s" % (_hm(t), s, LIVE_T))
+    if len(A["engineering"]) > 40:
+        L.append("  - ... and %d more" % (len(A["engineering"]) - 40))
+    L.append("- How: git log of KinoliveLines, app starts (kino_one.log) and process starts (kino_trial_watch.jsonl), config / "
+             "flag files by hash, emails without a session / outreach line / own-process stamp, writes stamped by a process "
+             "that is not Kino's (kino_provenance.jsonl). The logged list (section 11) stays the confirmed one. %s" % MECH)
+    return L
+
+
+def _trial_days(day):
+    out = []
+    try:
+        t = time.mktime(time.strptime(START, "%Y-%m-%d"))
+        while True:
+            d = time.strftime("%Y-%m-%d", time.localtime(t))
+            if d > day:
+                break
+            out.append(d)
+            t += 86400
+    except Exception:
+        pass
+    return out[-14:]
+
+
+# ---- review #7: deployment ledger
+def _open_work():
+    """active assignments right now: open jobs and live deals -> (bool, "which")"""
+    M = [m for m in ((_j("kino_missions.json") or {}).get("missions") or []) if m.get("status") in ("open", "working", "waiting", "watching")]
+    D = [x for x in (_deals().get("deals") or []) if x.get("status") not in ("paid", "refunded", "cancelled", "proposed")
+         or (x.get("status") == "paid" and x.get("work") != "completed")]
+    which = ["job %s%s" % (m["id"], " (paid)" if m.get("paid") else "") for m in M[:12]] + ["deal %s (%s)" % (x["id"], x.get("status")) for x in D[:6]]
+    if len(M) > 12:
+        which.append("+%d more jobs" % (len(M) - 12))
+    return bool(M or D), ", ".join(which)
+
+
+def deploy(commit, capability, reason, expected, epoch=False, intervention="", t=None):
+    if not str(commit or "").strip() or not str(capability or "").strip():
+        return {"ok": False, "why": "--commit and --capability are needed"}
+    aff, which = _open_work()
+    rec = {"ev": "deploy", "t": round(t or time.time(), 1), "commit": str(commit).strip()[:40], "capability": str(capability)[:200],
+           "reason": str(reason or "")[:300], "expected": str(expected or "")[:300], "measured": None,
+           "affected": aff, "affected_which": which[:400], "human_needed": str(intervention or "no")[:200], "epoch": bool(epoch)}
+    _append(DEPLOYS, rec)
+    return {"ok": True, "rec": rec}
+
+
+def measured(commit, result, t=None):
+    c = str(commit or "").strip()
+    if not c or not str(result or "").strip():
+        return {"ok": False, "why": "--commit and --result are needed"}
+    if not any(d.get("ev") == "deploy" and (d["commit"].startswith(c) or c.startswith(d["commit"])) for d in _all(DEPLOYS)):
+        return {"ok": False, "why": "no deploy of %s in the ledger" % c}
+    rec = {"ev": "measured", "t": round(t or time.time(), 1), "commit": c[:40], "result": str(result)[:400]}
+    _append(DEPLOYS, rec)
+    return {"ok": True, "rec": rec}
+
+
+def deploys():
+    """the ledger: deploy records with their latest measured result filled in"""
+    out = []
+    for r in _all(DEPLOYS):
+        if r.get("ev") == "deploy":
+            out.append(dict(r))
+        elif r.get("ev") == "measured":
+            for d in out:
+                if d["commit"].startswith(r["commit"]) or r["commit"].startswith(d["commit"]):
+                    d["measured"], d["measured_t"] = r.get("result"), r.get("t")
+    return out
+
+
+def _same_sha(a, b):
+    a, b = str(a or ""), str(b or "")
+    return bool(a and b) and (a.startswith(b) or b.startswith(a))
+
+
+def unlogged_deploys(day=None):
+    """restarts that put a commit live that the ledger does not hold -> [{t, commit, who}]"""
+    L = deploys()
+    C = commits(since=time.mktime(time.strptime(START, "%Y-%m-%d")) - time.timezone - 7 * 86400)
+    seen, out = set(), []
+    for b in boots():
+        sha = b.get("head") or next((c["sha"] for c in reversed(C) if c["t"] <= b["t"]), "")
+        if not sha or sha in seen:
+            continue
+        seen.add(sha)
+        ct = next((c["t"] for c in C if c["sha"] == sha), 0)
+        if ct and _day_of(ct) < START:
+            continue                                   # live before the trial: not a trial deploy
+        if not any(_same_sha(sha, d["commit"]) for d in L):
+            if day is None or _day_of(b["t"]) == day:
+                out.append({"t": b["t"], "commit": sha, "who": b["who"]})
+    return out
+
+
+def epoch_of(day):
+    E = [d for d in deploys() if d.get("epoch") and _day_of(d["t"]) <= day]
+    return E[-1] if E else None
+
+
+def _deploys(day):
+    D = deploys()
+    L = ["## 14. Deployments", ""]
+    ep = epoch_of(day)
+    L.append("- Current epoch: %s %s" % (("since %s %s - %s (%s)" % (_day_of(ep["t"]), _hm(ep["t"]), ep["capability"], ep["commit"][:8]))
+                                         if ep else "none marked (the trial start)", LIVE_T))
+    today = [d for d in D if _day_of(d["t"]) == day]
+    L.append("- Deploys logged today: %d; in all: %d %s" % (len(today), len(D), LIVE_T))
+    for d in today:
+        L.append("  - %s%s %s | %s | why: %s | expected: %s | measured: %s | active work affected: %s%s | human needed: %s %s" % (
+            "EPOCH START " if d.get("epoch") else "", _hm(d["t"]), d["commit"][:8], _cut(d["capability"], 70), _cut(d["reason"], 70),
+            _cut(d["expected"], 70), _cut(d.get("measured") or "not yet", 70), "yes" if d.get("affected") else "no",
+            (" (%s)" % _cut(d.get("affected_which"), 120)) if d.get("affected") else "", d.get("human_needed") or "no", LIVE_T))
+    late = [d for d in D if not d.get("measured") and _day_of(d["t"]) < day]
+    if late:
+        L.append("- Deploys still without a measured result: %s %s" % (", ".join("%s (%s)" % (d["commit"][:8], _cut(d["capability"], 40)) for d in late[:10]), LIVE_T))
+    U = unlogged_deploys(day)
+    for u in U:
+        L.append("  - %s UNLOGGED DEPLOY: %s started on %s, not in the ledger (auto-detected, unconfirmed) %s" % (
+            _hm(u["t"]), u["who"], u["commit"][:8], LIVE_T))
+    L.append("- Log one: python kino_trial.py deploy --commit <sha> --capability \"..\" --reason \"..\" --expected \"..\" [--epoch]; "
+             "later: python kino_trial.py measured --commit <sha> --result \"..\" %s" % MECH)
+    return L
+
+
+# ---- review #6: publish the report to the private Bridge repo
+def publish(day, repo=None, out=None):
+    """git add + commit + push trial/<day>.md and trial/README.md in the Bridge repo - only those paths, never force, nothing
+    when nothing changed, never into KinoliveLines. -> "pushed" | "nothing" | "error: ..." (errors also in kino_trial.log)"""
+    repo = repo or BRIDGE
+    out = out or OUT
+    try:
+        rc, top, err = _git(["rev-parse", "--show-toplevel"], repo, timeout=20)
+        if rc != 0:
+            raise RuntimeError("not a git repo: %s" % (err or repo))
+        nt = os.path.normcase(os.path.realpath(top))
+        if nt == os.path.normcase(os.path.realpath(REPO)) or os.path.basename(nt).lower() == "kinolivelines":
+            raise RuntimeError("refused: %s is the KinoliveLines repo" % top)
+        paths = []
+        for n in (day + ".md", "README.md"):
+            p = os.path.join(out, n)
+            if os.path.exists(p):
+                rp = os.path.relpath(os.path.realpath(p), os.path.realpath(top)).replace("\\", "/")
+                if rp.startswith(".."):
+                    raise RuntimeError("%s is outside the repo" % p)
+                paths.append(rp)
+        if not paths:
+            return "nothing"
+        rc, st, err = _git(["status", "--porcelain", "--"] + paths, top)
+        if rc != 0:
+            raise RuntimeError("status: %s" % err[:200])
+        if not st.strip():
+            return "nothing"
+        rc, _, err = _git(["add", "--"] + paths, top)
+        if rc != 0:
+            raise RuntimeError("add: %s" % err[:200])
+        rc, o, err = _git(list(GIT_ID) + ["commit", "-m", "trial: daily report %s (auto)" % day, "--"] + paths, top)
+        if rc != 0:
+            raise RuntimeError("commit: %s" % (err or o)[:200])
+        rc, o, err = _git(["push"], top, timeout=120)
+        if rc != 0:
+            raise RuntimeError("push: %s" % (err or o)[:200])
+        _tlog("PUBLISHED %s (%s)" % (day, ", ".join(paths)))
+        return "pushed"
+    except Exception as e:
+        _tlog("PUBLISH FAILED %s: %s" % (day, str(e)[:300]))
+        return "error: %s" % str(e)[:200]
+
+
+SECTIONS = (_opportunities, _conversations, _assignments, _work, _payments, _money, _revenue, _problems, _resolved, _lessons, _human,
+            _net, _auto, _deploys)
 
 
 def build(day=None):
@@ -519,6 +1123,13 @@ def build(day=None):
              "Final (the day is over)" if final else "So far today", time.strftime("%Y-%m-%d %H:%M", time.gmtime())),
          "Tags: [mechanism] the code can do it | [test] offline test only | [live] real, no money involved | "
          "[commercial] real customer / agreement / money, with evidence.", ""]
+    try:
+        _ep = epoch_of(day)
+        if _ep:
+            L[-1:-1] = ["EPOCH: results from %s %s UTC on come after \"%s\" (deploy %s) - compare with care across it." % (
+                _day_of(_ep["t"]), _hm(_ep["t"]), _cut(_ep["capability"], 80), _ep["commit"][:8])]
+    except Exception:
+        pass
     for f in SECTIONS:
         try:
             L += f(day)
@@ -568,12 +1179,25 @@ def maybe_daily(now=None):
             final = False
         if not final:
             done.append(write(y)[0])
-    done.append(write(time.strftime("%Y-%m-%d", time.gmtime(now)))[0])
+            publish(y)
+    try:
+        watch_tick(now)
+    except Exception as e:
+        _tlog("WATCH failed %s" % str(e)[:200])
+    td = time.strftime("%Y-%m-%d", time.gmtime(now))
+    done.append(write(td)[0])
+    publish(td)                                # review #6: to the private Bridge repo; a failure is logged, never raised
     return done
 
 
 def loop(every_h=6, first_delay=1200):
-    import kino_state as KS
+    import kino_state as KS, threading
+    try:
+        note_boot()                            # review #5/#7: this process started (restarts, unlogged deploys)
+    except Exception as e:
+        _tlog("BOOT note failed %s" % str(e)[:200])
+    threading.Thread(target=lambda: KS.periodic("trial_watch", 900, watch_tick, lane="operations", first_delay=120),
+                     daemon=True, name="kino-trial-watch").start()
     KS.periodic("trial_report", every_h * 3600, maybe_daily, lane="operations", first_delay=first_delay)
 
 
@@ -591,6 +1215,13 @@ if __name__ == "__main__":
     elif cmd == "intervene":
         print(json.dumps(intervene(_arg(a, "--who"), _arg(a, "--what"), _arg(a, "--why"), _arg(a, "--could_equip")),
                          ensure_ascii=False))
+    elif cmd == "deploy":
+        print(json.dumps(deploy(_arg(a, "--commit"), _arg(a, "--capability"), _arg(a, "--reason"), _arg(a, "--expected"),
+                                epoch="--epoch" in a, intervention=_arg(a, "--human") or ""), ensure_ascii=False))
+    elif cmd == "measured":
+        print(json.dumps(measured(_arg(a, "--commit"), _arg(a, "--result")), ensure_ascii=False))
+    elif cmd == "publish":
+        print(publish(a[1] if len(a) > 1 else time.strftime("%Y-%m-%d", time.gmtime())))
     elif cmd == "readme":
         os.makedirs(OUT, exist_ok=True)
         with io.open(os.path.join(OUT, "README.md"), "w", encoding="utf-8", newline="\n") as f:

@@ -398,6 +398,23 @@ AGENDA_TASK = ("An item of my work agenda needs me now [{kind}]: {what}. Why: {w
 AGENDA_STUCK = (" This is my {n}th session on this item and nothing has changed since the first: before doing the same thing "
                 "again I find out WHAT BLOCKS IT (wrong address? no answer possible? a step only Matsy can take? not worth it?) "
                 "and either remove the block, ask Matsy once, or write in my summary that I let it rest and why.")
+# 2026-12-09 (review #1): professional items (a customer, owed work, money, a deadline, a follow-up, an application, a paid
+# bounty) are work that earns or that he owes - they are gated by and booked to the protected JOBS lane, never by the optional
+# desk allowance. Only his optional items (his strategy review, reminders for Matsy) stay on the desk lane.
+AGENDA_PRO = ("customer", "owed", "money", "deadline", "follow", "apply", "bounty")
+
+
+def agenda_lane(kind):
+    """the spend-guard lane an agenda item of this kind is gated by and booked to"""
+    return "jobs" if kind in AGENDA_PRO else "desk"
+
+
+def agenda_job(rec):
+    """the "job" tag the session's model calls carry (robot_warm._TL.job -> kino_spend_guard.lane_of = "jobs"), "" if none"""
+    k = str((rec or {}).get("agenda_kind") or "")
+    return "agenda:%s" % k if (rec or {}).get("agenda_key") and agenda_lane(k) == "jobs" else ""
+
+
 _AGC = {"t": 0.0, "rows": []}
 _CIRC = {"busy": False, "t": 0.0}
 
@@ -423,7 +440,8 @@ def agenda_pick(now=None, d=None):
         return None
     try:
         import kino_spend_guard as SGa
-        if SGa.closed("desk"):
+        _shut = {ln: bool(SGa.closed(ln)) for ln in ("jobs", "desk")}     # review #1: each item by ITS lane (below)
+        if _shut["jobs"] and _shut["desk"]:
             return None
         _wr = SGa.work_room()
         if _wr.get("blind") or int(_wr.get("steps") or 0) < AGENDA_MIN_STEPS:
@@ -439,6 +457,8 @@ def agenda_pick(now=None, d=None):
             continue
         if night and kind not in ("customer", "owed"):
             continue
+        if _shut[agenda_lane(kind)]:
+            continue                                    # his optional desk room is used up: professional items still go
         s = seen.get(key) or {}
         mx = 1 if act == "owner" else AGENDA_MAX.get(kind, AGENDA_MAX_N)
         same = s.get("sig") == r.get("sig")
@@ -462,7 +482,8 @@ def agenda_pick(now=None, d=None):
         if n >= 2 and n >= mx and act != "owner":
             do += AGENDA_STUCK.format(n=n)
         return {"do": do, "project": "my work", "why": "my work agenda: %s - %s" % (kind, str(r.get("what") or "")[:120]),
-                "care": care, "agenda_key": key, "agenda_sig": r.get("sig"), "agenda_n": n}
+                "care": care, "agenda_key": key, "agenda_sig": r.get("sig"), "agenda_n": n, "agenda_kind": kind,
+                "lane": agenda_lane(kind)}
     return None
 
 
@@ -493,6 +514,11 @@ def _circle_bg(now):
         try:
             import kino_strategy as KSr
             KSr.tick_bg(now)
+        except Exception:
+            pass
+        try:                                            # 2026-12-09 (review #2): jobs waiting for a confirmed time
+            import kino_missions as KMr
+            KMr.recheck_pending(now)
         except Exception:
             pass
         finally:
@@ -2543,6 +2569,9 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             rec["care"] = ch["care"]
         if isinstance(ch, dict) and ch.get("agenda_key"):
             rec["agenda_key"] = str(ch["agenda_key"])[:120]
+            if ch.get("agenda_kind"):
+                rec["agenda_kind"] = str(ch["agenda_kind"])[:20]
+                rec["lane"] = agenda_lane(rec["agenda_kind"])
         try:                                   # 2026-11-27 (owner, option 3): which brain the desk may use this session
             import robot_warm as _RWd
             _low = str(rec.get("care") or "") in ("wall", "memory", "cards") or any(
@@ -2645,7 +2674,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 _KMj.session_open()
             else:
                 _KMj.session_close()
-            _RWj._TL.job = ",".join(_KMj.session_ids())[:200] if rec.get("care") == "missions" else ""
+            _RWj._TL.job = ",".join(_KMj.session_ids())[:200] if rec.get("care") == "missions" else agenda_job(rec)
         except Exception:
             pass
         care_set(rec.get("care") or "own")         # 2026-12-08: the session's kind, for the authority gate (code-set)

@@ -714,6 +714,8 @@ def _miss_load(now=None):
     for mid, r in list(d["m"].items()):
         if r.get("deadline") and now > float(r["deadline"]) + g:
             _miss_close(d, mid, "lapsed", now)
+        elif r.get("expires") and now > float(r["expires"]):      # 2026-12-09: a pre-check hold nobody took up
+            _miss_close(d, mid, "expired", now)
     return d
 
 
@@ -1170,7 +1172,8 @@ def _shadow_log(lane, payer, est, old_ok, old_why, new_ok, new_why, by="old", pv
 
 
 # ---------------------------------------------------------------- per-mission reservations (API)
-def mission_reserve(mid, exec_usd, verify_usd=0.0, deps_usd=0.0, recovery=0.3, deadline=None, payer="plan", lane="jobs", note=""):
+def mission_reserve(mid, exec_usd, verify_usd=0.0, deps_usd=0.0, recovery=0.3, deadline=None, payer="plan", lane="jobs", note="",
+                    expires=None):
     """hold what an accepted mission needs until its deadline. Calling it again for the same mission RE-ESTIMATES (what is
     already consumed stays). -> (True, record) or (False, why). With capacity_mode not "on" the record is kept and the
     answer is always True (a refusal it would give is in record["would_refuse"])."""
@@ -1207,6 +1210,10 @@ def mission_reserve(mid, exec_usd, verify_usd=0.0, deps_usd=0.0, recovery=0.3, d
                        recovery=float(recovery), total=total, deadline=float(deadline) if deadline else None, note=str(note)[:80],
                        t=rec.get("t") or now, updated=now, estimates=int(rec.get("estimates") or 0) + 1)
             rec.setdefault("consumed", 0.0)
+            if expires:                        # 2026-12-09 (review #3): a hold taken BEFORE the yes - it goes by itself
+                rec["expires"] = float(expires)
+            else:
+                rec.pop("expires", None)
             if why:
                 rec["would_refuse"] = why
             else:
@@ -1227,6 +1234,27 @@ def mission_consume(mid, usd):
             if not r:
                 return False
             r["consumed"] = round(float(r.get("consumed") or 0) + float(usd), 6)
+            _jsave(_f("RES_FILE"), d)
+            return True
+    except Exception:
+        return False
+
+
+def mission_rename(old, new, expires=False):
+    """2026-12-09 (review #3): a hold taken by a pre-check (before the yes) becomes the mission's own hold once the
+    mission exists - same capacity, no second reservation. `expires` False keeps it, None clears it, a number sets it."""
+    try:
+        with _lock():
+            d = _miss_load()
+            r = d["m"].pop(str(old), None)
+            if not r:
+                return False
+            r["mid"] = str(new)
+            if expires is None:
+                r.pop("expires", None)
+            elif expires is not False:
+                r["expires"] = float(expires)
+            d["m"][str(new)] = r
             _jsave(_f("RES_FILE"), d)
             return True
     except Exception:

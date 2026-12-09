@@ -65,13 +65,14 @@ def _alike(a, b, bar):
         return False
 
 
-def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repeat_h=None, budget=0.0, est=None):
+def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repeat_h=None, budget=0.0, est=None, pre=None):
     """budget (12/11) = the part of a paid job the client prepaid for others (provider, helper, item) - Kino may spend up to it
     est (2026-12-09, owner: capacity by the job's real nature): the estimate admit() already made and checked; without one
     (a paid card, a promise turned job) it is made in the background and the room reserved from it"""
     what = " ".join(str(what or "").split())[:600]
     if not what or not uid or not cid:
         return None
+    took = {}                                  # 12-09 review #3: the pre-check hold this job takes over (precheck / precheck_bind)
 
     def f(d):
         M = d["missions"]
@@ -102,11 +103,27 @@ def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repe
         M.append({"id": mid, "uid": uid, "cid": cid, "name": str(name)[:60], "lang": lang, "what": what, "ref": ref,
                   "eur": float(eur or 0), "paid": bool(paid), "status": "open", "t": time.time(), "next_t": time.time(),
                   "repeat_h": float(repeat_h) if repeat_h else None, "log": [], "budget_eur": float(budget or 0)})
-        if est:
-            M[-1]["cap"] = dict(est)
+        pk = (est or {}).get("fit", {}).get("pre") if isinstance((est or {}).get("fit"), dict) else None
+        p = _pre_take(d, pre=pre or pk, ref=ref) if (pre or pk or ref) else None
+        e2 = est
+        if p:
+            took.update(key=p["key"])
+            if not e2 and p.get("est"):
+                e2 = dict(p["est"])
+                if str(e2.get("deadline_basis") or "").startswith("default"):     # a card paid later: its default from now
+                    e2["deadline"] = round(float(e2["deadline"]) + max(0.0, time.time() - float(p.get("t") or time.time())))
+        if e2:
+            M[-1]["cap"] = dict(e2)
         d["missions"] = M[-500:]
         return mid
     mid = _mut(f)
+    if mid and took.get("key") and _guard_ok():
+        try:
+            import kino_spend_guard as _Gp
+            _Gp.mission_rename("pre_" + took["key"], mid, expires=None)
+        except Exception:
+            pass
+        est = est or (get(mid) or {}).get("cap")
     if mid:
         threading.Thread(target=_name_it, args=(mid, what, lang), daemon=True).start()
         if est and (get(mid) or {}).get("cap"):
@@ -295,8 +312,8 @@ def fit(est, mid=None, now=None):
         need = (e + v + dp) * (1.0 + RECOVERY)
         dl = float(est["deadline"])
         room = _room(dl, exclude=mid, now=now)
-    except Exception as x:
-        return {"ok": True, "need": 0, "room": None, "why": "not measurable (%s)" % str(x)[:60], "offer": None}
+    except Exception as x:                      # 12-09 review #2: "unknown" - with capacity_mode "on" never read as a yes
+        return {"ok": True, "unknown": True, "need": 0, "room": None, "why": "not measurable (%s)" % str(x)[:60], "offer": None}
     if need <= room:
         return {"ok": True, "need": round(need, 3), "room": round(room, 3), "why": "", "offer": None}
     later = None
@@ -357,6 +374,8 @@ def _replan(mid, now=None):
             break
         time.sleep(0.1 * (_i + 1))
     r = {"ok": bool(ok), "t": round(now), "deadline": round(dl)}
+    if not ok and str(rec).startswith("guard error"):
+        r["unknown"] = True                    # 12-09 review #2: not a refusal, not a yes - the room is unknown (admit says so)
     if ok and isinstance(rec, dict):
         r.update(total=rec.get("total"), consumed=rec.get("consumed"), remaining=rec.get("remaining"), would_refuse=rec.get("would_refuse"))
     else:
@@ -674,27 +693,29 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadlin
     _et.join(20)                               # never a long wait in the reply: no reading yet -> the large default now,
     est = _eb.get("e") or estimate(what, ask=lambda s, u: None, deadline=deadline)    # the real size when it lands (below)
     late_read = not _eb.get("e")
-    of = _OFFERS.get((uid, cid))
+    of = _offer_get(uid, cid)
     if of and time.time() - of["t"] < 48 * 3600 and not deadline and (of["what"] == what or _alike(what, of["what"], 0.70)):
-        if of.get("later_by") and of["later_by"] > est["deadline"]:   # the later time he offered, brought back = their yes
+        if of.get("later_by") and of["later_by"] >= est["deadline"]:  # the later time he offered, brought back = their yes
             est.update(deadline=round(of["later_by"]), deadline_basis="the later time offered to them")
-    try:
-        import kino_spend_guard as _Gm
-        mode = _Gm.capacity_mode()
-    except Exception:
-        mode = "off"
+    mode = _mode()
     F = fit(est) if (_guard_ok() and mode != "off") else {"ok": True, "offer": None}
     if not F["ok"]:
         _cap_log("%s %s/%s %s %d+%d steps by %s: %s | offer %s" % ("REFUSED" if mode == "on" else "WOULD_REFUSE (shadow)", uid, cid,
                  est["kind"], est["steps"], est["verify_steps"], _hhmm(est["deadline"]), F["why"], json.dumps(F["offer"])))
         if mode == "on":
-            _OFFERS[(uid, cid)] = {"t": time.time(), "what": what, "later_by": (F["offer"] or {}).get("later_by")}
+            _offer_set(uid, cid, {"t": time.time(), "what": what, "later_by": (F["offer"] or {}).get("later_by")})
             return no("no work room for it in time: " + _offer_facts(est, F), offer=dict(F["offer"] or {}, need=F["need"], deadline=est["deadline"]))
+    # 12-09 review #2: with capacity_mode "on" a guess is never a yes - the room unknown (guard error, time-out), or the size
+    # unread (the large default) with no later time of his brought back -> "I will confirm a time shortly" and a re-check
+    if mode == "on" and _guard_ok() and (F.get("unknown") or (_vague(est) and est.get("deadline_basis") != "the later time offered to them")):
+        _wt = (lambda: (_et.join(90), _eb.get("e"))[1]) if late_read else None
+        return _pend(uid, cid, what, name, lang, deadline, est,
+                     "the work room could not be measured" if F.get("unknown") else "the job's size could not be read", waiter=_wt)
     est["fit"] = {"ok": F["ok"], "mode": mode, "why": F.get("why") or ""}
     mid = create(uid, cid, what, name=name, lang=lang, est=est)
     if not mid:
         return no("the job system did not accept it")
-    _OFFERS.pop((uid, cid), None)
+    _offer_pop(uid, cid)
     if late_read:
         def _later(mid=mid):
             _et.join(90)
@@ -705,12 +726,392 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadlin
                 _replan(mid)
         threading.Thread(target=_later, daemon=True).start()
     rr = ((get(mid) or {}).get("cap") or {}).get("reserved") or {}
-    if rr and not rr.get("ok"):                 # the room went to another job in the same second: said, not hidden
+    if rr and rr.get("unknown") and mode == "on":   # 12-09 review #2: the guard stayed in error at the hold - no firm time
+        _cap_log("RESERVE UNKNOWN after the fit %s: %s" % (mid, rr.get("refused")))
+        feedback(uid, "The job \"%s\" is open but its work room could not be measured just now: give them no firm time yet - "
+                      "say I will confirm the time shortly." % what[:80])
+    elif rr and not rr.get("ok"):               # the room went to another job in the same second: said, not hidden
         _cap_log("RESERVE FAILED after the fit %s: %s" % (mid, rr.get("refused")))
         feedback(uid, "The job \"%s\" is open but its work room could not be held (%s): give them no firm time yet - say when "
                       "you will come back with a real one." % (what[:80], rr.get("refused")))
     threading.Thread(target=_know_it, args=(mid, uid, what), daemon=True).start()
     return {"ok": True, "mid": mid, "joined": False, "why": "new"}
+
+
+# ------------------------------------------------------------------ 2026-12-09 (review #2 + #3): never a silent yes on a guess
+# capacity_mode "on": a job whose size could not be read, or whose room could not be measured (guard error, time-out), is NOT
+# opened on the big default with a yes to the time they asked. He tells them he will confirm a time shortly; the job waits here
+# ("pending", in the job store) and is re-checked within minutes (its own thread, and kino_work's circle tick). Sized and
+# fitting -> opened, the confirmed time reaches his journal; sized and not fitting -> the counter-offer; still blind after the
+# last try -> the SAFE time (the first time the large unknown-size default fits), never the time first asked.
+PENDING_WAIT = (120, 180, 240)   # re-checked ~2, ~5 and ~9 min after (his "I will confirm shortly" is due at 10 min)
+PRE_HOLD_S = 1800                # a pre-check hold (before a price card) lasts 30 min unless a card takes it
+PRE_BOUND_S = 48 * 3600          # ... a card waiting for payment keeps it 48 h
+PRE_CACHE_S = 600                # the same ask checked twice within 10 min (before sending, then at the card) = one check
+
+
+def _mode():
+    try:
+        import kino_spend_guard as _Gm
+        return _Gm.capacity_mode()
+    except Exception:
+        return "off"
+
+
+def _vague(est):
+    """the size is the unknown-size default, not a reading of this job"""
+    return not (est or {}).get("read") or (est or {}).get("kind") == "unknown"
+
+
+def _offer_key(uid, cid):
+    return "%s|%s" % (uid, cid)
+
+
+def _offer_get(uid, cid):
+    of = _OFFERS.get((uid, cid))
+    if of:
+        return of
+    try:
+        return (_load().get("offers") or {}).get(_offer_key(uid, cid))
+    except Exception:
+        return None
+
+
+def _offer_set(uid, cid, rec):
+    _OFFERS[(uid, cid)] = rec                 # in this process, and in the store (the re-check may run in another process)
+
+    def f(d):
+        O = d.setdefault("offers", {})
+        O[_offer_key(uid, cid)] = rec
+        for k in sorted(O, key=lambda k: float(O[k].get("t") or 0))[:max(0, len(O) - 100)]:
+            O.pop(k, None)
+    try:
+        _mut(f)
+    except Exception:
+        pass
+
+
+def _offer_pop(uid, cid):
+    _OFFERS.pop((uid, cid), None)
+    try:
+        if _offer_key(uid, cid) in (_load().get("offers") or {}):
+            _mut(lambda d: (d.get("offers") or {}).pop(_offer_key(uid, cid), None))
+    except Exception:
+        pass
+
+
+def _safe_time(est, now=None):
+    """the first time this job - sized as the large unknown default when its size is unknown - fits next to every hold,
+    never earlier than the unknown default's own deadline. None = the room cannot be measured at all."""
+    now = now or time.time()
+    e = dict(est or {})
+    if _vague(e):
+        e.update(steps=UNKNOWN_EST[0], verify_steps=UNKNOWN_EST[1])
+    t0 = max(float(e.get("deadline") or 0), now + UNKNOWN_EST[2] * 3600)
+    for i in range(0, 29):
+        t = t0 + i * 12 * 3600
+        F = fit(dict(e, deadline=t), now=now)
+        if F.get("unknown"):
+            return None
+        if F["ok"]:
+            return round(t)
+    return None
+
+
+def _pend(uid, cid, what, name, lang, deadline, est, why, waiter=None):
+    """queue a job whose time cannot be confirmed now -> admit()'s answer for the reply (never ok)"""
+    now = time.time()
+    safe = _safe_time(est, now)
+    key = "p" + os.urandom(4).hex()
+
+    dup = {}
+
+    def f(d):
+        P = d.setdefault("pending", [])
+        for p in P:
+            if p["uid"] == uid and p["cid"] == cid and p["what"] == what:
+                dup.update(p)
+                return p["key"]
+        P.append({"key": key, "uid": uid, "cid": cid, "what": what, "name": str(name)[:60], "lang": lang,
+                  "deadline": float(deadline) if deadline else None, "t": now, "tries": 0, "safe_by": safe,
+                  "next_t": now + PENDING_WAIT[0], "why": str(why)[:160]})
+        d["pending"] = P[-50:]
+        return key
+    k = _mut(f)
+    if dup:                                    # already waiting for its confirmed time: said once, re-checked by its own thread
+        return {"ok": False, "mid": None, "joined": False, "pending": True, "key": k,
+                "why": "its time is being confirmed (already said): no yes to the time they asked yet",
+                "offer": {"confirm_soon": True, "later_by": dup.get("safe_by")}}
+    _cap_log("PENDING %s %s/%s (%s): %s" % (k, uid, cid, why, what[:100]))
+    feedback(uid, "I could not confirm a time for the job \"%s\" yet (%s). I must NOT say yes to the time they asked: I tell them "
+                  "I will confirm the time within 10 minutes%s - the answer comes to my journal." % (
+                      what[:120], why, ("; if they need a time right now, the safe one is %s" % _hhmm(safe)) if safe else ""))
+    threading.Thread(target=_pend_bg, args=(k, waiter), daemon=True, name="kino-pending").start()
+    return {"ok": False, "mid": None, "joined": False, "pending": True, "key": k,
+            "why": "cannot confirm a time yet (%s): say I will confirm the time shortly - never a yes to the time they asked%s" % (
+                why, ("; the safe time if they need one now: %s" % _hhmm(safe)) if safe else ""),
+            "offer": {"confirm_soon": True, "later_by": safe}}
+
+
+def _pend_bg(key, waiter=None):
+    try:
+        if waiter:
+            e = waiter()                       # the reading that was still on its way (at most 90 s)
+            if e:
+                recheck_pending(time.time(), only=key, est=e)
+        for w in PENDING_WAIT:
+            if not any(p.get("key") == key for p in (_load().get("pending") or [])):
+                return
+            time.sleep(w)
+            recheck_pending(time.time(), only=key)
+    except Exception:
+        pass
+
+
+def pending_for(uid=None):
+    return [p for p in (_load().get("pending") or []) if uid is None or p.get("uid") == uid]
+
+
+def _pend_drop(key):
+    _mut(lambda d: d.__setitem__("pending", [p for p in d.get("pending") or [] if p.get("key") != key]))
+
+
+def recheck_pending(now=None, only=None, ask=None, est=None):
+    """re-check the jobs waiting for a confirmed time (cheap when none wait: one read of the store) -> [(key, outcome)]"""
+    now = now or time.time()
+    try:
+        if not (_load().get("pending")):
+            return []
+    except Exception:
+        return []
+    todo = []
+
+    def pick(d):
+        for p in d.get("pending") or []:
+            if only and p.get("key") != only:
+                continue
+            if est is None and float(p.get("next_t") or 0) > now:
+                continue
+            if float(p.get("claim") or 0) > now:
+                continue                       # another thread / process is on it
+            p["claim"] = now + 120
+            todo.append(dict(p))
+    _mut(pick)
+    out = []
+    for p in todo:
+        try:
+            out.append(_recheck_one(p, now, ask, est))
+        except Exception as x:
+            _mut(lambda d, k=p["key"]: [q.update(claim=0) for q in d.get("pending") or [] if q.get("key") == k])
+            out.append((p["key"], "error %s" % str(x)[:60]))
+    return out
+
+
+def _recheck_one(p, now, ask=None, est=None):
+    uid, cid, what = p["uid"], p["cid"], p["what"]
+    e = dict(est) if est else estimate(what, ask=ask, deadline=p.get("deadline"), now=now)
+    mode = _mode()
+    F = fit(e, now=now) if (mode != "off" and _guard_ok()) else {"ok": True, "offer": None}
+    tries = int(p.get("tries") or 0) + 1
+    if mode != "on" or (F["ok"] and not F.get("unknown") and not _vague(e)):
+        e["fit"] = {"ok": F["ok"], "mode": mode, "why": F.get("why") or "", "confirmed_after": "pending %d min" % ((now - p["t"]) // 60)}
+        _pend_drop(p["key"])
+        mid = create(uid, cid, what, name=p.get("name") or "", lang=p.get("lang") or "fr", est=e)
+        if mid:
+            _cap_log("PENDING %s -> job %s by %s" % (p["key"], mid, _hhmm(e["deadline"])))
+            feedback(uid, "CONFIRMED: the job \"%s\" is accepted and its work room is held - it will be ready by %s. I said I "
+                          "would confirm the time: tell them this time now." % (what[:120], _hhmm(e["deadline"])))
+            threading.Thread(target=_know_it, args=(mid, uid, what), daemon=True).start()
+            return (p["key"], mid)
+        feedback(uid, "The job \"%s\" I said I would confirm could not be opened (the job system refused it): tell them plainly, "
+                      "no time promised." % what[:120])
+        return (p["key"], "not opened")
+    if not F.get("unknown") and not F["ok"] and not _vague(e):
+        _pend_drop(p["key"])
+        _offer_set(uid, cid, {"t": time.time(), "what": what, "later_by": (F.get("offer") or {}).get("later_by")})
+        _cap_log("PENDING %s -> counter-offer: %s" % (p["key"], F.get("why")))
+        feedback(uid, "The job \"%s\" I said I would confirm: %s" % (what[:120], _offer_facts(e, F)))
+        return (p["key"], "offer")
+    if tries > len(PENDING_WAIT):
+        safe = _safe_time(e, now) or p.get("safe_by")
+        _pend_drop(p["key"])
+        if safe:
+            _offer_set(uid, cid, {"t": time.time(), "what": what, "later_by": safe})
+            feedback(uid, "I still cannot size the job \"%s\" exactly. Tell them honestly: the time I can safely promise is %s - if "
+                          "they agree, it starts; never the time they first asked." % (what[:120], _hhmm(safe)))
+        else:
+            feedback(uid, "I still cannot measure my work room for the job \"%s\". Tell them honestly it waits in line and I will "
+                          "come back with a real time - no time promised now." % what[:120])
+        _cap_log("PENDING %s -> safe time %s" % (p["key"], _hhmm(safe) if safe else "none"))
+        return (p["key"], "safe time")
+    _mut(lambda d, k=p["key"]: [q.update(tries=tries, claim=0, next_t=now + PENDING_WAIT[min(tries, len(PENDING_WAIT) - 1)])
+                                for q in d.get("pending") or [] if q.get("key") == k])
+    return (p["key"], "waiting")
+
+
+# ---- review #3: paid / committed jobs are checked and their room HELD before the yes (a price card, a recurring watch)
+_QUOTE_RE = r"\s*(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur|euros?)?\s*\|?\s*(.*)$"
+
+
+def quote_what(v):
+    """the job a "#prix <eur> | <job> [| tiers N] [| mensuel] [| geste]" text is about - the same reading as the app's price
+    card (owl_app_server._chat_job_quote) -> (eur, what, monthly) or None (a cancel, or no price)"""
+    import re
+    if re.match(r"\s*(annul|cancel)", str(v), re.I):
+        return None
+    m = re.match(_QUOTE_RE, str(v), re.I)
+    if not m:
+        return None
+    what = (m.group(2) or "").strip(" |")[:160] or "Kino"
+    for pat in (r"\|?\s*(?:tiers|others?|third[- ]?part(?:y|ies)|pour d'autres|prestataire)\s*:?\s*(\d+(?:[.,]\d{1,2})?)",
+                r"\|\s*(?:mensuel|monthly)\s*(?=\||$)", r"\|\s*(?:geste|gesture|remise|discount|cadeau|gift)\s*(?=\||$)"):
+        mm = re.search(pat, what, re.I)
+        if mm:
+            what = (what[:mm.start()] + what[mm.end():]).strip(" |")[:120] or "Kino"
+    monthly = bool(re.search(r"\|\s*(?:mensuel|monthly)\s*(?=\||$)", str(v), re.I))
+    return float(m.group(1).replace(",", ".")), what, monthly
+
+
+def _norm(what):
+    return " ".join(str(what or "").lower().split())[:300]
+
+
+def precheck(uid, what, deadline=None, price=None, cid=None, ask=None, repeat_h=None, now=None):
+    """2026-12-09 (review #3): BEFORE a paid or committed job is promised (a price card, a recurring watch): its size, its
+    deadline and the room for it. capacity_mode "on": it fits -> its room is HELD now (a pre-check hold, kept 30 min, 48 h once
+    a card is bound to it, taken over by the job when it opens); it does not fit / cannot be sized -> ok False with the
+    counter-offer facts in `why` (for his own words) and `offer`. shadow: sized and logged, never blocks; off: nothing.
+    The same ask checked again within 10 min returns the first answer (before sending, then at the card).
+    -> {"ok", "offer", "why", "est", "key", "mode"}"""
+    now = now or time.time()
+    what = " ".join(str(what or "").split())[:600]
+    mode = _mode()
+    out = {"ok": True, "offer": None, "why": "", "est": None, "key": None, "mode": mode}
+    if not what or not uid or mode == "off" or not _guard_ok():
+        return out
+    nw = _norm(what)
+    for p in _load().get("pre") or []:
+        if p.get("uid") == uid and p.get("n") == nw and now - float(p.get("t") or 0) < PRE_CACHE_S and not p.get("ref"):
+            return dict(p.get("answer") or out)
+    _eb = {}
+    kind = "watch" if repeat_h else None
+    if repeat_h and not deadline:
+        deadline = now + float(repeat_h) * 3600         # a watch holds one round at a time
+    _et = threading.Thread(target=lambda: _eb.update(e=estimate(what, kind=kind, ask=ask, paid=price is not None,
+                                                                deadline=deadline, now=now)), daemon=True)
+    _et.start()
+    _et.join(20)
+    est = _eb.get("e") or estimate(what, kind=kind, ask=lambda s, u: None, paid=price is not None, deadline=deadline, now=now)
+    of = _offer_get(uid, cid) if cid else None
+    if of and time.time() - float(of.get("t") or 0) < 48 * 3600 and (of.get("what") == what or _alike(what, of.get("what") or "", 0.70)):
+        if of.get("later_by") and float(of["later_by"]) >= float(est["deadline"]):
+            est.update(deadline=round(of["later_by"]), deadline_basis="the later time offered to them")
+    offered_back = est.get("deadline_basis") == "the later time offered to them"
+    F = fit(est, now=now)
+    key = "q" + os.urandom(4).hex()
+    out.update(est=est, key=key)
+    if mode != "on":
+        if not F["ok"] or F.get("unknown"):
+            _cap_log("PRECHECK WOULD_REFUSE (shadow) %s %s %d+%d steps by %s: %s" % (uid, est["kind"], est["steps"],
+                     est["verify_steps"], _hhmm(est["deadline"]), F.get("why")))
+        _pre_keep(key, uid, nw, now, est, out, price)
+        return out
+    if F.get("unknown"):
+        out.update(ok=False, why="my work room cannot be measured right now (%s): give no time or card yet - say I will confirm "
+                                 "it shortly" % F.get("why"), offer={"confirm_soon": True, "later_by": None})
+    elif _vague(est) and not offered_back and (deadline or not F["ok"]):
+        safe = _safe_time(est, now)
+        out.update(ok=False, why="I cannot size this job yet: never a yes to the time they asked - %s" % (
+            ("the safe time I can promise is %s" % _hhmm(safe)) if safe else "say I will confirm a time shortly"),
+            offer={"later_by": safe, "confirm_soon": not safe})
+        if safe and cid:
+            _offer_set(uid, cid, {"t": time.time(), "what": what, "later_by": safe})
+    elif not F["ok"]:
+        out.update(ok=False, why="no work room for it in time: " + _offer_facts(est, F),
+                   offer=dict(F.get("offer") or {}, need=F.get("need"), deadline=est["deadline"]))
+        if cid:
+            _offer_set(uid, cid, {"t": time.time(), "what": what, "later_by": (F.get("offer") or {}).get("later_by")})
+    if not out["ok"]:
+        _cap_log("PRECHECK REFUSED %s %s %d+%d steps by %s: %s" % (uid, est["kind"], est["steps"], est["verify_steps"],
+                 _hhmm(est["deadline"]), out["why"][:200]))
+        _pre_keep(key, uid, nw, now, est, out, price, hold=False)
+        return out
+    import kino_spend_guard as _G
+    e, v, dp = _usd(est)
+    ok, rec = False, "guard error"
+    for _i in range(4):
+        ok, rec = _G.mission_reserve("pre_" + key, exec_usd=e, verify_usd=v, deps_usd=dp, recovery=RECOVERY, deadline=est["deadline"],
+                                     payer="plan", lane="jobs", note="pre-check %s %d+%d" % (est["kind"], est["steps"], est["verify_steps"]),
+                                     expires=now + PRE_HOLD_S)
+        if ok or not str(rec).startswith("guard error"):
+            break
+        time.sleep(0.1 * (_i + 1))
+    if not ok:
+        out.update(ok=False, why="its work room could not be held (%s): give no card or time yet - say I will confirm it shortly"
+                   % str(rec)[:100], offer={"confirm_soon": True, "later_by": None})
+        _cap_log("PRECHECK HOLD FAILED %s: %s" % (uid, str(rec)[:160]))
+        _pre_keep(key, uid, nw, now, est, out, price, hold=False)
+        return out
+    est["fit"] = {"ok": True, "mode": mode, "why": "", "pre": key}
+    out["est"] = est
+    _cap_log("PRECHECK HELD pre_%s %s %s %d+%d steps by %s" % (key, uid, est["kind"], est["steps"], est["verify_steps"], _hhmm(est["deadline"])))
+    _pre_keep(key, uid, nw, now, est, out, price, hold=True)
+    return out
+
+
+def _pre_keep(key, uid, nw, now, est, answer, price, hold=False):
+    rec = {"key": key, "uid": uid, "n": nw, "t": now, "est": est, "answer": dict(answer, est=est), "price": price,
+           "hold": bool(hold), "expires": now + (PRE_HOLD_S if hold else PRE_CACHE_S)}
+
+    def f(d):
+        P = [p for p in d.get("pre") or [] if float(p.get("expires") or 0) > now]
+        P.append(rec)
+        d["pre"] = P[-100:]
+    _mut(f)
+
+
+def precheck_quote(uid, v, cid=None, ask=None, now=None):
+    """precheck() for the text of a "#prix" act (the job named in the card); a cancel or no price -> ok, nothing done"""
+    q = quote_what(v)
+    if not q:
+        return {"ok": True, "offer": None, "why": "", "est": None, "key": None, "mode": _mode()}
+    return precheck(uid, q[1], price=q[0], cid=cid, ask=ask, now=now)
+
+
+def precheck_bind(key, ref, now=None):
+    """the price card `ref` was made from pre-check `key`: its hold waits 48 h for the payment, and the job opened for that
+    card (create(ref=...)) takes it over - no second sizing, no second reservation"""
+    now = now or time.time()
+    if not key or not ref:
+        return False
+    hit = {}
+
+    def f(d):
+        for p in d.get("pre") or []:
+            if p.get("key") == key:
+                p.update(ref=str(ref), expires=now + PRE_BOUND_S)
+                hit["hold"] = p.get("hold")
+    _mut(f)
+    if hit.get("hold") and _guard_ok():
+        try:
+            import kino_spend_guard as _G
+            _G.mission_rename("pre_" + key, "pre_" + key, expires=now + PRE_BOUND_S)
+        except Exception:
+            pass
+    return bool(hit)
+
+
+def _pre_take(d, pre=None, ref=None, now=None):
+    """inside create()'s store change: the pre-check entry this new job comes from (by its key or its card's ref), removed"""
+    now = now or time.time()
+    P = d.get("pre") or []
+    for p in P:
+        if float(p.get("expires") or 0) <= now or not p.get("hold"):
+            continue
+        if (pre and p.get("key") == pre) or (ref and p.get("ref") == ref):
+            d["pre"] = [x for x in P if x is not p]
+            return p
+    return None
 
 
 DEPTH_SYSTEM = """Rate a task someone asked for, any field of life. complexity 0-1: 0 = a simple thing anyone does the

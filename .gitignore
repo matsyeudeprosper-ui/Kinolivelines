@@ -421,6 +421,12 @@ live/robots/kino_payouts.json
 live/robots/kino_paynotices.json
 live/robots/kino_paynotice.log
 live/robots/kino_interventions.jsonl
+# 2026-12-09 trial ops (review #4-#7): owner fixed costs, deploy ledger, watch, provenance, trial log
+live/robots/kino_fixed_costs.json
+live/robots/kino_deploys.jsonl
+live/robots/kino_trial_watch.jsonl
+live/robots/kino_provenance.jsonl
+live/robots/kino_trial.log
 live/robots/kino_calib.json
 live/robots/kino_calib.json.lock
 live/robots/kino_agenda_dates.json

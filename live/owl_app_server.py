@@ -17556,6 +17556,9 @@ def _gw_tick():
         time.sleep(120)
 
 
+_PREQ_CACHE = {}                                       # 2026-12-09 review #3: (uid, #prix text) -> (t, precheck) from the reply check
+
+
 def _chat_job_quote(cid, user, c, v, renews=None):
     """2026-11-08 (owner: "normal talk free; serious help = the jobs Kino makes money with; PayPal - I approve each payment"):
     Kino wrote #prix <euros> | <job> -> an order (kino_pay, kind chatjob, EUR) and a pay card in the chat"""
@@ -17651,8 +17654,31 @@ def _chat_job_quote(cid, user, c, v, renews=None):
            and abs(float((mm.get("pay") or {}).get("eur") or 0) - eur) < 0.01 and time.time() - float(mm.get("t") or 0) < 86400
            for mm in ((_chat_load(user, cid) or c).get("msgs") or [])[-30:]):
         return
+    _pc = {}
+    if not renews:                                     # 2026-12-09 review #3: sized + room held BEFORE the card (a renewal's job exists)
+        try:
+            import kino_missions as _KMp
+            _hit = _PREQ_CACHE.pop((user.get("id"), str(v)), None)
+            _pc = (_hit[1] if _hit and time.time() - _hit[0] < 600 else None) or _KMp.precheck_quote(user.get("id"), v, cid=cid) or {}
+        except Exception as _e_pc:
+            _pc = {"ok": False, "why": "the room check failed (%s): say I will confirm shortly" % str(_e_pc)[:80]}
+        if not _pc.get("ok", True):
+            _KO._log(cid, "QUOTE_NO_ROOM", "%s: %s" % (what[:80], str(_pc.get("why"))[:200]))
+            try:
+                import kino_missions as _KMp
+                _KMp.feedback(user.get("id"), "The price card for \"%s\" was NOT sent: %s" % (what[:80], _pc.get("why")))
+            except Exception:
+                pass
+            _frq2 = _rc().member_lang(c, "fr") != "en"
+            _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Ce devis n'a pas été créé." if _frq2 else "This quote was not created.")))
+            return
     ref = _KPj.manual(eur, what, kind="chatjob", method="paypal", cur="EUR", uid=user.get("id"), cid=cid, third=third,
                       lang=_rc().member_lang(c, "fr"), name=user.get("name") or user.get("id"), monthly=monthly, renews=renews or "")
+    if _pc.get("key"):
+        try:
+            _KMp.precheck_bind(_pc["key"], ref)        # the hold waits 48 h for the payment; the paid job takes it over
+        except Exception:
+            pass
     if _gift > 0:
         try:
             _KEq.gesture_book(user.get("id"), _gift, "discount under floor on \"%s\"" % what[:80], ref)
@@ -17727,7 +17753,7 @@ def _chat_job_quote(cid, user, c, v, renews=None):
     if after and not _done:
         try:
             import kino_missions as _KMs
-            _KMs.create(user.get("id"), cid, what, name=user.get("name") or "", lang=_rc().member_lang(c, "fr"), ref=ref, eur=eur, paid=False)
+            _KMs.create(user.get("id"), cid, what, name=user.get("name") or "", lang=_rc().member_lang(c, "fr"), ref=ref, eur=eur, paid=False, pre=_pc.get("key"))
         except Exception:
             pass
 
@@ -23889,21 +23915,34 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _KO._log(cid, "ACT_CHECK_ERROR", "%s %s" % (type(e).__name__, e))
         except Exception:
             pass
+    _pre_q = {}                                        # 2026-12-09 review #3: paid cards / recurring watches pre-checked here
     _pre_ad = {}                                       # 2026-12-07 V2b (owner point 9: "verify that a mission has been accepted by
     try:                                               # the execution system before Kino promises"): every new job he opens in this
         if _person(uid) != "kino":                     # reply is admitted NOW; a refusal goes back to him before sending
             import kino_missions as _KMa
             _refused = []
             for k, v in acts:
-                if not v or k not in ("travail", "mission"):
+                if not v or k not in ("travail", "mission", "prix"):
+                    continue
+                if k == "prix":                        # 2026-12-09 review #3: a price card = a paid promise, sized + held first
+                    if c.get("app") == "kinochat" and not is_admin(user) and (k, v) not in _pre_q:
+                        _pre_q[(k, v)] = _KMa.precheck_quote(uid, v, cid=cid)
+                        _PREQ_CACHE[(uid, str(v))] = (time.time(), _pre_q[(k, v)])   # the card builder reuses this hold
+                        if not _pre_q[(k, v)].get("ok"):
+                            _refused.append(((_KMa.quote_what(v) or (0, str(v)))[1], _pre_q[(k, v)].get("why")))
                     continue
                 if k == "mission":
                     if re.match(r"\s*(stop|fin|done|annule|cancel)\s+m[0-9a-f]{8}\b", str(v), re.I) or \
                             not (c.get("app") == "kinochat" or is_admin(user)):
                         continue
                     _w9, _, _r9 = str(v).partition("|")
-                    if re.search(r"(\d+)\s*h", _r9):
-                        continue                       # a recurring watch is admitted in its own branch
+                    _h9 = re.search(r"(\d+)\s*h", _r9)
+                    if _h9:                            # 2026-12-09 review #3: a recurring watch - its first round held first
+                        if (k, v) not in _pre_q:
+                            _pre_q[(k, v)] = _KMa.precheck(uid, _w9.strip(), cid=cid, repeat_h=max(24, int(_h9.group(1))))
+                            if not _pre_q[(k, v)].get("ok"):
+                                _refused.append((_w9.strip(), _pre_q[(k, v)].get("why")))
+                        continue
                     _w9 = _w9.strip()
                 else:
                     _w9 = str(v).strip()
@@ -23922,7 +23961,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                                     "a fair quote (#prix), a smaller free part now, or when you can do it.") % (
                                   " ; ".join("\"%s\" (%s)" % (w[:120], y) for w, y in _refused), say[:400]))
                 if r9 and r9.get("say"):
-                    _bad = {(k, v) for (k, v), a in _pre_ad.items() if not a.get("ok")}
+                    _bad = {(k, v) for (k, v), a in list(_pre_ad.items()) + list(_pre_q.items()) if not a.get("ok")}
                     say, fil = r9["say"], r9["fil"] or fil
                     acts = [(k, v) for k, v in r9["acts"] if (k, v) not in _bad]
     except Exception as e:
@@ -24519,9 +24558,12 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                                 _gok, _why_m = _KEm.goodwill_ok(uid)
                             except Exception:
                                 _gok = True
-                            if _gok or is_admin(user):
+                            _pq = _pre_q.get((k, v)) or _KMs.precheck(uid, _mw.strip(), cid=cid, repeat_h=max(24, int(_rh.group(1))))
+                            if not _pq.get("ok"):
+                                _why_m = _pq.get("why") or "no work room for it yet"
+                            if (_gok or is_admin(user)) and _pq.get("ok"):
                                 _new_m = _KMs.create(uid, cid, _mw.strip(), name=user.get("name") or "", lang=_rc().member_lang(c, "fr"),
-                                                     repeat_h=max(24, int(_rh.group(1))))
+                                                     repeat_h=max(24, int(_rh.group(1))), est=_pq.get("est"))
                     else:
                         _ad = _pre_ad.get((k, v)) or _KMs.admit(uid, cid, _mw.strip(), name=user.get("name") or "",
                                                                 lang=_rc().member_lang(c, "fr"))

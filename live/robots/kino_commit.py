@@ -319,10 +319,18 @@ def harvest(uid, cid, say, q, pa, W, H, log=None):
                                 KMc.promised_by(_jm, x["due"])
                                 resolve(cid, x["id"], "blocked", "joined job %s" % _jm)
                                 continue
-                            _mid = KMc.create(uid, cid, x["what"], name=str(c.get("name") or uid), lang=str(c.get("lang") or "fr"))
+                            # 2026-12-09 (review #3): a promise becomes a job only through the capacity door (admit: sized,
+                            # its due as the deadline, room held BEFORE it is opened). Refused / pending -> his journal has the
+                            # counter-offer or "confirm the time shortly"; the word stays open (owed) - never a silent job.
+                            _ad = KMc.admit(uid, cid, x["what"], name=str(c.get("name") or uid), lang=str(c.get("lang") or "fr"),
+                                            judge=lambda _u, _c, _t: None, goodwill=lambda _u: (True, ""), deadline=float(x["due"]))
+                            _mid = _ad.get("mid") if _ad.get("ok") else None
                             if _mid:
                                 KMc.promised_by(_mid, x["due"])
                                 resolve(cid, x["id"], "blocked", "became job %s" % _mid)
+                            elif not _ad.get("pending"):       # pending: link_words reads it again once the time is confirmed
+                                _mut(lambda d, i=x["id"], w=str(_ad.get("why"))[:160]: [
+                                    y.update(link="refused", link_why=w) for y in d["items"] if y["id"] == i])
                         except Exception:
                             pass
             except Exception:

@@ -326,6 +326,13 @@ def send_now(to, subject, body, image=None, link=None, files=None):
         S.quit()
     item = {"t": time.time(), "to": to, "subject": str(subject)[:200], "text": str(body)[:4000],
             "files": [(f[1] if isinstance(f, (list, tuple)) else os.path.basename(f)) for f in files]}
+    try:                                            # 2026-12-09 (review #5): which process sent it (Kino's own, or a person)
+        import kino_trial as _KTp
+        _pv = _KTp.provenance()
+        item.update(proc=_pv["proc"], lane=_pv["lane"], user=_pv["user"], by=_pv["by"][:200])
+        _KTp.stamp("email", "to %s: %s" % (to, str(subject)[:120]), where=os.path.dirname(STORE))
+    except Exception:
+        pass
     _mut(lambda d: d.setdefault("sent", []).append(item))
     try:
         open(os.path.join(WORLD, "outbox", "%s_sent.txt" % time.strftime("%Y%m%d_%H%M%S")), "w", encoding="utf-8").write(
