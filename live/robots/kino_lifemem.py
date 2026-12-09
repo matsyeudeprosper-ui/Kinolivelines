@@ -648,9 +648,18 @@ def capture_h3(person, items, upcoming, h3_threads, now=None):
     out = []
     by_what = {t.get("what"): t.get("id") for t in h3_threads or []}
     for it in items or []:
+        if str(it.get("whose") or "").strip().lower() == "kino":
+            try:                                       # 2026-12-09 universal threads: Kino's own life -> his thread, also in shadow
+                kino_from_read(person, it, now)
+            except Exception:
+                pass
+            continue
         hid = it.get("id") or by_what.get(it.get("what"))
         sid = by_h3(person, hid) if hid else ""
         st = str(it.get("status") or "").lower()
+        redirect = st == "redirect"
+        if redirect:
+            st = "update"
         if sid:
             develop(person, sid, it.get("news") or "", status="resolved" if st == "resolved" else None, t=now)
         elif st != "resolved" and len(str(it.get("what") or "")) >= 4:
@@ -658,6 +667,11 @@ def capture_h3(person, items, upcoming, h3_threads, now=None):
             if sid and it.get("news"):
                 develop(person, sid, it["news"], t=now)
         if sid:
+            try:                                       # title, nature, typed entries, stop/next/progress - the ids the reading saw
+                ex = dict(it, links=[])                # are kino_human3's here, so no links and no q/p refs resolve (harmless)
+                _extras(person, sid, ex, {x["sid"]: x for x in all_for(person)}, now, redirect)
+            except Exception as e:
+                _log("CAPTURE_EXTRAS_ERR %s %s" % (person, str(e)[:100]))
             out.append(sid)
     if upcoming:
         out += [x for x in from_read(person, [], upcoming=upcoming, now=now) if x]

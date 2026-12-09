@@ -142,6 +142,8 @@ def from_read(person, j, last_msg=None):
     except Exception:
         _KLM = None
     _lt_lm = [dict(it) for it in _lt]
+    _lt = [dict(it, status="update" if it["status"] == "redirect" else it["status"]) for it in _lt   # 2026-12-09: Kino's own
+           if str(it.get("whose") or "").strip().lower() != "kino"]                                  # life is never their thread
     if _lm == "on":
         _lt = []
     _T0 = [t for t in _P0.get("threads") or [] if now - float(t.get("t") or 0) < THREAD_STALE]

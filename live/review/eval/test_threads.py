@@ -140,6 +140,17 @@ chk(any("first melody" in h["text"] for h in cp["developments"]) and not any("wa
     "a member sees only what Kino said with THEM in his own thread")
 chk(set(LM.heard_by(kp[0]["sid"])) == {P, Q}, "heard_by knows who to share a development with")
 
+# --- shadow mode (capture_h3): typed fields kept, Kino's own life goes to his thread
+R = "kctest_th_c"
+cs = LM.capture_h3(R, [{"id": "h1", "status": "new", "what": "enzyme kinetics for the biology exam", "title": "Enzymes",
+                        "nature": "learning: biology", "entries": [{"type": "fact", "who": "", "text": "Km is half Vmax"}],
+                        "stop": "stopped at inhibitors", "links": ["h9"]},
+                       {"whose": "kino", "status": "new", "what": "Kino learning piano harmony", "news": "a new chord"}],
+                   None, [{"id": "h1", "what": "enzyme kinetics for the biology exam"}], now=now)
+C = LM.card(R, cs[0]) if cs else {}
+chk(C.get("title") == "Enzymes" and C.get("facts") and C.get("stop"), "shadow capture keeps title, typed entries, stop")
+chk(len(cs) == 1 and R in [p for k in LM.kino_threads_for(R) for p in LM.heard_by(k["sid"])], "shadow: Kino's own life -> his thread")
+
 # --- privacy: scope and deletion propagate
 chk(all(t["sid"] for t in LM.threads(Q)) and not LM.threads(Q), "member B has no threads of A")
 chk(LM.card(Q, s1) == {}, "member B cannot open A's thread by id")
