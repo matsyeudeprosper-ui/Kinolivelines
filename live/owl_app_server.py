@@ -19473,8 +19473,22 @@ def _read_them(user, cid):
             pass
         ow = c.get("uid") or user.get("id")
         _KRd.ON_LOOSE_END = _kino_loose_end
-        _KRd.read(_rc().W, ow, c, cues=_KPd.signals(ow, cid), local_hour=_local_hour(ow),
-                  log=os.path.join(DIR, "robots", "kino_read.log"))
+        _rd_l = _KRd.read(_rc().W, ow, c, cues=_KPd.signals(ow, cid), local_hour=_local_hour(ow),
+                            log=os.path.join(DIR, "robots", "kino_read.log"))
+        try:                                          # 2026-12-09 (watch: a chat tagged "en" at creation, member writing French for
+            _lg = str((_rd_l or {}).get("lang") or "")  # days, his own unprompted line went out in English): the tag follows the
+            if _lg in ("en", "fr") and (_rd_l or {}).get("mix") != "mixed":   # language the reading saw, two readings in a row
+                def _lang_follow(cc, _lg=_lg):
+                    if cc.get("lang") == _lg:
+                        cc.pop("lang_seen", None)
+                    elif cc.get("lang_seen") == _lg:
+                        cc["lang"] = _lg
+                        cc.pop("lang_seen", None)
+                    else:
+                        cc["lang_seen"] = _lg
+                _chat_mut(cid, _lang_follow)
+        except Exception:
+            pass
         try:                                          # 2026-10-28 (round 3): a slip he made -> embarrassment that fades
             import kino_social as _KSs, kino_inner as _KIs2
             _sl = _KSs.take_new_slip(_person(ow))
