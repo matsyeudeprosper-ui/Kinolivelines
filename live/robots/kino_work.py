@@ -967,9 +967,12 @@ You can make things public on your own, under your own name, with nobody approvi
   bounty_take ("id"), bounty_pr ("id", "title", "body"), bounty_drop ("id", "why"): your paid code work (Matsy 09/12) - the
   app puts a qualified bounty's code in your job folder, then opens your pull request (it says you are an AI) when you are done.
   accept ("who", "quote" = the customer's OWN words of yes copied from their email/chat, "ref" = that message id if you
-  have it): records their written acceptance of the scope and price on the job - checked against what they really sent;
-  without it a job is only proposed, no payment link exists. done ("who", "proof" = their confirmation words or your
-  verification): the delivered work is COMPLETED (paid is money, done is the work - both are needed). expense ("who",
+  have it, "offer"/"version" when your desk shows them): records their written acceptance of THAT offer version - it
+  counts only if they wrote it AFTER that version was sent; any change of price, currency or scope makes a new version and
+  their earlier yes no longer counts (send the new terms, wait for a new yes). Without it a job is only proposed, no
+  payment link exists. completed ("who", "quote" = their own words confirming delivery, written after it, OR "url" = the
+  live address of the delivered work): the delivered work is COMPLETED (paid is money, completed is the work - both are
+  needed; your own word is not proof). expense ("who",
   "kind" fee/tax/hosting/domain/other, "amount", "currency", "proof"): a real cost of that job, so its profit is true.
   paylink ("who") gives the card payment link (Whop) for the agreed price of their job - only after accept recorded their
   written yes; a job you mark "paid" yourself is never money, only Whop's confirmation is.
@@ -1727,22 +1730,29 @@ def _act0(j, person, W=None):
             if a == "bounty_drop":
                 return KBo.drop(j.get("id") or "", j.get("why") or "")
             r = KBo.pr(j.get("id") or "", j.get("title") or "", j.get("body") or j.get("text") or "")
-            return ("pull request sent: %s (%d files). Merged = payout DUE, not money yet." % (r["url"], r["files"])) if r.get("ok") \
+            if r.get("ok") and r.get("replied") and not r.get("round"):
+                return "answered the reviewer on %s (no code change)" % r.get("url", "the pull request")
+            if r.get("ok") and r.get("round"):
+                return "pull request UPDATED (review round %s): %s. Merged = payout DUE, not money yet." % (r["round"], r.get("url", ""))
+            return ("pull request sent: %s (%d files). Merged = payout DUE, not money yet." % (r["url"], r.get("files", 0))) if r.get("ok") \
                 else "no pull request: " + r.get("why", "?")
         except Exception as e:
             return "the bounty step failed: %s" % str(e)[:300]
-    if a in ("accept", "done", "expense"):  # 2026-12-09 (owner #5): written yes, completed work, real costs - per deal
+    if a in ("accept", "completed", "expense"):  # 2026-12-09 (owner #5): written yes, completed work, real costs - per deal
+        # ("completed", not "done": "done" ends the session before any action runs - the old name could never fire)
         import kino_register as KRa
         who = j.get("who") or j.get("name") or ""
         try:
             if a == "accept":
-                r = KRa.accept(who, j.get("quote") or j.get("text") or "", ref=j.get("ref") or "")
+                r = KRa.accept(who, j.get("quote") or j.get("text") or "", ref=j.get("ref") or "",
+                               offer_id=j.get("offer") or None, version=j.get("version"))   # owner #6: one offer version
                 return ("their written yes is recorded (deal %s) - now do the work; paylink when it is time to be paid" % r.get("id")) \
                     if r.get("ok") else "not recorded: " + r.get("why", "?")
-            if a == "done":
+            if a == "completed":
                 x = KRa._find(KRa._deals(), who) or next((d for d in KRa._deals().get("deals") or []
                                                          if KRa._norm(d.get("name")) == KRa._norm(who)), None)
-                r = KRa.complete(x["id"] if x else who, j.get("proof") or j.get("quote") or "")
+                r = KRa.complete(x["id"] if x else who, quote=j.get("quote") or "", ref=j.get("ref") or "",
+                                 url=j.get("url") or "", proof=j.get("proof") or "")   # owner #6: their words after delivery, or a live url
                 return "the work is COMPLETED on the deal" if r.get("ok") else "not completed: " + r.get("why", "?")
             x = KRa._find(KRa._deals(), who) or next((d for d in KRa._deals().get("deals") or []
                                                      if KRa._norm(d.get("name")) == KRa._norm(who)), None)

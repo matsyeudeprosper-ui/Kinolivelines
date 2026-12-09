@@ -234,9 +234,19 @@ def _bg_spent_today():
     return max(own, float(_BGSHARED["usd"]))
 
 
+def _capacity_on():
+    """2026-12-09 (owner #1): with kino_spend_guard capacity_mode "on", plan-equivalent dollars are a metric - the day-dollar
+    budget of the background stops gating (the provider's real capacity does, in the spend guard); hourly call count and
+    the failure pause stay"""
+    try:
+        return __import__("kino_spend_guard").capacity_mode() == "on"
+    except Exception:
+        return False
+
+
 def _budget_ok(log=None):
     now = time.time()
-    if log is None and _bg_spent_today() >= _bg_usd_cap():      # the inner life's day is paid for; chats are never counted
+    if log is None and not _capacity_on() and _bg_spent_today() >= _bg_usd_cap():      # the inner life's day is paid for; chats are never counted
         return False
     with _LOCK:
         _HIST[:] = [h for h in _HIST if now - h[0] <= 3600]
@@ -989,10 +999,11 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
     lane = _SG.lane_of(src, os.path.basename(log) if log else "", getattr(_TL, "job", "") or "", member)
     cash = (getattr(_TL, "brain", None) == "openai") or (bool(getattr(_TL, "api", False)) and not hard_down("claude_api")
                                                         and time.time() > _RA_DOWN["until"])
-    rid, why = _SG.reserve(lane, model, api=cash)
+    _job = getattr(_TL, "job", "") or ""      # 2026-12-09 (owner #2): a mission's own calls may use its reservation
+    rid, why = _SG.reserve(lane, model, api=cash, job=_job)
     if rid is None and cash:                  # only the real-money route is full: the same call on the plan instead
         _prev_api = getattr(_TL, "api", False)
-        rid, why2 = _SG.reserve(lane, model, api=False)
+        rid, why2 = _SG.reserve(lane, model, api=False, job=_job)
         if rid is not None:
             _TL.no_cash = True
             try:
@@ -1291,7 +1302,7 @@ class Talk(object):
         try:
             import kino_spend_guard as _SG
             lane = _SG.lane_of(src, os.path.basename(log) if log else "", getattr(_TL, "job", "") or "", False)
-            rid, why = _SG.reserve(lane, self.model, api=False)
+            rid, why = _SG.reserve(lane, self.model, api=False, job=getattr(_TL, "job", "") or "")
         except Exception as _e:              # 2026-12-09: fail-closed (the warm turn closes; no priced call unguarded)
             _SG, lane, rid, why = None, "", None, "guard error (%s)" % str(_e)[:60]
         if rid is None or not _budget_ok(log):

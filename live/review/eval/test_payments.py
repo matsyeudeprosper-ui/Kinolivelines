@@ -27,6 +27,9 @@ d = tempfile.mkdtemp()
 K.OPTOUT, K.STORE, K.LOG = [os.path.join(d, n) for n in ("o.json", "p.json", "l.log")]
 K._LK = threading.Lock()
 R.DEALS, R._LK, R._PAYLK, R.HERE = os.path.join(d, "deals.json"), threading.RLock(), threading.RLock(), d
+R.PAYOUTS, R._POLK = os.path.join(d, "payouts.json"), threading.RLock()
+R.JUDGE = lambda kind, words, terms: True     # meaning reader faked; identity / time / version stay real code
+R.URL_CHECK = lambda url: (200, url) if "live" in url else (404, url)
 I.STORE, I.LOG = os.path.join(d, "inc.json"), os.path.join(d, "inc.log")
 sys.modules["kino_story"] = types.SimpleNamespace(milestone=lambda *a, **k: None)
 sys.modules["kino_chatapp"] = types.SimpleNamespace(invite_link=lambda k: "https://example.invalid/kinochat?k=T")
@@ -36,8 +39,9 @@ now = time.time()
 json.dump({"items": [{"id": n, "key": n, "name": "Synth " + n, "email": a, "stage": "replied", "country": "FR",
                       "history": [[now - 9e4, "contacted", "replied"]]} for n, a in (("pa", A), ("pb", B), ("pc", C), ("pe", E))]},
           open(K.STORE, "w"))
-json.dump({"received": [{"id": "<y%s@example.invalid>" % a[9], "from": a, "subject": "Re: offer",
-                         "text": "Yes, agreed for 80 EUR, please start"} for a in (A, B, C, E)], "sent": []},
+json.dump({"received": [{"id": "<y%s@example.invalid>" % a[9], "from": a, "subject": "Re: offer", "t": now - 600,
+                         "text": "Yes, agreed for 80 EUR, please start"} for a in (A, B, C, E)],
+           "sent": [{"to": a, "t": now - 3600, "subject": "offer", "text": "one-page site, 80 EUR"} for a in (A, B, C, E)]},
           open(os.path.join(d, "kino_mail.json"), "w"))
 
 
@@ -104,10 +108,12 @@ check("kino_whop: the others reuse it", sum(1 for o in wout if o.get("reused")) 
 # ---------------------------------------------------------------- 2. amount / currency must match
 print("2. amount and currency match")
 db = agreed("pb")
-r = R.paid(db, "PAYPAL-777", amount=60)
-check("60 paid on an 80 deal: held, not income (%s)" % r.get("why"), not r["ok"] and R.money()["received_usd"] == 0)
+check("a free-text payment reference is refused, not even held", R.paid(db, "PAYPAL-777", amount=80)["ok"] is False
+      and not R._find(R._deals(), db).get("payment_issue"))
+r = R.owner_paid(db, "PAYPAL-777", 60, "EUR")
+check("60 paid on an 80 deal (owner-confirmed): held, not income (%s)" % r.get("why"), not r["ok"] and R.money()["received_usd"] == 0)
 check("the held payment is visible", R.money()["held_payments_usd"] > 0 and "PAYMENT PROBLEM" in R.block())
-r = R.paid(db, "PAYPAL-778", amount=80, currency="USD")
+r = R.owner_paid(db, "PAYPAL-778", 80, "USD")
 check("right number, wrong currency: held", not r["ok"] and R.money()["received_usd"] == 0)
 WSTORE["payments"].append({"id": "pay_mm", "mission": "deal:" + da, "status": "mismatch", "gross": 50.0, "currency": "eur"})
 R.sync_payments()
@@ -117,9 +123,10 @@ WSTORE["payments"].clear()
 
 # ---------------------------------------------------------------- 4. one payment reference, one line
 print("4. no double revenue")
-check("manual payment with the right amount is received", R.paid(db, "whop:pay_b1", amount=80)["ok"])
+check("a Whop id Whop does not have is refused", R.paid(db, "whop:pay_b1", amount=80)["ok"] is False)
 rev = lambda: [e for e in I._j()["ledger"] if e["kind"] == "revenue"]
 WSTORE["payments"].append({"id": "pay_b1", "mission": "deal:" + db, "status": "paid", "gross": 80.0, "currency": "eur", "fees": 3.0, "tax": 0})
+check("paid with a Whop record of this deal is received", R.paid(db, "whop:pay_b1", amount=80)["ok"])
 R.sync_payments()
 R.sync_payments()
 check("the same payment through Whop sync books nothing more (%d line)" % len(rev()), len(rev()) == 1)
@@ -159,7 +166,14 @@ check("paid deal: work not completed, listed as still owed", x["work"] != "compl
 check("completed before delivery is refused", R.complete(db, "client said thanks")["ok"] is False)
 check("after payment, the work moves (delivered) while money stays paid",
       R.move(db, "delivered")["ok"] and R._find(R._deals(), db)["status"] == "paid" and R._find(R._deals(), db)["work"] == "delivered")
-check("completed needs their confirmation", R.complete(db, "")["ok"] is False and R.complete(db, "<ok@example.invalid> 'perfect, thanks'")["ok"])
+check("completed needs evidence: nothing / words they never wrote / a dead address are refused",
+      R.complete(db, "")["ok"] is False and R.complete(db, "<ok@example.invalid> 'perfect, thanks'")["ok"] is False
+      and R.complete(db, url="https://example.invalid/dead")["ok"] is False)
+check("their 'yes' written before the delivery cannot confirm it", R.complete(db, quote="Yes, agreed for 80 EUR")["ok"] is False)
+M = json.load(open(os.path.join(d, "kino_mail.json")))
+M["received"].append({"id": "<ok@example.invalid>", "from": B, "subject": "Re: site", "t": time.time() + 5, "text": "Perfect, thanks, all good"})
+json.dump(M, open(os.path.join(d, "kino_mail.json"), "w"))
+check("their confirmation written after the delivery completes it", R.complete(db, quote="Perfect, thanks", ref="<ok@example.invalid>")["ok"])
 check("then it is completed", any(r.get("deal") == db for r in R.register()["completed"]) and R.money()["paid_work_not_completed"] == 0)
 
 # ---------------------------------------------------------------- 6. expenses and net

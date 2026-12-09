@@ -20,13 +20,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 JOBS = r"C:\KinoWorld\jobs"
 BASE = r"C:\ProgramData\kino_bounty"              # sealed: admin + system only (his user cannot change a base)
 LOG = os.path.join(HERE, "kino_bounty.log")
-SOURCES = ("issuehunt", "bountyhub")
+SOURCES = ("issuehunt", "bountyhub", "github")   # 2026-12-09: + fresh labelled GitHub bounties (kino_sources)
 MAX_OPEN, MAX_NEW_DAY = 2, 1
 MAX_CHANGED, MAX_BYTES = 60, 2_000_000
 SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build"}
 ACCOUNT = "kinoverse26-byte"
 DISCLOSE = ("\n\n---\nWritten by Kino, an AI assistant working for Kinoverse (https://kinoverseai.com), account %s. "
-            "I read the issue, made the change and ran the tests I could; I am glad to adjust anything you ask." % ACCOUNT)
+            "The tests section above is written by my tooling from the real run; I am glad to adjust anything you ask." % ACCOUNT)
+DISCLOSE_SHORT = "\n\n_(Kino, an AI assistant working for Kinoverse - account %s)_" % ACCOUNT
+MAX_ROUNDS = 3                 # review rounds with requested changes; a 4th request after 3 updates = polite withdrawal
+TEST_TIMEOUT = 600
+HANDS = None                   # test hook: (cmd, timeout) -> {"ok", "code", "out", "s"}; default = kino_hands.run as user kino
 
 
 def _log(t):
@@ -65,6 +69,16 @@ def _slug(oid):
 def _opps():
     import kino_income as I
     return I
+
+
+def _calib(fn, *a, **k):
+    """2026-12-09 (owner #8: estimates calibrated on real outcomes): kino_calib ledger - never blocks the work"""
+    try:
+        import kino_calib as KC
+        return getattr(KC, fn)(*a, **k)
+    except Exception as e:
+        _log("CALIB-ERR %s %s" % (fn, e))
+        return None
 
 
 def _set(oid, **kw):
@@ -113,6 +127,18 @@ def _docs(repo, branch):
     return "\n\n".join(out)[:14000]
 
 
+def _dh(t):
+    import hashlib
+    return hashlib.sha1(str(t or "").encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def _rules_user(repo, facts, merged, comp, num, talk, docs):
+    return ("PROJECT %s (%s), %d PRs merged in 6 months, %d open PRs naming this issue.\nISSUE #%s: %s\n%s\n\n"
+            "RECENT COMMENTS:\n%s\n\nPROJECT DOCUMENTS:\n%s" % (
+                repo, facts.get("language"), merged, comp, num, facts.get("issue_title"), facts.get("issue_body"),
+                talk or "(none)", docs or "(no contributing documents)"))
+
+
 def qualify(o, brain=None, now=None):
     """-> (status, facts) ; status: qualified | declined | later. GitHub facts by code, the rules by the brain."""
     now = now or time.time()
@@ -123,6 +149,13 @@ def qualify(o, brain=None, now=None):
         if not m:
             return "declined", {"why": "not a GitHub issue"}
         repo, num = m.group(1), int(m.group(2))
+    try:                                              # 2026-12-09 (owner #5): a dead repo is looked up once a week, not per issue
+        import kino_sources as KSRC
+        _alive, _why, _x = KSRC.repo_alive(repo)
+        if not _alive:
+            return "declined", {"why": _why or "repository inactive (cached)"}
+    except Exception as e:
+        _log("ALIVE-ERR %s %s" % (repo, e))
     R = _gh_or("GET", "/repos/" + repo)
     if not R:
         return "declined", {"why": "repository not reachable"}
@@ -150,10 +183,9 @@ def qualify(o, brain=None, now=None):
             return "declined", dict(facts, why="someone already has a pull request for it")
         return "needs_assignment", dict(facts, why="exclusive: free on GitHub; someone must press Claim on bountyhub.dev")
     brain = brain or (lambda s, u: _opps()._brain(s, u))
-    ev = brain(RULES_SYS, "PROJECT %s (%s), %d PRs merged in 6 months, %d open PRs naming this issue.\nISSUE #%s: %s\n%s\n\n"
-                          "RECENT COMMENTS:\n%s\n\nPROJECT DOCUMENTS:\n%s" % (
-                              repo, facts["language"], merged, comp, num, facts["issue_title"], facts["issue_body"],
-                              talk or "(none)", _docs(repo, facts["branch"]) or "(no contributing documents)")) or {}
+    docs = _docs(repo, facts["branch"])
+    facts["docs_hash"] = _dh(docs)
+    ev = brain(RULES_SYS, _rules_user(repo, facts, merged, comp, num, talk, docs)) or {}
     facts["rules"] = ev
     if str(ev.get("ai_allowed")).lower() not in ("yes", "no", "unknown"):
         # 12-09: no answer (the spending ceiling refused the call, or an outage) is NOT a "no" - it is looked at again
@@ -198,6 +230,10 @@ def case(o, ev):
     fee = round(gross * float(getattr(I, "PLATFORM_FEE", {}).get(o["src"], 0.10)), 2)
     funded = str(o.get("pay_state")) in ("escrowed", "funded")
     p = ODDS.get(str(ev.get("odds")).lower(), 0.1) * (1.0 if funded else 0.7)   # a promise, not escrow: may not pay
+    _pr = _calib("prior", o.get("src"), "code") or {}
+    if str(_pr.get("basis", "")).startswith("learned"):   # 2026-12-09: real outcomes replace the fixed odds once there are enough
+        p = float(_pr["p"]) * ODDS.get(str(ev.get("odds")).lower(), 0.1) / ODDS["medium"] * (1.0 if funded else 0.7)
+        p = max(0.01, min(0.95, p))
     net = round(gross - fee, 2)
     exp = round(p * net - compute, 2)
     open_now = sum(1 for x in I._j()["opps"].values() if x.get("status") in ("taken", "pr_open"))
@@ -252,6 +288,12 @@ def qualify_some(n=10, brain=None):
         _set(o["id"], status=st, checked=time.time(), facts=facts, why=facts.get("why", ""),
              case=facts.get("case"))
         _log("QUALIFY %s -> %s %s" % (o["id"], st, str(facts.get("why") or "")[:160]))
+        _ev = facts.get("rules") or {}
+        if _ev:
+            _calib("record_prediction", o["id"], o["src"], "code", odds=_ev.get("odds"),
+                   ev_usd=(facts.get("case") or {}).get("expected_usd"), minutes=_ev.get("minutes"), amount_usd=o.get("amount"))
+        if st == "declined" and _ev:
+            _calib("record_outcome", o["id"], "declined_by_us", src=o["src"], kind="code")
         got += st == "qualified"
     return got
 
@@ -301,7 +343,12 @@ def take(oid=None):
     if not q:
         return {"ok": False, "why": "no qualified bounty"}
     o = max(q, key=lambda o: o.get("net") or o.get("amount") or 0)
-    f = o["bounty"]["facts"]
+    ok, why = revalidate(o, "take")
+    if not ok:                                         # 2026-12-09 (owner #3): re-checked immediately before taking
+        _set(o["id"], status="later" if why.startswith("not enough work room") else "declined", why="re-check before taking: " + why)
+        _log("TAKE-REFUSED %s %s" % (o["id"], why))
+        return {"ok": False, "why": why}
+    f = I._j()["opps"][o["id"]]["bounty"]["facts"]
     sl = _slug(o["id"])
     base = os.path.join(_sealed(BASE), sl)
     if os.path.isdir(base):
@@ -313,49 +360,299 @@ def take(oid=None):
         shutil.rmtree(work, ignore_errors=True)
     _copy_tree(base, work)
     _set(o["id"], status="taken", taken=time.time(), base=base, work=work, sha=sha)
+    _calib("record_outcome", o["id"], "applied", src=o["src"], kind="code")
     _log("TAKE %s -> %s" % (o["id"], work))
     return {"ok": True, "opp": I._j()["opps"][o["id"]]}
 
 
 def drop(oid, why):
-    """he looked closely and cannot do it well: it goes back as declined, with the lesson"""
+    """he looked closely and cannot do it well: it goes back as declined, with the lesson (an open PR: withdrawn politely)"""
+    o = _opps()._j()["opps"].get(oid) or {}
+    if o.get("status") == "pr_open":
+        return withdraw(oid, why)
     _set(oid, status="declined", why="dropped by me: " + str(why)[:300], dropped=time.time())
     lesson(oid, "dropped before a PR: " + str(why)[:300])
     return "dropped - %s" % why
 
 
+# ---------------------------------------------------------------------------------------------------------- re-check
+def _bh_one(bid, fetch=None):
+    fetch = fetch or (lambda u: json.loads(urllib.request.urlopen(urllib.request.Request(
+        u, headers={"User-Agent": "KinoBounty/1.0", "Accept": "application/json"}), timeout=30).read()))
+    try:
+        return fetch("https://api.bountyhub.dev/api/bounties/%s" % bid)
+    except Exception:
+        return None
+
+
+def revalidate(o, stage, brain=None, fetch=None):
+    """2026-12-09 (owner #3: "revalidate eligibility, assignment availability, project rules and capacity immediately before
+    taking an opportunity or submitting work") -> (ok, why). stage: take | submit (a new PR) | update (his open PR).
+    Facts by code; the project's rules re-read by the brain only when their documents changed since he last read them."""
+    b = o.get("bounty") or {}
+    f = dict(b.get("facts") or {})
+    repo, num = f.get("repo"), f.get("issue")
+    if not repo or not num:
+        return False, "no repository facts - qualify it again"
+    R = _gh_or("GET", "/repos/" + repo)
+    if not R:
+        return False, "repository not reachable now"
+    if R.get("archived") or R.get("disabled"):
+        return False, "repository archived"
+    iss = _gh_or("GET", "/repos/%s/issues/%s" % (repo, num)) or {}
+    if iss.get("state") != "open" or iss.get("locked"):
+        if stage != "update":
+            return False, "issue closed or locked now"
+    who = [str((x or {}).get("login")) for x in (iss.get("assignees") or ([iss["assignee"]] if iss.get("assignee") else []))]
+    if who and ACCOUNT not in who:
+        return False, "someone is assigned now (%s)" % ", ".join(who)[:80]
+    if stage in ("take", "submit"):
+        comp = (_gh_or("GET", "/search/issues?q=" + urllib.parse.quote("repo:%s is:pr is:open %s -author:%s" % (repo, num, ACCOUNT)))
+                or {}).get("total_count", 0)
+        if comp > int(f.get("open_prs_naming_issue") or 0):
+            return False, "a competing pull request appeared since I qualified it (%d now)" % comp
+    if o.get("src") == "bountyhub":
+        x = _bh_one(str(o["id"]).split(":", 1)[1], fetch)
+        if x is None:
+            if o.get("live") is False:
+                return False, "no longer listed on BountyHub"
+        else:
+            if x.get("claimed") or x.get("solved") or x.get("retracted") or x.get("isFrozen") or x.get("deletedAt") \
+                    or (x.get("issueState") and x.get("issueState") != "open" and stage != "update"):
+                return False, "no longer open on BountyHub (claimed, solved, withdrawn or frozen)"
+            if x.get("assignee") and ACCOUNT not in json.dumps(x.get("assignee")):
+                return False, "assigned to another developer on BountyHub"
+    docs = _docs(repo, f.get("branch") or R.get("default_branch") or "main")
+    if _dh(docs) != f.get("docs_hash"):
+        brain = brain or (lambda s_, u: _opps()._brain(s_, u))
+        ev = brain(RULES_SYS, _rules_user(repo, f, int(f.get("merged_6m") or 0), int(f.get("open_prs_naming_issue") or 0), num,
+                                          "", docs)) or {}
+        if str(ev.get("ai_allowed")).lower() not in ("yes", "no", "unknown"):
+            return False, "the project's documents changed and I could not re-read them now - again later"
+        if str(ev.get("ai_allowed")).lower() != "yes":
+            return False, "the project's rules changed: AI pull requests not welcome now (%s)" % str(ev.get("why"))[:160]
+        f["docs_hash"], f["rules"] = _dh(docs), dict(f.get("rules") or {}, ai_allowed="yes", why=ev.get("why"))
+        _set(o["id"], facts=f)
+    room, _step = _room()
+    need = max(20, int((b.get("case") or {}).get("steps") or 90) // 3) if stage == "take" else 12
+    if int(room.get("steps") or 0) < need:
+        return False, "not enough work room now (%s steps, needs about %d) - again when room comes back" % (room.get("steps"), need)
+    return True, ""
+
+
+# ---------------------------------------------------------------------------------------------------------- tests
+def _hands(cmd, timeout):
+    if HANDS:
+        return HANDS(cmd, timeout)
+    import kino_hands as KH                            # his own Windows user (not admin), no internet: the project's code
+    return KH.run(cmd, timeout=timeout, max_out=8000)  # never runs as the app
+
+
+def _has(work, *names):
+    return any(os.path.exists(os.path.join(work, n)) for n in names)
+
+
+def _tail(t, n=1):
+    lines = [x for x in str(t or "").splitlines() if x.strip()]
+    return " | ".join(lines[-n:])[:240]
+
+
+def run_tests(work, names):
+    """the project's own tests, really run in his job folder (offline, as his user). Only facts are recorded: the command,
+    its exit code, its time, the end of its output. When a suite cannot run, the exact reason, then legitimate smaller
+    checks (compile / syntax of the changed files). -> {"status": passed|failed|checks_only|not_run, "runs", "not_run"}"""
+    cd = "Set-Location -LiteralPath '%s'; " % work.replace("'", "''")
+    runs, nr = [], []
+
+    def go(kind, cmd, timeout=TEST_TIMEOUT):
+        r = _hands(cd + cmd, timeout) or {}
+        runs.append({"kind": kind, "cmd": cmd, "rc": r.get("code"), "s": r.get("s"), "out": str(r.get("out") or "")[-3000:]})
+        return r
+
+    def tool(t):
+        r = _hands("if (Get-Command %s -ErrorAction SilentlyContinue) { exit 0 } else { exit 3 }" % t, 30) or {}
+        return r.get("code") == 0
+
+    py = [n for n in names if n.endswith(".py") and os.path.isfile(os.path.join(work, n))]
+    js = [n for n in names if n.endswith((".js", ".mjs", ".cjs")) and os.path.isfile(os.path.join(work, n))]
+    pkg = {}
+    try:
+        pkg = json.load(open(os.path.join(work, "package.json"), encoding="utf-8"))
+    except Exception:
+        pass
+    pyproj = ""
+    try:
+        pyproj = open(os.path.join(work, "pyproject.toml"), encoding="utf-8", errors="replace").read()
+    except Exception:
+        pass
+    if py or _has(work, "pytest.ini", "conftest.py", "tox.ini", "setup.py") or "pytest" in pyproj or _has(work, "tests", "test"):
+        if not tool("python"):
+            nr.append("python suite: python is not installed for my user")
+        elif (_hands(cd + "python -c \"import pytest\"", 60) or {}).get("code") == 0:
+            go("suite", "python -m pytest -q -x -p no:cacheprovider")
+        else:
+            nr.append("python suite: pytest is not installed and cannot be installed offline")
+            if _has(work, "tests", "test"):
+                go("suite", "python -m unittest discover -q")
+    test_script = str((pkg.get("scripts") or {}).get("test") or "")
+    if test_script and "no test specified" not in test_script:
+        if not _has(work, "node_modules"):
+            nr.append("npm test: the dependencies (node_modules) are not installed - my job folder has no internet")
+        elif not tool("npm"):
+            nr.append("npm test: npm is not installed for my user")
+        else:
+            go("suite", "npm test --silent")
+    if _has(work, "go.mod"):
+        if tool("go"):
+            go("suite", "$env:GOFLAGS='-mod=mod'; $env:GOPROXY='off'; go test ./...")
+        else:
+            nr.append("go test: Go is not installed for my user")
+    if _has(work, "Cargo.toml"):
+        if tool("cargo"):
+            go("suite", "cargo test --offline")
+        else:
+            nr.append("cargo test: Rust is not installed for my user")
+    if py and tool("python"):
+        go("check", "python -m py_compile " + " ".join("'%s'" % n.replace("'", "''") for n in py[:40]))
+    if js and tool("node"):
+        for n in js[:20]:
+            go("check", "node --check '%s'" % n.replace("'", "''"), 60)
+    suites = [r for r in runs if r["kind"] == "suite"]
+    checks = [r for r in runs if r["kind"] == "check"]
+    if any(r["rc"] not in (0, 5) for r in runs):      # (pytest 5 = no tests collected: not a failure, not a pass)
+        status = "failed"
+    elif suites and all(r["rc"] == 0 for r in suites):
+        status = "passed"
+    elif checks:
+        status = "checks_only"
+    else:
+        status = "not_run"
+    return {"t": time.time(), "status": status, "runs": runs, "not_run": nr}
+
+
+def tests_section(rec):
+    """the PR's tests section - written by code from the recorded run, never by the model"""
+    L = ["### Tests (written by my tooling from the actual run)"]
+    for r in rec.get("runs") or []:
+        res = "passed" if r["rc"] == 0 else ("no tests collected" if r["rc"] == 5 and "pytest" in r["cmd"] else "FAILED")
+        L.append("- `%s` -> exit %s in %s s: %s%s" % (r["cmd"], r["rc"], r.get("s"), res,
+                                                    (" (last line: %s)" % _tail(r["out"])) if _tail(r["out"]) else ""))
+    for w in rec.get("not_run") or []:
+        L.append("- not run: %s" % w)
+    if not (rec.get("runs") or []):
+        L.append("- nothing could be executed in my environment")
+    L.append("Overall: %s." % {"passed": "the project's tests ran and passed", "failed": "a run FAILED (see above)",
+                               "checks_only": "the full test suite did not run; only the checks above",
+                               "not_run": "no test was executed"}.get(rec.get("status"), rec.get("status")))
+    return "\n".join(L)
+
+
+# ---------------------------------------------------------------------------------------------------------- verification
+VERIFY_SYS = (
+    "You are an independent senior reviewer checking an AI-written change BEFORE it is sent to an open-source project. You "
+    "did not write it and you owe it nothing. Judge only from what you are given: the issue, the files changed (and deleted), "
+    "the diff, the recorded test runs (facts from the machine), and the text that will be posted. Reply with ONE JSON object: "
+    "{\"requirements\": \"met|partial|not_met\", \"correct\": \"yes|no|unsure\", \"tests\": \"adequate|weak|missing\", "
+    "\"security\": \"ok|concern\", \"unintended\": \"none or what\", \"compatible\": \"yes|no|unsure\", \"quality\": "
+    "\"good|ok|poor\", \"text_honest\": \"yes|no\", \"ship\": \"yes|no\", \"fix\": \"what must change before sending, short\"}. "
+    "text_honest is no when the posted text claims anything the facts do not support (for example tests passing when they "
+    "were not run). security is concern for secrets, licence problems, deleted or weakened tests, files unrelated to the "
+    "issue, generated junk. ship is yes only when a careful maintainer would reasonably merge it after normal review.")
+
+
+def verify(o, diff, names, deleted, rec, text, kind="new", requests="", brain=None):
+    """-> (ok, verdict). Fail-closed: no answer = not sent (the work is kept for the next try)."""
+    f = (o.get("bounty") or {}).get("facts") or {}
+    brain = brain or (lambda s_, u: _opps()._brain(s_, u))
+    u = ("KIND: %s\nISSUE #%s in %s: %s\n%s\n\n%sFILES CHANGED: %s\nFILES DELETED: %s\n\nRECORDED TEST RUNS:\n%s\n\n"
+         "TEXT TO BE POSTED:\n%s\n\nDIFF:\n%s" % (
+             kind, f.get("issue"), f.get("repo"), f.get("issue_title"), str(f.get("issue_body") or "")[:3000],
+             ("REVIEWER REQUESTS TO ADDRESS:\n%s\n\n" % requests[:3000]) if requests else "", ", ".join(names)[:2000],
+             ", ".join(deleted)[:600] or "(none)", tests_section(rec), str(text)[:4000], str(diff)[:40000]))
+    v = brain(VERIFY_SYS, u) or {}
+    if str(v.get("ship")).lower() not in ("yes", "no"):
+        return False, {"ship": None, "fix": "the independent check gave no answer now (ceiling or outage) - again later"}
+    ok = (str(v.get("ship")).lower() == "yes" and str(v.get("requirements")).lower() != "not_met"
+          and str(v.get("correct")).lower() != "no" and str(v.get("security")).lower() == "ok"
+          and str(v.get("text_honest")).lower() == "yes" and str(v.get("quality")).lower() != "poor"
+          and rec.get("status") != "failed")
+    if rec.get("status") == "failed" and not v.get("fix"):
+        v["fix"] = "a test run failed - fix it (or show it already failed before your change) first"
+    return ok, v
+
+
 # ---------------------------------------------------------------------------------------------------------- pull request
-def pr(oid, title, body):
-    I = _opps()
-    o = I._j()["opps"].get(oid)
-    if not o or o.get("status") != "taken":
-        return {"ok": False, "why": "that bounty is not the one you are working on"}
-    day = time.strftime("%Y-%m-%d")
-    if sum(1 for x in I._j()["opps"].values() if (x.get("bounty") or {}).get("pr_day") == day) >= MAX_NEW_DAY:
-        return {"ok": False, "why": "one new pull request a day - send it tomorrow"}
+def _stage(o, update=False):
+    """a fresh copy of the sealed base (for an update: at his PR branch) with HIS tree on top -> (stage, names, deleted, diff)"""
     b, f = o["bounty"], o["bounty"]["facts"]
-    stage = os.path.join(BASE, _slug(oid) + "-pr")
+    stage = os.path.join(BASE, _slug(o["id"]) + "-pr")
     if os.path.isdir(stage):
         shutil.rmtree(stage, ignore_errors=True)
     shutil.copytree(b["base"], stage, symlinks=False)
-    keep = {n for n in os.listdir(stage) if n == ".git"}
+    if update:
+        fork = "%s/%s" % (ACCOUNT, f["repo"].split("/")[1])
+        _git(["fetch", "https://github.com/%s.git" % fork, b.get("branch") or "kino-fix-%s" % f["issue"]], stage)
+        _git(["checkout", "-B", b.get("branch") or "kino-fix-%s" % f["issue"], "FETCH_HEAD"], stage)
     for n in os.listdir(stage):                       # his tree replaces the base tree (deleted files stay deleted)
-        if n not in keep and n not in SKIP:
+        if n != ".git" and n not in SKIP:
             p = os.path.join(stage, n)
             shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
     _copy_tree(b["work"], stage)
     _git(["add", "-A"], stage)
-    names = [x for x in _git(["diff", "--cached", "--name-only"], stage).splitlines() if x.strip()]
-    if not names:
-        return {"ok": False, "why": "no change in your repo folder yet"}
+    st = [x.split("\t") for x in _git(["diff", "--cached", "--name-status"], stage).splitlines() if x.strip()]
+    names = [x[-1] for x in st if x and not x[0].startswith("D")]
+    deleted = [x[-1] for x in st if x and x[0].startswith("D")]
+    diff = _git(["diff", "--cached"], stage) if st else ""
+    return stage, names, deleted, diff
+
+
+def _guard(stage, names, deleted, diff, oid):
     size = sum(os.path.getsize(os.path.join(stage, x)) for x in names if os.path.isfile(os.path.join(stage, x)))
-    if len(names) > MAX_CHANGED or size > MAX_BYTES:
-        return {"ok": False, "why": "too big a change (%d files, %d bytes) - keep the PR small and focused" % (len(names), size)}
-    diff = _git(["diff", "--cached"], stage)
+    if len(names) + len(deleted) > MAX_CHANGED or size > MAX_BYTES:
+        return "too big a change (%d files, %d bytes) - keep the PR small and focused" % (len(names) + len(deleted), size)
     import kino_github as KG
-    if any(s and s in diff for s in KG._secrets()):
+    if any(s_ and s_ in diff for s_ in KG._secrets()):
         _log("PR-BLOCK secret in diff %s" % oid)
-        return {"ok": False, "why": "the change contains one of your secrets - remove it"}
+        return "the change contains one of your secrets - remove it"
+    return ""
+
+
+def _gate(o, kind, stage, names, deleted, diff, text, requests="", brain=None):
+    """re-check -> real tests -> independent verification. -> (ok, why, rec, verdict)"""
+    ok, why = revalidate(o, "update" if kind == "update" else "submit", brain=brain)
+    if not ok:
+        return False, "re-check before sending: " + why, None, None
+    rec = run_tests(o["bounty"]["work"], names)
+    vok, v = verify(o, diff, names, deleted, rec, text, kind=kind, requests=requests, brain=brain)
+    _set(o["id"], verify={"t": time.time(), "kind": kind, "ok": vok, "verdict": v, "tests": rec})
+    _log("VERIFY %s %s ok=%s tests=%s fix=%s" % (o["id"], kind, vok, rec.get("status"), str(v.get("fix"))[:160]))
+    if not vok:
+        return False, "held back by the independent check (tests: %s): %s" % (rec.get("status"), str(v.get("fix") or v)[:400]), rec, v
+    return True, "", rec, v
+
+
+def pr(oid, title, body, brain=None):
+    """taken -> a NEW pull request; pr_open -> the SAME pull request is updated (review round) or, with no code change, the
+    reviewer is answered. Never a duplicate PR. Every send goes through re-check, real tests and the independent check."""
+    I = _opps()
+    o = I._j()["opps"].get(oid)
+    if not o or o.get("status") not in ("taken", "pr_open"):
+        return {"ok": False, "why": "that bounty is not one you are working on (taken, or a pull request in review)"}
+    if o["status"] == "pr_open":
+        return _update(o, title, body, brain)
+    day = time.strftime("%Y-%m-%d")
+    if sum(1 for x in I._j()["opps"].values() if (x.get("bounty") or {}).get("pr_day") == day) >= MAX_NEW_DAY:
+        return {"ok": False, "why": "one new pull request a day - send it tomorrow"}
+    f = o["bounty"]["facts"]
+    stage, names, deleted, diff = _stage(o)
+    if not names and not deleted:
+        return {"ok": False, "why": "no change in your repo folder yet"}
+    g = _guard(stage, names, deleted, diff, oid)
+    if g:
+        return {"ok": False, "why": g}
+    ok, why, rec, v = _gate(o, "new", stage, names, deleted, diff, "%s\n\n%s" % (title, body), brain=brain)
+    if not ok:
+        return {"ok": False, "why": why}
     br = "kino-fix-%s" % f["issue"]
     _git(["checkout", "-b", br], stage)
     _git(["commit", "-m", str(title)[:120], "-m", "Fixes #%s" % f["issue"]], stage)
@@ -366,11 +663,67 @@ def pr(oid, title, body):
             break
         time.sleep(5)
     _git(["push", "--force", "https://github.com/%s.git" % fork, "HEAD:refs/heads/" + br], stage)
-    p = _gh("POST", "/repos/%s/pulls" % f["repo"], {"title": str(title)[:120], "head": "%s:%s" % (ACCOUNT, br),
-                                                    "base": f["branch"], "body": "%s\n\nFixes #%s%s" % (str(body)[:6000], f["issue"], DISCLOSE)})
-    _set(oid, status="pr_open", pr_url=p.get("html_url"), pr_num=p.get("number"), pr_day=day, pr_t=time.time(), files=names)
-    _log("PR %s -> %s (%d files)" % (oid, p.get("html_url"), len(names)))
-    return {"ok": True, "url": p.get("html_url"), "files": len(names)}
+    p = _gh("POST", "/repos/%s/pulls" % f["repo"], {"title": str(title)[:120], "head": "%s:%s" % (ACCOUNT, br), "base": f["branch"],
+                                                    "body": "%s\n\n%s\n\nFixes #%s%s" % (str(body)[:6000], tests_section(rec),
+                                                                                         f["issue"], DISCLOSE)})
+    _set(oid, status="pr_open", pr_url=p.get("html_url"), pr_num=p.get("number"), pr_day=day, pr_t=time.time(), files=names,
+         branch=br, round=0, seen=[], replied=[], review_new=False)
+    _log("PR %s -> %s (%d files, tests %s)" % (oid, p.get("html_url"), len(names), rec.get("status")))
+    return {"ok": True, "url": p.get("html_url"), "files": len(names), "tests": rec.get("status")}
+
+
+def _reply(o, text):
+    b, f = o["bounty"], o["bounty"]["facts"]
+    _gh("POST", "/repos/%s/issues/%s/comments" % (f["repo"], b["pr_num"]), {"body": str(text)[:6000] + DISCLOSE_SHORT})
+
+
+def _update(o, title, body, brain=None):
+    b, f = o["bounty"], o["bounty"]["facts"]
+    pending = [k for k in (b.get("seen") or []) if k not in (b.get("replied") or [])]
+    requests = "\n".join("[%s%s] %s: %s" % (x.get("kind"), (" " + x["state"]) if x.get("state") else "", x.get("who"),
+                                            str(x.get("body"))[:500]) for x in (b.get("review_items") or [])
+                         if x.get("key") in pending)
+    if not str(body or "").strip():
+        return {"ok": False, "why": "write the short reply to the reviewer in body (what you changed, or your answer)"}
+    stage, names, deleted, diff = _stage(o, update=True)
+    if not names and not deleted:                     # nothing new in the code: an answer only (once per batch)
+        if not pending:
+            return {"ok": False, "why": "you already answered them and nothing new came since - wait for the reviewer"}
+        _reply(o, body)
+        _set(o["id"], replied=list(b.get("replied") or []) + pending, review_new=False, last_reply=time.time())
+        _log("REVIEW-REPLY %s (answer only)" % o["id"])
+        return {"ok": True, "url": b.get("pr_url"), "files": 0, "replied": True}
+    if int(b.get("round") or 0) >= MAX_ROUNDS:
+        return {"ok": False, "why": "%d review rounds already - withdraw politely with bounty_drop, or answer only" % MAX_ROUNDS}
+    g = _guard(stage, names, deleted, diff, o["id"])
+    if g:
+        return {"ok": False, "why": g}
+    ok, why, rec, v = _gate(o, "update", stage, names, deleted, diff, body, requests=requests, brain=brain)
+    if not ok:
+        return {"ok": False, "why": why}
+    k = int(b.get("round") or 0) + 1
+    _git(["commit", "-m", ("Address review (round %d): %s" % (k, title or "requested changes"))[:120]], stage)
+    fork = "%s/%s" % (ACCOUNT, f["repo"].split("/")[1])
+    _git(["push", "https://github.com/%s.git" % fork, "HEAD:refs/heads/" + (b.get("branch") or "kino-fix-%s" % f["issue"])], stage)
+    _reply(o, "%s\n\n%s" % (str(body)[:4000], tests_section(rec)))
+    _set(o["id"], round=k, replied=list(b.get("replied") or []) + pending, review_new=False, last_update=time.time(),
+         files=sorted(set((b.get("files") or []) + names)))
+    _log("PR-UPDATE %s round %d (%d files, tests %s)" % (o["id"], k, len(names), rec.get("status")))
+    return {"ok": True, "url": b.get("pr_url"), "files": len(names), "round": k, "tests": rec.get("status")}
+
+
+def withdraw(oid, why):
+    """a justified withdrawal: one polite comment, his own PR closed, a lesson"""
+    o = _opps()._j()["opps"].get(oid) or {}
+    b, f = o.get("bounty") or {}, (o.get("bounty") or {}).get("facts") or {}
+    if b.get("pr_num"):
+        _gh_or("POST", "/repos/%s/issues/%s/comments" % (f["repo"], b["pr_num"]), {
+            "body": "Thank you for your time and your review. I am closing this pull request: %s.%s" % (str(why)[:400], DISCLOSE_SHORT)})
+        _gh_or("PATCH", "/repos/%s/pulls/%s" % (f["repo"], b["pr_num"]), {"state": "closed"})
+    _set(oid, status="withdrawn", why="withdrawn by me: " + str(why)[:300], withdrawn=time.time())
+    lesson(oid, "withdrew my PR on %s: %s" % (f.get("repo"), str(why)[:300]))
+    _log("WITHDRAW %s %s" % (oid, why))
+    return "withdrawn politely - %s" % why
 
 
 # ---------------------------------------------------------------------------------------------------------- follow-up
@@ -380,8 +733,44 @@ def lesson(oid, text):
                       d.__setitem__("lessons", d["lessons"][-60:])))
 
 
-def sync():
-    """PR state -> merged (payout due, not income) / closed (a lesson, with the reviewers' last words) / review comments seen"""
+DIGEST_SYS = (
+    "You read what maintainers wrote on a pull request that an AI assistant opened. Reply with ONE JSON object: "
+    "{\"asks_change\": true|false, \"changes\": [\"each requested change, short\"], \"question\": \"a question they asked, or empty\", "
+    "\"approved\": true|false, \"no_ai\": true|false, \"declined\": true|false, \"scope_changed\": true|false, "
+    "\"reply_needed\": true|false, \"summary\": \"one line\"}. no_ai: they say AI-written contributions are not welcome here. "
+    "declined: they say they will not accept this change at all. Judge the meaning, in any language.")
+
+
+def _review_items(repo, num):
+    """everything the maintainers wrote: formal reviews (with state), inline review comments (file + line), PR comments"""
+    out = []
+    for r in _gh_or("GET", "/repos/%s/pulls/%s/reviews?per_page=50" % (repo, num)) or []:
+        if (r.get("user") or {}).get("login") == ACCOUNT or (not r.get("body") and r.get("state") in ("COMMENTED", "PENDING")):
+            continue
+        out.append({"key": "r%s" % r.get("id"), "kind": "review", "state": r.get("state"), "who": (r.get("user") or {}).get("login"),
+                    "body": str(r.get("body") or "")[:1500]})
+    for c in _gh_or("GET", "/repos/%s/pulls/%s/comments?per_page=100" % (repo, num)) or []:
+        if (c.get("user") or {}).get("login") == ACCOUNT:
+            continue
+        out.append({"key": "i%s" % c.get("id"), "kind": "inline", "who": (c.get("user") or {}).get("login"),
+                    "path": c.get("path"), "line": c.get("line") or c.get("original_line"), "body": str(c.get("body") or "")[:1000]})
+    for c in _gh_or("GET", "/repos/%s/issues/%s/comments?per_page=100" % (repo, num)) or []:
+        if (c.get("user") or {}).get("login") == ACCOUNT or str((c.get("user") or {}).get("type")) == "Bot":
+            continue
+        out.append({"key": "c%s" % c.get("id"), "kind": "comment", "who": (c.get("user") or {}).get("login"),
+                    "body": str(c.get("body") or "")[:1500]})
+    return out
+
+
+def _fmt(x):
+    w = "%s:%s " % (x.get("path"), x.get("line")) if x.get("kind") == "inline" else ""
+    return "[%s%s] %s%s: %s" % (x["kind"], (" " + x["state"]) if x.get("state") else "", w, x.get("who"), x.get("body"))
+
+
+def sync(brain=None):
+    """PR state -> merged (payout due, not income) / closed (a lesson) / new review words -> read, digested, his next step.
+    A justified withdrawal (they do not want AI work, they will not take it, or still asking changes after MAX_ROUNDS
+    updates) is done here, politely."""
     I = _opps()
     n = 0
     for o in list(I._j()["opps"].values()):
@@ -392,19 +781,40 @@ def sync():
         p = _gh_or("GET", "/repos/%s/pulls/%s" % (f["repo"], b["pr_num"]))
         if not p:
             continue
-        rv = _gh_or("GET", "/repos/%s/issues/%s/comments?per_page=5" % (f["repo"], b["pr_num"])) or []
-        last = [("%s: %s" % ((c.get("user") or {}).get("login"), str(c.get("body"))[:300])) for c in rv[-3:]
-                if (c.get("user") or {}).get("login") != ACCOUNT]
+        items = _review_items(f["repo"], b["pr_num"])
+        last = [_fmt(x)[:300] for x in items[-3:]]
         if p.get("merged_at"):
             _set(o["id"], status="merged", merged=time.time(), review=last)
-            lesson(o["id"], "MERGED by %s - payout due from %s (counted only when it arrives)" % (f["repo"], o["src"]))
+            _calib("record_outcome", o["id"], "merged", src=o["src"], kind="code")
+            lesson(o["id"], "MERGED by %s after %d review round(s) - payout due from %s (counted only when it arrives)" % (
+                f["repo"], int(b.get("round") or 0), o["src"]))
             n += 1
-        elif p.get("state") == "closed":
+            continue
+        if p.get("state") == "closed":
             _set(o["id"], status="pr_closed", closed=time.time(), review=last)
+            _calib("record_outcome", o["id"], "rejected", src=o["src"], kind="code")
             lesson(o["id"], "closed without merge on %s. Their words: %s" % (f["repo"], " | ".join(last) or "(none)"))
             n += 1
-        elif last != b.get("review"):
-            _set(o["id"], review=last, review_new=True)
+            continue
+        seen = set(b.get("seen") or [])
+        new = [x for x in items if x["key"] not in seen]
+        if not new:
+            continue
+        brain_ = brain or (lambda s_, u: I._brain(s_, u))
+        dg = brain_(DIGEST_SYS, "PR %s on %s (round %d of %d)\n\n%s" % (b.get("pr_url"), f["repo"], int(b.get("round") or 0),
+                                                                     MAX_ROUNDS, "\n".join(_fmt(x) for x in new)[:8000])) or {}
+        _set(o["id"], review=last, review_items=(items[-30:]), seen=sorted(seen | {x["key"] for x in new})[-300:],
+             digest=dg or None, review_new=bool(not dg or dg.get("asks_change") or dg.get("reply_needed") or dg.get("question")),
+             review_t=time.time())
+        if dg.get("no_ai"):
+            withdraw(o["id"], "the maintainers prefer contributions not written by an AI - I respect that")
+        elif dg.get("declined"):
+            withdraw(o["id"], "you decided not to take this change - understood")
+        elif dg.get("scope_changed"):
+            withdraw(o["id"], "the scope of the issue changed beyond this pull request - better to start clean")
+        elif dg.get("asks_change") and int(b.get("round") or 0) >= MAX_ROUNDS:
+            withdraw(o["id"], "after %d rounds I have not met what you need, so I will not take more of your time" % MAX_ROUNDS)
+        n += 1
     return n
 
 
@@ -528,7 +938,10 @@ def agenda(now=None):
         row = {"id": o["id"], "title": str(o.get("title") or "")[:120], "url": b.get("pr_url") or o.get("url"),
                "status": st, "due": None, "amount": o.get("amount"), "currency": o.get("currency")}
         if st == "pr_open" and b.get("review_new"):
-            out.append(dict(row, kind="review", rank=0, next_step="a reviewer answered: read it and reply or fix (bounty_pr again)"))
+            dg = b.get("digest") or {}
+            out.append(dict(row, kind="review", rank=0, next_step="a reviewer answered (round %d of %d)%s: fix in the same folder, "
+                            "then bounty_pr with the same id updates the SAME pull request (or answers, with no code change)" % (
+                                int(b.get("round") or 0), MAX_ROUNDS, (" - " + str(dg.get("summary"))[:120]) if dg.get("summary") else "")))
         elif st == "taken":
             out.append(dict(row, kind="in_hand", rank=1, due=float(b.get("taken") or now) + 2 * 86400,
                             next_step="finish the change, test it, then bounty_pr (or bounty_drop with the reason)"))
@@ -557,17 +970,28 @@ def desk_task():
     ls = "; ".join(x["text"] for x in (d.get("lessons") or [])[-5:]) or "none yet"
     if rv:
         b = rv["bounty"]
-        return ("My paid code work (Matsy 09/12: Operation First Revenue). A reviewer answered my pull request %s for '%s' (%s %.0f %s): %s. "
-                "Read it with action read on the PR page, and if they ask for a change, make it in %s and send it again with "
-                "bounty_pr (same id %s). Be brief and polite." % (b.get("pr_url"), rv["title"][:80], rv["src"], rv["amount"],
-                                                                  rv["currency"], " | ".join(b.get("review") or []), b.get("work"), rv["id"]))
+        pend = [x for x in (b.get("review_items") or []) if x.get("key") not in (b.get("replied") or [])]
+        dg = b.get("digest") or {}
+        return ("My paid code work (Matsy 09/12: Operation First Revenue). The maintainers answered my pull request %s for '%s' "
+                "(%s %.0f %s), review round %d of %d.\nWHAT THEY WROTE:\n%s\nMY READING: %s%s\n"
+                "HOW: make the requested changes in %s (the same folder, my branch is kept), run the tests I can, then bounty_pr "
+                "{\"id\": \"%s\", \"title\": \"short\", \"body\": \"my reply to them: what I changed, or my answer\"}. That updates the "
+                "SAME pull request (never a new one); the app re-checks, runs the tests, has the change independently checked and "
+                "writes the tests section itself - I never claim a test I did not run. A question only: bounty_pr with no code "
+                "change answers it. If I cannot meet what they ask, bounty_drop {\"id\", \"why\"} withdraws politely." % (
+                    b.get("pr_url"), rv["title"][:80], rv["src"], rv["amount"], rv["currency"], int(b.get("round") or 0), MAX_ROUNDS,
+                    "\n".join("- " + _fmt(x)[:600] for x in pend[-12:]) or " | ".join(b.get("review") or []),
+                    str(dg.get("summary") or "(not digested)")[:300],
+                    ("; changes asked: " + "; ".join(str(c)[:150] for c in (dg.get("changes") or [])[:8])) if dg.get("changes") else "",
+                    b.get("work"), rv["id"]))
     f = o["bounty"]["facts"]
     return ("My paid code work (Matsy 09/12: Operation First Revenue - first verified revenue). Bounty %s on %s: %.0f %s for "
             "issue #%s of %s - '%s'. The project's rules allow an AI pull request (%s). Plan I made: %s.\n"
             "HOW: if it is not taken yet, action bounty_take {\"id\": \"%s\"} puts the code in my job folder (no internet there: read "
             "and test offline; node_modules are not installed). Read the code, make the SMALLEST correct change, add or fix a test, "
-            "run what tests I can. Then bounty_pr {\"id\", \"title\", \"body\"} - body: what was wrong, what I changed, how I "
-            "tested. The app adds that I am an AI. If I see I cannot do it well: bounty_drop {\"id\", \"why\"} (no shame - a "
+            "run what tests I can. Then bounty_pr {\"id\", \"title\", \"body\"} - body: what was wrong and what I changed. The app "
+            "re-checks the bounty, runs the project's tests itself, has the change checked independently and writes the tests "
+            "section from the real run (never claim a test in the body). The app adds that I am an AI. If I see I cannot do it well: bounty_drop {\"id\", \"why\"} (no shame - a "
             "lesson). Merged = payout DUE, not money yet. My last lessons: %s" % (
                 o["src"], f["repo"], o["amount"], o["currency"], f["issue"], f["repo"], f["issue_title"],
                 str((f.get("rules") or {}).get("why"))[:200], str((f.get("rules") or {}).get("plan"))[:300], o["id"], ls))

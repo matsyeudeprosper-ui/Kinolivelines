@@ -47,6 +47,9 @@ ACCOUNTS = {
     "basedagents": {"status": "needs_owner", "need": "reported claim deposit - owner must authorise any deposit"},
     "promotedby": {"status": "needs_owner", "need": "agent registration with an email + payout (Stripe Connect or a Base USDC address) - owner picks"},
     "makefun": {"status": "needs_owner", "need": "a Solana wallet: sign-in and prize claims are wallet signatures - owner must authorise"},
+    # 2026-12-09 (owner #5, kino_sources): read-only, no new account
+    "github": {"status": "ready", "need": "Kino's own GitHub (kinoverse26-byte); payment method confirmed with the maintainer before work"},
+    "hn_freelance": {"status": "ready", "need": "none - leads answered by email from his own address"},
 }
 
 
@@ -172,7 +175,18 @@ def _from_makefun():
     return out
 
 
-SOURCES = {"jobbi": _from_jobbi, "promotedby": _from_promotedby, "makefun": _from_makefun}
+def _from_github():
+    import kino_sources as S
+    return S.from_github()
+
+
+def _from_hn():
+    import kino_sources as S
+    return S.from_hn_freelance()
+
+
+SOURCES = {"jobbi": _from_jobbi, "promotedby": _from_promotedby, "makefun": _from_makefun,
+           "github": _from_github, "hn_freelance": _from_hn}         # 2026-12-09 owner #5: wider, fresher sources
 
 
 def _screen(o):
@@ -183,7 +197,11 @@ def _screen(o):
         return False, "human lane (Kino is not a human worker)"
     if o.get("amount", 0) <= 0:
         return False, "no reward"
-    if not any(o.get("rail", "").startswith(r) for r in REAL_RAILS):
+    if o.get("kind") == "lead":
+        return False, "a lead for an offer, not a bounty"
+    if o.get("src") == "github" and o.get("rail") == "to_confirm":
+        pass                               # the maintainer pays directly; the method is confirmed before any work
+    elif not any(o.get("rail", "").startswith(r) for r in REAL_RAILS):
         return False, "not real money (%s)" % o.get("rail")
     if o.get("pay_state") not in ("escrowed", "funded", "promised"):
         return False, "payment state %s" % o.get("pay_state")
@@ -248,6 +266,8 @@ def discover():
             if old is None:
                 seen_new += 1
                 o.update({"first": now, "status": "eligible" if ok else "rejected", "why": why})
+                if o.get("kind") == "lead":
+                    o["status"] = "lead"           # for his sales work (an offer by email), never the bounty pipeline
                 d["opps"][o["id"]] = o
                 _bump(d, "discovered")
                 if ok:
@@ -432,6 +452,11 @@ def block(lang="en"):
 
 def run_once(brain=None):
     r = discover()
+    try:                                   # 2026-12-09 (owner #5): dead repos and barren sources set aside before any brain call
+        import kino_sources as S
+        r["prefilter"] = S.prefilter()
+    except Exception as e:
+        _log("PREFILTER failed: %s" % str(e)[:200])
     n = evaluate(brain=brain)
     try:                                   # 2026-12-09 (owner #1): qualified bounties become real assignments (kino_bounty)
         import kino_bounty as KB

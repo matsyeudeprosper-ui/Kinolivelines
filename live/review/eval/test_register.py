@@ -23,6 +23,8 @@ K.OPTOUT, K.STORE, K.LOG = [os.path.join(d, n) for n in ("o.json", "p.json", "l.
 K._LK = threading.Lock()
 R.DEALS, R._LK, R._PAYLK = os.path.join(d, "deals.json"), threading.RLock(), threading.RLock()
 R.HERE = d                                   # their messages / our offers / cost lines: temp files, never the live ones
+R.PAYOUTS, R._POLK = os.path.join(d, "payouts.json"), threading.RLock()
+R.JUDGE = lambda kind, words, terms: True    # meaning reader faked (identity, time and version stay real code)
 I.STORE, I.LOG = os.path.join(d, "inc.json"), os.path.join(d, "inc.log")
 mode = {"v": "down"}
 
@@ -76,18 +78,22 @@ check("opt-out lands in declined", any(x["email"] == C for x in R.register()["de
 did = R.deal("Synth Bakery", "one-page site", 59, "EUR", ref=B)["id"]
 # 2026-12-09 (owner point 5): accepted only with the customer's own written yes - intentional change, the test gives it
 check("accepted without their written yes is refused", R.move(did, "accepted")["ok"] is False)
-json.dump({"received": [{"id": "<m1@example.invalid>", "from": "Synth Bakery <%s>" % B, "subject": "Re: site",
+# 2026-12-09 (owner point 6): a yes accepts one offer version it came AFTER - the offers carry their sent time now
+json.dump({"received": [{"id": "<m1@example.invalid>", "from": "Synth Bakery <%s>" % B, "subject": "Re: site", "t": now - 600,
                          "text": "OK for the one-page site at 59 EUR, go ahead"},
-                        {"id": "<m2@example.invalid>", "from": C, "subject": "Re: site", "text": "Yes we agree, let's do it"}],
-           "sent": [{"to": C, "subject": "offer", "text": "One-page site: 59 EUR, delivered in 3 days."}]},
+                        {"id": "<m2@example.invalid>", "from": C, "subject": "Re: site", "t": now - 500, "text": "Yes we agree, let's do it"}],
+           "sent": [{"to": C, "t": now - 3600, "subject": "offer", "text": "One-page site: 59 EUR, delivered in 3 days."},
+                    {"to": B, "t": now - 3600, "subject": "offer", "text": "One-page site: 59 EUR."}]},
           open(os.path.join(d, "kino_mail.json"), "w"))
 check("words they never wrote are refused", R.accept(did, "yes for 99 EUR", ref="<m1@example.invalid>")["ok"] is False)
 check("their real words accept the deal", R.accept(did, "OK for the one-page site at 59 EUR", ref="<m1@example.invalid>")["ok"])
 m = R.money()
 check("an accepted deal is promised, not received", m["promised_usd"] > 0 and m["received_usd"] == 0)
 check("paid without proof is refused", R.paid(did, "")["ok"] is False and R.money()["received_usd"] == 0)
-check("paid with proof is received", R.paid(did, "SYNTH-1")["ok"] and R.money()["received_usd"] > 0)
-check("paid twice is refused, no double income", R.paid(did, "SYNTH-1")["ok"] is False and len(I._j()["ledger"]) == 1)
+# 2026-12-09 (owner point 6, intentional change): a free proof string is not evidence; the owner's own confirmation is
+check("paid with a free proof string is refused", R.paid(did, "SYNTH-1")["ok"] is False and R.money()["received_usd"] == 0)
+check("owner-confirmed manual payment is received", R.owner_paid(did, "SYNTH-1", 59, "EUR")["ok"] and R.money()["received_usd"] > 0)
+check("paid twice is refused, no double income", R.owner_paid(did, "SYNTH-1", 59, "EUR")["ok"] is False and len(I._j()["ledger"]) == 1)
 print("4. won job -> deal -> Whop link -> Whop-confirmed payment (fake Whop, no network)")
 calls, WSTORE = [], {"checkouts": [], "payments": []}
 fw = types.ModuleType("kino_whop")
