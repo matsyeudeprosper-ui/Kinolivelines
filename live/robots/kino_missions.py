@@ -104,7 +104,36 @@ def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repe
     mid = _mut(f)
     if mid:
         threading.Thread(target=_name_it, args=(mid, what, lang), daemon=True).start()
+        _reserve(mid)
     return mid
+
+
+def _reserve(mid, by=None):
+    """2026-12-09 (owner #2): each accepted mission holds its own room - execution + verification + recovery - until its
+    deadline; nobody else may use it. Shadow while capacity_mode is not "on" (recorded, never blocks). Never fails the job."""
+    if not os.path.normcase(os.path.abspath(STORE)) == os.path.normcase(os.path.join(HERE, "kino_missions.json")):
+        return                        # a test's temp store: never touch the live reservations
+    try:
+        import kino_spend_guard as _G
+        try:
+            import kino_commit as _KCr
+            n = int(_KCr.sitting_steps())
+        except Exception:
+            n = 20
+        _G.mission_reserve(mid, exec_usd=n * _G.STEP_USD, verify_usd=5 * _G.STEP_USD,
+                           deadline=float(by) if by else time.time() + 48 * 3600, note="mission")
+    except Exception:
+        pass
+
+
+def _release(mid, why):
+    if not os.path.normcase(os.path.abspath(STORE)) == os.path.normcase(os.path.join(HERE, "kino_missions.json")):
+        return
+    try:
+        import kino_spend_guard as _G
+        _G.mission_release(mid, why)
+    except Exception:
+        pass
 
 
 def choices(lines):
@@ -1026,6 +1055,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                                  "why": str(note or tell or "")[:200], "from": m.get("status")})
                 if status in ("done", "stuck", "cancelled"):
                     m["closed_t"] = now
+                    threading.Thread(target=_release, args=(mid, "done" if status == "done" else "cancelled"), daemon=True).start()   # owner #2: unused room back (own thread: never under this lock)
                     if status in ("stuck", "cancelled") and m.get("paid") and m.get("ref"):
                         out["_refund_check"] = status
                     if status in ("stuck", "cancelled"):   # 2026-12-06: the promise behind it was not kept (released if they asked)

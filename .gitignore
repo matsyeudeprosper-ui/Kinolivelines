@@ -424,3 +424,4 @@ live/robots/kino_agenda_dates.json
 live/robots/kino_sources*.json
 live/robots/kino_reserve*.json
 live/robots/kino_capacity*.json
+live/robots/kino_reservations.json
