@@ -150,6 +150,10 @@ Kinds of act (one never implies a heavier one): contact (write to / call someone
 purchase (pay or order), disclose (share their personal details), commit (sign, book, accept something binding),
 publish (put something online in their name - on their own site or page - with nothing to pay; the recipient is that place).
 Read the person's message in its context. A yes covers only what was actually proposed to them or what they said themselves.
+A person who asks for a change to THEIR OWN thing (their site, page, document, image, file) is giving the go to make it and
+put it in place there, the way a client's request is a freelancer's go: that ask is a yes to publish it on that place of theirs.
+It is not a yes to anything that binds them or reaches other people - spending, a commitment, contacting someone in their
+name, sharing their details each need their own clear yes.
 A general yes, a yes to something else, politeness, or a question is NOT an authorisation. Never fill a gap in their favour.
 JSON only: {"about_this_mission": true|false, "acts": [the kinds they clearly said yes to - maybe none],
 "amount_eur": the highest amount they agreed to spend or commit, or null if they named / accepted none,
@@ -188,6 +192,8 @@ def grant(scope, uid, cid, acts, quote, max_eur=None, fields=(), counterpart="",
     acts = [a for a in acts if a != "research"]
     if not acts:
         return "say which kind, in \"acts\" (a list): %s" % ", ".join(ACTS[1:])
+    # 2026-12-09: publishing / changing THEIR OWN page or file is "publish" - "commit" is a binding promise to a third party
+    # with an amount; the money/recipient checks below are for those only
     money = [a for a in acts if a in ("purchase", "commit")]
     if money and max_eur is None:
         return "a %s needs the amount they agreed (max_eur)" % "/".join(money)
@@ -230,8 +236,14 @@ def grant(scope, uid, cid, acts, quote, max_eur=None, fields=(), counterpart="",
         ok_acts |= {i for a in ok_acts for i in IMPLIES.get(a, ())}
         miss = [a for a in acts if a not in ok_acts]
         if miss:
-            return "refused: their words do not say yes to: %s (%s). Ask them plainly for exactly that." % (
-                ", ".join(miss), str(verdict.get("why") or "")[:120])
+            # 2026-12-09 (a client's publish stalled 4 tries: he asked for "commit" while her words said yes to publish) - say
+            # what their words DO allow, so he records that instead of asking her a yes she already gave
+            _do = sorted(ok_acts - {"research"})
+            return "refused: their words do not say yes to: %s (%s).%s" % (
+                ", ".join(miss), str(verdict.get("why") or "")[:120],
+                (" Their words DO say yes to: %s - record exactly that (acts) and go on." % ", ".join(_do)) if _do
+                else " When it is a change they asked for on their own page or file, their ask is the go - quote that ask"
+                     " of theirs. Otherwise ask them plainly for exactly that.")
         if max_eur is not None:
             try:
                 amt = float(verdict.get("amount_eur"))

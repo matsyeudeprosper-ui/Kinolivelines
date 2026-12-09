@@ -312,6 +312,50 @@ ALWAYS_D = ALWAYS + ("SUR LA SCÈNE DE TA TÊTE", "ON THE STAGE OF YOUR MIND", "
                      "WHAT REALLY HAPPENED INSIDE YOU", "CE QUE TU AS LU CE MATIN",
                      "TON APPARENCE ET TON ÉCRAN")   # 2026-12-06 world awareness; 2026-12-05 owner: he always knows his own gaps and their cause       # 2026-11-22 (v6 item 6): your history with them           # what he likes is part of who he is - always known
 
+# 2026-12-09 (life threads; switch kino_economy_config.json "life_threads" = "on"). ALWAYS_D had grown past `keep`: about
+# twenty always-blocks fought for twelve places, so what touched the moment never got in, and neither did the person's life
+# (their worries, what they wait for) nor most of his own (what is on his mind, his day). One ranking instead:
+#  MUST       safety / privacy / honesty - never dropped: what they asked once for all, what he promised (kept or let slip),
+#             that they cannot write to him, alone mode, his read of them, how they told him he talks, his own gaps and their
+#             cause (owner 12-05), what they see of him (12-08), a joke that hurt, his worry for them
+#  reserved   one place for THEIR life (kino_human3 LIFE_HEAD first), one for HIS own life, picked by meaning from what he holds
+#  the rest   by meaning to the moment, with a fixed lean (CORE_LEAN) for what was "always" before - comparable to a block
+#             that touches the moment, so it no longer outranks everything
+# The model still decides whether to say any of it; this only makes sure he can see it.
+MUST = ("Ta lecture de lui", "Your read of him", "Ce qu'il t'a demandé une fois pour toutes", "Ce que tu lui as dit que tu ferais",
+        "Ce que tu avais promis et laissé filer", "Il ne peut plus t'écrire", "TU ES EN MODE SEUL", "Ce qu'il t'a déjà dit sur ta façon",
+        "WHAT REALLY HAPPENED INSIDE YOU", "TON APPARENCE ET TON ÉCRAN", "Ne plaisante plus sur", "Tu t'inquiètes")
+CORE = tuple(p for p in ALWAYS_D if not p.startswith(MUST))
+CORE_LEAN = 6.0
+PERSON_LIFE = ("THEIR LIFE, WHAT YOU CARRY FOR THEM", "In his life, something he told you", "Coming up for him soon",
+               "Questions left hanging", "Sa vie :")
+OWN_LIFE = ("Toi, maintenant", "SUR LA SCÈNE DE TA TÊTE", "ON THE STAGE OF YOUR MIND", "Le fil de tes pensées",
+            "Your train of thought", "ON YOUR OWN MIND THESE DAYS", "TA JOURNÉE, TELLE QU", "YOUR DAY, AS IT REALLY",
+            "WHAT HAS BEEN TURNING IN YOUR MIND", "WHAT YOU NOTICED IN YOURSELF", "HOW YOU HAVE BEEN THESE DAYS",
+            "SOMETHING YOU MADE", "WHO YOU ARE RIGHT NOW, IN THREE PARTS", "BETWEEN YOUR TALKS YOUR MIND KEPT GOING",
+            "QUI TU ES, COMME TU TE VOIS", "WHO YOU ARE, AS YOU SEE", "Tes goûts", "Your tastes")
+
+
+def life_on():
+    try:
+        import kino_human3 as _KH3
+        return _KH3.life_mode() == "on"
+    except Exception:
+        return False
+
+
+def reserve(blocks, score, chosen=()):
+    """the two reserved places: [index of their life block, index of his own-life block] (None when there is none) -
+    their life: the kino_human3 block first, else the closest by meaning; his own: the closest by meaning"""
+    out = []
+    for heads, first in ((PERSON_LIFE, PERSON_LIFE[0]), (OWN_LIFE, None)):
+        C = [i for i, b in enumerate(blocks) if b.startswith(heads) and i not in chosen and i not in out]
+        if not C:
+            out.append(None)
+            continue
+        out.append(max(C, key=lambda i: (bool(first) and blocks[i].startswith(first), score(i), -i)))
+    return out
+
 
 def memfocus(mem, cue, keep=12, gist=150, tier2=6):
     """round 6 (working memory): people recall what fits the moment; the rest is a vague awareness. What touches the
@@ -339,6 +383,28 @@ def memfocus(mem, cue, keep=12, gist=150, tier2=6):
         sim = _KR.scores(cue, blocks, wait_s=3.0)
     except Exception:
         sim = None
+    if life_on():                                      # 2026-12-09: one ranking + the two reserved places (see MUST above)
+        near = {}
+        for i, b in enumerate(blocks):
+            s = 2.0 * min(4, len(cw & _w(b)))
+            if sim and i in sim:
+                s = max(s, 20.0 * max(0.0, sim[i] - 0.35))
+            near[i] = s
+        must = [i for i, b in enumerate(blocks) if b.startswith(MUST)]
+        res = [i for i in reserve(blocks, lambda i: near[i], must) if i is not None]
+        chosen = must + res
+        rest = sorted((i for i in range(len(blocks)) if i not in chosen),
+                      key=lambda i: -(near[i] + (CORE_LEAN if blocks[i].startswith(CORE) else 0.0) - 0.01 * i))
+        n = max(0, keep - len(chosen))
+        top = set(chosen + rest[:n])
+        second = set(rest[n:n + tier2]) if gist > 0 else set()
+        out = []
+        for i, b in enumerate(blocks):
+            if i in top or (gist > 0 and len(b) <= gist and i in second):
+                out.append(b)
+            elif i in second:
+                out.append(b[:gist].rsplit(" ", 1)[0] + " …")
+        return "\n".join(out)
     sc = []
     for i, b in enumerate(blocks):
         s = 2.0 * min(4, len(cw & _w(b)))

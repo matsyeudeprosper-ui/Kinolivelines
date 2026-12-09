@@ -28640,6 +28640,12 @@ def _ops_kino(pm, uid, ctx, now):
                              kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.mission_task(),
                                      "project": "client missions", "lane": "mis", "care": "missions",
                                      "why": "people count on me"}, daemon=True).start()
+        _qm = _KWk.quick_now(now) if (pm == "kino" and hasattr(_KWk, "quick_now")) else False
+        if _qm:                                  # 2026-12-09 (owner: small asks = "ask -> done within minutes"): ONE job, own lane
+            threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),
+                             kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.quick_task(_qm),
+                                     "project": "", "lane": "quick", "care": "quick",
+                                     "why": "a small job someone is waiting for"}, daemon=True).start()
     except Exception:
         pass
     if pm == "kino" and now - _MAIL_T.get("t", 0) > 300:   # 2026-11-01 (kino_mail): his mailbox, every 5 min

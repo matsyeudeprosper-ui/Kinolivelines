@@ -65,8 +65,10 @@ def _alike(a, b, bar):
         return False
 
 
-def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repeat_h=None, budget=0.0, est=None, pre=None):
+def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repeat_h=None, budget=0.0, est=None, pre=None, quick=False):
     """budget (12/11) = the part of a paid job the client prepaid for others (provider, helper, item) - Kino may spend up to it
+    quick (2026-12-09 quick lane): a small, clear job read as ready now - marked for the quick lane at birth; it does not wait
+    behind the workload limit, but a person never has more than one quick job at a time (checked here, under the lock)
     est (2026-12-09, owner: capacity by the job's real nature): the estimate admit() already made and checked; without one
     (a paid card, a promise turned job) it is made in the background and the room reserved from it"""
     what = " ".join(str(what or "").split())[:600]
@@ -97,12 +99,15 @@ def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repe
             if what not in _same["what"]:
                 _same["what"] = (_same["what"] + " | " + what)[:900]
             return _same["id"]
-        if sum(1 for m in M if m["uid"] == uid and active(m)) >= MAX_OPEN_PER_PERSON:
+        _q = bool(quick) and not any(m["uid"] == uid and _quick_live(m) for m in M)
+        if sum(1 for m in M if m["uid"] == uid and active(m)) >= MAX_OPEN_PER_PERSON and not _q:
             return None
         mid = "m" + os.urandom(4).hex()
         M.append({"id": mid, "uid": uid, "cid": cid, "name": str(name)[:60], "lang": lang, "what": what, "ref": ref,
                   "eur": float(eur or 0), "paid": bool(paid), "status": "open", "t": time.time(), "next_t": time.time(),
                   "repeat_h": float(repeat_h) if repeat_h else None, "log": [], "budget_eur": float(budget or 0)})
+        if _q:
+            M[-1]["quick"] = {"t": time.time(), "by": "estimate", "tries": 0}
         pk = (est or {}).get("fit", {}).get("pre") if isinstance((est or {}).get("fit"), dict) else None
         p = _pre_take(d, pre=pre or pk, ref=ref) if (pre or pk or ref) else None
         e2 = est
@@ -199,8 +204,12 @@ several systems together, a technical study), watch (look again every day / repe
 complexity 0-1 (0 = the obvious way, 1 = unknown way, costly mistakes); deps = how many outside parties or replies the job
 waits on (0 if none); verify = light | normal | strict (strict = money, publishing, something hard to undo);
 deadline_h = hours from NOW until the time the PERSON asked for, ONLY if they stated a date, a time or "today"/"tonight"/
-"tomorrow" (null if they did not); urgent = true if they said it is urgent without a time.
-JSON only: {"kind": "...", "complexity": 0.0, "deps": 0, "verify": "normal", "deadline_h": null, "urgent": false, "why": "few words"}"""
+"tomorrow" (null if they did not); urgent = true if they said it is urgent without a time;
+ready_now = true only if it can be done and finished in a few minutes of work, right now: small and clear, everything needed
+is already known or already made, no question to ask anyone and no outside reply to wait for (e.g. change a word or a price
+in something that exists, publish or re-send a version that is ready, redraw one small image, a short lookup, a go-ahead to
+do or publish what was already prepared) - false for anything larger, unclear, or that waits on someone.
+JSON only: {"kind": "...", "complexity": 0.0, "deps": 0, "verify": "normal", "deadline_h": null, "urgent": false, "ready_now": false, "why": "few words"}"""
 _HIST = {"t": 0.0, "by": {}}
 _OFFERS = {}                      # (uid, cid) -> the later time offered for an ask that did not fit (their yes brings it back)
 
@@ -275,7 +284,8 @@ def estimate(what, kind=None, ask=None, paid=False, deadline=None, now=None):
     if deadline:
         dl, dl_basis = float(deadline), "the time already given"
     return {"kind": k, "steps": max(1, steps), "verify_steps": vs, "deps": deps, "deadline": round(dl), "deadline_basis": dl_basis,
-            "basis": basis, "c": round(c, 2), "read": bool(j), "t": round(now), "done_steps": 0.0}
+            "basis": basis, "c": round(c, 2), "read": bool(j), "t": round(now), "done_steps": 0.0,
+            "quick": bool(j and j.get("ready_now") is True and deps == 0)}     # 12-09 quick lane: the same reading, no extra call
 
 
 def _usd(est):
@@ -646,6 +656,7 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadlin
                 _mut(_ok)
                 update(same, note="SCOPE CHANGE AGREED by them: " + what[:600], status="open", next_h=0)
                 wake(same)
+                _quick_join(same, _et, _eb, "their go in the chat")
                 return {"ok": True, "mid": same, "joined": True, "why": "change agreed"}
             if not wait:
                 update(same, change={"what": wid, "kind": info.get("kind"), "approved": False, "by": "asked in the chat"})
@@ -663,9 +674,11 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadlin
             _mut(lambda d: [x.update(revisions=n + 1, reopened_t=time.time()) for x in d["missions"] if x["id"] == same])
             update(same, note="REVISION %d of %d (included in the price): %s" % (n + 1, REVISIONS_INCLUDED, what[:900]), status="open", next_h=0)
             wake(same)
+            _quick_join(same, _et, _eb, "follow-up in the chat")
             return {"ok": True, "mid": same, "joined": True, "why": "revision %d" % (n + 1)}
         update(same, note="New request in the chat, same project: " + what[:900], status="open", next_h=0)
         wake(same)
+        _quick_join(same, _et, _eb, "follow-up in the chat")
         return {"ok": True, "mid": same, "joined": True, "why": "same project"}
 
     def no(why, offer=None):
@@ -677,7 +690,9 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadlin
         return r
 
     if sum(1 for m in for_uid(uid) if active(m)) >= MAX_OPEN_PER_PERSON:
-        return no("%d jobs already active for this person - technical workload limit, one must finish first" % MAX_OPEN_PER_PERSON)
+        _et.join(20)                           # 12-09 quick lane: a small job ready now does not wait behind the workload limit
+        if not (quick_on() and (_eb.get("e") or {}).get("quick") and not has_quick(uid)):   # (one quick job per person at most)
+            return no("%d jobs already active for this person - technical workload limit, one must finish first" % MAX_OPEN_PER_PERSON)
     if goodwill is None:
         try:
             import kino_economy as KE
@@ -712,7 +727,7 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadlin
         return _pend(uid, cid, what, name, lang, deadline, est,
                      "the work room could not be measured" if F.get("unknown") else "the job's size could not be read", waiter=_wt)
     est["fit"] = {"ok": F["ok"], "mode": mode, "why": F.get("why") or ""}
-    mid = create(uid, cid, what, name=name, lang=lang, est=est)
+    mid = create(uid, cid, what, name=name, lang=lang, est=est, quick=bool(est.get("quick") and quick_on()))
     if not mid:
         return no("the job system did not accept it")
     _offer_pop(uid, cid)
@@ -724,6 +739,8 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadlin
                 _mut(lambda d: [x.__setitem__("cap", dict(e2, done_steps=float((x.get("cap") or {}).get("done_steps") or 0)))
                                 for x in d["missions"] if x["id"] == mid])
                 _replan(mid)
+                if e2.get("quick"):            # 12-09 quick lane: read late as small and ready -> the quick lane takes it
+                    mark_quick(mid, "estimate")
         threading.Thread(target=_later, daemon=True).start()
     rr = ((get(mid) or {}).get("cap") or {}).get("reserved") or {}
     if rr and rr.get("unknown") and mode == "on":   # 12-09 review #2: the guard stayed in error at the hold - no firm time
@@ -1420,7 +1437,202 @@ def for_uid(uid):
 
 def due(now=None):
     now = now or time.time()
-    return [m for m in _load()["missions"] if m["status"] in OPEN and float(m.get("next_t") or 0) <= now]
+    _qo = quick_on()
+    return [m for m in _load()["missions"] if m["status"] in OPEN and float(m.get("next_t") or 0) <= now
+            and not (_qo and quick_held(m, now))]     # 12-09: a job the quick lane holds is not the missions lane's
+
+
+# ------------------------------------------------------------------ 2026-12-09 QUICK LANE (owner: "a small client request
+# should feel like ask -> done within minutes"). Measured before: the missions lane ran one sitting at a time, at least 600 s
+# apart, with every due job in one block - small asks drifted (an avatar, polishing a local copy, never publishing). Now a job
+# read as small and ready NOW (the same estimate reading admit() already makes - its "ready_now", never words matched) is
+# marked "quick" and done by its own lane (kino_work.quick_now / the "quick" care): ONE job, a few steps, finished only when
+# the result is seen at its real destination, else handed back to the missions lane with notes. Switch "quick_lane" in
+# kino_economy_config.json ("on" / "off", read at call time; absent = off - nothing here changes behaviour while off).
+CONFIG = os.path.join(HERE, "kino_economy_config.json")
+QUICK_HOLD_S = 1200              # a quick sitting holds its job at most 20 min (a crash frees it after that)
+QUICK_COOLDOWN_S = 900           # a job handed back by the quick lane is not taken by it again for 15 min
+QUICK_MAX_TRIES = 2              # ... and at most twice in all; after that it is the missions lane's only
+QUICK_ACCEPT = ("the result is seen at its real destination (the live page fetched and showing the change, the file posted "
+                "in their chat, the email in the sent box) - a changed local copy alone is not done")
+
+
+def quick_on():
+    try:
+        return str(json.load(io.open(CONFIG, encoding="utf-8")).get("quick_lane") or "off").strip().lower() == "on"
+    except Exception:
+        return False
+
+
+def _quick_live(m):
+    """marked quick, still open, and not handed back (the quick lane's to do, or doing)"""
+    q = m.get("quick") or {}
+    return bool(q) and m.get("status") in OPEN and int(q.get("tries") or 0) < QUICK_MAX_TRIES
+
+
+def quick_running(m, now=None):
+    q = m.get("quick_run") or {}
+    return bool(q) and (now or time.time()) - float(q.get("t") or 0) < QUICK_HOLD_S
+
+
+def quick_held(m, now=None):
+    """the quick lane holds this job: it is doing it, or it is marked and the quick lane may still take it"""
+    if m.get("status") not in OPEN:
+        return False
+    if quick_running(m, now):
+        return True
+    q = m.get("quick") or {}               # never starves: a mark the quick lane did not take in 20 min is everyone's again
+    return bool(q) and int(q.get("tries") or 0) < QUICK_MAX_TRIES and not m.get("pending_verify") \
+        and (now or time.time()) - float(q.get("t") or 0) < QUICK_HOLD_S
+
+
+def has_quick(uid):
+    """anti-abuse: one quick job per person at a time"""
+    return any(m["uid"] == uid and _quick_live(m) for m in _load()["missions"])
+
+
+def mark_quick(mid, by="estimate"):
+    """a job becomes the quick lane's and due now (a follow-up read as small and ready, or their go). -> True if marked"""
+    if not quick_on():
+        return False
+    def f(d):
+        m = next((x for x in d["missions"] if x["id"] == mid), None)
+        if m is None or m["status"] not in OPEN or m.get("pending_verify"):
+            return False
+        if any(x["uid"] == m["uid"] and x["id"] != mid and _quick_live(x) for x in d["missions"]):
+            return False                       # this person already has a quick job: this one stays in the missions lane
+        m["quick"] = {"t": time.time(), "by": str(by)[:60], "tries": 0}     # each new ask of theirs is a new try (the
+        if not quick_running(m):                                          # 15-min cool-down after a hand-back still holds)
+            m.pop("quick_run", None)
+        if m["status"] == "waiting":           # their go / their new ask is the answer the job was waiting for
+            m["status"] = "open"
+        m["next_t"] = min(float(m.get("next_t") or 0), time.time())
+        m["log"].append({"t": time.time(), "kind": "note", "text": "quick lane: small and ready now (%s)" % str(by)[:60]})
+        m["log"] = m["log"][-60:]
+        return True
+    try:
+        return bool(_mut(f))
+    except Exception:
+        return False
+
+
+def _quick_join(mid, et, eb, by):
+    """a joined ask (same project, revision, agreed change): its estimate is already running - when it reads small and ready,
+    the job goes to the quick lane (no extra model call; its own thread, never in the reply's path)"""
+    if not quick_on():
+        return
+
+    def w():
+        et.join(30)
+        if (eb.get("e") or {}).get("quick"):
+            mark_quick(mid, by)
+    threading.Thread(target=w, daemon=True).start()
+
+
+ANSWERED_SYSTEM = """A job an assistant does for a person is about to be put on hold, waiting. Below: the job, what it would
+wait for (often a question to the person), its recent history, and the conversation with the person (most recent last; any
+language). Say whether the person ALREADY gave that answer, that information or that decision in the conversation, or
+already told the assistant to go ahead (do it / publish it / send it) - so there is nothing to wait for from them.
+A person who asked for a change to their OWN thing (their site, page, document, image, file) has already given the go to
+make it and put it in place there - asking them again for a yes to publish it is waiting for nothing. What still needs
+their own clear yes: spending money, a commitment to someone else, contacting someone in their name, sharing their details. A wait
+for someone else (a supplier, a helper, a payment not made yet, a reply not received) is answered only if the conversation
+shows it came. When unsure: false. JSON only: {"answered": false, "go": false, "quote": "their own words that settle it, or empty"}"""
+_ANSWERED_ASK = None             # tests put a stub here
+
+
+def answered(mid, waits_for, ask=None):
+    """-> {"answered", "go", "quote"}; nothing readable or no reply = {} (the wait stands). One haiku reading, no lock held."""
+    m = get(mid) or {}
+    if not m.get("cid"):
+        return {}
+    try:
+        msgs = (json.load(io.open(os.path.join(HERE, "chats", m["cid"] + ".json"), encoding="utf-8")).get("msgs") or [])[-14:]
+    except Exception:
+        return {}
+    if not any(x.get("role") == "user" for x in msgs):
+        return {}
+    try:
+        conv = __import__("kino_one").transcript(msgs, n=14, lang=m.get("lang") or "fr")
+    except Exception:
+        conv = "\n".join("%s: %s" % (x.get("role"), " ".join(str(x.get("text") or "").split())[:400]) for x in msgs)
+    hist = "\n".join("[%s] %s" % (x.get("kind"), str(x.get("text") or "")[:240]) for x in (m.get("log") or [])[-5:])
+    ask = ask or _ANSWERED_ASK
+    try:
+        if ask is None:
+            import robot_warm as W
+            ask = lambda s, u: W.ask_json(s, u, models=("haiku",), timeout=30, log=os.path.join(HERE, "kino_missions.log"), warm=False)
+        j = ask(ANSWERED_SYSTEM, "THE JOB: %s\n\nWHAT IT WOULD WAIT FOR: %s\n\nITS RECENT HISTORY:\n%s\n\nTHE CONVERSATION:\n%s" % (
+            str(m.get("what") or "")[:700], " ".join(str(waits_for or "(not said)").split())[:600], hist or "(none)", str(conv)[-5000:]))
+    except Exception:
+        return {}
+    if not isinstance(j, dict):
+        return {}
+    return {"answered": j.get("answered") is True, "go": j.get("go") is True, "quote": " ".join(str(j.get("quote") or "").split())[:300]}
+
+
+def quick_due(now=None, skip=()):
+    """the quick jobs the quick lane can take now, oldest mark first"""
+    now = now or time.time()
+    if not quick_on():
+        return []
+    Q = [m for m in _load()["missions"] if m.get("quick") and m["status"] in ("open", "working")
+         and float(m.get("next_t") or 0) <= now and not quick_running(m, now) and not m.get("pending_verify")
+         and int((m.get("quick") or {}).get("tries") or 0) < QUICK_MAX_TRIES
+         and now - float(m.get("quick_back_t") or 0) >= QUICK_COOLDOWN_S and m["id"] not in set(skip or ())]
+    return sorted(Q, key=lambda m: float((m.get("quick") or {}).get("t") or 0))
+
+
+def quick_claim(mid, now=None):
+    """the quick sitting takes its one job (under the lock: never two sittings on it). -> True if taken"""
+    now = now or time.time()
+
+    def f(d):
+        m = next((x for x in d["missions"] if x["id"] == mid), None)
+        if m is None or not m.get("quick") or m["status"] not in ("open", "working") or quick_running(m, now) \
+                or int(m["quick"].get("tries") or 0) >= QUICK_MAX_TRIES:
+            return False
+        m["quick_run"] = {"t": now}
+        m["quick"]["tries"] = int(m["quick"].get("tries") or 0) + 1
+        return True
+    try:
+        return bool(_mut(f))
+    except Exception:
+        return False
+
+
+def quick_end(mid, steps=None, why=""):
+    """the quick sitting ends. Closed done (its checks passed in update) -> nothing more. Still open -> handed back to the
+    missions lane, due now, with what this sitting did - it never says done for it. -> "done" | "handed back" | "" """
+    now = time.time()
+    S = [s for s in (steps or []) if isinstance(s, dict)]
+    did = "; ".join("%s %s -> %s" % (s.get("action"), str(s.get("detail") or "")[:70], str(s.get("seen") or "")[:90].replace("\n", " "))
+                    for s in S[-6:])
+
+    def f(d):
+        m = next((x for x in d["missions"] if x["id"] == mid), None)
+        if m is None:
+            return ""
+        m.pop("quick_run", None)
+        if m["status"] not in OPEN:
+            m.pop("quick", None)
+            return "done" if m["status"] == "done" else str(m["status"])
+        if m.get("pending_verify"):            # finished work waits for its independent look: kept as it is
+            m.pop("quick", None)
+            return "pending verification"
+        m["quick_back_t"] = now
+        m["quick"] = dict(m.get("quick") or {}, back=round(now), tries=QUICK_MAX_TRIES)   # the missions lane carries it from
+        #                                                        here (a new ask of theirs can mark it again, after the cool-down)
+        if m["status"] != "waiting":
+            m["next_t"] = now
+        m["log"].append({"t": now, "kind": "note", "text": ("quick lane handed it back, NOT done (%s, %d steps): %s" % (
+            str(why or "not finished and verified at its destination")[:120], len(S), did or "nothing done"))[:800]})
+        m["log"] = m["log"][-60:]
+        return "handed back"
+    try:
+        return _mut(f) or ""
+    except Exception:
+        return ""
 
 
 LEVELS = ("attempted", "produced", "verified", "fulfilled", "delivered")
@@ -1434,7 +1646,8 @@ def must_verify(m):
     m = m or {}
     return bool(m.get("paid") or m.get("eur") or m.get("ref") or m.get("budget_eur") or m.get("contract") or m.get("route")
                 or float((m.get("depth") or {}).get("c") or 0) >= 0.5
-                or len(m.get("plan") or []) >= 4 or len(m.get("done_when") or []) >= 2)
+                or len(m.get("plan") or []) >= 4 or len(m.get("done_when") or []) >= 2
+                or _quick_live(m) or bool(m.get("quick_run")))      # 12-09 quick lane: "done in minutes" is always looked at
 
 
 def level_of(m):
@@ -1625,6 +1838,22 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                     except Exception:
                         pass
         _mut(_ts)
+    _wait_msg = ""
+    if status == "waiting" and quick_on():
+        # 2026-12-09 (measured: a job went to "waiting", next news in 24 h, over a question the person had ALREADY answered):
+        # before a job waits on them, one cheap reading of the conversation - answered already, or they said go -> no wait,
+        # no question sent; he is told their words and goes on now (outside every lock; any doubt = the wait stands)
+        _aw = answered(mid, tell or note)
+        if _aw.get("answered") or _aw.get("go"):
+            status = "open"
+            if tell:
+                note = ((note + " | ") if note else "") + "question NOT sent, already answered: " + str(tell)[:300]
+                tell = ""
+            if next_h is None or float(next_h or 0) > 0.25:
+                next_h = 0.25
+            _wait_msg = (" - NOT put in waiting and nothing asked: in the conversation they already %s: \"%s\". Use it and go on "
+                         "with the job now." % ("said go" if _aw.get("go") and not _aw.get("answered") else "answered",
+                                                str(_aw.get("quote") or "")[:300]))
     out = {}
     _dupmsg = ""
     if tell:
@@ -1678,6 +1907,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
     if status == "done":
         _mq = get(mid) or {}
         _dw = _mq.get("done_when") or []
+        _qk = _quick_live(_mq) or bool(_mq.get("quick_run"))
         if _dw and not _mq.get("paid") and not str(verified or "").strip() and not any(
                 x.get("kind") == "verify" for x in _mq.get("log") or [] if float(x.get("t") or 0) > float(_mq.get("reopened_t") or 0)):
             status = None                      # 12-07 adaptive: he said how he would SEE it worked - he looks before closing
@@ -1691,7 +1921,14 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             _qc_msg = (" - NOT closed: a PAID job is closed only after your quality check. Open the real result (the page, the file, "
                        "the answer you got) and check it against each thing they asked for, then send status done again with "
                        "\"verified\": what you checked and what you saw. Anything missing: fix it first.")
-        elif _mq.get("paid"):
+        elif _qk and not str(verified or "").strip():
+            status = None                      # 12-09 quick lane: "done" only once seen where the person will find it
+            note = ((note + " | ") if note else "") + "close refused: quick job not checked at its destination"
+            _qc_msg = (" - NOT closed: a quick job is done only when you have SEEN the result where the person will find it - "
+                       "fetch the live page and see the change on it, or post the file in their chat, or see the email in the "
+                       "sent box (a changed local copy is not done). Then send status done again with \"verified\": the address "
+                       "or place you checked and what you saw there.")
+        elif _mq.get("paid") or _qk:
             # 2026-12-07 (owner: "actual deliverable checks, not just a verification statement"): the machine opens every link
             # and file named in his check and his last reports (kino_deliverable) - a broken one keeps the job open
             try:
@@ -1732,6 +1969,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 _evl = __import__("kino_lifecycle").evidence_lines(_mv)            # what came back in EARLIER sittings
             except Exception:
                 _evl = []
+        if _cl == "done" and (_quick_live(_mv) or _mv.get("quick_run")):    # 12-09 quick lane: the look checks the destination
+            _acc = list(_acc) + [QUICK_ACCEPT]
         _rv, _ev = None, ""
         try:
             import kino_verify as _KV
@@ -1916,8 +2155,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             pass
     if out.get("_refund_check"):
         _refund_failed(out, out["_refund_check"], note or tell)
-    if _qc_msg:
-        out["_qc"] = _qc_msg
+    if _qc_msg or _wait_msg:
+        out["_qc"] = (_qc_msg or "") + _wait_msg
     if tell:
         with _LK:
             try:
@@ -2093,35 +2332,67 @@ def session_open():
     o = _pick(_order(due()))
     _TURN.update(o=o, n=(_TURN["n"] + 1) if _TURN["o"] == o else 1)
     _SES.owner = o
+    _SES.quick = None
     return o
+
+
+def session_open_for(mid):
+    """2026-12-09 quick lane: a sitting for ONE job - its person is the owner (privacy screen), the job is the only one"""
+    m = get(mid) or {}
+    _SES.owner = _who(m) if m else None
+    _SES.quick = mid if m else None
+    return _SES.owner
 
 
 def session_close():
     _SES.owner = None
+    _SES.quick = None
+
+
+def foreign_why(mid):
+    """inside a session: why a step naming this job may not run in it ("" = it may). Another person's job never; in a quick
+    sitting any other job; in a missions sitting a job the quick lane is doing right now."""
+    o = getattr(_SES, "owner", None)
+    q = getattr(_SES, "quick", None)
+    if o is None and q is None:
+        return ""
+    m = get(str(mid or ""))
+    if not m:
+        return ""
+    if o is not None and _who(m) != o:
+        return "another person's job - it has its own session, and nothing of it belongs in this one"
+    if q and m["id"] != q:
+        return "this quick sitting is for job %s only - the other job stays with the missions lane" % q
+    if not q and quick_running(m):
+        return "the quick lane is doing this job right now - leave it to that sitting"
+    return ""
 
 
 def foreign(mid):
-    """inside a session: is this job another person's? (outside any session: never)"""
-    o = getattr(_SES, "owner", None)
-    if o is None:
-        return False
-    m = get(str(mid or ""))
-    return bool(m) and _who(m) != o
+    """inside a session: is this job not this session's? (outside any session: never)"""
+    return bool(foreign_why(mid))
 
 
 def session_ids():
+    q = getattr(_SES, "quick", None)
+    if q:
+        return [q]
     o = getattr(_SES, "owner", None)
     return [m["id"] for m in due() if o is None or _who(m) == o]
 
 
-def block(limit=6):
-    """for his work session: the missions due now, with their history - one person's only"""
-    D = _order(due())
-    o = getattr(_SES, "owner", None)
-    if o is None:
-        o = _pick(D)
-    _rest = len([m for m in D if _who(m) != o])
-    D = [m for m in D if _who(m) == o][:limit]
+def block(limit=6, only=None):
+    """for his work session: the missions due now, with their history - one person's only (only = ONE job, 12-09 quick lane)"""
+    if only:
+        _m1 = get(only)
+        D, _rest = ([_m1] if _m1 and _m1["status"] in OPEN else []), 0
+    else:
+        D = _order(due())
+        o = getattr(_SES, "owner", None)
+        if o is None:
+            o = _pick(D)
+        _rest = len([m for m in D if _who(m) != o])
+        D = [m for m in D if _who(m) == o][:limit]
     if not D:
         return ""
     L = []

@@ -63,8 +63,9 @@ Read him RIGHT NOW. JSON only:
  "constraint": "if his last messages state a LASTING constraint about himself: no_money | mobile (he is on a phone) | no_time | beginner - else empty",
  "told_kino": "if his LAST message is a remark about HOW KINO TALKS OR BEHAVES, its kind: repeat (Kino repeats himself) | forgot (Kino forgot what he was told) | topic (Kino brings everything back to one subject) | robotic | tone (too heavy, relax) | long (too long) | wrong (Kino is wrong) | language (write in another language) | slow | praise - in ANY language; else empty",
  "told_quote": "his exact words of that remark, or empty",
- "upcoming": "something coming up in HIS life he mentioned (an exam, a trip, a doctor visit, a meeting, a delivery, a match) that a friend would ask about afterwards; else empty",
+ "upcoming": "a dated event in HIS OWN life, outside his dealings with Kino, that he mentioned (an exam, a trip, a doctor visit, a meeting, a delivery, a match) and that a friend would ask about afterwards; never Kino's own work, deliverables or promises to him (a preview, a document, a publication Kino prepares - those are tracked elsewhere); else empty",
  "upcoming_when": "when it is, as he said it, in English: 'today', 'tonight', 'tomorrow', 'in 3 days', 'this week', or a date YYYY-MM-DD; else empty",
+ "life_threads": [{"id": "the id from THEIR LIFE THREADS (given above) when it is one Kino already carries, else empty", "what": "the situation, in a few plain words, written about them as they/them", "status": "new | update (they spoke of a carried thread again or something about it changed) | resolved (it is over or settled, or they let it go and would not want it carried any more)", "news": "what is new about it, in a few words; else empty"}] - ongoing situations in THEIR life, with or without a date, that a friend would carry and later ask about: a worry they live with, an outcome they are waiting for, the situation of someone close to them, a project of their own that is not a job for Kino. Judge it from the meaning of their recent messages, in any language. Never Kino's own work or promises, never small talk; a dated event alone belongs in upcoming; [] when there is nothing new,
  "shared_term": "a word, nickname or expression that has become THEIRS (he reused one of Kino's words, or they both use a coined name for a thing); else empty",
  "friction": "if there was tension between him and Kino in these last messages (he got irritated, Kino was cold or stubborn, a dispute): what, briefly; else empty",
  "dropped_question": "a question asked by EITHER of them in these exchanges that the talk moved past without it being answered (not one asked in the very last message): who asked - 'he asked' or 'Kino asked' - and the question; else empty",
@@ -307,10 +308,18 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
         _board = _KBr.reader_view(uid)
     except Exception:
         pass
+    _lth = ""
+    try:                                               # 2026-12-09: the threads he carries for them, so it updates, never doubles
+        import kino_human3 as _KH3t
+        if _KH3t.life_mode() != "off":
+            _lth = _KH3t.threads_for_read(_person_of(uid))
+    except Exception:
+        _lth = ""
     user = "MEASURED CUES: %s\nHIS LOCAL HOUR: %s\n%s%s%s\nTHE LAST EXCHANGES (UTC):\n%s\n\nJSON only." % (
         cues or "-", "-" if local_hour is None else "%02dh" % local_hour, ("KINO'S VALUES: %s\n" % _vals) if _vals else "",
         (("WHAT KINO SAID HE WOULD DO (still open): %s\n" % _owe) if _owe else "") +
-        (("THEIR LIFE BOARD (needs Kino already noted): %s\n" % _board) if _board else ""),
+        (("THEIR LIFE BOARD (needs Kino already noted): %s\n" % _board) if _board else "") +
+        (("THEIR LIFE THREADS (situations Kino already carries for them): %s\n" % _lth) if _lth else ""),
         ("TRUE FACTS ABOUT KINO HIMSELF (measured by the app - when Kino states these, it is NOT a slip): %s\n" % _kt) if _kt else "",
         _transcript(M))
     try:

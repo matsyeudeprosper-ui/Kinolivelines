@@ -41,7 +41,7 @@ WORLD = r"C:\KinoWorld"
 STORE = os.path.join(HERE, "kino_work.json")
 LOG = os.path.join(HERE, "kino_work.log")
 _LK = __import__("kino_state").xlock("kino_work")
-_BUSY = {"on": False, "lab": False, "mis": False, "rep": False}          # 2026-11-07 (owner: "multitask - advantage of being an AI"): two lanes
+_BUSY = {"on": False, "lab": False, "mis": False, "rep": False, "quick": False}          # 2026-11-07 (owner: "multitask - advantage of being an AI"): two lanes
 _BR = {}                        # the browser of the current session (opened on first use, closed at the end)
 SESSIONS_DAY = 60                # 2026-11-05 (owner: "no limits but budgets"): his paced work budget is what limits him now (was 10; 12 empty sessions used it up by noon)
 STEPS = 30                       # 2026-11-01: 20 ended his launch mid-way (a real product takes more)
@@ -376,7 +376,7 @@ def _memory_call(d, now):
 
 def _last_main(d):
     """when the main lane last started (lab sessions run in their own lane)"""
-    return max([float(x["t"]) for x in d.get("sessions") or [] if x.get("care") not in ("lab", "missions")] or [0])
+    return max([float(x["t"]) for x in d.get("sessions") or [] if x.get("care") not in ("lab", "missions", "quick")] or [0])
 
 
 # 2026-12-09 (owner, "the professional circle runs by itself - nobody pushes it"): the top actionable item of his work agenda
@@ -569,6 +569,122 @@ def mission_now(now=None):
 def mission_task():
     import kino_missions as KMIS
     return MISSION_TIME + "\n\nMISSIONS DUE NOW:\n" + KMIS.block()
+
+
+# ------------------------------------------------------------------ 2026-12-09 QUICK LANE (owner: small client requests - a
+# site edit, publishing a ready version, a price in a document, redrawing an image, re-sending a file, a short lookup - should
+# feel like "ask -> done within minutes"). Its own lane ("quick"): ONE job a sitting, no 600 s spacing (each job has its own
+# cool-down in kino_missions), at most QUICK_STEPS steps, finished only when the result is seen at its real destination
+# (kino_missions.update refuses a quick "done" without it; the second look checks it) - otherwise the job goes back to the
+# missions lane with notes, never called done. Switch "quick_lane" in kino_economy_config.json (absent = off).
+QUICK_STEPS = 12
+QUICK_TIME = ("A QUICK JOB - someone asked me for something small and clear, and it is ready to do now. In this sitting I do "
+              "this ONE job, start to finish, in a few steps, and nothing else: no other job, no side project, nothing they did "
+              "not ask for, no polishing past what was asked. 1) What exactly they asked, and WHERE it has to end up (their "
+              "live page, their chat, their mailbox). 2) Do it, the simplest reliable way. 3) Put it where they will find it: "
+              "publish the live page, post the file in their chat (mission tell with give), send the email - a changed local "
+              "copy is NOT done. 4) Look at it THERE: fetch the live address and see the change on it, see the file in their "
+              "chat, see the email in the sent box. 5) Only then: the mission action with status done, \"verified\": the "
+              "address or place I checked and what I saw there, and tell: a short word to them that it is done (with the link "
+              "when there is one). I NEVER ask them what the conversation already answers - I read it first; when they said go "
+              "or publish, that IS the go. If something only they can give is truly missing, I ask it once (status waiting) and "
+              "stop. If I cannot finish in this sitting, I stop with a note - what is done, what is not, the very next move - "
+              "and the job goes back to my normal missions work; I never tell them it is done or online when it is not. Their own ask to change their own thing (their site, page, document, image, file) is their go, the way a freelancer just does what the client asked: I keep a copy of how it was, do it, check it, tell them. When the authority record for publishing on their own page needs their words, their ask itself is those words. What a careful person still clears with them first is what binds them or reaches other people: spending their money, a commitment to someone else, writing to someone in their name, sharing their details. Unclear or bigger than it looked: I ask; clear and asked for: I do it.")
+QUICK_TIME += WORK_DISCIPLINE
+QUICK_LESSON = ("Small, clear requests from people, in any field: I do them now, I finish them and see the result where they "
+                "will find it, and only then I tell them it is done - a quick job left waiting or half done costs more trust "
+                "than a big one.")
+_QID = re.compile(r"QUICK JOB ID: (m[0-9a-f]{4,16})")
+
+
+def quick_now(now=None):
+    """-> the id of the one quick job to do now, else False. Same brain checks as the missions lane (no desk work on the
+    backup brain); a job a missions sitting holds right now is left to it."""
+    if _fallback():
+        try:
+            import robot_warm as RWm
+            if not RWm.any_backup_ok(): return False
+        except Exception: return False
+    now = now or time.time()
+    if _BUSY["quick"]:
+        return False
+    try:
+        import kino_missions as KMIS
+        if not KMIS.quick_on():
+            return False
+        try:
+            _held = json.load(open(os.path.join(HERE, "work_inflight_mis.json"), encoding="utf-8")).get("jobs") or []
+        except Exception:
+            _held = []
+        Q = KMIS.quick_due(now, skip=_held)
+        return Q[0]["id"] if Q else False
+    except Exception:
+        return False
+
+
+def quick_task(mid):
+    import kino_missions as KMIS
+    _quick_lesson()
+    return QUICK_TIME + "\n\nQUICK JOB ID: %s\nTHE JOB NOW:\n%s" % (mid, KMIS.block(only=mid) or "(this job is no longer open)")
+
+
+def _quick_lesson():
+    """the lesson, once, in what settled in him (kino_three, his own words; the same thing said again is not stored twice)"""
+    try:
+        if _load().get("quick_lesson_t"):
+            return
+        _mut(lambda d: d.__setitem__("quick_lesson_t", time.time()))
+        threading.Thread(target=lambda: __import__("kino_three").insight(QUICK_LESSON, kind="skill", src="quick lane, 09/12",
+                                                                         origin="instructed"), daemon=True).start()
+    except Exception:
+        pass
+
+
+def quick_mid(task):
+    m = _QID.search(str(task or ""))
+    return m.group(1) if m else ""
+
+
+def quick_guard(j, mid):
+    """a quick sitting's step, before it runs -> (step, refusal). Another job named -> refused; words to the person that are
+    not the finish (done, a question they must answer, or giving it back) stay on the job as a note - they hear it when it is
+    done and seen, never a progress claim before."""
+    try:
+        import kino_missions as KMg
+        for k in ("id", "mission", "for"):
+            v = str(j.get(k) or "").strip()
+            if v and v != mid and KMg.get(v):
+                return j, "not done: this quick sitting is for job %s only - %s stays with the missions lane" % (mid, v)
+    except Exception:
+        pass
+    if str(j.get("action") or "").lower() == "mission" and str(j.get("tell") or "").strip() \
+            and str(j.get("status") or "").lower() not in ("done", "waiting", "stuck"):
+        j = dict(j)
+        j["note"] = ((str(j.get("note") or "") + " | ") if j.get("note") else "") + "progress words held (quick lane): " + str(j.pop("tell"))[:300]
+        if not str(j.get("id") or "").strip():
+            j["id"] = mid
+    return j, ""
+
+
+def quick_line(uid):
+    """for his chat prompt: an engineering fact about how fast a small job of theirs can be done right now"""
+    try:
+        import kino_missions as KMl
+        if not KMl.quick_on():
+            return ""
+        busy = _BUSY["quick"] or os.path.exists(os.path.join(HERE, "work_inflight_quick.json"))
+        mine = [m for m in KMl.for_uid(uid) if m.get("status") in KMl.OPEN and (m.get("quick") or {}).get("tries", 9) < KMl.QUICK_MAX_TRIES]
+    except Exception:
+        return ""
+    s = ("HOW YOUR WORK RUNS (engineering facts): a small, clear request (a word or a price changed, a ready version "
+         "published, an image redrawn, a file sent again, a short lookup) that you accept with #travail goes to your quick "
+         "desk: one job at a time, started within about a minute, a few steps, and it ends only once the result is seen where "
+         "they will find it - otherwise it goes on in your normal work sessions. ")
+    if mine:
+        s += "One quick job of theirs is already on it (one at a time per person); "
+    s += ("The quick desk is %s now." % ("busy with another job, so a new small job may take longer than a few minutes"
+                                        if busy else "free, so a small job can be done within a few minutes"))
+    return s
 
 
 def _reply_delay(x, now):
@@ -2516,8 +2632,21 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         json.dump({"t": t0, "task": str(task or "")[:200], "pid": os.getpid()}, open(_WIF, "w", encoding="utf-8"))
     except Exception:
         pass
+    _qmid, _qend = "", False
     try:
-        mind = _mind(person, uid)
+        if care == "quick":                    # 2026-12-09 quick lane: ONE job, taken under the job store's lock
+            import kino_missions as _KMq
+            _qm = quick_mid(task)
+            if not _qm or not _KMq.quick_claim(_qm):
+                return None
+            _qmid = _qm
+            try:
+                json.dump({"t": t0, "task": str(task or "")[:200], "pid": os.getpid(), "jobs": [_qmid]}, open(_WIF, "w", encoding="utf-8"))
+            except Exception:
+                pass
+            mind = "(a quick job: only this one job is on your desk in this sitting - nothing else)"     # no drift
+        else:
+            mind = _mind(person, uid)
         _ag = None if (task or lane != "on") else agenda_pick(t0)    # 2026-12-09: his agenda first (a queued next_task waits)
         nt = None if (task or lane != "on" or _ag) else _load().get("next_task")     # 2026-11-01: a session his rhythm set
         if nt:
@@ -2540,7 +2669,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         if desk_paused() and lane != "owner":
             # 2026-11-29 (owner: "pause all heavy desk work while we complete development projects, then switch it back on"):
             # only his development, members' jobs (missions) and friends run; an order from Matsy (#travail) always runs
-            _keep = (nt or {}).get("care") in ("friends", "missions", "bounty", "owed", "agenda") or care in ("friends", "missions", "bounty", "owed") or \
+            _keep = (nt or {}).get("care") in ("friends", "missions", "bounty", "owed", "agenda") or care in ("friends", "missions", "bounty", "owed", "quick") or \
                 bool((nt or {}).get("agenda_key")) or \
                 str(project or "").strip().lower() == "my development" or (task and not care and lane == "on") or \
                 (not hunt_paused() and "hunt" in str((nt or {}).get("why") or "") and (nt or {}).get("do") in (DAY_HUNT, NIGHT_HUNT))   # 2026-12-09 owner "Operation First Revenue": the client hunt (warm customers first) runs through the desk pause
@@ -2674,9 +2803,17 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             import robot_warm as _RWj, kino_missions as _KMj      # serves ("job" on each cost line; kino_economy splits it)
             if rec.get("care") == "missions":      # 2026-12-08 (owner review, point 5): one session = one person's jobs
                 _KMj.session_open()
+            elif _qmid:                            # 2026-12-09 quick lane: one job, its person, its reservation
+                _KMj.session_open_for(_qmid)
             else:
                 _KMj.session_close()
-            _RWj._TL.job = ",".join(_KMj.session_ids())[:200] if rec.get("care") == "missions" else agenda_job(rec)
+            _RWj._TL.job = ",".join(_KMj.session_ids())[:200] if rec.get("care") in ("missions", "quick") else agenda_job(rec)
+            if rec.get("care") == "missions":      # 12-09: the jobs this sitting holds - the quick lane leaves them to it
+                try:
+                    json.dump({"t": t0, "task": str(task or "")[:200], "pid": os.getpid(), "jobs": _KMj.session_ids()},
+                              open(_WIF, "w", encoding="utf-8"))
+                except Exception:
+                    pass
         except Exception:
             pass
         care_set(rec.get("care") or "own")         # 2026-12-08: the session's kind, for the authority gate (code-set)
@@ -2691,6 +2828,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         except Exception as _le:
             _log("%s lifecycle could not start: %s" % (person, str(_le)[:150]))
             _LC, _NS = None, STEPS
+        if _qmid:                                  # 2026-12-09 quick lane: a few steps, then done or handed back
+            _NS = min(_NS, QUICK_STEPS)
         for i in range(_NS):
             if i and _fallback():                  # 13/11: Claude's limit hit mid-session - stop, the backup brain does no desk work
                 _log("%s PAUSED at step %d - backup brain (Claude limit)" % (person, i + 1))
@@ -2701,6 +2840,13 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                     import kino_missions as KMr
                     _task = task.split("MISSIONS DUE NOW:")[0] + "MISSIONS DUE NOW (re-read this step):\n" + (
                         KMr.block() or "none left - every mission is handled for now")
+                except Exception:
+                    pass
+            elif _qmid and "THE JOB NOW:" in task:     # 2026-12-09 quick lane: the one job as it stands now, every step
+                try:
+                    import kino_missions as KMr
+                    _task = task.split("THE JOB NOW:")[0] + "THE JOB NOW (re-read this step):\n" + (
+                        KMr.block(only=_qmid) or "it is no longer open (closed, or given back) - finish with done")
                 except Exception:
                     pass
             _mindw = mind[:6000]
@@ -2732,7 +2878,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 pass
             _new = None
             try:                                   # 2026-12-08: one conversation for the session while Claude carries the desk
-                _mb = _task.split("MISSIONS DUE NOW (re-read this step):\n")[-1] if "MISSIONS DUE NOW (re-read this step):" in _task else None
+                _mb = _task.split("MISSIONS DUE NOW (re-read this step):\n")[-1] if "MISSIONS DUE NOW (re-read this step):" in _task else (
+                    _task.split("THE JOB NOW (re-read this step):\n")[-1] if "THE JOB NOW (re-read this step):" in _task else None)
                 if _tk_x < 2 and getattr(W, "work_talk_on", lambda: False)() and W.desk_resting():
                     if _tk is None or not _tk.alive():
                         if _tk is not None:
@@ -2755,8 +2902,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             _n0 = _tk.turns if _tk is not None else 0
             if _lcu is not None and _LC.mode == "on":      # the stable frame as system part (cached), the moving part as user
                 j = _step(W, _lcu, log, None, None, system=_lcs, xml=True)
-            else:
-                j = _step(W, ctx, log, _tk, _new)
+            else:                                  # (12-09 quick lane: an '<invoke ...>' answer is read, not lost as empty)
+                j = _step(W, ctx, log, _tk, _new, xml=bool(_qmid))
             if _tk is not None and _tk.turns > _n0:
                 _tk_h, _tk_d = len(hist), len(done_w)
             if not isinstance(j, dict) or not j.get("action"):
@@ -2765,7 +2912,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 short = "\n".join(h_[:700] for h_ in hist[-5:])
                 ctx = "WHAT YOU DECIDED TO DO: %s\n\nTHIS SESSION SO FAR (the last steps, shortened):\n%s\n\nStep %d of at most %d. ONE JSON object only." % (
                     task, short or "(nothing yet)", i + 1, _NS)
-                j = _step(W, ctx, log, xml=_LC is not None and _LC.mode == "on")
+                j = _step(W, ctx, log, xml=(_LC is not None and _LC.mode == "on") or bool(_qmid))
                 if not isinstance(j, dict) or not j.get("action"):
                     _log("%s STOP empty answer at step %d" % (person, i + 1))
                     break
@@ -2776,11 +2923,11 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             if a == "done":
                 rec["summary"] = str(j.get("text") or "")[:600]
                 break
-            if rec.get("care") == "missions" and j.get("doing"):      # 2026-11-12: the person's live line
+            if rec.get("care") in ("missions", "quick") and j.get("doing"):      # 2026-11-12: the person's live line
                 try:
                     import kino_missions as KMd
-                    _mm = KMd.get(str(j.get("for") or j.get("id") or "").strip())
-                    if _mm is None:
+                    _mm = KMd.get(_qmid) if _qmid else KMd.get(str(j.get("for") or j.get("id") or "").strip())
+                    if _mm is None and not _qmid:
                         _dm = KMd.due()
                         _mm = _dm[0] if len(_dm) == 1 else None
                     if _mm is not None:
@@ -2788,14 +2935,17 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                         _doing_cids.add(_mm["cid"])
                 except Exception:
                     pass
-            _fo = ""
+            _fo, _qg = "", ""
+            if _qmid:                          # 2026-12-09 quick lane: this one job only; progress words wait for the finish
+                j, _qg = quick_guard(j, _qmid)
             try:                               # 2026-12-08: a step that names another person's job is not run (by code)
                 import kino_missions as _KMf
                 _fo = next((str(j.get(k)) for k in ("id", "mission", "for") if j.get(k) and _KMf.foreign(j.get(k))), "")
+                if _fo:
+                    _fo = "%s is %s" % (_fo, _KMf.foreign_why(_fo) or "not this session's job")
             except Exception:
                 _fo = ""
-            seen = ("not done: %s is another person's job - it has its own session, and nothing of it belongs in this one"
-                    % _fo) if _fo else _act(j, person, W)
+            seen = _qg if _qg else ("not done: %s" % _fo) if _fo else _act(j, person, W)
             try:                               # 2026-12-08 privacy round 3, at the tool itself: whatever an action brought back
                 import kino_missions as _KMt, kino_own as _KOt      # (a file, a command's output, a page), the lines that carry
                 _to = getattr(_KMt._SES, "owner", None)             # another person's sure mark do not enter this person's session
@@ -2877,20 +3027,31 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 # 2026-12-08: one session = one person's jobs, so only THAT person's untouched jobs wait; before, another
                 # person's due job (never shown to this session) was pushed an hour too - a card stuck on "received"
                 _sown = getattr(KMe._SES, "owner", None)
+                _qon = KMe.quick_on()              # (read before the lock) 12-09: a job the quick lane holds is not pushed
 
                 def _push(dm):
                     for m in dm["missions"]:
                         if _sown is not None and KMe._who(m) != _sown:
                             continue
-                        if m["status"] in KMe.OPEN and float(m.get("next_t") or 0) <= _now:
+                        if m["status"] in KMe.OPEN and float(m.get("next_t") or 0) <= _now and not (_qon and KMe.quick_held(m, _now)):
                             m["next_t"] = _now + 3600
                 KMe._mut(_push)
+            except Exception:
+                pass
+        if _qmid:
+            # 2026-12-09 quick lane: closed done (update's destination check + second look passed) -> finished; anything
+            # else -> back to the missions lane, due now, with what this sitting did - never called done
+            try:
+                import kino_missions as KMq
+                rec["quick"] = {"mid": _qmid, "end": KMq.quick_end(_qmid, rec["steps"], why=rec.get("loop") or "")}
+                _qend = True
+                _log("%s QUICK %s %s" % (person, _qmid, rec["quick"]["end"]))
             except Exception:
                 pass
 
         try:                                   # 2026-12-08 privacy round 3: whose work this session was, written on its record
             import kino_missions as _KMs, kino_own as _KOs
-            _KOs.stamp_marks(rec, "work", src=getattr(_KMs._SES, "owner", None) if rec.get("care") == "missions" else None)
+            _KOs.stamp_marks(rec, "work", src=getattr(_KMs._SES, "owner", None) if rec.get("care") in ("missions", "quick") else None)
         except Exception:
             rec["src"] = "?"
 
@@ -2899,8 +3060,9 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             # 2026-11-13 (watch): 56 missions sessions pushed every friend and market session out of the last 60 - his
             # routine thought he had not seen a friend for 999 h. The missions lane keeps its own 20, the rest 60.
             _ms = [s for s in d["sessions"] if s.get("care") == "missions"][-20:]
-            _ot = [s for s in d["sessions"] if s.get("care") != "missions"][-60:]
-            d["sessions"] = sorted(_ms + _ot, key=lambda s: float(s.get("t") or 0))
+            _qs = [s for s in d["sessions"] if s.get("care") == "quick"][-20:]      # 12-09: the quick lane keeps its own 20
+            _ot = [s for s in d["sessions"] if s.get("care") not in ("missions", "quick")][-60:]
+            d["sessions"] = sorted(_ms + _qs + _ot, key=lambda s: float(s.get("t") or 0))
             if rec["project"]:
                 P = d.setdefault("projects", [])
                 p = next((x for x in P if x["name"].lower() == rec["project"].lower()), None)
@@ -2911,7 +3073,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         _mut(f)
         _log("%s DONE %d steps %ds | %s" % (person, len(rec["steps"]), rec["s"], rec["summary"][:200]))
         try:                                       # 2026-12-09 (owner: "recalculate as work progresses"): the jobs this
-            if rec.get("care") == "missions":      # sitting served count its steps; their plan and room are re-estimated
+            if rec.get("care") in ("missions", "quick"):      # sitting served count its steps; their plan and room are re-estimated
                 import kino_missions as _KMp
                 _pids = [x for x in str(getattr(__import__("robot_warm")._TL, "job", "") or "").split(",") if x]
                 threading.Thread(target=_KMp.progress, args=(_pids, len(rec["steps"])), daemon=True).start()
@@ -2941,6 +3103,11 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         return rec
     finally:
         _BUSY[lane] = False
+        if _qmid and not _qend:                # 12-09 quick lane: a sitting that broke off never keeps its job held
+            try:
+                __import__("kino_missions").quick_end(_qmid, [], why="the sitting broke off")
+            except Exception:
+                pass
         try:
             if _tk is not None:
                 _tk.close()

@@ -16,6 +16,12 @@ each giving him information - never an instruction about what to say. Any field 
 10 fatigue    how long this stretch has been, how sharp he has been in it
 11 questions  a question either of them asked that the talk moved past unanswered stays open until it is taken up
 12 threads    a talk about something else that a trade event cut into: where it was, until the talk comes back to it
+13 life       (2026-12-09) an ongoing situation in their life with no date - a worry, an outcome they wait for, someone
+              close's situation, a project of their own (kino_read 'life_threads') - carried until it is resolved or let go
+              (stale after 30 days), with when he last brought it up, so he neither forgets nor nags. Their threads, their
+              follow-ups and the questions left hanging are ranked together (age and kind) and shown as ONE block in their
+              own chat only. Switch: kino_economy_config.json "life_threads": on | off | shadow (absent = shadow: captured and
+              logged, the old lines shown, kino_social.memfocus not reserving a slot)
 (closeness itself lives in kino_social.block - one measure, not two)
 """
 import io, json, os, re, sys, threading, time, calendar
@@ -25,6 +31,49 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 STORE = os.path.join(HERE, "kino_human3.json")
 _LOCK = __import__("kino_state").xlock("kino_human3")
+CONFIG = os.path.join(HERE, "kino_economy_config.json")
+LOG = os.path.join(HERE, "kino_life_threads.log")     # metadata only (person, id, status) - the words stay in the store
+LIFE_HEAD = "THEIR LIFE, WHAT YOU CARRY FOR THEM"      # kino_social.memfocus / kino_focus reserve a place for this block
+THREAD_STALE = 30 * 86400                              # a thread nobody has spoken of for 30 days is let go
+THREAD_MAX = 12
+DUE_KEEP = 7 * 86400                                   # a due follow-up stays askable this long (was 3 days, then gone)
+
+
+def life_mode():
+    """the owner's switch, read at call time: on | off | shadow (absent or unreadable = shadow)"""
+    try:
+        v = json.load(io.open(CONFIG, encoding="utf-8")).get("life_threads", "shadow")
+    except Exception:
+        return "shadow"
+    if v is False:
+        return "off"
+    v = str(v if v is not None else "shadow").strip().lower()
+    return v if v in ("on", "off", "shadow") else "shadow"
+
+
+def _lt_log(line):
+    try:
+        io.open(LOG, "a", encoding="utf-8").write("%s %s\n" % (time.strftime("%m-%d %H:%M:%S"), line))
+    except Exception:
+        pass
+
+
+def _threads_in(j):
+    """kino_read 'life_threads' -> [{id, what, status, news}] (cleaned; at most 6 a read)"""
+    LT = j.get("life_threads") or []
+    if isinstance(LT, dict):
+        LT = [LT]
+    out = []
+    for x in LT[:6] if isinstance(LT, list) else []:
+        if not isinstance(x, dict):
+            continue
+        st = str(x.get("status") or "").strip().lower()
+        what = " ".join(str(x.get("what") or "").split())[:200]
+        tid = str(x.get("id") or "").strip().strip("[]")[:12]
+        if st not in ("new", "update", "resolved") or (len(what) < 4 and not tid):
+            continue
+        out.append({"id": tid, "what": what, "status": st, "news": " ".join(str(x.get("news") or "").split())[:200]})
+    return out
 
 
 def _load():
@@ -80,6 +129,14 @@ def from_read(person, j, last_msg=None):
     _dqd = set(q for q, k in zip(_Q0, _close(dq, _Q0)) if k) if len(dq) >= 8 else set()
     _U0 = [x["what"] for x in _P0.get("upcoming") or [] if not x.get("asked")]
     _upd = set(u for u, k in zip(_U0, _close(up, _U0, "SAME")) if k) if len(up) >= 6 else set()
+    _lt = _threads_in(j) if life_mode() != "off" else []
+    _T0 = [t for t in _P0.get("threads") or [] if now - float(t.get("t") or 0) < THREAD_STALE]
+    _ids0 = set(t["id"] for t in _T0)
+    for it in _lt:                                     # the same thing by meaning (any language), before the store is held
+        if it["id"] not in _ids0:
+            it["id"] = ""
+            if _T0 and it["what"]:
+                it["id"] = next((t["id"] for t, k in zip(_T0, _close(it["what"], [t["what"] for t in _T0], "ALIKE")) if k), "")
 
     def f(d):
         P = d.setdefault(person, {})
@@ -115,7 +172,51 @@ def from_read(person, j, last_msg=None):
             T[k] = {"term": term, "n": int((T.get(k) or {}).get("n", 0)) + 1, "t": now, "t0": (T.get(k) or {}).get("t0", now)}
         if len(fr) >= 6:
             P["friction"] = (P.get("friction") or [])[-5:] + [{"t": now, "what": fr}]
+        if _lt or P.get("threads"):
+            _threads_apply(P, _lt, now, person)
     _mut(f)
+
+
+def _threads_apply(P, items, now, person):
+    """inside the store's lock: no model, no embedding, no other lock here"""
+    T = [t for t in P.get("threads") or [] if now - float(t.get("t") or 0) < THREAD_STALE]
+    for t in P.get("threads") or []:
+        if t not in T:
+            _lt_log("STALE %s %s" % (person, t.get("id")))
+    by = {t["id"]: t for t in T}
+    for it in items:
+        t = by.get(it["id"]) if it["id"] else None
+        if it["status"] == "resolved":
+            if t:
+                T.remove(t)
+                by.pop(t["id"], None)
+                _lt_log("RESOLVED %s %s" % (person, t["id"]))
+            continue
+        if t:
+            t["t"] = max(float(t.get("t") or 0), now)
+            if it["news"] and not any(n.get("text") == it["news"] for n in t.get("news") or []):
+                t["news"] = (t.get("news") or [])[-2:] + [{"t": now, "text": it["news"]}]
+            _lt_log("UPDATE %s %s" % (person, t["id"]))
+        elif len(it["what"]) >= 4:
+            P["thread_n"] = int(P.get("thread_n") or 0) + 1
+            t = {"id": "t%d" % P["thread_n"], "what": it["what"], "t0": now, "t": now, "asked": 0, "n_asked": 0,
+                 "news": [{"t": now, "text": it["news"]}] if it["news"] else []}
+            T.append(t)
+            by[t["id"]] = t
+            _lt_log("NEW %s %s" % (person, t["id"]))
+    T.sort(key=lambda t: -float(t.get("t") or 0))
+    P["threads"] = T[:THREAD_MAX]
+
+
+def threads(person, now=None):
+    now = now or time.time()
+    return [t for t in (_load().get(person) or {}).get("threads") or [] if now - float(t.get("t") or 0) < THREAD_STALE]
+
+
+def threads_for_read(person):
+    """for his intuition's read (kino_read): the threads he carries for them, so it updates or closes one, never doubles it"""
+    return " | ".join("[%s] %s (since %s)" % (t["id"], t["what"][:140], time.strftime("%d/%m", time.gmtime(float(t["t0"]))))
+                      for t in threads(person))
 
 
 def _day(P, t, text):
@@ -237,27 +338,110 @@ def note_said(person, say):
             _mut(lambda d: d.setdefault(person, {}).setdefault("why_asked", {}).__setitem__(_w["topic"], now))
     except Exception:
         pass
-    U = [x for x in (_load().get(person) or {}).get("upcoming") or [] if not x.get("asked") and x["due"] <= now]
-    if not U:
+    P0 = _load().get(person) or {}
+    U = [x for x in P0.get("upcoming") or [] if not x.get("asked") and x["due"] <= now]
+    # 2026-12-09 (life threads): a thread he brought up is dated, so he does not bring it up again the next turn
+    TH = [t for t in P0.get("threads") or [] if now - float(t.get("asked") or 0) > 3600] if life_mode() != "off" else []
+    if not U and not TH:
         return
+    hit, thit = set(), set()
     try:
         import kino_recall as KR
-        hit = set(x["what"] for x, k in zip(U, KR.spoken([x["what"] for x in U], say)) if k)
+        W = [x["what"] for x in U] + [t["what"] for t in TH]
+        K = KR.spoken(W, say)
+        hit = set(x["what"] for x, k in zip(U, K[:len(U)]) if k)
+        thit = set(t["id"] for t, k in zip(TH, K[len(U):]) if k)
     except Exception:
-        hit = set()
-    if not hit:
+        pass
+    if not hit and not thit:
         return
 
     def mark(d):
-        for x in (d.get(person) or {}).get("upcoming") or []:
+        P = d.get(person) or {}
+        for x in P.get("upcoming") or []:
             if not x.get("asked") and x["due"] <= now and x["what"] in hit:
                 x["asked"] = True
+        for t in P.get("threads") or []:
+            if t.get("id") in thit:
+                t["asked"], t["n_asked"] = now, int(t.get("n_asked") or 0) + 1
     _mut(mark)
+    for i in sorted(thit):
+        _lt_log("RAISED %s %s" % (person, i))
 
 
-def followup_line(person, ai_texts):
+def _ranked(P, now):
+    """2026-12-09 (a member's dream, a friend's appeal, a job hunt and a money worry were never asked about: the list showed
+    only the two NEWEST due items and dropped them 3 days after; his own deliverables, filed as 'upcoming', took both
+    places). Everything he carries for them, scored by kind and by how long it has gone untouched - an old thread rises
+    instead of being pushed out by a new one; something he brought up in the last day sinks (a friend does not nag).
+    -> [(score, kind, item)], best first; kind = thread | due | soon | question"""
+    R = []
+    day = 86400.0
+    for t in P.get("threads") or []:
+        if now - float(t.get("t") or 0) >= THREAD_STALE:
+            continue
+        last = max(float(t.get("t") or 0), float(t.get("asked") or 0))
+        s = 0.55 + 0.45 * min(1.0, (now - last) / (4 * day))
+        if now - float(t.get("asked") or 0) < day:
+            s *= 0.3
+        R.append((s, "thread", t))
+    for x in P.get("upcoming") or []:
+        if x.get("asked"):
+            continue
+        due = float(x.get("due") or 0)
+        if due <= now < due + DUE_KEEP:
+            late = (now - due) / day
+            R.append(((0.7 + 0.3 * min(1.0, late)) * max(0.45, 1.0 - max(0.0, late - 3) / 8.0), "due", x))
+        elif now < due < now + 2 * day:
+            R.append((0.5, "soon", x))
+    for q in P.get("questions") or []:
+        if now - float(q.get("t") or 0) < 2 * day:
+            R.append((0.6, "question", q))
+    R.sort(key=lambda r: (-r[0], -float(r[2].get("t") or 0)))
+    return R
+
+
+def _hm(t, f="%d/%m %H:%M"):
+    return time.strftime(f, time.gmtime(float(t or 0)))
+
+
+def life_block(person, now=None, cap=5):
+    """switch on: their threads, the follow-ups and the questions left hanging, as ONE block (their own chat only)"""
+    now = now or time.time()
+    R = _ranked(_load().get(person) or {}, now)[:cap]
+    if not R:
+        return ""
+    L = [LIFE_HEAD + " (what is going on in their life that a friend keeps in mind - private to this chat; yours to bring "
+         "up when it fits, or not):"]
+    for s, k, x in R:
+        if k == "thread":
+            nw = (x.get("news") or [])[-1:]
+            L.append("- ongoing: %s (since %s%s; %s)" % (
+                x["what"], _hm(x.get("t0"), "%d/%m"), ("; latest: %s (%s)" % (nw[0]["text"], _hm(nw[0]["t"], "%d/%m"))) if nw else "",
+                ("you last brought it up %s" % _hm(x["asked"])) if x.get("asked") else "you have not brought it up yet"))
+        elif k == "due":
+            L.append("- it has happened by now and you have not asked how it went: %s (they mentioned it %s UTC)" % (x["what"], _hm(x["t"])))
+        elif k == "soon":
+            L.append("- coming up for them: %s (%s)" % (x["what"], x.get("when") or ""))
+        else:
+            L.append("- left hanging between you, unanswered: %s (%s UTC)" % (x["q"], _hm(x["t"])))
+    return "\n".join(L)
+
+
+def followup_line(person, ai_texts, ranked=False):
     now = time.time()
     P = _load().get(person) or {}                      # (whether he asked is noticed after each of his replies: note_said)
+    if ranked:                                         # 2026-12-09: by kind and age, not the two newest (see _ranked)
+        R = _ranked(P, now)
+        due = [x for s, k, x in R if k == "due"][:3]
+        soon = [x for s, k, x in R if k == "soon"][:2]
+        L = []
+        if due:
+            L.append("In his life, something he told you about has happened by now and you have not asked how it went: %s. A friend "
+                     "asks, once, when it fits." % " | ".join("%s (he mentioned it %s UTC)" % (x["what"], _hm(x["t"])) for x in due))
+        if soon:
+            L.append("Coming up for him soon: %s." % " | ".join("%s (%s)" % (x["what"], x.get("when") or "") for x in soon))
+        return " ".join(L)
     due = []
     for x in (P.get("upcoming") or []):
         if not x.get("asked") and x["due"] <= now < x["due"] + 3 * 86400:
@@ -376,7 +560,12 @@ def habits_line(person, msgs):
 def block(person, msgs, read=None, tz_h=0):
     ai = [str(m.get("text") or "") for m in msgs if m.get("role") == "ai"]
     habits_line(person, msgs)
-    L = [x for x in (against_line(person), misread_line(person), names_line(person), rules_outcome_line(person), why_moment_line(person, msgs), why_line(person, ai), followup_line(person, ai), questions_line(person), thread_line(person, msgs), shared_line(person),
+    mode = life_mode()                                 # 2026-12-09: on = one block for their life (threads + follow-ups +
+    if mode == "on":                                   # questions, ranked); shadow = the old lines, ranked; off = as before
+        fl, ql = life_block(person), ""
+    else:
+        fl, ql = followup_line(person, ai, ranked=mode == "shadow"), questions_line(person)
+    L = [x for x in (against_line(person), misread_line(person), names_line(person), rules_outcome_line(person), why_moment_line(person, msgs), why_line(person, ai), fl, ql, thread_line(person, msgs), shared_line(person),
                      friction_line(person, msgs, read), rituals_line(person, tz_h), fatigue_line(person, msgs)) if x]
     return "\n".join(L)
 

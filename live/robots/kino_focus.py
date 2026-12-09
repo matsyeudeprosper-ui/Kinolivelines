@@ -34,7 +34,8 @@ URGENCY = (
     ("What your own orders do", 0.45), ("You were switched off", 0.5), ("Words that are yours and his", 0.25),
     ("His rhythm", 0.25), ("What he calls things", 0.6), ("How his trades went after", 0.4), ("A rule of his you follow", 0.35),
     ("What many people have taught you", 0.3), ("How your own messages to him sounded", 0.45), ("This stretch with him", 0.5),
-    ("Where your last conversation with him stopped", 0.65),
+    ("Where your last conversation with him stopped", 0.65), ("THEIR LIFE, WHAT YOU CARRY FOR THEM", 0.8),
+    ("Coming up for him soon", 0.6),
 )
 
 
@@ -70,7 +71,15 @@ def select(lines, talk, budget=BUDGET, cid=""):
     except Exception:
         near = [0.0] * len(lines)
     keep, scored = set(), []
+    try:                                     # 2026-12-09 (life threads, switch "on"): the same two reserved places as in
+        import kino_social as _KS            # kino_social.memfocus - their life, and one block of his own life (by meaning)
+        if _KS.life_on():
+            keep.update(i for i in _KS.reserve(lines, lambda i: near[i]) if i is not None)
+    except Exception:
+        pass
     for i, x in enumerate(lines):
+        if i in keep:
+            continue
         if x.startswith(PINNED):
             keep.add(i)
         else:

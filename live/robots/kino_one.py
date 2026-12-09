@@ -879,6 +879,20 @@ def work_in_air(chat, event=None):
         if (rd.get("moment") in ("personal", "ideas", "play", "closing") and not str(rd.get("wants_done") or "").strip()
                 and float(rd.get("t") or 0) >= _lu > 0 and now - float(rd.get("t") or 0) < 1800):
             return False                       # the read covers their latest message (an older read never decides this)
+        # 2026-12-09 (life threads, D): the full read lands ~20 s after a message, so it is often one message behind; an open
+        # mission then put work in front on almost every turn, a dream or a worry included. When the latest read covers her
+        # previous turn, its moment was personal or ideas and she was not asking for anything to be done, it still decides -
+        # as long as only ONE turn of hers came since (messages in a row with no reply of his in between count as one turn).
+        # Switch: kino_economy_config.json "life_threads" == "on" (shadow / off: as before).
+        _up = float(rd.get("upto") or rd.get("t") or 0)
+        _M1 = [m for m in chat.get("msgs") or [] if m.get("role") in ("user", "ai") and not m.get("event")]
+        _new = [k for k, m in enumerate(_M1) if m.get("role") == "user" and float(m.get("t") or 0) > _up]
+        if (_new and rd.get("moment") in ("personal", "ideas") and not str(rd.get("wants_done") or "").strip()
+                and now - float(rd.get("t") or 0) < 1800
+                and any(m.get("role") == "user" and 0 < float(m.get("t") or 0) <= _up for m in _M1)
+                and not any(m.get("role") == "ai" for m in _M1[_new[0]:_new[-1] + 1])
+                and __import__("kino_human3").life_mode() == "on"):
+            return False                       # one turn behind, personal or ideas, nothing asked: the desk stays behind
     except Exception:
         pass
     M = chat.get("msgs") or []
@@ -982,6 +996,12 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
             _wd = work_day_line()
             if _wd:
                 P.append(_wd)
+        except Exception:
+            pass
+        try:                                   # 2026-12-09 quick lane: how fast a small job can really be done now (facts, no script)
+            _ql = __import__("kino_work").quick_line(chat.get("uid") or "")
+            if _ql:
+                P.append(_ql)
         except Exception:
             pass
         try:                                   # 2026-12-08 (owner review, point 6): the book of what he owes, before he promises
