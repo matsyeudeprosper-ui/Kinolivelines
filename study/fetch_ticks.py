@@ -6,6 +6,8 @@ Files are local (gitignored); the manifest is committed.
     python fetch_ticks.py
 """
 import json, os, sys, time, hashlib
+if os.path.exists(r"C:\Projects\KinoliveLines\live\MT5_PAUSED.flag"):   # 2026-12-09: owner's pause = no terminal is
+    raise SystemExit("MT5 paused by the owner - skipped (missing days are fetched on the first run after resume)")   # started
 FORWARD = "--forward" in sys.argv        # captured BEFORE the imports below (dev_dataset resets sys.argv)
 # --uid <nest id> : fetch from THAT account's terminal (read-only) into study/ticks_<uid>/ (Stage 0/2:
 # the dedicated demo's own quotes); the symbol is the terminal's (BTCUSD on Exness demo/real, BTCUSDm on std)

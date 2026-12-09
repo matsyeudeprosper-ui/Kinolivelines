@@ -6,6 +6,9 @@ import os, sys, json, time, hashlib
 import numpy as np
 A = list(sys.argv); sys.argv = ["x"]
 import MetaTrader5 as mt5
+# 2026-12-09: owner's MT5 pause - while live/MT5_PAUSED.flag exists no terminal is started from here
+_MT5_INIT = mt5.initialize
+mt5.initialize = lambda *a, **k: False if os.path.exists(r"C:\Projects\KinoliveLines\live\MT5_PAUSED.flag") else _MT5_INIT(*a, **k)
 from datetime import datetime, timezone
 HERE = os.path.dirname(os.path.abspath(__file__))
 uid = A[A.index("--uid") + 1]

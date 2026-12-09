@@ -36,6 +36,9 @@ _ARGV = sys.argv[1:]
 sys.argv = ["harness"]
 
 import MetaTrader5 as mt5              # noqa: E402
+# 2026-12-09: owner's MT5 pause - while live/MT5_PAUSED.flag exists no terminal is started from here
+_MT5_INIT = mt5.initialize
+mt5.initialize = lambda *a, **k: False if os.path.exists(r"C:\Projects\KinoliveLines\live\MT5_PAUSED.flag") else _MT5_INIT(*a, **k)
 import structure_bos_bot as B          # noqa: E402
 B.say = lambda *a, **k: None
 
