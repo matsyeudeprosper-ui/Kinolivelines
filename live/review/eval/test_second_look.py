@@ -67,7 +67,8 @@ def st(mid):
 KV.session(None)
 mid = new()
 M.update(mid, status="done", verified="opened the file, 40 rows", tell="Done!")
-check("no session -> the second look does not run, job closes", st(mid) == "done" and not SEEN, (st(mid), SEEN))
+# 2026-12-09: since the owner's FAIL CLOSED rule (12-08) a job with acceptance points is looked at from anywhere, not only in a session
+check("no session, job with acceptance -> the look still runs, no unseen close", st(mid) != "done" and SEEN, (st(mid), SEEN))
 
 # 2. in a session: not seen -> stays his, message not sent, what is missing is named
 hist = ["- wrote script | run -> SyntaxError line 3"]
@@ -95,7 +96,8 @@ for i in range(KV.MAX_BACK["done"]):
     check("refusal %d keeps it open" % (i + 1), st(mid) == "working", st(mid))
 ANS[:] = [{"ok": False, "level": "produced", "missing": ["30 scans not read"]}]
 out = M.update(mid, status="done", verified="done", tell="Here is what I could do; 30 scans are not read.")
-check("then it closes", st(mid) == "done", st(mid))
+# 2026-12-09: an unverified result is never a clean success (owner 12-08): it ends as NOT finished, the truth on the job
+check("then it ends - as not finished, never done", st(mid) == "stuck", st(mid))
 check("with what is unverified on the job", any("NOT verified" in str(x.get("text")) and "30 scans" in str(x.get("text")) for x in M.get(mid)["log"]),
       [x for x in M.get(mid)["log"] if x.get("kind") == "note"])
 check("and he is told to say it plainly", "not verified" in str(out).lower() or "does not see" in str(out), str(out)[:300])
@@ -120,7 +122,8 @@ check("justified blocker -> given back", st(mid) == "stuck", st(mid))
 mid = new()
 ANS[:] = []
 M.update(mid, status="done", verified="opened it, 40 rows")
-check("no reviewer -> closes (history unchanged)", st(mid) == "done" and not any(x.get("kind") == "review" for x in M.get(mid)["log"]))
+# 2026-12-09 (owner 12-08 FAIL CLOSED): work kept, pending verification, retried by itself - never closed unseen
+check("no reviewer -> work kept, pending verification (not held hostage, not closed unseen)", st(mid) != "done" and M.get(mid).get("pending_verify") and not any(x.get("kind") == "review" for x in M.get(mid)["log"]), (st(mid), M.get(mid).get("pending_verify")))
 
 KV.session(None)
 print("RESULT %s (%d ok, %d fail)" % ("OK" if not fail else "FAIL", ok, fail))
