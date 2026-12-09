@@ -34,6 +34,19 @@ assert "robot_warm" not in sys.modules
 stub("robot_warm")                                         # an empty module: no model can be called by mistake
 READS = {}
 stub("kino_person", _load_ro=lambda: READS)
+EMB = {"down": False, "calls": 0}
+
+
+def fake_similar(a, B, timeout=8.0):
+    """TEST-ONLY stand-in for the multilingual embedding: an item 'is in' a text when all its Kx- markers are there"""
+    EMB["calls"] += 1
+    if EMB["down"]:
+        return None
+    mk = [w.strip(".,!?:;") for w in str(a).split() if w.startswith("Kx-")]
+    return [0.9 if mk and all(m in str(b) for m in mk) else 0.3 for b in B]
+
+
+stub("kino_recall", similar=fake_similar)              # no embedding backend, no live cache
 
 import kino_voice_gate as VG
 
@@ -43,6 +56,10 @@ LIVE_MT = {p: (os.path.getmtime(p) if os.path.exists(p) else None) for p in LIVE
 VG.CONFIG = os.path.join(TMP, "cfg.json")
 VG.LOG = os.path.join(TMP, "gate.jsonl")
 VG.MISSIONS = os.path.join(TMP, "missions.json")
+VG.STATE = os.path.join(TMP, "state.json")
+LIVE_FILES.append(os.path.join(ROBOTS, "kino_voice_gate_state.json"))
+LIVE_MT[LIVE_FILES[-1]] = os.path.getmtime(LIVE_FILES[-1]) if os.path.exists(LIVE_FILES[-1]) else None
+VG._spawn = lambda fn, *a, **k: fn(*a, **k)              # shadow judgement runs inline here, so it can be checked
 
 
 def cfg(**kw):
@@ -109,7 +126,7 @@ t(VG.mode() is None, "off: absent key = off")
 cfg(voice_gate="weird")
 t(VG.mode() is None, "off: unknown value = off")
 
-cfg(voice_gate="on", voice_gate_window_s=0.25, voice_gate_critical_window_s=0.05)
+cfg(voice_gate="on", voice_gate_window_s=0.25, voice_gate_critical_window_s=0.05, voice_gate_skip_trivial=False)
 t(VG.mode() == "on", "on: switch read")
 
 # ------------------------------------------------------------------ 1. stale answer after the topic moved -> rewrite
@@ -128,7 +145,8 @@ c2 = chat(("user", 2, "I dreamt of my mother last night"), ("ai", 1, "Tell me mo
 W = StubW([{"action": "hold", "hold_min": 45, "reason": "emotional_moment"}])
 r = VG.before_speaking(W, UID, CID, "Gold first numbers: spread looks wide.", "INNER VOICE - your research", NOW, lambda: c2)
 t(r["action"] == "hold" and r["text"] == "" and r["recheck_s"] == 2700, "emotional: own update held, re-check in 45 min")
-t(r["held_texts"] == ["Gold first numbers: spread looks wide."], "emotional: held words kept for later (not lost)")
+t(r["held_texts"] == ["Gold first numbers: spread looks wide."] and r["held_items"][0]["origin"].startswith("INNER VOICE"),
+  "emotional: held words kept for later (not lost), with their own origin")
 W = StubW([{"action": "hold", "hold_min": 100000}])
 r = VG.before_speaking(W, UID, CID, "x", "INNER VOICE", NOW, lambda: c2)
 t(r["recheck_s"] == VG.HOLD_MAX_S, "hold: re-check clamped to 6 h")
@@ -199,8 +217,8 @@ r = VG.before_posting_report(W, UID, CID, "m1", "Your letter is ready.", NOW, c5
 t(r["action"] == "send" and not VG.held_until(CID, "m1"), "report: a finished/critical report goes out")
 W = StubW([{"action": "hold", "hold_min": 30, "reason": "emotional_moment"}])
 r = VG.before_posting_report(W, UID, CID, "m9", "Gold numbers.", NOW, c2)
-t(r["action"] == "hold" and r["recheck_s"] == 1800 and VG.held_until(CID, "m9") and not VG.held_until(CID2, "m9"),
-  "report: own report held, not judged again before re-check (per chat)")
+t(r["action"] == "hold" and r["recheck_s"] == VG.OWED_HOLD_MAX_S and VG.held_until(CID, "m9") and not VG.held_until(CID2, "m9"),
+  "report: report held (owed: 5 min at most), not judged again before re-check (per chat)")
 W = StubW([{"action": "merge", "text": "Two updates in one.", "fold": ["r2"]}])
 r = VG.before_posting_report(W, UID, CID, "m3", "first", NOW, c3, pending=[{"id": "r2", "text": "second", "t": NOW}])
 t(r["action"] == "merge" and r["fold"] == ["r2"], "report: reports of one drain merged into one message")
@@ -214,7 +232,12 @@ t(r["action"] == "send", "owed: drop refused when their newest message has no an
 c6b = chat(("user", 4, "old question"), ("user", 3, "new topic"), ("ai", 2, "answer on the new topic"))
 W = StubW([{"action": "drop", "reason": "stale"}])
 r = VG.before_speaking(W, UID, CID, "late answer to old question", "YOU COULD NOT ANSWER", NOW, lambda: c6b, owed=True)
-t(r["action"] == "drop", "owed: stale missed answer dropped once the talk moved on and was answered")
+t(r["action"] == "send", "owed: drop refused while it is not VERIFIED already said (owner 12-09: owed never lost)")
+c6c = chat(("user", 4, "old question"), ("ai", 3, "the answer is Kx-forty at example.org/a"), ("user", 2, "thanks"),
+           ("ai", 1, "you are welcome"))
+W = StubW([{"action": "drop", "reason": "redundant"}])
+r = VG.before_speaking(W, UID, CID, "Kx-forty, see example.org/a", "YOU COULD NOT ANSWER", NOW, lambda: c6c, owed=True)
+t(r["action"] == "drop" and logs()[-1]["verified"] == "redundant", "owed: dropped only when verified already in his messages")
 W = StubW([{"action": "hold", "hold_min": 120}])
 r = VG.before_speaking(W, UID, CID, "answer", "YOUR WORK CAME BACK", NOW, lambda: c6, owed=True)
 t(r["action"] == "hold" and r["recheck_s"] == VG.OWED_HOLD_MAX_S, "owed: hold capped at 5 min")
@@ -244,13 +267,13 @@ t(r["action"] == "send" and r["text"] == "d", "error: chat load crash -> draft")
 cfg(voice_gate="shadow")
 W = StubW([{"action": "drop", "reason": "redundant"}])
 r = VG.before_speaking(W, UID, CID, "draft words", "YOUR PROMISE", NOW, lambda: c3)
-t(r["action"] == "send" and r["text"] == "draft words" and r.get("would") == "drop" and len(W.calls) == 1,
+t(r["action"] == "send" and r["text"] == "draft words" and logs()[-1]["action"] == "drop" and len(W.calls) == 1,
   "shadow: judged (would drop) but sent as today")
 t(logs()[-1]["mode"] == "shadow" and logs()[-1]["action"] == "drop", "shadow: decision logged")
 W = StubW([{"action": "hold", "hold_min": 30}])
 r = VG.before_posting_report(W, UID, CID, "m7", "r", NOW, c2)
 t(r["action"] == "send" and not VG.held_until(CID, "m7"), "shadow: report sent as today, nothing held")
-cfg(voice_gate="on", voice_gate_window_s=0.25, voice_gate_critical_window_s=0.05)
+cfg(voice_gate="on", voice_gate_window_s=0.25, voice_gate_critical_window_s=0.05, voice_gate_skip_trivial=False)
 
 # ------------------------------------------------------------------ 8. isolation
 W = StubW([lambda u: {"action": "send"}, lambda u: {"action": "send"}])
@@ -274,8 +297,301 @@ VG.before_speaking(W, UID, CID, SECRET + " draft", "INNER VOICE - " + SECRET, NO
 raw = io.open(VG.LOG, encoding="utf-8").read()
 t(SECRET not in raw and CID not in raw and UID not in raw, "isolation: log has no member text, no words, no raw ids")
 t(logs()[-1]["origin"] == "INNER VOICE", "isolation: log keeps only our own event kind")
-t(all((os.path.getmtime(p) if os.path.exists(p) else None) == LIVE_MT[p] for p in LIVE_FILES), "isolation: live config/log untouched")
 t(sys.modules["robot_warm"].__dict__.get("ask_json") is None, "isolation: robot_warm never used")
 
+# ================================================================== 9. never-lose + cost hardening (owner 12-09)
+OFF = [0.0]
+HELD_EV = VG.HELD_EV
+VG._now = lambda: time.time() + OFF[0]                  # the gate's own clock attribute; time.time itself untouched
+VG._SAID.clear()
+READS.clear()
+
+
+def state():
+    return json.load(io.open(VG.STATE, encoding="utf-8")) if os.path.exists(VG.STATE) else {}
+
+
+def restart():
+    """what a process restart leaves: only files (memory of the module is gone)"""
+    VG._Q.clear()
+    VG._SAID.clear()
+
+
+def tn():
+    return time.time() + OFF[0]
+
+
+def chat_at(*msgs, held=None):
+    """like chat() but on the gate's clock"""
+    now = tn()
+    M = []
+    for x in msgs:
+        m = {"role": x[0], "t": now - x[1] * 60, "text": x[2]}
+        if len(x) > 3:
+            m.update(x[3])
+        M.append(m)
+    c = {"msgs": M}
+    if held:
+        c["held"] = held
+    return c
+
+
+# ---------------------------------------------------- 9a. the model is skipped when the answer is plainly "send"
+cfg(voice_gate="on", voice_gate_window_s=0.2, voice_gate_critical_window_s=0.05)
+quiet = chat_at(("user", 120, "see you"), ("ai", 119, "bye for now"))
+W = StubW([{"action": "drop"}])
+r = VG.before_speaking(W, UID, CID, "Kx-idea a thought for later", "INNER VOICE", tn(), lambda: quiet)
+t(r["action"] == "send" and not W.calls and logs()[-1]["skip"] == "quiet", "cost: quiet chat, nothing pending -> sent, no model call")
+moved = chat_at(("user", 120, "see you"), ("ai", 119, "bye"), ("user", 0.1, "actually, new topic"))
+W = StubW([{"action": "send"}])
+VG.before_speaking(W, UID, CID, "a thought", "INNER VOICE", tn() - 60, lambda: moved)
+t(len(W.calls) == 1, "cost: they wrote after the draft -> the model looks")
+W = StubW([{"action": "send"}])
+VG.before_speaking(W, UID, CID, "a thought", "INNER VOICE", tn(), lambda: chat_at(("user", 120, "x"), ("ai", 5, "y")))
+t(len(W.calls) == 1, "cost: he spoke 5 min ago -> the model looks (repeats, streaks)")
+READS[UID] = {"read": {CID: {"t": tn() - 600, "valence": -0.7, "mood": "low"}}}
+W = StubW([{"action": "send"}])
+VG.before_speaking(W, UID, CID, "a thought", "INNER VOICE", tn(), lambda: chat_at(("user", 40, "x"), ("ai", 39, "y")))
+t(len(W.calls) == 1, "cost: the EXISTING read says low moment -> the model looks")
+READS[UID] = {"read": {CID: {"t": tn() - 600, "move": "just_be_there"}}}
+W = StubW([{"action": "send"}])
+VG.before_speaking(W, UID, CID, "a thought", "INNER VOICE", tn(), lambda: chat_at(("user", 40, "x"), ("ai", 39, "y")))
+t(len(W.calls) == 1, "cost: read says 'just be there' -> the model looks")
+READS.clear()
+W = StubW([{"action": "send"}])
+VG.before_speaking(W, UID, CID, "the link example.org/gold again", "YOUR PROMISE", tn(),
+                   lambda: chat_at(("user", 90, "x"), ("ai", 60, "here: example.org/gold")))
+t(len(W.calls) == 1, "cost: the same link went out an hour ago -> the model looks (maybe a repeat)")
+W = StubW([{"action": "hold"}])
+r = VG.before_speaking(W, UID, CID, "Kx-fix the date is the 12th", "YOUR CORRECTION", tn(),
+                       lambda: chat_at(("user", 2, "ok"), ("ai", 1, "the date is the 15th")), critical=True)
+t(r["action"] == "send" and not W.calls and logs()[-1]["skip"] == "critical_unchanged", "cost: critical, nothing new -> sent, no call")
+W = StubW([{"action": "send"}])
+VG.before_speaking(W, UID, CID, "a thought", "INNER VOICE", tn(),
+                   lambda: chat_at(("user", 120, "x"), ("ai", 119, "y"), held=[{"t": tn() - 99, "ev": "INNER VOICE", "say": "old"}]))
+t(len(W.calls) == 1, "cost: something is held for this chat -> the model looks (maybe merge)")
+cfg(voice_gate="shadow")
+VG._SAID.clear()
+W = StubW([{"action": "drop"}])
+r = VG.before_speaking(W, UID, CID, "a thought", "INNER VOICE", tn(), lambda: quiet)
+t(r["action"] == "send" and not W.calls and logs()[-1]["mode"] == "shadow" and logs()[-1]["skip"] == "quiet",
+  "cost: shadow skips the trivial ones too (logged)")
+cfg(voice_gate="on", voice_gate_window_s=0.2, voice_gate_critical_window_s=0.05, voice_gate_skip_trivial=False)
+W = StubW([{"action": "send"}])
+VG.before_speaking(W, UID, CID, "a thought", "INNER VOICE", tn(), lambda: quiet)
+t(len(W.calls) == 1, "cost: voice_gate_skip_trivial=false -> always judged")
+
+# ---------------------------------------------------- 9b. contained(): facts must survive, the embedding decides the rest
+t(VG.contained("Kx-plumber 80 euros", "Pour ta fuite: Kx-plumber, 80 €."), "contained: facts + meaning there -> yes")
+t(not VG.contained("Kx-plumber 80 euros", "Pour ta fuite: Kx-plumber, 90 €."), "contained: a number changed -> no")
+t(not VG.contained("Kx-form at example.org/form", "Kx-form is ready"), "contained: the link is missing -> no")
+t(VG.contained("same words here", "Before. Same   words HERE. After"), "contained: the very same words -> yes, no embedding needed")
+EMB["down"] = True
+t(not VG.contained("Kx-thing is done", "done: Kx-thing"), "contained: embedding down -> not verified -> no")
+EMB["down"] = False
+t(VG.contained("see https://www.example.org/form/ Kx-f", "Kx-f: example.org/form"), "contained: one link however it is written")
+t(VG.uncarried_held([{"t": 1, "say": "Kx-look result", "owed": True}, {"t": 2, "say": "Kx-mine", "owed": False},
+                     {"t": 3, "say": "Kx-other", "owed": True}], "here is Kx-other") == [1.0],
+  "uncarried_held: owed held entry his words do not carry is named (own ideas left to him)")
+
+# ---------------------------------------------------- 9c. merged item not in the merged text -> sent as written
+p = [{"id": "q0", "text": "Kx-train the 8:15 gets you there by noon", "queued": True, "t": tn()}]
+W = StubW([{"action": "merge", "text": "Glad it went well! Trains are sorted.", "fold": ["q0"]}])
+d = VG.decide(W, UID, CID, "Kx-glad glad it went well", "INNER VOICE", tn(), quiet, pending=p, gate_mode="on")
+t("8:15" in d["text"] and d["fold"] == ["q0"] and d["contain_fail"] == 1 and d["appended"] == 1,
+  "merge: a folded item missing from the text is added as written (and logged)")
+W = StubW([{"action": "merge", "text": "Glad! Kx-train: take the 8:15, there by noon.", "fold": ["q0"]}])
+d = VG.decide(W, UID, CID, "glad", "INNER VOICE", tn(), quiet, pending=p, gate_mode="on")
+t(d["text"].count("8:15") == 1 and d["fold"] == ["q0"] and d["appended"] == 0, "merge: a verified fold is not said twice")
+W = StubW([{"action": "rewrite", "text": "Kx-letter is ready, have a look."}])
+d = VG.decide(W, UID, CID, "Kx-letter is ready: example.org/letter.pdf", "YOUR WORK CAME BACK", tn(), moved, critical=True, gate_mode="on")
+t(d["action"] == "send" and "example.org/letter.pdf" in d["text"] and d.get("kept_draft"),
+  "critical rewrite that loses the link -> goes as he wrote it")
+W = StubW([{"action": "rewrite", "text": "Since you moved on: Kx-letter is at example.org/letter.pdf when you need it."}])
+d = VG.decide(W, UID, CID, "Kx-letter is ready: example.org/letter.pdf", "YOUR WORK CAME BACK", tn(), moved, owed=True, gate_mode="on")
+t(d["action"] == "rewrite" and d["text"].startswith("Since you moved on"), "owed rewrite that keeps its content -> the rewrite goes")
+p2 = [{"id": "h0", "text": "Kx-look three plumbers found", "owed": True, "t": tn()}]
+W = StubW([{"action": "send"}])
+d = VG.decide(W, UID, CID, "What I found: Kx-look three plumbers found, the cheapest 80", HELD_EV + " - gather", tn(), quiet,
+              owed=True, pending=p2, gate_mode="on")
+t(d["fold"] == ["h0"] and d["appended"] == 0, "gathered message already carrying an owed held item: carried, not repeated")
+
+# ---------------------------------------------------- 9d. three paths at once on ONE chat
+cfg(voice_gate="on", voice_gate_window_s=0.3, voice_gate_critical_window_s=0.05, voice_gate_skip_trivial=True)
+VG._SAID.clear()
+three = chat_at(("user", 3, "I am filling the form"), ("ai", 2, "go on"))
+DRAFTS = {"own": ("Kx-gold my gold numbers look good", "INNER VOICE - research", False),
+          "look": ("Kx-addr the office address is 12 rue Example", "YOUR LOOK CAME BACK - address", True),
+          "promise": ("Kx-promise I said I would check the deadline: it is the 20th", "YOUR PROMISE - deadline", False)}
+
+
+def run3(answer, cids=(CID,)):
+    VG._SAID.clear()                                    # each run starts from a chat where none of it was said yet
+    W = StubW([answer] * 4)
+    res = {}
+
+    def go3(key, cid, delay):
+        time.sleep(delay)
+        tx, ev, ow = DRAFTS[key]
+        res[(cid, key)] = VG.before_speaking(W, UID, cid, tx + " " + cid[-1], ev, tn(), lambda: three, owed=ow)
+    th = []
+    for cid in cids:
+        for i, key in enumerate(DRAFTS):
+            th.append(threading.Thread(target=go3, args=(key, cid, 0.04 * i)))
+    [x.start() for x in th]
+    [x.join(10) for x in th]
+    return W, res
+
+
+def accounted(res, cid):
+    """every draft of this chat is in the posted text or waits in held_items - and nothing of another chat is there"""
+    posted = " ".join(r["text"] for (c, k), r in res.items() if c == cid and r["action"] in ("send", "rewrite", "merge"))
+    held = " ".join(h["text"] for (c, k), r in res.items() if c == cid for h in r.get("held_items") or [])
+    allx = posted + " " + held
+    mine = all(DRAFTS[k][0].split()[0] in allx for k in DRAFTS)
+    other = [c for c in (CID, CID2) if c != cid][0][-1]
+    clean = all(not (DRAFTS[k][0] + " " + other) in allx for k in DRAFTS)
+    return mine and clean, posted, held
+
+
+W, res = run3(lambda u: {"action": "merge", "text": "Kx-promise the deadline is the 20th, and Kx-gold numbers look good.",
+                         "fold": ["q0"]})
+leaders = [k for k, r in res.items() if r["action"] != "folded"]
+ok3, posted, held = accounted(res, CID)
+t(len(leaders) == 1 and len(W.calls) == 1, "3 paths, one chat: one leader, one model call")
+t(ok3 and "12 rue Example" in posted, "3 paths, one chat: every draft posted or held; the owed look is in the message")
+t(not state().get("queue"), "3 paths, one chat: the restart-safe queue is empty once decided")
+W, res = run3(lambda u: {"action": "send"})
+ok3, posted, held = accounted(res, CID)
+t(ok3 and "12 rue Example" in posted and held, "3 paths, model says 'send' the lead only: owed one added, the own one waits (held)")
+t(any(r["action"] == "merge" for r in res.values()), "3 paths: words added to a 'send' come back as merge (the server posts the gate's text)")
+W, res = run3(lambda u: {"action": "drop", "reason": "not_worth_it"})
+ok3, posted, held = accounted(res, CID)
+t(ok3 and "12 rue Example" in posted, "3 paths, model drops: the owed look still goes, the rest waits or is archived")
+W, res = run3(None)
+ok3, posted, held = accounted(res, CID)
+t(ok3 and all(DRAFTS[k][0].split()[0] in posted for k in DRAFTS), "3 paths, engine down: all three go, as today")
+
+# ---------------------------------------------------- 9e. three paths at once on TWO chats
+VG._SAID.clear()
+W, res = run3(lambda u: {"action": "merge", "text": "Kx-promise and Kx-gold (one message).", "fold": ["q0", "q1"]},
+              cids=(CID, CID2))
+oka = accounted(res, CID)[0]
+okb = accounted(res, CID2)[0]
+t(len([k for k, r in res.items() if r["action"] != "folded"]) == 2 and len(W.calls) == 2,
+  "3 paths x 2 chats: one leader and one call per chat")
+t(oka and okb, "3 paths x 2 chats: every draft accounted for, nothing crosses chats")
+
+# ---------------------------------------------------- 9f. a crash/restart while drafts settle
+cfg(voice_gate="on", voice_gate_window_s=0.8, voice_gate_critical_window_s=0.05, voice_gate_skip_trivial=False)
+W = StubW([{"action": "send"}])
+res = {}
+th = threading.Thread(target=lambda: res.setdefault("x", VG.before_speaking(W, UID, CID2, "Kx-settling words", "YOUR LOOK CAME BACK",
+                                                                               tn(), lambda: three, owed=True)))
+th.start()
+time.sleep(0.3)
+snap = dict(state().get("queue") or {})
+t(len(snap) == 1 and list(snap.values())[0]["text"] == "Kx-settling words", "restart: a settling draft is on disk while it waits")
+th.join(5)
+t(not state().get("queue"), "restart: and leaves the disk once decided")
+VG._q_put(CID2, UID, {"qid": "synthetic.1", "text": "Kx-crashed draft", "origin": "YOUR WORK CAME BACK - x", "t": tn(),
+                      "critical": True, "owed": False})
+restart()
+rq = VG.recover_queued()
+t(len(rq) == 1 and rq[0]["text"] == "Kx-crashed draft" and not state().get("queue"), "restart: recover_queued hands it back once")
+he = VG.held_entry(rq[0])
+t(he["owed"] and he["critical"] and he["say"] == "Kx-crashed draft", "restart: recovered critical draft becomes an owed+critical held entry")
+t(VG._held_pending({"held": [he]})[0]["critical"], "restart: a critical held entry stays critical when judged again")
+
+# ---------------------------------------------------- 9g. restart between hold and recheck (job report)
+cfg(voice_gate="on", voice_gate_window_s=0.2, voice_gate_critical_window_s=0.05, voice_gate_skip_trivial=False)
+emo = chat_at(("user", 2, "I dreamt of my mother"), ("ai", 1, "I am here"))
+W = StubW([{"action": "hold", "hold_min": 30, "reason": "emotional_moment"}])
+r = VG.before_posting_report(W, UID, CID, "mR:1", "Kx-report first numbers", tn(), emo)
+t(r["action"] == "hold" and r["recheck_s"] == VG.OWED_HOLD_MAX_S, "report: a job report is owed -> held 5 min at most")
+restart()
+t(VG.held_until(CID, "mR:1"), "report: the hold survives a restart (not judged again too early)")
+OFF[0] += 400
+t(not VG.held_until(CID, "mR:1"), "report: after the re-check time it is judged again")
+W = StubW([{"action": "hold", "hold_min": 30}, {"action": "hold", "hold_min": 30}, {"action": "drop", "reason": "stale"}])
+r2 = VG.before_posting_report(W, UID, CID, "mR:1", "Kx-report first numbers", tn() - 400, emo)
+OFF[0] += 400
+restart()
+r3 = VG.before_posting_report(W, UID, CID, "mR:1", "Kx-report first numbers", tn() - 800, emo)
+t(r2["action"] == "hold" and r3["action"] == "send" and logs()[-1]["refused"] == "hold_cap",
+  "report: held twice, the third look sends it (hold cap survives the restart)")
+W = StubW([{"action": "drop", "reason": "stale"}])
+r = VG.before_posting_report(W, UID, CID, "mR:2", "Kx-never said before", tn(), emo)
+t(r["action"] == "send", "report: a job report is never dropped unless verified already said")
+
+# ---------------------------------------------------- 9h. context change between draft and send
+VG._SAID.clear()
+tc = tn()
+c_before = chat_at(("user", 5, "can you find the form?"), ("ai", 4, "looking"))
+c_after = chat_at(("user", 5, "can you find the form?"), ("ai", 4, "looking"), ("user", 0.05, "forget it, how was your day?"))
+W = StubW([lambda u: {"action": "rewrite", "text": "Before I forget, Kx-form is at example.org/form - and my day was calm!"}
+           if "NEW since the draft" in u else {"action": "send"}])
+r = VG.before_speaking(W, UID, CID, "Kx-form here: example.org/form", "YOUR LOOK CAME BACK - form", tc - 30, lambda: c_after, owed=True)
+t(r["action"] == "rewrite" and "example.org/form" in r["text"] and "NEW since the draft" in W.calls[0]["user"],
+  "topic changed: the judge sees the new message, the owed link survives the rewrite")
+
+# ---------------------------------------------------- 9i. late research after the member moved on
+late = chat_at(("user", 60, "check the gold price?"), ("ai", 59, "on it"), ("user", 20, "other subject now"),
+               ("ai", 19, "sure, about that..."))
+W = StubW([{"action": "drop", "reason": "stale"}])
+r = VG.before_speaking(W, UID, CID, "Kx-goldprice gold is 2400 today", "YOUR LOOK CAME BACK - gold", tn() - 30, lambda: late, owed=True)
+t(r["action"] == "send" and logs()[-1]["refused"] == "drop", "late result: the model says stale, but it is owed and not said -> it goes")
+W = StubW([{"action": "hold", "hold_min": 120, "reason": "busy_with_task"}])
+r = VG.before_speaking(W, UID, CID, "Kx-goldprice gold is 2400 today", "YOUR LOOK CAME BACK - gold", tn() - 31, lambda: late, owed=True)
+t(r["action"] == "hold" and r["recheck_s"] == 300 and r["held_items"][0]["owed"], "late result: or waits 5 min, owed, in chat['held']")
+
+# ---------------------------------------------------- 9j. emotional moment: his own news held, released later (restart between)
+CHATF = os.path.join(TMP, "chat_emo.json")
+emo_chat = chat_at(("user", 2, "my father is in hospital"), ("ai", 1, "I am so sorry, I am here"))
+READS[UID] = {"read": {CID: {"t": tn() - 60, "valence": -0.8, "mood": "worried"}}}
+W = StubW([{"action": "hold", "hold_min": 45, "reason": "emotional_moment"}])
+r = VG.before_speaking(W, UID, CID, "Kx-news I finished my gold study!", "INNER VOICE - your news", tn(), lambda: emo_chat)
+t(r["action"] == "hold" and r["recheck_s"] == 2700 and r["text"] == "", "emotional: his own news held 45 min")
+for hi in r["held_items"]:                                # what the server does with it (chat file = the store)
+    emo_chat.setdefault("held", []).append(VG.held_entry(hi))
+io.open(CHATF, "w", encoding="utf-8").write(json.dumps(emo_chat))
+restart()
+OFF[0] += 2800
+back = json.load(io.open(CHATF, encoding="utf-8"))
+t(len(back.get("held") or []) == 1 and "Kx-news" in back["held"][0]["say"], "emotional: the held news is in the chat file after a restart")
+back["msgs"].append({"role": "user", "t": tn() - 1200, "text": "he is better now, thanks"})
+back["msgs"].append({"role": "ai", "t": tn() - 1190, "text": "so glad"})
+READS[UID] = {"read": {CID: {"t": tn() - 1100, "valence": 0.4, "mood": "relieved"}}}
+W = StubW([{"action": "send"}])
+r = VG.before_speaking(W, UID, CID, "Glad he is better. Kx-news by the way, I finished my gold study!",
+                       HELD_EV + " - gather", tn(), lambda: back, owed=True)
+t(r["action"] == "send" and r["fold_held"] == [back["held"][0]["t"]] and r["text"].count("Kx-news") == 1,
+  "emotional: released later in one message; the held entry is reported carried (server clears it)")
+
+# ---------------------------------------------------- 9k. drops are archived, owed queued items survive a drop, crash keeps all
+cfg(voice_gate="on", voice_gate_window_s=0.2, voice_gate_critical_window_s=0.05, voice_gate_skip_trivial=False)
+W = StubW([{"action": "drop", "reason": "redundant"}])
+r = VG.before_speaking(W, UID, CID2, "Kx-dup the same thing again " + SECRET, "INNER VOICE", tn(), lambda: c3)
+t(r["action"] == "drop" and any("Kx-dup" in x["text"] for x in VG.dropped(CID2)), "drop: archived 7 days in the state (recoverable)")
+t(SECRET not in io.open(VG.LOG, encoding="utf-8").read(), "drop: the log still has no words")
+p = [{"id": "q0", "text": "Kx-owedq the answer they wait for", "owed": True, "queued": True, "t": tn()}]
+W = StubW([{"action": "drop", "reason": "not_worth_it"}])
+d = VG.decide(W, UID, CID2, "Kx-mine an idea", "INNER VOICE", tn(), c3, pending=p, gate_mode="on")
+t(d["action"] == "rewrite" and "Kx-owedq" in d["text"] and "Kx-mine" not in d["text"], "drop with an owed queued draft: the owed one still goes")
+orig_decide = VG.decide
+VG.decide = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))
+res = {}
+th = [threading.Thread(target=lambda k=k, d=d: res.setdefault(k, VG.before_speaking(StubW(), UID, CID, d, "INNER VOICE", tn(), lambda: c3)))
+      for k, d in (("a", "Kx-c1 first"), ("b", "Kx-c2 second"))]
+th[0].start()
+time.sleep(0.05)
+th[1].start()
+[x.join(5) for x in th]
+VG.decide = orig_decide
+allt = " ".join(x["text"] for x in res.values())
+t("Kx-c1" in allt and "Kx-c2" in allt and not state().get("queue"), "crash in the judgement: every draft taken goes out, as today")
+t(sorted(x["action"] for x in res.values()) == ["folded", "merge"], "crash: the leader says merge, so the server posts the joined words")
+
+t(all((os.path.getmtime(p) if os.path.exists(p) else None) == LIVE_MT[p] for p in LIVE_FILES), "isolation: live config/log/state untouched")
 shutil.rmtree(TMP, ignore_errors=True)
 print("RESULT %s (%d ok, %d fail)" % ("OK" if not ok[1] else "FAIL", ok[0], ok[1]))

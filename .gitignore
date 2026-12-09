@@ -442,3 +442,9 @@ live/robots/kino_relations.log
 live/robots/kino_voice_gate.jsonl
 live/robots/kino_docjobs.json*
 live/robots/kino_docjob*.log
+live/robots/kino_admin_access.json
+live/robots/kino_admin_access.json.tmp
+live/robots/kino_admin_access.log
+live/robots/kino_voice_gate_state.json
+live/robots/kino_voice_gate_state.json.tmp
+live/robots/kino_lifecycle.log

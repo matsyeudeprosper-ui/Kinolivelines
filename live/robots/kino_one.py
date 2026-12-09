@@ -251,6 +251,18 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                       ex. « tu peux dire à Matsy qui je suis ») ; sans ça, rien de lui ne passe à personne -
                                       pas même à Matsy. Tu ne promets jamais de faire passer un message entre deux personnes
                                       sans ce #partage.
+#projet lier matsy | <ce que Matsy est pour lui/elle> | <nom du projet> | <ce qu'il/elle accepte d'y partager>
+#projet lier code | <ce que l'autre est pour lui/elle> | <nom du projet> | <ce qu'il/elle accepte d'y partager>   (une autre
+                                      personne que Matsy : il/elle recevra un code à lui donner)
+#projet rejoindre <code>              il/elle te donne un code d'invitation reçu de quelqu'un
+#projet partage <id> | <ce qu'il/elle accepte de mettre en plus dans CE projet>
+#projet note <id> | <ce qu'il/elle t'a dit pour ce projet, dans le cadre de ce qu'il/elle a accepté d'y partager>
+#projet engagement <id> | <qui fait quoi> | <échéance>     #projet fait <id> <id engagement>
+#projet retirer <id|tout>             il/elle retire sa permission : effet immédiat      #projet quitter <id>
+                                      SEULEMENT quand il/elle le demande ou l'accepte clairement. Une carte lui demande de
+                                      confirmer : rien n'est actif avant son geste, et l'autre confirme son côté lui-même.
+                                      Une permission vaut pour UN projet. Être liés ne t'autorise jamais à parler de ce que
+                                      l'autre t'a dit en privé ; tu n'as que le bloc PROJETS PARTAGÉS.
 #regle <une règle de trading qu'il te donne, en clair>   elle va dans SES RÈGLES DE TRADING ; s'il en change une :
                                       « #regle remplace : <quelques mots de l'ancienne> => <la nouvelle> », s'il en retire
                                       une : « #regle supprime : <quelques mots> »
@@ -363,7 +375,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|mains|hands|preuve|proof|ecran|écran|screen)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof|ecran|écran|screen)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -600,6 +612,8 @@ def parse(raw, partial=False):
             acts.append(("avance", v))
         elif k in ("share",):
             acts.append(("partage", v))
+        elif k in ("project",):              # 2026-12-09: kino_relations (consent-based shared projects)
+            acts.append(("projet", v))
         elif k in ("video",):                # 2026-12-06: a look on YouTube only, the same background look as #cherche
             acts.append(("cherche", "video: " + v))
         elif k in ("focus",):
@@ -634,7 +648,7 @@ def parse(raw, partial=False):
     # 2026-11-13 (watch, backup brain): "Hey! I'm here. #reaction 😊" / "... #regarde exact reward ratio" - a control tag
     # written inside a sentence went out to the member. Anywhere in the text, a known tag and what follows it on the line go.
     say = re.sub(r"[ \t]*#(evolution|evolve|reaction|react|regarde|look|check|fil|thread|pense|think|cherche|search|web|retiens|remember|"
-                 r"mission|travail|work|prix|price|rembourse|refund|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|mains|hands|preuve|proof)\b[^\n]*", "", say)
+                 r"mission|travail|work|prix|price|rembourse|refund|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof)\b[^\n]*", "", say)
     say = re.sub(r"(?m)[ \t]*…[ \t]*$", "", say)   # a dangling "…" at the end of a line
     # 2026-10-29 (owner screenshot): a stray "</br>" after his #fil line came out as a bubble of its own - HTML line-break
     # tags are formatting debris, never words: a break becomes a line break, a bare tag disappears
@@ -921,6 +935,14 @@ def work_day_line(room=None):
             "now is a time this has to fit in." % (n, when))
 
 
+def _rel_allow(uid):
+    """what this reader was given WITH CONSENT keeps its author's marks (else the privacy screen drops the shared note)"""
+    try:
+        return __import__("kino_relations").allowed_text(uid)
+    except Exception:
+        return ""
+
+
 def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
     """the message for one turn"""
     en = lang == "en"
@@ -1031,6 +1053,14 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                           "PARTAGÉ AVEC TOI PAR DES MEMBRES (leur permission explicite - seulement ça, rien d'autre d'eux) :\n") + _sh)
     except Exception:
         pass
+    try:                                       # 2026-12-09 (owner review point 8): shared projects, only with consent
+        import kino_relations as _KRel
+        _cue = next((str(m.get("text") or "") for m in reversed(chat.get("msgs") or []) if m.get("role") == "user"), "")
+        _rlb = _KRel.block(chat.get("uid") or "", (_cue + " " + str(event or "")).strip(), "en" if en else "fr")
+        if _rlb:
+            P.append(_rlb)
+    except Exception:
+        pass
     try:                                       # 2026-12-07 (owner: business growth engine): THEIR business, only theirs
         import kino_growth as _KGr
         _grb = _KGr.block(chat.get("uid") or "", lang)
@@ -1120,7 +1150,7 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
     try:
         import kino_own as _KOp
         out, _ = _KOp.screen(out, chat.get("uid"), "prompt", likely=False,
-                             allow=" ".join(str(m.get("text") or "") for m in chat.get("msgs") or []) + " " + str(event or ""))
+                             allow=" ".join(str(m.get("text") or "") for m in chat.get("msgs") or []) + " " + str(event or "") + " " + _rel_allow(chat.get("uid")))
     except Exception as e:
         _log(chat.get("id") or "", "OWNFAIL", "prompt screen did not run: %s" % str(e)[:120])
     return out
@@ -1269,7 +1299,7 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
         try:                                   # sure mark does not leave (nothing of theirs was in front of him; this proves it)
             import kino_own as _KOr
             say, _nc = _KOr.cut(say, chat.get("uid"), "reply " + str(cid),
-                                allow=" ".join(str(m.get("text") or "") for m in chat.get("msgs") or []) + " " + str(event or ""))
+                                allow=" ".join(str(m.get("text") or "") for m in chat.get("msgs") or []) + " " + str(event or "") + " " + _rel_allow(chat.get("uid")))
             if _nc:
                 _log(cid, "OWNCUT", "%d sentence(s) carried another person's mark" % _nc)
         except Exception as e:

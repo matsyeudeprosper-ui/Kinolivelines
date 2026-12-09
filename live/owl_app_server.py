@@ -17758,25 +17758,31 @@ def _chat_job_quote(cid, user, c, v, renews=None):
             pass
 
 
-def _docjob_send(cid, text, files):
-    """2026-12-09 (review #6) kino_docjob delivers: ONE message, then each document as a designed PDF"""
-    import kino_docs as _KDo
+def _docjob_send(cid, text, files, key=""):
+    """2026-12-09 (review #6, owner fixes 2+3) kino_docjob delivers. Every PDF was made AND verified (exists, non-empty) by
+    kino_docjob BEFORE this call; here ONE chat write puts the message and its files together. key = the delivery key: a
+    message already carrying it is never posted twice (a restart after posting). -> False = nothing posted"""
+    ok_files = []
+    for f in files or []:
+        fn = os.path.basename(str(f.get("file") or ""))
+        p = os.path.join(CHAT_IMG, fn)
+        if not fn or not os.path.isfile(p) or os.path.getsize(p) <= 0:
+            return False                              # a file missing: no announcement at all
+        ok_files.append((fn, f, os.path.getsize(p)))
     cc0 = {}
 
     def put(c):
         cc0.update(c)
-        _chat_msg(c, "ai", text=text, docjob=True, one=True, quick=True)
-        return True
-    _chat_mut(cid, put)
-    lang = _rc().member_lang(cc0, "fr")
-    for f in files or []:
-        os.makedirs(CHAT_IMG, exist_ok=True)
-        fn = "%s_%d.pdf" % (cid, int(time.time() * 1000))
-        _KDo.make(f.get("kind") or "doc", f.get("title") or "Document", f.get("text") or "", os.path.join(CHAT_IMG, fn), lang=lang)
-        _chat_mut(cid, lambda c, fn=fn, f=f: c.setdefault("msgs", []).append({"role": "file", "t": int(time.time()), "file": fn,
-                  "name": (f.get("title") or "Document")[:80] + ".pdf", "kind": f.get("kind") or "doc", "ref": "",
-                  "size": os.path.getsize(os.path.join(CHAT_IMG, fn))}) or True)
-    queue_push(cc0.get("uid") or "", "Kino", str(text)[:170], path=("kinochat" if cc0.get("app") == "kinochat" else "atelier?c=" + cid))
+        if key and any(m.get("docjob_key") == key for m in c.get("msgs") or []):
+            return "dup"                              # already posted before a restart: never twice
+        _chat_msg(c, "ai", text=text, docjob=True, docjob_key=key, one=True, quick=True)
+        for fn, f, size in ok_files:
+            c.setdefault("msgs", []).append({"role": "file", "t": int(time.time()), "file": fn,
+                                             "name": (f.get("title") or "Document")[:80] + ".pdf", "kind": f.get("kind") or "doc",
+                                             "ref": "", "size": size, "docjob_key": key})
+        return "posted"
+    if _chat_mut(cid, put) == "posted":
+        queue_push(cc0.get("uid") or "", "Kino", str(text)[:170], path=("kinochat" if cc0.get("app") == "kinochat" else "atelier?c=" + cid))
     return True
 
 
@@ -19638,20 +19644,76 @@ def _outbox_hold(cid, event):
     return ""
 
 
-def _held_add(cid, user, event, say, recheck_s=None):
-    owed = _owed(event)
+_HELD_DUE = {}
+_HELD_OWED_S = 7 * 86400                               # 2026-12-09 owner: owed/critical held words are never lost to age or a cap
+
+
+def _held_arm(cid, user, delay):
+    """one flush timer per chat - but an earlier due time wins (an owed 5-min look never waits behind a 6 h own idea)"""
+    due = time.time() + float(delay)
+    if _HELD_TIMER.get(cid) and _HELD_DUE.get(cid, 0) <= due + 1:
+        return
+    _HELD_TIMER[cid] = True
+    _HELD_DUE[cid] = due
+    threading.Timer(float(delay), _held_flush_at, args=(cid, user, due)).start()
+
+
+def _held_flush_at(cid, user, due):
+    if _HELD_DUE.get(cid) != due:
+        return                                         # an earlier timer took over
+    _HELD_DUE.pop(cid, None)
+    _held_flush(cid, user)
+
+
+def _held_add(cid, user, event, say, recheck_s=None, owed=None, critical=False):
+    owed = _owed(event) if owed is None else bool(owed)
+    must_ = bool(owed or critical)
 
     def f(cc):
-        H = [h for h in cc.get("held") or [] if time.time() - float(h.get("t") or 0) < 12 * 3600]
-        H.append({"t": time.time(), "ev": str(event or "")[:160], "say": str(say or "")[:900], "owed": bool(owed)})
-        cc["held"] = H[-5:]
+        now_ = time.time()
+        H = [h for h in cc.get("held") or [] if now_ - float(h.get("t") or 0) <
+             (_HELD_OWED_S if (h.get("owed") or h.get("critical")) else 12 * 3600)]
+        H.append({"t": now_, "ev": str(event or "")[:160], "say": str(say or "")[:(8000 if must_ else 900)], "owed": must_,
+                  "critical": bool(critical)})
+        must = [h for h in H if h.get("owed") or h.get("critical")]
+        own = [h for h in H if not (h.get("owed") or h.get("critical"))]
+        cc["held"] = sorted(must[-30:] + own[-5:], key=lambda h: float(h.get("t") or 0))
     _chat_mut(cid, f)
-    if recheck_s and not _HELD_TIMER.get(cid):         # 2026-12-09: the voice gate said when to look again (own ideas too)
-        _HELD_TIMER[cid] = True
-        threading.Timer(max(60, float(recheck_s)), _held_flush, args=(cid, user)).start()
-    elif owed and not _HELD_TIMER.get(cid):
-        _HELD_TIMER[cid] = True
-        threading.Timer(310, _held_flush, args=(cid, user)).start()
+    if recheck_s:                                      # 2026-12-09: the voice gate said when to look again (own ideas too)
+        _held_arm(cid, user, max(60, float(recheck_s)))
+    elif must_:
+        _held_arm(cid, user, 310)
+
+
+_HELD_RECOVERED = []
+
+
+def _held_recover_once():
+    """2026-12-09 owner ('an important message must never disappear'): after a restart - drafts that were settling in the
+    voice gate go to chat["held"], and every chat with held words gets its flush timer again (timers live in memory only)"""
+    if _HELD_RECOVERED:
+        return
+    _HELD_RECOVERED.append(time.time())
+    try:
+        import kino_voice_gate as _KVGr
+        for it_ in _KVGr.recover_queued():
+            he_ = _KVGr.held_entry(it_)
+            _chat_mut(it_["cid"], lambda cc, he_=he_: cc.__setitem__("held", (cc.get("held") or []) + [he_]))
+            _alarm_log(it_["cid"], "VOICE_GATE_RECOVERED %s" % str(it_.get("origin") or "")[:40])
+    except Exception as e:
+        _alarm_log("-", "VOICE_GATE_RECOVER_ERROR %s" % type(e).__name__)
+    try:
+        for fn_ in os.listdir(CHAT_DIR):
+            if not fn_.endswith(".json"):
+                continue
+            try:
+                c_ = json.load(open(os.path.join(CHAT_DIR, fn_), encoding="utf-8"))
+            except Exception:
+                continue
+            if c_.get("held"):
+                _held_arm(fn_[:-5], _user_by_id(c_.get("uid")), 90)
+    except Exception as e:
+        _alarm_log("-", "HELD_REARM_ERROR %s" % type(e).__name__)
 
 
 def _held_flush(cid, user):
@@ -19667,9 +19729,11 @@ def _held_flush(cid, user):
         except Exception:
             pass
         if _vgm == "on":                               # 2026-12-09: own ideas held by the voice gate come back too (6 h at most)
-            H = [h for h in c.get("held") or [] if time.time() - float(h.get("t") or 0) < (12 if h.get("owed") else 6) * 3600]
+            H = [h for h in c.get("held") or [] if time.time() - float(h.get("t") or 0) <
+                 (_HELD_OWED_S if (h.get("owed") or h.get("critical")) else 6 * 3600)]
         else:
-            H = [h for h in c.get("held") or [] if h.get("owed") and time.time() - float(h.get("t") or 0) < 12 * 3600]
+            H = [h for h in c.get("held") or [] if (h.get("owed") or h.get("critical")) and
+                 time.time() - float(h.get("t") or 0) < _HELD_OWED_S]
         if not H:
             return
         M = c.get("msgs") or []
@@ -19680,8 +19744,7 @@ def _held_flush(cid, user):
         if why.startswith("streak"):
             return
         if why:
-            _HELD_TIMER[cid] = True
-            threading.Timer(120, _held_flush, args=(cid, user)).start()
+            _held_arm(cid, user, 120)
             return
         _chat_quick(cid, user, HELD_EV + " - what you found or meant to tell them while you held back is listed above "
                     "(WHAT YOU HELD BACK). Gather it into ONE short message: only what is still new and useful for them.")
@@ -22037,6 +22100,112 @@ def _order_parse(uid, v):
     return None, "ordre pas compris"
 
 
+# ---- 2026-12-09 (owner review point 8): consent-based shared projects. Kino's #projet line only PROPOSES; a card in the
+# chat of the one person who must decide; their tap (chat_relation, from their own login) makes it real. Revocation: at once.
+def _rel_card(cid, q, en):
+    """a pending kino_relations item -> a confirm card in that chat"""
+    if not q or not q.get("key"):
+        return
+    txt = q.get("en" if en else "fr") or ""
+    _chat_mut(cid, lambda cc: _chat_msg(cc, "card", kind="relation", text=("sharing card: %s - waiting for a tap" if en else
+                                                                           "carte de partage : %s - attend un geste") % txt,
+                                        args={"key": q["key"], "txt": txt, "status": "wait", "t": int(time.time()),
+                                              "title": "🤝 " + ("Shared project" if en else "Projet partagé")}))
+
+
+def _rel_tag(cid, user, uid, v, en, KR):
+    """#projet <verb> ... (see kino_one's command list)"""
+    _KO = __import__("kino_one")
+    verb, _, rest = v.strip().partition(" ")
+    verb, rest = verb.lower(), rest.strip()
+    P = [x.strip() for x in rest.split("|")]
+    say = lambda t: _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=t))
+    if verb == "lier":
+        tgt = P[0].lower() if P else ""
+        q = KR.propose_start(uid, P[2] if len(P) > 2 else "", kind=P[1] if len(P) > 1 else "", scope=P[3] if len(P) > 3 else "",
+                             other=KR.OWNER_WORD if tgt == KR.OWNER_WORD else "")
+    elif verb == "rejoindre":
+        q = KR.invite_open(P[0] if P else "", uid)
+    elif verb == "partage":
+        q = KR.propose_grant(uid, P[0], P[1] if len(P) > 1 else "")
+    elif verb == "note":
+        r = KR.add_note(uid, P[0], P[1] if len(P) > 1 else "")
+        if r.get("ok"):
+            say(("Shared into the project \"%s\" (within: %s). You can take it back any time." if en else
+                 "Partagé dans le projet « %s » (dans le cadre : %s). Tu peux le retirer quand tu veux.") % (r["project"], r["scope"]))
+        _KO._log(cid, "REL_NOTE", json.dumps(r, ensure_ascii=False)[:200])
+        return
+    elif verb == "engagement":
+        r = KR.add_commitment(uid, P[0], P[1] if len(P) > 1 else "", P[2] if len(P) > 2 else "")
+        _KO._log(cid, "REL_COMMIT", json.dumps(r, ensure_ascii=False)[:200])
+        return
+    elif verb == "fait":
+        a = rest.split()
+        r = KR.commitment_done(uid, a[0], a[1]) if len(a) >= 2 else {"err": "ids"}
+        _KO._log(cid, "REL_DONE", json.dumps(r, ensure_ascii=False)[:200])
+        return
+    elif verb == "retirer":
+        r = KR.revoke(uid, pid=None if (P[0] if P else "").lower() in ("", "tout", "all") else P[0])
+        say(("Done: your sharing permission is withdrawn (%d), from now on." if en else
+             "C'est fait : ta permission de partage est retirée (%d), dès maintenant.") % r.get("revoked", 0))
+        _KO._log(cid, "REL_REVOKE", json.dumps(r)[:200])
+        return
+    elif verb == "quitter":
+        r = KR.leave(uid, P[0] if P else "")
+        _KO._log(cid, "REL_LEAVE", json.dumps(r)[:200])
+        return
+    else:
+        _KO._log(cid, "REL_UNKNOWN", v[:160])
+        return
+    if q.get("err"):
+        _KO._log(cid, "REL_REFUSED", "%s: %s" % (verb, q["err"]))
+        return
+    _rel_card(cid, q, en)
+    _KO._log(cid, "REL_CARD", "%s %s" % (verb, q.get("key")))
+
+
+def chat_relation(user, body):
+    """the member taps Confirm / No on a sharing card - only the person the card is for can make it real"""
+    import kino_relations as KR
+    c = _chat_load(user, str(body.get("id") or ""))
+    if c is None:
+        return {"ok": False, "err": "missing"}
+    key = str(body.get("key") or "")
+    mc = next((x for x in c.get("msgs") or [] if x.get("role") == "card" and x.get("kind") == "relation"
+               and (x.get("args") or {}).get("key") == key), None)
+    if mc is None or (mc.get("args") or {}).get("status") != "wait":
+        return {"ok": False, "err": "done" if mc else "missing"}
+    en = (c.get("lang") or "fr") == "en"
+
+    def setst(stt, line=None):
+        def put(cc):
+            for x in cc.get("msgs") or []:
+                if x.get("role") == "card" and (x.get("args") or {}).get("key") == key:
+                    x["args"]["status"] = stt
+            if line:
+                _chat_msg(cc, "sys", text=line)
+        _chat_mut(c["id"], put)
+    if not body.get("ok"):
+        KR.decline(key, user.get("id"))
+        setst("no", "Nothing shared." if en else "Rien n'est partagé.")
+        return {"ok": True}
+    r = KR.confirm(key, user.get("id"), name=user.get("name") or "")
+    if r.get("err"):
+        setst("old" if r["err"] in ("old", "missing") else "no")
+        return {"ok": False, "err": r["err"]}
+    line = ("Done - shared project \"%s\"." if en else "C'est fait - projet partagé « %s ».") % r.get("project", "")
+    if r.get("code"):
+        line += (" Give this code to the other person; they say it to Kino in THEIR own conversation: %s" if en else
+                 " Donne ce code à l'autre personne ; elle le dit à Kino dans SA propre conversation : %s") % r["code"]
+    setst("done", line)
+    dv = r.get("deliver") or {}
+    if dv.get("to"):
+        tc = _person_main(dv["to"])                     # the other person's own main conversation
+        if tc:
+            _rel_card(tc, dv["card"], False)
+    return {"ok": True}
+
+
 def _order_cards_expire(cid, only=None):
     """order cards still waiting for a tap become 'old' (the confirm route refuses them) - nothing is pending any more"""
     def put(cc):
@@ -24106,15 +24275,15 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                             _chat_mut(cid, lambda cc: cc.__setitem__("held", [h for h in cc.get("held") or []
                                                                                if float(h.get("t") or 0) not in _vg_fh]))
                     elif _vg["action"] in ("hold", "drop", "folded"):
-                        if _vg["action"] == "hold":
-                            if str(event).startswith(HELD_EV):  # the held entries are still in the chat: only look again later
-                                if not _HELD_TIMER.get(cid):
-                                    _HELD_TIMER[cid] = True
-                                    threading.Timer(max(60, float(_vg.get("recheck_s") or 300)), _held_flush, args=(cid, user)).start()
-                            else:
-                                for _vg_ht in _vg.get("held_texts") or [say]:
-                                    _held_add(cid, user, event, _vg_ht, recheck_s=_vg.get("recheck_s"))
+                        if _vg["action"] == "hold" and str(event).startswith(HELD_EV):
+                            _held_arm(cid, user, max(60, float(_vg.get("recheck_s") or 300)))  # held entries still in the chat
                         say = ""
+                    for _vg_hi in _vg.get("held_items") or []:  # 2026-12-09 owner: a draft that waits is never lost
+                        if str(_vg_hi.get("origin") or "").startswith(HELD_EV):
+                            continue                   # a gathered message: its parts are already in chat["held"]
+                        _held_add(cid, user, _vg_hi.get("origin") or event, _vg_hi.get("text"),
+                                  recheck_s=(_vg.get("recheck_s") or None) if _vg["action"] == "hold" else None,
+                                  owed=bool(_vg_hi.get("owed")), critical=bool(_vg_hi.get("critical")))
                         acts = [(k, v) for k, v in acts if k in ("retiens", "regle", "pense", "fil", "suivi", "attention")]
         except Exception as e:
             _KO._log(cid, "VOICE_GATE_ERROR", "%s %s" % (type(e).__name__, e))
@@ -24282,10 +24451,19 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
 
     _put_t = []
     _held_cut = max([float(h.get("t") or 0) for h in c.get("held") or []] or [0])
+    _held_keep = set()
+    if say and _held_cut:                              # 2026-12-09 owner: owed/critical held words stay until his words carry them
+        try:
+            _held_keep = set(__import__("kino_voice_gate").uncarried_held(c.get("held") or [], say))
+        except Exception:
+            _held_keep = {float(h.get("t") or 0) for h in c.get("held") or [] if h.get("owed") or h.get("critical")}
+        if _held_keep:
+            _held_arm(cid, user, 310)
 
     def put(cc):
         if say and _held_cut and cc.get("held"):      # 2026-12-06: what he held back was in front of him - said or let go now
-            cc["held"] = [h for h in cc.get("held") or [] if float(h.get("t") or 0) > _held_cut]
+            cc["held"] = [h for h in cc.get("held") or [] if float(h.get("t") or 0) > _held_cut or
+                          float(h.get("t") or 0) in _held_keep]
         if say:
             _m_ai = _chat_msg(cc, "ai", text=say, chips=[], quick=True, one=True, event=bool(event), ekind=str(event or "")[:90])
             try:                                       # 2026-12-08 (owner: "he should control the full UI"): the part of the
@@ -24756,6 +24934,12 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         _KO._log(cid, "SHARED" if _ok else "SHARE_REFUSED", v[:200])
                 except Exception:
                     pass
+            elif k == "projet" and v:                  # 2026-12-09 (owner review point 8): consent-based shared projects
+                try:
+                    import kino_relations as _KRl
+                    _rel_tag(cid, user, uid, v, en, _KRl)
+                except Exception as _e_r:
+                    _KO._log(cid, "REL_ERROR", str(_e_r)[:200])
             elif k == "regle" and v:
                 _rules_set(uid, v)
             elif k == "suivi" and v:
@@ -28099,6 +28283,10 @@ def _chat_watch_once():
         a short honest line rather than silence; every case is logged (robots/kino_alarm.log)
     (3) a promise Kino made ("laisse-moi 10 min", field "work") is due: it is kept, even if the talk moved on
     (8) an experiment agreed together ended: Kino measures it with them"""
+    try:                                              # 2026-12-09: after a restart, gate drafts + held flush timers come back
+        _held_recover_once()
+    except Exception:
+        pass
     try:                                              # 2026-12-04 (watch: a member's CV, queued "for when his mind is back",
         _missed_tick()                                # never answered): the catch-up ran inside his companion loop - background,
     except Exception:                                 # paused with it. Answering a member is chat work: it runs here now.
@@ -40653,7 +40841,7 @@ class H(BaseHTTPRequestHandler):
                                               "grp_list", "grp_new", "grp_get", "grp_send", "grp_join", "grp_leave", "grp_clear", "grp_react", "kino_moments", "chat_paid", "chat_pay_crypto", "chat_pay_card",
                                               "chat_start", "chat_send", "chat_edit", "chat_test", "chat_check", "chat_fires", "chat_fires_vote",
                                               "chat_chart", "chat_show", "chat_demo", "chat_open", "chat_image", "ai_nudge_seen",
-                                              "kino_forget", "chat_react", "kino_directive", "chat_explain", "chat_apply", "chart_seen", "chart_chat", "chat_order", "chat_auto", "page_seen",
+                                              "kino_forget", "chat_react", "kino_directive", "chat_explain", "chat_apply", "chart_seen", "chart_chat", "chat_order", "chat_relation", "chat_auto", "page_seen",
                                               "chat_ghost", "kino_preflight", "kino_correct", "kino_portrait", "chat_typing", "chat_gig", "gig_optin", "reach_map", "ui_panels", "opt_photos", "kino_adopt", "kino_mem", "chat_undo", "chat_doc", "chat_manage", "kino_ways", "chat_why", "chat_luck_cancel", "kino_wish",
                                               "replay_get", "replay_bars", "replay_save", "replay_list", "replay_robot", "school", "robot_rules_vis", "live_session", "live_end", "kino_pref", "chat_search", "live_costs", "voice_wallet", "voice_buy", "msg_pack_buy", "chat_msg_edit", "chat_pin", "chat_like", "chat_ghosts", "share_make", "live_facts", "live_act", "chat_audio", "chat_msg_del", "agenda", "robots_tidy", "live_spec", "live_pos", "live_side", "live_spark", "live_ahead", "research_board", "robot_risk", "test_guess"):
             _ru = user_by_token(_parts[0])
@@ -40679,7 +40867,7 @@ class H(BaseHTTPRequestHandler):
                        "chat_check": chat_check, "chat_fires": chat_fires, "chat_fires_vote": chat_fires_vote, "chat_chart": chat_chart, "chat_show": chat_show, "chat_demo": chat_demo, "chat_open": chat_open, "chat_image": chat_image,
                        "ai_nudge_seen": ai_nudge_seen, "kino_forget": kino_forget,
                        "chat_react": chat_react, "kino_directive": kino_directive,
-                       "chat_explain": chat_explain, "chat_apply": chat_apply, "chart_seen": chart_seen, "chart_chat": chart_chat, "chat_order": chat_order, "chat_auto": chat_auto, "page_seen": page_seen, "chat_ghost": chat_ghost,
+                       "chat_explain": chat_explain, "chat_apply": chat_apply, "chart_seen": chart_seen, "chart_chat": chart_chat, "chat_order": chat_order, "chat_relation": chat_relation, "chat_auto": chat_auto, "page_seen": page_seen, "chat_ghost": chat_ghost,
                        "kino_preflight": kino_preflight, "kino_correct": kino_correct, "kino_portrait": kino_portrait,
                        "chat_typing": chat_typing, "chat_gig": chat_gig, "gig_optin": gig_optin, "reach_map": reach_map, "ui_panels": ui_panels, "opt_photos": opt_photos, "kino_adopt": kino_adopt, "kino_mem": kino_mem, "chat_undo": chat_undo, "chat_doc": chat_doc, "chat_manage": chat_manage, "kino_ways": kino_ways_api, "chat_why": chat_why, "chat_luck_cancel": chat_luck_cancel, "kino_wish": kino_wish, "kino_req": kino_req, "kino_post_switch": kino_post_switch,
                        "replay_get": replay_get, "replay_bars": replay_bars, "school": school, "robot_rules_vis": robot_rules_vis, "replay_save": replay_save, "replay_list": replay_list, "replay_robot": replay_robot, "live_session": live_session, "live_end": live_end, "kino_pref": kino_pref, "chat_search": chat_search, "live_costs": live_costs, "voice_wallet": voice_wallet, "voice_buy": voice_buy, "msg_pack_buy": msg_pack_buy,
@@ -44099,6 +44287,13 @@ if __name__ == "__main__":
         if not globals().get("_RAD_ON"):
             globals()["_RAD_ON"] = True
             threading.Thread(target=_KRd.loop, daemon=True).start()
+    except Exception:
+        pass
+
+    try:                                                               # 2026-12-09: interrupted document jobs resume (boot + every 5 min)
+        import kino_docjob as _KDJb
+        _KDJb.SEND = _KDJb.SEND or _docjob_send
+        _KDJb.start_resumer()
     except Exception:
         pass
 

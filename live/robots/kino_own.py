@@ -18,7 +18,15 @@ Two strengths. SURE: an address, a phone, an account name, the name on a job, a 
 only they ever used. A reader's prompt loses both (he simply knows less there); a reply is cut only on SURE ones.
 A mark the reader used themselves is theirs too (two people can know the same town): never screened for them.
 Marks are identifiers read from the form of the text (an address, a number, a capital letter) - never its meaning.
-The owner's own logins read everything (they are the administrator). Nothing here calls a model.
+Nothing here calls a model.
+
+2026-12-09 (owner: "the owner must not automatically receive another member's confidential conversational information
+merely because he owns Kino ... explicit, auditable admin access"): the owner's logins are screened like anyone's.
+They read other people's marks only while an ADMIN PASS is open - opened by the owner himself, for a reason, for a
+limited time (kino_admin_access.json) - and every read under the pass is written to kino_admin_access.log.
+Config "owner_privacy" (kino_economy_config.json): "on" = as above; "shadow" = the owner still reads everything but every
+line he would no longer see is counted in the log (to measure what his work loses); "admin_all" = the old behaviour.
+Absent = "shadow" (measured first; to be switched "on").
 """
 import io, json, os, re, threading, time
 
@@ -26,6 +34,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CHATS = os.path.join(HERE, "chats")
 LOG = os.path.join(HERE, "kino_own.log")
 OWNERS = ("kino", "std", "expenses")
+ADMIN = os.path.join(HERE, "kino_admin_access.json")
+ADMIN_LOG = os.path.join(HERE, "kino_admin_access.log")
+CONFIG = os.path.join(HERE, "kino_economy_config.json")
+ADMIN_MAX_S = 4 * 3600
 HIS = {"kino", "kinoverse", "kinoverseai", "matsy", "claude", "anthropic", "owlnest", "whatsapp", "instagram", "facebook",
        "tiktok", "google", "paypal", "telegram", "youtube", "bluesky", "gmail", "whop"}      # his own world: nobody's mark
 TTL = 900
@@ -151,10 +163,80 @@ def _rebuild():
         return _C
 
 
-def _hits(text, reader=None, allow=""):
+def owner_mode():
+    try:
+        v = str(_j(CONFIG, {}).get("owner_privacy") or "shadow")
+    except Exception:
+        v = "shadow"
+    return v if v in ("on", "shadow", "admin_all") else "shadow"
+
+
+def _alog(line):
+    try:
+        with io.open(ADMIN_LOG, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%m-%d %H:%M:%S", time.gmtime()), str(line)[:400]))
+    except Exception:
+        pass
+
+
+def admin_pass(now=None):
+    """the open admin pass {"until", "why", "by", "t"} or None"""
+    d = _j(ADMIN, {}) or {}
+    return d if float(d.get("until") or 0) > (now or time.time()) else None
+
+
+def admin_open(by, minutes, why, now=None):
+    """the OWNER opens a pass himself (from his own login or the server console): limited, with a reason, logged"""
+    now = now or time.time()
+    if by not in OWNERS:
+        _alog("REFUSED open by=%s" % by)
+        return {"err": "owner only"}
+    why = str(why or "").strip()
+    if len(why) < 4:
+        return {"err": "a reason is required"}
+    sec = max(60, min(ADMIN_MAX_S, int(float(minutes or 0) * 60)))
+    d = {"t": now, "until": now + sec, "why": why[:200], "by": by}
+    tmp = ADMIN + ".tmp"
+    with io.open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.replace(tmp, ADMIN)
+    _alog("OPEN by=%s minutes=%d why=%s" % (by, sec // 60, why[:200]))
+    return d
+
+
+def admin_close(by):
+    try:
+        os.remove(ADMIN)
+    except Exception:
+        pass
+    _alog("CLOSE by=%s" % by)
+    return {"ok": True}
+
+
+def admin_reads(reader, where="", n=0):
+    """may this reader see what other people's marks point to? members: never. the owner: only under an open pass
+    (or in "admin_all" mode / while the change is measured in "shadow"). Each read that relies on it is logged."""
+    if reader not in OWNERS:
+        return False
+    m = owner_mode()
+    if m == "admin_all":
+        return True
+    p = admin_pass()
+    if p:
+        if n:
+            _alog("READ reader=%s where=%s items=%d why=%s" % (reader, where, n, p.get("why", "")[:80]))
+        return True
+    if m == "shadow":
+        if n:
+            _alog("WOULD reader=%s where=%s items=%d" % (reader, where, n))
+        return True
+    return False
+
+
+def _hits(text, reader=None, allow="", as_member=False):
     """-> [(mark, whose, "sure" | "likely")] of other people's marks in text"""
     C, text = build(), str(text or "")
-    if not text or reader in OWNERS:
+    if not text or (reader in OWNERS and not as_member):
         return []
     me = person(reader) if reader else None
     mine_low = (C["own"].get(me, "") if me else "") + "\n" + str(allow or "").lower()   # allow: already said in this very place
@@ -188,14 +270,17 @@ def screen(text, reader, where="", allow="", likely=True):
     (nothing in it is new to the reader). likely=False: only SURE marks remove a line; LIKELY ones are counted in the log
     (shadow: measured before it is trusted to remove anything)."""
     text = str(text or "")
-    if not text or reader in OWNERS:
+    if not text:
         return text, 0
-    H = _hits(text, reader, allow)
+    own = reader in OWNERS
+    H = _hits(text, reader, allow, as_member=True)
     if not H:
+        return text, 0
+    if own and admin_reads(reader, "screen " + where, len(H)):
         return text, 0
     keep, n, sh = [], 0, 0
     for ln in text.split("\n"):
-        h = _hits(ln, reader, allow) if ln.strip() else []
+        h = _hits(ln, reader, allow, as_member=True) if ln.strip() else []
         if any(k == "sure" for _, _, k in h) or (likely and h):
             n += 1
         else:
@@ -212,11 +297,14 @@ _SENT = re.compile(r"(?<=[.!?…])\s+|\n+")
 def cut(reply, reader, where="", allow=""):
     """a reply without the sentences that carry another person's SURE mark"""
     reply = str(reply or "")
-    if not reply or reader in OWNERS or not any(k == "sure" for _, _, k in _hits(reply, reader, allow)):
+    if not reply:
+        return reply, 0
+    _sh = [h for h in _hits(reply, reader, allow, as_member=True) if h[2] == "sure"]
+    if not _sh or (reader in OWNERS and admin_reads(reader, "cut " + where, len(_sh))):
         return reply, 0
     parts, n, out = _SENT.split(reply), 0, reply
     for s_ in parts:
-        if s_ and any(k == "sure" for _, _, k in _hits(s_, reader, allow)):
+        if s_ and any(k == "sure" for _, _, k in _hits(s_, reader, allow, as_member=True)):
             out = out.replace(s_, "", 1)
             n += 1
     if n:
@@ -251,13 +339,14 @@ def stamp_marks(rec, by="", src=None):
 
 
 def mine(rec, reader):
-    """may this stored record be put in front of reader? with a stamp: its source only (or nobody's); without: its marks"""
-    if reader in OWNERS:
-        return True
+    """may this stored record be put in front of reader? with a stamp: its source only (or nobody's); without: its marks.
+    The owner: his own records, nobody's records, and others' only under an admin pass (12-09)."""
     text = rec if isinstance(rec, str) else json.dumps(rec, ensure_ascii=False)
     if isinstance(rec, dict) and rec.get("src"):
-        return bool(reader) and rec["src"] == person(reader)
-    return not _hits(text, reader)
+        ok = bool(reader) and rec["src"] == person(reader)
+    else:
+        ok = not _hits(text, reader, as_member=True)
+    return ok or (reader in OWNERS and admin_reads(reader, "record", 1))
 
 
 def test():
@@ -302,5 +391,14 @@ if __name__ == "__main__":
     import sys
     if sys.argv[1:2] == ["test"]:
         raise SystemExit(0 if test() else 1)
+    if sys.argv[1:2] == ["admin"]:             # 12-09: python kino_own.py admin open <minutes> <reason...> | close | status
+        a = sys.argv[2:]
+        if a[:1] == ["open"] and len(a) >= 3:
+            print(admin_open("kino", a[1], " ".join(a[2:])))
+        elif a[:1] == ["close"]:
+            print(admin_close("kino"))
+        else:
+            print("mode=%s pass=%s" % (owner_mode(), admin_pass()))
+        raise SystemExit(0)
     C = build(True)
     print("people %d | sure marks %d | likely marks %d" % (len(C["own"]), len(C["sure"]), len(C["likely"])))

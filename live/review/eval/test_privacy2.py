@@ -4,6 +4,8 @@ own locks, synthetic members, no model, no network."""
 import os, sys, tempfile, json, time, types
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
 T = tempfile.mkdtemp(prefix="kpriv2_")
+import kino_own as _KOadm                  # 12-09: admin-pass files and log go to temp, never the live ones
+_KOadm.ADMIN, _KOadm.ADMIN_LOG, _KOadm.CONFIG = os.path.join(T, "adm.json"), os.path.join(T, "adm.log"), os.path.join(T, "cfg.json")
 _X = __import__("kino_state").xlock
 sys.modules.setdefault("robot_warm", types.SimpleNamespace(warm=lambda *a, **k: None, get=lambda *a, **k: None))
 sys.modules["kino_recall"] = types.SimpleNamespace(ALIKE=0.9, close=lambda text, others, th=0, timeout=0: [o == text for o in others],

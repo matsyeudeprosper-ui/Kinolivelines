@@ -530,6 +530,7 @@ if __name__ == "__main__":
     t = tempfile.mkdtemp()
     HERE_ = HERE
     globals()["_store"] = lambda e: os.path.join(t, "pay_%s.json" % e)
+    globals()["LOG"] = os.path.join(t, "whop.log")       # 12-09: its "CHECKOUT REFUSED" lines were read as real card refusals
     rec = {"id": "pay_1", "mission": "m1", "status": "paid", "substatus": "succeeded", "net": 50.0, "currency": "eur", "fx_usd_per_unit": 1.08}
     _book("sandbox", rec); _book("sandbox", rec)
     assert sum(x["net"] for x in _load("sandbox")["ledger"]) == 50.0, "double credit"

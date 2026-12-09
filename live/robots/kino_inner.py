@@ -291,7 +291,7 @@ def of_ok(th, uid):
         return False
     try:
         import kino_own as KO
-        return uid in KO.OWNERS or (of != "?" and KO.person(uid) == of)
+        return (of != "?" and KO.person(uid) == of) or (uid in KO.OWNERS and KO.admin_reads(uid, "thought", 1))
     except Exception:
         return False
 

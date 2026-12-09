@@ -1392,6 +1392,28 @@ def get(mid):
     return next((m for m in _load()["missions"] if m["id"] == mid), None)
 
 
+def lifecycle_set(mid, brief=None, objective_if_missing="", done_when_if_missing=None, evidence=None, stall=""):
+    """2026-12-09 (kino_lifecycle, owner: one Executive lifecycle): what the lifecycle keeps ON the job. Never called under
+    _LK by the lifecycle (it takes it itself, once)."""
+    def f(d):
+        m = next((x for x in d["missions"] if x["id"] == mid), None)
+        if m is None:
+            return False
+        if brief is not None:
+            m["brief"] = brief
+        if str(objective_if_missing or "").strip() and not m.get("objective"):
+            m["objective"] = " ".join(str(objective_if_missing).split())[:300]
+            m["log"].append({"t": time.time(), "kind": "note", "text": "objective set from the brief: " + m["objective"][:200]})
+        if done_when_if_missing and not m.get("done_when"):
+            m["done_when"] = [" ".join(str(x).split())[:160] for x in done_when_if_missing if str(x).strip()][:5]
+        if evidence:
+            m["evidence"] = ((m.get("evidence") or []) + list(evidence))[-14:]
+        if stall and isinstance(m.get("brief"), dict):
+            m["brief"]["stalls"] = ((m["brief"].get("stalls") or []) + [str(stall)[:220]])[-6:]
+        return True
+    return _mut(f)
+
+
 def for_uid(uid):
     return [m for m in _load()["missions"] if m["uid"] == uid and (m["status"] in OPEN or time.time() - m["t"] < 14 * 86400)]
 
@@ -1690,12 +1712,26 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
     # stuck), another mind that did not do the work reads what REALLY came back in the session and in the job's history, and
     # says point by point whether it sees it. Not seen -> the job stays his, with what is missing named. It comes back at most
     # kino_verify.MAX_BACK times, then closes with what is unverified written on the job - never as a clean success.
-    _rv_log, _pend, _level = None, None, None
+    _rv_log, _pend, _level, _partial = None, None, None, None
+    _lcm = "off"
+    if status in ("done", "stuck"):
+        try:
+            _lcm = __import__("kino_lifecycle").mode()   # 12-09 Executive lifecycle switch (kino_economy_config.json)
+        except Exception:
+            _lcm = "off"
     if status in ("done", "stuck"):
         _mv = get(mid) or {}
         _old = _mv.get("pending_verify") or {}
         _cl = "done" if status == "done" else "handback"
         _must = _cl == "done" and must_verify(_mv)       # FAIL CLOSED for these (owner 2026-12-08)
+        _acc, _evl = _mv.get("done_when") or [], []
+        if _lcm == "on":                             # 12-09 lifecycle: the brief's acceptance is what the look judges, and a job
+            _acc = _acc or list((_mv.get("brief") or {}).get("acceptance") or [])   # with acceptance cannot close unseen,
+            _must = _must or (_cl == "done" and bool(_acc))                        # from the desk OR from the chat
+            try:
+                _evl = __import__("kino_lifecycle").evidence_lines(_mv)            # what came back in EARLIER sittings
+            except Exception:
+                _evl = []
         _rv, _ev = None, ""
         try:
             import kino_verify as _KV
@@ -1715,14 +1751,14 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                                "will use), fix what you find, then close."))
                 if next_h is None:
                     next_h = 0.5 if _blind else None
-            elif getattr(_KV._TL, "hist", None) is not None or _must:
+            elif getattr(_KV._TL, "hist", None) is not None or _must or (_lcm == "on" and bool(_acc)):
                 _nb = sum(1 for x in _mv.get("log") or [] if x.get("kind") == "review" and x.get("closing") == _cl
                           and not x.get("ok") and float(x.get("t") or 0) > float(_mv.get("reopened_t") or 0))
-                _ev = _KV.record(["%s: %s" % (x.get("kind"), x.get("text")) for x in (_mv.get("log") or [])[-12:]
-                                  if x.get("kind") in ("note", "tell", "verify")])
+                _ev = _KV.record(_evl + ["%s: %s" % (x.get("kind"), x.get("text")) for x in (_mv.get("log") or [])[-12:]
+                                         if x.get("kind") in ("note", "tell", "verify")])
                 if _old.get("record") and getattr(_KV._TL, "hist", None) is None:
                     _ev = _old["record"] + "\n" + _ev        # the look is tried again later: what came back then was kept
-                _rv = _KV.review(_mv.get("what") or "", _mv.get("done_when") or [],
+                _rv = _KV.review(_mv.get("what") or "", _acc,
                                  verified or _old.get("verified") or tell or note, _ev,
                                  closing=_cl, objective=_mv.get("objective") or "", required=_must)
                 if _rv["ran"]:
@@ -1748,6 +1784,9 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                         status = "stuck"
                         note = ((note + " | ") if note else "") + _KV.honest_note(_rv)
                         tell = ""
+                        if _lcm == "on":           # 12-09 lifecycle: delivered as an honest PARTIAL, named as such on the job
+                            _partial = {"level": _rv["level"] or "produced", "missing": list(_rv["missing"] or [])[:5],
+                                        "after_returns": _nb}
                         _qc_msg = (" - NOT closed as done: after %d returns the second look still does not see: %s. The job ends "
                                    "as NOT finished (it stands at: %s). Your 'finished' message was NOT sent. Tell the person "
                                    "plainly what exists, what is not verified and what they can do; never call it finished work."
@@ -1792,6 +1831,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             m["stage"] = m.get("stage") or ""
         elif _pend is False:
             m.pop("pending_verify", None)
+        if _partial:
+            m["partial"] = dict(_partial, t=now)
         # 2026-11-08 (first real mission): three reports in one minute, the list twice - a new report within 15 min of the
         # last one REPLACES it in their chat (one message, one push)
         _lt = max([x["t"] for x in m["log"] if x["kind"] == "tell"] or [0])
@@ -1834,6 +1875,11 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                             pass
                     if status == "done" and m.get("plan"):
                         m["step"] = len(m["plan"])
+                    if _lcm in ("shadow", "on") and status in ("done", "stuck"):
+                        try:                       # 12-09 lifecycle Learn: the short lesson of this job, from its own data
+                            m["learned"] = __import__("kino_lifecycle").learn_note(dict(m, status=status), _rv)
+                        except Exception:
+                            pass
             m["status"] = status
         if next_h is not None:
             try:

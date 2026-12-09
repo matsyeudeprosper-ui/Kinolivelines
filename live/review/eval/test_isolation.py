@@ -3,6 +3,8 @@ the text built for another. Offline: isolated stores, own locks, no model, no re
 import os, sys, tempfile, json, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
 T = tempfile.mkdtemp(prefix="kiso_")
+import kino_own as _KOadm                  # 12-09: admin-pass files and log go to temp, never the live ones
+_KOadm.ADMIN, _KOadm.ADMIN_LOG, _KOadm.CONFIG = os.path.join(T, "adm.json"), os.path.join(T, "adm.log"), os.path.join(T, "cfg.json")
 _X = __import__("kino_state").xlock
 N = [0]
 def ok(c, what):

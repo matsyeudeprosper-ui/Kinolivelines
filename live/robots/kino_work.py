@@ -2451,7 +2451,7 @@ def _act0(j, person, W=None):
     return "unknown action"
 
 
-def _step(W, ctx, log, talk=None, new=None):
+def _step(W, ctx, log, talk=None, new=None, system=None, xml=False):
     """one step: his JSON line, and - for a file - the content written below it between ===FILE=== and ===END===
     (2026-11-01: a whole program squeezed into one JSON string derailed into broken markup and ended the session).
     2026-12-08: talk = the session's one conversation (robot_warm.Talk) and new = only what happened since its last turn;
@@ -2462,8 +2462,10 @@ def _step(W, ctx, log, talk=None, new=None):
         if talk is not None:
             raw = talk.ask(new if (new and talk.turns) else ctx, timeout=180, log=log) or ""
         if not raw:
-            raw = W.ask_text(SYSTEM, ctx, model="sonnet", timeout=180, log=log, warm=False) or ""
+            raw = W.ask_text(system or SYSTEM, ctx, model="sonnet", timeout=180, log=log, warm=False) or ""
         j = IV.first_json(raw)
+        if xml and not (isinstance(j, dict) and j.get("action")):   # 12-09 lifecycle on: '<invoke name="run">' answers
+            j = __import__("kino_lifecycle").parse_invoke(raw) or j
     except Exception:
         return None
     if not isinstance(j, dict):
@@ -2679,7 +2681,17 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             pass
         care_set(rec.get("care") or "own")         # 2026-12-08: the session's kind, for the authority gate (code-set)
         _tk, _tk_h, _tk_d, _tk_m, _tk_x = None, 0, 0, None, 0    # 2026-12-08: the session's one conversation, what it has seen
-        for i in range(STEPS):
+        _LC, _NS = None, STEPS
+        try:                                   # 2026-12-09 Executive lifecycle (kino_lifecycle; switch "exec_lifecycle", absent = off)
+            import kino_lifecycle as _KLc
+            if _KLc.mode() != "off":
+                _LC = _KLc.Session(_KLc.mode(), rec.get("care") or "own", W=W, log=log)
+                _LC.prepare(task)
+                _NS = _LC.cap(STEPS)
+        except Exception as _le:
+            _log("%s lifecycle could not start: %s" % (person, str(_le)[:150]))
+            _LC, _NS = None, STEPS
+        for i in range(_NS):
             if i and _fallback():                  # 13/11: Claude's limit hit mid-session - stop, the backup brain does no desk work
                 _log("%s PAUSED at step %d - backup brain (Claude limit)" % (person, i + 1))
                 break
@@ -2702,13 +2714,20 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             ctx = "WHAT YOU DECIDED TO DO: %s\n\nWHAT IS ON YOUR MIND:\n%s\n\n%sTHIS SESSION SO FAR:\n%s\n\nStep %d of at most %d. JSON only." % (
                 _task + _fx, _mindw,
                 ("ALREADY DONE IN THE WORLD THIS SESSION (do not do these again):\n%s\n\n" % "\n".join(done_w[-20:])) if done_w else "",
-                "\n".join(hist[-18:])[-12000:] or "(nothing yet)", i + 1, STEPS)
+                "\n".join(hist[-18:])[-12000:] or "(nothing yet)", i + 1, _NS)
+            _lcs, _lcu = None, None
+            if _LC is not None:
+                try:
+                    _lcs, _lcu = _LC.ctx(i, _NS, SYSTEM, task, _fx, _mindw, done_w, hist)
+                except Exception:
+                    _lcs, _lcu = None, None
             try:                                   # 2026-12-08 (intelligence audit: a step carries ~21,500 tokens and nobody knew
                 with open(os.path.join(HERE, "kino_work_ctx.jsonl"), "a", encoding="utf-8") as _cf:   # of what): sizes only, no text
                     _cf.write(json.dumps({"t": round(time.time()), "care": rec.get("care") or "", "step": i + 1, "system": len(SYSTEM),
                                           "task": len(_task), "fx": len(_fx), "mind": min(len(mind), 6000),
                                           "done": sum(len(x) + 1 for x in done_w[-20:]), "hist": len("\n".join(hist[-18:])[-12000:]),
-                                          "ctx": len(ctx)}) + "\n")
+                                          "ctx": len(ctx), **({"lc": _LC.mode, "lc_system": len(_lcs), "lc_user": len(_lcu)}
+                                                              if _lcu is not None else {})}) + "\n")
             except Exception:
                 pass
             _new = None
@@ -2734,7 +2753,10 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             except Exception:
                 _tk = None
             _n0 = _tk.turns if _tk is not None else 0
-            j = _step(W, ctx, log, _tk, _new)
+            if _lcu is not None and _LC.mode == "on":      # the stable frame as system part (cached), the moving part as user
+                j = _step(W, _lcu, log, None, None, system=_lcs, xml=True)
+            else:
+                j = _step(W, ctx, log, _tk, _new)
             if _tk is not None and _tk.turns > _n0:
                 _tk_h, _tk_d = len(hist), len(done_w)
             if not isinstance(j, dict) or not j.get("action"):
@@ -2742,8 +2764,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 # once more, with a shorter memory of the session (the last results, cut)
                 short = "\n".join(h_[:700] for h_ in hist[-5:])
                 ctx = "WHAT YOU DECIDED TO DO: %s\n\nTHIS SESSION SO FAR (the last steps, shortened):\n%s\n\nStep %d of at most %d. ONE JSON object only." % (
-                    task, short or "(nothing yet)", i + 1, STEPS)
-                j = _step(W, ctx, log)
+                    task, short or "(nothing yet)", i + 1, _NS)
+                j = _step(W, ctx, log, xml=_LC is not None and _LC.mode == "on")
                 if not isinstance(j, dict) or not j.get("action"):
                     _log("%s STOP empty answer at step %d" % (person, i + 1))
                     break
@@ -2801,6 +2823,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 except Exception:
                     pass
                 break
+            _dw0 = len(done_w)
             hist.append("- %s | %s %s\n  -> %s" % (st["thought"], a, st["detail"][:200], seen[:5000 if a in ("see", "touch", "hear", "deploy", "qa") else 1500]))   # what his senses bring back is kept whole
             if a in ("toot", "skeet", "xpost", "post", "publish", "email", "mission", "outreach", "social_post", "social_reply",
                      "help_task", "help_ask", "help_pay", "invoice", "card", "telegram", "notify", "deploy", "site", "domain_buy"):
@@ -2814,10 +2837,25 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                                  str(j.get("text") or j.get("content") or "")[:150])
                     except Exception:
                         pass
+            if _LC is not None:                # 2026-12-09 lifecycle Correct: not moving -> change of approach, then stop
+                try:
+                    _lv = _LC.after_step(i, j, a, seen, world=len(done_w) > _dw0)
+                except Exception:
+                    _lv = ""
+                if _lv == "stop":
+                    rec["loop"] = "not moving after a change of approach: " + _LC.prog.last
+                    rec["summary"] = "stopped early - %s (the work is kept; the next session starts from what is done)" % rec["loop"]
+                    _log("%s LIFECYCLE STOP at step %d: %s" % (person, i + 1, _LC.prog.last))
+                    break
         try:
             __import__("kino_verify").session(None)
         except Exception:
             pass
+        if _LC is not None:
+            try:
+                _LC.end(rec)
+            except Exception:
+                pass
         if _doing_cids:
             doing_end(_doing_cids)
         try:

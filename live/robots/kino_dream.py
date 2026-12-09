@@ -99,8 +99,9 @@ def visible(rec, reader=None):
     if not tag:
         return True
     try:
-        if reader in __import__("kino_own").OWNERS:
-            return True
+        _KOd = __import__("kino_own")
+        if reader in _KOd.OWNERS and not (tag != "?" and _person(reader) == tag):
+            return _KOd.admin_reads(reader, "dream", 1)        # 12-09: the owner sees another person's dream only under a pass
     except Exception:
         return False
     return bool(reader) and tag != "?" and _person(reader) == tag

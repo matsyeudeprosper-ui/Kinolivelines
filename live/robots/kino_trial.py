@@ -1190,7 +1190,7 @@ def maybe_daily(now=None):
     return done
 
 
-def loop(every_h=6, first_delay=1200):
+def loop(every_h=6, first_delay=240):            # 12-09: 1200 s never elapsed between restarts - the report never auto-published
     import kino_state as KS, threading
     try:
         note_boot()                            # review #5/#7: this process started (restarts, unlogged deploys)
