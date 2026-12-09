@@ -108,6 +108,109 @@ def paid(did, proof, amount=None, fees=None, tax=None):
     return {"ok": True}
 
 
+# ------------------------------------------------------------------------------------------------ jobs -> deals -> Whop
+# 2026-12-09 (owner: "Whop" = the payment link a client gets). The won job (kino_sales.job) is the deal; the card link is a
+# private, single-purchase Whop checkout for exactly the agreed price; only Whop's own re-read payment marks the deal paid.
+JOB_TO_DEAL = {"agreed": "accepted", "deposit_paid": "accepted", "in_progress": "active", "in_review": "active",
+               "delivered": "delivered", "paid": "delivered", "closed": "delivered", "cancelled": "cancelled"}
+RANK = {"proposed": 0, "accepted": 1, "active": 2, "delivered": 3, "verified": 4, "invoiced": 5, "paid": 6}
+
+
+def _price(v):
+    try:
+        return round(float(str(v).replace(",", ".").replace("EUR", "").replace("€", "").strip()), 2)
+    except Exception:
+        return 0.0
+
+
+def sync_jobs():
+    """every won job with a written scope and a price has its deal (ref = the prospect id); the deal follows the job forward,
+    never backward, and a job marked 'paid' by Kino is NOT a payment (only paid(proof) is)"""
+    import kino_sales as S
+    items = _j(S.STORE, {"items": []}).get("items") or []
+    made = 0
+    for p in items:
+        jb = p.get("job") or {}
+        amt = _price(jb.get("price"))
+        if amt <= 0 or not str(jb.get("scope") or "").strip():
+            continue
+        want = JOB_TO_DEAL.get(jb.get("status") or "agreed", "accepted")
+        with _LK:
+            D = _deals()
+            x = next((d for d in D["deals"] if d.get("ref") == p["id"] and d["status"] not in ("cancelled",)), None)
+            if x is None:
+                if want == "cancelled":
+                    continue
+                did = "d%d" % (int(time.time() * 1000) % 10 ** 10 + made)
+                D["deals"].append({"id": did, "name": str(p.get("name"))[:120], "ref": p["id"], "scope": str(jb["scope"])[:1500],
+                                   "price": amt, "currency": (jb.get("currency") or "EUR").upper()[:3], "fees": 0.0, "tax": 0.0,
+                                   "status": want, "history": [[int(time.time()), "", want]], "note": "from the won job"})
+                made += 1
+            elif x["status"] != "paid":
+                if x["status"] in ("proposed", "accepted") and x.get("price") != amt and not x.get("pay_url"):
+                    x["price"] = amt                        # the agreed price may still move before a link exists
+                if want == "cancelled" or RANK.get(want, 0) > RANK.get(x["status"], 0):
+                    x["history"].append([int(time.time()), x["status"], want])
+                    x["status"] = want
+            _w(DEALS, D)
+    return made
+
+
+def pay_link(who):
+    """-> {"ok", "url", "price", "currency"} : the client's card link (Whop) for the agreed price of their won job"""
+    import kino_sales as S
+    p = S.find(who)
+    if not p:
+        return {"ok": False, "why": "no prospect called %s" % who}
+    sync_jobs()
+    x = next((d for d in _deals()["deals"] if d.get("ref") == p["id"] and d["status"] not in ("cancelled",)), None)
+    if not x:
+        return {"ok": False, "why": "no agreed job yet: record it first with job (who, scope, price, status agreed) - only "
+                                    "after the client agreed scope AND price in writing"}
+    if x["status"] == "paid":
+        return {"ok": False, "why": "already paid (%s) - never a second payment" % x.get("proof")}
+    import kino_whop as KW
+    r = KW.checkout_ref("deal:" + x["id"], x["price"], x["currency"].lower(), title=("Kinoverse - %s" % x["name"])[:80],
+                        local={"prospect": p["id"], "deal": x["id"], "name": x["name"]})
+    if not r.get("ok"):
+        return {"ok": False, "why": r.get("err") or "no link"}
+    with _LK:
+        D = _deals()
+        y = next(d for d in D["deals"] if d["id"] == x["id"])
+        y["pay_url"], y["checkout"] = r["url"], r["id"]
+        if y["status"] != "invoiced":
+            y["history"].append([int(time.time()), y["status"], "invoiced"])
+            y["before_invoice"], y["status"] = y["status"], "invoiced"
+        _w(DEALS, D)
+    return {"ok": True, "url": r["url"], "price": x["price"], "currency": x["currency"]}
+
+
+def sync_payments():
+    """Whop payments re-read and matched by kino_whop (production only) -> the deal is paid, with the Whop id as proof"""
+    try:
+        import kino_whop as KW
+        pays = [p for p in KW._load("production")["payments"] if str(p.get("mission") or "").startswith("deal:")]
+    except Exception:
+        return 0
+    n = 0
+    for p in pays:
+        if p.get("status") != "paid":
+            continue
+        did = p["mission"][5:]
+        x = next((d for d in _deals()["deals"] if d["id"] == did), None)
+        if not x or x["status"] == "paid":
+            continue
+        if paid(did, "whop:" + str(p["id"]), amount=p.get("gross"), fees=p.get("fees") or 0, tax=p.get("tax") or 0).get("ok"):
+            n += 1
+            try:
+                import kino_sales as S
+                S.job(x["ref"], status="paid" if x.get("before_invoice") == "delivered" else "deposit_paid",
+                      note="PAID by card on Whop (%s %s, payment %s) - confirmed by Whop" % (p.get("gross"), x["currency"], p["id"]))
+            except Exception:
+                pass
+    return n
+
+
 # ------------------------------------------------------------------------------------------------ register (read side)
 def customers(now=None):
     """one row per business (merged by email, else by name)"""
@@ -213,6 +316,9 @@ def block():
     if w:
         line += " Answer first: " + " | ".join("%s (%s, last move %s)" % (
             r["name"], r["bucket"], time.strftime("%d/%m", time.gmtime(r["last"]))) for r in w) + "."
+    inv = [x for x in _deals()["deals"] if x["status"] == "invoiced"]
+    if inv:
+        line += " Waiting for payment (card link sent): " + " | ".join("%s %.2f %s" % (x["name"], x["price"], x["currency"]) for x in inv) + "."
     line += (" Money: promised %.2f USD, invoiced %.2f, RECEIVED %.2f, net %.2f. Only received money is income; a 'yes' "
              "is not a payment." % (m["promised_usd"], m["invoiced_usd"], m["received_usd"], m["net_usd"]))
     return line

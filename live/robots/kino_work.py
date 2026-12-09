@@ -923,6 +923,8 @@ You can make things public on your own, under your own name, with nobody approvi
   job ("who", and any of: "scope" what was agreed, "price", "currency", "deposit", "due" YYYY-MM-DD the date you promised,
   "status" agreed|deposit_paid|in_progress|in_review|delivered|paid|closed|cancelled, "site" its address, "note") keeps each
   won job - your desk then shows what is due and which client is waiting for news (any email you send them counts as news).
+  paylink ("who") gives the card payment link (Whop) for the agreed price of their job - only after scope AND price were
+  agreed in writing and recorded with job; a job you mark "paid" yourself is never money, only Whop's confirmation is.
   deploy ("who", "path" the folder of your world with the finished site) puts the client's site live on Kinoverse hosting
   (Cloudflare, free, https) and records it on the job; deploy again to update it. domain ("who", "domain" their own address,
   e.g. salon-belle.fr, optional "mail" an address name like "contact" + "forward_to" the client's own email, optional "send":
@@ -1659,6 +1661,13 @@ def _act0(j, person, W=None):
         if ok and (p or {}).get("job"):
             KSL.job(p["id"], client_update=True)
         return "sent on Telegram to %s" % p["name"] if ok else "not sent: %s" % err
+    if a == "paylink":                     # 2026-12-09 (owner: "Whop"): the client's card link for the agreed price
+        import kino_register as KRp
+        r = KRp.pay_link(j.get("who") or j.get("name") or "")
+        if not r.get("ok"):
+            return "no payment link: " + r.get("why", "?")
+        return ("payment link for %.2f %s (card, Whop, one payment, only this price): %s - put it in your email to them; the "
+                "payment counts only when Whop confirms it (you will see it as PAID on the job)" % (r["price"], r["currency"], r["url"]))
     if a in ("job", "qa"):                 # 2026-11-05: his client jobs, and the check before a delivery
         import kino_sales as KSL
         who = j.get("who") or j.get("name")

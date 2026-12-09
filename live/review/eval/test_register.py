@@ -78,5 +78,28 @@ check("an accepted deal is promised, not received", m["promised_usd"] > 0 and m[
 check("paid without proof is refused", R.paid(did, "")["ok"] is False and R.money()["received_usd"] == 0)
 check("paid with proof is received", R.paid(did, "SYNTH-1")["ok"] and R.money()["received_usd"] > 0)
 check("paid twice is refused, no double income", R.paid(did, "SYNTH-1")["ok"] is False and len(I._j()["ledger"]) == 1)
+print("4. won job -> deal -> Whop link -> Whop-confirmed payment (fake Whop, no network)")
+calls, WSTORE = [], {"checkouts": [], "payments": []}
+fw = types.ModuleType("kino_whop")
+fw.checkout_ref = lambda ref, amt, ccy, **k: (calls.append((ref, amt, ccy)), {"ok": True, "url": "https://example.invalid/pay", "id": "ch_1"})[1]
+fw._load = lambda e: WSTORE
+sys.modules["kino_whop"] = fw
+check("no link before an agreed job", R.pay_link("Synth Salon")["ok"] is False and not calls)
+K.job("c1", scope="one-page site", price="59", currency="EUR", status="agreed")
+R.sync_jobs()
+dj = [x for x in R._deals()["deals"] if x["ref"] == "c1"]
+check("the won job became one accepted deal", len(dj) == 1 and dj[0]["status"] == "accepted" and dj[0]["price"] == 59)
+R.sync_jobs()
+check("syncing again makes no second deal", len([x for x in R._deals()["deals"] if x["ref"] == "c1"]) == 1)
+pl = R.pay_link("c1")
+check("link for exactly the agreed price", pl["ok"] and calls[-1] == ("deal:" + dj[0]["id"], 59, "eur"))
+before = R.money()["received_usd"]
+K.job("c1", status="paid")
+R.sync_jobs()
+check("Kino marking the job 'paid' is not money", R.money()["received_usd"] == before)
+WSTORE["payments"].append({"id": "pay_1", "mission": "deal:" + dj[0]["id"], "status": "paid", "gross": 59.0, "fees": 2.1, "tax": 0})
+check("Whop-confirmed payment closes the deal once", R.sync_payments() == 1 and R.sync_payments() == 0)
+check("received rises by the payment, fee booked", R.money()["received_usd"] > before and R.money()["expenses_usd"] > 0)
+check("no link after payment", R.pay_link("c1")["ok"] is False)
 print("RESULT %s (%d ok, %d fail)" % ("OK" if not FAIL else "FAIL", OK, FAIL))
 sys.exit(1 if FAIL else 0)

@@ -174,6 +174,12 @@ def check(first_run_quiet=True):
         KSLh.recheck_held()
     except Exception:
         pass
+    try:                                           # 2026-12-09: a client's Whop card payment (confirmed by Whop) closes its deal
+        import kino_register as KRGh
+        KRGh.sync_jobs()
+        KRGh.sync_payments()
+    except Exception:
+        pass
     for x in new:
         _log("IN from %s | %s" % (x["from"], x["subject"][:120]))
         # 2026-11-01 (owner: clients write to him): who writes to him can be answered, and the mail waits for his answer
