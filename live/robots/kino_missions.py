@@ -1571,6 +1571,32 @@ def answered(mid, waits_for, ask=None):
     return {"answered": j.get("answered") is True, "go": j.get("go") is True, "quote": " ".join(str(j.get("quote") or "").split())[:300]}
 
 
+def recheck_waits(only=None):
+    """2026-12-09: jobs put in "waiting" BEFORE the answered() reading existed (or before its own-thing rule) are read once
+    the same way - a wait for a go they already gave is lifted (status open, their words in a note). Each job read once
+    ("wait_rechecked" mark). -> [(mid, lifted, quote)]"""
+    out = []
+    for m in [x for x in _load()["missions"] if x["status"] == "waiting" and not x.get("wait_rechecked")
+              and (only is None or x["id"] in only)]:
+        # what it waits for = the question he put to them (as update() reads it), never the old refusal reason (that one
+        # carries the earlier verdict - "refused by authority" - and the reading just repeated it)
+        why = next((str(e.get("text") or "") for e in reversed(m.get("log") or []) if e.get("kind") == "tell"), "") or next(
+            (str(e.get("why") or "") for e in reversed(m.get("log") or []) if e.get("kind") == "status"), "")
+        aw = answered(m["id"], why)
+
+        def mark(d, mid=m["id"]):
+            for x in d["missions"]:
+                if x["id"] == mid:
+                    x["wait_rechecked"] = time.time()
+        _mut(mark)
+        lift = bool(aw.get("answered") or aw.get("go"))
+        if lift:
+            update(m["id"], status="open", next_h=0, note="the wait is lifted - they already said it in the conversation: \"%s\". "
+                   "Do not ask them again; go on with the job now." % str(aw.get("quote") or "")[:300])
+        out.append((m["id"], lift, aw.get("quote") or ""))
+    return out
+
+
 def quick_due(now=None, skip=()):
     """the quick jobs the quick lane can take now, oldest mark first"""
     now = now or time.time()
