@@ -57,7 +57,7 @@ def items(now=None):
         for c in KR.warm(10, now):
             _th, _we = _T.get(str(c.get("email") or "").lower(), (0.0, 0.0))
             if c["bucket"] in ("interested", "negotiations") and _we > _th > 0:
-                # 2026-12-09 (watch: Leslie shown as "they answered you" while his offer of 00:13 waited for them)
+                # 2026-12-09 (watch: a customer shown as "they answered you" while his offer of 00:13 waited for them)
                 quiet = now - _we >= FOLLOW_DAYS * 86400
                 R.append({"kind": "follow", "what": c["name"], "t": _we,
                           "why": "your last email is with them (%s ago), they have not answered it yet" % _ago(_we, now),
