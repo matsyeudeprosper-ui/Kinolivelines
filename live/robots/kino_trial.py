@@ -148,13 +148,109 @@ def interventions(day=None):
 
 
 # ------------------------------------------------------------------------------------------------ sections
+# 2026-12-09 (owner point 7): commercial effectiveness, not discovery volume. One funnel over every source, each opportunity
+# counted once per stage it REACHED (so Discovered >= Evaluated >= Qualified >= Contacted ...), Rejected apart. "Actively
+# pursued" = Kino took a genuine action toward securing it (contacted or further) - an unread lead or a judged-and-skipped
+# hiring post is NOT pursued.
+FUNNEL = ("discovered", "evaluated", "qualified", "contacted", "negotiating", "secured", "in_execution", "submitted",
+          "completed", "paid")
+_OPP_REACH = {          # kino_income opps: status -> the furthest funnel stage that status proves
+    "new": "discovered", "lead": "discovered", "": "discovered", None: "discovered",
+    "rejected": "evaluated", "declined": "evaluated", "lead_skip": "evaluated", "lead_stale": "evaluated",
+    "needs_rules": "evaluated", "gone": "discovered",
+    "eligible": "qualified", "parked": "qualified", "blocked_account": "qualified", "lead_act": "qualified",
+    "applied": "contacted", "answered": "negotiating", "claimed": "secured", "working": "in_execution",
+    "submitted": "submitted", "done": "completed", "completed": "completed", "paid": "paid"}
+_OPP_REJECT = ("rejected", "declined", "lead_skip", "lead_stale")
+_SALES_REACH = {"found": "discovered", "checked": "evaluated", "preview": "qualified", "contacted": "contacted",
+                "opened": "contacted", "followed_up": "contacted", "replied": "negotiating", "quoted": "negotiating",
+                "won": "secured", "delivered": "completed", "lost": "evaluated"}
+_DEAL_REACH = {"proposed": "negotiating", "accepted": "secured", "active": "in_execution", "delivered": "submitted",
+               "verified": "submitted", "invoiced": "completed", "completed": "completed", "paid": "paid",
+               "refunded": "paid", "cancelled": "negotiating"}
+
+
+def funnel(day=None):
+    """-> {"total": {stage: n}, "today": {stage: n}, "rejected": n, "rejected_today": n, "other": {...}, "pursued": n,
+    "by_source": {src: {stage: n}}}. today = reached that stage on this UTC day (when the store records the time)."""
+    tot, tod, by = {k: 0 for k in FUNNEL}, {k: 0 for k in FUNNEL}, {}
+    rej = rej_d = 0
+    other = {"parked (could do, held)": 0, "blocked (needs an owner account)": 0, "closed before any action": 0}
+
+    def reach(src, stage, t=None):
+        i = FUNNEL.index(stage)
+        b = by.setdefault(src, {k: 0 for k in FUNNEL})
+        for k in FUNNEL[:i + 1]:
+            tot[k] += 1
+            b[k] += 1
+        return i
+    inc = _j("kino_income.json") or {}
+    for o in _vals(inc.get("opps")):
+        st = o.get("status")
+        stage = _OPP_REACH.get(st, "evaluated")
+        if st == "lead" and o.get("lj"):
+            stage = "evaluated"
+        reach("platforms + leads", stage)
+        if day:
+            if _day_of(o.get("first")) == day:
+                tod["discovered"] += 1
+            if FUNNEL.index(stage) >= 1 and st != "gone" and _day_of(o.get("evaluated") or o.get("judged") or o.get("first")) == day:
+                tod["evaluated"] += 1          # an intake verdict (rules) is judged when found
+                tod["qualified"] += FUNNEL.index(stage) >= 2
+            if FUNNEL.index(stage) >= 3 and _day_of(o.get("applied")) == day:
+                tod["contacted"] += 1
+        if st in _OPP_REJECT:
+            rej += 1
+            rej_d += bool(day and _day_of(o.get("evaluated") or o.get("judged") or o.get("first")) == day)
+        other["parked (could do, held)"] += st == "parked"
+        other["blocked (needs an owner account)"] += st == "blocked_account"
+        other["closed before any action"] += st == "gone"
+    for p in _vals((_j("kino_prospects.json") or {}).get("items")):
+        seen = [p.get("stage")] + [e[2] for e in (p.get("history") or []) if isinstance(e, (list, tuple)) and len(e) >= 3]
+        best = max((FUNNEL.index(_SALES_REACH.get(x, "discovered")) for x in seen), default=0)
+        reach("direct sales", FUNNEL[best])
+        if day:
+            tod["discovered"] += _day_of(p.get("t")) == day
+            for e in p.get("history") or []:
+                if isinstance(e, (list, tuple)) and len(e) >= 3 and _day_of(e[0]) == day and e[2] in _SALES_REACH:
+                    k = _SALES_REACH[e[2]]
+                    if k != "discovered" and e[2] != "lost":
+                        tod[k] += 1
+        if p.get("stage") == "lost":
+            rej += 1
+            rej_d += bool(day and any(isinstance(e, (list, tuple)) and len(e) >= 3 and e[2] == "lost" and _day_of(e[0]) == day
+                                      for e in p.get("history") or []))
+    for d in _vals((_deals() or {}).get("deals")):
+        stage = _DEAL_REACH.get(d.get("status"), "negotiating")
+        if d.get("status") == "paid" or d.get("paid_t"):
+            stage = "paid"
+        reach("agreed deals", stage)
+    return {"total": tot, "today": tod, "rejected": rej, "rejected_today": rej_d, "other": other,
+            "pursued": tot["contacted"], "by_source": by}
+
+
+def _funnel_lines(day):
+    F = funnel(day)
+    lab = {"discovered": "Discovered", "evaluated": "Evaluated", "qualified": "Qualified", "contacted": "Contacted",
+           "negotiating": "Negotiating", "secured": "Secured", "in_execution": "In execution", "submitted": "Submitted",
+           "completed": "Completed", "paid": "Paid"}
+    L = ["- Commercial funnel (each opportunity counted at every stage it reached; today in brackets) %s:" % LIVE_T]
+    for k in FUNNEL:
+        L.append("  - %-13s %5d  (+%d)  %s" % (lab[k], F["total"][k], F["today"][k],
+                                             "  ".join("%s %d" % (s, b[k]) for s, b in F["by_source"].items() if b[k])))
+        if k == "evaluated":
+            L.append("  - %-13s %5d  (+%d)  (judged no, or the prospect said no / opted out)" % ("Rejected", F["rejected"], F["rejected_today"]))
+    L.append("- ACTIVELY PURSUED (Kino acted to secure it: contacted or further): %d %s" % (F["pursued"], LIVE_T))
+    L.append("- Not pursued, held apart: %s %s" % (", ".join("%s %d" % kv for kv in F["other"].items()), LIVE_T))
+    return L
+
+
 def _opportunities(day):
     inc = _j("kino_income.json")
     O = _vals(inc.get("opps"))
     new = [o for o in O if _day_of(o.get("first")) == day]
     ev = [o for o in O if _day_of(o.get("evaluated")) == day]
-    passive = ("rejected", "declined", "gone", "parked", "blocked_account", "needs_rules", "eligible", "new", None, "")
-    pursued = [o for o in O if o.get("status") not in passive]
+    pursued = [o for o in O if FUNNEL.index(_OPP_REACH.get(o.get("status"), "evaluated")) >= FUNNEL.index("contacted")]
     elig = sorted([o for o in O if o.get("status") == "eligible"], key=lambda o: -(o.get("net") or o.get("amount") or 0))
     L = ["## 1. Opportunities discovered and pursued", ""]
     by = Counter(o.get("src") for o in new)
@@ -165,7 +261,7 @@ def _opportunities(day):
         L.append("- Income engine day counts: %s %s" % (", ".join("%s %s" % kv for kv in sorted(dd.items())), LIVE_T))
     st = Counter(o.get("status") for o in O)
     L.append("- Whole pipeline now (%d): %s %s" % (len(O), ", ".join("%s %d" % kv for kv in st.most_common()), LIVE_T))
-    L.append("- Being pursued (claimed / working / submitted): %d %s" % (len(pursued), LIVE_T))
+    L += _funnel_lines(day)
     for o in pursued[:5]:
         L.append("  - %s | %s | %s %s | %s %s" % (o.get("src"), _cut(o.get("title"), 70), o.get("amount"), o.get("currency") or "",
                                                 o.get("status"), LIVE_T))
