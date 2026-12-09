@@ -142,6 +142,8 @@ def positions_open(uid="bos"):
     (treated as "cannot confirm flat" - the caller aborts either way)."""
     # 2026-09-27: per account, from the nest record (a record without a
     # password attaches to its already-logged-in terminal, like the desk)
+    if os.path.exists(os.path.join(DIR, "MT5_PAUSED.flag")):   # 2026-12-09: owner's pause - never start a terminal
+        return None
     code = (
         "import sys, json; sys.argv=['x']; import MetaTrader5 as mt5; "
         f"u=[x for x in json.load(open(r'{USERS}', encoding='utf-8')) if x.get('id')=='{uid}'][0]; "

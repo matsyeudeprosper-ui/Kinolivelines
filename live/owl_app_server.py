@@ -23,6 +23,20 @@ from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 import MetaTrader5 as mt5
+# 2026-12-09 (watch: two terminals were found running although the owner closed them all on 12-04 - this server's stats,
+# chart replay and chart feed call initialize(), which STARTS a closed terminal): while live/MT5_PAUSED.flag exists, no
+# code in this process may start or attach a terminal. Deleting the flag (owner's resume) restores the normal call.
+MT5_PAUSE_FLAG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "MT5_PAUSED.flag")
+_MT5_INIT = mt5.initialize
+
+
+def _mt5_init_guard(*a, **k):
+    if os.path.exists(MT5_PAUSE_FLAG):
+        return False
+    return _MT5_INIT(*a, **k)
+
+
+mt5.initialize = _mt5_init_guard
 import owl_package as PKG
 import owl_share as SHARE   # 2026-10-03 (owner): the profit share
 import re
