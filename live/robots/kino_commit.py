@@ -312,6 +312,14 @@ def harvest(uid, cid, say, q, pa, W, H, log=None):
                             # minute. A chat with an open job: the promise joins it (and wakes it) instead of opening another.
                             # 15/11 (owner's panel): the restaurant promise joined the Airbnb job (any open job was
                             # taken) - it joins only the job it is really about
+                            try:                       # 2026-12-09 (review #6): a promised document becomes a document job, not a desk mission
+                                import kino_docjob as _KDJ
+                                _dj = _KDJ.consider(uid, cid, x["what"], lang=str(c.get("lang") or "fr"))
+                                if _dj and _dj.get("jid"):
+                                    resolve(cid, x["id"], "blocked", "became document job %s" % _dj["jid"])
+                                    continue
+                            except Exception:
+                                pass
                             _jm = KMc.which_job(uid, cid, x["what"])
                             if _jm:
                                 KMc.update(_jm, note="also promised in the chat: %s" % x["what"][:200])

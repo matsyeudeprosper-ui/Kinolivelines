@@ -17758,6 +17758,28 @@ def _chat_job_quote(cid, user, c, v, renews=None):
             pass
 
 
+def _docjob_send(cid, text, files):
+    """2026-12-09 (review #6) kino_docjob delivers: ONE message, then each document as a designed PDF"""
+    import kino_docs as _KDo
+    cc0 = {}
+
+    def put(c):
+        cc0.update(c)
+        _chat_msg(c, "ai", text=text, docjob=True, one=True, quick=True)
+        return True
+    _chat_mut(cid, put)
+    lang = _rc().member_lang(cc0, "fr")
+    for f in files or []:
+        os.makedirs(CHAT_IMG, exist_ok=True)
+        fn = "%s_%d.pdf" % (cid, int(time.time() * 1000))
+        _KDo.make(f.get("kind") or "doc", f.get("title") or "Document", f.get("text") or "", os.path.join(CHAT_IMG, fn), lang=lang)
+        _chat_mut(cid, lambda c, fn=fn, f=f: c.setdefault("msgs", []).append({"role": "file", "t": int(time.time()), "file": fn,
+                  "name": (f.get("title") or "Document")[:80] + ".pdf", "kind": f.get("kind") or "doc", "ref": "",
+                  "size": os.path.getsize(os.path.join(CHAT_IMG, fn))}) or True)
+    queue_push(cc0.get("uid") or "", "Kino", str(text)[:170], path=("kinochat" if cc0.get("app") == "kinochat" else "atelier?c=" + cid))
+    return True
+
+
 def _chat_deliver(cid, user, v):
     """2026-11-08 (owner: "stand out from ChatGPT/Claude"): Kino wrote #pdf <kind> | <title> with the document between <<< and
     >>> -> the document leaves the bubble and comes back as a designed PDF to download. Only for a PAID job not yet delivered
@@ -17792,6 +17814,13 @@ def _chat_deliver(cid, user, v):
 
     def run():
         try:
+            try:                                      # 2026-12-09 (review #6): checked before the file is made
+                import kino_docjob as _KDJ
+                _KDJ.SEND = _KDJ.SEND or _docjob_send
+                if _KDJ.review_inline(cc.get("uid") or user.get("id"), cid, doc, title, kind, lang).get("ok") is False:
+                    return                            # the job delivers the complete version(s) in one message
+            except Exception:
+                pass
             os.makedirs(CHAT_IMG, exist_ok=True)
             fn = "%s_%d.pdf" % (cid, int(time.time() * 1000))
             _KDo.make(kind, title, doc, os.path.join(CHAT_IMG, fn), lang=lang)
@@ -17935,7 +17964,10 @@ def _reminder_tick():
                 except Exception:
                     pass
                 _Qgo.append(_q)
+            _vg_skip = set()                            # 2026-12-09: reports carried inside another report's message
             for q in _Qgo:
+                if id(q) in _vg_skip:
+                    continue
                 try:                                    # 2026-11-15 (watch: '#prix 65 + mes frais.' reached a member as text):
                     q["text"] = re.sub(r"[ \t]*#(prix|price|choix|choice|cartes|cards|mission|cherche|regarde|suivi|fil|travail)\b[^\n.]*\.?",
                                        "", str(q.get("text") or "")).strip()   # the desk's control tags never reach a person
@@ -18009,6 +18041,34 @@ def _reminder_tick():
                             if m.get("role") == "pay" and (m.get("pay") or {}).get("ref") == q["ref"] and m["pay"].get("status") in ("paid", "trust"):
                                 m["pay"]["status"] = "delivered" if m["pay"]["status"] == "paid" else "owed"
                     return True
+                try:                                    # 2026-12-09: one voice - the report is weighed against the chat as it is now
+                    import kino_voice_gate as _KVGd
+                    _vgdm = _KVGd.mode()
+                    if _vgdm:
+                        _vk = "%s:%d" % (q.get("mid"), int(float(q.get("t") or 0)))
+                        _vcrit = q.get("status") == "done" or bool(q.get("ref") or q.get("cards") or q.get("give") or q.get("replace"))
+                        if _vgdm == "on" and not _vcrit and _KVGd.held_until(q["cid"], _vk):
+                            _KMs.requeue(q)                # held: back to the outbox, not judged again before its re-check
+                            continue
+                        _vp = [x for x in _Qgo if x is not q and id(x) not in _vg_skip and x.get("cid") == q["cid"]
+                               and x.get("status") != "done" and not (x.get("cards") or x.get("give") or x.get("ref") or x.get("replace"))]
+                        _vg = _KVGd.before_posting_report(_rc().W, q["uid"], q["cid"], _vk, q["text"], float(q.get("t") or time.time()),
+                                                          json.load(open(_chat_path(q["cid"]), encoding="utf-8")), critical=_vcrit,
+                                                          pending=[{"id": str(id(x)), "text": x.get("text"), "t": x.get("t")} for x in _vp])
+                        if _vg["action"] == "hold":
+                            _KMs.requeue(q)
+                            continue
+                        if _vg["action"] == "drop":
+                            continue                        # obsolete or already said (never a finished job: critical)
+                        if _vg["action"] in ("rewrite", "merge") and _vg.get("text"):
+                            q["text"] = _vg["text"]
+                            _vg_skip |= {id(x) for x in _vp if str(id(x)) in (_vg.get("fold") or [])}
+                except Exception as _evg:
+                    try:
+                        import kino_one as _KOv
+                        _KOv._log(q.get("cid"), "VOICE_GATE_ERROR", "report %s" % type(_evg).__name__)
+                    except Exception:
+                        pass
                 _landed = False
                 try:
                     _chat_mut(q["cid"], _put)
@@ -19578,7 +19638,7 @@ def _outbox_hold(cid, event):
     return ""
 
 
-def _held_add(cid, user, event, say):
+def _held_add(cid, user, event, say, recheck_s=None):
     owed = _owed(event)
 
     def f(cc):
@@ -19586,7 +19646,10 @@ def _held_add(cid, user, event, say):
         H.append({"t": time.time(), "ev": str(event or "")[:160], "say": str(say or "")[:900], "owed": bool(owed)})
         cc["held"] = H[-5:]
     _chat_mut(cid, f)
-    if owed and not _HELD_TIMER.get(cid):
+    if recheck_s and not _HELD_TIMER.get(cid):         # 2026-12-09: the voice gate said when to look again (own ideas too)
+        _HELD_TIMER[cid] = True
+        threading.Timer(max(60, float(recheck_s)), _held_flush, args=(cid, user)).start()
+    elif owed and not _HELD_TIMER.get(cid):
         _HELD_TIMER[cid] = True
         threading.Timer(310, _held_flush, args=(cid, user)).start()
 
@@ -19597,14 +19660,23 @@ def _held_flush(cid, user):
     _HELD_TIMER.pop(cid, None)
     try:
         c = json.load(open(_chat_path(cid), encoding="utf-8"))
-        H = [h for h in c.get("held") or [] if h.get("owed") and time.time() - float(h.get("t") or 0) < 12 * 3600]
+        _vgm = None
+        try:
+            _rc()
+            _vgm = __import__("kino_voice_gate").mode()
+        except Exception:
+            pass
+        if _vgm == "on":                               # 2026-12-09: own ideas held by the voice gate come back too (6 h at most)
+            H = [h for h in c.get("held") or [] if time.time() - float(h.get("t") or 0) < (12 if h.get("owed") else 6) * 3600]
+        else:
+            H = [h for h in c.get("held") or [] if h.get("owed") and time.time() - float(h.get("t") or 0) < 12 * 3600]
         if not H:
             return
         M = c.get("msgs") or []
         lu = max([float(x.get("t") or 0) for x in M if x.get("role") in ("user", "show", "image", "doc")] or [0])
         if lu > float(H[0]["t"]):
             return
-        why = _outbox_hold(cid, HELD_EV)
+        why = "" if _vgm == "on" else _outbox_hold(cid, HELD_EV)
         if why.startswith("streak"):
             return
         if why:
@@ -19826,6 +19898,15 @@ def _chat_quick(cid, user, event=None, notify=False, important=False):
     """one quick turn (_chat_quick0), then - 2026-10-19 (owner item 1) - if the member wrote while Kino was answering,
     Kino listens again and answers that too"""
     user = _thread_user(cid, user)                    # 2026-10-27: one person, one thread, one account context
+    try:                                              # 2026-12-09 (review #6): a document in the works speaks once, whole
+        import kino_docjob as _KDJ
+        _KDJ.SEND = _KDJ.SEND or _docjob_send
+        if event and _KDJ.absorb(cid, str(event)):
+            return
+        if not event:
+            _KDJ.on_member_turn(cid)
+    except Exception:
+        pass
     try:
         _chat_quick0(cid, user, event, notify, important)
     finally:
@@ -19864,6 +19945,18 @@ def _kino_factcheck(cid, user, text):
         import kino_mind as _KM
         fix = _KM.fact_check(text, facts)
         if fix:
+            try:                                       # 2026-12-09: one voice - the fix is written for the chat as it is now
+                import kino_voice_gate as _KVGf
+                _vgfm = _KVGf.mode()
+                if _vgfm:
+                    _cf = json.load(open(_chat_path(cid), encoding="utf-8"))
+                    _vf = _KVGf.decide(_rc().W, _cf.get("uid"), cid, fix, "YOUR CORRECTION - a fact in your last message was wrong",
+                                       time.time(), _cf, critical=True, gate_mode=_vgfm)
+                    if _vgfm == "on" and str(_vf.get("text") or "").strip():
+                        fix = _vf["text"]
+                        _KVGf.note_said(cid, fix)
+            except Exception:
+                pass
             _chat_mut(cid, lambda c: _chat_msg(c, "ai", text=fix, quick=True, fix=True))
             try:
                 _mem_note_safe(user.get("id"), lambda mm: mm.__setitem__("fixes", ((mm.get("fixes") or []) + [{"t": int(time.time()), "said": text[:200], "fix": fix}])[-20:]))
@@ -23274,6 +23367,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         except Exception:
             pass
         _seen_t = max([float(x.get("t") or 0) for x in c.get("msgs") or [] if x.get("role") in ("user", "show", "image", "doc")] or [0])
+        _vg_t0 = time.time()                           # 2026-12-09: when this turn began composing (kino_voice_gate)
         _CHAT_DRAFT[cid] = ""
 
         def _ot(t):
@@ -23990,7 +24084,41 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _CHAT_PENDING[cid] = True
         except Exception:
             pass
-    if say and event and "[SEEN YOUR LAST]" not in str(event) and \
+    _vg_done = False
+    if say and event and not str(event).startswith(("LIVE TRADE", "AUTO-TRADE", "IN THE LIVE CALL")):
+        try:                                           # 2026-12-09: one voice (owner review 12-09, points 4 + 7) - every word he
+            _rc()                                      # was not asked for right now is weighed against the chat as it is NOW
+            import kino_voice_gate as _KVG
+            if _KVG.mode():
+                _vg_crit = any(k in ("ordre", "pdf", "prix", "mission", "travail", "urgent", "email") for k, _ in acts) or \
+                    str(event).startswith("YOU MISQUOTED")
+                _vg = _KVG.before_speaking(_rc().W, c.get("uid"), cid, say, str(event), _vg_t0,
+                                           lambda: json.load(open(_chat_path(cid), encoding="utf-8")),
+                                           critical=_vg_crit, owed=_owed(event))
+                _KO._log(cid, "VOICE_GATE", "%s %s %s | %s" % (_vg.get("mode"), _vg.get("would") or _vg["action"],
+                                                              _vg.get("recheck_s") or "", _KVG.kind(event)))
+                if _vg.get("mode") == "on":
+                    _vg_done = True
+                    if _vg["action"] in ("rewrite", "merge"):
+                        say = _vg["text"]
+                        if _vg.get("fold_held"):
+                            _vg_fh = set(_vg["fold_held"])
+                            _chat_mut(cid, lambda cc: cc.__setitem__("held", [h for h in cc.get("held") or []
+                                                                               if float(h.get("t") or 0) not in _vg_fh]))
+                    elif _vg["action"] in ("hold", "drop", "folded"):
+                        if _vg["action"] == "hold":
+                            if str(event).startswith(HELD_EV):  # the held entries are still in the chat: only look again later
+                                if not _HELD_TIMER.get(cid):
+                                    _HELD_TIMER[cid] = True
+                                    threading.Timer(max(60, float(_vg.get("recheck_s") or 300)), _held_flush, args=(cid, user)).start()
+                            else:
+                                for _vg_ht in _vg.get("held_texts") or [say]:
+                                    _held_add(cid, user, event, _vg_ht, recheck_s=_vg.get("recheck_s"))
+                        say = ""
+                        acts = [(k, v) for k, v in acts if k in ("retiens", "regle", "pense", "fil", "suivi", "attention")]
+        except Exception as e:
+            _KO._log(cid, "VOICE_GATE_ERROR", "%s %s" % (type(e).__name__, e))
+    if say and event and not _vg_done and "[SEEN YOUR LAST]" not in str(event) and \
             not str(event).startswith((MISSED_EV, HELD_EV, "LIVE TRADE", "AUTO-TRADE", "IN THE LIVE CALL")) and \
             not any(k in ("ordre", "pdf", "prix", "mission", "travail", "urgent", "email") for k, _ in acts):
         try:                                           # 2026-12-06: the one outbox (see _outbox_hold)
