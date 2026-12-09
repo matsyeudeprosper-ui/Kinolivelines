@@ -448,3 +448,9 @@ live/robots/kino_admin_access.log
 live/robots/kino_voice_gate_state.json
 live/robots/kino_voice_gate_state.json.tmp
 live/robots/kino_lifecycle.log
+live/robots/kino_lifemem.sqlite
+live/robots/kino_lifemem.sqlite-*
+live/robots/kino_lifemem.log
+live/robots/kino_embed.sqlite
+live/robots/kino_embed.sqlite-*
+live/review/eval/results/lifemem_embed_cache.pkl

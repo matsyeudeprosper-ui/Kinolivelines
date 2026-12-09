@@ -43,6 +43,8 @@ KH3.STORE = os.path.join(T, "h3.json")
 KH3.CONFIG = os.path.join(T, "cfg.json")
 KH3.LOG = os.path.join(T, "life.log")
 KH3._LOCK = threading.RLock()
+import kino_lifemem as KLM                          # 2026-12-09: human3 now mirrors into the durable store - redirected
+KLM.DB, KLM.LOG, KLM.CONFIG = os.path.join(T, "lm.sqlite"), os.path.join(T, "lm.log"), os.path.join(T, "lmcfg.json")
 import kino_social as KS
 import kino_focus as KF
 KF.LOG = os.path.join(T, "focus.log")

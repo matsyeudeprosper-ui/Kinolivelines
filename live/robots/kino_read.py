@@ -313,6 +313,10 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
         import kino_human3 as _KH3t
         if _KH3t.life_mode() != "off":
             _lth = _KH3t.threads_for_read(_person_of(uid))
+        import kino_lifemem as _KLMr                   # 2026-12-09 S1: life_memory on -> the durable store (dormant and
+        if _KLMr.mode() == "on":                       # settled ones the moment touches included), so it updates, never doubles
+            _cue = next((str(m.get("text") or "") for m in reversed(M) if m.get("role") == "user"), "")
+            _lth = _KLMr.for_read(_person_of(uid), _cue)
     except Exception:
         _lth = ""
     user = "MEASURED CUES: %s\nHIS LOCAL HOUR: %s\n%s%s%s\nTHE LAST EXCHANGES (UTC):\n%s\n\nJSON only." % (

@@ -1,0 +1,141 @@
+{
+ "date": "2026-12-09 20:10 UTC",
+ "embedding": "bge-m3 (local Ollama)",
+ "runs": [
+  {
+   "span_d": 30,
+   "n": 100,
+   "significant": 29,
+   "lang": "fr",
+   "cued": {
+    "probes": 29,
+    "new_top5": 0.6896551724137931,
+    "new_top1": 0.4482758620689655,
+    "old_top5": 0.1724137931034483,
+    "old_still_held": 0.6551724137931034,
+    "model_alone": 0.034482758620689655,
+    "meaning_only_top5": 0.7241379310344828,
+    "median_age_d": 14.794049307698453
+   },
+   "prospective": {
+    "due": 2,
+    "new_in_mind": 1.0,
+    "old_in_mind": 0.0,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 4,
+    "new": 0.5,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 55.257320404052734,
+    "max": 585.747241973877
+   }
+  },
+  {
+   "span_d": 30,
+   "n": 100,
+   "significant": 29,
+   "lang": "en",
+   "cued": {
+    "probes": 29,
+    "new_top5": 0.5862068965517241,
+    "new_top1": 0.3103448275862069,
+    "old_top5": 0.1724137931034483,
+    "old_still_held": 0.6551724137931034,
+    "model_alone": 0.034482758620689655,
+    "meaning_only_top5": 0.5862068965517241,
+    "median_age_d": 14.794049307698453
+   },
+   "prospective": {
+    "due": 2,
+    "new_in_mind": 1.0,
+    "old_in_mind": 0.0,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 4,
+    "new": 0.25,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 75.93178749084473,
+    "max": 140.0313377380371
+   }
+  },
+  {
+   "span_d": 365,
+   "n": 500,
+   "significant": 103,
+   "lang": "fr",
+   "cued": {
+    "probes": 40,
+    "new_top5": 0.5,
+    "new_top1": 0.175,
+    "old_top5": 0.075,
+    "old_still_held": 0.3,
+    "model_alone": 0.025,
+    "meaning_only_top5": 0.575,
+    "median_age_d": 218.6893541674454
+   },
+   "prospective": {
+    "due": 2,
+    "new_in_mind": 1.0,
+    "old_in_mind": 0.0,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 15,
+    "new": 0.4,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 115.41128158569336,
+    "max": 210.9692096710205
+   }
+  },
+  {
+   "span_d": 365,
+   "n": 500,
+   "significant": 103,
+   "lang": "en",
+   "cued": {
+    "probes": 40,
+    "new_top5": 0.4,
+    "new_top1": 0.075,
+    "old_top5": 0.075,
+    "old_still_held": 0.3,
+    "model_alone": 0.025,
+    "meaning_only_top5": 0.5,
+    "median_age_d": 218.6893541674454
+   },
+   "prospective": {
+    "due": 2,
+    "new_in_mind": 0.0,
+    "old_in_mind": 0.0,
+    "note": "at most 5 places: with more due items than places the ceiling is 5/due"
+   },
+   "resolved_recall": {
+    "probes": 15,
+    "new": 0.26666666666666666,
+    "old": 0.0
+   },
+   "false_settled_share": 0.0,
+   "latency_ms": {
+    "median": 143.4154510498047,
+    "max": 222.33080863952637
+   }
+  }
+ ],
+ "isolation": {
+  "cross_person_results": 0
+ },
+ "assumptions": {
+  "model_alone": "sees the last ~2 days of chat",
+  "old": "kino_human3 rules before 2026-12-09 evening (12 threads, 30 days, top 5 by kind/age)"
+ }
+}

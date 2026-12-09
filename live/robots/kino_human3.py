@@ -130,6 +130,15 @@ def from_read(person, j, last_msg=None):
     _U0 = [x["what"] for x in _P0.get("upcoming") or [] if not x.get("asked")]
     _upd = set(u for u, k in zip(_U0, _close(up, _U0, "SAME")) if k) if len(up) >= 6 else set()
     _lt = _threads_in(j) if life_mode() != "off" else []
+    _lm = "off"
+    try:                                               # 2026-12-09 S1 (kino_lifemem): on = the reading saw the durable store's ids,
+        import kino_lifemem as _KLM                    # the items go there (not doubled here); shadow = mirrored there by id
+        _lm = _KLM.mode()
+    except Exception:
+        _KLM = None
+    _lt_lm = [dict(it) for it in _lt]
+    if _lm == "on":
+        _lt = []
     _T0 = [t for t in _P0.get("threads") or [] if now - float(t.get("t") or 0) < THREAD_STALE]
     _ids0 = set(t["id"] for t in _T0)
     for it in _lt:                                     # the same thing by meaning (any language), before the store is held
@@ -175,6 +184,15 @@ def from_read(person, j, last_msg=None):
         if _lt or P.get("threads"):
             _threads_apply(P, _lt, now, person)
     _mut(f)
+    if _KLM is not None and _lm != "off" and (_lt_lm or len(up) >= 6):
+        try:                                           # after human3's lock is released (never one lock inside the other)
+            _upi = {"what": up, "due": _due(when, now)} if len(up) >= 6 else None
+            if _lm == "on":
+                _KLM.from_read(person, _lt_lm, upcoming=_upi, now=now)
+            else:
+                _KLM.capture_h3(person, _lt_lm, _upi, (_load().get(person) or {}).get("threads") or [], now)
+        except Exception as e:
+            _lt_log("LIFEMEM_ERR %s %s" % (person, str(e)[:120]))
 
 
 def _threads_apply(P, items, now, person):
@@ -336,6 +354,19 @@ def note_said(person, say):
         _w = _why_cand(person)
         if _w and KR.spoken([_w["topic"] + ": " + _w["said"]], say, asking=True)[0]:
             _mut(lambda d: d.setdefault(person, {}).setdefault("why_asked", {}).__setitem__(_w["topic"], now))
+    except Exception:
+        pass
+    try:                                               # 2026-12-09 S1: what the durable store put in his mind and he spoke of
+        import kino_lifemem as _KLMn
+        _sh = _KLMn.shown(person) if _KLMn.mode() == "on" else []
+        if _sh:
+            import kino_recall as KR
+            _X = {x["sid"]: x for x in _KLMn.all_for(person)}
+            _sh = [i for i in _sh if i in _X]
+            _K = KR.spoken([_X[i]["what"] for i in _sh], say)
+            _hit = [i for i, k in zip(_sh, _K) if k]
+            if _hit:
+                _KLMn.raised(person, _hit, now)
     except Exception:
         pass
     P0 = _load().get(person) or {}
@@ -561,7 +592,16 @@ def block(person, msgs, read=None, tz_h=0):
     ai = [str(m.get("text") or "") for m in msgs if m.get("role") == "ai"]
     habits_line(person, msgs)
     mode = life_mode()                                 # 2026-12-09: on = one block for their life (threads + follow-ups +
-    if mode == "on":                                   # questions, ranked); shadow = the old lines, ranked; off = as before
+    _lmb = ""
+    try:                                               # 2026-12-09 S1: life_memory on -> their life from the durable store,
+        import kino_lifemem as _KLMb                   # chosen by the moment (their last message) and by time
+        if _KLMb.mode() == "on":
+            _lmb = _KLMb.block(person, next((str(m.get("text") or "") for m in reversed(msgs) if m.get("role") == "user"), ""))
+    except Exception:
+        _lmb = ""
+    if _lmb:
+        fl, ql = _lmb, questions_line(person)
+    elif mode == "on":                                 # questions, ranked); shadow = the old lines, ranked; off = as before
         fl, ql = life_block(person), ""
     else:
         fl, ql = followup_line(person, ai, ranked=mode == "shadow"), questions_line(person)
