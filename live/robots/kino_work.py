@@ -2247,7 +2247,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             # 2026-11-29 (owner: "pause all heavy desk work while we complete development projects, then switch it back on"):
             # only his development, members' jobs (missions) and friends run; an order from Matsy (#travail) always runs
             _keep = (nt or {}).get("care") in ("friends", "missions") or care in ("friends", "missions") or \
-                str(project or "").strip().lower() == "my development" or (task and not care and lane == "on")
+                str(project or "").strip().lower() == "my development" or (task and not care and lane == "on") or \
+                (not hunt_paused() and "hunt" in str((nt or {}).get("why") or "") and (nt or {}).get("do") in (DAY_HUNT, NIGHT_HUNT))   # 2026-12-09 owner "Operation First Revenue": the client hunt (warm customers first) runs through the desk pause
             if not _keep:
                 import kino_evolve as KEv
                 if not task and KEv.dev_waiting():
