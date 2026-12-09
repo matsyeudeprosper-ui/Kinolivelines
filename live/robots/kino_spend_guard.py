@@ -148,14 +148,41 @@ except Exception:
     _LOCAL = None
 
 
+# 2026-12-09 (owner, Operation First Revenue #2: "Professional work must not wait for midnight ... Investigate rolling
+# resource accounting"): the ceilings now cover the LAST 24 HOURS (hour buckets), not the UTC calendar day. The same
+# amounts, never raised - a rolling window is even stricter (the calendar day let up to two ceilings pass around
+# midnight) - but room comes back hour by hour as old spending ages out, so a customer's work no longer waits for 00:00.
+WINDOW = 86400
+HOUR = 3600
+
+
+def _hour(t):
+    return str(int(float(t) // HOUR * HOUR))
+
+
 def _blank(day):
-    return {"day": day, "spent": {}, "res": {}, "built": False}
+    return {"v": 2, "day": day, "hours": {}, "spent": {}, "res": {}, "built": False}
+
+
+def _window_start(now=None):
+    return (now or time.time()) - WINDOW
+
+
+def _sum_window(st, now=None):
+    """spent per key over the last 24 h; an hour bucket that is partly inside still counts whole (never under-counts)"""
+    w0 = _window_start(now)
+    S = {}
+    for h, row in (st.get("hours") or {}).items():
+        if int(h) + HOUR > w0:
+            for k, u in row.items():
+                S[k] = round(S.get(k, 0.0) + float(u), 6)
+    return S
 
 
 def _rebuild(st):
-    """first use of a day (or the state file lost): today's spending from the cost log itself"""
+    """first use (or the state file lost / old format): the last 24 hours of spending from the cost log itself"""
     try:
-        d0 = time.time() - time.time() % 86400
+        d0 = _window_start()
         p = os.path.join(HERE, "brain_costs.jsonl")
         with open(p, "rb") as f:
             f.seek(max(0, os.path.getsize(p) - 12000000))
@@ -177,23 +204,27 @@ def _add(st, j):
         return
     ln = lane_of(j.get("src"), j.get("tag"), j.get("job"))
     py = payer_of(j.get("m"), j.get("api"))
-    S = st["spent"]
+    S = st.setdefault("hours", {}).setdefault(_hour(j.get("t") or time.time()), {})
     for k in (ln, py, "total" if py != "free" else None):
         if k:
             S[k] = round(float(S.get(k, 0.0)) + u, 6)
+    st["spent"] = _sum_window(st)
 
 
 def _load():
     day = _day()
     try:
         st = json.load(open(STATE, encoding="utf-8"))
-        if st.get("day") != day:
+        if st.get("v") != 2:
             st = _blank(day)
     except Exception:
         st = _blank(day)
     if not st.get("built"):
         _rebuild(st)
     now = time.time()
+    st["day"] = day
+    st["hours"] = {h: r for h, r in (st.get("hours") or {}).items() if int(h) + HOUR > _window_start(now)}
+    st["spent"] = _sum_window(st, now)
     st["res"] = {k: v for k, v in (st.get("res") or {}).items() if now - float(v.get("t") or 0) < RES_TTL}
     return st
 
@@ -213,7 +244,7 @@ def account(line):
             return
         with _lock():
             st = _load()
-            if float(j.get("t") or time.time()) >= time.time() - time.time() % 86400:
+            if float(j.get("t") or time.time()) >= _window_start():
                 _add(st, j)
             _save(st)
     except Exception:
@@ -311,7 +342,7 @@ def status():
             _save(st)
     except Exception:
         st = _load()
-    out = {"day": st["day"], "spent": {k: round(v, 2) for k, v in st["spent"].items()}, "reserved": len(st["res"]), "ceilings": {}}
+    out = {"day": st["day"], "window": "last 24 h", "spent": {k: round(v, 2) for k, v in st["spent"].items()}, "reserved": len(st["res"]), "ceilings": {}}
     for key, cap in C["ceilings"].items():
         if key.endswith("_usd_day"):
             out["ceilings"][key] = {"cap": cap, "used": round(_used(st, key), 2)}
@@ -327,9 +358,24 @@ def work_room():
         if not cap or not cfg()["enabled"]:
             return {"usd": 999.0, "steps": 999, "back_s": 0}
         room = max(0.0, cap - _used(st, "total_usd_day"))
-        return {"usd": round(room, 2), "steps": int(room / STEP_USD), "back_s": int(86400 - time.time() % 86400)}
+        return {"usd": round(room, 2), "steps": int(room / STEP_USD), "back_s": _back_s(st, cap, room)}
     except Exception:
         return {"usd": 999.0, "steps": 999, "back_s": 0}
+
+
+def _back_s(st, cap, room, want=None):
+    """rolling window: seconds until about 20 work steps of room are back (old hours age out one by one) - 0 when the
+    room is already there. A day's worth at most."""
+    want = float(want if want is not None else 20 * STEP_USD)
+    if room >= want:
+        return 0
+    now = time.time()
+    got = room
+    for h in sorted(int(x) for x in (st.get("hours") or {})):
+        got += float((st["hours"][str(h)]).get("total", 0.0))
+        if got >= want:
+            return max(0, int(h + HOUR + WINDOW - now))
+    return WINDOW
 
 
 def work_room_full():

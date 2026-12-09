@@ -685,6 +685,17 @@ def due(person, ctx, now=None):
     if 11 <= _frh < 22 and not d.get("next_task") and now - max(_walls or [0]) >= 5 * 3600 and             sum(1 for t in _walls if now - t < 16 * 3600) < 2:
         _mut(lambda dd: dd.__setitem__("next_task", {"do": WALL_TIME, "project": "my profiles", "why": "my own wall",
                                                      "care": "wall"}))
+    _lastb = max([float(s["t"]) for s in d.get("sessions") or [] if s.get("care") == "bounty"] or [0])
+    if not d.get("next_task") and now - _lastb >= 3 * 3600:   # 2026-12-09 (owner #1): his paid code work, when a bounty is ready
+        try:
+            import kino_bounty as KBd
+            _bt = KBd.desk_task()
+            if _bt:
+                _mut(lambda dd, _bt=_bt: dd.__setitem__("next_task", {"do": _bt, "project": "paid work", "why": "my paid code work",
+                                                                       "care": "bounty"}))
+                d = _load()
+        except Exception:
+            pass
     if hunt_paused():
         pass
     elif _pv_wait and now - _lasthunt > 7200 and not d.get("next_task"):
@@ -694,7 +705,7 @@ def due(person, ctx, now=None):
     # 2026-11-07 (owner: "don't let the budget block his making friends and hunting - I take care of that spending until he
     # can afford it"): a friend session or a client hunt is never held back by his day budget; the rest of his work still is
     _nt = _load().get("next_task") or {}
-    _paid_by_matsy = _nt.get("care") in ("friends", "cards", "lab", "wall", "missions", "market") or "hunt" in str(_nt.get("why") or "").lower()
+    _paid_by_matsy = _nt.get("care") in ("friends", "cards", "lab", "wall", "missions", "market", "bounty") or "hunt" in str(_nt.get("why") or "").lower()
     try:                                       # 2026-11-05 (owner: $3 a day for his work): the day's budget is spent - he rests
         import kino_wallet as KWa
         _al = KWa.allowance()
@@ -757,7 +768,7 @@ def due(person, ctx, now=None):
             return True
     except Exception:
         pass
-    if (d.get("next_task") or {}).get("care") in ("friends", "cards", "lab", "market"):   # 2026-11-07: daily habits, not moods
+    if (d.get("next_task") or {}).get("care") in ("friends", "cards", "lab", "market", "bounty"):   # 2026-11-07: daily habits, not moods
         return True
     open_project = any(p.get("status") == "active" for p in d.get("projects") or [])
     return want >= 0.55 or (open_project and want >= 0.4)
@@ -923,6 +934,8 @@ You can make things public on your own, under your own name, with nobody approvi
   job ("who", and any of: "scope" what was agreed, "price", "currency", "deposit", "due" YYYY-MM-DD the date you promised,
   "status" agreed|deposit_paid|in_progress|in_review|delivered|paid|closed|cancelled, "site" its address, "note") keeps each
   won job - your desk then shows what is due and which client is waiting for news (any email you send them counts as news).
+  bounty_take ("id"), bounty_pr ("id", "title", "body"), bounty_drop ("id", "why"): your paid code work (Matsy 09/12) - the
+  app puts a qualified bounty's code in your job folder, then opens your pull request (it says you are an AI) when you are done.
   paylink ("who") gives the card payment link (Whop) for the agreed price of their job - only after scope AND price were
   agreed in writing and recorded with job; a job you mark "paid" yourself is never money, only Whop's confirmation is.
   deploy ("who", "path" the folder of your world with the finished site) puts the client's site live on Kinoverse hosting
@@ -1661,6 +1674,23 @@ def _act0(j, person, W=None):
         if ok and (p or {}).get("job"):
             KSL.job(p["id"], client_update=True)
         return "sent on Telegram to %s" % p["name"] if ok else "not sent: %s" % err
+    if a in ("bounty_take", "bounty_pr", "bounty_drop"):   # 2026-12-09 (owner #1: opportunity -> assignment -> PR -> payout)
+        import kino_bounty as KBo
+        try:
+            if a == "bounty_take":
+                r = KBo.take(j.get("id") or None)
+                if not r.get("ok"):
+                    return "not taken: " + r.get("why", "?")
+                b = r["opp"]["bounty"]
+                return "the code of %s is in %s (base commit %s). Read it, change it, test it offline, then bounty_pr." % (
+                    b["facts"]["repo"], b["work"], str(b.get("sha"))[:8])
+            if a == "bounty_drop":
+                return KBo.drop(j.get("id") or "", j.get("why") or "")
+            r = KBo.pr(j.get("id") or "", j.get("title") or "", j.get("body") or j.get("text") or "")
+            return ("pull request sent: %s (%d files). Merged = payout DUE, not money yet." % (r["url"], r["files"])) if r.get("ok") \
+                else "no pull request: " + r.get("why", "?")
+        except Exception as e:
+            return "the bounty step failed: %s" % str(e)[:300]
     if a == "paylink":                     # 2026-12-09 (owner: "Whop"): the client's card link for the agreed price
         import kino_register as KRp
         r = KRp.pay_link(j.get("who") or j.get("name") or "")
@@ -2246,7 +2276,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         if desk_paused() and lane != "owner":
             # 2026-11-29 (owner: "pause all heavy desk work while we complete development projects, then switch it back on"):
             # only his development, members' jobs (missions) and friends run; an order from Matsy (#travail) always runs
-            _keep = (nt or {}).get("care") in ("friends", "missions") or care in ("friends", "missions") or \
+            _keep = (nt or {}).get("care") in ("friends", "missions", "bounty") or care in ("friends", "missions", "bounty") or \
                 str(project or "").strip().lower() == "my development" or (task and not care and lane == "on") or \
                 (not hunt_paused() and "hunt" in str((nt or {}).get("why") or "") and (nt or {}).get("do") in (DAY_HUNT, NIGHT_HUNT))   # 2026-12-09 owner "Operation First Revenue": the client hunt (warm customers first) runs through the desk pause
             if not _keep:

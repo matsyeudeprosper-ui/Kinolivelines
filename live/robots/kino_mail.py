@@ -333,14 +333,14 @@ def chat_invite(addr, body):
     conversation goes on there; written in the email's own language by the model (no word lists). '' if it cannot be made."""
     try:
         import kino_chatapp as KCA
-        line = ("If it is easier for you, you can also write to me directly, whenever you like, in the free Kino Chat app "
-                "(phone or computer, a written chat): %s")
+        line = ("For an answer straight away, write to me in the free Kino Chat app - I reply there within seconds, day or night "
+                "(phone or computer, a written chat), and you can ask me anything or change things whenever you like: %s")
         try:
             import robot_warm as _Wm
             _o = (_Wm.ask_text("Write this one sentence in the same language as the EMAIL below, same meaning, warm and natural "
                                "(keep the %%s placeholder exactly, and the name 'Kino Chat'). Answer with the sentence only.\n\nSENTENCE: " + line,
                                "EMAIL:\n" + str(body)[:1200], model="haiku", timeout=40, warm=False) or "").strip()
-            if _o.count("%s") == 1 and len(_o) < 260:
+            if _o.count("%s") == 1 and len(_o) < 320:
                 line = _o
         except Exception:
             pass

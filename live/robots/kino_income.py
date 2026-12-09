@@ -433,6 +433,11 @@ def block(lang="en"):
 def run_once(brain=None):
     r = discover()
     n = evaluate(brain=brain)
+    try:                                   # 2026-12-09 (owner #1): qualified bounties become real assignments (kino_bounty)
+        import kino_bounty as KB
+        r["bounty"] = KB.run(brain=brain)
+    except Exception as e:
+        _log("BOUNTY run failed: %s" % str(e)[:200])
     _mut(lambda d: (d["runs"].append({"t": time.time(), "listed": r["listed"], "new": r["new"], "judged": n}),
                     d.__setitem__("runs", d["runs"][-200:])))
     return dict(r, judged=n)
