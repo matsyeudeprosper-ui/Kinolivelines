@@ -251,6 +251,7 @@ html.ui2 .kerr{text-align:center;color:var(--k-mut);padding:26px 18px}html.ui2 .
 html.ui2 .ksk{height:56px;border-radius:var(--r-3);margin:0 0 10px;background:linear-gradient(90deg,var(--k-glass2) 25%,var(--k-line) 50%,var(--k-glass2) 75%) 0 0/200% 100%;animation:ksk 1.3s linear infinite}
 @keyframes ksk{to{background-position:-200% 0}}
 html.ui2 .ksearch{display:block;width:100%;background:var(--k-glass2);border:1px solid var(--k-line);border-radius:999px;color:var(--k-ink);font:15px var(--k-font);padding:11px 16px;margin:0 0 12px;outline:none}
+html.ui2 .kchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}html.ui2 .kchips .kbtn{display:inline-block;width:auto;flex:0 0 auto;padding:7px 13px;font-size:13px;border-radius:999px}
 html.ui2 .ksearch:focus{border-color:color-mix(in srgb,var(--k-acc) 45%,transparent)}
 html.ui2 .kgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
 html.ui2 .kgrid a{display:block;aspect-ratio:1;border-radius:var(--r-2);overflow:hidden;border:1px solid var(--k-line);background:var(--k-glass2)}

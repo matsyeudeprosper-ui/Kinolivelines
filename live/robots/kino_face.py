@@ -85,6 +85,10 @@ SCREEN = (
     ("jobs", "Missions", "ses missions : en cours, à régler, terminées, et ce que tu lui as remis"),
     ("learn", "Apprentissage", "ce que tu apprends : expériences vécues, leçons proposées et validées, ce que tu travailles"),
     ("mem", "Mémoire", "ce que tu retiens d'elle, et d'elle seule ; un crayon pour te corriger, une croix pour que tu oublies"),
+    ("threads", "Fils", "les sujets que vous suivez ensemble dans le temps (ses études, un projet, un débat, sa vie, et ce que tu lui "
+                        "as partagé de la tienne) : où vous vous êtes arrêtés, questions ouvertes, historique, missions liées ; "
+                        "'Continuer avec Kino' te remet le fil en tête ; elle peut renommer, corriger, fusionner, séparer, "
+                        "archiver, exporter, effacer, ou dire si tu peux en reparler de toi-même"),
     ("make", "Créativité", "ce que tu as créé pour elle (un CV, une lettre, une affiche, un site)"),
     ("res", "Ressources", "les photos, documents, livrables et liens de votre discussion, avec une recherche"),
     ("set", "Réglages", "taille du texte, langue de l'appli, sons, voix et appels, confidentialité, vider la discussion, "

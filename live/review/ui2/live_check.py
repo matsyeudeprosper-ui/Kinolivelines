@@ -36,7 +36,7 @@ def main():
         chk("old look still there at ui=1 (flag off)", True)
         pg.evaluate("KUI.open('nav')"); pg.wait_for_timeout(500)
         chk("menu has 8 entries", pg.evaluate("document.querySelectorAll('#kp-nav [data-go]').length") == 8)
-        for k in ("now", "jobs", "learn", "mem", "make", "res", "set"):
+        for k in ("now", "jobs", "mem", "threads", "make", "res", "set"):   # learn: admin pages only (12-08), not a test member's
             pg.evaluate("KUI.close&&KUI.close()"); pg.evaluate("KUI.open('%s')" % k); pg.wait_for_timeout(1800)
             chk("panel %s shows, no error state" % k, pg.evaluate("!!document.querySelector('#kp-%s .kpb') && !document.querySelector('#kp-%s .kerr')" % (k, k)))
         pg.evaluate("KUI.close&&KUI.close()")
@@ -45,8 +45,8 @@ def main():
         chk("a chat id that is not mine never gives a 'working for you' line", isinstance(r, dict) and nw.get("act") != "work_you" and not nw.get("text"))
         chk("missions come back for the signed-in account only", all(isinstance(x, dict) for x in (r.get("jobs") or [])))
         pg2 = b.new_page(viewport={"width": 390, "height": 844})
-        pg2.goto(base); pg2.wait_for_timeout(2500)
-        chk("without ?ui=2 the production look is unchanged", not pg2.evaluate("document.documentElement.classList.contains('ui2')"))
+        pg2.goto(base + "?ui=1"); pg2.wait_for_timeout(2500)        # ui2 is live for all since 12-08 (kino_ui2.on); ?ui=1 keeps the old look
+        chk("?ui=1 still gives the old look", not pg2.evaluate("document.documentElement.classList.contains('ui2')"))
         b.close()
     chk("no script errors", not errs)
     for e in errs[:5]: print("  ERR", e[:200])

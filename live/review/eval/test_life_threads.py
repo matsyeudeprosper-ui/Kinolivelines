@@ -199,7 +199,7 @@ class _W(object):
 
 KR._person_of = lambda uid: uid
 r = KR.read(_W(), A, {"id": A + "_1", "msgs": [{"role": "user", "text": "hello", "t": now - 30}]})
-ok(r is None and "THEIR LIFE THREADS" in CAP.get("user", "") and "[%s]" % jid in CAP.get("user", ""),
+ok(r is None and "THEIR THREADS" in CAP.get("user", "") and "[%s]" % jid in CAP.get("user", ""),
    "the read is shown the threads it carries (same call)", CAP.get("user", "")[:300])
 mode("off")
 KR.read(_W(), A, {"id": A + "_1", "msgs": [{"role": "user", "text": "hello", "t": now - 30}]})

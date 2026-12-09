@@ -67,7 +67,7 @@ av.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.pre
 var veil=document.createElement('div');veil.id='kpv';document.body.appendChild(veil);veil.onclick=function(){closeTop()};
 var STACK=[],NOW=null,NOWT=0,JOBS=null,LEARN=null,TAB='run',LASTF=null;
 var TITLES={nav:['',''],now:['pulse',T('En ce moment','Right now')],jobs:['work',T('Missions','Jobs')],learn:['cap',T('Apprentissage','Learning')],
- mem:['db',T('Mémoire','Memory')],make:['bulb',T('Créativité','Creative work')],res:['layers',T('Ressources','Resources')],set:['gear',T('Réglages','Settings')]};
+ mem:['db',T('Mémoire','Memory')],threads:['nodes',T('Fils','Threads')],make:['bulb',T('Créativité','Creative work')],res:['layers',T('Ressources','Resources')],set:['gear',T('Réglages','Settings')]};
 function el(n){var p=$('kp-'+n);if(p)return p;p=document.createElement('section');p.className='kp';p.id='kp-'+n;p.setAttribute('role','dialog');p.setAttribute('aria-modal','true');
  p.setAttribute('aria-label',n==='nav'?'Menu':TITLES[n][1]);
  p.innerHTML='<div class="kpc"><div class="kph">'+(n==='nav'?ORB+'<h2>Kino<i>✦</i><small>'+T('Toujours là pour toi','Always here for you')+'</small></h2>':
@@ -136,7 +136,7 @@ function mood(){var t=tone(),F={warm:T('Content','Glad'),curious:T('Intrigué','
 function openJobs(){return (C&&C.jobs||[]).filter(function(j){return j.status!=='done'}).length}
 var R={};
 R.nav=function(){var n=!GID?openJobs():0,cur=STACK.length>1?STACK[STACK.length-2]:'chat';
- var L=[['chat','chat',T('Discussion','Conversation')],['now','pulse',TITLES.now[1]],['jobs','work',TITLES.jobs[1]],['learn','cap',TITLES.learn[1]],['mem','db',TITLES.mem[1]],
+ var L=[['chat','chat',T('Discussion','Conversation')],['now','pulse',TITLES.now[1]],['jobs','work',TITLES.jobs[1]],['learn','cap',TITLES.learn[1]],['mem','db',TITLES.mem[1]],['threads','nodes',TITLES.threads[1]],
   ['make','bulb',TITLES.make[1]],['res','layers',TITLES.res[1]]];if(!ADMIN)L=L.filter(function(x){return x[0]!=='learn'});
  body('nav').innerHTML='<nav class="knav">'+L.map(function(x){return '<button data-go="'+x[0]+'"'+(x[0]===cur?' class="on" aria-current="page"':'')+'>'+ic(x[1])+'<span>'+x[2]+'</span>'+(x[0]==='jobs'&&n?'<em>'+n+'</em>':'')+'</button>'}).join('')+
   '<hr><button data-go="set">'+ic('gear')+'<span>'+TITLES.set[1]+'</span></button></nav>'};
@@ -220,6 +220,83 @@ R.mem=function(soft){var b=body('mem');if(!soft){MEMK=null;getJ('kino_data').the
   (tot?'':'<p class="kn">'+T('J’apprends en parlant avec toi. Ce que je retiens apparaîtra ici.','I learn as we talk. What I keep will appear here.')+'</p>')+
   '<p class="kn">'+T('C’est ma mémoire de toi, et de toi seulement. Elle reste entre nous : personne d’autre ne la voit, et tu peux tout corriger ou effacer.','This is my memory of you, and only you. It stays between us: nobody else sees it, and you can correct or erase anything.')+'</p>'}
  b.innerHTML=h};
+// ---- 2026-12-09 Universal Thread Intelligence (T4): the subjects that evolve between Kino and you, any field. Chat stays first;
+// this panel lists them, opens one (what it holds, its history, its missions), and lets you continue it with Kino or change it.
+var TH=null,THQ='',THF='',THD=null,THC=null,THT=0;
+function thLoad(){return post('kino_threads',{act:'list',q:THQ,status:THF}).then(function(j){if(!j||!j.ok)throw 0;TH=j;return j})}
+function thSt(s){return {active:T('En cours','Ongoing'),recurring:T('Revient souvent','Comes back'),dormant:T('En pause','Resting'),resolved:T('Terminé','Settled'),archived:T('Archivé','Archived')}[s]||s}
+function thPg(p){return p&&p.of?'<span class="kv">'+Math.round(100*p.done/p.of)+'%</span>':''}
+R.threads=function(soft){var b=body('threads');
+ if(THD){return thDetail(b,soft)}
+ if(!soft){clearTimeout(THT);thLoad().then(function(){b._e=0;if(STACK.indexOf('threads')>=0)R.threads(1)}).catch(function(){b._e=1;if(STACK.indexOf('threads')>=0)R.threads(1)})}
+ var h='';
+ if(!TH){h=b._e?err('threads'):sk(4)}
+ else{var L=TH.threads||[],G={},O=['active','recurring','dormant','resolved','archived'];L.forEach(function(x){(G[x.status]=G[x.status]||[]).push(x)});
+  O.forEach(function(s){if(!G[s])return;h+='<div class="kh">'+thSt(s)+'</div><div class="kgrp">'+G[s].map(function(x){
+   return '<button class="krow" data-th="open" data-sid="'+esc(x.sid)+'">'+ic(x.sid===TH.focus?'pulse':'nodes')+'<span class="kl">'+esc(x.title)+'<small>'+esc((x.nature?x.nature+' · ':'')+dayOf(x.t)+(x.last&&x.last_kind!=='new'?' · '+x.last.slice(0,70):''))+'</small></span>'+thPg(x.progress)+ic('chev','kch')+'</button>'}).join('')+'</div>'});
+  var K=TH.kino||[];if(K.length&&!THQ&&!THF)h+='<div class="kh">'+T('Ce que Kino t’a partagé de sa vie','What Kino shared with you of his life')+'</div><div class="kgrp">'+K.map(function(x){
+   return '<button class="krow" data-th="kopen" data-sid="'+esc(x.sid)+'">'+ic('spark')+'<span class="kl">'+esc(x.title)+'<small>'+esc(x.nature||'')+'</small></span>'+ic('chev','kch')+'</button>'}).join('')+'</div>';
+  if(!L.length&&!K.length)h=empty('nodes',THQ||THF?T('Rien ne correspond.','Nothing matches.'):T('Rien encore. Les sujets qu’on suit ensemble dans le temps (tes études, un projet, un débat, ce que tu vis) apparaîtront ici.','Nothing yet. The subjects we follow together over time (your studies, a project, a debate, what you are living) will appear here.'));
+  h+='<div class="kgrp">'+'<button class="krow" data-th="new">'+ic('note')+'<span class="kl">'+T('Ouvrir un nouveau fil','Start a new thread')+'</span></button>'+(L.length?'<button class="krow" data-th="exportall">'+ic('file')+'<span class="kl">'+T('Tout exporter','Export everything')+'</span></button>':'')+'</div>'+
+   '<p class="kn">'+T('Tes fils restent entre nous. Tu peux tout corriger, archiver ou effacer.','Your threads stay between us. You can correct, archive or erase anything.')+'</p>'}
+ if(soft){var z=b.querySelector('.kres');if(z){z.innerHTML=h;return}}
+ b.innerHTML='<input class="ksearch" type="search" autocomplete="off" aria-label="'+T('Chercher','Search')+'" placeholder="'+T('Chercher un fil','Search a thread')+'" value="'+esc(THQ)+'">'+
+  '<div class="kchips">'+[['',T('Tous','All')],['active',thSt('active')],['dormant',thSt('dormant')],['resolved',thSt('resolved')],['archived',thSt('archived')]].map(function(f){return '<button class="kbtn'+(THF===f[0]?'':' g')+'" data-th="filter" data-f="'+f[0]+'">'+f[1]+'</button>'}).join(' ')+'</div><div class="kres">'+h+'</div>';
+ b.querySelector('.ksearch').oninput=function(){THQ=this.value.trim();clearTimeout(THT);THT=setTimeout(function(){thLoad().then(function(){R.threads(1)}).catch(function(){})},350)}};
+function thSec(t,L,f){L=(L||[]).filter(Boolean);if(!L.length)return '';return '<div class="kh">'+t+'</div><div class="kgrp">'+L.map(function(x){return '<div class="kmem"><span>'+(f?f(x):esc(x.text))+'</span></div>'}).join('')+'</div>'}
+function thWho(x){return esc((x.who==='kino'?'Kino : ':x.who==='them'?T('Toi : ','You: '):'')+x.text)}
+function thDetail(b,soft){if(!soft){THC=null;post('kino_threads',{act:'get',sid:THD.sid,kino:THD.kino?1:0}).then(function(j){THC=j&&j.ok?j:{bad:1};if(STACK.indexOf('threads')>=0)R.threads(1)}).catch(function(){THC={bad:1};if(STACK.indexOf('threads')>=0)R.threads(1)})}
+ var h='<button class="krow" data-th="back">'+I('<path d="m15 5-7 7 7 7"/>')+'<span class="kl">'+T('Tous les fils','All threads')+'</span></button>';
+ if(!THC){b.innerHTML=h+sk(5);return}if(THC.bad){b.innerHTML=h+err('threads');return}
+ var C=THC.card||{},k=THD.kino;
+ h+='<div class="kh">'+esc(C.title||C.what||'')+'</div><p class="kn">'+esc((C.nature?C.nature+' · ':'')+thSt(C.status)+' · '+T('depuis ','since ')+dayOf(C.t0))+(C.progress&&C.progress.of?' · '+C.progress.done+'/'+C.progress.of:'')+'</p>';
+ if(!k)h+='<div class="kgrp"><button class="krow" data-th="resume">'+ic('chat')+'<span class="kl">'+T('Continuer avec Kino','Continue with Kino')+'<small>'+T('là où on s’est arrêtés','where we stopped')+'</small></span>'+ic('chev','kch')+'</button></div>';
+ if(C.stop)h+=thSec(T('Où on s’est arrêtés','Where we stopped'),[C.stop]);
+ h+=thSec(T('Prochaines étapes','Next steps'),C.next)+thSec(T('Questions ouvertes','Open questions'),C.open,thWho)+thSec(T('Ce qui est établi','What is established'),C.facts)+
+  thSec(T('Positions','Positions'),C.positions,thWho)+thSec(T('Changements d’avis','Changes of mind'),C.revised,thWho)+thSec(T('Hypothèses (non établies)','Hypotheses (not established)'),C.hypotheses,thWho)+
+  thSec(T('Non vérifié','Not verified'),C.unverified)+thSec(T('Contradictions','Contradictions'),C.contradictions)+thSec(T('Décisions','Decisions'),C.decisions,thWho)+thSec(T('Idées','Ideas'),C.ideas,thWho)+
+  thSec(T('Découvertes','Discoveries'),C.discoveries)+thSec(T('Étapes franchies','Milestones'),C.milestones)+thSec(T('Maîtrisé (tu l’as montré)','Mastered (you showed it)'),C.demonstrated)+
+  thSec(T('Vu ensemble','Covered together'),C.discussed)+thSec(T('Erreurs à retenir','Mistakes to remember'),C.mistakes)+thSec(T('Sources','Sources'),C.sources);
+ var M=C.missions||[];if(M.length)h+='<div class="kh">'+T('Missions liées','Linked jobs')+'</div><div class="kgrp">'+M.map(function(m){return row('work',esc(m.title||m.id),esc(m.status||''),'jobs')}).join('')+'</div>';
+ var Lk=THC.links||[];if(Lk.length)h+='<div class="kh">'+T('Fils liés','Linked threads')+'</div><div class="kgrp">'+Lk.map(function(l){return '<button class="krow" data-th="open" data-sid="'+esc(l.to)+'">'+ic('link')+'<span class="kl">'+esc(l.title||l.to)+'</span>'+ic('chev','kch')+'</button>'}).join('')+'</div>';
+ var Hs=(THC.history||[]).slice().reverse();
+ if(Hs.length)h+='<div class="kh">'+T('Historique','History')+'</div><div class="kgrp">'+Hs.slice(0,60).map(function(x){return '<div class="kmem"><span><small>'+esc(dayOf(x.t))+'</small> '+thWho(x)+'</span>'+(k||!x.n?'':'<button data-th="efix" data-n="'+x.n+'" aria-label="'+T('Corriger','Correct')+'">✎</button><button data-th="edel" data-n="'+x.n+'" aria-label="'+T('Effacer','Erase')+'">✕</button>')+'</div>'}).join('')+'</div>';
+ if(!k){var st=C.status;h+='<div class="kh">'+T('Gérer ce fil','Manage this thread')+'</div><div class="kgrp">'+
+  '<button class="krow" data-th="rename">'+ic('type')+'<span class="kl">'+T('Renommer','Rename')+'</span></button>'+
+  '<button class="krow" data-th="correct">'+ic('note')+'<span class="kl">'+T('Corriger de quoi il s’agit','Correct what it is about')+'</span></button>'+
+  '<button class="krow" data-th="pro">'+ic('bell')+'<span class="kl">'+(C.proactive?T('Kino peut m’en reparler de lui-même','Kino may bring it up himself'):T('Seulement quand j’en parle','Only when I bring it up'))+'<small>'+T('toucher pour changer','tap to change')+'</small></span></button>'+
+  (st==='archived'?'<button class="krow" data-th="unarchive">'+ic('layers')+'<span class="kl">'+T('Désarchiver','Unarchive')+'</span></button>':'<button class="krow" data-th="archive">'+ic('layers')+'<span class="kl">'+T('Archiver','Archive')+'</span></button>')+
+  (st==='resolved'?'<button class="krow" data-th="reopen">'+ic('pulse')+'<span class="kl">'+T('Rouvrir','Reopen')+'</span></button>':'<button class="krow" data-th="resolve">'+ic('check')+'<span class="kl">'+T('Marquer comme terminé','Mark as settled')+'</span></button>')+
+  '<button class="krow" data-th="merge">'+ic('nodes')+'<span class="kl">'+T('Fusionner avec un autre fil','Merge with another thread')+'</span></button>'+
+  '<button class="krow" data-th="split">'+ic('nodes')+'<span class="kl">'+T('Séparer en deux fils','Split into two threads')+'</span></button>'+
+  '<button class="krow" data-th="export">'+ic('file')+'<span class="kl">'+T('Exporter','Export')+'</span></button>'+
+  '<button class="krow" data-th="delete">'+ic('trash')+'<span class="kl">'+T('Effacer ce fil','Erase this thread')+'</span></button></div>'}
+ else h+='<p class="kn">'+T('Tu vois ici seulement ce que Kino t’a dit à toi.','You only see here what Kino told you.')+'</p>';
+ b.innerHTML=h}
+function thDl(o,name){try{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){a.remove()},500)}catch(e){}}
+function thDo(b2,then){b2.sid=b2.sid||(THD&&THD.sid);return post('kino_threads',b2).then(function(j){if(!j||!j.ok)throw 0;return then?then(j):R.threads()}).catch(function(){alert(T('Ça n’a pas marché, réessaie.','That did not work, try again.'))})}
+function thAct(x){var a=x.dataset.th,v;
+ if(a==='filter'){THF=x.dataset.f||'';TH=null;R.threads();return}
+ if(a==='open'||a==='kopen'){THD={sid:x.dataset.sid,kino:a==='kopen'};R.threads();return}
+ if(a==='back'){THD=null;THC=null;R.threads();return}
+ if(a==='new'){v=prompt(T('De quoi parle ce fil ?','What is this thread about?'));if(v&&v.trim())thDo({act:'create',text:v.trim()},function(j){THD={sid:j.sid};R.threads()});return}
+ if(a==='exportall'){thDo({act:'export',sid:''},function(j){thDl(j.export,'kino-threads.json')});return}
+ if(a==='resume'){var C=THC&&THC.card||{};thDo({act:'focus'},function(){closeAll();THD=null;if(typeof tx!=='undefined'&&typeof send==='function'){tx.value=T('On reprend : ','Let us pick up: ')+(C.title||C.what||'');send()}});return}
+ if(a==='rename'){v=prompt(T('Nouveau nom :','New name:'),THC&&THC.card&&THC.card.title||'');if(v&&v.trim())thDo({act:'rename',text:v.trim()});return}
+ if(a==='correct'){v=prompt(T('De quoi s’agit-il vraiment ?','What is it really about?'),THC&&THC.card&&THC.card.what||'');if(v&&v.trim())thDo({act:'correct',text:v.trim()});return}
+ if(a==='pro'){thDo({act:'proactive',on:!(THC&&THC.card&&THC.card.proactive)});return}
+ if(['archive','unarchive','resolve','reopen'].indexOf(a)>=0){thDo({act:a});return}
+ if(a==='export'){thDo({act:'export'},function(j){thDl(j.export,'kino-thread.json')});return}
+ if(a==='delete'){if(!confirm(T('Kino oubliera tout ce fil, son histoire comprise. Sûr ?','Kino will forget this whole thread, history included. Sure?')))return;thDo({act:'delete'},function(){THD=null;THC=null;TH=null;R.threads()});return}
+ if(a==='efix'){v=prompt(T('Ce qui est vrai :','What is true:'));if(v&&v.trim())thDo({act:'fix_entry',n:+x.dataset.n,text:v.trim()});return}
+ if(a==='edel'){if(confirm(T('Effacer cette ligne ?','Erase this line?')))thDo({act:'del_entry',n:+x.dataset.n});return}
+ if(a==='merge'){var O=(TH&&TH.threads||[]).filter(function(t){return t.sid!==THD.sid});if(!O.length){alert(T('Aucun autre fil.','No other thread.'));return}
+  v=prompt(T('Fusionner avec lequel ? Tape son numéro :\n','Merge with which one? Type its number:\n')+O.map(function(t,i){return (i+1)+'. '+t.title}).join('\n'));var o=O[(+v||0)-1];
+  if(o&&confirm(T('« '+o.title+' » rejoint ce fil. Sûr ?','"'+o.title+'" joins this thread. Sure?')))thDo({act:'merge',other:o.sid});return}
+ if(a==='split'){var Hs=(THC&&THC.history||[]).filter(function(h){return h.n&&h.kind!=='new'});if(!Hs.length)return;
+  v=prompt(T('Quelles lignes partent dans un nouveau fil ? Numéros séparés par des virgules :\n','Which lines go to a new thread? Numbers separated by commas:\n')+Hs.map(function(h,i){return (i+1)+'. '+h.text.slice(0,60)}).join('\n'));if(!v)return;
+  var ns=v.split(/[^0-9]+/).map(function(s){return Hs[(+s||0)-1]}).filter(Boolean).map(function(h){return h.n});if(!ns.length)return;
+  var nm=prompt(T('Nom du nouveau fil :','Name of the new thread:'));if(nm&&nm.trim())thDo({act:'split',text:nm.trim(),entries:ns},function(j){THD={sid:j.sid};R.threads()});return}}
 function kinoMade(){var M=(C&&C.msgs)||[];return {files:M.filter(function(m){return m.role==='file'}),imgs:M.filter(function(m){return m.role==='image'&&m.file}),docs:M.filter(function(m){return m.role==='doc'})}}
 function imgUrl(m){return B+'chat_img?id='+encodeURIComponent(CID)+'&f='+encodeURIComponent(m.file)}
 R.make=function(){var K=kinoMade(),h='';
@@ -267,6 +344,7 @@ document.addEventListener('click',function(e){var p=e.target.closest('.kp');if(!
  if((x=t.closest('[data-go]'))){var g=x.dataset.go;closeTop();if(g==='chat')closeAll();else open(g);return}
  if((x=t.closest('[data-tab]'))){TAB=x.dataset.tab;R.jobs(1);return}
  if((x=t.closest('[data-retry]'))){body(x.dataset.retry)._e=0;R[x.dataset.retry]();return}
+ if((x=t.closest('[data-th]'))){thAct(x);return}
  if((x=t.closest('[data-mk]'))){MEMK=x.dataset.mk||null;R.mem(1);return}
  if((x=t.closest('[data-kd]'))){if(!confirm(T('Kino oubliera cette information. Sûr ?','Kino will forget this. Sure?')))return;var k=MEMK;post('kino_mem',{kind:x.dataset.kd,i:+x.dataset.ki,act:'del'}).then(function(){return getJ('kino_data')}).then(function(D){MEM=D;MEMK=k;R.mem(1)}).catch(function(){toast(T('Hors ligne.','Offline.'))});return}
  if((x=t.closest('[data-kf]'))){var v=prompt(T('Ce qui est vrai :','What is true:'));if(!v||!v.trim())return;var k2=MEMK;post('kino_mem',{kind:x.dataset.kf,i:+x.dataset.ki,act:'fix',text:v.trim()}).then(function(){return getJ('kino_data')}).then(function(D){MEM=D;MEMK=k2;R.mem(1)}).catch(function(){toast(T('Hors ligne.','Offline.'))});return}

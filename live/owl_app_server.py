@@ -32676,6 +32676,82 @@ def ui_panels(user, body):
     return out
 
 
+def kino_threads(user, body):
+    """2026-12-09 Universal Thread Intelligence (roadmap T4): the member's Threads panel - their threads (kino_lifemem, scoped
+    to their own person id before anything is read), Kino's own threads they heard about (only what was said with them),
+    and their controls: rename, correct, merge, split, archive, resolve, reopen, delete, Kino-may-bring-it-up, create, export,
+    continue with Kino (focus)."""
+    _rc()
+    import kino_lifemem as _LMt
+    uid = user.get("id")
+    person = _person(uid)
+    act = str(body.get("act") or "list")
+    sid = str(body.get("sid") or "")[:12]
+    if act == "list":
+        try:
+            _LMt.sync_missions(person, uid)
+        except Exception:
+            pass
+        T = _LMt.threads(person, q=str(body.get("q") or "")[:200], status=str(body.get("status") or "")[:12])
+        return {"ok": True, "threads": T, "kino": _LMt.kino_threads_for(person), "focus": _LMt.focused(person)}
+    if act == "get":
+        if body.get("kino"):
+            if sid not in [k["sid"] for k in _LMt.kino_threads_for(person)]:
+                return {"ok": False}
+            C = _LMt.card(_LMt.KINO_P, sid, viewer=person)
+            H = [h for h in _LMt.history(_LMt.KINO_P, sid, 400) if h.get("ref") in (person, "self")]
+            return {"ok": bool(C), "card": C, "history": H, "kino": True}
+        try:
+            _LMt.sync_missions(person, uid)
+        except Exception:
+            pass
+        C = _LMt.card(person, sid)
+        if not C:
+            return {"ok": False}
+        H = [h for h in _LMt.history(person, sid, 400) if h["kind"] != "raised"]
+        try:                                           # the linked missions as the member knows them (titles, status)
+            import kino_missions as _KMt
+            M = {m["id"]: m for m in (_KMt._load().get("missions") or []) if m.get("uid") == uid}
+            C["missions"] = [{"id": i, "title": (M[i].get("title") or M[i].get("what") or "")[:120], "status": M[i].get("status")}
+                             for i in C.get("missions") or [] if i in M]
+        except Exception:
+            C["missions"] = []
+        return {"ok": True, "card": C, "history": H, "links": [dict(l, title=(_LMt.card(person, l["to"]) or {}).get("title") or
+                                                                      (_LMt.card(person, l["to"]) or {}).get("what", ""))
+                                                               for l in C.get("links") or []]}
+    txt = str(body.get("text") or "").strip()[:400]
+    ok = False
+    if act == "create":
+        ok = _LMt.create(person, txt, nature=str(body.get("nature") or "")[:120])
+        return {"ok": bool(ok), "sid": ok}
+    if act == "rename":
+        ok = _LMt.rename(person, sid, txt)
+    elif act == "correct":
+        ok = _LMt.correct(person, sid, txt)
+    elif act == "fix_entry":
+        ok = _LMt.entry_fix(person, sid, int(body.get("n") or 0), txt)
+    elif act == "del_entry":
+        ok = _LMt.entry_del(person, sid, int(body.get("n") or 0))
+    elif act in ("archive", "unarchive", "resolve", "reopen"):
+        ok = _LMt.set_status(person, sid, {"archive": "archived", "unarchive": "active", "resolve": "resolved",
+                                           "reopen": "active"}[act])
+    elif act == "proactive":
+        ok = _LMt.set_proactive(person, sid, bool(body.get("on")))
+    elif act == "merge":
+        ok = _LMt.merge(person, sid, str(body.get("other") or "")[:12])
+    elif act == "split":
+        ns = [int(n) for n in (body.get("entries") or [])[:500] if str(n).isdigit()]
+        ok = _LMt.split(person, sid, txt or "...", ns)
+        return {"ok": bool(ok), "sid": ok}
+    elif act == "delete":
+        ok = _LMt.forget(person, sid, by="member")
+    elif act == "focus":
+        ok = _LMt.focus(person, sid)
+    elif act == "export":
+        return {"ok": True, "export": _LMt.export(person, sid or None)}
+    return {"ok": bool(ok)}
+
+
 def _ui2_preview(user):
     """accounts that see the approved interface before everyone (the app cannot type ?ui=2): ids listed in kino_ui2_for.json"""
     try:
@@ -40862,7 +40938,7 @@ class H(BaseHTTPRequestHandler):
                                               "chat_start", "chat_send", "chat_edit", "chat_test", "chat_check", "chat_fires", "chat_fires_vote",
                                               "chat_chart", "chat_show", "chat_demo", "chat_open", "chat_image", "ai_nudge_seen",
                                               "kino_forget", "chat_react", "kino_directive", "chat_explain", "chat_apply", "chart_seen", "chart_chat", "chat_order", "chat_relation", "chat_auto", "page_seen",
-                                              "chat_ghost", "kino_preflight", "kino_correct", "kino_portrait", "chat_typing", "chat_gig", "gig_optin", "reach_map", "ui_panels", "opt_photos", "kino_adopt", "kino_mem", "chat_undo", "chat_doc", "chat_manage", "kino_ways", "chat_why", "chat_luck_cancel", "kino_wish",
+                                              "chat_ghost", "kino_preflight", "kino_correct", "kino_portrait", "chat_typing", "chat_gig", "gig_optin", "reach_map", "ui_panels", "kino_threads", "opt_photos", "kino_adopt", "kino_mem", "chat_undo", "chat_doc", "chat_manage", "kino_ways", "chat_why", "chat_luck_cancel", "kino_wish",
                                               "replay_get", "replay_bars", "replay_save", "replay_list", "replay_robot", "school", "robot_rules_vis", "live_session", "live_end", "kino_pref", "chat_search", "live_costs", "voice_wallet", "voice_buy", "msg_pack_buy", "chat_msg_edit", "chat_pin", "chat_like", "chat_ghosts", "share_make", "live_facts", "live_act", "chat_audio", "chat_msg_del", "agenda", "robots_tidy", "live_spec", "live_pos", "live_side", "live_spark", "live_ahead", "research_board", "robot_risk", "test_guess"):
             _ru = user_by_token(_parts[0])
             # 2026-10-27: Kino's routes for every member; building / testing robots by hand, markets, research = Pro and up
@@ -40889,7 +40965,7 @@ class H(BaseHTTPRequestHandler):
                        "chat_react": chat_react, "kino_directive": kino_directive,
                        "chat_explain": chat_explain, "chat_apply": chat_apply, "chart_seen": chart_seen, "chart_chat": chart_chat, "chat_order": chat_order, "chat_relation": chat_relation, "chat_auto": chat_auto, "page_seen": page_seen, "chat_ghost": chat_ghost,
                        "kino_preflight": kino_preflight, "kino_correct": kino_correct, "kino_portrait": kino_portrait,
-                       "chat_typing": chat_typing, "chat_gig": chat_gig, "gig_optin": gig_optin, "reach_map": reach_map, "ui_panels": ui_panels, "opt_photos": opt_photos, "kino_adopt": kino_adopt, "kino_mem": kino_mem, "chat_undo": chat_undo, "chat_doc": chat_doc, "chat_manage": chat_manage, "kino_ways": kino_ways_api, "chat_why": chat_why, "chat_luck_cancel": chat_luck_cancel, "kino_wish": kino_wish, "kino_req": kino_req, "kino_post_switch": kino_post_switch,
+                       "chat_typing": chat_typing, "chat_gig": chat_gig, "gig_optin": gig_optin, "reach_map": reach_map, "ui_panels": ui_panels, "kino_threads": kino_threads, "opt_photos": opt_photos, "kino_adopt": kino_adopt, "kino_mem": kino_mem, "chat_undo": chat_undo, "chat_doc": chat_doc, "chat_manage": chat_manage, "kino_ways": kino_ways_api, "chat_why": chat_why, "chat_luck_cancel": chat_luck_cancel, "kino_wish": kino_wish, "kino_req": kino_req, "kino_post_switch": kino_post_switch,
                        "replay_get": replay_get, "replay_bars": replay_bars, "school": school, "robot_rules_vis": robot_rules_vis, "replay_save": replay_save, "replay_list": replay_list, "replay_robot": replay_robot, "live_session": live_session, "live_end": live_end, "kino_pref": kino_pref, "chat_search": chat_search, "live_costs": live_costs, "voice_wallet": voice_wallet, "voice_buy": voice_buy, "msg_pack_buy": msg_pack_buy,
                        "chat_msg_edit": chat_msg_edit, "chat_pin": chat_pin, "chat_like": chat_like, "chat_ghosts": chat_ghosts,
                        "share_make": share_make, "live_facts": live_facts, "live_act": live_act, "chat_audio": chat_audio, "chat_msg_del": chat_msg_del, "agenda": agenda, "robots_tidy": robots_tidy, "live_spec": live_spec, "live_pos": live_pos, "live_side": live_side, "live_spark": live_spark, "live_ahead": live_ahead, "research_board": research_board, "robot_risk": robot_risk, "test_guess": test_guess}[_parts[1]]

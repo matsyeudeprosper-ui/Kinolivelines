@@ -70,9 +70,14 @@ def _threads_in(j):
         st = str(x.get("status") or "").strip().lower()
         what = " ".join(str(x.get("what") or "").split())[:200]
         tid = str(x.get("id") or "").strip().strip("[]")[:12]
-        if st not in ("new", "update", "resolved") or (len(what) < 4 and not tid):
+        if st not in ("new", "update", "resolved", "redirect") or (len(what) < 4 and not tid):
             continue
-        out.append({"id": tid, "what": what, "status": st, "news": " ".join(str(x.get("news") or "").split())[:200]})
+        it = {"id": tid, "what": what, "status": st, "news": " ".join(str(x.get("news") or "").split())[:200]}
+        for k in ("title", "nature", "whose", "entries", "links", "milestone", "stop", "next", "progress", "sensitive",
+                  "importance"):                       # 2026-12-09 universal threads: kino_lifemem keeps these (human3 ignores them)
+            if x.get(k) not in (None, "", []):
+                it[k] = x[k]
+        out.append(it)
     return out
 
 
