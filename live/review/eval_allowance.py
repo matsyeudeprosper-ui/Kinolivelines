@@ -55,7 +55,7 @@ def spent():
                     j = json.loads(raw.decode("utf-8", "replace"))
                 except Exception:
                     continue
-                if j.get("job") == "eval":
+                if j.get("job") in ("eval", "build"):
                     tot += float(j.get("usd") or 0)
     except Exception:
         pass
