@@ -320,13 +320,13 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
             _lth = _KLMr.for_read(_person_of(uid), _cue)
     except Exception:
         _lth = ""
-    user = "MEASURED CUES: %s\nHIS LOCAL HOUR: %s\n%s%s%s\nTHE LAST EXCHANGES (UTC):\n%s\n\nJSON only." % (
+    user = "MEASURED CUES: %s\nHIS LOCAL HOUR: %s\n%s%s%s\nTHE LAST EXCHANGES (UTC; now %s):\n%s\n\nJSON only." % (
         cues or "-", "-" if local_hour is None else "%02dh" % local_hour, ("KINO'S VALUES: %s\n" % _vals) if _vals else "",
         (("WHAT KINO SAID HE WOULD DO (still open): %s\n" % _owe) if _owe else "") +
         (("THEIR LIFE BOARD (needs Kino already noted): %s\n" % _board) if _board else "") +
         (("THEIR THREADS (subjects Kino already carries with them; q-ids = open questions, p-ids = current positions): %s\n" % _lth) if _lth else ""),
         ("TRUE FACTS ABOUT KINO HIMSELF (measured by the app - when Kino states these, it is NOT a slip): %s\n" % _kt) if _kt else "",
-        _transcript(M))
+        time.strftime("%A %Y-%m-%d %H:%M", time.gmtime()), _transcript(M))   # 2026-12-09: the date, so 'on the 20th' / 'next Friday' become real dates
     try:
         j = W.ask_json(SYSTEM, user, models=("opus", "sonnet"), timeout=40, log=log, warm=False)
     except Exception:
