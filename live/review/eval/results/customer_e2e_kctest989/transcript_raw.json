@@ -224,11 +224,12 @@
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T20:59:13Z",
+ "updated": "2026-12-10T21:01:56Z",
  "mind": {
   "pursuing": "attendre le paiement ; livrer 25 boîtes demain avant midi, honnête si moins ; demander demain comment s'est passé le message au gars aux 6 vélos",
   "t": 1796936342.71932
  },
+ "seen_t": 1796936516,
  "draft": "",
  "doing": null,
  "quick": null,
@@ -261,7 +262,7 @@
   "v": 0.27,
   "e": 0.81,
   "tone": "warm",
-  "ti": 0.72
+  "ti": 0.71
  },
  "view": null,
  "luck": null,
