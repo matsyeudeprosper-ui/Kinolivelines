@@ -12,7 +12,7 @@ Used by: kino_missions.admit (goodwill_ok), the chat send (overflow_ok - the eco
 the one mind (block - what he earns, costs, can give), the owner's report (summary / metrics), a daily snapshot (loop).
 Every figure says where it comes from; what is not measured yet says "not measured" instead of a number.
 """
-import json, os, time
+import json, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COSTS = os.path.join(HERE, "brain_costs.jsonl")
@@ -139,10 +139,26 @@ def costs(days=1.0, now=None):
         hit = _CC.get(days)
         if hit and time.time() - hit[0] < 120:
             return hit[1]
+        if hit and time.time() - hit[0] < 600:
+            # 2026-12-10 (review #5, speed): the re-read took 4.5-9.5 s INSIDE a member's reply (careful_ok in the model
+            # choice). Up to 10 min old: the last figure now, a fresh one read in the background (one reader per window)
+            if not _CC_BUSY.get(days):
+                _CC_BUSY[days] = True
+
+                def _refresh():
+                    try:
+                        _CC[days] = (time.time(), _costs(days, time.time()))
+                    finally:
+                        _CC_BUSY[days] = False
+                threading.Thread(target=_refresh, daemon=True).start()
+            return hit[1]
         r = _costs(days, time.time())
         _CC[days] = (time.time(), r)
         return r
     return _costs(days, now)
+
+
+_CC_BUSY = {}
 
 
 def _costs(days, now):
@@ -347,6 +363,17 @@ def overflow_ok(uid, used_overflow_today):
 
 def careful_ok():
     """the careful / debate Opus for a member: while today's measured member Opus spend is within the owner's budget"""
+    if not _CC.get(1.0):                       # 2026-12-10 (review #5): a cold read (after a restart) cost 8 s inside a reply -
+        if not _CC_BUSY.get(1.0):              # not measured yet = not cleared for Opus this turn; the figure comes in behind
+            _CC_BUSY[1.0] = True
+
+            def _first():
+                try:
+                    _CC[1.0] = (time.time(), _costs(1.0, time.time()))
+                finally:
+                    _CC_BUSY[1.0] = False
+            threading.Thread(target=_first, daemon=True).start()
+        return False
     return costs(1.0)["member_opus"] < float(cfg()["careful_usd_day"])
 
 

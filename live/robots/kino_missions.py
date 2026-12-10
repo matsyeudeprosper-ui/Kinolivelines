@@ -750,6 +750,22 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadlin
         except Exception:
             pass
         when = (" Free help comes back around %s UTC." % time.strftime("%a %d %b %H:%M", time.gmtime(back))) if back else ""
+        paidfit = ""
+        try:                                   # 2026-12-10 (review #3): the paid road CHECKED against real capacity, not assumed
+            _et.join(20)
+            _pe = _eb.get("e")
+            if _pe:
+                _pf = fit(dict(_pe, paid=True))
+                if _pf.get("ok") and not _pf.get("unknown"):
+                    paidfit = " Checked now: as a paid job it fits before %s (%s, %s)." % (
+                        _hhmm(_pe["deadline"]), _pe.get("kind") or "job", _pe.get("deadline_basis") or "")
+                elif (_pf.get("offer") or {}).get("later_by"):
+                    paidfit = " Checked now: even paid it would only fit by %s - say that time, not sooner." % _hhmm(_pf["offer"]["later_by"])
+                elif _pf.get("offer"):
+                    paidfit = " Checked now: even paid there is no room in the next two weeks - do not offer the paid road as faster."
+        except Exception:
+            pass
+        when += paidfit
         return no("my free-help room for everyone is used up for now (it is NOT a workload or capacity problem; it is not "
                   "about this person).%s Two honest roads, say both plainly once: (1) I do it free after that time; "
                   "(2) as a paid job it starts as soon as the payment is verified - the matching service of YOUR SERVICES at its "

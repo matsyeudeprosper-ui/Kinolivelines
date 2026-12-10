@@ -19789,12 +19789,17 @@ def _missed_save():
 MISSED_EV = "YOU COULD NOT ANSWER"     # 2026-12-04: the start of the event that answers a member's missed message
 
 
+_HELLO_EV = ("FIRST MEETING", "NEW CONVERSATION")      # 2026-12-10: the hello to someone who just opened the app
+
+
 def _owed(event):
     """2026-12-04 (watch: a member's CV waited 2 h+; the background pause dropped the catch-up turn because it is an event):
     a reply OWED to a member - no event, or the catch-up of a message his mind could not answer - is chat work, never
     background. Our own event constant, not reading the member's words."""
     # 2026-12-05 (watch): work or a look started FROM a chat and come back are owed to the person who asked, too
-    return not event or str(event).startswith((MISSED_EV, "YOUR WORK CAME BACK", "YOUR LOOK CAME BACK", HELD_EV, "YOUR DRAWING", "YOUR HELPER"))
+    # 2026-12-10 (review #5: greetings took 59-76 s): the hello to someone who JUST opened the app is owed too - they are waiting
+    return not event or str(event).startswith((MISSED_EV, "YOUR WORK CAME BACK", "YOUR LOOK CAME BACK", HELD_EV, "YOUR DRAWING", "YOUR HELPER",
+                                               "FIRST MEETING", "NEW CONVERSATION"))
 
 
 # 2026-12-06 (owner + ChatGPT review of a member's 05/12: 7 own messages in 47 min - three looks, two promises, one of them about
@@ -23709,7 +23714,11 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     if event and not str(event).startswith("WISH TO TALK"):
         try:                                           # 2026-10-31 (heart): what this event MEANS to him, felt before he speaks
             import kino_psyche as _KPsa
-            _KPsa.appraise(_rc().W, _person(uid), uid, str(event), log=os.path.join(DIR, "robots", "kino_psyche.log"))
+            _apa = (_rc().W, _person(uid), uid, str(event))
+            if str(event).startswith(_HELLO_EV):       # 2026-12-10 (review #5): someone is waiting for this hello - felt beside it
+                threading.Thread(target=lambda: _KPsa.appraise(*_apa, log=os.path.join(DIR, "robots", "kino_psyche.log")), daemon=True).start()
+            else:
+                _KPsa.appraise(*_apa, log=os.path.join(DIR, "robots", "kino_psyche.log"))
         except Exception:
             pass
     if not _owed(event):                               # 2026-12-04 (owner: faster replies): while his background thinking is
@@ -23775,6 +23784,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             W.set_api(not has(_person(user.get("id")), "family"))          # family stay on the owner's own setup
         except Exception:
             pass
+        _stg("turn setup")
         _tc0 = time.time()
         _pre = _ONE_PRE.get(cid)
         _split = "pre"
@@ -23803,6 +23813,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             # the event itself carries the chart (top candle, lower candles since, BOS levels): the facts' own chart, news,
             # his day and feelings stay out too - their rules list, trades, balance stay (19:3x: memory alone cut only ~24%)
             _ff = _light_facts(_ff)
+        _stg("facts+memory")
         _ts2 = time.time()
         _nnb = {}                              # 2026-12-07 (speed): "now" and the fresh notes are independent - side by side
 
@@ -23845,6 +23856,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             except Exception:
                 pass
         _tctx1 = time.time() - _tc0
+        _stg("now+fresh")
         # 2026-10-27 (owner: profitable plans): small talk ("ok", "merci", a thumb) after a message that asked nothing is
         # answered by the small model with the light facts (no chart levels, news, inner life) - about 10x cheaper
         _mdl = _kino_member_model()                 # 2026-10-31: Sonnet unless the owner's blind test picked Opus
@@ -23909,6 +23921,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _mdl = "opus"
         except Exception:
             pass
+        _stg("model route")
         _ff, _mm1 = _ground(_ff, c), _ground(_mm1, c)          # 2026-10-28: what he already said is marked as such
         try:                                                    # 2026-10-29: his own note too (it re-announced "only watching" x3)
             _md0 = dict(c.get("mind") or {})
@@ -23918,6 +23931,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     c = dict(c, mind=dict(_md0, pursuing=_gp))
         except Exception:
             pass
+        _stg("grounded")
         try:                                                    # 2026-10-28 (round 2): a few things in mind, the rest in the background
             import kino_social as _KSf
             _lum = next((m for m in reversed(c.get("msgs") or []) if m.get("role") == "user"), {})
@@ -24249,7 +24263,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     # integrate it"): in a reply to a person who is waiting, the pictured reaction and the introspection no longer hold the
     # message back (measured: 25-70 s); they run after it is shown and what they find goes into his mind for the next
     # words. The misquote check (their own rule, a fact) still runs before. Rollback: create robots/FAST_REPLY_OFF.flag
-    _fast = not event and not os.path.exists(os.path.join(DIR, "robots", "FAST_REPLY_OFF.flag"))
+    _fast = (not event or str(event).startswith(_HELLO_EV)) and not os.path.exists(os.path.join(DIR, "robots", "FAST_REPLY_OFF.flag"))
     if say and len(say) >= 20 and not _after_mode:
         def _pre_mq(_s=say):
             W.member_turn(_owed(event))                 # 2026-12-04: part of the member's reply (the background pause spares it)

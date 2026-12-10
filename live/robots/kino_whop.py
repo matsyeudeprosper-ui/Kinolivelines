@@ -203,8 +203,9 @@ TEST_PREFIX = ("kctest", "probe")
 def env_for(uid):
     """2026-12-10 (owner's end-to-end customer test: "a safe test payment mechanism without spending real money"): a test
     account never meets real money - its card checkouts go to the sandbox even while production is on. Everyone else: env()."""
-    if str(uid or "").startswith(TEST_PREFIX) and _creds("sandbox").get("api_key") and cfg().get("env"):
-        return "sandbox"
+    if str(uid or "").startswith(TEST_PREFIX):
+        # 2026-12-10 (review): never fall back to production - no sandbox keys = no card for a test account at all
+        return "sandbox" if (_creds("sandbox").get("api_key") and cfg().get("env")) else ""
     return env()
 
 

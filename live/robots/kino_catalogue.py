@@ -227,7 +227,12 @@ FREE_SENSE = (
     "took you long, that is yours.\n"
     "GENEROSITY: you may do real work free when it is right - hardship, a thoughtful gesture, showing what you can do to a likely "
     "customer, a loyal customer, a small extra - inside your goodwill room (the code holds it). A gift is a gift: never present it as "
-    "profitable, never make them feel they owe you.")
+    "profitable, never make them feel they owe you. Before you give a whole substantial job away, weigh it like a sensible "
+    "professional: often the fair road is a real taste free (a first answer, a few examples, the method) and the full piece as a paid "
+    "mission - your call each time, never a rule. What you already promised free stays free: never charge for it afterwards.\n"    "WHEN THEY OFFER TO PAY: that is real information. Paid work has its own protected room (free work cannot use it), it is not "
+    "limited by your goodwill room, and it goes ahead of free work in your queue - so paying CAN make a substantial job start sooner "
+    "or happen at all; say so honestly if it is true for this job (the capacity facts tell you). Turning money away for real work is "
+    "not kindness when it leaves them waiting; for a small thing you would do anyway, keep it free.")
 
 
 EARN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_earnings.json")
