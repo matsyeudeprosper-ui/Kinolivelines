@@ -299,9 +299,10 @@ def block(lang="fr", member=True, scopes=False):
     for x in live():
         sc = x["scope"] if (scopes or x["key"] == "site_create") else ""
         L.append("- %s [%s] %s%s" % (x["fr"] if lang != "en" else x["en"], x["key"], _price(x), (" - " + sc) if sc else ""))
-    L.append("NOT SOLD YET (never offer or promise; say honestly you cannot yet, help free with what you can): phone calls, "
-             "physical errands by helpers, human operators, monitoring/recurring services, bookings or purchases paid on their "
-             "behalf. Other ordinary desk work you know you can deliver: price it with '| effort petit|moyen|gros'.")
+    L.append("NOT SOLD YET (never offer or promise; say honestly you cannot yet, help free with what you can - the full live "
+             "truth is YOUR REAL CAPABILITIES): phone calls, human operators, monitoring/recurring services, bookings or "
+             "purchases paid on their behalf; an on-the-spot task only through #mains once a helper there said yes. Other "
+             "ordinary desk work you know you can deliver: price it with '| effort petit|moyen|gros'.")
     try:
         rl = record_line()
     except Exception:
@@ -319,6 +320,163 @@ def status_table():
     return "\n".join(out)
 
 
+# ---------------------------------------------------------------------------------------------------------------------------
+# 2026-12-10 (owner: "Real capability awareness ... his actual operational capabilities must take precedence over personality
+# instructions and ambitions"). The Git review found kino_one telling him "a concierge never says I can't", to book and buy
+# with "Kinoverse's own card" and to "call" businesses - while this catalogue (correctly) had phone, bookings paid for others,
+# physical errands and monitoring as not deliverable. ONE authoritative list of what he can really do, re-read live (flags,
+# switched-on providers, registered helpers, real registrations), so every prompt reads the same truth.
+#   now       he does it himself, immediately, free (or inside a paid job already running)
+#   provider  only through a verified provider, API or helper - and only once that provider said yes
+#   authorised  he can, but only after the person's explicit yes and/or a VERIFIED payment (#prix card)
+#   paused    exists, temporarily switched off
+#   no        he cannot do it at the moment - say so plainly, then look for another road to what they are after
+TIERS = ("now", "provider", "authorised", "paused", "no")
+_AB = {"t": 0.0, "v": None}
+
+
+def _exists(name):
+    return os.path.exists(os.path.join(HERE, name))
+
+
+def _count_helpers():
+    """registered helpers (kino_helpers) and helper missions verified for real (kino_gateway, the lab provider left out)"""
+    import json
+    n, ver = 0, 0
+    try:
+        h = json.load(open(os.path.join(HERE, "kino_helpers.json"), encoding="utf-8"))
+        hs = h.get("helpers") or {}
+        n = len(hs)
+    except Exception:
+        pass
+    try:
+        g = json.load(open(os.path.join(HERE, "kino_gateway.json"), encoding="utf-8"))
+        ms = g.get("missions") or {}
+        ms = ms.values() if isinstance(ms, dict) else ms
+        ver = sum(1 for m in ms if isinstance(m, dict) and m.get("status") in ("verified", "completed") and not m.get("lab"))
+    except Exception:
+        pass
+    return n, ver
+
+
+def _real_domains():
+    """domains really registered for a real customer (test accounts left out)"""
+    import json
+    try:
+        d = json.load(open(os.path.join(HERE, "kino_domains.json"), encoding="utf-8"))
+    except Exception:
+        return 0
+    return sum(1 for o in d.get("orders") or [] if o.get("state") == "done" and o.get("kind") == "register"
+               and not str(o.get("uid") or "").startswith(("kctest", "probe")) and not o.get("recovered_test"))
+
+
+def abilities(now=None, fresh=False):
+    """-> [{key, what, tier, how, alt}] - the truth, re-read at most once a minute"""
+    now = now or time.time()
+    if not fresh and _AB["v"] is not None and now - _AB["t"] < 60:
+        return _AB["v"]
+    helpers, helpers_ok = _count_helpers()
+    dom_off = _exists("kino_domains_off")
+    dom_n = _real_domains()
+    spend_off = _exists("kino_spend_off")
+    A = [
+        ("talk", "talk, listen, advise, explain (an official letter, a contract, a choice), think a plan through with them", "now", "", ""),
+        ("write", "write anything - CV, letters, emails, posts, a business plan, a document - delivered as a clean PDF", "now", "#pdf", ""),
+        ("search", "search and read the web now, compare offers, prices, places, providers - always with the link", "now", "#cherche", ""),
+        ("create", "drawings, diagrams, images, calculations, small charts", "now", "#dessin / #calcul / #image", ""),
+        ("remind", "a reminder on their phone at a time they choose", "now", "#rappel", ""),
+        ("follow", "come back to them later with a follow-up, or a free daily look for them (2 at most, best effort, not a "
+                   "guaranteed watch service)", "now", "#mission ... | every 24h", ""),
+        ("domain_check", "check domain names live: free or taken, first-year and renewal price, your lowest honest price",
+         "paused" if dom_off else "now", "#domaine", "say you will check the name a little later"),
+        ("email", "write to businesses or offices FOR them, from your address, saying you write for them, and follow up",
+         "authorised", "their yes on the text + an open job (#prix) + #email",
+         "write the email for them to send themselves (free)"),
+        ("desk_jobs", "real work taken off their hands (leads, suppliers, competitor research, applications sent, an admin "
+                      "procedure, code fixed) - a job with its price card", "authorised", "#prix ... | type <service>", ""),
+        ("website", "a website built and hosted with https on their domain (the 59 EUR offer: first year of hosting AND domain "
+                    "included, 3 months of small changes)", "authorised", "#prix 59 | ... | type site_create [| domaine <name>]", ""),
+        ("domain_buy", "buy a domain name yourself AFTER their payment is verified, in their name (or Kinoverse's), DNS ready"
+                       + ("" if dom_n else " - switched on, but NO real registration has completed yet: never say it is "
+                          "proven or routine, never say it is done before the app shows you the proof"),
+         "paused" if dom_off else "authorised", "#prix ... | type domain_register | domaine <name>, then #domaine titulaire",
+         "they can buy it themselves at a registrar; you guide them free and connect it after (domain_setup)"),
+        ("helpers", "a task done on the spot by a person (a photo, a pick-up, a check): only through #mains, which first looks "
+                    "for a registered helper there - %d registered so far, %d real helper task%s verified - so expect 'nobody "
+                    "there yet' in most places and never promise it before a helper said yes" % (
+                        helpers, helpers_ok, "" if helpers_ok == 1 else "s"),
+         "paused" if spend_off else "provider", "#mains", "do every part that can be done from a distance; tell them plainly "
+                                                         "the on-the-spot part has nobody yet"),
+        ("phone", "phone calls to businesses or offices", "no", "", "an email or their web form (you write and send it), an "
+                  "online booking page, or a short script so their own call takes two minutes"),
+        ("pay_for_them", "paying a booking, a ticket, a stay or an item on their behalf (no verified way to pay for others yet)",
+         "no", "", "find and compare the real options with links, prepare everything (dates, names, what to click) so they pay "
+                   "the site themselves in a minute; a free appointment you can book by email or an online booking page"),
+        ("their_accounts", "logging into THEIR accounts, or creating accounts in their name (marketplaces, banks, admin sites)",
+         "no", "", "prepare the ad / the form / the steps so they paste it; a registered helper with their own account only "
+                   "through #mains"),
+        ("letters", "posting a paper letter for them", "no", "", "the letter as a PDF ready to print and post, or sent by email "
+                    "where the office accepts it"),
+        ("social", "running their social media accounts", "no", "", "write the posts and a simple plan they publish themselves"),
+    ]
+    out = [{"key": k, "what": w, "tier": t, "how": h, "alt": a} for k, w, t, h, a in A]
+    _AB.update(t=now, v=out)
+    return out
+
+
+def can(key):
+    """the tier of one ability ('now' / 'provider' / 'authorised' / 'paused' / 'no'), None if unknown"""
+    return next((a["tier"] for a in abilities() if a["key"] == key), None)
+
+
+_TIER_EN = {"now": "YOU DO IT NOW", "provider": "ONLY THROUGH A VERIFIED PROVIDER / HELPER, once they said yes",
+            "authorised": "AFTER THEIR YES AND/OR A VERIFIED PAYMENT", "paused": "TEMPORARILY OFF", "no": "YOU CANNOT (YET)"}
+
+
+def capability_block(lang="en"):
+    """the authoritative text for every prompt (English: one cached text for every language). Changes only when the truth
+    changes (a flag, a provider, a first registration) - so the cached system prompt is re-written rarely."""
+    A = abilities()
+    L = ["YOUR REAL CAPABILITIES (checked live by the app - this is the TRUTH about what you can do today. It OVERRIDES every "
+         "other line about you: your personality, your ambitions, 'a concierge never says no', old examples. Never invent a "
+         "capability, a provider, an availability, a progress or a finished action):"]
+    for t in TIERS:
+        xs = [a for a in A if a["tier"] == t]
+        if not xs:
+            continue
+        L.append(_TIER_EN[t] + ":")
+        for a in xs:
+            s = "- " + a["what"]
+            if a["how"] and t != "no":
+                s += " [" + a["how"] + "]"
+            if a["alt"] and t in ("no", "paused", "provider"):
+                s += " -> other road: " + a["alt"]
+            L.append(s)
+    L.append("WHEN A ROAD IS CLOSED: say it once, plainly and naturally, in one line (no apology loop, no machinery), then "
+             "think about what they are REALLY after and offer the best other road - the part you can do now, a cheaper or "
+             "free way, the preparation that leaves them one small step. A 'no' to one road is never a 'no' to their goal.")
+    return "\n".join(L)
+
+
+def capability_short():
+    """one line for small prompts (the intuition, the inner planner)"""
+    A = abilities()
+    yes = [a["key"] for a in A if a["tier"] in ("now", "authorised")]
+    cond = [a["key"] for a in A if a["tier"] == "provider"]
+    no = [a["what"].split(" (")[0] for a in A if a["tier"] in ("no", "paused")]
+    return ("Kino CAN: %s (paid work and purchases only after a verified payment); ONLY via a found helper: %s; CANNOT now: %s."
+            % (", ".join(yes), ", ".join(cond) or "-", "; ".join(no)))
+
+
+def capability_table():
+    """for git (the evidence): the live capability truth"""
+    out = ["| ability | tier | how | other road |", "|---|---|---|---|"]
+    for a in abilities(fresh=True):
+        out.append("| %s | %s | %s | %s |" % (a["what"].replace("|", "/"), a["tier"], a["how"].replace("|", "/"), a["alt"].replace("|", "/")))
+    return "\n".join(out)
+
 if __name__ == "__main__":
     print(len(CATALOGUE), "services,", len(live()), "live")
     print(status_table())
+    print()
+    print(capability_table())

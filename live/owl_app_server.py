@@ -29229,6 +29229,39 @@ def _urge_tick():
                         finally:
                             _INTENT_BUSY.pop(p, None)
                     threading.Thread(target=_lv, daemon=True).start()
+                elif not _INTENT_BUSY.get(pm) and lu and time.time() - lu < _KIt.LIFE_KNOWN_D * 86400 \
+                        and __import__("kino_board").think_due(uid, now):
+                    # 2026-12-10 (owner: "keep thinking about users' objectives outside conversations ... let his intelligence
+                    # decide what deserves attention, when to investigate, when to speak and when to remain silent"): his quiet
+                    # thinking about their board - goals, plans with dependencies, what lies ahead; at most one thing he
+                    # chose to bring goes into his intentions (same ripening, fading and restraint as every intention)
+                    _INTENT_BUSY[pm] = True
+
+                    def _tk(p=pm, M=M, uid=uid, ow=ow, c=c):
+                        try:
+                            import kino_one as _KOt, kino_board as _KBt
+                            _ab = ""
+                            try:
+                                _ab = "\n".join(ln for ln in str(_one_memory(ow, c) or "").split("\n")
+                                                if ln.startswith(_INTENT_ABOUT + _LIFE_ABOUT))[:2500]
+                            except Exception:
+                                pass
+                            _lg = os.path.join(DIR, "robots", "kino_intent.log")
+                            _say = _KBt.think(_rc().W, uid, about=_ab, last_talk=_KOt.transcript(M, n=20, lang=c.get("lang") or "fr"),
+                                              intends=_KIt.intends_text(p), log=_lg)
+                            if _say:
+                                _tx = str(_say.get("text") or "")
+                                if str(_say.get("look_up") or "").strip():
+                                    _tx += " (look it up first, then bring what you found: %s)" % str(_say["look_up"])[:160]
+                                _KIt.add(p, str(_say.get("kind") or "propose"), _tx, _say.get("why") or "thinking about their plans",
+                                         _say.get("after_h") or 0, born="plan")
+                            elif _say is False:
+                                _KIt._log("%s PLAN no answer (day ceiling or model) - again in about 1 h" % p)
+                            else:
+                                _KIt._log("%s PLAN thought, nothing to bring" % p)
+                        finally:
+                            _INTENT_BUSY.pop(p, None)
+                    threading.Thread(target=_tk, daemon=True).start()
             except Exception:
                 pass
             if ctx["their_hour"]:

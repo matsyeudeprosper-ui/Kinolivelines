@@ -38,7 +38,7 @@ try:                             # today's background spend so far (an app resta
             _r = json.loads(_l)
         except Exception:
             continue
-        if not _r.get("tag") and time.strftime("%Y-%m-%d", time.gmtime(float(_r.get("t") or 0))) == _bgd:
+        if not _r.get("tag") and _r.get("job") != "build" and time.strftime("%Y-%m-%d", time.gmtime(float(_r.get("t") or 0))) == _bgd:
             _BGDAY[_bgd] = float(_BGDAY.get(_bgd, 0.0)) + float(_r.get("usd") or 0)
 except Exception:
     pass
@@ -226,7 +226,9 @@ def _bg_spent_today():
                         r = json.loads(raw.decode("utf-8", "replace"))
                     except Exception:
                         continue
-                    if float(r.get("t") or 0) >= d0 and not r.get("tag"):
+                    # 2026-12-10: the engineer's build/eval calls (job "build") are never his inner life's day (owner 12-09:
+                    # "never counted in Kino's room") - 8.78 USD of evals had filled it and frozen his own thinking
+                    if float(r.get("t") or 0) >= d0 and not r.get("tag") and r.get("job") != "build":
                         tot += float(r.get("usd") or 0)
             _BGSHARED.update(t=time.time(), day=day, usd=tot)
         except Exception:
@@ -261,7 +263,7 @@ def _limited(name):
 
 def _budget_ok(log=None):
     now = time.time()
-    if log is None and not _capacity_on() and _bg_spent_today() >= _bg_usd_cap():      # the inner life's day is paid for; chats are never counted
+    if log is None and getattr(_TL, "job", "") != "build" and not _capacity_on() and _bg_spent_today() >= _bg_usd_cap():      # the inner life's day is paid for; chats are never counted
         return False
     with _LOCK:
         _HIST[:] = [h for h in _HIST if now - h[0] <= 3600]

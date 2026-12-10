@@ -794,6 +794,9 @@ def _days_left(exp):
         return None
 
 
+STALE_BUY_S = 900          # a purchase claim older than this, still "buying" = the process died mid-purchase
+
+
 def tick(now=None):
     """every ~10 min from the app. -> a short list of what happened"""
     now = now or time.time()
@@ -801,6 +804,14 @@ def tick(now=None):
     for o in [dict(x) for x in _load()["orders"]]:
         try:
             st, R = o.get("state"), _reg(o.get("uid"))
+            if st == "buying" and now - float(o.get("lease") or o.get("t_upd") or 0) > STALE_BUY_S:
+                # 2026-12-10 (owner: "strengthen crash recovery"): the app died between the claim and the answer - we do not
+                # know if Cloudflare registered it. Never buy again blind: it becomes "unknown", which reads Cloudflare first
+                # (registered -> done; nothing there 10 min later -> one new try through the normal claim)
+                _set(o["ref"], state="unknown", lease=0, _ev="crash recovery: stuck in buying %.0f min - reading Cloudflare first" % (
+                    (now - float(o.get("lease") or o.get("t_upd") or now)) / 60))
+                o["state"], st = "unknown", "unknown"
+                o["t_upd"] = now
             if st in ("processing", "action_required", "unknown"):
                 g = R.reg_get(o["domain"])
                 if g.get("ok"):

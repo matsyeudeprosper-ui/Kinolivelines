@@ -185,8 +185,9 @@ MISSION_TIME = ("CLIENT MISSIONS - Kino s'en occupe (Matsy 08/11: people come to
                 "yourself, who answered you or said STOP, your friends online, your numbers, other clients, Matsy). If a "
                 "business on their list is one you must not contact, just leave it off their list, without saying why. "
                 "A CONCIERGE, NOT A HELPDESK: the job stays yours - never hand it back to the person ('you could call them'), "
-                "never list your limits; a closed road is the next road you take (a contact form, an email, a helper who calls "
-                "or walks in, a message on their page). In a tell: what moved, what happens next, and when - in results, with "
+                "never list your limits; a closed road is the next road you take (a contact form, an email, a message on their "
+                "page; a helper on the spot ONLY once #mains found one who said yes - you have no phone line and no way to pay "
+                "for them, never write as if you did). In a tell: what moved, what happens next, and when - in results, with "
                 "never your methods (no searches, sites, files, sessions, caps, tools) - and when something is late or failed, the real reason in plain words.")
 # 2026-12-08 (owner: "can you improve the worse ones?"): what two judges wrote on 12 scored jobs - he did not lose on ideas,
 # he lost on unchecked claims, a booking confirmed before the yes, jobs handed back with cheap roads untried, long scripts

@@ -263,6 +263,29 @@ check("renewed: expiry moved, auto-renew off again, spend + book once", out.get(
 check("the registration order carries the new expiry", KD.order(ref)["expires_at"] > exp and KD.order(ref)["reminded"] == [], KD.order(ref).get("expires_at"))
 check("renewal of a domain never registered -> refund", True if not KD.card_renewal("never.com", "kctest_d1")["ok"] else False)
 
+# 12. crash recovery (2026-12-10): the app died while an order was "buying"
+rf = paid_order("crash-after.com", "kctest_d12")
+SIM.reg_create("crash-after.com")                        # Cloudflare registered it, then the process died before the answer
+KD._set(rf, state="buying", lease=time.time() - 1200)
+out = dict(KD.tick())
+check("stale buying + registered at the registrar -> done, ONE create", out.get(rf) == "done"
+      and sum(1 for c in SIM.calls if c[0] == "create" and c[1] == "crash-after.com") == 1, (out.get(rf), KD.order(rf)["state"]))
+rf = paid_order("crash-before.com", "kctest_d12")
+KD._set(rf, state="buying", lease=time.time() - 1200)    # died before the create call
+KD.tick()
+check("stale buying + nothing there -> unknown first (no blind buy)", KD.order(rf)["state"] == "unknown"
+      and not any(c[0] == "create" and c[1] == "crash-before.com" for c in SIM.calls), KD.order(rf)["state"])
+_o = KD._load()                                          # _set stamps t_upd itself: age it by hand
+next(_x for _x in _o["orders"] if _x["ref"] == rf)["t_upd"] = time.time() - 700
+KD._save(_o)
+out = dict(KD.tick())
+check("10 min later, still nothing -> one normal retry -> done", out.get(rf) == "done"
+      and sum(1 for c in SIM.calls if c[0] == "create" and c[1] == "crash-before.com") == 1, (out.get(rf), KD.order(rf)["state"]))
+rf = paid_order("crash-fresh.com", "kctest_d12")
+KD._set(rf, state="buying", lease=time.time() - 60)      # a purchase really in flight: left alone
+KD.tick()
+check("a fresh buying claim is left alone", KD.order(rf)["state"] == "buying")
+
 # 11. kctest uses the simulator even without the override
 KD.REG_OVERRIDE = None
 check("kctest_* uses the simulator, never Cloudflare", KD._reg("kctest_x") is KD.SIM)

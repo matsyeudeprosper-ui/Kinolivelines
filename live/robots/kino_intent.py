@@ -281,6 +281,50 @@ def life_harvest(W, person, myday, about=None, last_talk=None, silence_h=None, l
     return _birth(W, person, LIFE_SYSTEM, msg, "LIFE", log, now)
 
 
+def add(person, kind, text, why="", after_h=0.0, born="plan", now=None):
+    """2026-12-10: an intention born from his quiet thinking about their board (kino_board.think) - same store, same
+    ripening, same fading, same 'already said' guard as every other intention (no second channel to the person)"""
+    now = now or time.time()
+    t = " ".join(str(text or "").split())[:300]
+    k = kind if kind in KINDS else "propose"
+    if len(t) < 12:
+        return None
+    try:
+        import kino_recall as _KRa
+        _p0 = _P(_load(), person)
+        if any(_KRa.close(t, [y["text"] for y in _open(_p0, now) + _p0["items"][-12:]], _KRa.ALIKE)):
+            _log("%s SKIP %s (already in mind or said) %s" % (person, born, t))
+            return None
+    except Exception:
+        pass
+    try:
+        ah = max(0.0, min(96.0, float(after_h or 0)))
+    except Exception:
+        ah = 0.0
+    with _LK:
+        d = _load()
+        p = _P(d, person)
+        cur = _open(p, now)
+        if len(cur) >= MAX_OPEN or any(y["text"] == t for y in cur + p["items"][-12:]):
+            return None
+        it = {"id": "i%d%03d" % (int(now), len(p["items"]) % 1000), "kind": k, "text": t,
+              "why": " ".join(str(why or "").split())[:200], "t": now, "ripe_t": now + ah * 3600, "state": "waiting",
+              "born": born}
+        p["items"].append(it)
+        p["items"] = p["items"][-60:]
+        _save(d)
+    _log("%s NEW %s (%s, ripe in %.1f h) %s | why: %s" % (person, born, k, ah, t, it["why"]))
+    return it
+
+
+def intends_text(person, now=None):
+    """what he already has in mind or said lately for this person (for the planner)"""
+    now = now or time.time()
+    p = _P(_load(), person)
+    return chr(10).join("- (%s, %s) %s" % (x["kind"], x.get("state"), x["text"]) for x in (_open(p, now) + [
+        y for y in p["items"] if y.get("state") == "voiced"][-4:]))
+
+
 # ------------------------------------------------------------------ ripening -> the wish to talk
 def ripe(person, now=None):
     """intentions whose moment has come and that are not yet in his wish to talk (each handed once; kino_urge holds it)"""

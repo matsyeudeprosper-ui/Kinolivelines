@@ -243,9 +243,9 @@ def stay_price(listing, check_in, check_out, adults=2, site="airbnb"):
             t = KWB.fetch(listing if str(listing).startswith("http") else "https://www.airbnb.fr/rooms/%s" % listing, 4000)
             pr = re.findall(r"[^\n]{0,40}\d[\d  ]*\s?(?:€|EUR|\$)[^\n]{0,40}", str(t))
             return ("(price reader unavailable: %s) %s" % (why, ("; ".join(pr[:4]) if pr else
-                    "the page does not show the price to a robot - give the listing link, the price is confirmed when the booking is placed (you book it for them through the job)")))
+                    "the page does not show the price to a robot - give the listing link, the price shows on the site when they book it - say so")))
         except Exception:
-            return "NOT READ - %s; the price is confirmed when the booking is placed (you book it for them through the job)" % why
+            return "NOT READ - %s; the price shows on the site when they book it - say so" % why
     s = json.dumps(d, ensure_ascii=False)
     P = re.findall(r'\{"title": "([^"]+)", "price": ([0-9.]+), "currency": "([A-Z]{3})"', s)
     if not P:
