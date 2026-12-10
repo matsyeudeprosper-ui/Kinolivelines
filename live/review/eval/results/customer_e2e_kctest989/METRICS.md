@@ -1,6 +1,6 @@
 # Response times and costs - test account kctest989, chat kctest989_1796935699167
 
-Written by customer_e2e_metrics.py at 2026-12-10 21:38:00 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
+Written by customer_e2e_metrics.py at 2026-12-10 21:42:17 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
 
 ## Reply times
 
