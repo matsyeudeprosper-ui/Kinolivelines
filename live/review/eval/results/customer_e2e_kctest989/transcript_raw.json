@@ -234,12 +234,12 @@
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T21:44:20Z",
+ "updated": "2026-12-10T21:44:59Z",
  "mind": {
   "pursuing": "livrer les 25 boîtes avant midi (nombre réel, ajuster le prix si moins) ; demander ensuite des nouvelles de son message au gars du logiciel",
   "t": 1796938567.3589091
  },
- "seen_t": 1796939060,
+ "seen_t": 1796939099,
  "draft": "",
  "doing": null,
  "quick": null,
@@ -249,7 +249,7 @@
    "id": "m342badd8",
    "title": "",
    "stage": "",
-   "new": true,
+   "new": false,
    "eta": 1796938529,
    "status": "open",
    "watch": false,
@@ -273,7 +273,7 @@
   "v": 0.29,
   "e": 0.99,
   "tone": "warm",
-  "ti": 0.61
+  "ti": 0.6
  },
  "view": null,
  "luck": null,
