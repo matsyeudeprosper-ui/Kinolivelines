@@ -176,9 +176,9 @@ R.jobs=function(soft){var b=body('jobs');if(!soft)ask(['jobs','now']).then(funct
   if(done&&j.end)meta.push('<span>'+T('Terminée ','Finished ')+String(dayOf(j.end)).toLowerCase()+'</span>');
   return '<div class="kcard kjob"><div class="jt">'+ic(done?'ring':'work')+'<b>'+esc(j.title||j.what||T('Ta demande','Your request'))+'</b><span class="ktag'+(done?' ok':'')+'">'+(done?T('Terminée','Finished'):(p!==null?p+' %':''))+'</span></div>'+
    (p!==null&&!done?'<div class="kbar"><i style="width:'+p+'%"></i></div>':'')+
-   (j.stage?'<div class="js">'+esc(j.stage)+'</div>':'')+
+   (j.pending?'<div class="js">'+T('En attente : je te confirme bientôt quand je peux la faire.','Waiting: I will confirm soon when I can do it.')+'</div>':(j.stage?'<div class="js">'+esc(j.stage)+'</div>':''))+
    (P.length&&!done?'<div class="jc">'+P.map(function(x,i){var k=i<st?'d':(i===st?'n':'w');return '<div class="'+k+'"><i>'+(k==='d'?'✓':(k==='n'?'●':'○'))+'</i><span>'+esc(x)+'</span></div>'}).join('')+'</div>':'')+
-   (!P.length&&!done?'<div class="js">'+T('Pas encore de plan écrit pour cette mission : pas de pourcentage tant qu’il n’y a pas d’étapes réelles.','No written plan for this job yet: no percentage until there are real steps.')+'</div>':'')+
+   (!P.length&&!done&&!j.pending?'<div class="js">'+T('Pas encore de plan écrit pour cette mission : pas de pourcentage tant qu’il n’y a pas d’étapes réelles.','No written plan for this job yet: no percentage until there are real steps.')+'</div>':'')+
    '<div class="jm">'+meta.join('')+'</div></div>'}
  var h=seg;
  if(TAB==='run')h+=run.length?run.map(card).join(''):empty('work',T('Aucune mission en cours. Demande-moi simplement dans la discussion.','No job in progress. Just ask me in the conversation.'));
@@ -323,7 +323,7 @@ function pjStep(p,s){var sub=[],lead='',k=s.sid||s.n,open=PJS===p.id+'.'+k;
 var PJ_WM={kept:'done',progress:'progress',owed:'todo',awaiting:'awaiting',blocked:'blocked',failed:'cancelled',released:'cancelled'};
 function pjWord(w){var sub=[],lead='';
  if(w.ui==='kept')lead=T('Tenu','Kept')+(w.proof?' · '+w.proof:'');
- else if(w.ui==='blocked')lead=T('Bloqué : ','Blocked: ')+(w.why||T('Kino cherche une autre voie','Kino is finding another way'));
+ else if(w.ui==='blocked')lead=w.free_back?T('En attente : mon aide gratuite reprend vers ','Waiting: my free help is back around ')+new Date(w.free_back*1000).toLocaleTimeString(EN?'en-GB':'fr-FR',{weekday:'short',hour:'2-digit',minute:'2-digit'}):(w.why||T('Pas encore possible · Kino cherche une autre voie','Not possible yet · Kino is finding another way'));
  else if(w.ui==='awaiting')lead=w.stage==='needs_yes'?T('Attend ton accord','Waiting for your yes'):T('Attend une réponse','Waiting for an answer');
  else if(w.ui==='progress')lead=T('Kino y travaille','Kino is on it');
  else if(w.ui==='failed')lead=T('Pas possible','Not possible')+(w.why?' · '+w.why:'');

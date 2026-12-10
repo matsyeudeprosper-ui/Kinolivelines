@@ -85,6 +85,7 @@ def learn(status=None):
 
 def jobs(uid, rows=None):
     """this person's jobs only (the job book is asked by uid). The steps are the plan he wrote and the step he reached."""
+    rows_given = rows is not None              # (tests pass their own rows: no live store read)
     try:
         if rows is None:
             import kino_missions as M
@@ -101,6 +102,19 @@ def jobs(uid, rows=None):
                         "started": bool(m.get("log")), "eta": int(float(m.get("next_t") or 0)),
                         "end": int(float(m.get("closed_t") or 0)), "t": int(float(m.get("t") or 0)),
                         "eur": float(m.get("eur") or 0), "paid": bool(m.get("paid")), "watch": bool(m.get("repeat_h"))})
+        # 2026-12-10 (owner e2e test): a job waiting for its time to be confirmed showed nowhere - the panel said "no job in
+        # progress" while he had promised it. A waiting job is "coming" (never started, no plan, no percentage).
+        try:
+            import kino_missions as M
+            for p in (M.pending_for(uid) if rows_given is False else []):
+                if str(p.get("uid")) != str(uid):
+                    continue
+                out.append({"id": p.get("key"), "cid": p.get("cid") or "", "title": str(p.get("name") or p.get("what") or "")[:120],
+                            "stage": "", "status": "waiting", "plan": [], "step": 0, "started": False, "pending": True,
+                            "eta": int(float(p.get("safe_by") or 0)), "end": 0, "t": int(float(p.get("t") or 0)),
+                            "eur": 0.0, "paid": False, "watch": False})
+        except Exception:
+            pass
         out.sort(key=lambda x: -x["t"])
         return out[:40]
     except Exception:

@@ -848,7 +848,7 @@ def project_cards(uid, missions=None, now=None):
     out = []
     try:
         import kino_commit as KC                     # Kino's word for this person: the promise ledger, read live
-        W = KC.words_for(uid, now)
+        W = KC.words_for_member(uid, now)
     except Exception:
         W = []
     for it in items(uid):

@@ -335,6 +335,28 @@ def words_for(uid, now=None, days=7):
     return out
 
 
+def words_for_member(uid, now=None, days=7):
+    """2026-12-10 (owner e2e test: the Projects panel showed "Blocked: no way to run it: free-help budget used: 14.71 of 6.00 USD
+    ... offer a fair quote"): the person's view of his word. The why/proof texts are his INTERNAL notes (English, budget
+    figures, instructions to him) - never shown. The panel gets the plain state, plus the time free help comes back when that
+    is the obstacle (it writes its own words, in the person's language)."""
+    W = words_for(uid, now, days)
+    back = None
+    for w in W:
+        internal = w.get("why") or ""
+        w["why"], w["proof"] = "", ""
+        if w["ui"] == "blocked" and "free-help" in internal:      # (our own machine note, not a person's words)
+            if back is None:
+                try:
+                    import kino_economy as KE
+                    back = KE.goodwill_back_at() or 0
+                except Exception:
+                    back = 0
+            if back:
+                w["free_back"] = int(back)
+    return W
+
+
 def stats(uid=None, days=7):
     t0 = time.time() - days * 86400
     X = [x for x in _load()["items"] if (uid is None or x["uid"] == uid) and x["t"] >= t0 and not x.get("dup_of")]
@@ -1144,6 +1166,23 @@ def link_words(now=None, ask=None, admit=None, limit=2, board_step=None):
             _klog("LINK %s WORK -> job %s (%s): %s" % (x["id"], r["mid"], "joined" if r.get("joined") else "new", x["what"][:100]))
             out.append((x["id"], r["mid"]))
         elif r.get("pending"):                 # the time is being confirmed: read again later
+            # 2026-12-10 (owner e2e test): two words for the one job still waiting for its time ("the comparison of 5 to 10
+            # bakers" and "send the comparison she asked for") showed as two promises. The job door answers the same
+            # waiting key for the same job (by meaning) -> the second word is a duplicate of the first.
+            pk = r.get("key")
+            if pk:
+                def _pk(d, xid=x["id"], u=x["uid"]):
+                    me = next((y for y in d["items"] if y["id"] == xid), None)
+                    if me is None or me.get("dup_of"):
+                        return
+                    me["pend_key"] = pk
+                    first = next((y for y in d["items"] if y is not me and y.get("uid") == u and y["status"] == "open"
+                                  and y.get("pend_key") == pk and not y.get("dup_of")), None)
+                    if first is not None:
+                        me["dup_of"] = first["id"]
+                        if me.get("notify"):
+                            first["notify"] = True
+                _mut(_pk)
             _klog("LINK %s WORK, job pending (%s)" % (x["id"], r.get("why")))
             out.append((x["id"], "pending"))
         else:                                  # no job can take it: blocked NOW - he tells them honestly, with another way

@@ -1224,8 +1224,10 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
     def _after(sh, s):
         if not sh or not s:
             return s
-        if s.strip().startswith(sh):
+        if " ".join(s.split()).startswith(" ".join(sh.split())):
             return s
+        if " ".join(sh.split()).startswith(" ".join(s.split())):
+            return sh                         # (a partial that is still repeating the shown words)
         return sh + "\n\n" + s.strip()
     sysp = system_watch() if str(event or "").startswith("AUTO-TRADE WATCH") else system(lang)
     user = prompt(chat, facts, memory, now_line, event, lang)
@@ -1239,24 +1241,29 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
     except Exception:
         pass
     t0, first = time.time(), []
+    _sh0 = ""
 
     def _cb(buf):
         if buf and not first:
             first.append(time.time() - t0)
         if on_text:
             try:
-                on_text(parse(buf, partial=True)[0])
+                on_text(_after(_sh0, parse(buf, partial=True)[0]) if _sh0 else parse(buf, partial=True)[0])   # (12-10: the screen keeps growing)
             except Exception:
                 pass
     try:
         W.pin(sysp, "opus" if model == "opus" else "sonnet")      # his process stays warm whatever else the app runs
     except Exception:
         pass
-    msg = user
+    # 2026-12-10 (owner e2e test, msgs 15 + 19): a turn re-run after a look-up started over while its first words were already
+    # streamed, and the app put both on screen ("Bonne ganache, Camille" twice, one long mixed bubble). The words on screen
+    # are told on EVERY call, not only on the rewrites, and the reply is what follows them.
+    _sh0 = _on_screen()
+    msg = user + _keep_note(_sh0)
     if images:                                # 2026-10-31 (his wish): the screenshot / PDF they just sent, seen on this turn
         msg = [({"type": "document", "source": {"type": "base64", "media_type": mt, "data": b64}} if mt == "application/pdf" else
                 {"type": "image", "source": {"type": "base64", "media_type": mt, "data": b64}}) for mt, b64 in images[:2]] + \
-              [{"type": "text", "text": user}]
+              [{"type": "text", "text": msg if isinstance(msg, str) else user}]
     _plk = None
     try:                                       # 2026-12-08 (owner, point 3): beside a turn he starts by himself, a small look
         _plk = __import__("kino_prelook").start(W, chat, event, lang)       # in SHADOW - it decides nothing, it is measured
@@ -1273,6 +1280,7 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
         _log(cid, "FAIL", "no answer")
         return None
     say, acts, fil = parse(raw)
+    say = _after(_sh0, say)
     retry = False
     if first:                                 # 2026-11-29 (KINO V7 §2): streamed = Claude answered (backups do not stream)
         try:

@@ -247,7 +247,9 @@ def estimate(what, kind=None, ask=None, paid=False, deadline=None, now=None):
     try:
         if ask is None:
             import robot_warm as W
-            ask = lambda s, u: W.ask_json(s, u, models=("haiku",), timeout=30, log=os.path.join(HERE, "kino_missions.log"), warm=False)
+            def _estimate_read(s, u):            # named: the spend guard books this reading to the conversation (talk lane)
+                return W.ask_json(s, u, models=("haiku",), timeout=30, log=os.path.join(HERE, "kino_missions.log"), warm=False)
+            ask = _estimate_read
         j = ask(ESTIMATE_SYSTEM, "NOW: %s UTC\nTHE REQUEST: %s" % (time.strftime("%A %d %B %Y %H:%M", time.gmtime(now)), str(what)[:800]))
         if not isinstance(j, dict):
             j = None
@@ -738,7 +740,21 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadlin
     except Exception:
         ok, why = True, ""
     if not ok:
-        return no("free-help budget used: %s - offer a fair quote for it, or say when I can do it free" % why)
+        # 2026-12-10 (owner e2e test): he was told "offer a fair quote" but not WHEN free help returns nor that a paid job
+        # really starts sooner - he promised "tomorrow", took it back, gave two different reasons and refused her money.
+        # Now the plain facts: the true reason, the time free help comes back, and the paid road (his catalogue price) as real.
+        back = None
+        try:
+            import kino_economy as KE
+            back = KE.goodwill_back_at()
+        except Exception:
+            pass
+        when = (" Free help comes back around %s UTC." % time.strftime("%a %d %b %H:%M", time.gmtime(back))) if back else ""
+        return no("my free-help room for everyone is used up for now (it is NOT a workload or capacity problem; it is not "
+                  "about this person).%s Two honest roads, say both plainly once: (1) I do it free after that time; "
+                  "(2) as a paid job it starts as soon as the payment is verified - the matching service of YOUR SERVICES at its "
+                  "reference price, on a price card (#prix ... | type <key>). If they offer to pay, that road is real: send the "
+                  "card. Never promise a free date earlier than that time." % when)
     _et.join(20)                               # never a long wait in the reply: no reading yet -> the large default now,
     est = _eb.get("e") or estimate(what, ask=lambda s, u: None, deadline=deadline)    # the real size when it lands (below)
     late_read = not _eb.get("e")
@@ -876,11 +892,21 @@ def _pend(uid, cid, what, name, lang, deadline, est, why, waiter=None):
     key = "p" + os.urandom(4).hex()
 
     dup = {}
+    # 2026-12-10 (owner e2e test): "send the comparison she asked for" queued beside "comparison of 5 to 10 bakers" - the same
+    # job twice. The same job by MEANING (read outside the store lock: the embedding can take seconds) is the one waiting.
+    same = None
+    try:
+        for p in pending_for(uid):
+            if p.get("cid") == cid and p.get("what") != what and _alike(what, p.get("what") or "", 0.70):
+                same = p.get("key")
+                break
+    except Exception:
+        same = None
 
     def f(d):
         P = d.setdefault("pending", [])
         for p in P:
-            if p["uid"] == uid and p["cid"] == cid and p["what"] == what:
+            if p["uid"] == uid and p["cid"] == cid and (p["what"] == what or p["key"] == same):
                 dup.update(p)
                 return p["key"]
         P.append({"key": key, "uid": uid, "cid": cid, "what": what, "name": str(name)[:60], "lang": lang,

@@ -117,6 +117,11 @@ def lane_of(src="", tag="", job="", member=False):
     # 2026-12-08 (owner screenshot: a job card said only "Ta demande / Reçue, je m'y mets" for hours): naming a job, its plan,
     # its stage and its language were booked as his inner life - that share was used up, so every new card stayed blank.
     # They are work for the person: the jobs lane (same total ceiling, no increase of any cap).
+    # 2026-12-10 (owner e2e test): the one small reading that SIZES a new job (haiku, ~0.002 USD) was booked to the jobs lane;
+    # with that lane full of money held for running missions, every new request stayed "the job's size could not be read" and
+    # the person got a promise with no job behind it. Sizing is how he answers the person: the conversation lane.
+    if src.startswith("kino_missions:_estimate_read"):
+        return "talk"
     if src.startswith("kino_missions:"):
         return "jobs"
     # 2026-12-09 (owner: "Commercial replies and warm opportunities must take priority"): customer business (sales replies,

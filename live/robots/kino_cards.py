@@ -108,6 +108,21 @@ def check(url):
     return card
 
 
+def gone(url):
+    """2026-12-10 (owner e2e test: he sent a CAP link that led nowhere): True only when the page surely does not exist (404 /
+    410, or the site's name does not resolve) - a slow site, a robot refusal or a time-out is never called dead"""
+    try:
+        _get(url, limit=2000, timeout=8)
+        return False
+    except urllib.error.HTTPError as e:
+        return e.code in (404, 410)
+    except urllib.error.URLError as e:
+        r = str(getattr(e, "reason", "") or "")
+        return "getaddrinfo" in r or "Name or service not known" in r or "11001" in r
+    except Exception:
+        return False
+
+
 def links_for(text, max_n=3):
     """-> (cards, dead): cards for the first links of the message that passed the check; dead = links that did not"""
     seen, cards, dead = set(), [], []

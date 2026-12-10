@@ -281,6 +281,46 @@ def goodwill_used(uid=None, days=1.0, now=None):
     return round(ai + gestures_usd(uid, days, now), 2)
 
 
+def _gw_used_line():
+    """2026-12-10 (owner e2e test: he promised "tomorrow", took it back, then refused the money she offered): the room used
+    up, with WHEN it comes back and the paid road as a real one - read before he promises anything"""
+    b = goodwill_back_at()
+    when = (" It comes back around %s UTC - never promise a free job for an earlier time." % time.strftime("%a %d %b %H:%M", time.gmtime(b))) if b else ""
+    return ("GOODWILL NOW: your free-work room is used up for now (shared by everyone - not a workload problem, not about this "
+            "person).%s A real job: say plainly, once, the two roads - free after that time, or the matching service of YOUR "
+            "SERVICES at its price on a card, started as soon as the payment is verified. If they offer to pay, the paid road is "
+            "real: put the card. Talking and small help stay free." % when)
+
+
+def goodwill_back_at(now=None):
+    """2026-12-10 (owner e2e test): when the shared free-help budget is used up, WHEN does it come back? It is a rolling 24 h
+    window, so it frees as the oldest free-job costs age out: the first time the window drops under the cap with no new free
+    work -> epoch s, or None when it is not used up (or cannot be read). Kino tells the person this time, not a guess."""
+    now = now or time.time()
+    try:
+        cap = float(cfg()["goodwill_usd_day"])
+        free = {m["id"] for m in _missions() if not m.get("paid")}
+        rows = []
+        for j in _lines(COSTS, now - 86400):
+            ids = [x for x in str(j.get("job") or "").split(",") if x]
+            u = float(j.get("usd") or 0)
+            k = [x for x in ids if x in free]
+            if u and k:
+                rows.append((float(j.get("t") or now), u * len(k) / len(ids)))
+        rows += [(float(g.get("t") or 0), float(g.get("usd") or 0)) for g in _gest_store() if now - float(g.get("t") or 0) < 86400]
+        rows.sort()
+        left = sum(u for _, u in rows)
+        if left < cap:
+            return None
+        for t, u in rows:
+            left -= u
+            if left < cap:
+                return t + 86400
+    except Exception:
+        return None
+    return None
+
+
 def goodwill_ok(uid):
     """may Kino start one more FREE job for this person now? -> (ok, why). The owner and test chats are never blocked."""
     if uid in OWNER_UIDS or guest(uid):
@@ -686,8 +726,7 @@ def block(uid=""):
             # 2026-12-10 commercial model (owner-approved): catalogue + adaptive pricing + negotiation + free-vs-paid by judgement
             return (_catalogue_block() + " " +
                     ("GOODWILL NOW: you can still do a small job free for this person if it is right." if ok else
-                     "GOODWILL NOW: your free-work room for this person is used for now - a real job gets a fair quote (or say "
-                     "when you can do it free); talking and small help stay free.") +
+                     _gw_used_line()) +
                     " Never let loneliness, attachment or hardship become a sale; never steer someone who came to talk toward "
                     "buying; if they cannot pay, keep helping for free with what you can give in the chat.") + \
                 _member_business(uid)

@@ -24793,6 +24793,23 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                             _cd.append(_gf)
                     if _dead:
                         _KO._log(cid, "LINK_DEAD", " ".join(str(x)[:120] for x in _dead))
+                        # 2026-12-10 (owner e2e test): a dead link stayed in his message and the person found it herself.
+                        # A link that surely does not exist (404/410/no such site) is taken out of the bubble, and he is
+                        # told at once so he says it himself and gives a working source (his words, his language).
+                        _gone = [u for u in _dead if isinstance(u, str) and _KCl.gone(u)]
+                        if _gone:
+                            def _strip(cc, _gone=_gone):
+                                mm = next((x for x in reversed(cc.get("msgs") or []) if x.get("role") == "ai" and x.get("t") == _t), None)
+                                if mm is not None:
+                                    for u in _gone:
+                                        mm["text"] = str(mm.get("text") or "").replace(u, "").replace("()", "").replace("  ", " ")
+                                    mm["links_removed"] = _gone
+                            _chat_mut(cid, _strip)
+                            _KO._log(cid, "LINK_GONE_REMOVED", " ".join(u[:120] for u in _gone))
+                            threading.Timer(1, lambda _g=list(_gone): _chat_quick(
+                                cid, user, "A LINK YOU JUST SENT DOES NOT EXIST (page not found): %s - it was taken out of your "
+                                "message. Say so simply in a few words and give a source that works (look it up first), or "
+                                "say plainly you could not find one." % " ".join(_g))).start()
                     if _cd:
                         def _att(cc, _cd=_cd):
                             mm = next((x for x in reversed(cc.get("msgs") or []) if x.get("role") == "ai" and x.get("t") == _t), None)
@@ -33025,7 +33042,7 @@ def kino_projects(user, body):
             return {"ok": bool(c), "project": c}
         try:
             import kino_commit as _KCw                 # 12-10: Kino's word for them (the promise ledger), shown with the projects
-            W = _KCw.words_for(uid)
+            W = _KCw.words_for_member(uid)
         except Exception:
             W = []
         return {"ok": True, "projects": C, "words": W}
