@@ -341,3 +341,72 @@ html.ui2 .kios li{display:flex;gap:14px;align-items:center;padding:12px 14px;bor
 html.ui2 .kios li>span{flex:0 0 44px;height:44px;border-radius:13px;display:grid;place-items:center;background:#2fe38a1a;border:1px solid #2fe38a33}
 html.ui2 .kios li>span svg{width:22px;height:22px;fill:none;stroke:var(--acc)}html.ui2 .kios b{color:var(--ink)}
 html.ui2 .kiosn{color:var(--mut);font-size:.9em}
+/* 2026-12-10 Topics (Sujets) panel v2: intro, search, counted chips, coming-up box, cards with last step + progress, story timeline */
+html.ui2 .tsintro{margin:-4px 2px 14px;color:var(--k-mut);font-size:13.5px;line-height:1.45}
+html.ui2 .tssearch{display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-radius:var(--r-2);background:var(--k-glass2);border:1px solid var(--k-line);color:var(--k-mut);margin:0 0 12px}
+html.ui2 .tssearch svg{width:18px;height:18px;flex:none}
+html.ui2 .tssearch input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--k-ink);font:inherit;font-size:15px}
+html.ui2 .tschips{display:flex;gap:8px;overflow-x:auto;margin:0 0 16px;scrollbar-width:none}
+html.ui2 .tschip{flex:none;height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--k-line2);background:none;color:var(--k-ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+html.ui2 .tschip.on{background:var(--k-acc);border-color:var(--k-acc);color:#04210f;font-weight:600}
+html.ui2 .tssoon{padding:14px;border-radius:var(--r-3);background:color-mix(in srgb,var(--k-acc) 9%,transparent);border:1px solid color-mix(in srgb,var(--k-acc) 28%,transparent);margin:0 0 12px}
+html.ui2 .tsk{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--k-acc);margin:0 0 8px}
+html.ui2 .tsk svg{width:15px;height:15px}
+html.ui2 .tssr{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:6px 0;background:none;border:0;color:var(--k-ink);font:inherit;text-align:left;cursor:pointer}
+html.ui2 .tssr span{display:flex;flex-direction:column;gap:2px;min-width:0}
+html.ui2 .tssr b{font-size:15px;font-weight:600}
+html.ui2 .tssr small,html.ui2 .tsti small,html.ui2 .tsk2 small,html.ui2 .tssw small,html.ui2 .tsdh small{font-size:12.5px;color:var(--k-mut);font-weight:400}
+html.ui2 .tssr em{flex:none;font-style:normal;font-size:13px;font-weight:600;color:var(--k-acc)}
+html.ui2 .tscard{display:flex;flex-direction:column;gap:10px;width:100%;padding:16px;margin:0 0 10px;border-radius:var(--r-3);background:var(--k-glass2);border:1px solid var(--k-line);color:var(--k-ink);font:inherit;text-align:left;cursor:pointer;transition:transform .16s var(--k-ease),border-color .16s}
+html.ui2 .tscard:active{transform:scale(.985)}
+html.ui2 .tscard.on{border-color:color-mix(in srgb,var(--k-acc) 45%,transparent)}
+html.ui2 .tscard p{margin:0;font-size:14px;line-height:1.45;color:var(--k-ink);opacity:.86}
+html.ui2 .tshd{display:flex;align-items:center;gap:12px;width:100%}
+html.ui2 .tst{flex:none;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px}
+html.ui2 .tst svg{width:20px;height:20px}
+html.ui2 .tsti{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+html.ui2 .tsti b{font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.ui2 .tsag{flex:none;font-size:12px;color:var(--k-mut)}
+html.ui2 .tsbar{display:flex;align-items:center;gap:8px;width:100%}
+html.ui2 .tsbar i{flex:1;height:6px;border-radius:3px;background:var(--k-line2);overflow:hidden}
+html.ui2 .tsbar b{display:block;height:6px;border-radius:3px;background:var(--k-cy)}
+html.ui2 .tsbar span{font-size:12px;color:var(--k-mut)}
+html.ui2 .tsadd{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;margin:0 0 18px;border-radius:var(--r-3);background:none;border:1px dashed var(--k-line2);color:var(--k-mut);font:inherit;font-size:14px;cursor:pointer}
+html.ui2 .tsadd svg{width:18px;height:18px}
+html.ui2 .tsh{margin:18px 2px 10px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--k-mut)}
+html.ui2 .tskg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+html.ui2 .tsk2{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:16px;background:var(--k-glass2);border:1px solid var(--k-line);color:var(--k-ink);font:inherit;text-align:left;cursor:pointer}
+html.ui2 .tsk2 b{font-size:14px;font-weight:600}
+html.ui2 .tslink{background:none;border:0;padding:8px 0;color:var(--k-acc);font:inherit;font-size:13px;cursor:pointer}
+html.ui2 .tstop{display:flex;justify-content:space-between;margin:0 0 14px}
+html.ui2 .tsic{width:44px;height:44px;border-radius:22px;border:1px solid var(--k-line2);background:var(--k-glass2);color:var(--k-ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
+html.ui2 .tsic svg{width:18px;height:18px}
+html.ui2 .tsmenu{margin:0 0 14px}
+html.ui2 .tsdh{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
+html.ui2 .tsdh h3{margin:0;font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+html.ui2 .tspill{align-self:flex-start;padding:5px 10px;border-radius:13px;background:color-mix(in srgb,var(--k-cy) 14%,transparent);color:var(--k-cy);font-size:12px;font-weight:600}
+html.ui2 .tsbox{padding:16px;border-radius:var(--r-3);background:var(--k-glass2);border:1px solid var(--k-line);margin:0 0 12px}
+html.ui2 .tsbox .tsk{color:var(--k-mut)}
+html.ui2 .tsbox p{margin:0 0 10px;font-size:15px;line-height:1.5}
+html.ui2 .tsgo{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:52px;border-radius:16px;border:0;background:var(--k-acc);color:#04210f;font:inherit;font-size:16px;font-weight:600;cursor:pointer;margin:0 0 6px}
+html.ui2 .tsgo svg{width:18px;height:18px}
+html.ui2 .tstl{display:flex;flex-direction:column}
+html.ui2 .tsev{display:flex;gap:12px;position:relative;padding:0 0 14px 2px}
+html.ui2 .tsev:before{content:"";position:absolute;left:7px;top:18px;bottom:0;width:2px;background:var(--k-line2)}
+html.ui2 .tsev:last-child:before{display:none}
+html.ui2 .tsev i{flex:none;width:12px;height:12px;border-radius:6px;margin-top:4px}
+html.ui2 .tsev div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+html.ui2 .tsev small{font-size:12px;font-weight:600}
+html.ui2 .tsev span{font-size:14px;line-height:1.45}
+html.ui2 .tsev button{flex:none;width:32px;height:32px;border:0;background:none;color:var(--k-mut);cursor:pointer}
+html.ui2 .tsdeep{margin:14px 0 4px;border-top:1px solid var(--k-line);padding-top:6px}
+html.ui2 .tsdeep summary{cursor:pointer;padding:10px 2px;color:var(--k-ink);font-size:14px;font-weight:600}
+html.ui2 .tssw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:16px;background:var(--k-glass2);border:1px solid var(--k-line);margin:14px 0 10px}
+html.ui2 .tssw span{display:flex;flex-direction:column;gap:2px}
+html.ui2 .tssw b{font-size:14px;font-weight:600}
+html.ui2 .tssw button{flex:none;width:52px;height:32px;border-radius:16px;border:0;padding:3px;background:var(--k-line2);display:flex;justify-content:flex-start;cursor:pointer}
+html.ui2 .tssw button[aria-checked="true"]{background:var(--k-acc);justify-content:flex-end}
+html.ui2 .tssw button i{width:26px;height:26px;border-radius:13px;background:#fff}
+html.ui2 .tssw button[aria-checked="true"] i{background:#04210f}
+html.ui2 .tsrow2{display:flex;gap:10px;margin:0 0 12px}
+html.ui2 .tsb2{flex:1;height:44px;border-radius:14px;border:1px solid var(--k-line2);background:none;color:var(--k-ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer}

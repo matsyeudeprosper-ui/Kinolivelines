@@ -1098,7 +1098,8 @@ def threads(person, q="", status="", now=None, cap=300):
         out.append({"sid": x["sid"], "title": x.get("title") or x["what"][:80], "what": x["what"], "nature": x.get("nature") or "",
                     "status": x["status"], "t0": x["t0"], "t": x["t"], "sensitive": bool(x.get("sensitive")),
                     "last": (last or {}).get("text", ""), "last_kind": (last or {}).get("kind", ""),
-                    "progress": ex.get("progress"), "proactive": ex.get("proactive", True) is not False})
+                    "progress": ex.get("progress"), "proactive": ex.get("proactive", True) is not False,
+                    "kind": x.get("kind") or "", "due": float(x.get("expect_t") or 0)})
     return out
 
 
