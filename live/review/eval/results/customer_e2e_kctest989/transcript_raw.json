@@ -2,7 +2,7 @@
  "id": "kctest989_1796935699167",
  "lang": "fr",
  "created": "2026-12-10T20:48:19Z",
- "status": "thinking",
+ "status": "ready",
  "robot": null,
  "robot_id": null,
  "rev": 0,
@@ -220,14 +220,24 @@
     "status": "paid",
     "after": false
    }
+  },
+  {
+   "role": "ai",
+   "t": 1796938566,
+   "text": "Bien reçu, merci Théo. Je m'y mets vers 23h, et tu as la liste ici demain avant midi.\n\nPremier client à payer pour que le couloir perde du terrain 😄",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": true,
+   "ekind": "PAYMENT CONFIRMED - they paid 15 EUR for: 25 entreprises de la métropole nantaise (Nantes,"
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T21:35:29Z",
+ "updated": "2026-12-10T21:36:07Z",
  "mind": {
-  "pursuing": "carte 15 € en attente de paiement ; une fois payée : 25 boîtes avant midi demain, lui dire le nombre réellement trouvé et ajuster le prix si moins ; demander ensuite comment s'est passé son message au",
-  "t": 1796936810.9317372
+  "pursuing": "livrer les 25 boîtes avant midi (nombre réel, ajuster le prix si moins) ; demander ensuite des nouvelles de son message au gars du logiciel",
+  "t": 1796938567.3589091
  },
  "seen_t": 1796936516,
  "draft": "",
@@ -253,14 +263,17 @@
  "orders": [],
  "paypal_me": "kryausa",
  "decisions_v": [],
- "kst": null,
- "km": "focus",
+ "kst": {
+  "fr": "de bonne humeur ☀️",
+  "en": "in a good mood ☀️"
+ },
+ "km": "happy",
  "kwhy": "your replies are coming slowly {\"reply_s\": 29.3}",
  "kf": {
   "v": 0.29,
   "e": 0.59,
   "tone": "warm",
-  "ti": 0.63
+  "ti": 0.62
  },
  "view": null,
  "luck": null,
