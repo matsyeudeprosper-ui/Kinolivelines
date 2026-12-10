@@ -1,6 +1,6 @@
 # Response times and costs - test account kctest988, chat kctest988_1796944031563
 
-Written by customer_e2e_metrics.py at 2026-12-10 23:31:54 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
+Written by customer_e2e_metrics.py at 2026-12-10 23:34:18 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
 
 ## Reply times
 
@@ -14,9 +14,10 @@ first = his first message after the customer's line (or after the chat opened); 
 | 3 | Ils ne se parlent pas, non. Mon neveu a monté le s | 23:11:58 | 91.0 | 276.0 | 5 |
 | 4 | Attendez, avant d'aller dormir. Ça me coûte combie | 23:17:12 | 85.0 | 85.0 | 1 |
 | 5 | Vendredi après-midi, c'est le pire moment, j'aurai | 23:20:06 | 76.0 | 244.0 | 6 |
-| 6 | Merci pour la liste, c'est déjà plus clair que ce  | 23:30:45 | - | - | 0 |
+| 6 | Merci pour la liste, c'est déjà plus clair que ce  | 23:30:45 | 74.0 | 74.0 | 1 |
+| 7 | Bon. Avant de payer, dites-moi exactement ce que j | 23:32:31 | 43.0 | 43.0 | 1 |
 
-Replies: 6. First message: average 63.7 s, median 76.0 s, max 91.0 s.
+Replies: 8. First message: average 62.4 s, median 74.0 s, max 91.0 s.
 
 ## Where the seconds went (stage marks, seconds spent in each stage)
 
@@ -29,15 +30,18 @@ Replies: 6. First message: average 63.7 s, median 76.0 s, max 91.0 s.
 - 23:18:38 reply: start 0.9 | now+fresh 10.6 | context ready 12.9 | brain back 15.9 | action checks 44.2
 - 23:18:49 reply: start 65.1 | facts+memory 1.9 | now+fresh 7.1 | brain back 22.1
 - 23:21:38 reply: start 27.3 | now+fresh 7.8 | context ready 3.8 | brain back 20.0 | action checks 15.9 | shown 4.0
+- 23:32:00 reply: start 0.9 | facts+memory 40.7 | now+fresh 4.0 | context ready 3.2 | brain back 23.8 | after draft 0.6 | introspect 0.9 | shown 0.6
+- 23:33:14 reply: start 1.1 | now+fresh 7.6 | brain back 32.7 | after draft 1.1
 
 ## Costs since the chat opened (USD)
 
 | lane | calls | cash (paid per token) | plan (estimate, subscription) |
 |---|---|---|---|
-| talk | 38 | 0.000 | 2.000 |
+| talk | 43 | 0.000 | 2.287 |
 | jobs | 11 | 0.000 | 0.443 |
 
-Missions of this account: 3
+Missions of this account: 4
 - m8cc3f626 | done | paid False | eur 0.0 | rapprocher les deux fichiers et rendre une liste des écarts caisse/site | Préparer la list
 - m9dd6671b | done | paid False | eur 0.0 | Mettre à part les fiches « copie » en brouillon de la liste
 - m10f3f3a2 | done | paid False | eur 0.0 | envoyer la liste des écarts d'inventaire, sans prix | envoyer la liste des écarts de stock
+- m9029c385 | open | paid False | eur 0.0 | détailler les clics d'import Shopify avec le fichier

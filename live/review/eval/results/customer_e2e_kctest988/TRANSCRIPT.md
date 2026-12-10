@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-10 23:31:52 UTC. Chat status: thinking. Messages: 21.
+Written at 2026-12-10 23:34:16 UTC. Chat status: ready. Messages: 24.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -598,6 +598,67 @@ Written at 2026-12-10 23:31:52 UTC. Chat status: thinking. Messages: 21.
   "refers": null,
   "words": 48
  }
+}
+```
+
+---
+**22. KINO** - 2026-12-10 23:31:59 UTC / 17:31 app (+74 s)
+
+> C'est la carte : 9 €, à payer avant que je commence. Mon « 8,99 et après » était faux, désolé pour l'embrouille, surtout avec quelqu'un qui s'est déjà fait avoir. La liste que vous avez reste gratuite, et rien ne vous oblige à payer ce soir.
+>
+> Et merci au post-it. Shopify permet d'importer les quantités en stock par un fichier, donc pas besoin de les retaper une par une. Je vous détaillerai les clics avec le fichier.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": "",
+ "ui": "jobs"
+}
+```
+
+---
+**23. ODILE (customer)** - 2026-12-10 23:32:31 UTC / 17:32 app
+
+> Bon. Avant de payer, dites-moi exactement ce que j'aurai entre les mains, et quand. Je compte les articles de votre liste demain matin avant d'ouvrir, à 9h30 je vous envoie les chiffres.
+
+```json
+{
+ "ear": {
+  "asked": null,
+  "question": false,
+  "lang": null,
+  "short": false,
+  "refers": null,
+  "words": 32
+ }
+}
+```
+
+---
+**24. KINO** - 2026-12-10 23:33:14 UTC / 17:33 app (+43 s)
+
+> Vous aurez deux fichiers.
+>
+> Le premier, pour votre comptable : un tableau qu'il ouvre dans Excel, une ligne par article, avec la référence, le nom, la quantité recomptée, le prix d'achat HT, la valeur, et le total du stock en bas.
+>
+> Le second, pour Shopify : un fichier avec les bonnes quantités, prêt à importer, et les clics expliqués un par un. Vous l'importez vous-même, ou votre fille, en cinq minutes.
+>
+> Deux choses me manqueront. D'abord les prix d'achat des articles qui ne sont que sur le site (éponges, tablier, coffret, bons atelier, carte cadeau), parce que la caisse ne les a pas. Ensuite, si vous pouvez, l'export « Stock » de Shopify (Produits, puis Stock, puis Exporter), pour que le fichier d'import corresponde exactement au format qu'il attend.
+>
+> Côté heure : vos chiffres à 9 h 30 et le paiement fait, vous avez les deux fichiers vendredi vers 14 h. Pas avant, je préfère vous le dire franchement.
+>
+> Bonne nuit, Odile.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": ""
 }
 ```
 
