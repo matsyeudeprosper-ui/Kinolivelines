@@ -19799,7 +19799,8 @@ def _owed(event):
     # 2026-12-05 (watch): work or a look started FROM a chat and come back are owed to the person who asked, too
     # 2026-12-10 (review #5: greetings took 59-76 s): the hello to someone who JUST opened the app is owed too - they are waiting
     return not event or str(event).startswith((MISSED_EV, "YOUR WORK CAME BACK", "YOUR LOOK CAME BACK", HELD_EV, "YOUR DRAWING", "YOUR HELPER",
-                                               "FIRST MEETING", "NEW CONVERSATION"))
+                                               "FIRST MEETING", "NEW CONVERSATION", "PAYMENT CONFIRMED"))
+    # 2026-12-10 (customer test 3): "thank you, I start now" after she paid was HELD as an "own idea" (he spoke 3 min before)
 
 
 # 2026-12-06 (owner + ChatGPT review of a member's 05/12: 7 own messages in 47 min - three looks, two promises, one of them about
