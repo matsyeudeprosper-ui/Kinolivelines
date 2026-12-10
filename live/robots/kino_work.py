@@ -2608,6 +2608,7 @@ def owed_words():
 
 def session(W, person, uid, log=None, task=None, project="", lane="on", care=None, why=None):
     """one work session -> summary dict or None (lane "on" = the main one, "lab" = the trading lab, side by side)"""
+    _asked = bool(task)                        # given by a person (the chat's #travail), not chosen by him
     if _BUSY[lane]:
         return None
     try:                                       # 2026-12-04 (owner: faster replies): while his background thinking is paused the
@@ -2807,7 +2808,10 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 _KMj.session_open_for(_qmid)
             else:
                 _KMj.session_close()
-            _RWj._TL.job = ",".join(_KMj.session_ids())[:200] if rec.get("care") in ("missions", "quick") else agenda_job(rec)
+            _RWj._TL.job = ",".join(_KMj.session_ids())[:200] if rec.get("care") in ("missions", "quick") else agenda_job(rec) or (
+                # 2026-12-10 (watch: Matsy's "#travail check the email" stopped 3 times at step 1 - booked as optional desk work,
+                # it hit the engines' line at 60 USD): a direct order from a person is work for people (jobs lane, promise room)
+                "asked:%s" % person if (_asked and not care) else "")
             if rec.get("care") == "missions":      # 12-09: the jobs this sitting holds - the quick lane leaves them to it
                 try:
                     json.dump({"t": t0, "task": str(task or "")[:200], "pid": os.getpid(), "jobs": _KMj.session_ids()},
