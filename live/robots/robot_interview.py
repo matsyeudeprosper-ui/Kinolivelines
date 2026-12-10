@@ -17,6 +17,12 @@ import subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLAUDE = os.path.join(os.environ.get("USERPROFILE", ""), ".local", "bin", "claude.exe")
+# 2026-12-10 (members read "my previous answer was stopped by a safety filter", live 12-09 and in the 12-10 eval): when a
+# reply is flagged, claude.exe itself retries on another model AND tells that model its previous answer was refused - the
+# model then says so to the person. Every claude.exe the app starts inherits this: no built-in refusal fallback / retry;
+# robot_warm.ask_text retries a flagged call once on the other model with the same clean prompt.
+os.environ["CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK"] = "1"
+os.environ["CLAUDE_CODE_DISABLE_REFUSAL_RETRY"] = "1"
 JOBS = os.path.join(HERE, "interviews")
 MODELS = ["sonnet", "haiku"]
 

@@ -422,7 +422,11 @@ WORK_JUDGE = """You read ONE promise that Kino (an AI friend who also does real 
 came from. Is it REAL WORK he owes this person - something to produce, change, find, send, publish or check in the world for
 them (a page to put online, a design, a search, a message to a business, a document)? Or is it conversational - a joke, a
 playful tease, a feeling, a promise about the conversation itself ("tonight you get the original bubble" said in fun, "I'll
-tell you more later")? Any language. JSON only: {"work": true or false, "why": "few words"}"""
+tell you more later")? A promise to TELL them when some work of his for them is done ("I'll tell you when your logo is online",
+"I'll let you know once the prices are up") IS real work: that work is what is owed. A promise to tell them about something
+outside his own work (someone else's answer, a market move, a delivery by others, a trading-robot test result - that has its
+own check) is not. Any language.
+JSON only: {"work": true or false, "why": "few words"}"""
 LINK_AFTER_S = 90                # the reply's own path (harvest) turns a promise into a job first; only what it left is read
 LINK_RETRY_S = 1800              # the reading failed: tried again after this, 3 times at most
 _LINK = {"busy": False}
@@ -454,7 +458,9 @@ def link_words(now=None, ask=None, admit=None, limit=2):
         for x in d["items"]:
             if len(todo) >= limit:
                 break
-            if x["status"] != "open" or x["kind"] not in ("check", "other") or x.get("uid") in (None, "", "kino"):
+            # 2026-12-10 (eval: broken promises 6 vs 0; live: 5 "I'll tell you when your logo is online" lapsed as broken in a
+            # week while the job did the work): a "tell" word is read too - when it is about his own work it joins that job
+            if x["status"] != "open" or x["kind"] not in ("check", "other", "tell") or x.get("uid") in (None, "", "kino"):
                 continue
             if x.get("link") or now - float(x["t"]) < LINK_AFTER_S or int(x.get("link_tries") or 0) >= 3 \
                     or now - float(x.get("link_try_t") or 0) < LINK_RETRY_S:
@@ -473,6 +479,11 @@ def link_words(now=None, ask=None, admit=None, limit=2):
             out.append((x["id"], "unread"))
             continue
         why = " ".join(str(j.get("why") or "").split())[:100]
+        if not j["work"] and x.get("kind") == "tell":          # "I'll tell you when they answer": still his word, not a job -
+            _mut(lambda d, i=x["id"], w=why: [y.update(link="not work", link_why=w) for y in d["items"] if y["id"] == i])
+            _klog("LINK %s tell, not his work (%s) - stays his word: %s" % (x["id"], why, x["what"][:100]))
+            out.append((x["id"], "tell kept open"))
+            continue
         if not j["work"]:
             resolve(x["cid"], x["id"], "released", "not a work promise: %s" % why)
             _klog("LINK %s NOT WORK (%s): %s" % (x["id"], why, x["what"][:100]))

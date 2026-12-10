@@ -1260,7 +1260,7 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
         _ot = _backup(system, user, timeout, log, model, on_text)
         if _ot is not None:
             return _ot
-    if txt is None and tm.get("flagged") and getattr(_TL, "member", False) and not getattr(_TL, "flag_retry", False):
+    if txt is None and tm.get("flagged") and not getattr(_TL, "flag_retry", False):   # 12-10: every call (claude.exe no longer retries itself)
         _alt = "sonnet" if model == "opus" else "opus"
         if log:
             try:

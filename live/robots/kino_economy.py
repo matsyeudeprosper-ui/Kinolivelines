@@ -1040,7 +1040,8 @@ def accounts(days=1.0, now=None):
         SG = None
     paid = {m["id"] for m in _missions() if m.get("paid") or m.get("ref")}
     out = {k: {"plan_equiv_usd": 0.0, "cash_usd": 0.0, "calls": 0} for k in ACCOUNTS}
-    for j in _raw_lines(COSTS, since):              # raw: the cached rows drop src
+    # 2026-12-10: the engineer's build/eval calls live in their own log (robot_warm.BUILD_COSTS) - account E reads it there
+    for j in _raw_lines(COSTS, since) + _raw_lines(os.path.join(os.path.dirname(COSTS), "build_costs.jsonl"), since):
         u = float(j.get("usd") or 0)
         if not u or float(j.get("t") or 0) < since:
             continue

@@ -38,4 +38,23 @@ st = {x["id"]: x["status"] for x in K._load()["items"]}
 chk(st["c1"] == "open", "a non-robot 'tell' past due is NOT marked broken by the robot rule (left to the work link / lapse)")
 chk(st["c2"] == "broken", "a 'tell' made around a robot test, no result after due -> broken as before")
 chk(st["c3"] == "kept", "a result after the promise -> kept")
+# 2026-12-10: a 'tell' about his own work joins that job; a 'tell' about someone else's event stays his word (never a job)
+K.LOG_DIR = T
+_t = now - 600
+json.dump({"items": [dict(item("kctest_tell_a", 4), what="tell you when your logo is online", t=_t, due=now + 3600),
+                     dict(item("kctest_tell_a", 5), what="tell you when the supplier answers", t=_t, due=now + 3600)]},
+          open(K.LEDGER, "w"))
+AD = []
+judge = lambda s, u: {"work": "logo" in u.split("THE MESSAGE")[0], "why": "test"}
+admit = lambda uid, cid, what, **k: AD.append(what) or {"ok": True, "mid": "mkctesttell", "joined": True}
+K._klog = lambda line: None
+R = dict(K.link_words(now=now, ask=judge, admit=admit, limit=5))
+L = {x["id"]: x for x in K._load()["items"]}
+chk(R.get("c4") == "mkctesttell" and L["c4"]["status"] == "blocked" and AD == ["tell you when your logo is online"],
+    "a 'tell' about his own work joins the job doing it")
+chk(L["c5"]["status"] == "open" and L["c5"].get("link") == "not work" and R.get("c5") == "tell kept open",
+    "a 'tell' about someone else's event stays his open word, never released, never a job")
+chk(K.link_words(now=now + 4000, ask=judge, admit=admit, limit=5) == [], "and it is not read again")
+chk(K.job_outcome("mkctesttell", "kept", "report in chat") == 1 and K._load()["items"][0]["status"] == "kept",
+    "the job delivered -> the 'tell' promise kept")
 print("RESULT %s (%d ok, %d fail)" % ("OK" if not fail else "FAIL", ok, fail))

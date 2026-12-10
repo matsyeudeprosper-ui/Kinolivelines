@@ -360,7 +360,9 @@ def urge_text(x):
     return "AN INTENTION OF YOURS - something you wanted to %s (%s): %s%s" % (
         {"invite": "invite him to", "propose": "propose to him", "show": "show him", "ask": "ask him", "follow_up": "follow up on with him",
          "offer": "offer him", "keep_word": "do because you said you would", "wonder": "ask his view on (your own curiosity)"}.get(x["kind"], "do with him"),
-        time.strftime("%d/%m %H:%M UTC", time.gmtime(float(x["t"]))), x["text"], (" (it comes from: %s)" % x["why"]) if x.get("why") else "")
+        time.strftime("%d/%m %H:%M UTC", time.gmtime(float(x["t"]))), x["text"], (" (it comes from: %s)" % x["why"]) if x.get("why") else "") +         (" - you thought it before what they said since: their last words come first. When they are going through something "
+         "hard right now (a loss, an illness, a shock, exhaustion), an offer, a task or a plan step waits - a friend is simply "
+         "there, or stays quiet; the idea keeps for a better day.")
 
 
 def ids_in(event):
