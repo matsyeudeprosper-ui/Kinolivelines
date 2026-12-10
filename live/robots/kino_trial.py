@@ -327,11 +327,19 @@ def _conversations(day):
     L.append("- Emails sent today: %d; replies from businesses today: %d %s" % (sent_today, rec_today, LIVE_T))
     for t, a, s in sorted(replies)[-8:]:
         L.append("  - %s %s (%s): %s %s" % (_hm(t), name.get(a) or a, a, _cut(s, 70), LIVE_T))
-    wk = [(v[0], a, v[2]) for a, v in last.items() if v[1] == "them"]
+    def _oo(a):                                    # 12-10: a "no thanks" is an answer, not a wait (Kino rightly stays silent)
+        try:
+            return bool(__import__("kino_sales").opted_out(a))
+        except Exception:
+            return False
+    wk = [(v[0], a, v[2]) for a, v in last.items() if v[1] == "them" and not _oo(a)]
+    _no = [a for a, v in last.items() if v[1] == "them" and _oo(a)]
     wt = [(v[0], a, v[2]) for a, v in last.items() if v[1] == "kino"]
     L.append("- Waiting on Kino (they wrote last): %d %s" % (len(wk), LIVE_T))
     for t, a, s in sorted(wk, reverse=True)[:8]:
         L.append("  - %s since %s %s: %s %s" % (name.get(a) or a, _day_of(t), _hm(t), _cut(s, 60), LIVE_T))
+    if _no:
+        L.append("- Said no thanks (opted out, nothing more goes to them): %d %s" % (len(_no), LIVE_T))
     L.append("- Waiting on them (Kino answered last): %d %s" % (len(wt), LIVE_T))
     for t, a, s in sorted(wt, reverse=True)[:5]:
         L.append("  - %s since %s %s %s" % (name.get(a) or a, _day_of(t), _hm(t), LIVE_T))
