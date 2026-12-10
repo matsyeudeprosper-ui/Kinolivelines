@@ -299,13 +299,22 @@ MAX_MONTH_USD = 120.0
 MARGIN_EUR = {"min_price_eur": 25}           # what the client pays per year at least (cost ~10-12 USD -> margin)
 
 
+# 2026-12-10 (owner: test the workflow without charging anyone): SANDBOX = True sends every Registrar call of THIS process to
+# Cloudflare's Registrar Sandbox (.com/.net, no real domain). Only test scripts set it; the app never does.
+SANDBOX = False
+
+
+def _rp():
+    return "registrar-sandbox" if SANDBOX else "registrar"
+
+
 def domain_check(names):
     """[{"name", "ok": registrable here by the API, "usd": first year, "renew_usd", "tier", "why"}] - nothing is bought.
     Authoritative and live (Cloudflare domain-check). Premium names are refused: the API cannot register them."""
     names = [_dom(n) for n in (names if isinstance(names, (list, tuple)) else [names]) if n][:20]
     if not names:
         return []
-    r = _req("POST", "accounts/%s/registrar/domain-check" % _c()["account_id"], {"domains": names})
+    r = _req("POST", "accounts/%s/%s/domain-check" % (_c()["account_id"], _rp()), {"domains": names})
     if r.get("http") or not r.get("success", True):
         raise RuntimeError("domain-check failed: HTTP %s %s" % (r.get("http"), str(r.get("errors"))[:160]))
     out = []
@@ -320,7 +329,7 @@ def domain_check(names):
 
 
 def domain_ideas(q):
-    r = _req("GET", "accounts/%s/registrar/domain-search?q=%s" % (_c()["account_id"], urllib.request.quote(str(q)[:60])))
+    r = _req("GET", "accounts/%s/%s/domain-search?q=%s" % (_c()["account_id"], _rp(), urllib.request.quote(str(q)[:60])))
     return [{"name": x.get("name"), "ok": bool(x.get("registrable")), "usd": (x.get("pricing") or {}).get("registration_cost")}
             for x in ((r.get("result") or {}).get("domains") or [])[:8]]
 
@@ -347,7 +356,7 @@ def buy_domain(domain, approved_rid, contact=None):
 # {"ok", "http", "result", "err", "code"} - the caller decides; nothing here retries a create.
 def _rr(method, path, body=None):
     try:
-        r = _req(method, "accounts/%s/registrar/%s" % (_c()["account_id"], path), body)
+        r = _req(method, "accounts/%s/%s/%s" % (_c()["account_id"], _rp(), path), body)
     except Exception as e:                       # network: the caller must treat the outcome as UNKNOWN, never as failed
         return {"ok": False, "http": 0, "result": None, "err": "network: %s" % str(e)[:160], "code": "network"}
     errs = r.get("errors") or []

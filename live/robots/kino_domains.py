@@ -414,8 +414,9 @@ def registrant(ref, owner="customer", name="", email="", phone="", street="", ci
             return {"ok": False, "why": "missing or wrong: " + ", ".join(miss)}
         addr = {"street": str(street).strip()[:120], "city": str(city).strip()[:60], "postal_code": str(postal).strip()[:16],
                 "country_code": cc}
-        if str(state).strip():
-            addr["state"] = str(state).strip()[:60]
+        # 2026-12-10 (sandbox test): Cloudflare refuses an address without "state" ("missing required properties: state"),
+        # even for countries without states (France) - the city stands in, as registrars usually do
+        addr["state"] = (str(state).strip() or str(city).strip())[:60]
         reg = {"email": str(email).strip()[:120], "phone": ph,
                "postal_info": {"name": " ".join(str(name).split())[:100], "address": addr}}
         if str(org).strip():
