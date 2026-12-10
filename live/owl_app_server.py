@@ -18291,6 +18291,14 @@ def _whop_paid(rec, env):
     loc = rec.get("local") or {}
     if not loc.get("cid"):
         return
+    if env != "production" and str(loc.get("uid") or "").startswith(("kctest", "probe")):
+        # 2026-12-10 (owner: end-to-end test "without spending real money, but exercise the actual mission execution and
+        # delivery"): a TEST account's verified sandbox payment runs the real paid path (card green, job, mission); its income
+        # is booked not-real (kino_income: kctest), never the wallet
+        _chat_job_paid({"kind": "chatjob", "cid": loc["cid"], "uid": loc.get("uid"), "ref": rec.get("mission"),
+                        "what": loc.get("what"), "name": loc.get("name"), "usd": rec.get("gross"), "sandbox": True,
+                        "payment": "whop-sandbox:" + rec["id"]})
+        return
     if env == "production":
         # 2026-12-10: the kino_pay invoice is marked paid ONCE (refunds, the mission's budget, a domain purchase read it); a
         # second settle of the same payment (webhook retry, reconcile) does not start the job again
@@ -18387,7 +18395,7 @@ def _chat_job_paid(x):
         return
 
     _was = {}
-    if x.get("payment") and x.get("payment") != "paypal-confirmed":
+    if x.get("payment") and x.get("payment") != "paypal-confirmed" and not x.get("sandbox"):
         try:
             queue_push("kino", "💶 Paiement reçu (crypto)", "%s a payé %s € pour « %s » - confirmé par NOWPayments, Kino s'y met." % (
                 x.get("name") or x["uid"], x.get("usd"), x.get("what")), path="atelier", tag="paycheck")

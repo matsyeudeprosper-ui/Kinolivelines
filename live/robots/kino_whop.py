@@ -197,6 +197,17 @@ ON_PAID = None                                 # set by the app: (rec, env) -> t
 OWNER_UIDS = ("kino", "std")                   # the owner's own two pages
 
 
+TEST_PREFIX = ("kctest", "probe")
+
+
+def env_for(uid):
+    """2026-12-10 (owner's end-to-end customer test: "a safe test payment mechanism without spending real money"): a test
+    account never meets real money - its card checkouts go to the sandbox even while production is on. Everyone else: env()."""
+    if str(uid or "").startswith(TEST_PREFIX) and _creds("sandbox").get("api_key") and cfg().get("env"):
+        return "sandbox"
+    return env()
+
+
 def allowed(uid, admin=False):
     """THE server-side rule: may a checkout be created for / shown to this account?  (owner 2026-12-08: "verify that the
     owner-only pilot is enforced server-side across all checkout creation pathways, not merely through visibility of the
@@ -205,14 +216,14 @@ def allowed(uid, admin=False):
                    whop.json. Closed is the default: a missing or mistyped flag never opens real card payments.
       sandbox    : the owner's and the test accounts (no real money).
     Both checkout() and checkout_ref() ask this before they talk to Whop, so no caller can create a checkout around it."""
-    e = env()
+    u = str(uid or "")
+    e = env_for(u)
     if not e or not _creds(e).get("api_key"):
         return False
-    u = str(uid or "")
     mine = bool(admin) or u in OWNER_UIDS or u in TEST_UIDS
     if e == "production":
         return mine or cfg().get("production_open") is True
-    return mine or u.startswith(("kctest", "probe"))
+    return mine or u.startswith(TEST_PREFIX)
 
 
 def offer_to(uid, admin=False):
@@ -230,7 +241,7 @@ def checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_
 def _checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect_url=None, local=None, uid=None, admin=False):
     """a chat pay card (its ref and its server-stored price) -> a single-purchase checkout. Same rules as checkout():
     nothing if already paid by Whop or NOWPayments; one open checkout reused"""
-    e = env()
+    e = env_for(uid or (local or {}).get("uid"))
     if not e:
         return {"ok": False, "err": "Whop is not enabled"}
     ref = str(ref)
@@ -480,8 +491,13 @@ def _book(e, rec, hint=""):
 
 
 def reconcile():
-    """every 30 min: open checkouts looked up on Whop - payments missed during an outage are found and settled"""
-    e = env()
+    """every 30 min: open checkouts looked up on Whop - payments missed during an outage are found and settled. 12-10: the
+    sandbox too while production is on (test accounts pay there)"""
+    es = [x for x in dict.fromkeys([env(), "sandbox" if cfg().get("env") else None]) if x]
+    return sum(_reconcile(e) for e in es)
+
+
+def _reconcile(e):
     if not e or not _creds(e).get("api_key"):
         return 0
     found = 0
