@@ -272,13 +272,17 @@
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T19:19:34Z",
+ "updated": "2026-12-10T20:12:46Z",
  "mind": {
-  "pursuing": "comparatif Nantes et CAP sur source officielle à faire dès la reprise, à lui apporter demain ; demander pour la corne",
-  "t": 1796930265.0745533
+  "pursuing": "elle finit son gâteau et je lui ai déjà souhaité bonne soirée ; comparatif Nantes et CAP sur source officielle à faire, demain sans date jurée ; demander pour la corne quand elle revient",
+  "t": 1796933566.6502762
  },
  "held": [],
- "seen_t": 1796930374,
+ "seen_t": 1796933561,
+ "glance": {
+  "t": 1796933516.498941,
+  "text": "on your mind about them: J'ai cassé ma parole : « envoyer le comparatif demandé ». Ça ne devait pas arriver - je le dis, sans excuse. | The number is real but it only counts calls, not whether any of them got me further. Before I read it as a rich stretch of thinking, I should check how many are"
+ },
  "draft": "",
  "doing": null,
  "quick": null,
@@ -297,7 +301,7 @@
   "v": 0.27,
   "e": 0.87,
   "tone": "warm",
-  "ti": 0.63
+  "ti": 0.64
  },
  "view": null,
  "luck": null,
