@@ -19,4 +19,25 @@ companies with staff bikes, but he does not ask for anything. If a need comes up
 - screenshots (*.png): the real Kino Chat page in a headless browser, at milestones
 
 ## INTERVENTIONS
-(none so far)
+None of Kino's words were touched. Every fix below is plumbing, logged in kino_trial (intervene + deploy).
+
+1. **21:02 UTC: card payment refused by Whop** (HTTP 400 "Title is too long (maximum is 30 characters)"). The customer saw
+   "Paiement par carte indisponible". Fix: checkout titles are cut to 30 characters at a word (96b77d51). The customer then
+   pressed the card button again.
+2. **21:15 UTC: paid, but nothing happened.** The sandbox payment (15 EUR, pay_iswCNqI67bweKr) was confirmed and booked
+   (net 10.97 EUR after Whop tax and fees). But the pay card stayed "waiting" and no mission started. Cause: the Whop webhook
+   is settled in the web process, and the "paid -> card green + start the job" hook was only wired in the operations worker.
+   Fix b688b743. The same event was re-queued once (the ledger cannot credit twice). At 21:36 the card turned "Paid" and
+   mission m342badd8 was created. Kino replied by himself.
+3. **The 30-min payment check never ran.** The operations lane needs a fresh owner view (ops_ctx.json), which did not exist,
+   so a missed payment would never be picked up later. Fix 36d4638c: an inbox + reconcile timer in the web process, one pass
+   at a time.
+
+## FINDINGS (not fixed during the test, so the test stays as it was)
+- The pay sheet offers **real** PayPal (paypal.me) and crypto to a test account. Only the card route is sandbox.
+- The card's description is cut at about 160 characters ("...pour chacune ").
+- Whop shows $16.47 for 15 EUR: a US sales tax of 2.50 is added on top (the address was in France). Net to Kino 10.97 EUR.
+- After paying, Whop sends the buyer to chat.kinoverseai.com/kinochat, the sign-up page, not back into their chat.
+- Speed: greeting 35.9 s; two replies took about 70 s (the "would you really do the list?" and the negotiation turns).
+- Kino over-promised once ("I start now") and corrected himself in the same message (no free room left).
+- After payment, the Jobs panel "In progress" tab is empty, because the job is set to start at 23h Nantes time.
