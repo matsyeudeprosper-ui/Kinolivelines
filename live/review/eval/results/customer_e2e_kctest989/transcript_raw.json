@@ -230,39 +230,44 @@
    "one": true,
    "event": true,
    "ekind": "PAYMENT CONFIRMED - they paid 15 EUR for: 25 entreprises de la métropole nantaise (Nantes,"
+  },
+  {
+   "role": "ai",
+   "t": 1796939712,
+   "text": "Ta liste n'est pas prête ce soir, alors que je te la devais aujourd'hui. Je n'ai pas encore d'entreprise de la métropole nantaise que je puisse te donner avec une preuve publique vérifiée : trouver des sources qui les nomment clairement est plus difficile que prévu. Je reprends demain et je te fais un point avant 11 h, avec ce qui est vérifié. Si je ne peux pas arriver à 25 solides, je te donnerai le chiffre exact et je te proposerai d'ajuster le prix.",
+   "mission": "m342badd8",
+   "one": true,
+   "quick": true
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T21:44:59Z",
+ "updated": "2026-12-10T21:55:12Z",
  "mind": {
   "pursuing": "livrer les 25 boîtes avant midi (nombre réel, ajuster le prix si moins) ; demander ensuite des nouvelles de son message au gars du logiciel",
   "t": 1796938567.3589091
  },
  "seen_t": 1796939099,
  "draft": "",
- "doing": {
-  "t": 1796939253.2409458,
-  "since": 1796939253.2409458,
-  "mid": "m342badd8",
-  "icon": "🔎",
-  "text": "Je repère les entreprises nantaises qui roulent à vélo",
-  "trail": [],
-  "step": 1
- },
+ "doing": null,
  "quick": null,
  "whop_card": true,
  "jobs": [
   {
    "id": "m342badd8",
-   "title": "",
-   "stage": "",
+   "title": "25 entreprises vélo à Nantes",
+   "stage": "Recherche des preuves publiques en cours",
    "new": false,
-   "eta": 1796938529,
-   "status": "open",
+   "eta": 1796979288,
+   "status": "working",
    "watch": false,
    "t": 1796938529,
-   "plan": [],
+   "plan": [
+    "Repérer les entreprises de la métropole",
+    "Vérifier la preuve vélo ou forfait mobilités",
+    "Trouver la bonne personne ou le bon poste",
+    "Écrire les accroches et livrer la liste"
+   ],
    "step": 0,
    "end": 0,
    "what": "25 entreprises de la métropole nantaise (Nantes, Saint-Herblain, Rezé, Carquefou, Orvault...) avec vélos de fonction ou forfait mobilités affiché, pour chacune"
@@ -281,7 +286,7 @@
   "v": 0.29,
   "e": 0.99,
   "tone": "warm",
-  "ti": 0.6
+  "ti": 0.58
  },
  "view": null,
  "luck": null,
