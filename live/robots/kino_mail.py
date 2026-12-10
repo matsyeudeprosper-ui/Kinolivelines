@@ -376,6 +376,33 @@ def chat_invite(addr, body):
         return ""
 
 
+def _verdict(j):
+    if not isinstance(j, dict):
+        return False, "the check gave no answer"
+    return bool(j.get("ok")), str(j.get("why") or "")[:300]
+
+
+def _check(text):
+    """2026-12-10 (watch: the owner asked in his chat for a read-only PowerShell line by email - the second mind ran in the
+    desk lane, the day's desk room was used up, it "gave no answer" and the mail was blocked): a mail Kino sends someone
+    is checked from here - the spend guard books it in the jobs lane (like sales replies). Same prompt as kino_post.check;
+    still fail-closed. The guard names the lane by the function that calls the model, so each lane has its own function."""
+    import kino_post as KP, robot_warm as W
+    try:
+        return _verdict(W.ask_json(KP.CHECK, "TEXT:\n" + str(text)[:12000], models=("sonnet",), timeout=120, warm=False))
+    except Exception as e:
+        return False, "the check could not run (%s)" % str(e)[:100]
+
+
+def _check_asked(text):
+    """the person asked for this mail in their conversation: its check is part of answering them (talk lane)"""
+    import kino_post as KP, robot_warm as W
+    try:
+        return _verdict(W.ask_json(KP.CHECK, "TEXT:\n" + str(text)[:12000], models=("sonnet",), timeout=120, warm=False))
+    except Exception as e:
+        return False, "the check could not run (%s)" % str(e)[:100]
+
+
 def send(to, subject, body, why="", files=None):
     """he writes: to an allowed contact it goes now; to someone new it waits for the owner's yes"""
     a = email.utils.parseaddr(to)[1].lower()
@@ -384,8 +411,7 @@ def send(to, subject, body, why="", files=None):
     if a in contacts():
         if a != OWNER_EMAIL:                       # 2026-11-01: a mail to a client goes through the same second mind as his posts
             try:
-                import kino_post as KP, robot_warm as W
-                ok, why2 = KP.check(W, "EMAIL to %s\nSubject: %s\n\n%s" % (a, subject, body))
+                ok, why2 = (_check_asked if why == "asked in the conversation" else _check)("EMAIL to %s\nSubject: %s\n\n%s" % (a, subject, body))
                 if not ok:
                     return {"ok": False, "why": "not sent - the check said: %s" % why2}
             except Exception:

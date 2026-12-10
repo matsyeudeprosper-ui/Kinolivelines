@@ -112,7 +112,7 @@ def lane_of(src="", tag="", job="", member=False):
     if any(src.startswith(a) for a in ANALYSERS):
         return "analysers"
     # 2026-12-07: a homepage visitor's reply (kino_meet) is talk too - small model, its own hard caps in kino_meet
-    if src.startswith(("kino_one:turn", "robot_chat", "kino_meet:")) or (member and member_of(tag)):
+    if src.startswith(("kino_one:turn", "robot_chat", "kino_meet:", "kino_mail:_check_asked")) or (member and member_of(tag)):
         return "talk"
     # 2026-12-08 (owner screenshot: a job card said only "Ta demande / Reçue, je m'y mets" for hours): naming a job, its plan,
     # its stage and its language were booked as his inner life - that share was used up, so every new card stayed blank.
@@ -121,7 +121,7 @@ def lane_of(src="", tag="", job="", member=False):
         return "jobs"
     # 2026-12-09 (owner: "Commercial replies and warm opportunities must take priority"): customer business (sales replies,
     # offers, the register; judging a paid bounty) is work that earns - it never waits behind his optional desk work. Same total ceiling.
-    if src.startswith(("kino_sales", "kino_register", "kino_bounty", "kino_income")):
+    if src.startswith(("kino_sales", "kino_register", "kino_bounty", "kino_income", "kino_mail")):   # 12-10: + his mails to people
         return "jobs"
     if src.split(":")[0] in DESK or tag[:-4] in DESK:
         return "desk"

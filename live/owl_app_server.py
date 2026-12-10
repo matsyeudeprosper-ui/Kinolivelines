@@ -25176,7 +25176,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 if len(_pm) == 3 and "@" in _pm[0] and not _nd:
                     _rm = __import__("kino_mail").send(_pm[0], _pm[1], _pm[2], why="asked in the conversation", files=_fa or None)
                     _KO._log(cid, "EMAIL", "%s -> %s" % (_pm[0], _rm))
-                    if c.get("app") == "kinochat" and isinstance(_rm, dict):
+                    if isinstance(_rm, dict) and (c.get("app") == "kinochat" or not _rm.get("ok")):   # 12-10 watch: a failed mail is told in every chat
                         _fr2 = _rc().member_lang(c, "fr") != "en"
                         if not _rm.get("ok"):                 # 2026-11-08: never silent - he and they both see it
                             _tx = (("Mail à %s non envoyé." % _pm[0]) if _fr2 else ("Email to %s not sent." % _pm[0]))
