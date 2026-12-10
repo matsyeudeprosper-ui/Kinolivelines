@@ -410,3 +410,44 @@ html.ui2 .tssw button i{width:26px;height:26px;border-radius:13px;background:#ff
 html.ui2 .tssw button[aria-checked="true"] i{background:#04210f}
 html.ui2 .tsrow2{display:flex;gap:10px;margin:0 0 12px}
 html.ui2 .tsb2{flex:1;height:44px;border-radius:14px;border:1px solid var(--k-line2);background:none;color:var(--k-ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+/* 2026-12-10 Projects view inside the Topics panel (mobile first, expandable cards, checklist with honest statuses) */
+html.ui2 .pjseg{margin:0 0 12px}
+html.ui2 .pjcard{margin:0 0 10px;border-radius:var(--r-3);background:var(--k-glass2);border:1px solid var(--k-line);overflow:hidden}
+html.ui2 .pjcard.on{border-color:color-mix(in srgb,var(--k-acc) 45%,transparent)}
+html.ui2 .pjhd{display:flex;flex-direction:column;gap:9px;width:100%;padding:16px;border:0;background:none;color:var(--k-ink);font:inherit;text-align:left;cursor:pointer}
+html.ui2 .pjchev{margin-left:auto;flex:none;color:var(--k-mut);transition:transform .2s var(--k-ease)}
+html.ui2 .pjchev svg{width:18px;height:18px}
+html.ui2 .pjcard.open .pjchev{transform:rotate(180deg)}
+html.ui2 .pjnop{font-size:12.5px;color:var(--k-mut)}
+html.ui2 .pjnow,html.ui2 .pjnext{display:flex;gap:8px;margin:0;font-size:14px;line-height:1.4}
+html.ui2 .pjnow span,html.ui2 .pjnext span{flex:none;width:18px;text-align:center}
+html.ui2 .pjnext{color:var(--k-ink);opacity:.86}
+html.ui2 .pjnext em{font-style:normal;white-space:nowrap;color:var(--k-mut);font-size:12.5px}
+html.ui2 .pjmeta{display:flex;flex-wrap:wrap;gap:6px}
+html.ui2 .pjmeta span{font-size:12px;padding:3px 9px;border-radius:10px;background:var(--k-line);color:var(--k-mut)}
+html.ui2 .pjbody{padding:0 16px 16px}
+html.ui2 .pjlist{display:flex;flex-direction:column;gap:2px}
+html.ui2 .pjst{border-radius:12px}
+html.ui2 .pjsr{display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px 6px;border:0;background:none;color:var(--k-ink);font:inherit;text-align:left;cursor:pointer;border-radius:12px;min-height:44px}
+html.ui2 .pjsr:active{background:var(--k-line)}
+html.ui2 .pjic{flex:none;width:22px;text-align:center;font-size:15px;line-height:20px}
+html.ui2 .pj-todo .pjic{color:var(--k-mut);font-size:17px}
+html.ui2 .pjtx{display:flex;flex-direction:column;gap:2px;min-width:0}
+html.ui2 .pjtx b{font-size:14.5px;font-weight:500;line-height:1.35}
+html.ui2 .pjtx small{font-size:12.5px;color:var(--k-mut);line-height:1.35}
+html.ui2 .pj-done .pjtx b{text-decoration:line-through;opacity:.6}
+html.ui2 .pj-cancelled .pjtx b{text-decoration:line-through;opacity:.45}
+html.ui2 .pj-cancelled .pjic{opacity:.5}
+html.ui2 .pj-blocked .pjtx small{color:#F2A65A}
+html.ui2 .pj-suggested .pjtx b{font-style:italic}
+html.ui2 .pjsa{display:flex;flex-wrap:wrap;gap:6px;padding:0 6px 10px 38px}
+html.ui2 .pjsa button,html.ui2 .pjctl button{height:36px;padding:0 12px;border-radius:12px;border:1px solid var(--k-line2);background:none;color:var(--k-ink);font:inherit;font-size:13px;cursor:pointer}
+html.ui2 .pjgone{margin:8px 0 0;color:var(--k-mut);font-size:13px}
+html.ui2 .pjgone summary{cursor:pointer;padding:6px 2px}
+html.ui2 .pjsug{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;border:1px dashed var(--k-line2);margin:0 0 12px}
+html.ui2 .pjsug p{margin:0;font-size:14px}
+html.ui2 .pjmoney{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+html.ui2 .pjmoney div{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:14px;background:var(--k-line)}
+html.ui2 .pjmoney b{font-size:17px}
+html.ui2 .pjmoney small{font-size:12px;color:var(--k-mut)}
+html.ui2 .pjctl{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 0}

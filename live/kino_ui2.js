@@ -239,7 +239,9 @@ function thCard(x){var foc=TH&&x.sid===TH.focus;
   esc(x.sensitive?T('Privé · Kino n’en parle que si tu commences','Private · Kino only talks about it if you start'):((x.nature?x.nature+' · ':'')+thSince(x.t0)))+'</small></span><span class="tsag">'+thAgo(x.t)+'</span></div>'+
   (!x.sensitive&&x.last&&x.last_kind!=='new'?'<p>'+esc(x.last.slice(0,140))+'</p>':'')+thBar(x.progress,1)+'</button>'}
 R.threads=function(soft){var b=body('threads');
+ if(THV==='projects'){return pjRender(b,soft)}
  if(THD){return thDetail(b,soft)}
+ if(!soft&&!PJ)pjLoad().then(function(){var z=b.querySelector('.pjseg');if(z&&THV==='topics')z.outerHTML=pjSeg()}).catch(function(){});
  if(!soft){clearTimeout(THT);thLoad().then(function(){b._e=0;if(STACK.indexOf('threads')>=0)R.threads(1)}).catch(function(){b._e=1;if(STACK.indexOf('threads')>=0)R.threads(1)})}
  var h='',now=Date.now()/1000,N={active:0,dormant:0,resolved:0,archived:0},chips;
  if(!TH){h=b._e?err('threads'):sk(4)}
@@ -257,9 +259,97 @@ R.threads=function(soft){var b=body('threads');
   h+='<p class="kn">'+T('Tes sujets restent entre nous. Tu peux tout corriger, archiver ou effacer.','Your subjects stay between us. You can correct, archive or erase anything.')+(A.length?' <button class="tslink" data-th="exportall">'+T('Tout exporter','Export everything')+'</button>':'')+'</p>'}
  chips='<div class="tschips">'+['active','dormant','resolved','archived'].map(function(s){return '<button class="tschip'+(THF===s&&!THQ?' on':'')+'" data-th="filter" data-f="'+s+'">'+thSt(s)+(TH&&N[s]?' · '+N[s]:'')+'</button>'}).join('')+'</div>';
  if(soft){var z=b.querySelector('.kres'),cz=b.querySelector('.tschips');if(z){z.innerHTML=h;if(cz)cz.outerHTML=chips;return}}
- b.innerHTML='<p class="tsintro">'+T('Les sujets de ta vie que Kino suit avec toi. Rien à réexpliquer.','The subjects of your life Kino follows with you. Nothing to explain twice.')+'</p>'+
+ b.innerHTML=pjSeg()+'<p class="tsintro">'+T('Les sujets de ta vie que Kino suit avec toi. Rien à réexpliquer.','The subjects of your life Kino follows with you. Nothing to explain twice.')+'</p>'+
   '<label class="tssearch">'+ic('search')+'<input type="search" autocomplete="off" aria-label="'+T('Chercher','Search')+'" placeholder="'+T('Chercher : « mon déménagement », « maman »…','Search: “my move”, “mum”…')+'" value="'+esc(THQ)+'"></label>'+chips+'<div class="kres">'+h+'</div>';
  b.querySelector('.tssearch input').oninput=function(){THQ=this.value.trim();clearTimeout(THT);THT=setTimeout(function(){thLoad().then(function(){R.threads(1)}).catch(function(){})},350)}};
+// ---- 2026-12-10 Projects (owner: "Automatic Project Organisation and Management"): the objectives Kino recognised and
+// organises on his own, inside the Topics panel. One record per project (his board); jobs and payments are read live.
+// Chat stays first: "Continue with Kino" goes back to the chat with the project first in his mind.
+var THV='topics',PJ=null,PJF='active',PJO='',PJS='';
+function pjLoad(){return post('kino_projects',{act:'list'}).then(function(j){if(!j||!j.ok)throw 0;PJ=j;return j})}
+function pjSeg(){var n=PJ?(PJ.projects||[]).filter(function(p){return p.state==='active'||p.state==='suggested'}).length:0;
+ return '<div class="kseg pjseg"><button data-pj="view" data-v="topics"'+(THV==='topics'?' class="on"':'')+'>'+T('Sujets','Topics')+'</button><button data-pj="view" data-v="projects"'+(THV==='projects'?' class="on"':'')+'>'+T('Projets','Projects')+(n?' · '+n:'')+'</button></div>'}
+var PJ_IC={suggested:['💡',T('Suggéré','Suggested')],todo:['○',T('Pas commencé','Not started')],progress:['🔵',T('En cours','In progress')],
+ awaiting:['🕒',T('En attente','Waiting')],blocked:['⚠️',T('Bloqué','Blocked')],done:['✅',T('Fait','Done')],cancelled:['⊘',T('Plus nécessaire','No longer needed')]};
+function pjGrp(s){return s==='suggested'?'active':s==='cancelled'?'archived':s}
+function pjSt(s){return {active:T('En cours','Active'),paused:T('En pause','Paused'),completed:T('Terminés','Completed'),archived:T('Archivés','Archived'),
+ suggested:T('Idée de Kino','Kino’s idea'),cancelled:T('Annulé','Cancelled')}[s]||s}
+function pjEur(v){return (Math.round(v*100)/100).toString().replace('.',EN?'.':',')+' €'}
+function pjDate(t){try{return new Date(t*1000).toLocaleDateString(EN?'en-GB':'fr-FR',{day:'numeric',month:'short'})}catch(e){return ''}}
+function pjBy(s){return s.by==='them'?T('par toi','by you'):s.by==='provider'?T('par un prestataire','by a provider'):T('par Kino','by Kino')}
+function pjStep(p,s){var ic=PJ_IC[s.ui]||PJ_IC.todo,sub=[pjBy(s)],open=PJS===p.id+'.'+s.n;
+ if(s.ui==='awaiting')sub.push(s.status==='needs_yes'?(s.cost?T('attend ton accord et le paiement','waiting for your yes and payment'):T('attend ton accord','waiting for your yes')):(s.why||T('attend une réponse','waiting for an answer')));
+ else if(s.why&&s.ui!=='done')sub.push(s.why);
+ if(s.job)sub.push(T('travail ','job ')+(s.job.paid?T('payé ','paid ')+pjEur(s.job.eur):s.job.eur?pjEur(s.job.eur):T('gratuit','free'))+' · '+esc(s.job.status||''));
+ else if(s.cost&&s.ui!=='done'&&s.ui!=='cancelled')sub.push(pjEur(s.cost.eur)+T(' · facultatif, rien n’est acheté',' · optional, nothing is bought'));
+ if(s.due)sub.push((s.late?'⚠️ ':'')+T('pour le ','by ')+pjDate(s.due));
+ if(s.ui==='done'&&s.ev)sub.push('✓ '+s.ev);
+ var acts='';if(open){var A=[];
+  if(s.ui==='suggested')A.push(['step_accept',T('D’accord','Yes, do it')]);
+  if(s.ui!=='done'&&s.ui!=='cancelled')A.push(['step_done',T('C’est fait','It’s done')]);
+  if(s.ui!=='cancelled'&&s.ui!=='done')A.push(['step_cancel',T('Pas nécessaire','Not needed')]);
+  if(s.ui==='done'||s.ui==='cancelled')A.push(['step_reopen',T('Rouvrir','Reopen')]);
+  A.push(['step_edit',T('Modifier','Edit')]);
+  acts='<div class="pjsa">'+A.map(function(a){return '<button data-pj="'+a[0]+'" data-id="'+p.id+'" data-n="'+s.n+'">'+a[1]+'</button>'}).join('')+'</div>'}
+ return '<div class="pjst pj-'+s.ui+'"><button class="pjsr" data-pj="stepmenu" data-id="'+p.id+'" data-n="'+s.n+'" aria-expanded="'+(open?'true':'false')+'"><span class="pjic" title="'+ic[1]+'" aria-label="'+ic[1]+'">'+ic[0]+'</span><span class="pjtx"><b>'+esc(s.step)+'</b><small>'+sub.map(esc).join(' · ')+'</small></span></button>'+acts+'</div>'}
+function pjCard(p){var o=PJO===p.id,pg=p.progress,sub=[];
+ if(p.state!=='active')sub.push(pjSt(p.state));
+ if(p.due)sub.push((p.late?'⚠️ ':'')+T('échéance ','deadline ')+pjDate(p.due));
+ if(p.money.agreed_eur)sub.push(pjEur(p.money.agreed_eur)+T(' payés',' paid'));
+ var h='<div class="pjcard'+(o?' open':'')+(p.focus?' on':'')+'"><button class="pjhd" data-pj="toggle" data-id="'+p.id+'" aria-expanded="'+(o?'true':'false')+'">'+
+  '<div class="tshd">'+thTile({title:p.name,nature:p.goal})+'<span class="tsti"><b>'+esc(p.name)+'</b><small>'+esc(p.goal||p.need||'')+'</small></span><span class="pjchev">'+I('<path d="m6 9 6 6 6-6"/>')+'</span></div>'+
+  (pg?thBar(pg,1):'<div class="pjnop">'+T('Kino prépare le plan','Kino is working out the plan')+'</div>')+
+  (p.now&&p.now.length?'<p class="pjnow"><span>🔵</span>'+esc(T('En ce moment : ','Now: ')+p.now[0])+'</p>':'')+
+  (p.next?'<p class="pjnext"><span>→</span>'+esc(T('Ensuite : ','Next: ')+p.next.step)+' <em>'+esc(pjBy(p.next))+'</em></p>':'')+
+  (sub.length?'<div class="pjmeta">'+sub.map(function(x){return '<span>'+esc(x)+'</span>'}).join('')+'</div>':'')+'</button>';
+ if(o){h+='<div class="pjbody">';
+  if(p.goal)h+='<div class="tsbox"><div class="tsk">'+T('L’objectif','The objective')+'</div><p>'+esc(p.goal)+'</p></div>';
+  if(p.state==='suggested')h+='<div class="pjsug"><p>'+T('C’est une idée de Kino : rien ne démarre sans ton accord.','This is Kino’s idea: nothing starts without your yes.')+'</p><button class="tsb2" data-pj="accept" data-id="'+p.id+'">'+T('D’accord, on y va','Yes, let’s do it')+'</button></div>';
+  var S=p.steps||[],live=S.filter(function(s){return s.ui!=='cancelled'}),gone=S.filter(function(s){return s.ui==='cancelled'});
+  h+='<div class="tsh">'+T('Les étapes','The steps')+'</div><div class="pjlist">'+(live.length?live.map(function(s){return pjStep(p,s)}).join(''):'<p class="kn">'+T('Pas encore d’étapes.','No steps yet.')+'</p>')+'</div>';
+  if(gone.length)h+='<details class="pjgone"><summary>'+T('Plus nécessaires','No longer needed')+' · '+gone.length+'</summary>'+gone.map(function(s){return pjStep(p,s)}).join('')+'</details>';
+  h+='<button class="tslink" data-pj="add" data-id="'+p.id+'">+ '+T('Ajouter une étape','Add a step')+'</button>';
+  if(p.ahead&&p.ahead.length)h+='<div class="tsh">'+T('Ce que Kino voit venir','What Kino sees coming')+'</div><div class="kgrp">'+p.ahead.map(function(a){return '<div class="kmem"><span>'+esc(a)+'</span></div>'}).join('')+'</div>';
+  if(p.money.agreed_eur||p.money.suggested_eur)h+='<div class="tsh">'+T('L’argent','Money')+'</div><div class="pjmoney"><div><b>'+pjEur(p.money.agreed_eur)+'</b><small>'+T('convenu et payé','agreed and paid')+'</small></div><div><b>'+pjEur(p.money.suggested_eur)+'</b><small>'+T('possible plus tard · rien n’est acheté','possible later · nothing is bought')+'</small></div></div>';
+  if(p.jobs&&p.jobs.length)h+='<div class="tsh">'+T('Travaux liés','Linked jobs')+'</div><div class="kgrp">'+p.jobs.map(function(m){return row('work',esc(m.title||m.id),esc((m.paid?T('payé · ','paid · '):'')+(m.status||'')),'jobs')}).join('')+'</div>';
+  if(p.last_done)h+='<p class="kn">'+T('Dernier pas prouvé : ','Last proven step: ')+esc(p.last_done.step)+(p.last_done.t?' · '+dayOf(p.last_done.t).toLowerCase():'')+'</p>';
+  if(p.state!=='archived'&&p.state!=='cancelled')h+='<button class="tsgo" data-pj="resume" data-id="'+p.id+'">'+ic('chat')+T('Continuer avec Kino','Continue with Kino')+'</button>';
+  h+='<div class="tssw"><span><b>'+T('Kino peut relancer','Kino may follow up')+'</b><small>'+(p.follow?T('Il te dira quand quelque chose change','He tells you when something changes'):T('Seulement quand tu en parles','Only when you bring it up'))+'</small></span><button role="switch" aria-checked="'+(p.follow?'true':'false')+'" aria-label="'+T('Kino peut relancer','Kino may follow up')+'" data-pj="'+(p.follow?'follow_off':'follow_on')+'" data-id="'+p.id+'"><i></i></button></div>';
+  h+='<div class="pjctl">'+
+   (p.state==='paused'?'<button data-pj="resume_p" data-id="'+p.id+'">'+T('Reprendre','Resume')+'</button>':p.state==='active'||p.state==='suggested'?'<button data-pj="pause" data-id="'+p.id+'">'+T('Mettre en pause','Pause')+'</button>':'')+
+   '<button data-pj="rename" data-id="'+p.id+'">'+T('Renommer','Rename')+'</button>'+
+   (p.state==='archived'?'<button data-pj="unarchive" data-id="'+p.id+'">'+T('Désarchiver','Unarchive')+'</button>':'<button data-pj="archive" data-id="'+p.id+'">'+T('Archiver','Archive')+'</button>')+
+   (p.state==='cancelled'?'<button data-pj="restore" data-id="'+p.id+'">'+T('Rétablir','Restore')+'</button>':'<button data-pj="cancel" data-id="'+p.id+'">'+T('Annuler le projet','Cancel project')+'</button>')+
+   '<button data-pj="not_project" data-id="'+p.id+'">'+T('Ce n’est pas un projet','Not a project')+'</button></div>';
+  h+='</div>'}
+ return h+'</div>'}
+function pjRender(b,soft){
+ if(!soft){pjLoad().then(function(){b._e=0;if(STACK.indexOf('threads')>=0&&THV==='projects')pjRender(b,1)}).catch(function(){b._e=1;if(STACK.indexOf('threads')>=0&&THV==='projects')pjRender(b,1)})}
+ var h='',N={active:0,paused:0,completed:0,archived:0};
+ if(!PJ){h=b._e?err('threads'):sk(3)}
+ else{var A=PJ.projects||[];A.forEach(function(p){N[pjGrp(p.state)]=(N[pjGrp(p.state)]||0)+1});
+  var L=A.filter(function(p){return pjGrp(p.state)===PJF});
+  h+=L.map(pjCard).join('');
+  if(!L.length)h+=empty('nodes',PJF==='active'?T('Aucun projet en cours. Quand tu me parles d’un vrai objectif (ouvrir un salon, déménager, un diplôme, lancer un produit…), je le reconnais et je l’organise ici tout seul. Tu n’as rien à gérer.','No project yet. When you tell me about a real objective (opening a salon, moving, a degree, launching a product…), I recognise it and organise it here on my own. Nothing for you to manage.'):T('Rien ici pour l’instant.','Nothing here yet.'));
+  h+='<p class="kn">'+T('Une étape n’est cochée que quand c’est prouvé. Un prix affiché n’est jamais un achat : rien n’est payé sans ton accord.','A step is ticked only when it is proven. A price shown is never a purchase: nothing is paid without your yes.')+'</p>'}
+ var chips='<div class="tschips">'+['active','paused','completed','archived'].map(function(s){return '<button class="tschip'+(PJF===s?' on':'')+'" data-pj="filter" data-f="'+s+'">'+pjSt(s)+(PJ&&N[s]?' · '+N[s]:'')+'</button>'}).join('')+'</div>';
+ var y=b.scrollTop;
+ b.innerHTML=pjSeg()+'<p class="tsintro">'+T('Ce que tu construis, et où ça en est. Kino organise, tu décides.','What you are building, and where it stands. Kino organises, you decide.')+'</p>'+chips+'<div class="kres">'+h+'</div>';
+ if(soft)b.scrollTop=y}
+function pjDo(b2,then){return post('kino_projects',b2).then(function(j){if(!j||!j.ok)throw 0;return then?then(j):pjLoad().then(function(){pjRender(body('threads'),1)})}).catch(function(){alert(T('Ça n’a pas marché, réessaie.','That did not work, try again.'))})}
+function pjAct(x){var a=x.dataset.pj,id=x.dataset.id||'',n=+(x.dataset.n||0),v,p=PJ&&(PJ.projects||[]).filter(function(q){return q.id===id})[0];
+ if(a==='view'){THV=x.dataset.v;THD=null;R.threads();return}
+ if(a==='filter'){PJF=x.dataset.f||'active';PJO='';pjRender(body('threads'),1);return}
+ if(a==='toggle'){PJO=PJO===id?'':id;PJS='';pjRender(body('threads'),1);return}
+ if(a==='stepmenu'){PJS=PJS===id+'.'+n?'':id+'.'+n;pjRender(body('threads'),1);return}
+ if(a==='resume'){pjDo({act:'focus',id:id},function(){closeAll();if(typeof tx!=='undefined'&&typeof send==='function'&&p){tx.value=T('On reprend le projet : ','Let us pick up the project: ')+p.name;send()}});return}
+ if(a==='resume_p'){pjDo({act:'resume',id:id});return}
+ if(a==='rename'){v=prompt(T('Nouveau nom :','New name:'),p&&p.name||'');if(v&&v.trim())pjDo({act:'rename',id:id,text:v.trim()});return}
+ if(a==='add'){v=prompt(T('Quelle étape ajouter ?','Which step should be added?'));if(v&&v.trim())pjDo({act:'add',id:id,text:v.trim()});return}
+ if(a==='step_edit'){var s=p&&(p.steps||[]).filter(function(q){return q.n===n})[0];v=prompt(T('L’étape :','The step:'),s&&s.step||'');if(v&&v.trim())pjDo({act:'step_edit',id:id,n:n,text:v.trim()});return}
+ if(a==='cancel'){if(!confirm(T('Annuler ce projet ? Kino arrête d’y travailler. Tu pourras le rétablir.','Cancel this project? Kino stops working on it. You can restore it.')))return}
+ if(a==='not_project'){if(!confirm(T('Ce n’est pas un projet ? Il quitte cette liste, Kino s’en souvient comme d’un simple besoin.','Not a project? It leaves this list; Kino keeps it as a simple need.')))return;PJO=''}
+ if(['pause','archive','unarchive','cancel','restore','follow_on','follow_off','accept','not_project','step_accept','step_done','step_cancel','step_reopen'].indexOf(a)>=0){PJS='';pjDo({act:a,id:id,n:n});return}}
 function thSec(t,L,f){L=(L||[]).filter(Boolean);if(!L.length)return '';return '<div class="tsh">'+t+'</div><div class="kgrp">'+L.map(function(x){return '<div class="kmem"><span>'+(f?f(x):esc(x.text))+'</span></div>'}).join('')+'</div>'}
 function thWho(x){return esc((x.who==='kino'?'Kino : ':x.who==='them'?T('Toi : ','You: '):'')+x.text)}
 function thKinds(){return {news:['#6CB4FF',T('Nouvelle','News')],development:['#6CB4FF',T('Étape','Step')],milestone:['#3DDC97',T('Étape franchie','Milestone')],decision:['#3DDC97',T('Décision','Decision')],
@@ -367,6 +457,7 @@ document.addEventListener('click',function(e){var p=e.target.closest('.kp');if(!
  if((x=t.closest('[data-go]'))){var g=x.dataset.go;closeTop();if(g==='chat')closeAll();else open(g);return}
  if((x=t.closest('[data-tab]'))){TAB=x.dataset.tab;R.jobs(1);return}
  if((x=t.closest('[data-retry]'))){body(x.dataset.retry)._e=0;R[x.dataset.retry]();return}
+ if((x=t.closest('[data-pj]'))){pjAct(x);return}
  if((x=t.closest('[data-th]'))){thAct(x);return}
  if((x=t.closest('[data-mk]'))){MEMK=x.dataset.mk||null;R.mem(1);return}
  if((x=t.closest('[data-kd]'))){if(!confirm(T('Kino oubliera cette information. Sûr ?','Kino will forget this. Sure?')))return;var k=MEMK;post('kino_mem',{kind:x.dataset.kd,i:+x.dataset.ki,act:'del'}).then(function(){return getJ('kino_data')}).then(function(D){MEM=D;MEMK=k;R.mem(1)}).catch(function(){toast(T('Hors ligne.','Offline.'))});return}

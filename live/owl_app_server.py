@@ -32969,6 +32969,40 @@ def kino_threads(user, body):
     return {"ok": bool(ok)}
 
 
+_PJ_SYNCING = set()
+
+
+def kino_projects(user, body):
+    """2026-12-10 (owner: "Automatic Project Organisation and Management"): the member's Projects view inside the Topics
+    panel - their own board only (the session's id, never one from the request), derived live from kino_board + their jobs
+    in kino_missions; their controls: pause, resume, archive, cancel, follow-ups on/off, rename, accept, add / edit / cancel /
+    reopen / done a step, make it a project or not, continue with Kino (focus)."""
+    _rc()
+    import kino_board as _KBj
+    uid = user.get("id")
+    act = str(body.get("act") or "list")[:20]
+    bid = str(body.get("id") or "")[:8]
+    if act in ("list", "get"):
+        if uid not in _PJ_SYNCING:                  # linking jobs to steps reads meaning: in the background, never before the list
+            _PJ_SYNCING.add(uid)
+
+            def _sync(uid=uid):
+                try:
+                    _KBj.sync(uid)
+                except Exception:
+                    pass
+                finally:
+                    _PJ_SYNCING.discard(uid)
+            threading.Thread(target=_sync, daemon=True).start()
+        C = _KBj.project_cards(uid)
+        if act == "get":
+            c = next((x for x in C if x["id"] == bid), None)
+            return {"ok": bool(c), "project": c}
+        return {"ok": True, "projects": C}
+    ok = _KBj.control(uid, bid, act, text=str(body.get("text") or "")[:200], n=int(body.get("n") or 0))
+    return {"ok": bool(ok), "project": next((x for x in _KBj.project_cards(uid) if x["id"] == bid), None) if ok else None}
+
+
 def _ui2_preview(user):
     """accounts that see the approved interface before everyone (the app cannot type ?ui=2): ids listed in kino_ui2_for.json"""
     try:
@@ -41155,7 +41189,7 @@ class H(BaseHTTPRequestHandler):
                                               "chat_start", "chat_send", "chat_edit", "chat_test", "chat_check", "chat_fires", "chat_fires_vote",
                                               "chat_chart", "chat_show", "chat_demo", "chat_open", "chat_image", "ai_nudge_seen",
                                               "kino_forget", "chat_react", "kino_directive", "chat_explain", "chat_apply", "chart_seen", "chart_chat", "chat_order", "chat_relation", "chat_auto", "page_seen",
-                                              "chat_ghost", "kino_preflight", "kino_correct", "kino_portrait", "chat_typing", "chat_gig", "gig_optin", "reach_map", "ui_panels", "kino_threads", "opt_photos", "kino_adopt", "kino_mem", "chat_undo", "chat_doc", "chat_manage", "kino_ways", "chat_why", "chat_luck_cancel", "kino_wish",
+                                              "chat_ghost", "kino_preflight", "kino_correct", "kino_portrait", "chat_typing", "chat_gig", "gig_optin", "reach_map", "ui_panels", "kino_threads", "kino_projects", "opt_photos", "kino_adopt", "kino_mem", "chat_undo", "chat_doc", "chat_manage", "kino_ways", "chat_why", "chat_luck_cancel", "kino_wish",
                                               "replay_get", "replay_bars", "replay_save", "replay_list", "replay_robot", "school", "robot_rules_vis", "live_session", "live_end", "kino_pref", "chat_search", "live_costs", "voice_wallet", "voice_buy", "msg_pack_buy", "chat_msg_edit", "chat_pin", "chat_like", "chat_ghosts", "share_make", "live_facts", "live_act", "chat_audio", "chat_msg_del", "agenda", "robots_tidy", "live_spec", "live_pos", "live_side", "live_spark", "live_ahead", "research_board", "robot_risk", "test_guess"):
             _ru = user_by_token(_parts[0])
             # 2026-10-27: Kino's routes for every member; building / testing robots by hand, markets, research = Pro and up
@@ -41182,7 +41216,7 @@ class H(BaseHTTPRequestHandler):
                        "chat_react": chat_react, "kino_directive": kino_directive,
                        "chat_explain": chat_explain, "chat_apply": chat_apply, "chart_seen": chart_seen, "chart_chat": chart_chat, "chat_order": chat_order, "chat_relation": chat_relation, "chat_auto": chat_auto, "page_seen": page_seen, "chat_ghost": chat_ghost,
                        "kino_preflight": kino_preflight, "kino_correct": kino_correct, "kino_portrait": kino_portrait,
-                       "chat_typing": chat_typing, "chat_gig": chat_gig, "gig_optin": gig_optin, "reach_map": reach_map, "ui_panels": ui_panels, "kino_threads": kino_threads, "opt_photos": opt_photos, "kino_adopt": kino_adopt, "kino_mem": kino_mem, "chat_undo": chat_undo, "chat_doc": chat_doc, "chat_manage": chat_manage, "kino_ways": kino_ways_api, "chat_why": chat_why, "chat_luck_cancel": chat_luck_cancel, "kino_wish": kino_wish, "kino_req": kino_req, "kino_post_switch": kino_post_switch,
+                       "chat_typing": chat_typing, "chat_gig": chat_gig, "gig_optin": gig_optin, "reach_map": reach_map, "ui_panels": ui_panels, "kino_threads": kino_threads, "kino_projects": kino_projects, "opt_photos": opt_photos, "kino_adopt": kino_adopt, "kino_mem": kino_mem, "chat_undo": chat_undo, "chat_doc": chat_doc, "chat_manage": chat_manage, "kino_ways": kino_ways_api, "chat_why": chat_why, "chat_luck_cancel": chat_luck_cancel, "kino_wish": kino_wish, "kino_req": kino_req, "kino_post_switch": kino_post_switch,
                        "replay_get": replay_get, "replay_bars": replay_bars, "school": school, "robot_rules_vis": robot_rules_vis, "replay_save": replay_save, "replay_list": replay_list, "replay_robot": replay_robot, "live_session": live_session, "live_end": live_end, "kino_pref": kino_pref, "chat_search": chat_search, "live_costs": live_costs, "voice_wallet": voice_wallet, "voice_buy": voice_buy, "msg_pack_buy": msg_pack_buy,
                        "chat_msg_edit": chat_msg_edit, "chat_pin": chat_pin, "chat_like": chat_like, "chat_ghosts": chat_ghosts,
                        "share_make": share_make, "live_facts": live_facts, "live_act": live_act, "chat_audio": chat_audio, "chat_msg_del": chat_msg_del, "agenda": agenda, "robots_tidy": robots_tidy, "live_spec": live_spec, "live_pos": live_pos, "live_side": live_side, "live_spark": live_spark, "live_ahead": live_ahead, "research_board": research_board, "robot_risk": robot_risk, "test_guess": test_guess}[_parts[1]]

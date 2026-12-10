@@ -158,12 +158,23 @@ def emails(since, en):
             back += 1
     if not sent and not back:
         return ""
+    try:                                       # 2026-12-10 (watch: asked "did you email prospects today?" he said "I can't see from
+        import kino_sales as _KS               # here who they went to") - the businesses, from his own sales record
+        for p in _KS._j(_KS.STORE, {"items": []})["items"]:
+            S = sorted(float(x.get("t") or 0) for x in p.get("sent") or [])
+            for i, t in enumerate(S):
+                if t >= since:
+                    names.append((t, "%s (%s, %s)" % (p.get("name") or "?", p.get("country") or "?",
+                                                     ("first email" if en else "premier e-mail") if i == 0 else ("follow-up" if en else "relance"))))
+        names = [n for _, n in sorted(names, reverse=True)[:6]]
+    except Exception:
+        names = []
     # 2026-11-21 (watch): next to "the send to Event was blocked" (one session's note) he told a member "nothing went out today"
     # while 8 had left - the total says it is the whole window, a session note only that session
     return (("emails to businesses in these hours, all sessions together: %d really sent, %d answered (a note about one session "
              "speaks only of that session)" if en else
              "e-mails aux commerces sur ces heures, toutes sessions confondues : %d vraiment envoyés, %d réponses (une note sur une "
-             "session ne parle que de cette session)") % (sent, back))
+             "session ne parle que de cette session)") % (sent, back) + ((" - to: " if en else " - à : ") + ", ".join(names) if names else ""))
 
 
 _TALK = {}

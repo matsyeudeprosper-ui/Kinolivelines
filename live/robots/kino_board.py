@@ -20,6 +20,11 @@ OPEN = ("noticed", "proposed", "accepted", "doing", "attempted")
 ALL = OPEN + ("done", "verified", "dropped")
 ROADS = ("now_free", "ask_first", "paid", "not_kino")
 MAX_ITEMS = 12
+# 2026-12-10 (owner: "Automatic Project Organisation and Management"): how big a matter is, judged by meaning (the reading and
+# the planner), never by words: a passing chat, an ongoing topic, a single job, or a real multi-step PROJECT. Projects are the
+# same board items - one record - shown in the member's Projects panel and never trimmed away like small needs.
+SCALES = ("chat", "topic", "mission", "project")
+MAX_PROJECTS = 40
 
 
 def _clean(x, n=200):
@@ -69,13 +74,50 @@ def note(uid, need, now=None):
             it["seen"] = now
         if _clean(need.get("goal")) and not it.get("goal"):
             it["goal"] = _clean(need.get("goal"), 200)    # 2026-12-10: what they are ultimately after
-        # keep the open ones first, then the most recent closed ones
-        if len(L) > MAX_ITEMS:
-            L.sort(key=lambda x: (x.get("status") in OPEN, float(x.get("tu") or 0)))
-            del L[:len(L) - MAX_ITEMS]
+        _scale_set(it, need, now)
+        _trim(L)
         out.append(it["id"])
     kino_state.update(BOARD, f, default=dict)
     return out[0] if out else None
+
+
+def _scale_set(it, j, now):
+    """the reading's / planner's judgement of how big the matter is. A person's own word on it (made it a project, or said it
+    is not one) is never overridden by a judgement; a project is not demoted by one passing reading."""
+    sc = str(j.get("scale") or "").strip().lower()
+    if sc in SCALES and it.get("scale_by") != "them":
+        if not (it.get("scale") == "project" and sc in ("chat", "topic")):
+            if sc == "project" and it.get("scale") != "project":
+                it["proj_t"] = now
+            it["scale"] = sc
+    if _clean(j.get("name")) and not it.get("name_by"):
+        it["name"] = _clean(j.get("name"), 60)
+    dl = j.get("deadline")
+    if isinstance(dl, dict) and dl.get("said_by_them") is True:
+        t = _date_t(dl.get("date"))
+        if t:
+            it["due"], it["due_src"] = t, "they said"     # a deadline only when THEY gave one - never invented
+
+
+def _date_t(v):
+    try:
+        return time.mktime(time.strptime(str(v or "").strip()[:10], "%Y-%m-%d")) + 18 * 3600
+    except Exception:
+        return 0
+
+
+def _trim(L):
+    """keep every open item and every project (up to MAX_PROJECTS), then the most recent closed small needs"""
+    small = [x for x in L if x.get("scale") != "project"]
+    if len(small) > MAX_ITEMS:
+        small.sort(key=lambda x: (x.get("status") in OPEN, float(x.get("tu") or 0)))
+        gone = {id(x) for x in small[:len(small) - MAX_ITEMS]}
+        L[:] = [x for x in L if id(x) not in gone]
+    pj = [x for x in L if x.get("scale") == "project"]
+    if len(pj) > MAX_PROJECTS:
+        pj.sort(key=lambda x: (x.get("status") in OPEN and not x.get("archived"), float(x.get("tu") or 0)))
+        gone = {id(x) for x in pj[:len(pj) - MAX_PROJECTS]}
+        L[:] = [x for x in L if id(x) not in gone]
 
 
 def _evidence_in_chat(chat, since):
@@ -106,12 +148,22 @@ def move(uid, bid, status, evidence="", chat=None, by="kino"):
     res = []
 
     _sm = re.match(r"^(b\d+)\.(\d+)$", str(bid or "").strip())
+    _mid = re.search(r"\bm[0-9a-f]{8}\b", str(evidence or "")) if _sm else None
+    _mok = False
+    if _mid:                                        # read the job BEFORE taking the board's lock (never two locks at once)
+        try:
+            import kino_missions as KM
+            _mok = (KM.get(_mid.group(0)) or {}).get("uid") == uid
+        except Exception:
+            _mok = False
 
     def f(d):
         u = d.get(uid) or {}
         if _sm:                                     # 2026-12-10: one step of the item's plan
             it = next((x for x in u.get("items") or [] if x.get("id") == _sm.group(1)), None)
             if it is not None:
+                if _mok:
+                    _link_step(it, int(_sm.group(2)), _mid.group(0))
                 r = _step_move(it, int(_sm.group(2)), status, _clean(evidence, 240), chat, by, now)
                 if r:
                     res.append(r)
@@ -130,7 +182,8 @@ def move(uid, bid, status, evidence="", chat=None, by="kino"):
             return
         if by == "them" and st == "accepted":       # 2026-12-10: their yes to the plan opens its consent points
             for s_ in it.get("plan") or []:
-                if s_.get("status") == "needs_yes":
+                s_.pop("sugg", None)
+                if s_.get("status") == "needs_yes" and not s_.get("cost"):   # a priced step waits for the payment itself
                     s_["yes"] = int(now)
                     s_["status"] = "todo"
         it["status"], it["tu"] = st, now
@@ -157,14 +210,26 @@ def block(uid, lang="fr"):
     """the open needs for the mind's prompt (only this member's)"""
     L = items(uid)
     op = [x for x in L if x.get("status") in OPEN]
-    done = [x for x in L if x.get("status") in ("done", "verified")][-3:]
+    held = [x for x in op if x.get("paused") or x.get("archived")]
+    op = [x for x in op if x not in held]
+    done = [x for x in L if x.get("status") in ("done", "verified") and not x.get("archived")][-3:]
     if not op and not done:
         return ""
     en = lang == "en"
     R = _ROAD_EN if en else _ROAD_FR
     now = time.time()
+    fb = focused(uid)
+    op.sort(key=lambda x: (x.get("id") == fb, x.get("scale") == "project", float(x.get("tu") or 0)))
     lines = []
     for x in op[-6:]:
+        if x.get("id") == fb:
+            lines.append("- >>> THEY JUST OPENED THIS PROJECT FROM THEIR PROJECTS PANEL to continue it with you - pick it up "
+                         "where it stands, no recap of everything:")
+        if x.get("scale") == "project":
+            lines.append("  PROJECT \"%s\"%s%s" % (x.get("name") or x.get("need"),
+                         (" - their deadline %s%s" % (time.strftime("%d/%m", time.localtime(x["due"])), " (PASSED)" if x["due"] < now else ""))
+                         if x.get("due") else "",
+                         " - follow-ups OFF (they asked): never bring it up first" if x.get("follow", True) is False else ""))
         age = (now - float(x.get("tu") or x.get("t") or now)) / 3600
         lines.append("- %s [%s, %s, %s] %s%s%s" % (
             x["id"], LEVEL_EN.get(x.get("status"), x.get("status")), R.get(x.get("road"), ""),
@@ -181,14 +246,25 @@ def block(uid, lang="fr"):
             for s_ in P:
                 if s_.get("status") in ("done", "skipped") and s_["n"] < max(nx or {0}) - 1:
                     continue
-                lines.append("      %s.%d %s - by %s [%s%s]%s" % (
+                if s_.get("status") == "skipped" and s_.get("why") == "no longer needed":
+                    continue
+                lines.append("      %s.%d %s - by %s [%s%s%s%s%s]%s" % (
                     x["id"], s_["n"], s_["step"], s_["by"], s_["status"], ", NEXT" if s_["n"] in nx else "",
+                    ", new - not agreed yet" if s_.get("sugg") else "",
+                    (", job %s" % s_["mission"]) if s_.get("mission") else "",
+                    (", paid job %s EUR (catalogue) - an optional expense until they pay" % s_["cost"]["eur"])
+                    if s_.get("cost") and not s_.get("mission") else "",
                     (" " + s_["why"]) if s_.get("why") else ""))
+                if s_.get("due") and s_.get("status") not in ("done", "skipped") and s_["due"] < now:
+                    lines.append("        LATE: their date for it was %s" % time.strftime("%d/%m", time.localtime(s_["due"])))
         for a in (x.get("ahead") or [])[:2]:
             lines.append("    ahead (they may not see it yet): " + a)
     for x in done:
         lines.append("- %s [%s] %s%s" % (x["id"], x.get("status"), x.get("need"),
                                          (" - " + x["evidence"]) if x.get("evidence") else ""))
+    if held:
+        lines.append("- PAUSED or ARCHIVED by them (do not move these, do not bring them up; only if they do): " +
+                     "; ".join(x.get("name") or x.get("need") for x in held[-4:]))
     head = ("THEIR LIFE AND WHAT YOU CAN MOVE (noticed by you in your talks - private to them; your 'I take care of it' list):\n" if en else
             "SA VIE ET CE QUE TU PEUX FAIRE AVANCER (repéré par toi dans vos échanges - privé, à lui seul ; ta liste « je m'en occupe ») :\n")
     how = ("How you hold it (like a friend who takes care of things, never a salesman): when the moment fits - not during an "
@@ -264,11 +340,12 @@ def shared_for_owner():
 LEVEL_EN = {"noticed": "idea (yours, not said)", "proposed": "recommendation (offered, no answer yet)",
             "accepted": "agreed plan (they said yes)", "doing": "mission running", "attempted": "tried, no proof yet",
             "done": "result delivered", "verified": "verified by them", "dropped": "dropped"}
-STEP_ST = ("todo", "doing", "done", "blocked", "needs_yes", "skipped")
+STEP_ST = ("todo", "doing", "done", "blocked", "needs_yes", "skipped", "waiting")   # waiting = on an outside answer
 BY = ("kino", "them", "provider")
 THINK_GAP_H = 12          # a friend turns someone's matter over a couple of times a day at most
 THINK_AFTER_CHANGE_H = 1  # ...or soon after something on it moved
 MAX_STEPS = 7
+MAX_STEPS_PROJECT = 14
 
 
 def _abil():
@@ -279,13 +356,31 @@ def _abil():
         return {}
 
 
-def _clean_steps(steps, old=None):
+def _offers():
+    try:
+        import kino_catalogue as KC
+        return {x["key"]: x for x in KC.live()}
+    except Exception:
+        return {}
+
+
+def _clean_steps(steps, old=None, project=False, agreed=False, now=None):
     """the model's plan -> honest steps. A step Kino would do with an ability he does not have is never his: it becomes
-    blocked with the other road; a step needing their yes or a payment stops at needs_yes until they agreed."""
+    blocked with the other road; a step needing their yes or a payment stops at needs_yes until they agreed.
+    2026-12-10 (projects): a step keeps its identity when the plan is reordered (matched by what it is, not its number); a
+    step proven done is never lost; a step the new plan leaves out is kept as 'no longer needed' (skipped), never erased; a
+    price is only ever the catalogue's (offer key) and stays a SUGGESTED expense until a paid job exists; a step date only
+    when they gave it; a new step added to a plan they already agreed shows as a suggestion until they say yes."""
     A = _abil()
-    old = {s.get("n"): s for s in (old or [])}
+    O = _offers()
+    now = now or time.time()
+    old = list(old or [])
+    by_key = {_key(s.get("step")): s for s in old}
+    by_n = {s.get("n"): s for s in old}
+    used = set()
+    cap = MAX_STEPS_PROJECT if project else MAX_STEPS
     out = []
-    for i, s in enumerate((steps or [])[:MAX_STEPS]):
+    for i, s in enumerate((steps or [])[:cap]):
         if not isinstance(s, dict) or len(_clean(s.get("step"))) < 4:
             continue
         n = len(out) + 1
@@ -294,31 +389,73 @@ def _clean_steps(steps, old=None):
         uses = str(s.get("uses") or "").strip().lower()
         st = str(s.get("status") or "todo").strip().lower()
         st = st if st in STEP_ST else "todo"
-        prev = old.get(n) or {}
-        if prev.get("status") == "done" and _key(prev.get("step")) == _key(s.get("step")):
+        prev = by_key.get(_key(s.get("step")))
+        if prev is None and isinstance(s.get("was"), int):
+            prev = by_n.get(s["was"])                  # the planner says which earlier step this one is (reworded)
+        if prev is None and not project:
+            prev = by_n.get(n)                         # small needs: the old behaviour (same place = same step)
+        if prev is not None and id(prev) in used:
+            prev = None
+        prev = prev or {}
+        if prev:
+            used.add(id(prev))
+        if prev.get("status") == "done" and not s.get("reopen"):
             st = "done"                               # a step proven done is not undone by a re-plan
         elif st == "done" and not prev.get("ev"):
-            st = "todo"                               # the planner cannot mark a step done: only #avance with proof
-        after = []
-        for a in (s.get("after") or [])[:4]:
+            st = prev.get("status") if prev.get("status") in ("doing", "waiting") else "todo"   # only #avance with proof
+        elif prev.get("status") in ("doing", "waiting") and st == "todo":
+            st = prev["status"]
+        x = {"n": n, "step": _clean(s.get("step"), 200), "by": by, "uses": uses, "after": [], "status": st}
+        for a_ in (s.get("after") or [])[:4]:
             try:
-                a = int(a)
-                if 1 <= a < n:
-                    after.append(a)
+                a_ = int(a_)
+                if 1 <= a_ < n:
+                    x["after"].append(a_)
             except Exception:
                 pass
-        x = {"n": n, "step": _clean(s.get("step"), 200), "by": by, "uses": uses, "after": after, "status": st}
         tier = (A.get(uses) or {}).get("tier")
         if by == "kino" and tier in ("no", "paused"):
             x["status"] = "blocked"
             x["why"] = "not possible for you now" + ((" - other road: " + A[uses]["alt"]) if A[uses].get("alt") else "")
-        elif by in ("kino", "provider") and tier in ("authorised", "provider") and st not in ("done", "doing"):
+        elif by in ("kino", "provider") and tier in ("authorised", "provider") and st not in ("done", "doing", "waiting"):
             x["status"] = "needs_yes" if not prev.get("yes") else st
-        if prev.get("ev"):
-            x["ev"] = prev["ev"]
-        if prev.get("yes"):
-            x["yes"] = prev["yes"]
+        elif _clean(s.get("why")) and st in ("blocked", "waiting"):
+            x["why"] = _clean(s.get("why"), 160)
+        off = str(s.get("offer") or prev.get("offer") or "").strip()
+        if off in O:
+            x["offer"] = off
+            x["cost"] = {"eur": float(O[off]["eur"]), "what": O[off].get("en") or off, "kind": "suggested"}
+            if x["status"] not in ("done", "doing", "waiting") and not prev.get("yes"):
+                x["status"] = "needs_yes"             # money: never without their yes
+        if project:
+            due = _date_t((s.get("due") or {}).get("date")) if isinstance(s.get("due"), dict) and \
+                (s.get("due") or {}).get("said_by_them") is True else 0
+            if due or prev.get("due"):
+                x["due"] = due or prev["due"]
+            if not prev and agreed and old and x["status"] not in ("done",):
+                x["sugg"] = int(now)                  # new in a plan they already agreed: a suggestion until they say yes
+            elif prev.get("sugg") and x["status"] in ("todo", "needs_yes"):
+                x["sugg"] = prev["sugg"]
+            if prev.get("t0"):
+                x["t0"] = prev["t0"]
+            else:
+                x["t0"] = int(now)
+        for k in ("ev", "yes", "mission", "edit_by", "late_told"):
+            if prev.get(k):
+                x[k] = prev[k]
+        if prev.get("edit_by") == "them":
+            x["step"] = prev["step"]                  # their own wording of a step stays theirs
+        if s.get("reopen") and prev.get("status") == "done":
+            x["reopened"] = int(now)
         out.append(x)
+    if project:
+        for o in old:                                 # left out of the new plan: kept, never erased
+            if id(o) in used or len(out) >= MAX_STEPS_PROJECT + 6:
+                continue
+            k = dict(o, n=len(out) + 1, after=[])
+            if k.get("status") not in ("done", "skipped"):
+                k["status"], k["why"] = "skipped", "no longer needed"
+            out.append(k)
     return out
 
 
@@ -336,24 +473,35 @@ def _step_move(it, n, status, note_, chat, by, now):
     st = {"accepted": "todo", "proposed": "needs_yes", "attempted": "doing", "verified": "done", "dropped": "skipped"}.get(status, status)
     if st not in STEP_ST:
         return None
-    if st == "todo" and s.get("status") == "needs_yes" and by == "them":
+    if st in ("todo", "doing") and by == "them" and (s.get("status") == "needs_yes" or s.get("sugg")):
         s["yes"] = int(now)                           # their yes opens the consent point
+    if by == "them" and st == "done" and not note_:
+        note_ = "they said it is done"
     if by == "kino" and st == "done":
         ev = _evidence_in_chat(chat, float(it.get("tu") or it.get("t") or 0) - 3600) if chat else []
         if not ev and not re.search(r"https?://", note_):
             st, note_ = "doing", ("(no proof in the chat yet) " + note_).strip()
     if by == "kino" and st in ("todo", "doing") and s.get("status") == "needs_yes" and not s.get("yes") and it.get("status") != "accepted":
         st = "needs_yes"                              # he cannot open a consent point himself
+    if by == "kino" and s.get("cost") and not s.get("mission") and st in ("todo", "doing"):
+        st = "needs_yes"                              # a priced step moves only once a real paid job exists
     s["status"] = st
+    if st in ("doing", "done", "waiting") or (by == "them" and st != "skipped"):
+        s.pop("sugg", None)
+    if st != "skipped":
+        s.pop("why", None) if s.get("why") == "no longer needed" else None
     if st == "done" and note_:
         s["ev"] = note_[:160]
+        s["done_t"] = int(now)
     it.setdefault("log", []).append([int(now), "step %d %s" % (n, st), note_[:120]])
     it["log"] = it["log"][-8:]
     it["tu"] = now
     if it.get("plan") and all(x.get("status") in ("done", "skipped") for x in it["plan"]) and it.get("status") in OPEN:
         it["status"] = "done"                         # every step proven -> the item's result is delivered
-    elif st in ("doing", "done") and it.get("status") in ("noticed", "proposed", "accepted"):
+    elif st in ("doing", "done", "waiting") and it.get("status") in ("noticed", "proposed", "accepted"):
         it["status"] = "doing"
+    elif st not in ("done", "skipped") and it.get("status") in ("done", "verified"):
+        it["status"] = "doing"                        # a step reopened: the project is not finished any more
     return "%s.%d" % (it["id"], n), st
 
 
@@ -371,6 +519,16 @@ For each board item worth thinking about (not all - only where thinking adds som
   a paid step only where it is truly worth it to them. Steps that commit money, send in their name or bind them wait for their yes.
 - ahead: 0-3 things they have probably not thought about yet - a need it will create, an obstacle, a dependency, a risk, an
   opportunity, a deadline - only real ones, from what you know of them and their country, never generic advice.
+- scale: how big it really is - "chat" (passing talk), "topic" (something ongoing they like to talk about, nothing to
+  build), "mission" (one job to get done), "project" (a real objective that takes several steps over days or weeks and that
+  they mean to reach). Judge from what they said and did, never from words; most things are NOT projects.
+- for a project also: "name" (2-5 words, theirs), "deadline": {"date": "YYYY-MM-DD", "said_by_them": true} ONLY when they
+  gave a date; a step may carry "offer": a catalogue key from KINO'S PRICED WORK when it IS that paid job (its price is the
+  catalogue's - never name one yourself), "due" like deadline (only their date), "status": "waiting" with "why" when it waits
+  on someone outside, "was": the number of the earlier step it replaces when you reword one, "reopen": true when a done step
+  must be redone (say why). A project's plan can be longer (up to 14 steps): put what really comes next first; a step that is
+  no longer needed - just leave it out (it is kept as "no longer needed"). Look out for what is late, waiting too long,
+  blocked, or a cheaper road; a project already finished stays as it is.
 You may also add 0-1 new item (a real need you can now see from what you know, said or not), and drop items that no longer matter.
 
 Then decide if ONE thing deserves to reach them now or later: an idea, a discovery, a next step, a warning, a cheaper
@@ -380,9 +538,10 @@ offer. If you speak: first person, in their language, one sentence of what you w
 "after_h" = when it would be welcome (their day and night respected), and if it needs a look first, say what to look up.
 
 Never invent a provider, a price, an availability or progress. Never mark a step done. JSON only:
-{"items": [{"id": "b..", "goal": "...", "plan": [...], "ahead": ["..."], "drop": false}],
- "new": {"key": "...", "need": "...", "goal": "...", "could": "...", "road": "now_free|ask_first|paid|not_kino"} or null,
- "say": {"kind": "show|propose|offer|follow_up|ask", "text": "...", "why": "...", "after_h": 0, "look_up": ""} or null}"""
+{"items": [{"id": "b..", "scale": "chat|topic|mission|project", "name": "", "deadline": null, "goal": "...", "plan": [...],
+   "ahead": ["..."], "drop": false}],
+ "new": {"key": "...", "need": "...", "goal": "...", "could": "...", "road": "now_free|ask_first|paid|not_kino", "scale": "..."} or null,
+ "say": {"about": "b..", "kind": "show|propose|offer|follow_up|ask", "text": "...", "why": "...", "after_h": 0, "look_up": ""} or null}"""
 
 
 def think_due(uid, now=None):
@@ -390,7 +549,7 @@ def think_due(uid, now=None):
     now = now or time.time()
     d = kino_state.read(BOARD, default=dict) or {}
     u = d.get(uid) or {}
-    op = [x for x in u.get("items") or [] if x.get("status") in OPEN]
+    op = [x for x in u.get("items") or [] if x.get("status") in OPEN and _thinkable(x)]
     if not op:
         return False
     if u.get("retry_t"):                       # the last thinking got no answer: try again at that time
@@ -400,20 +559,35 @@ def think_due(uid, now=None):
     return now - last >= THINK_GAP_H * 3600 or (moved > last and now - last >= THINK_AFTER_CHANGE_H * 3600)
 
 
+def _thinkable(x):
+    return not x.get("paused") and not x.get("archived") and x.get("follow", True) is not False
+
+
 def view(uid, n=8):
-    """the board with goals and plans, for the planner (and the evaluation)"""
-    L = items(uid)[-n:]
+    """the board with goals and plans, for the planner (and the evaluation). Projects first, then the latest small needs;
+    paused or archived projects and those with follow-ups off are not his to think about."""
+    L0 = [x for x in items(uid) if _thinkable(x) or x.get("status") not in OPEN]
+    pj = [x for x in L0 if x.get("scale") == "project" and x.get("status") in OPEN]
+    L = pj[-6:] + [x for x in L0 if x not in pj][-max(2, n - len(pj[-6:])):]
     out = []
+    now = time.time()
     for x in L:
-        s = "%s [%s] need: %s" % (x["id"], LEVEL_EN.get(x.get("status"), x.get("status")), x.get("need"))
+        s = "%s [%s%s] need: %s" % (x["id"], LEVEL_EN.get(x.get("status"), x.get("status")),
+                                   (", " + x["scale"]) if x.get("scale") else "", x.get("need"))
+        if x.get("name"):
+            s += " | name: " + x["name"]
+        if x.get("due"):
+            s += " | their deadline: " + time.strftime("%Y-%m-%d", time.localtime(x["due"])) + (" (PASSED)" if x["due"] < now else "")
         if x.get("goal"):
             s += " | goal: " + x["goal"]
         if x.get("could"):
             s += " | could: " + x["could"]
         for p in x.get("plan") or []:
-            s += "\n   %d. %s (by %s%s%s) [%s]%s" % (p["n"], p["step"], p["by"], (", uses " + p["uses"]) if p.get("uses") else "",
-                                                   (", after " + ",".join(map(str, p["after"]))) if p.get("after") else "",
-                                                   p["status"], (" proof: " + p["ev"]) if p.get("ev") else "")
+            s += "\n   %d. %s (by %s%s%s%s) [%s]%s%s%s" % (
+                p["n"], p["step"], p["by"], (", uses " + p["uses"]) if p.get("uses") else "",
+                (", after " + ",".join(map(str, p["after"]))) if p.get("after") else "",
+                (", offer " + p["offer"]) if p.get("offer") else "", p["status"], (" proof: " + p["ev"]) if p.get("ev") else "",
+                (" - " + p["why"]) if p.get("why") else "", (" job " + p["mission"]) if p.get("mission") else "")
         for a in x.get("ahead") or []:
             s += "\n   ahead: " + a
         out.append(s)
@@ -433,10 +607,12 @@ def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models
         cap = KC.capability_block("en")
     except Exception:
         cap = "(capabilities unreadable - plan only talking, writing and searching)"
+    pw = "; ".join("%s=%s EUR (%s)" % (k, v["eur"], (v.get("en") or "")[:40]) for k, v in list(_offers().items())[:40])
     msg = ("WHAT KINO KNOWS ABOUT THEM:\n%s\n\nTHEIR LAST TALK (latest last):\n%s\n\nTHEIR LIFE BOARD:\n%s\n\n"
-           "WHAT KINO ALREADY INTENDS TO TELL THEM:\n%s\n\nWHAT KINO REALLY CAN DO:\n%s\n\nNow: %s UTC. JSON only." % (
+           "WHAT KINO ALREADY INTENDS TO TELL THEM:\n%s\n\nWHAT KINO REALLY CAN DO:\n%s\n\nKINO'S PRICED WORK (catalogue):\n%s\n\n"
+           "Now: %s UTC. JSON only." % (
                str(about or "(little)")[:2500], str(last_talk or "(none)")[-3000:], view(uid) or "(empty)",
-               str(intends or "(nothing)")[:800], cap, time.strftime("%a %d/%m %H:%M", time.gmtime(now))))
+               str(intends or "(nothing)")[:800], cap, pw or "(none)", time.strftime("%a %d/%m %H:%M", time.gmtime(now))))
     try:
         j = W.ask_json(THINK_SYSTEM, msg, models=models, timeout=90, log=log, warm=False)
     except Exception:
@@ -448,6 +624,9 @@ def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models
     apply_think(uid, j, now)
     say = j.get("say")
     if isinstance(say, dict) and len(_clean(say.get("text"))) >= 12:
+        ab = next((x for x in items(uid) if x.get("id") == str(say.get("about") or "")), None)
+        if ab is not None and not _thinkable(ab):
+            return None                               # they paused it or turned its follow-ups off: he does not bring it
         return say
     return None
 
@@ -472,11 +651,280 @@ def apply_think(uid, j, now=None):
             if x.get("drop") is True and it.get("status") in ("noticed",):
                 it["status"], it["tu"] = "dropped", now   # only his own unspoken ideas: anything said waits for their word
                 continue
+            if it.get("paused") or it.get("archived"):
+                continue                                  # their pause holds: nothing moves on it
             if _clean(x.get("goal")):
                 it["goal"] = _clean(x.get("goal"), 200)
+            _scale_set(it, x, now)
             if isinstance(x.get("plan"), list) and x["plan"]:
-                it["plan"] = _clean_steps(x["plan"], it.get("plan"))
+                it["plan"] = _clean_steps(x["plan"], it.get("plan"), project=it.get("scale") == "project",
+                                          agreed=it.get("status") in ("accepted", "doing", "attempted"), now=now)
             if isinstance(x.get("ahead"), list):
                 it["ahead"] = [_clean(a, 200) for a in x["ahead"][:3] if len(_clean(a)) >= 6]
             it["planned_t"] = now
     kino_state.update(BOARD, f, default=dict)
+
+
+# ===========================================================================================================================
+# 2026-12-10 (owner: "Automatic Project Organisation and Management - the user should never have to act as Kino's project
+# manager"). A PROJECT is a board item judged scale "project". Nothing here is a second store: the plan lives on the item;
+# jobs stay in kino_missions (a step only holds the job's id; its state is read from the job); payments stay on the job
+# (paid / eur / ref). Progress = steps done with proof / steps still part of the plan - never an estimate.
+FOCUS_S = 6 * 3600
+
+
+def focused(uid, now=None):
+    u = (kino_state.read(BOARD, default=dict) or {}).get(uid) or {}
+    f = u.get("focus") or {}
+    return f.get("bid") if f and (now or time.time()) - float(f.get("t") or 0) < FOCUS_S else ""
+
+
+def _link_step(it, n, mid):
+    """a job (already checked to be THIS member's) linked to one step"""
+    for s_ in it.get("plan") or []:
+        if s_.get("mission") == mid and s_.get("n") != n:
+            return False                              # one job, one step
+    s_ = next((x for x in it.get("plan") or [] if x.get("n") == n), None)
+    if s_ is None:
+        return False
+    s_["mission"] = mid
+    return True
+
+
+_MST = {"open": "doing", "working": "doing", "watching": "doing", "waiting": "waiting", "stuck": "blocked"}
+
+
+def sync(uid, missions=None, now=None):
+    """the steps linked to a job follow the job (its state is the truth); a finished job is the step's proof. Jobs of this
+    member opened while a project was open and not yet linked are matched to a step by MEANING (multilingual embedding) -
+    no embedding answer = no link (never words). Returns the number of steps that changed."""
+    now = now or time.time()
+    if missions is None:
+        try:
+            import kino_missions as KM
+            missions = [m for m in (KM._load().get("missions") or []) if m.get("uid") == uid]
+        except Exception:
+            missions = []
+    M = {m["id"]: m for m in missions if m.get("uid") == uid and m.get("id")}
+    L = [x for x in items(uid) if x.get("scale") == "project" and x.get("plan")]
+    if not L or not M:
+        return 0
+    linked = {s_.get("mission") for x in L for s_ in x["plan"] if s_.get("mission")}
+    want = {}                                        # (bid, n) -> mission id, by meaning
+    free = [m for m in M.values() if m["id"] not in linked]
+    cand = [(x, s_) for x in L if x.get("status") in OPEN for s_ in x["plan"]
+            if not s_.get("mission") and s_.get("by") in ("kino", "provider") and s_.get("status") not in ("done", "skipped")]
+    if free and cand:
+        try:
+            import kino_recall as KR
+            for m in free:
+                if float(m.get("t") or 0) < min(float(x.get("proj_t") or x.get("t") or 0) for x, _ in cand) - 86400:
+                    continue
+                sims = KR.similar(str(m.get("what") or m.get("title") or ""), [(x.get("name") or x.get("need") or "") + ": " +
+                                                                              s_["step"] for x, s_ in cand])
+                if not sims:
+                    continue
+                i = max(range(len(sims)), key=lambda k: sims[k])
+                if sims[i] >= KR.ALIKE and (cand[i][0]["id"], cand[i][1]["n"]) not in want:
+                    want[(cand[i][0]["id"], cand[i][1]["n"])] = m["id"]
+        except Exception:
+            pass
+    ch = []
+
+    def f(d):
+        u = d.get(uid) or {}
+        for it in u.get("items") or []:
+            if it.get("scale") != "project":
+                continue
+            for s_ in it.get("plan") or []:
+                mid = want.get((it["id"], s_["n"]))
+                if mid and not s_.get("mission"):
+                    s_["mission"] = mid
+                m = M.get(s_.get("mission") or "")
+                if not m:
+                    continue
+                ms = m.get("status")
+                if ms == "done" and s_.get("status") != "done":
+                    _step_move(it, s_["n"], "done", "job %s delivered" % m["id"], None, "job", now)
+                    s_["ev"], s_["done_t"] = "job %s delivered" % m["id"], int(now)
+                    ch.append(s_["n"])
+                elif ms == "cancelled" and s_.get("status") in ("doing", "waiting"):
+                    s_["status"], s_["why"] = "todo", "the job was cancelled"
+                    ch.append(s_["n"])
+                elif ms in _MST and s_.get("status") not in ("done", "skipped") and s_.get("status") != _MST[ms]:
+                    s_["status"] = _MST[ms]
+                    s_.pop("sugg", None)
+                    if it.get("status") in ("noticed", "proposed", "accepted"):
+                        it["status"] = "doing"
+                    ch.append(s_["n"])
+            if it.get("plan") and all(x.get("status") in ("done", "skipped") for x in it["plan"]) and \
+                    any(x.get("status") == "done" for x in it["plan"]) and it.get("status") in OPEN:
+                it["status"], it["tu"] = "done", now
+    if want or any(s_.get("mission") for x in L for s_ in x["plan"]):
+        kino_state.update(BOARD, f, default=dict)
+    return len(ch)
+
+
+def progress(it):
+    """real progress: steps done (with proof) out of the steps still in the plan; None when there is no plan yet"""
+    P = [s_ for s_ in it.get("plan") or [] if s_.get("status") != "skipped"]
+    if not P:
+        return None
+    return {"done": sum(1 for s_ in P if s_.get("status") == "done"), "of": len(P)}
+
+
+def _ui_step(s_, it_st, M, now):
+    st = s_.get("status")
+    if st == "done":
+        ui = "done"
+    elif st == "skipped":
+        ui = "cancelled"
+    elif st == "blocked":
+        ui = "blocked"
+    elif st in ("needs_yes", "waiting"):
+        ui = "awaiting"
+    elif st == "doing":
+        ui = "progress"
+    elif s_.get("sugg") or it_st in ("noticed", "proposed"):
+        ui = "suggested"
+    else:
+        ui = "todo"
+    m = M.get(s_.get("mission") or "") or {}
+    out = {"n": s_["n"], "step": s_["step"], "by": s_.get("by"), "ui": ui, "status": st, "after": s_.get("after") or [],
+           "why": s_.get("why") or ("waiting for your yes" if st == "needs_yes" else ""), "ev": s_.get("ev") or "",
+           "due": s_.get("due") or 0, "late": bool(s_.get("due") and s_["due"] < now and st not in ("done", "skipped")),
+           "edited": s_.get("edit_by") == "them"}
+    if m:
+        out["job"] = {"id": m["id"], "title": (m.get("title") or m.get("what") or "")[:100], "status": m.get("status"),
+                      "eur": float(m.get("eur") or 0), "paid": bool(m.get("paid"))}
+    elif s_.get("cost"):
+        out["cost"] = {"eur": s_["cost"]["eur"], "what": s_["cost"].get("what"), "kind": "suggested"}
+    return out
+
+
+def project_cards(uid, missions=None, now=None):
+    """what the member's Projects panel shows - their projects only, derived live (no copy)"""
+    now = now or time.time()
+    if missions is None:
+        try:
+            import kino_missions as KM
+            missions = [m for m in (KM._load().get("missions") or []) if m.get("uid") == uid]
+        except Exception:
+            missions = []
+    M = {m["id"]: m for m in missions if m.get("uid") == uid}
+    fb = focused(uid, now)
+    out = []
+    for it in items(uid):
+        if it.get("scale") != "project":
+            continue
+        P = it.get("plan") or []
+        steps = [_ui_step(s_, it.get("status"), M, now) for s_ in P]
+        nx = {s_["n"] for s_ in next_steps(it)}
+        nxt = next((s_ for s_ in steps if s_["n"] in nx and s_["ui"] != "cancelled"), None)
+        cur = [s_ for s_ in steps if s_["ui"] == "progress"]
+        agreed = sum(s_["job"]["eur"] for s_ in steps if s_.get("job") and s_["job"]["paid"])
+        sugg = sum(s_["cost"]["eur"] for s_ in steps if s_.get("cost") and s_["ui"] not in ("cancelled", "done"))
+        st = it.get("status")
+        state = ("archived" if it.get("archived") else "paused" if it.get("paused") else
+                 "cancelled" if st == "dropped" else "completed" if st in ("done", "verified") else
+                 "suggested" if st in ("noticed", "proposed") else "active")
+        last_ev = max([s_ for s_ in P if s_.get("status") == "done"], key=lambda s_: s_.get("done_t") or 0, default=None)
+        out.append({
+            "id": it["id"], "name": it.get("name") or it.get("need"), "need": it.get("need"), "goal": it.get("goal") or "",
+            "state": state, "status": st, "progress": progress(it), "steps": steps,
+            "now": [s_["step"] for s_ in cur][:2],
+            "next": ({"n": nxt["n"], "step": nxt["step"], "by": nxt["by"], "ui": nxt["ui"]} if nxt else None),
+            "due": it.get("due") or 0, "due_src": it.get("due_src") or "", "late": bool(it.get("due") and it["due"] < now and state == "active"),
+            "ahead": it.get("ahead") or [], "money": {"agreed_eur": round(agreed, 2), "suggested_eur": round(sugg, 2)},
+            "jobs": [s_["job"] for s_ in steps if s_.get("job")],
+            "follow": it.get("follow", True) is not False, "focus": it["id"] == fb,
+            "t0": it.get("proj_t") or it.get("t"), "tu": it.get("tu"),
+            "last_done": ({"step": last_ev["step"], "t": last_ev.get("done_t") or 0} if last_ev else None)})
+    rank = {"active": 0, "suggested": 1, "paused": 2, "completed": 3, "cancelled": 4, "archived": 5}
+    out.sort(key=lambda c: (rank.get(c["state"], 9), -float(c.get("tu") or 0)))
+    return out
+
+
+def control(uid, bid, act, text="", n=0, now=None):
+    """the member's own hand on a project - only their own board, only their projects. Returns True when it changed."""
+    now = now or time.time()
+    act = str(act or "")
+    text = _clean(text, 200)
+    res = []
+
+    def f(d):
+        u = d.get(uid) or {}
+        it = next((x for x in u.get("items") or [] if x.get("id") == bid), None)
+        if it is None:
+            return
+        if act == "make_project":
+            it["scale"], it["scale_by"], it["proj_t"] = "project", "them", it.get("proj_t") or now
+        elif it.get("scale") != "project":
+            return
+        elif act == "not_project":
+            it["scale"], it["scale_by"] = "mission", "them"
+        elif act in ("pause", "resume"):
+            it["paused"] = act == "pause"
+        elif act in ("archive", "unarchive"):
+            it["archived"] = act == "archive"
+        elif act == "cancel":
+            it["status"] = "dropped"
+            for s_ in it.get("plan") or []:
+                if s_.get("status") not in ("done",):
+                    s_["status"], s_["why"] = "skipped", "project cancelled"
+        elif act == "restore" and it.get("status") == "dropped":
+            it["status"] = "accepted"
+            for s_ in it.get("plan") or []:
+                if s_.get("why") == "project cancelled":
+                    s_["status"] = "todo"
+                    s_.pop("why", None)
+        elif act in ("follow_on", "follow_off"):
+            it["follow"] = act == "follow_on"
+        elif act == "rename" and len(text) >= 2:
+            it["name"], it["name_by"] = text[:60], "them"
+        elif act == "accept":                          # their yes to the whole plan
+            if it.get("status") in ("noticed", "proposed"):
+                it["status"] = "accepted"
+            for s_ in it.get("plan") or []:
+                s_.pop("sugg", None)
+                if s_.get("status") == "needs_yes" and not s_.get("cost"):   # a price waits for a real payment
+                    s_["status"], s_["yes"] = "todo", int(now)
+        elif act == "add" and len(text) >= 4:
+            P = it.setdefault("plan", [])
+            P.append({"n": len(P) + 1, "step": text, "by": "kino", "uses": "", "after": [], "status": "todo",
+                      "edit_by": "them", "t0": int(now)})
+        elif act.startswith("step_"):
+            s_ = next((x for x in it.get("plan") or [] if x.get("n") == int(n or 0)), None)
+            if s_ is None:
+                return
+            if act == "step_cancel":
+                s_["status"], s_["why"] = "skipped", "you said it is not needed"
+                s_.pop("sugg", None)
+            elif act == "step_reopen":
+                if s_.get("status") == "done" and s_.get("ev"):
+                    it.setdefault("log", []).append([int(now), "step %d reopened" % s_["n"], s_["ev"][:120]])
+                s_["status"] = "todo"
+                s_.pop("why", None)
+                s_.pop("done_t", None)
+                if it.get("status") in ("done", "verified", "dropped"):
+                    it["status"] = "doing"
+            elif act == "step_done":
+                _step_move(it, s_["n"], "done", text or "you said it is done", None, "them", now)
+            elif act == "step_accept":
+                s_.pop("sugg", None)
+                if s_.get("status") == "needs_yes" and not s_.get("cost"):
+                    s_["status"], s_["yes"] = "todo", int(now)
+            elif act == "step_edit" and len(text) >= 4:
+                s_["step"], s_["edit_by"] = text, "them"
+            else:
+                return
+        elif act == "focus":
+            u["focus"] = {"bid": bid, "t": now}
+        else:
+            return
+        it["tu"] = now
+        it.setdefault("log", []).append([int(now), "them: " + act + ((" %d" % n) if n else ""), text[:80]])
+        it["log"] = it["log"][-12:]
+        res.append(True)
+    kino_state.update(BOARD, f, default=dict)
+    return bool(res)
