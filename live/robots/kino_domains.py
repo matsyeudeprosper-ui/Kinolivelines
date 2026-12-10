@@ -630,6 +630,20 @@ def purchase(ref):
         return "unknown"
     KS.release(eur, "client_job", mission=m["id"])
     err = "%s %s" % (r.get("code") or "", r.get("err") or "")
+    if int(r.get("http") or 0) in (401, 403):
+        # 2026-12-10 (owner: the first real client's order is the first real test): a token without Registrar write rights must
+        # not lose the client - kept paid, the owner told at once, retried like a declined card, refunded after 48 h
+        first = float(o.get("pay_fail_t") or time.time())
+        _set(ref, state="failed_payment", lease=0, pay_fail_t=first, next_try=time.time() + RETRY_PAY_H * 3600, _ev="permission refused: %s" % err[:120])
+        if not o.get("pay_fail_t"):
+            _owner(o, "DOMAIN PERMISSION - Cloudflare refused to register %s for a PAYING client (HTTP %s: %s). The API token needs "
+                      "'Registrar: Domains Write' (or Admin) on the account. Kino retries every %.0f h and refunds after %.0f h." % (
+                          d, r.get("http"), err[:80], RETRY_PAY_H, REFUND_AFTER_H), urgent=True)
+        if time.time() - first >= REFUND_AFTER_H * 3600:
+            _set(ref, state="failed", _ev="permission still refused after %.0f h" % REFUND_AFTER_H)
+            _refund(o, "the domain could not be bought (registry access problem on our side)")
+            return "failed"
+        return "failed_payment"
     if any(k in err.lower() for k in PAY_CODES) or int(r.get("http") or 0) == 402:
         first = float(o.get("pay_fail_t") or time.time())
         _set(ref, state="failed_payment", lease=0, pay_fail_t=first, next_try=time.time() + RETRY_PAY_H * 3600, _ev="card declined: %s" % err[:120])

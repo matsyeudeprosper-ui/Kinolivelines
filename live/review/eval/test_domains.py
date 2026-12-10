@@ -188,6 +188,14 @@ check("availability API down -> retry later, no create, no refund", KD.purchase(
 SIM.domain_check = _dc
 check("the tick buys it once the API is back", dict(KD.tick(time.time() + 400)).get(rf) == "done")
 
+_rc0 = SIM.reg_create
+SIM.reg_create = lambda *a, **k: {"ok": False, "http": 403, "result": None, "err": "Authentication error", "code": "10000"}
+rf = paid_order("perm-one.com", "kctest_d7")
+check("token without write rights -> kept paid for retry, no refund yet", KD.purchase(rf) == "failed_payment" and not KD._invoice(rf).get("refund"))
+SIM.reg_create = _rc0
+KD._set(rf, next_try=time.time() - 1)
+check("rights fixed -> next retry buys it", dict(KD.tick()).get(rf) == "done")
+
 # 8. payment verification
 rf = paid_order("whop-one.com", "u_sim_customer")            # a non-test uid: Whop sandbox must NOT count
 d = KP._load()
