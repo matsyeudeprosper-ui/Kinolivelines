@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-10 23:22:08 UTC. Chat status: thinking. Messages: 17.
+Written at 2026-12-10 23:24:37 UTC. Chat status: ready. Messages: 20.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -491,6 +491,95 @@ Written at 2026-12-10 23:22:08 UTC. Chat status: thinking. Messages: 17.
   "status": "waiting",
   "after": false
  }
+}
+```
+
+---
+**18. KINO** - 2026-12-10 23:22:16 UTC / 17:22 app (+38 s)
+
+> Un vrai prix, alors : 8,99 € pour le tableau de valorisation et le fichier qui remet le site d'aplomb. La liste des écarts reste gratuite, comme promis. À ce prix-là, vous ne payez qu'après avoir vu le travail, et seulement s'il vous convient.
+>
+> Pour le site, je n'entre pas moi-même dans votre boutique en ligne. Une fois vos quantités recomptées, je vous prépare un fichier déjà prêt avec les bons chiffres. Vous n'avez qu'à l'importer, en trois clics que je vous détaille, sans Excel et sans votre neveu. Sur quoi tourne le site ? Le nom est souvent tout en bas de la page d'administration, Shopify ou WooCommerce par exemple.
+>
+> Côté délais : la liste des écarts arrive en tout début de matinée, et le tableau vers midi vendredi. Vous n'aurez rien à faire de votre côté, à part compter en rayon les quelques articles de la liste.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": true,
+ "ekind": "YOUR WORD IS AT RISK (the app's count, not a feeling): \"envoyer la liste des écarts d'inve"
+}
+```
+
+---
+**19. KINO** - 2026-12-10 23:22:26 UTC / 17:22 app (+10 s)
+
+> La liste est prête plus tôt que prévu. Sur 100 références, 71 concordent et 29 présentent un écart.
+>
+> Les 5 plus gros écarts de quantité (caisse / site) :
+> 1. OU-0001 Outil mirette : 30 / 25
+> 2. EM-0017 Émail ocre 500 ml : 7 / 11
+> 3. PN-0002 Pinceau éventail n°8 : 39 / 43
+> 4. TB-0001 Terre blanche chamotte 5 kg : 0 / 4 (à compter en premier : le site en propose alors que la caisse n'en a aucune)
+> 5. TB-0007 Terre grès noir 5 kg : 18 / 22
+>
+> Les 10 autres quantités différentes (caisse / site) :
+> EM-0007 Émail blanc mat 250 ml : 18 / 15
+> PN-0003 Pinceau éventail n°12 : 12 / 9
+> EM-0026 Émail gris ardoise 500 ml : 21 / 19
+> EM-0029 Émail miel 500 ml : 36 / 38
+> PN-0004 Pinceau plat n°4 : 25 / 23
+> TB-0012 Terre porcelaine 25 kg : 14 / 16
+> EM-0021 Émail turquoise 1 L : 34 / 33
+> FO-0014 Four colle réfractaire lot 10 : 10 / 11
+> OU-0002 Outil mirette petit : 34 / 35
+> OU-0008 Outil estèque métal petit : 28 / 29
+>
+> En caisse mais absents du site (quantité en caisse) :
+> EM-0023 Émail crème 500 ml : 25
+> FO-0002 Plaque d'enfournement lot 10 : 24
+> FO-0012 Cône 6 lot 50 : 22
+> TB-0002 Terre blanche chamotte 10 kg : 16
+> EM-0012 Émail noir brillant 1 L : 11
+> PN-0011 Pinceau à engober n°8 : 2
+> PN-0012 Pinceau à engober n°12 : 0
+>
+> Sur le site mais absents de la caisse (quantité sur le site) :
+> NV-0001 Éponge naturelle : 6
+> NV-0002 Coffret émaux x6 : 8
+> NV-0003 Carte cadeau 30 € : 8
+> NV-0004 Bon atelier 2 h : 7
+> NV-0005 Éponge naturelle : 6
+> NV-0006 Bon atelier 2 h : 9
+> NV-0007 Tablier lin : 9
+> L'éponge et le bon atelier apparaissent chacun sous deux références : à regarder, ce sont peut-être des doublons.
+>
+> À part, 4 fiches « copie » en brouillon, non comptées : FO-0007, FO-0008, FO-0014 et EM-0018.
+
+```json
+{
+ "mission": "m8cc3f626",
+ "one": true,
+ "quick": true
+}
+```
+
+---
+**20. KINO** - 2026-12-10 23:24:10 UTC / 17:24 app (+104 s)
+
+> Deux choses à rectifier avant que vous lisiez tout ça au réveil. Pour le tableau et le fichier du site, le paiement se fait avant que je commence, pas après comme je vous l'ai écrit. La carte est à 9 €, et la liste que vous avez là reste gratuite.
+>
+> Et ne comptez pas sur le tableau à midi : pas avant 13 h 30 vendredi, une fois le paiement fait et vos quantités recomptées. Rien ne presse, ne payez que si ça vous va comme ça.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": true,
+ "ekind": "YOUR WORD IS AT RISK (the app's count, not a feeling): \"envoyer la liste des écarts de sto"
 }
 ```
 
