@@ -241,7 +241,15 @@
  },
  "seen_t": 1796939099,
  "draft": "",
- "doing": null,
+ "doing": {
+  "t": 1796939253.2409458,
+  "since": 1796939253.2409458,
+  "mid": "m342badd8",
+  "icon": "🔎",
+  "text": "Je repère les entreprises nantaises qui roulent à vélo",
+  "trail": [],
+  "step": 1
+ },
  "quick": null,
  "whop_card": true,
  "jobs": [
