@@ -44673,6 +44673,19 @@ if __name__ == "__main__":
         __import__("kino_whop").ON_PAID = _whop_paid                  # settled in THIS (web) process; the hook was only set in the
     except Exception:                                                  # operations worker, so a paid card stayed 'waiting' and no job started
         pass
+    def _whop_tick():                                                  # 2026-12-10: inbox + reconcile here too, every 30 min from the
+        time.sleep(30)                                                 # start - the operations lane runs them only with a fresh owner
+        while True:                                                    # view (ops_ctx.json), which can be absent for days
+            try:
+                _kw = __import__("kino_whop")
+                _kw.process_inbox()
+                _kw.reconcile()
+            except Exception:
+                pass
+            time.sleep(1800)
+    if not globals().get("_WHOP_TICK_ON"):
+        globals()["_WHOP_TICK_ON"] = True
+        threading.Thread(target=_whop_tick, daemon=True, name="whop").start()
 
     try:                                                               # 2026-11-13: gigs for Kino Chat users who opted in
         import kino_helpers as _KHg

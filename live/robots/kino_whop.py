@@ -344,7 +344,25 @@ def receive(headers, raw):
     return 401, "bad signature"
 
 
+_INBOX_RUN, _AGAIN = threading.Lock(), [False]
+
+
 def process_inbox():
+    """one pass at a time (12-10: the webhook thread and the 30-min timer could overlap and start a paid job twice)"""
+    _AGAIN[0] = True                                  # a caller that finds a pass running leaves it a note to read once more
+    if not _INBOX_RUN.acquire(blocking=False):
+        return 0
+    try:
+        n = 0
+        while _AGAIN[0]:
+            _AGAIN[0] = False
+            n += _process_inbox()
+        return n
+    finally:
+        _INBOX_RUN.release()
+
+
+def _process_inbox():
     """every kept event once (webhook-id); payments re-read from Whop before anything is credited"""
     if not os.path.exists(INBOX):
         return 0
