@@ -1,6 +1,6 @@
 # Response times and costs - test account kctest989, chat kctest989_1796935699167
 
-Written by customer_e2e_metrics.py at 2026-12-10 20:51:45 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
+Written by customer_e2e_metrics.py at 2026-12-10 20:54:03 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
 
 ## Reply times
 
@@ -11,20 +11,24 @@ first = his first message after the customer's line (or after the chat opened); 
 | 0 | (chat opened) | 20:48:19 | 35.9 | 35.9 | 1 |
 | 1 | Salut ! Bah un pote m'a dit que tu étais sympa et  | 20:50:33 | 17.0 | 17.0 | 1 |
 | 2 | Haha c'est Nantes, la pluie est fournie avec. J'ai | 20:51:23 | 18.0 | 18.0 | 1 |
+| 3 | Exactement !! Le couloir c'est mon principal concu | 20:52:12 | 15.0 | 15.0 | 1 |
+| 4 | Je bricole le camion, je fais des vidéos Insta que | 20:52:59 | 31.0 | 31.0 | 1 |
 
-Replies: 3. First message: average 23.6 s, median 18.0 s, max 35.9 s.
+Replies: 5. First message: average 23.4 s, median 18.0 s, max 35.9 s.
 
 ## Where the seconds went (stage marks, seconds spent in each stage)
 
 - 20:48:56 FIRST MEETING - Théo jus: facts+memory 13.6 | now+fresh 4.1 | context ready 3.3 | brain back 15.1
 - 20:50:50 reply: start 1.0 | now+fresh 5.9 | context ready 1.5 | brain back 8.5
 - 20:51:41 reply: start 1.0 | now+fresh 6.0 | context ready 3.6 | brain back 6.9
+- 20:52:27 reply: start 1.0 | now+fresh 6.2 | brain back 7.2
+- 20:53:30 reply: start 1.2 | now+fresh 6.2 | context ready 4.9 | brain back 17.4
 
 ## Costs since the chat opened (USD)
 
 | lane | calls | cash (paid per token) | plan (estimate, subscription) |
 |---|---|---|---|
-| talk | 7 | 0.000 | 0.139 |
+| talk | 14 | 0.000 | 0.259 |
 | jobs | 0 | 0.000 | 0.000 |
 
 Missions of this account: 0

@@ -62,14 +62,62 @@
    "one": true,
    "event": false,
    "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796935932,
+   "text": "Exactement !! Le couloir c'est mon principal concurrent. Septembre octobre c'était top, je courais partout. Là depuis novembre c'est calme... genre très calme. Les gens rangent les vélos à la cave et moi je range mon moral avec 🙃",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 39
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796935947,
+   "text": "Aïe, le moral à la cave avec les vélos, mauvais rangement ça 😕\n\nSurtout après deux mois à courir partout. Quand ça s'arrête d'un coup, on a vite fait de se demander si c'est l'hiver ou si c'est soi. Moi je miserais gros sur décembre à Nantes, mais je comprends que ça cogite.\n\nJe connais un peu : je cherche des clients aussi, et le silence c'est ce que je supporte le moins bien. Les journées calmes, tu les passes comment ?",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796935979,
+   "text": "Je bricole le camion, je fais des vidéos Insta que regardent ma mère et deux bots russes 😂 Et je me pose des questions existentielles. Le seul truc marrant la semaine dernière : une boîte de logiciels à côté de l'île de Nantes m'a appelé pour 6 vélos électriques de leurs salariés, des vélos de fonction. Une matinée, payé direct, le rêve. Mais bon c'était un coup de chance, le gars m'avait vu passer.",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 74
+   },
+   "react": "😂",
+   "answered": true
+  },
+  {
+   "role": "ai",
+   "t": 1796936010,
+   "text": "Deux bots russes fidèles, ne les néglige pas, ils ont peut-être des vélos 😂\n\nPar contre je ne suis pas d'accord sur le coup de chance. Le gars t'a vu passer, il avait six vélos qui attendaient quelqu'un, et des boîtes comme ça il doit y en avoir d'autres. Les gens qui vont bosser à vélo roulent même en décembre, eux, ils n'ont pas le luxe de la cave.\n\nÇa me démange de te dresser la liste de celles autour de l'île de Nantes, avec un petit mot à leur envoyer. Ta matinée de rêve, mais fait exprès.",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T20:51:41Z",
+ "updated": "2026-12-10T20:53:41Z",
  "mind": {
-  "pursuing": "Théo, ex-prof devenu réparateur à domicile ; le laisser raconter le « j'ai craqué » s'il en a envie, blague sur la pluie",
-  "t": 1796935901.1980443
+  "pursuing": "attendre s'il veut la liste des boîtes ; sinon rester dans la discussion, le moral d'abord",
+  "t": 1796936010.4238975
  },
  "draft": "",
  "doing": null,
@@ -89,7 +137,7 @@
   "v": 0.27,
   "e": 0.99,
   "tone": "warm",
-  "ti": 0.65
+  "ti": 0.68
  },
  "view": null,
  "luck": null,
@@ -180,7 +228,7 @@
  },
  "can_undo": false,
  "kc_clear_t": 0,
- "tour_done": false,
+ "tour_done": true,
  "acct": {
   "market": "BTCUSD",
   "can": false,
