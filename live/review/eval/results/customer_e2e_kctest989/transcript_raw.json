@@ -2,7 +2,7 @@
  "id": "kctest989_1796935699167",
  "lang": "fr",
  "created": "2026-12-10T20:48:19Z",
- "status": "ready",
+ "status": "thinking",
  "robot": null,
  "robot_id": null,
  "rev": 0,
@@ -156,16 +156,52 @@
    "one": true,
    "event": false,
    "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796936213,
+   "text": "Haha t'es honnête toi, un commercial m'aurait dit 'offre limitée ce soir seulement'. Merci pour le message, je l'envoie demain. Mais du coup je réfléchis... 10 boîtes c'est un début, mais si je veux vraiment remplir mes hivers, faudrait viser toute la métropole : Saint-Herblain, Rezé, Carquefou, Orvault... Et idéalement savoir à qui parler, genre l'office manager ou les RH, pas le standard. Ça tu sais faire ? Et ce serait combien, sans que je doive vendre le camion ? 😅",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 81
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796936240,
+   "text": "Oui, je sais faire, et le camion reste chez toi 😄 Toute la métropole, et pour chaque boîte la bonne personne : RH, office manager, services généraux. Son nom quand il est public, sinon juste le poste, je n'en inventerai pas.\n\nC'est 9,99 € les 10, 29,99 € les 50. Moi je ne prendrais pas les 50 tout de suite : je ne suis pas sûr qu'il y en ait autant qui montrent qu'elles ont des vélos, et tu ne vas pas démarcher 50 boîtes entre deux crevaisons. Commence par 10, tu vois qui répond, et on élargit si ça mord.",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796936273,
+   "text": "T'es un drôle de vendeur, tu me déconseilles d'acheter 😂 Ok t'as raison sur les 50. Mais 10 ça me paraît court sur toute la métropole. On coupe la poire en deux ? 25 boîtes pour 15 balles, avec à chaque fois la bonne personne et une phrase pour savoir quoi leur dire. Et je paie, comme ça je squatte pas ta réserve gratuite, garde-la pour les étudiants fauchés.",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 69
+   }
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T20:56:16Z",
+ "updated": "2026-12-10T20:58:33Z",
  "mind": {
-  "pursuing": "attendre son choix (gratuit demain ou payant) ; demain, faire la liste avec les liens",
-  "t": 1796936176.3634124
+  "pursuing": "attendre son choix (10 payant ou gratuit à partir de demain 11h) ; ne pas pousser",
+  "t": 1796936240.5590193
  },
- "draft": "",
+ "draft": "…",
  "doing": null,
  "quick": null,
  "whop_card": true,
@@ -173,17 +209,14 @@
  "orders": [],
  "paypal_me": "kryausa",
  "decisions_v": [],
- "kst": {
-  "fr": "de bonne humeur ☀️",
-  "en": "in a good mood ☀️"
- },
- "km": "happy",
+ "kst": null,
+ "km": "focus",
  "kwhy": "",
  "kf": {
   "v": 0.27,
-  "e": 0.98,
+  "e": 0.86,
   "tone": "warm",
-  "ti": 0.7
+  "ti": 0.73
  },
  "view": null,
  "luck": null,
