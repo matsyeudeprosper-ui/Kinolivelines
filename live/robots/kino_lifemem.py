@@ -1397,6 +1397,9 @@ def _purge_vectors(texts):
         pass
 
 
+_SYNC_SEEN = {}   # (person, mission id) -> the threads it was already compared with (no match): not re-read
+
+
 def sync_missions(person, uid, missions=None, now=None):
     """missions stay in kino_missions; a mission of this member that speaks of a thread (by meaning), or that was opened
     while they were continuing a thread, is linked to it; a finished linked mission lands once as a milestone"""
@@ -1419,6 +1422,7 @@ def sync_missions(person, uid, missions=None, now=None):
             fx = c.execute("SELECT sid, t FROM focus WHERE person=?", (person,)).fetchone()
         finally:
             c.close()
+    sig = (len(X), max(float(x["t"] or 0) for x in X))
     n = 0
     for m in missions:
         mid = str(m.get("id") or "")
@@ -1428,8 +1432,12 @@ def sync_missions(person, uid, missions=None, now=None):
         if not sid:
             if fx and 0 <= float(m.get("t") or 0) - float(fx[1] or 0) <= FOCUS_S:
                 sid = fx[0]
+            elif _SYNC_SEEN.get((person, mid)) == sig:
+                continue
             else:
                 S = _sims(str(m.get("what") or ""), [(x.get("title") or "") + " " + x["what"] for x in X], wait_s=3.0)
+                if S is not None:
+                    _SYNC_SEEN[(person, mid)] = sig
                 if S:
                     i = max(S, key=S.get)
                     if S[i] >= (0.9 if EMBED is not None else 0.72):

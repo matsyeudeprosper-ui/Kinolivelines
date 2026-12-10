@@ -32676,6 +32676,9 @@ def ui_panels(user, body):
     return out
 
 
+_TH_SYNCING = set()
+
+
 def kino_threads(user, body):
     """2026-12-09 Universal Thread Intelligence (roadmap T4): the member's Threads panel - their threads (kino_lifemem, scoped
     to their own person id before anything is read), Kino's own threads they heard about (only what was said with them),
@@ -32688,10 +32691,18 @@ def kino_threads(user, body):
     act = str(body.get("act") or "list")
     sid = str(body.get("sid") or "")[:12]
     if act == "list":
-        try:
-            _LMt.sync_missions(person, uid)
-        except Exception:
-            pass
+        # linking missions to threads reads meaning (seconds per mission): in the background, never before the list shows
+        if person not in _TH_SYNCING:
+            _TH_SYNCING.add(person)
+
+            def _sync(person=person, uid=uid):
+                try:
+                    _LMt.sync_missions(person, uid)
+                except Exception:
+                    pass
+                finally:
+                    _TH_SYNCING.discard(person)
+            threading.Thread(target=_sync, daemon=True).start()
         T = _LMt.threads(person, q=str(body.get("q") or "")[:200], status=str(body.get("status") or "")[:12])
         return {"ok": True, "threads": T, "kino": _LMt.kino_threads_for(person), "focus": _LMt.focused(person)}
     if act == "get":
