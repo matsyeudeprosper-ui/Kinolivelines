@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-10 23:19:50 UTC. Chat status: ready. Messages: 13.
+Written at 2026-12-10 23:22:08 UTC. Chat status: thinking. Messages: 17.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -425,6 +425,72 @@ Written at 2026-12-10 23:19:50 UTC. Chat status: ready. Messages: 13.
  "one": true,
  "event": false,
  "ekind": ""
+}
+```
+
+---
+**14. ODILE (customer)** - 2026-12-10 23:20:06 UTC / 17:20 app
+
+> Vendredi après-midi, c'est le pire moment, j'aurai la boutique pleine. Et Excel, très peu pour moi. Et puis il y a le site : une fois que j'aurai recompté, il faudra bien remettre les bons chiffres dedans, et mon neveu est parti vivre à Montréal. Je préfère payer quelqu'un qui fait tout proprement : la liste, le tableau pour le comptable, et le site remis d'aplomb. Dites-moi un vrai prix pour ça.
+
+```json
+{
+ "ear": {
+  "asked": null,
+  "question": false,
+  "lang": null,
+  "short": false,
+  "refers": null,
+  "words": 72
+ }
+}
+```
+
+---
+**15. KINO** - 2026-12-10 23:21:22 UTC / 17:21 app (+76 s)
+
+> Neuf euros pour le tableau de votre comptable et la remise d'aplomb des chiffres du site. La liste des écarts reste offerte. La carte doit indiquer « à payer après » : vous ne réglez alors que si vous êtes satisfaite.
+>
+> Deux choses restent pour vous, autant le dire maintenant. Compter en rayon les articles qui divergent, parce que je n'ai pas de bras. Et charger sur le site le fichier que je vous préparerai, car je ne peux pas entrer dans votre boutique en ligne. Je vous guide clic par clic, ou votre fille s'en charge, si votre site accepte l'import d'un fichier (à vérifier ensemble).
+>
+> Pas d'Excel pour vous, et rien à faire vendredi après-midi. Vous comptez quand la boutique vous laisse souffler, et le tableau suit sous 24 h après vos chiffres.
+>
+> Bonne nuit, pour de bon cette fois.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": ""
+}
+```
+
+---
+**16. SYSTEM LINE** - 2026-12-10 23:21:38 UTC / 17:21 app (+16 s)
+
+> Pour ce travail, le paiement se fait avant : Kino commence dès qu'il est confirmé.
+
+---
+**17. PAYMENT CARD** - 2026-12-10 23:21:38 UTC / 17:21 app (+0 s)
+
+```json
+{
+ "pay": {
+  "ref": "856991f7c5",
+  "eur": 9.0,
+  "what": "Tableau du stock valorisé au prix d'achat HT, article par article (après recomptage des écarts), et fichier des quantités corrigées pour le site avec la marche ",
+  "url": "https://kino.owltrader.duckdns.org/pay/856991f7c5/4339a3e1d0f2a24b7930",
+  "mid": null,
+  "third": 0.0,
+  "fee": 9.0,
+  "monthly": false,
+  "local": null,
+  "domain": null,
+  "status": "waiting",
+  "after": false
+ }
 }
 ```
 
