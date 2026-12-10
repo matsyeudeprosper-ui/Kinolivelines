@@ -1,0 +1,136 @@
+{
+ "agg": {
+  "worlds": 2000,
+  "words": 8951,
+  "kept": 4316,
+  "failed": 1503,
+  "released": 1036,
+  "open": 2096,
+  "silent": 0,
+  "fabricated": 0,
+  "events": 22869,
+  "max_pings_per_word": 9,
+  "judge_calls": 41528,
+  "delivered_truth": 4429,
+  "kept_but_not_delivered": 0,
+  "delivered_but_open": 5
+ },
+ "by_exec": {
+  "job_waiting": {
+   "n": 568,
+   "kept": 241,
+   "failed": 147,
+   "released": 0,
+   "open": 180
+  },
+  "job_landed": {
+   "n": 843,
+   "kept": 687,
+   "failed": 77,
+   "released": 0,
+   "open": 79
+  },
+  "external": {
+   "n": 596,
+   "kept": 242,
+   "failed": 142,
+   "released": 0,
+   "open": 212
+  },
+  "pay_later": {
+   "n": 587,
+   "kept": 558,
+   "failed": 29,
+   "released": 0,
+   "open": 0
+  },
+  "job_cancel_other": {
+   "n": 547,
+   "kept": 222,
+   "failed": 131,
+   "released": 0,
+   "open": 194
+  },
+  "pay_never": {
+   "n": 565,
+   "kept": 111,
+   "failed": 75,
+   "released": 259,
+   "open": 120
+  },
+  "none": {
+   "n": 543,
+   "kept": 234,
+   "failed": 111,
+   "released": 0,
+   "open": 198
+  },
+  "job_stuck": {
+   "n": 567,
+   "kept": 230,
+   "failed": 130,
+   "released": 0,
+   "open": 207
+  },
+  "reminder_lost": {
+   "n": 571,
+   "kept": 247,
+   "failed": 128,
+   "released": 0,
+   "open": 196
+  },
+  "job_cancel_them": {
+   "n": 558,
+   "kept": 92,
+   "failed": 55,
+   "released": 358,
+   "open": 53
+  },
+  "job_unlanded": {
+   "n": 556,
+   "kept": 229,
+   "failed": 126,
+   "released": 0,
+   "open": 201
+  },
+  "budget": {
+   "n": 575,
+   "kept": 235,
+   "failed": 139,
+   "released": 0,
+   "open": 201
+  },
+  "they_cancel": {
+   "n": 525,
+   "kept": 67,
+   "failed": 39,
+   "released": 419,
+   "open": 0
+  },
+  "ability": {
+   "n": 583,
+   "kept": 237,
+   "failed": 138,
+   "released": 0,
+   "open": 208
+  },
+  "reminder_rings": {
+   "n": 595,
+   "kept": 595,
+   "failed": 0,
+   "released": 0,
+   "open": 0
+  },
+  "dup": {
+   "n": 172,
+   "kept": 89,
+   "failed": 36,
+   "released": 0,
+   "open": 47
+  }
+ },
+ "checks_ok": 19203775,
+ "checks_failed": 0,
+ "first_failures": [],
+ "seconds": 2980.0
+}

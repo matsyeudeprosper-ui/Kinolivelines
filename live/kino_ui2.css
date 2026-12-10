@@ -493,3 +493,7 @@ html.ui2 .pjgo{display:flex;align-items:center;justify-content:center;gap:10px;w
 html.ui2 .pjgo svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 html.ui2 .pjgo:active{background:var(--k-line)}
 html.ui2 .pjnow .pjmk{width:18px;height:18px;vertical-align:-3px}
+html.ui2 .pjw .pjsr{cursor:default}
+html.ui2 .pjw .pjtx em{font-style:normal;font-size:13px;color:var(--k-ink);opacity:.8}
+html.ui2 .pjw.pj-blocked .pjtx em{color:#F2A65A;opacity:1}
+html.ui2 .pjwords{margin-bottom:10px}

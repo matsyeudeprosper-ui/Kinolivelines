@@ -14,14 +14,30 @@ the promise. Here one thing does:
   prompt    "YOUR OPEN COMMITMENTS" + kept/broken counts of the week, read every turn (robot_chat.prompt)
 
 The number that matters for trust is broken / (kept + broken); it is in the prompt and in stats().
+
+2026-12-10 (owner: "Kino's word must mean something") - ONE LIFECYCLE, this ledger stays the only authority:
+  recognised -> linked -> needs_yes (authorisation / payment, when needed) -> in_progress -> delivered -> verified -> informed
+  side stages: waiting (on them / the world), blocked (needs recovery), rescheduled (they were told a new time),
+  cancelled (THEY called it off, or the conditional offer was never taken), failed (could not deliver AND they were told).
+  status is derived: informed = kept, cancelled = released, failed = broken, every other stage = open.
+  - every word gets an executor ("exec"): job | docjob | reminder | step (life board, by its stable id) | test | build | talk
+  - "kept" only with evidence of delivery AND that they were informed (_stage refuses otherwise, and logs it)
+  - "failed" only once they were told (else it stays blocked and the recovery keeps bringing it back to him)
+  - nothing lapses in silence: recover_tick brings an overdue / blocked word back to him with a widening gap
+    (at due, 6 h, 24 h, 3 d, then weekly), and the next messages he sends are judged by meaning (DELIVER_JUDGE)
 """
 import io, json, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LEDGER = os.path.join(HERE, "kino_commitments.json")
 _LOCK = __import__("kino_state").xlock("kino_commit")
-KINDS = ("test", "build", "show", "check", "tell", "other")
-DEFAULT_MIN = {"test": 3, "build": 10, "show": 2, "check": 10, "tell": 1440, "other": 30}
+KINDS = ("test", "build", "show", "check", "tell", "remind", "other")
+DEFAULT_MIN = {"test": 3, "build": 10, "show": 2, "check": 10, "tell": 1440, "remind": 1440, "other": 30}
+STAGES = ("recognised", "linked", "needs_yes", "in_progress", "delivered", "verified", "informed",
+          "waiting", "blocked", "rescheduled", "cancelled", "failed")
+OPEN_STAGES = ("recognised", "linked", "needs_yes", "in_progress", "delivered", "verified", "waiting", "blocked", "rescheduled")
+_STATUS_OF = {"informed": "kept", "cancelled": "released", "failed": "broken"}
+EXEC_TYPES = ("job", "docjob", "reminder", "step", "test", "build", "show", "talk")
 
 EXTRACT_SYSTEM = """You read ONE message that Kino (an AI friend who does real work for people - trading robots, sites, documents, searches, anything) just sent.
 List what Kino COMMITS TO DO himself after this message - firm, first person: "je lance le test", "je regarde et je te dis",
@@ -31,7 +47,15 @@ NOT: conditionals ("si tu veux je..."), questions, offers, things already done i
 offer until paid, not a promise for now (12/11: a quoted website was marked broken 13 min later). Nothing firm = empty list.
 kind: test = start a TRADING ROBOT test (only when a trading robot is what is being talked about; a code like "T3" may be a
 flat, a room, a level - never guess a test from it) | build = build or change a TRADING ROBOT only (never a website, a text, a domain) | show = put something on a chart | check = look into
-something and come back | tell = tell them when something happens later | other.
+something and come back (also "I'll think about a better solution for you", "I'll find you alternatives") | tell = tell them
+when something happens later | remind = remind THEM of something at a later time ("je te le rappelle demain") | other
+(produce something: a CV, a page, a letter, a design...).
+Also NOT a commitment (2026-12-10 owner): a suggestion ("you could...", "it might be worth..."), a hypothetical ("if it fails
+I would..."), encouragement or a wish for them ("you'll get there", "I hope it works"), an intention he only thinks and does
+not tell them as a promise, a plan described for THEM to do.
+done_when = what will show it was really done, from the person's side, at most 12 words ("they have 3 alternative flats",
+"the CV PDF is in the chat", "their phone rang with the reminder"). notify = true when the promise is to LET THEM KNOW of
+something (then telling them is part of the promise).
 A subject simply left for another time ("on en parle demain", "le T3 c'est au réveil", "we pick this up tomorrow") is NOT
 something Kino commits to DO - no item.
 minutes = when it must be kept: as Kino said (a vague later time like "au réveil", "demain", "tonight" = the real hours until
@@ -42,7 +66,8 @@ or side interest (2026-12-05: Kino's own "I want to see if the gold spread widen
 SEPARATELY, "standing": a lasting promise about HOW HE WILL BEHAVE with this person from now on, in any language ("from now
 on I only give you numbers I measured", "je ne te relance plus le soir", "nunca más te doy un precio sin comprobarlo") - the
 sentence as he wrote it. Not a one-off task (that is an item), not an offer, not a wish. None = empty list.
-Reply with JSON only: {"items": [{"what": "...", "kind": "...", "minutes": n, "asked": true}], "standing": ["..."]}"""
+Reply with JSON only: {"items": [{"what": "...", "kind": "...", "minutes": n, "asked": true, "done_when": "...", "notify": false}],
+"standing": ["..."]}"""
 
 
 def _load():
@@ -67,9 +92,14 @@ def _save(d):
 def _mut(fn):
     with _LOCK:
         d = _load()
+        before = json.dumps(d, sort_keys=True)            # 12-10: nothing changed -> no rewrite (it ran several times a minute)
         out = fn(d)
-        d["items"] = d["items"][-400:]
-        _save(d)
+        if len(d["items"]) > 400:                     # 12-10: only CLOSED words are trimmed - an open word is never dropped
+            o = [x for x in d["items"] if x.get("status") != "open"]
+            cut = {id(x) for x in o[:len(d["items"]) - 400]}
+            d["items"] = [x for x in d["items"] if id(x) not in cut]
+        if json.dumps(d, sort_keys=True) != before:
+            _save(d)
         return out
 
 
@@ -81,9 +111,9 @@ def _same(a, b):
         return False
 
 
-def add(uid, cid, items, src="text", said=""):
+def add(uid, cid, items, src="text", said="", now=None):
     """items: [{what, kind, minutes}] -> the ids added (an open commitment saying the same thing in this chat is not doubled)"""
-    now = time.time()
+    now = now or time.time()
 
     def f(d):
         ids = []
@@ -100,47 +130,174 @@ def add(uid, cid, items, src="text", said=""):
                 mins = DEFAULT_MIN[kind]
             d["n"] = int(d.get("n") or 0) + 1
             x = {"id": "c%d" % d["n"], "uid": uid, "cid": cid, "t": now, "what": what, "kind": kind, "due": now + 60 * mins, "status": "open",
-                 "src": src, "said": str(said or "")[:160], "tries": 0}
+                 "src": src, "said": str(said or "")[:160], "tries": 0, "stage": "recognised", "ev": [],
+                 "done_when": str(it.get("done_when") or "").strip()[:120], "notify": bool(it.get("notify")) or kind == "tell"}
             d["items"].append(x)
             ids.append(x["id"])
         return ids
     return _mut(f)
 
 
-def resolve(cid, what_or_id, status, how=""):
-    """close the open commitment of this chat named by id or by its words -> the item or None"""
+def _ev(x, kind, text, now=None):
+    x.setdefault("ev", []).append({"t": int(now or time.time()), "k": kind, "x": str(text or "")[:200]})
+    x["ev"] = x["ev"][-12:]
+
+
+def _has_ev(x, kind):
+    return any(e.get("k") == kind and str(e.get("x") or "").strip() for e in x.get("ev") or [])
+
+
+def _stage(x, stage, kind=None, text="", now=None):
+    """THE one gate every change of a commitment goes through (inside _mut). Guards (2026-12-10 owner points 4-5):
+      informed (kept) - only with evidence it was DELIVERED and that THEY WERE INFORMED (a job report that landed, a
+                        reminder that rang, a result message judged by meaning); a bare "kept" is refused and logged
+      failed (broken) - only once they were TOLD it cannot be done; untold it stays blocked and recovery brings it back
+      cancelled       - only when THEY called it off (or a conditional offer was never taken)
+    -> the stage it really took"""
+    now = now or time.time()
+    if stage not in STAGES:
+        return x.get("stage")
+    if kind:
+        _ev(x, kind, text, now)
+    if stage == "informed" and not (_has_ev(x, "delivered") and _has_ev(x, "informed")):
+        _klog("REFUSED KEPT %s (no delivery + informed evidence): %s | %s" % (x.get("id"), x.get("what", "")[:80], str(text)[:80]))
+        return x.get("stage")
+    if stage == "failed" and not _has_ev(x, "told"):
+        stage = "blocked"
+        x.setdefault("rec_t", 0)
+    if stage == "cancelled" and not (_has_ev(x, "released") or _has_ev(x, "no_yes")):
+        _klog("REFUSED CANCEL %s (not called off by them): %s" % (x.get("id"), str(text)[:80]))
+        return x.get("stage")
+    x["stage"] = stage
+    st = _STATUS_OF.get(stage, "open")
+    if st != x.get("status"):
+        x["status"] = st
+        if st != "open":
+            x["done_t"] = now
+            x["how"] = str(text or x.get("how") or "")[:160]
+        else:
+            x.pop("done_t", None)
+    if stage in ("informed", "failed", "cancelled"):
+        x.pop("judge", None)
+    return stage
+
+
+def _find(d, cid, what_or_id, only_open=True):
+    for x in reversed(d["items"]):
+        if (cid is None or x["cid"] == cid) and (not only_open or x["status"] == "open") and \
+                (x["id"] == what_or_id or x["what"] == what_or_id or _same(x["what"], what_or_id)):
+            return x
+    return None
+
+
+def advance(cid_id, stage, kind=None, text=""):
+    """move one commitment (by id) through the lifecycle, with its evidence -> the stage taken or None"""
+    out = [None]
+
     def f(d):
-        for x in reversed(d["items"]):
-            if x["cid"] == cid and x["status"] == "open" and (x["id"] == what_or_id or x["what"] == what_or_id or _same(x["what"], what_or_id)):
-                x.update(status=status, done_t=time.time(), how=str(how or "")[:160])
-                return x
+        for x in d["items"]:
+            if x["id"] == cid_id:
+                out[0] = _stage(x, stage, kind, text)
+    _mut(f)
+    return out[0]
+
+
+def resolve(cid, what_or_id, status, how="", now=None):
+    """close the open commitment of this chat named by id or by its words -> the item or None. Kept for the callers that
+    hold real evidence (a test queued, a robot built, a result message in the chat): their "how" IS the delivery and the
+    informing. "broken" becomes blocked (recovery) unless they were told; "released" = they called it off."""
+    def f(d):
+        x = _find(d, cid, what_or_id)
+        if x is None:
+            return None
+        if status == "kept":
+            _ev(x, "delivered", how, now)
+            _stage(x, "informed", "informed", how, now)
+        elif status == "released":
+            _stage(x, "cancelled", "released", how, now)
+        elif status == "broken":
+            _stage(x, "failed", "obstacle", how, now)
+        elif status == "blocked":
+            _stage(x, "blocked", "obstacle", how, now)
+        elif status in STAGES:
+            _stage(x, status, None, how, now)
+        return x
+    return _mut(f)
+
+
+def claim(cid, what_or_id, src="his word", since=None, now=None):
+    """he says it is done (a "kept" field, an answered promise event): NOT taken at his word - the messages he sent since
+    the promise are judged by meaning (judge_tick) before anything is marked kept"""
+    def f(d):
+        x = _find(d, cid, what_or_id)
+        if x is not None:
+            x["judge"] = {"since": float(since if since is not None else x["t"]), "src": str(src)[:60], "t": (now or time.time()) + 20, "n": 0}
+            return x["id"]
         return None
     return _mut(f)
 
 
 def resolve_ids(cid, ids, how="said kept"):
-    """the reply said "kept": [ids] - taken at his word for check / tell / other; a test or a build is kept by EVIDENCE only
-    (2026-10-23 watch: he said kept twice while the test waited for the member's votes)"""
+    """the reply said "kept": [ids] -> claims, judged (never his word alone); a test or a build is kept by EVIDENCE only"""
     O = {x["id"]: x for x in open_for(None, cid)}
     for i in ids or []:
         x = O.get(str(i))
         if x and x["kind"] in ("test", "build"):
             continue
-        resolve(cid, str(i), "kept", how)
+        if x:
+            claim(cid, str(i), how, since=x["t"])
 
 
-def job_outcome(mid, status, how=""):
-    """2026-12-06 (agency audit): a promise that became a job was parked as "blocked" for good - even when the job delivered,
-    the ledger never knew, so "kept" read 0 for a month. Now the job's real end decides: a job closed DONE with its report in
-    the member's chat (checked by the caller) -> kept, with that evidence; a job cancelled or stuck -> the promise was not kept."""
+def link(cid_id, etype, eid, stage="in_progress", why="", now=None):
+    """the word gets its executor. One responsibility, one record: a second word for the same executor (said twice, or
+    joined to the same job) is kept as a duplicate of the first (dup_of) - it settles with it and is never counted twice"""
+    if etype not in EXEC_TYPES:
+        return None
+
+    def f(d):
+        x = next((y for y in d["items"] if y["id"] == cid_id), None)
+        if x is None:
+            return None
+        first = next((y for y in d["items"] if y is not x and y.get("uid") == x.get("uid") and y["status"] == "open" and
+                      (y.get("exec") or {}).get("id") == eid and (y.get("exec") or {}).get("type") == etype and not y.get("dup_of")), None)
+        x["exec"] = {"type": etype, "id": str(eid), "t": int(now or time.time())}
+        x["link"] = str(eid)
+        if first is not None:
+            x["dup_of"] = first["id"]
+            if x.get("notify"):
+                first["notify"] = True                     # "and tell me" said the second time is still owed
+        _stage(x, "linked", "linked", "%s %s%s" % (etype, eid, (" - " + why) if why else ""), now)
+        if stage != "linked":
+            _stage(x, stage, None, "", now)
+        return x["id"]
+    return _mut(f)
+
+
+def job_outcome(mid, status, how="", now=None):
+    """2026-12-06 (agency audit) -> 12-10: a job's real end settles every word linked to it. DONE with its report in
+    their chat (checked by the caller) -> delivered + informed = kept; stuck -> blocked, back to him to recover and tell
+    them (never "broken" in silence); cancelled -> released only when they called it off, else blocked too."""
     if status not in ("kept", "broken", "released"):
         return 0
+
     def f(d):
         n = 0
         for x in d["items"]:
-            if x["status"] == "blocked" and str(x.get("how") or "").endswith(" job %s" % mid):
-                x.update(status=status, done_t=time.time(), how=("job %s: %s" % (mid, how))[:160])
-                n += 1
+            ex = x.get("exec") or {}
+            legacy = x["status"] == "blocked" and str(x.get("how") or "").endswith(" job %s" % mid)
+            if not (legacy or (ex.get("type") == "job" and ex.get("id") == mid and x["status"] == "open")):
+                continue
+            if legacy:
+                x["status"], x["exec"] = "open", {"type": "job", "id": mid, "t": int(time.time())}
+            txt = ("job %s: %s" % (mid, how))[:160]
+            if status == "kept":
+                _ev(x, "delivered", txt, now)
+                _stage(x, "informed", "informed", txt, now)
+            elif status == "released" and "closed from the chat" in str(how):
+                _stage(x, "cancelled", "released", txt, now)
+            else:
+                _stage(x, "blocked", "obstacle", txt, now)
+            n += 1
         return n
     return _mut(f)
 
@@ -149,12 +306,42 @@ def open_for(uid=None, cid=None):
     return [x for x in _load()["items"] if x["status"] == "open" and (uid is None or x["uid"] == uid) and (cid is None or x["cid"] == cid)]
 
 
+def words_for(uid, now=None, days=7):
+    """2026-12-10 (owner: the Projects panel shows outstanding commitments, deadlines, waiting, obstacles and verified
+    completions): what Kino owes this person, read from the ledger (no copy). Open words + those closed in the last days."""
+    now = now or time.time()
+    out = []
+    for x in _load()["items"]:
+        if x.get("uid") != uid or x.get("dup_of") or x.get("kind") == "test":
+            continue
+        if x["status"] != "open" and now - float(x.get("done_t") or x.get("t") or 0) > days * 86400:
+            continue
+        ev = x.get("ev") or []
+        last = lambda k: next((e["x"] for e in reversed(ev) if e.get("k") == k), "")
+        st = x.get("stage") or ("informed" if x["status"] == "kept" else "recognised")
+        ui = ("kept" if x["status"] == "kept" else "released" if x["status"] == "released" else
+              "failed" if x["status"] in ("broken", "lapsed") else
+              "blocked" if st == "blocked" else "awaiting" if st in ("needs_yes", "waiting") else
+              "progress" if st in ("in_progress", "delivered", "verified", "linked") else "owed")
+        ex = x.get("exec") or {}
+        out.append({"id": x["id"], "what": x["what"], "ui": ui, "stage": st, "t": x["t"], "due": x.get("due") or 0,
+                    "late": bool(x["status"] == "open" and float(x.get("due") or 0) < now and ui not in ("awaiting",)),
+                    "exec": {"type": ex.get("type"), "id": ex.get("id")} if ex else None,
+                    "why": (last("obstacle") if ui == "blocked" else last("told") if ui == "failed" else
+                            last("released") or last("no_yes") if ui == "released" else ""),
+                    "proof": last("delivered") if ui == "kept" else "", "done_when": x.get("done_when") or ""})
+    rank = {"blocked": 0, "owed": 1, "progress": 2, "awaiting": 3, "kept": 4, "failed": 5, "released": 6}
+    out.sort(key=lambda w: (rank.get(w["ui"], 9), float(w["due"] or w["t"])))
+    return out
+
+
 def stats(uid=None, days=7):
     t0 = time.time() - days * 86400
-    X = [x for x in _load()["items"] if (uid is None or x["uid"] == uid) and x["t"] >= t0]
+    X = [x for x in _load()["items"] if (uid is None or x["uid"] == uid) and x["t"] >= t0 and not x.get("dup_of")]
     k = sum(1 for x in X if x["status"] == "kept")
     b = sum(1 for x in X if x["status"] in ("broken", "lapsed"))      # a promise let slip is not kept
-    return {"kept": k, "broken": b, "open": sum(1 for x in X if x["status"] == "open"), "blocked": sum(1 for x in X if x["status"] == "blocked"),
+    late = sum(1 for x in X if x["status"] == "open" and x.get("stage") == "blocked")
+    return {"kept": k, "broken": b, "open": sum(1 for x in X if x["status"] == "open"), "blocked": late,
             "rate": (b / (k + b)) if (k + b) else None}
 
 
@@ -176,9 +363,12 @@ def block(uid, cid, lang="fr"):
     if O:
         L.append("YOUR OPEN COMMITMENTS (you said it - it happens, or you say honestly that it did not; the system starts tests and "
                  "builds for you and brings the others back at their time; set \"kept\": [ids] when THIS message keeps one):")
-        for x in O[-6:]:
-            L.append("  [%s] %s - said %s%s - %s" % (x["id"], x["what"], _ago(now - x["t"], lang), "" if x["cid"] == cid else " (another conversation)",
-                                                    ("due in %d min" % max(0, (x["due"] - now) / 60)) if x["due"] > now else "OVERDUE"))
+        for x in [x for x in O if not x.get("dup_of")][-6:]:
+            ex = x.get("exec") or {}
+            L.append("  [%s] %s - said %s%s - %s%s" % (x["id"], x["what"], _ago(now - x["t"], lang), "" if x["cid"] == cid else " (another conversation)",
+                                                    ("due in %d min" % max(0, (x["due"] - now) / 60)) if x["due"] > now else "OVERDUE",
+                                                    (" - %s (%s %s)" % (x.get("stage"), ex.get("type"), ex.get("id"))) if ex else
+                                                    (" - %s" % x["stage"]) if x.get("stage") not in (None, "recognised") else " - nothing runs it yet"))
     if s["kept"] or s["broken"]:
         L.append("YOUR WORD THIS WEEK: %d commitments kept, %d broken%s. A broken one is the worst thing for trust: when it happens, say it "
                  "in one plain line, no excuse, and do the thing or say what you do instead." % (
@@ -237,7 +427,8 @@ def extract_read(say, W, log=None, their=""):
                 if _mn >= 120 and it.get("kind") in ("test", "build", "show"):
                     continue                              # "demain je lance" is not for the next 3 minutes
                 out.append({"what": str(it["what"]).strip()[:120], "kind": it.get("kind") if it.get("kind") in KINDS else "other",
-                            "minutes": it.get("minutes"), "asked": it.get("asked") is not False})
+                            "minutes": it.get("minutes"), "asked": it.get("asked") is not False,
+                            "done_when": str(it.get("done_when") or "")[:120], "notify": it.get("notify") is True})
         R["items"] = out[:4]
         R["standing"] = [" ".join(str(x).split())[:200] for x in ((j or {}).get("standing") or []) if str(x or "").strip()][:3] \
             if isinstance(j, dict) else []
@@ -246,17 +437,17 @@ def extract_read(say, W, log=None, their=""):
         return R
 
 
-def harvest(uid, cid, say, q, pa, W, H, log=None):
+def harvest(uid, cid, say, q, pa, W, H, log=None, now=None):
     """one sent message -> ledger (+ keeps what can be kept right away). H = server hooks: chat(cid), act_test(cid, uid),
     build(cid, uid), work_add(cid, what, minutes), show_done(cid)"""
     try:
         if pa and pa.get("kept"):
             resolve_ids(cid, pa["kept"] if isinstance(pa["kept"], list) else [pa["kept"]])
         F = from_fields(q, pa)
-        ids = add(uid, cid, [x for x in F if not x.get("_work")], "field", say)
+        ids = add(uid, cid, [x for x in F if not x.get("_work")], "field", say, now=now)
         for x in F:                                       # a "work" field already feeds the promise watcher: only the ledger entry
             if x.get("_work"):
-                add(uid, cid, [x], "field", say)
+                add(uid, cid, [x], "field", say, now=now)
         try:
             _their = next((str(m.get("text") or "") for m in reversed((H["chat"](cid) or {}).get("msgs") or [])
                            if m.get("role") == "user"), "")
@@ -283,28 +474,42 @@ def harvest(uid, cid, say, q, pa, W, H, log=None):
                         t["kind"] = "check"               # work on another market: the tray, not this robot's test
         except Exception:
             pass
-        new = add(uid, cid, T, "text", say)
+        new = add(uid, cid, T, "text", say, now=now)
         c = H["chat"](cid) or {}
         for x in [x for x in open_for(uid, cid) if x["id"] in new]:
             try:
                 if x["kind"] == "test":
+                    link(x["id"], "test", cid, now=now)
                     if not _test_evidence(c, x["t"]):
-                        if H["act_test"](cid, uid) == "blocked":      # waits for THEIR votes on the moments: closed, not retried
-                            resolve(cid, x["id"], "blocked", "waits for their votes on the moments")
+                        if H["act_test"](cid, uid) == "blocked":      # waits for THEIR votes on the moments: their yes first
+                            resolve(cid, x["id"], "needs_yes", "waits for their votes on the moments", now=now)
                         else:
                             _bump(x["id"])
                 elif x["kind"] == "build":
-                    if not c.get("robot") or _awaits_payment(c, x["t"]):   # 12/11: a website promise woke the robot builder
-                        resolve(cid, x["id"], "blocked", "not a robot build, or waits for their payment")
+                    if not c.get("robot"):                # 12/11: a website promise woke the robot builder -> an ordinary word
+                        _mut(lambda d, i=x["id"]: [y.update(kind="other") for y in d["items"] if y["id"] == i])
                         continue
+                    if _awaits_payment(c, x["t"]):
+                        link(x["id"], "build", cid, stage="needs_yes", why="waits for their payment", now=now)
+                        continue
+                    link(x["id"], "build", cid, now=now)
                     H["build"](cid, uid)
                     _bump(x["id"])
                 elif x["kind"] == "show":
+                    link(x["id"], "show", cid, now=now)
                     H["show"](cid, uid)
+                elif x["kind"] == "remind":               # 2026-12-10: "I'll remind you tomorrow" becomes a real reminder record
+                    try:
+                        rid = H["remind"](uid, cid, float(x["due"]), x["what"]) if H.get("remind") else None
+                    except Exception:
+                        rid = None
+                    if rid:
+                        link(x["id"], "reminder", rid, now=now)
+                    else:
+                        resolve(cid, x["id"], "blocked", "no reminder could be set", now=now)
                 elif x["kind"] == "tell":
-                    pass                                  # "je te dis quand le test tombe": the result event does it - never a tray item ("dans 1426 min")
-                else:                                     # check / other: the promise watcher brings it back at its time
-                    H["work_add"](cid, x["what"], max(2, int((x["due"] - x["t"]) / 60)))
+                    pass                                  # "je te dis quand...": the result event or the work link (link_words) owns it
+                else:                                     # check / other: the ledger brings it back at its time (recover_tick)
                     # 2026-11-13 (watch: a member "can you deal with it" -> "I'll handle it" / "I'm finding a shop near Viry" and
                     # nothing ran for 2 h): in a Kino Chat client's chat a promise of work IS a job - with its card, in the
                     # missions lane (look-alike promises merge into the open job)
@@ -320,7 +525,7 @@ def harvest(uid, cid, say, q, pa, W, H, log=None):
                                 import kino_docjob as _KDJ
                                 _dj = _KDJ.consider(uid, cid, x["what"], lang=str(c.get("lang") or "fr"))
                                 if _dj and _dj.get("jid"):
-                                    resolve(cid, x["id"], "blocked", "became document job %s" % _dj["jid"])
+                                    link(x["id"], "docjob", _dj["jid"], now=now)
                                     continue
                             except Exception:
                                 pass
@@ -329,7 +534,7 @@ def harvest(uid, cid, say, q, pa, W, H, log=None):
                                 KMc.update(_jm, note="also promised in the chat: %s" % x["what"][:200])
                                 KMc.wake(_jm)
                                 KMc.promised_by(_jm, x["due"])
-                                resolve(cid, x["id"], "blocked", "joined job %s" % _jm)
+                                link(x["id"], "job", _jm, why="joined", now=now)
                                 continue
                             # 2026-12-09 (review #3): a promise becomes a job only through the capacity door (admit: sized,
                             # its due as the deadline, room held BEFORE it is opened). Refused / pending -> his journal has the
@@ -339,10 +544,9 @@ def harvest(uid, cid, say, q, pa, W, H, log=None):
                             _mid = _ad.get("mid") if _ad.get("ok") else None
                             if _mid:
                                 KMc.promised_by(_mid, x["due"])
-                                resolve(cid, x["id"], "blocked", "became job %s" % _mid)
+                                link(x["id"], "job", _mid, now=now)
                             elif not _ad.get("pending"):       # pending: link_words reads it again once the time is confirmed
-                                _mut(lambda d, i=x["id"], w=str(_ad.get("why"))[:160]: [
-                                    y.update(link="refused", link_why=w) for y in d["items"] if y["id"] == i])
+                                _refused(x["id"], str(_ad.get("why"))[:160], now)
                         except Exception:
                             pass
             except Exception:
@@ -391,31 +595,423 @@ def _build_evidence(c, since):
     return False
 
 
-LAPSE_H = 24          # a small promise ("I'll look and tell you") a full day past its time, never kept: it lapsed
-LAPSED_SHOWN_H = 48   # ...and it stays in his mind for two days as something he let slip, then it is gone
+# ------------------------------------------------------------------ 2026-12-10 (owner: "Kino's word must mean something")
+# nothing lapses in silence any more. lapse() was: "a day past its time, never kept -> lapsed" (3 words of this week ended so,
+# no one told). Now an overdue or blocked word is brought back to him, again and again with a widening gap, until it is
+# delivered, they are told it is late (rescheduled) or impossible (failed, told), or they call it off.
+REC_GAP_H = (0, 6, 24, 72, 168)  # recovery: at due, then 6 h, 24 h, 3 days, then every week - never "dropped"
+GRACE_MIN = {"check": 20, "other": 30, "show": 30, "tell": 120, "remind": 30, "test": 30, "build": 60}
+NO_YES_DAYS = 30                 # a conditional offer (needs their yes / payment) never taken: it was never a promise for now
+LAPSE_H = 24                     # (kept for old readers)
+LAPSED_SHOWN_H = 48
+
+DELIVER_JUDGE = """You read ONE promise that Kino (an AI friend who also does real work for people) made to a person, and the
+messages after it (KINO: his messages, files named in brackets; THEM: what the person wrote). Decide BY MEANING, any language:
+delivered: true only if these messages GIVE the person the promised result itself - the alternatives listed, the CV attached,
+  the answer found, the news they were promised. NOT: a plan, "I'm on it", an apology, a question, a draft when a SENT email
+  was promised, a payment link when a service was promised, a search started when results were promised.
+partial: true if a real, useful part of it was given.
+told_delay: true if they were told plainly that it is late or blocked, with a new time or another way.
+told_cannot: true if they were told plainly that it will not be done (and why).
+new_minutes: when told_delay, the new time given, in minutes from the last message (null if none).
+called_off: true only if THE PERSON (THEM) plainly said they no longer want THIS (solved it another way, changed their mind,
+  "forget it") - not a pause, not "later", not a different request added beside it.
+JSON only: {"delivered": bool, "partial": bool, "told_delay": bool, "told_cannot": bool, "called_off": bool, "new_minutes": null,
+"why": "few words"}"""
+JUDGE_GAP_S = (20, 300, 1800, 7200)
 
 
 def lapse():
-    """2026-11-20 (v4 step 3, watch: promises from 11-12 still 'owed' on 11-20): a person does not carry 'I'll check and tell
-    you' for a week. A day past its time and never kept, it LAPSED - honest (it counts against his word), remembered for two
-    days as something he let slip (so he can own it once, or let it go), then gone. Tests and builds keep their own checks."""
-    now = time.time()
+    """2026-12-10: nothing lapses. Kept as a name for old callers: -> 0"""
+    return 0
+
+
+def lapsed_for(uid=None, cid=None):
+    """the words let slip, as he should still know them: blocked ones waiting for recovery (never a silent "lapsed")"""
+    return [x for x in _load()["items"] if x["status"] == "open" and x.get("stage") == "blocked" and not x.get("dup_of")
+            and (uid is None or x["uid"] == uid) and (cid is None or x["cid"] == cid)]
+
+
+def _refused(cid_id, why, now=None):
+    """no executor could take it (a job that does not fit, a missing ability): blocked at once - he hears it now and tells
+    them honestly, with what he can do instead"""
+    def f(d):
+        for y in d["items"]:
+            if y["id"] == cid_id and y["status"] == "open":
+                y.update(link="refused", link_why=why)
+                _stage(y, "blocked", "obstacle", "no way to run it: %s" % why, now)
+                y["rec_t"], y["rec"] = 0, int(y.get("rec") or 0)
+    _mut(f)
+
+
+def migrate(now=None):
+    """old records -> the lifecycle (idempotent): "blocked" that meant "became a job" -> open + exec; "waits for their
+    votes / payment" -> needs_yes; a word that LAPSED in the last week -> open, blocked: recovery brings it back once"""
+    now = now or time.time()
 
     def f(d):
         n = 0
         for x in d["items"]:
-            if x["status"] == "open" and x["kind"] in ("check", "other", "show", "tell") and now > float(x["due"]) + LAPSE_H * 3600:
-                old = now - float(x["t"]) > 7 * 86400        # a week on, a person has simply forgotten it
-                x.update(status="lapsed", done_t=now, how="forgotten" if old else "never kept, a day past its time")
-                n += 1
+            if x.get("stage"):
+                continue
+            how = str(x.get("how") or "")
+            m = re.search(r"(?:became|joined) job (m[0-9a-f]{6,})", how)
+            md = re.search(r"became document job (\S+)", how)
+            if x["status"] == "blocked" and m:
+                x.update(status="open", exec={"type": "job", "id": m.group(1), "t": int(x.get("done_t") or now)}, link=m.group(1))
+                x["stage"], x["ev"] = "in_progress", [{"t": int(x.get("done_t") or now), "k": "linked", "x": how[:200]}]
+            elif x["status"] == "blocked" and md:
+                x.update(status="open", exec={"type": "docjob", "id": md.group(1), "t": int(x.get("done_t") or now)}, link=md.group(1))
+                x["stage"], x["ev"] = "in_progress", [{"t": int(x.get("done_t") or now), "k": "linked", "x": how[:200]}]
+            elif x["status"] == "blocked":
+                x.update(status="open", stage="needs_yes", ev=[{"t": int(x.get("done_t") or now), "k": "obstacle", "x": how[:200]}])
+            elif x["status"] == "lapsed" and now - float(x.get("done_t") or 0) < 7 * 86400:
+                x.update(status="open", stage="blocked", rec=1, rec_t=0,
+                         ev=[{"t": int(now), "k": "obstacle", "x": "had lapsed in silence (%s) - reopened 12-10" % how[:120]}])
+            elif x["status"] == "open":
+                x["stage"], x["ev"] = "recognised", []
+            else:
+                x["stage"] = {"kept": "informed", "released": "cancelled", "broken": "failed"}.get(x["status"], x["status"])
+            n += 1
+        # a duplicate responsibility (two words, one job) counts once
+        seen = {}
+        for x in d["items"]:
+            ex = x.get("exec") or {}
+            if x["status"] == "open" and ex.get("id"):
+                k = (x.get("uid"), ex.get("type"), ex["id"])
+                if k in seen and seen[k] != x["id"] and not x.get("dup_of"):
+                    x["dup_of"] = seen[k]
+                else:
+                    seen.setdefault(k, x["id"])
         return n
     return _mut(f)
 
 
-def lapsed_for(uid=None, cid=None):
-    now = time.time()
-    return [x for x in _load()["items"] if x["status"] == "lapsed" and x.get("how") != "forgotten" and now - float(x.get("done_t") or 0) < LAPSED_SHOWN_H * 3600
-            and (uid is None or x["uid"] == uid) and (cid is None or x["cid"] == cid)]
+def _exec_state(x, now, readers=None):
+    """what its executor says, read from the executor's own store (no model, no copy) ->
+       (stage, evidence_kind, evidence_text) or None when nothing to change"""
+    R = readers or {}
+    ex = x.get("exec") or {}
+    t, i = ex.get("type"), ex.get("id")
+    if t == "job":
+        import kino_missions as KM
+        m = (R.get("job") or KM.get)(i)
+        if not m:
+            return ("blocked", "obstacle", "its job %s is gone" % i)
+        st = m.get("status")
+        if st == "done":
+            try:
+                ok = (R.get("job_landed") or KM.delivered)(i)
+            except Exception:
+                ok = False
+            return ("informed", "informed", "job %s done, report landed in their chat" % i) if ok else ("delivered", "delivered", "job %s done, report not landed yet" % i)
+        if st == "stuck":
+            return ("blocked", "obstacle", "job %s stuck: %s" % (i, str(m.get("stuck") or "")[:80]))
+        if st == "cancelled":
+            why = " ".join(str(e.get("why") or "") for e in (m.get("log") or [])[-3:] if isinstance(e, dict))
+            if "closed from the chat" in why and "stop" in why:
+                return ("cancelled", "released", "they dropped job %s" % i)
+            return ("blocked", "obstacle", "job %s was cancelled without them calling it off" % i)
+        if m.get("pending_verify"):
+            return ("delivered", "delivered", "job %s finished, waiting for its independent check" % i)
+        if st == "waiting":
+            return ("waiting", None, "")
+        return ("in_progress", None, "")
+    if t == "docjob":
+        import kino_docjob as DJ
+        j = (R.get("docjob") or DJ.get)(i)
+        if not j:
+            return ("blocked", "obstacle", "its document job %s is gone" % i)
+        st, step = j.get("status"), j.get("step")
+        if st == "delivered" and step == "done":
+            return ("informed", "informed", "document job %s delivered in their chat" % i)
+        if st == "dropped":
+            return ("cancelled", "released", "document job %s: nothing to do (their brief)" % i)
+        if st == "stuck":
+            return ("blocked", "obstacle", "document job %s stuck: %s" % (i, str(j.get("stuck") or "")[:80]))
+        if step == "done" and st in ("draft", "partially_verified", "complete"):
+            return ("waiting", "partial", "document job %s: a %s version reached them, waiting on what they fill in" % (i, st))
+        if st == "asked":
+            return ("waiting", None, "")
+        return ("in_progress", None, "")
+    if t == "reminder":
+        Rm = (R.get("reminders") or _reminders)()
+        r = next((r for r in Rm if r.get("id") == i), None)
+        if r is None:
+            return ("blocked", "obstacle", "reminder %s lost" % i) if now > float(x.get("due") or 0) + 3600 else None
+        if r.get("done"):
+            return ("informed", "informed", "reminder rang in their chat and phone at %s" % time.strftime("%m-%d %H:%M", time.gmtime(float(r["done"]))))
+        return ("in_progress", None, "")
+    if t == "step":
+        bid, sid = (str(i).split("/", 1) + [""])[:2]
+        import kino_board as KB
+        it = next((it for it in (R.get("board") or KB.items)(x["uid"]) if it.get("id") == bid), None)
+        s_ = next((s_ for s_ in (it or {}).get("plan") or [] if s_.get("sid") == sid), None)
+        if s_ is None:
+            return ("blocked", "obstacle", "its plan step is gone")
+        st = s_.get("status")
+        if st == "done" and s_.get("ev"):
+            return ("informed", "informed", "plan step done, proof in their chat: %s" % s_["ev"][:100])
+        if st == "skipped":
+            return ("blocked", "obstacle", "its plan step was taken out of the plan")
+        if st == "blocked":
+            return ("blocked", "obstacle", "plan step blocked: %s" % str(s_.get("why") or "")[:80])
+        if st in ("needs_yes",):
+            return ("needs_yes", None, "")
+        if st == "waiting":
+            return ("waiting", None, "")
+        return ("in_progress", None, "")
+    return None
+
+
+def _reminders():
+    try:
+        return json.load(open(os.path.join(HERE, "kino_reminders.json"), encoding="utf-8")) or []
+    except Exception:
+        return []
+
+
+def sync_exec(now=None, readers=None):
+    """each minute: every linked word takes the state of its executor (a job's report landed -> kept; stuck -> blocked)"""
+    now = now or time.time()
+    todo = [dict(x) for x in _load()["items"] if x["status"] == "open" and (x.get("exec") or {}).get("type") in ("job", "docjob", "reminder", "step")]
+    ch = {}
+    for x in todo:
+        try:
+            r = _exec_state(x, now, readers)
+        except Exception:
+            r = None
+        if r and r[0] == "informed" and (x.get("exec") or {}).get("early"):
+            r = ("delivered", "delivered", r[2])          # (stays so: only the judged telling closes it)
+        elif r and not (x.get("exec") or {}).get("seen") and r[0] == "informed":
+            # 12-10: its executor had already finished when the word joined it - that landing came BEFORE this promise, so it
+            # is no proof the result reached them for THIS word: delivered, and the telling is checked (pre-check, then him)
+            r = ("delivered", "delivered", "%s (it was already done when this promise joined it)" % r[2])
+        if r and (r[0] != x.get("stage") or not (x.get("exec") or {}).get("seen")):
+            ch[x["id"]] = r
+    if not ch:
+        return 0
+
+    def f(d):
+        n = 0
+        for x in d["items"]:
+            r = ch.get(x["id"])
+            if not r or x["status"] != "open":
+                continue
+            x["exec"]["seen"] = 1
+            if "already done when this promise joined" in r[2]:
+                x["exec"]["early"] = 1
+            if r[0] == x.get("stage"):
+                continue
+            st, k, txt = r
+            if st == "informed":
+                _ev(x, "delivered", txt, now)
+            if st == "blocked" and x.get("stage") != "blocked":
+                x["rec_t"] = 0                           # an obstacle: he hears it now
+            if _stage(x, st, k, txt, now) == st:
+                n += 1
+                _klog("SYNC %s -> %s (%s)" % (x["id"], st, txt[:100]))
+        return n
+    return _mut(f)
+
+
+def judge_tick(H, now=None, ask=None, limit=3):
+    """the claims (his "kept", an answered promise, a recovery message) judged by MEANING against what reached them"""
+    now = now or time.time()
+    todo = [dict(x) for x in _load()["items"] if x["status"] == "open" and x.get("judge") and float(x["judge"].get("t") or 0) <= now][:limit]
+    if not todo:
+        return []
+    if ask is None:
+        import robot_warm as W
+        ask = lambda s, u: W.ask_json(s, u, models=("haiku", "sonnet"), timeout=50, log=os.path.join(HERE, "kino_commit.log"), warm=False)
+    out = []
+    for x in todo:
+        jd = x["judge"]
+        try:
+            c = H["chat"](x["cid"]) or {}
+        except Exception:
+            c = {}
+        A = [m for m in c.get("msgs") or [] if m.get("role") in ("ai", "result", "user") and float(m.get("t") or 0) > float(jd.get("since") or x["t"]) - 2
+             and (str(m.get("text") or "").strip() or m.get("file") or m.get("files"))][-8:]
+        M = [m for m in A if m.get("role") != "user"]   # what reached THEM (their own words only help read a call-off)
+        res = None
+        if A:
+            body = "\n".join("- %s: %s%s" % ("THEM" if m.get("role") == "user" else "KINO", str(m.get("text") or "")[:500].replace("\n", " "),
+                                         (" [file: %s]" % ", ".join(str(f.get("name") if isinstance(f, dict) else f) for f in
+                                                                    (m.get("files") or [m.get("file")]) if f)) if (m.get("file") or m.get("files")) else "")
+                             for m in A)
+            try:
+                res = ask(DELIVER_JUDGE, "PROMISE: %s%s\nMESSAGES THAT REACHED THEM AFTER IT:\n%s" % (
+                    x["what"], ("\nDONE WHEN: " + x["done_when"]) if x.get("done_when") else "", body[:3000]))
+            except Exception:
+                res = None
+            if not isinstance(res, dict) or not isinstance(res.get("delivered"), bool):
+                res = None                               # the reading failed: tried again later, nothing decided
+        out.append((x["id"], res))
+
+        def f(d, x=x, res=res, M=M):
+            y = next((y for y in d["items"] if y["id"] == x["id"]), None)
+            if y is None or y["status"] != "open" or not y.get("judge"):
+                return
+            j_ = y["judge"]
+            if res is None:
+                j_["n"] = int(j_.get("n") or 0) + 1
+                if not M and (j_.get("src") == "pre-check" or j_["n"] >= len(JUDGE_GAP_S)):
+                    y.pop("judge", None)                 # nothing reached them: recovery will bring it back
+                    _klog("JUDGE %s nothing reached them after the claim (%s)" % (y["id"], j_.get("src")))
+                elif (j_.get("src") == "pre-check" and j_["n"] >= 2) or j_["n"] >= len(JUDGE_GAP_S) + 2:
+                    y.pop("judge", None)                 # 12-10: the model cannot read it - the word must not wait on the model:
+                    _klog("JUDGE %s unreadable %d times (%s) - back on the recovery ladder" % (y["id"], j_["n"], j_.get("src")))
+                else:
+                    j_["t"] = now + JUDGE_GAP_S[min(j_["n"], len(JUDGE_GAP_S) - 1)]
+                return
+            why = " ".join(str(res.get("why") or "").split())[:100]
+            last = str(M[-1].get("text") or "")[:120].replace("\n", " ") if M else ""
+            if res.get("called_off") and not res["delivered"]:
+                # 12-10 (full-chain run: "forget the plumber, my neighbour fixed it" -> the word stayed owed, its job ran on,
+                # a day later he was told it was late): THEY called it off - released, and its work is stopped (below)
+                _ev(y, "released", "they called it off: %s" % why, now)
+                _stage(y, "cancelled", "released", "they called it off: %s" % why, now)
+                if (y.get("exec") or {}).get("type") == "job" and y["exec"].get("id"):
+                    stop.append(y["exec"]["id"])
+                y.pop("judge", None)
+                return
+            if res["delivered"]:
+                _ev(y, "delivered", "judged: %s | %s" % (why, last), now)
+                _stage(y, "informed", "informed", "the result reached them in the chat (%s)" % j_.get("src"), now)
+            elif res.get("told_cannot"):
+                _ev(y, "told", "told it will not be done: %s | %s" % (why, last), now)
+                if res.get("partial"):
+                    _ev(y, "partial", why, now)
+                _stage(y, "failed", None, "could not deliver, they were told: %s" % why, now)
+            elif res.get("told_delay"):
+                _ev(y, "told", "told it is late: %s | %s" % (why, last), now)
+                try:
+                    nm = max(30, min(14 * 1440, int(res.get("new_minutes") or 1440)))
+                except Exception:
+                    nm = 1440
+                y["due"] = now + nm * 60
+                y["rec"], y["rec_t"], y["resched"] = 0, None, int(y.get("resched") or 0) + 1   # the ladder starts again at the new time
+                _stage(y, "rescheduled", None, "new time given: %s" % why, now)
+            else:
+                if res.get("partial"):
+                    _ev(y, "partial", "%s | %s" % (why, last), now)
+                _klog("JUDGE %s not delivered (%s): %s" % (y["id"], j_.get("src"), why))
+            y.pop("judge", None)
+        stop = []
+        _mut(f)
+        for mid in stop:                                 # outside the ledger lock (no nested locks)
+            try:
+                (H.get("stop_job") or _stop_job)(mid, "closed from the chat: they said stop (the promise was called off)")
+            except Exception as e:
+                _klog("JUDGE could not stop job %s: %r" % (mid, e))
+    return out
+
+
+def _stop_job(mid, why):
+    import kino_missions as KM
+    m = KM.get(mid)
+    if m and m.get("status") in KM.OPEN:
+        KM.update(mid, status="cancelled", note=why)
+
+
+EXEC_LATE_H = 24                 # a job / reminder / step still running or waiting a day past its time: he hears it (ladder)
+DELIVERED_UNTOLD_H = 3          # done but the result has not reached them for 3 h: he hears it (a notify word needs the telling)
+REC_CHAT_GAP_S = 600             # one recovery message per chat per 10 min, carrying up to 3 owed words (no pile of pings)
+REC_PER_EVENT = 3
+
+
+def recover_tick(H, now=None):
+    """an open word that is overdue (no executor, or its executor stuck) is brought back to him - at its time, then with a
+    widening gap - never closed by the clock. One event per chat (up to 3 words); the next messages are judged
+    (judge_tick). H: event(cid, uid, text) -> the ids brought back"""
+    now = now or time.time()
+    send = {}
+
+    def f(d):
+        hot = {x["cid"] for x in d["items"] if now - float(x.get("rec_t") or 0) < REC_CHAT_GAP_S}
+        for x in d["items"]:
+            if x["status"] != "open" or x.get("dup_of") or x.get("uid") in (None, ""):
+                continue
+            st = x.get("stage") or "recognised"
+            untold = False
+            if st in ("needs_yes",):
+                if now - float(x["t"]) > NO_YES_DAYS * 86400:
+                    _stage(x, "cancelled", "no_yes", "their yes / payment never came in %d days - the offer stands no more" % NO_YES_DAYS, now)
+                continue
+            if st in ("in_progress", "delivered", "verified", "waiting") and (x.get("exec") or {}).get("type") in ("job", "docjob", "reminder", "step"):
+                dt = max([float(e.get("t") or 0) for e in x.get("ev") or [] if e.get("k") == "delivered"] or [0])
+                stale = st in ("in_progress", "waiting") and now > float(x.get("due") or x["t"]) + EXEC_LATE_H * 3600
+                if stale:                                 # 12-10: its executor holds it a day past its time - he looks into the delay
+                    if x.get("judge"):
+                        continue
+                    if not x.get("prechk_s"):              # 12-10: first read the chat quietly (delivered? called off by them?)
+                        x["prechk_s"] = x["prechk"] = int(now)
+                        x["judge"] = {"since": float(x["t"]) - 5, "src": "pre-check", "t": now, "n": 0}
+                        continue
+                    if not any(e.get("k") == "obstacle" for e in x.get("ev") or []):
+                        _ev(x, "obstacle", "still %s a day after the time you gave" % ("waiting" if st == "waiting" else "running"), now)
+                    untold = True
+                elif not (st in ("delivered", "verified") and dt and now - dt > DELIVERED_UNTOLD_H * 3600):
+                    continue                              # its executor owns it (a late job: risk_tick tells him)
+                elif x.get("judge"):
+                    continue
+                elif not x.get("prechk_d"):               # done, no landing proof: first read the chat - maybe it did reach them
+                    x["prechk_d"] = x["prechk"] = int(now)
+                    x["judge"] = {"since": float(x["t"]) - 5, "src": "pre-check", "t": now, "n": 0}
+                    continue
+                else:
+                    untold = True
+                    if not any(e.get("k") == "obstacle" and e.get("t", 0) >= dt for e in x.get("ev") or []):
+                        _ev(x, "obstacle", "the work is done but the result never reached them", now)
+            if x["kind"] in ("test", "build") and st != "blocked":
+                continue                                  # tick() checks those by their own evidence
+            if x.get("judge"):
+                continue                                  # a claim is being judged
+            due = float(x.get("due") or x["t"]) + 60 * GRACE_MIN.get(x["kind"], 30)
+            if (st != "blocked" or x.get("resched")) and not untold and now < due:
+                continue                                  # (a new time he gave them is kept, even while its job is stuck)
+            r = int(x.get("rec") or 0)
+            if r == 0 and not x.get("prechk"):            # first, quietly: did the result already reach them? (no needless ping)
+                x["prechk"] = int(now)
+                x["judge"] = {"since": float(x["t"]) - 5, "src": "pre-check", "t": now, "n": 0}
+                continue
+            gap = REC_GAP_H[min(r, len(REC_GAP_H) - 1)] * 3600
+            if x.get("rec_t") is not None and now - float(x.get("rec_t") or 0) < gap:
+                continue
+            if x["cid"] in hot or len(send.get(x["cid"], [])) >= REC_PER_EVENT:
+                continue                                  # this chat already heard one lately: next tick
+            x["rec"], x["rec_t"] = r + 1, now
+            x["judge"] = {"since": now, "src": "recovery %d" % (r + 1), "t": now + 120, "n": 0}
+            if st not in ("blocked", "delivered", "verified") and not untold:   # (an executor's word keeps its stage)
+                _stage(x, "blocked", "obstacle", "its time passed with nothing delivered", now)
+            send.setdefault(x["cid"], []).append(dict(x))
+        for c_ in list(send):
+            hot.add(c_)
+    _mut(f)
+    out = []
+    for cid, X in send.items():
+        L = []
+        for x in X:
+            obst = next((e["x"] for e in reversed(x.get("ev") or []) if e.get("k") == "obstacle"), "its time passed")
+            part = next((e["x"] for e in reversed(x.get("ev") or []) if e.get("k") == "partial"), "")
+            late = now - float(x.get("due") or x["t"])
+            L.append("- %s you told them you would \"%s\"%s. Not done - %s%s.%s (reminder %d)" % (
+                _ago(now - float(x["t"]), "en"), x["what"], (" (done when: %s)" % x["done_when"]) if x.get("done_when") else "",
+                obst[:160], ("; part already given: %s" % part[:100]) if part else "",
+                (" %s past the time you gave." % _in(late)) if late > 0 else "", int(x["rec"])))
+        NL = chr(10)
+        txt = ("YOUR WORD IS OWED (the app's ledger, not a feeling):" + NL + "%s" + NL + "Now, in this order: what you can do now, DO it (with the "
+               "tool or act that really does it, #mission for work that takes time). For the rest, tell them plainly what is in the "
+               "way, give whatever useful part you already have, and a realistic new time or another way. What truly cannot be "
+               "done: say so and why - that closes it honestly. No apology loop, no new empty promise.") % NL.join(L)
+        try:
+            H["event"](cid, X[0]["uid"], txt)
+            _klog("RECOVER %s -> one event (%s)" % (",".join("%s#%d" % (x["id"], x["rec"]) for x in X), X[0]["what"][:80]))
+            out += [x["id"] for x in X]
+        except Exception as e:
+            _klog("RECOVER %s event failed %r - tried again at the next gap" % (cid, e))
+    return out
 
 
 WORK_JUDGE = """You read ONE promise that Kino (an AI friend who also does real work for people) made in a chat, and the message it
@@ -426,9 +1022,12 @@ tell you more later")? A promise to TELL them when some work of his for them is 
 "I'll let you know once the prices are up") IS real work: that work is what is owed. A promise to tell them about something
 outside his own work (someone else's answer, a market move, a delivery by others, a trading-robot test result - that has its
 own check) is not. Any language.
-JSON only: {"work": true or false, "why": "few words"}"""
+Separately: is it still a REAL COMMITMENT to this person even if it is not work - something he must come back with in the chat
+("I'll think about a better way for you", "I'll come back to you with an idea tomorrow", "I'll tell you when they answer")? A joke,
+a tease, a feeling, encouragement, a maybe or a plan he only thought of is not ("owed": false).
+JSON only: {"work": true or false, "owed": true or false, "why": "few words"}"""
 LINK_AFTER_S = 90                # the reply's own path (harvest) turns a promise into a job first; only what it left is read
-LINK_RETRY_S = 1800              # the reading failed: tried again after this, 3 times at most
+LINK_RETRY_S = 1800              # the reading failed: tried again after this, then a widening gap - never given up (12-10)
 _LINK = {"busy": False}
 
 
@@ -440,7 +1039,26 @@ def _klog(line):
         pass
 
 
-def link_words(now=None, ask=None, admit=None, limit=2):
+def _board_step(uid, what):
+    """a step of this person's plan (kino_board) that IS this promise, by meaning -> {ref "bid/sid", status, mission} or None"""
+    import kino_board as KB
+    import kino_recall as KR
+    C = [(it, s_) for it in KB.items(uid) for s_ in it.get("plan") or []
+         if s_.get("by") in ("kino", "provider") and s_.get("status") not in ("done", "skipped") and s_.get("sid")]
+    if not C:
+        return None
+    sims = KR.similar(what, [s_["step"] for _, s_ in C])
+    if not sims:
+        return None
+    i = max(range(len(C)), key=lambda k: sims[k])
+    bar = getattr(KR, "ALIKE", 0.8)
+    if sims[i] < bar:
+        return None
+    it, s_ = C[i]
+    return {"ref": "%s/%s" % (it["id"], s_["sid"]), "status": s_.get("status"), "mission": s_.get("mission")}
+
+
+def link_words(now=None, ask=None, admit=None, limit=2, board_step=None):
     """2026-12-09 (owner: spoken work promises had no executor - "mettre les nouveaux prix en ligne" sat open with no lane to
     do it): an open word promise ("check" / "other") the reply's own path left is READ once by meaning (one cheap call):
       - real work for this person -> it becomes (or joins) a mission through kino_missions.admit, with its "due" as the
@@ -462,8 +1080,8 @@ def link_words(now=None, ask=None, admit=None, limit=2):
             # week while the job did the work): a "tell" word is read too - when it is about his own work it joins that job
             if x["status"] != "open" or x["kind"] not in ("check", "other", "tell") or x.get("uid") in (None, "", "kino"):
                 continue
-            if x.get("link") or now - float(x["t"]) < LINK_AFTER_S or int(x.get("link_tries") or 0) >= 3 \
-                    or now - float(x.get("link_try_t") or 0) < LINK_RETRY_S:
+            if x.get("link") or x.get("exec") or x.get("stage") in ("needs_yes", "waiting") or now - float(x["t"]) < LINK_AFTER_S \
+                    or now - float(x.get("link_try_t") or 0) < LINK_RETRY_S * (2 ** min(int(x.get("link_tries") or 0), 5)):
                 continue
             x["link_tries"], x["link_try_t"] = int(x.get("link_tries") or 0) + 1, now
             todo.append(dict(x))
@@ -480,14 +1098,34 @@ def link_words(now=None, ask=None, admit=None, limit=2):
             continue
         why = " ".join(str(j.get("why") or "").split())[:100]
         if not j["work"] and x.get("kind") == "tell":          # "I'll tell you when they answer": still his word, not a job -
-            _mut(lambda d, i=x["id"], w=why: [y.update(link="not work", link_why=w) for y in d["items"] if y["id"] == i])
+            _mut(lambda d, i=x["id"], w=why: [(y.update(link="not work", link_why=w), _stage(y, "waiting", "linked", "his word to tell them: " + w, now))
+                                              for y in d["items"] if y["id"] == i])
             _klog("LINK %s tell, not his work (%s) - stays his word: %s" % (x["id"], why, x["what"][:100]))
             out.append((x["id"], "tell kept open"))
             continue
+        if not j["work"] and j.get("owed") is True:      # 12-10 (owner: "I'll think about a better solution" is a word too):
+            link(x["id"], "talk", x["cid"], why="his word in the chat: " + why, now=now)   # kept by saying it - the ledger brings it back
+            _klog("LINK %s owed in the talk (%s): %s" % (x["id"], why, x["what"][:100]))
+            out.append((x["id"], "talk"))
+            continue
         if not j["work"]:
-            resolve(x["cid"], x["id"], "released", "not a work promise: %s" % why)
+            resolve(x["cid"], x["id"], "released", "not a commitment: %s" % why, now=now)
+            _mut(lambda d, i=x["id"]: [y.update(link="not work") for y in d["items"] if y["id"] == i])
             _klog("LINK %s NOT WORK (%s): %s" % (x["id"], why, x["what"][:100]))
             out.append((x["id"], "not work"))
+            continue
+        st_ = None
+        try:                                   # 2026-12-10: a step of their own plan that is exactly this -> linked to it
+            st_ = (board_step or _board_step)(x["uid"], x["what"])
+        except Exception:
+            st_ = None
+        if st_:
+            if st_.get("mission"):
+                link(x["id"], "job", st_["mission"], why="plan step %s" % st_["ref"], now=now)
+            else:
+                link(x["id"], "step", st_["ref"], stage="needs_yes" if st_.get("status") == "needs_yes" else "in_progress", now=now)
+            _klog("LINK %s -> plan step %s: %s" % (x["id"], st_["ref"], x["what"][:100]))
+            out.append((x["id"], "step " + st_["ref"]))
             continue
         try:
             import kino_missions as KM
@@ -502,15 +1140,50 @@ def link_words(now=None, ask=None, admit=None, limit=2):
                 KM.promised_by(r["mid"], float(x["due"]))
             except Exception:
                 pass
-            _mut(lambda d, i=x["id"], m=r["mid"]: [y.__setitem__("link", m) for y in d["items"] if y["id"] == i])
-            resolve(x["cid"], x["id"], "blocked", "%s job %s" % ("joined" if r.get("joined") else "became", r["mid"]))
+            link(x["id"], "job", r["mid"], why="joined" if r.get("joined") else "", now=now)
             _klog("LINK %s WORK -> job %s (%s): %s" % (x["id"], r["mid"], "joined" if r.get("joined") else "new", x["what"][:100]))
             out.append((x["id"], r["mid"]))
-        else:                                  # admit already told him (his journal), with the counter-offer when there is one
-            _mut(lambda d, i=x["id"], w=str(r.get("why"))[:160]: [y.update(link="refused", link_why=w) for y in d["items"] if y["id"] == i])
+        elif r.get("pending"):                 # the time is being confirmed: read again later
+            _klog("LINK %s WORK, job pending (%s)" % (x["id"], r.get("why")))
+            out.append((x["id"], "pending"))
+        else:                                  # no job can take it: blocked NOW - he tells them honestly, with another way
+            _refused(x["id"], str(r.get("why"))[:160], now)
             _klog("LINK %s WORK but not opened: %s" % (x["id"], r.get("why")))
             out.append((x["id"], "refused"))
     return out
+
+
+_MIG = {"done": False}
+_JUDGE = {"busy": False}
+
+
+def _told_pending(cid_id, now=None):
+    """an obstacle event just went to him: his next messages are judged, the recovery waits its first gap"""
+    now = now or time.time()
+
+    def f(d):
+        for y in d["items"]:
+            if y["id"] == cid_id and y["status"] == "open":
+                y["rec"], y["rec_t"] = max(1, int(y.get("rec") or 0)), now
+                y["judge"] = {"since": now, "src": "obstacle event", "t": now + 120, "n": 0}
+    _mut(f)
+
+
+def _judge_bg(H):
+    if _JUDGE["busy"]:
+        return
+    if not any(x.get("judge") and float(x["judge"].get("t") or 0) <= time.time() for x in open_for()):
+        return
+    _JUDGE["busy"] = True
+
+    def run():
+        try:
+            judge_tick(H)
+        except Exception as e:
+            _klog("JUDGE failed %r" % e)
+        finally:
+            _JUDGE["busy"] = False
+    threading.Thread(target=run, daemon=True).start()
 
 
 def _link_bg():
@@ -529,25 +1202,38 @@ def _link_bg():
     threading.Thread(target=run, daemon=True).start()
 
 
-def tick(H):
+def tick(H, now=None):
     """every minute from the server: test and build commitments past due are verified - evidence = kept, a second try when
     there was none, then BROKEN and Kino is told to say so. H adds: event(cid, uid, text), building(cid)"""
-    now = time.time()
-    try:
-        lapse()
-    except Exception:
-        pass
+    now = now or time.time()
+    if not _MIG["done"]:
+        try:
+            _MIG["done"] = True
+            n = migrate(now)
+            if n:
+                _klog("MIGRATE %d records into the lifecycle" % n)
+        except Exception as e:
+            _klog("MIGRATE failed %r" % e)
+    try:                                                  # 2026-12-10: every linked word takes its executor's state
+        sync_exec(now, H.get("readers"))
+    except Exception as e:
+        _klog("SYNC failed %r" % e)
     try:                                                  # 2026-12-09: spoken work promises get an executor (own thread)
         if os.path.normcase(os.path.abspath(LEDGER)) == os.path.normcase(os.path.join(HERE, "kino_commitments.json")):
             _link_bg()
+            _judge_bg(H)
     except Exception:
         pass
+    try:                                                  # 2026-12-10: nothing lapses - an owed word comes back to him
+        recover_tick(H, now)
+    except Exception as e:
+        _klog("RECOVER failed %r" % e)
     try:
         risk_tick(H, now)
     except Exception:
         pass
     for x in open_for():
-        if x["kind"] == "tell":                           # kept when a result came after the promise; still waiting = not due
+        if x["kind"] == "tell" and not x.get("exec") and x.get("stage") != "waiting":   # a robot-test word (its executor/link own the others)
             try:
                 c = H["chat"](x["cid"]) or {}
                 # 2026-12-09: the robot-test evidence (a "result" message, a test record) only judges a promise made while a
@@ -558,13 +1244,13 @@ def tick(H):
                     m.get("role") == "result" and float(m.get("t") or 0) > x["t"] - 6 * 3600 for m in c.get("msgs") or [])
                 if any(m.get("role") == "result" and float(m.get("t") or 0) > x["t"] for m in c.get("msgs") or []):
                     resolve(x["cid"], x["id"], "kept", "the result came")
-                elif _robot and now > x["due"] and not _tst.get("state") in ("queued", "running"):
+                elif _robot and now > x["due"] and not _tst.get("state") in ("queued", "running") and x.get("stage") != "blocked":
                     resolve(x["cid"], x["id"], "broken", "no result, no test running after the due time")
             except Exception:
                 pass
             continue
-        if x["kind"] not in ("test", "build") or now < x["due"]:
-            continue
+        if x["kind"] not in ("test", "build") or now < x["due"] or x.get("stage") in ("needs_yes", "blocked", "waiting"):
+            continue                                      # 12-10: their yes first / the recovery owns a blocked one
         try:
             c = H["chat"](x["cid"]) or {}
             # 2026-12-10 (watch, pekos: "le T3, c'est au réveil" - a FLAT - was read as a robot test, due in 6 min, then marked
@@ -579,7 +1265,7 @@ def tick(H):
                 _mut(_rekind)
                 continue
             if _awaits_payment(c, x["t"]):                # 12/11: quoted paid work starts once paid - not broken, not retried
-                resolve(x["cid"], x["id"], "blocked", "waits for their payment")
+                resolve(x["cid"], x["id"], "needs_yes", "waits for their payment")
                 continue
             ok = _test_evidence(c, x["t"]) if x["kind"] == "test" else _build_evidence(c, x["t"])
             if ok:
@@ -590,16 +1276,17 @@ def tick(H):
             if int(x.get("tries") or 0) < 2:
                 r = (H["act_test"] if x["kind"] == "test" else H["build"])(x["cid"], x["uid"])
                 if r == "blocked":
-                    resolve(x["cid"], x["id"], "blocked", "waits for their votes on the moments")
+                    resolve(x["cid"], x["id"], "needs_yes", "waits for their votes on the moments")
                     continue
                 _bump(x["id"])
                 def _later(d, x=x):
                     for y in d["items"]:
                         if y["id"] == x["id"]:
-                            y["due"] = time.time() + 180
+                            y["due"] = now + 180
                 _mut(_later)
                 continue
             resolve(x["cid"], x["id"], "broken", "no evidence after 2 tries")
+            _told_pending(x["id"], now)
             H["event"](x["cid"], x["uid"], "YOUR COMMITMENT WAS NOT KEPT: %s you said you would \"%s\" (%s) and it did not happen (the system tried "
                        "twice: no test queued / no robot built - probably a robot or a moments check still missing). Tell them in ONE plain line, no "
                        "excuse, and say what you do now (ask for the missing piece, or do it now with act / build if it is possible this time)." % (
@@ -697,7 +1384,10 @@ def book(now=None):
     items, BLIND["ledger"] = _strict(LEDGER, "items")
     for x in items:
         try:
-            if x["status"] == "open" and x["kind"] in ("check", "other"):
+            # 2026-12-10: a word linked to a job is that job's work (counted once, below); a duplicate or a word waiting
+            # for their yes / for the world costs no work today
+            if (x["status"] == "open" and x["kind"] in ("check", "other") and not x.get("exec") and not x.get("dup_of")
+                    and x.get("stage") not in ("needs_yes", "waiting")):
                 R.append({"id": x["id"], "uid": x["uid"], "cid": x["cid"], "what": x["what"], "by": float(x["due"]), "when": float(x["due"]),
                           "steps": sitting_steps(), "kind": "word"})
         except Exception as e:
@@ -888,8 +1578,19 @@ def risk_tick(H, now=None):
 
 
 def resolve_work(cid, what, kept, how=""):
-    """the promise watcher answered (or dropped) a "work" promise"""
+    """the promise watcher (the chat's "work" tray) answered or dropped a promise. 2026-12-10: an answer is a CLAIM, judged by
+    meaning against what reached them (it was "kept" as soon as he said anything); a drop is an obstacle - the recovery
+    brings it back, never "broken" in silence"""
     try:
-        resolve(cid, what, "kept" if kept else "broken", how or ("promise event answered" if kept else "promise dropped / not answered"))
+        if kept:
+            claim(cid, what, how or "promise event answered", since=time.time() - 120)
+        else:
+            def f(d):
+                x = _find(d, cid, what)
+                if x is not None:
+                    _stage(x, "blocked", "obstacle", how or "promise dropped / not answered")
+                    x["rec"] = max(1, int(x.get("rec") or 0))
+                    x["rec_t"] = time.time()
+            _mut(f)
     except Exception:
         pass

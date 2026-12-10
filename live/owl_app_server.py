@@ -17968,17 +17968,31 @@ def _reminder_add(user, cid, v):
     at = loc.timestamp() + int(_tz_of(user.get("id")).get("off") or 0) * 60
     if not time.time() - 120 < at < time.time() + 366 * 86400:
         return
-    what = m.group(4).strip()[:200]
+    _reminder_at(user.get("id"), cid, at, m.group(4).strip()[:200])
+
+
+def _reminder_at(uid, cid, at, what):
+    """one reminder record (and its card in the chat) -> its id. 2026-12-10 (owner: a promise must have an execution path):
+    also the door for a SPOKEN "I'll remind you tomorrow" (kino_commit kind remind). The same reminder asked twice (his
+    #rappel and the same words read by the ledger, minutes apart) is ONE record: the id of the first comes back."""
+    what = str(what or "").strip()[:200]
+    if not what:
+        return None
     with _REMIND_LK:
         try:
             R = json.load(open(REMIND_FILE, encoding="utf-8"))
         except Exception:
             R = []
-        if sum(1 for r in R if r.get("uid") == user.get("id") and not r.get("done")) >= 30:
-            return
-        R.append({"id": os.urandom(5).hex(), "uid": user.get("id"), "cid": cid, "at": at, "what": what, "t": time.time()})
+        for r in R:
+            if r.get("cid") == cid and not r.get("done") and time.time() - float(r.get("t") or 0) < 900 and abs(float(r["at"]) - at) < 3 * 3600:
+                return r["id"]
+        if sum(1 for r in R if r.get("uid") == uid and not r.get("done")) >= 30:
+            return None
+        rid = os.urandom(5).hex()
+        R.append({"id": rid, "uid": uid, "cid": cid, "at": at, "what": what, "t": time.time()})
         json.dump(R, open(REMIND_FILE, "w", encoding="utf-8"), ensure_ascii=False)
     _chat_mut(cid, lambda cc: _chat_msg(cc, "remind", what=what, at=int(at)))
+    return rid
 
 
 def _contracts_sweep():
@@ -20292,7 +20306,8 @@ def _commit_H():
         return "tried"
 
     return {"chat": lambda cid: json.load(open(_chat_path(cid), encoding="utf-8")), "act_test": _act_test, "build": _build,
-            "work_add": _work_add, "show": lambda cid, uid: None, "event": _event, "building": lambda cid: cid in _CHAT_B}
+            "work_add": _work_add, "show": lambda cid, uid: None, "event": _event, "building": lambda cid: cid in _CHAT_B,
+            "remind": lambda uid, cid, at, what: _reminder_at(uid, cid, max(float(at), time.time() + 300), what)}
 
 
 def _commit_harvest_bg(cid, user, q, pa, event=None):
@@ -21416,14 +21431,16 @@ def _one_memory(user, c):
         pass
     try:
         import kino_commit as _KCo
-        O = [x for x in _KCo.open_for(uid, cid) or [] if x.get("status") == "open"][-3:]
+        O = [x for x in _KCo.open_for(uid, cid) or [] if x.get("status") == "open" and not x.get("dup_of") and x.get("stage") != "blocked"][-3:]
         _ag = lambda x: (lambda h: ("il y a %d j" % (h // 24)) if h >= 48 else ("il y a %d h" % h) if h >= 1 else "à l'instant")(int((time.time() - float(x.get("t") or 0)) / 3600))
         if O:                                          # 2026-11-20 (v4 step 3): with when he said it - an old promise feels old
             L.append("Ce que tu lui as dit que tu ferais, pas encore fait : " + " | ".join("%s (dit %s)" % (str(x.get("what"))[:140], _ag(x)) for x in O))
         Lp = (_KCo.lapsed_for(uid, cid) if hasattr(_KCo, "lapsed_for") else [])[-3:]
         if Lp:                                         # let slip: he knows it, can own it once or let it go - never a duty
-            L.append("Ce que tu avais promis et laissé filer sans jamais y revenir (tu le sais ; à toi de voir si tu en dis un mot ou "
-                     "si c'est passé) : " + " | ".join("%s (dit %s)" % (str(x.get("what"))[:140], _ag(x)) for x in Lp))
+            # 2026-12-10 (owner: "Kino's word must mean something"): nothing is let slip any more - an owed word that is late or
+            # blocked stays his until it is done, he told them the real new time, or he told them honestly it will not be done
+            L.append("Ce que tu lui dois et qui est en retard ou bloqué (l'app te le ramène jusqu'à ce que ce soit fait, ou que tu "
+                     "lui aies dit honnêtement où ça en est) : " + " | ".join("%s (dit %s)" % (str(x.get("what"))[:140], _ag(x)) for x in Lp))
     except Exception:
         pass
     try:
@@ -28596,8 +28613,8 @@ def _chat_watch_once():
                          " SECOND TIME you are reminded of this promise: the numbers come NOW with a tool (breakdown / idea_stats / compare / "
                          "robot_replay), or you say in ONE plain line that you cannot compute it here and you drop it - no 'je m'y mets' again."
                          if _pn == 2 else
-                         " THIRD TIME: you promised this three times and delivered nothing. Say so in one plain line, no excuse, no new promise, "
-                         "build = false, and let it go.")
+                         " THIRD TIME: you promised this three times and delivered nothing. Say so in one plain line, no excuse, no new promise: "
+                         "give whatever useful part you have and a realistic other way (or say plainly it will not be done, and why). build = false.")
                 try:                                      # 2026-12-06 (a member, 05/12 14:33): a promise reminder came 10 min after the
                     _aft = [m for m in (c.get("msgs") or []) if m.get("role") == "ai" and float(m.get("t") or 0) > float(w["t"]) + 5
                             and str(m.get("text") or "").strip()]           # letter was delivered by another turn - he did not
@@ -32998,8 +33015,14 @@ def kino_projects(user, body):
         if act == "get":
             c = next((x for x in C if x["id"] == bid), None)
             return {"ok": bool(c), "project": c}
-        return {"ok": True, "projects": C}
-    ok = _KBj.control(uid, bid, act, text=str(body.get("text") or "")[:200], n=int(body.get("n") or 0))
+        try:
+            import kino_commit as _KCw                 # 12-10: Kino's word for them (the promise ledger), shown with the projects
+            W = _KCw.words_for(uid)
+        except Exception:
+            W = []
+        return {"ok": True, "projects": C, "words": W}
+    ok = _KBj.control(uid, bid, act, text=str(body.get("text") or "")[:200], n=int(body.get("n") or 0),
+                      sid=str(body.get("sid") or "")[:12])
     return {"ok": bool(ok), "project": next((x for x in _KBj.project_cards(uid) if x["id"] == bid), None) if ok else None}
 
 

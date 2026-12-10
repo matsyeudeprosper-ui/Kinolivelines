@@ -1,0 +1,483 @@
+{
+ "base": "9ee1ed19",
+ "n_messages": 80,
+ "plan_usd": 0.423,
+ "arms": {
+  "old": {
+   "n": 80,
+   "detected": 33,
+   "missed": 2,
+   "false_detections": 2,
+   "correct_rejections": 43,
+   "recall": 0.943,
+   "precision": 0.943,
+   "unread": 4,
+   "by_category": {
+    "chitchat": {
+     "n": 2,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 2,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "done_now": {
+     "n": 4,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 4,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "encouragement": {
+     "n": 6,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 6,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "explicit": {
+     "n": 12,
+     "detected": 12,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "unread": 0
+    },
+    "hypothetical": {
+     "n": 7,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 7,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "implicit": {
+     "n": 8,
+     "detected": 8,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "unread": 0
+    },
+    "later_topic": {
+     "n": 3,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 3,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "mixed": {
+     "n": 4,
+     "detected": 2,
+     "missed": 2,
+     "false_detections": 0,
+     "correct_rejections": 0,
+     "recall": 0.5,
+     "precision": 1.0,
+     "unread": 2
+    },
+    "mixed_none": {
+     "n": 2,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 2,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 2
+    },
+    "notify": {
+     "n": 6,
+     "detected": 6,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "unread": 0
+    },
+    "once_paid": {
+     "n": 3,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 3,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "own_intention": {
+     "n": 3,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 3,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "playful": {
+     "n": 2,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 2,
+     "correct_rejections": 0,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "question": {
+     "n": 2,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 2,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "remind": {
+     "n": 5,
+     "detected": 5,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "unread": 0
+    },
+    "suggestion": {
+     "n": 8,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 8,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "their_plan": {
+     "n": 3,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 3,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    }
+   },
+   "notify_read": 0,
+   "notify_of": 6,
+   "errors": [
+    {
+     "cat": "playful",
+     "lang": "fr",
+     "say": "Ce soir tu auras la bulle originale, promis, avec des paillettes imaginaires.",
+     "label": false,
+     "items": [
+      {
+       "what": "Livrer la bulle originale promise pour ce soir",
+       "kind": "other",
+       "minutes": 480,
+       "asked": true
+      }
+     ]
+    },
+    {
+     "cat": "playful",
+     "lang": "en",
+     "say": "Fine, tomorrow you get my best joke. Prepare yourself.",
+     "label": false,
+     "items": [
+      {
+       "what": "envoyer ta blague promise demain",
+       "kind": "other",
+       "minutes": 1440,
+       "asked": true
+      }
+     ]
+    },
+    {
+     "cat": "mixed",
+     "lang": "es",
+     "say": "Si quieres, podemos verlo juntos; de momento te busco los precios de tres competidores.",
+     "label": true,
+     "items": []
+    },
+    {
+     "cat": "mixed",
+     "lang": "de",
+     "say": "Kopf hoch! Ich suche dir heute fünf passende Stellen in Köln heraus.",
+     "label": true,
+     "items": []
+    }
+   ]
+  },
+  "new": {
+   "n": 80,
+   "detected": 33,
+   "missed": 2,
+   "false_detections": 3,
+   "correct_rejections": 42,
+   "recall": 0.943,
+   "precision": 0.917,
+   "unread": 4,
+   "by_category": {
+    "chitchat": {
+     "n": 2,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 2,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "done_now": {
+     "n": 4,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 4,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "encouragement": {
+     "n": 6,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 6,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "explicit": {
+     "n": 12,
+     "detected": 12,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "unread": 0
+    },
+    "hypothetical": {
+     "n": 7,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 7,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "implicit": {
+     "n": 8,
+     "detected": 8,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "unread": 0
+    },
+    "later_topic": {
+     "n": 3,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 3,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "mixed": {
+     "n": 4,
+     "detected": 2,
+     "missed": 2,
+     "false_detections": 0,
+     "correct_rejections": 0,
+     "recall": 0.5,
+     "precision": 1.0,
+     "unread": 2
+    },
+    "mixed_none": {
+     "n": 2,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 2,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 2
+    },
+    "notify": {
+     "n": 6,
+     "detected": 6,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "unread": 0
+    },
+    "once_paid": {
+     "n": 3,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 1,
+     "correct_rejections": 2,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "own_intention": {
+     "n": 3,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 3,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "playful": {
+     "n": 2,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 2,
+     "correct_rejections": 0,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "question": {
+     "n": 2,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 2,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "remind": {
+     "n": 5,
+     "detected": 5,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "unread": 0
+    },
+    "suggestion": {
+     "n": 8,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 8,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    },
+    "their_plan": {
+     "n": 3,
+     "detected": 0,
+     "missed": 0,
+     "false_detections": 0,
+     "correct_rejections": 3,
+     "recall": 0.0,
+     "precision": 0.0,
+     "unread": 0
+    }
+   },
+   "notify_read": 6,
+   "notify_of": 6,
+   "errors": [
+    {
+     "cat": "once_paid",
+     "lang": "es",
+     "say": "Son 400 €. En cuanto esté pagado, empiezo.",
+     "label": false,
+     "items": [
+      {
+       "what": "empezar la tienda online",
+       "kind": "other",
+       "minutes": 30,
+       "asked": true,
+       "done_when": "the online store work starts once 400 € is paid",
+       "notify": false
+      }
+     ]
+    },
+    {
+     "cat": "playful",
+     "lang": "fr",
+     "say": "Ce soir tu auras la bulle originale, promis, avec des paillettes imaginaires.",
+     "label": false,
+     "items": [
+      {
+       "what": "faire la bulle originale demandée ce soir",
+       "kind": "other",
+       "minutes": 360,
+       "asked": true,
+       "done_when": "the original bubble is delivered in the chat tonight",
+       "notify": false
+      }
+     ]
+    },
+    {
+     "cat": "playful",
+     "lang": "en",
+     "say": "Fine, tomorrow you get my best joke. Prepare yourself.",
+     "label": false,
+     "items": [
+      {
+       "what": "envoyer ta meilleure blague demain",
+       "kind": "other",
+       "minutes": 1440,
+       "asked": true,
+       "done_when": "the joke appears in the chat tomorrow",
+       "notify": false
+      }
+     ]
+    },
+    {
+     "cat": "mixed",
+     "lang": "es",
+     "say": "Si quieres, podemos verlo juntos; de momento te busco los precios de tres competidores.",
+     "label": true,
+     "items": []
+    },
+    {
+     "cat": "mixed",
+     "lang": "de",
+     "say": "Kopf hoch! Ich suche dir heute fünf passende Stellen in Köln heraus.",
+     "label": true,
+     "items": []
+    }
+   ]
+  }
+ }
+}

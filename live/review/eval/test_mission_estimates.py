@@ -222,8 +222,9 @@ R = dict(KC.link_words(now=t1, ask=judge, admit=fake_admit, limit=5))
 L2 = {x["what"]: x for x in KC._load()["items"]}
 w0 = I["put the new prices online with the loyalty card"]
 ok(R.get(w0["id"]) == "mkctest0001" and AD == [("kctest991", w0["what"], w0["due"])], "real work -> a job through admit, its due as the deadline")
-ok(L2[w0["what"]]["status"] == "blocked" and L2[w0["what"]]["how"].endswith(" job mkctest0001"), "linked so the job's close settles it (job_outcome)")
-ok(L2["give the original bubble tonight"]["status"] == "released" and "not a work promise" in L2["give the original bubble tonight"]["how"],
+ok(L2[w0["what"]]["status"] == "open" and (L2[w0["what"]].get("exec") or {}) .get("id") == "mkctest0001",
+   "linked (exec job) so the job's close settles it (job_outcome)")
+ok(L2["give the original bubble tonight"]["status"] == "released" and "not a commitment" in L2["give the original bubble tonight"]["how"],
    "a playful promise is closed as not work")
 ok("NOT WORK" in open(os.path.join(T, "kino_commit.log"), encoding="utf-8").read(), "with a log line")
 ok(L2["look at the three quotes"]["status"] == "open" and L2["look at the three quotes"]["link_tries"] == 1, "no reading: stays open, tried again later")

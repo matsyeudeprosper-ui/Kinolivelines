@@ -368,6 +368,30 @@ def _offers():
         return {}
 
 
+def _new_sid():
+    return "s" + os.urandom(4).hex()
+
+
+def _sid_fill(plan):
+    """2026-12-10 (owner: stable identifiers, not positions): every step carries its own id for life; a reorder, a
+    re-plan or a removed step can never move an approval, a proof, a job or one of Kino's promises to another step.
+    Returns True when a step got one now (old plans)."""
+    ch = False
+    for s_ in plan or []:
+        if isinstance(s_, dict) and not s_.get("sid"):
+            s_["sid"] = _new_sid()
+            ch = True
+    return ch
+
+
+def _step_of(it, n=0, sid=""):
+    """a step by its id (n only for old callers / old plans without ids)"""
+    P = it.get("plan") or []
+    if sid:
+        return next((x for x in P if x.get("sid") == sid), None)
+    return next((x for x in P if x.get("n") == int(n or 0)), None) if n else None
+
+
 def _clean_steps(steps, old=None, project=False, agreed=False, now=None):
     """the model's plan -> honest steps. A step Kino would do with an ability he does not have is never his: it becomes
     blocked with the other road; a step needing their yes or a payment stops at needs_yes until they agreed.
@@ -409,7 +433,7 @@ def _clean_steps(steps, old=None, project=False, agreed=False, now=None):
             st = prev.get("status") if prev.get("status") in ("doing", "waiting") else "todo"   # only #avance with proof
         elif prev.get("status") in ("doing", "waiting") and st == "todo":
             st = prev["status"]
-        x = {"n": n, "step": _clean(s.get("step"), 200), "by": by, "uses": uses, "after": [], "status": st}
+        x = {"n": n, "sid": prev.get("sid") or _new_sid(), "step": _clean(s.get("step"), 200), "by": by, "uses": uses, "after": [], "status": st}
         for a_ in (s.get("after") or [])[:4]:
             try:
                 a_ = int(a_)
@@ -456,7 +480,7 @@ def _clean_steps(steps, old=None, project=False, agreed=False, now=None):
         for o in old:                                 # left out of the new plan: kept, never erased
             if id(o) in used or len(out) >= MAX_STEPS_PROJECT + 6:
                 continue
-            k = dict(o, n=len(out) + 1, after=[])
+            k = dict(o, n=len(out) + 1, after=[], sid=o.get("sid") or _new_sid())
             if k.get("status") not in ("done", "skipped"):
                 k["status"], k["why"] = "skipped", "no longer needed"
             out.append(k)
@@ -712,6 +736,8 @@ def sync(uid, missions=None, now=None):
             missions = []
     M = {m["id"]: m for m in missions if m.get("uid") == uid and m.get("id")}
     L = [x for x in items(uid) if x.get("scale") == "project" and x.get("plan")]
+    if L and any(not s_.get("sid") for x in L for s_ in x["plan"]):
+        kino_state.update(BOARD, lambda d: [_sid_fill(it.get("plan")) for it in (d.get(uid) or {}).get("items") or []], default=dict)
     if not L or not M:
         return 0
     linked = {s_.get("mission") for x in L for s_ in x["plan"] if s_.get("mission")}
@@ -741,6 +767,7 @@ def sync(uid, missions=None, now=None):
         for it in u.get("items") or []:
             if it.get("scale") != "project":
                 continue
+            _sid_fill(it.get("plan"))
             for s_ in it.get("plan") or []:
                 mid = want.get((it["id"], s_["n"]))
                 if mid and not s_.get("mission"):
@@ -795,7 +822,7 @@ def _ui_step(s_, it_st, M, now):
     else:
         ui = "todo"
     m = M.get(s_.get("mission") or "") or {}
-    out = {"n": s_["n"], "step": s_["step"], "by": s_.get("by"), "ui": ui, "status": st, "after": s_.get("after") or [],
+    out = {"n": s_["n"], "sid": s_.get("sid") or "", "step": s_["step"], "by": s_.get("by"), "ui": ui, "status": st, "after": s_.get("after") or [],
            "why": s_.get("why") or ("waiting for your yes" if st == "needs_yes" else ""), "ev": s_.get("ev") or "",
            "due": s_.get("due") or 0, "late": bool(s_.get("due") and s_["due"] < now and st not in ("done", "skipped")),
            "edited": s_.get("edit_by") == "them"}
@@ -819,6 +846,11 @@ def project_cards(uid, missions=None, now=None):
     M = {m["id"]: m for m in missions if m.get("uid") == uid}
     fb = focused(uid, now)
     out = []
+    try:
+        import kino_commit as KC                     # Kino's word for this person: the promise ledger, read live
+        W = KC.words_for(uid, now)
+    except Exception:
+        W = []
     for it in items(uid):
         if it.get("scale") != "project":
             continue
@@ -844,13 +876,16 @@ def project_cards(uid, missions=None, now=None):
             "jobs": [s_["job"] for s_ in steps if s_.get("job")],
             "follow": it.get("follow", True) is not False, "focus": it["id"] == fb,
             "t0": it.get("proj_t") or it.get("t"), "tu": it.get("tu"),
-            "last_done": ({"step": last_ev["step"], "t": last_ev.get("done_t") or 0} if last_ev else None)})
+            "last_done": ({"step": last_ev["step"], "t": last_ev.get("done_t") or 0} if last_ev else None),
+            "words": [w for w in W if w.get("exec") and (
+                (w["exec"]["type"] == "step" and str(w["exec"]["id"]).split("/")[0] == it["id"]) or
+                (w["exec"]["type"] == "job" and w["exec"]["id"] in {s_.get("mission") for s_ in P if s_.get("mission")}))]})
     rank = {"active": 0, "suggested": 1, "paused": 2, "completed": 3, "cancelled": 4, "archived": 5}
     out.sort(key=lambda c: (rank.get(c["state"], 9), -float(c.get("tu") or 0)))
     return out
 
 
-def control(uid, bid, act, text="", n=0, now=None):
+def control(uid, bid, act, text="", n=0, now=None, sid=""):
     """the member's own hand on a project - only their own board, only their projects. Returns True when it changed."""
     now = now or time.time()
     act = str(act or "")
@@ -862,6 +897,7 @@ def control(uid, bid, act, text="", n=0, now=None):
         it = next((x for x in u.get("items") or [] if x.get("id") == bid), None)
         if it is None:
             return
+        _sid_fill(it.get("plan"))
         if act == "make_project":
             it["scale"], it["scale_by"], it["proj_t"] = "project", "them", it.get("proj_t") or now
         elif it.get("scale") != "project":
@@ -896,10 +932,10 @@ def control(uid, bid, act, text="", n=0, now=None):
                     s_["status"], s_["yes"] = "todo", int(now)
         elif act == "add" and len(text) >= 4:
             P = it.setdefault("plan", [])
-            P.append({"n": len(P) + 1, "step": text, "by": "kino", "uses": "", "after": [], "status": "todo",
+            P.append({"n": len(P) + 1, "sid": _new_sid(), "step": text, "by": "kino", "uses": "", "after": [], "status": "todo",
                       "edit_by": "them", "t0": int(now)})
         elif act.startswith("step_"):
-            s_ = next((x for x in it.get("plan") or [] if x.get("n") == int(n or 0)), None)
+            s_ = _step_of(it, n, sid)
             if s_ is None:
                 return
             if act == "step_cancel":
@@ -928,7 +964,7 @@ def control(uid, bid, act, text="", n=0, now=None):
         else:
             return
         it["tu"] = now
-        it.setdefault("log", []).append([int(now), "them: " + act + ((" %d" % n) if n else ""), text[:80]])
+        it.setdefault("log", []).append([int(now), "them: " + act + ((" " + sid) if sid else (" %d" % n) if n else ""), text[:80]])
         it["log"] = it["log"][-12:]
         res.append(True)
     kino_state.update(BOARD, f, default=dict)

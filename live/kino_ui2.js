@@ -298,7 +298,7 @@ function pjSt(s){return {active:T('En cours','Active'),paused:T('En pause','Paus
 function pjEur(v){return (Math.round(v*100)/100).toString().replace('.',EN?'.':',')+' €'}
 function pjDate(t){try{return new Date(t*1000).toLocaleDateString(EN?'en-GB':'fr-FR',{day:'numeric',month:'short'})}catch(e){return ''}}
 function pjBy(s){return s.by==='them'?T('par toi','by you'):s.by==='provider'?T('par un prestataire','by a provider'):T('par Kino','by Kino')}
-function pjStep(p,s){var sub=[],lead='',open=PJS===p.id+'.'+s.n;
+function pjStep(p,s){var sub=[],lead='',k=s.sid||s.n,open=PJS===p.id+'.'+k;
  if(s.ui==='progress')lead=PJ_IC.progress;
  else if(s.ui==='awaiting')lead=s.status==='needs_yes'?(s.cost?T('Attend ton accord et le paiement','Waiting for your yes and payment'):T('Attend ton accord','Waiting for your yes')):(s.why||T('Attend une réponse','Waiting for an answer'));
  else if(s.ui==='blocked')lead=s.why||T('Pas encore possible','Not possible yet');
@@ -316,8 +316,24 @@ function pjStep(p,s){var sub=[],lead='',open=PJS===p.id+'.'+s.n;
   if(s.ui!=='cancelled'&&s.ui!=='done')A.push(['step_cancel',T('Pas nécessaire','Not needed')]);
   if(s.ui==='done'||s.ui==='cancelled')A.push(['step_reopen',T('Rouvrir','Reopen')]);
   A.push(['step_edit',T('Modifier','Edit')]);
-  acts='<div class="pjsa">'+A.map(function(a){return '<button data-pj="'+a[0]+'" data-id="'+p.id+'" data-n="'+s.n+'">'+a[1]+'</button>'}).join('')+'</div>'}
- return '<div class="pjst pj-'+s.ui+'"><button class="pjsr" data-pj="stepmenu" data-id="'+p.id+'" data-n="'+s.n+'" aria-expanded="'+(open?'true':'false')+'"><span class="pjic">'+pjMark(s.ui)+'</span><span class="pjtx"><b>'+esc(s.step)+'</b>'+(lead?'<em>'+esc(lead)+'</em>':'')+(sub.length?'<small>'+sub.map(esc).join(' · ')+'</small>':'')+'</span></button>'+acts+'</div>'}
+  acts='<div class="pjsa">'+A.map(function(a){return '<button data-pj="'+a[0]+'" data-id="'+p.id+'" data-n="'+s.n+'" data-s="'+esc(s.sid||'')+'">'+a[1]+'</button>'}).join('')+'</div>'}
+ return '<div class="pjst pj-'+s.ui+'"><button class="pjsr" data-pj="stepmenu" data-id="'+p.id+'" data-n="'+s.n+'" data-s="'+esc(s.sid||'')+'" aria-expanded="'+(open?'true':'false')+'"><span class="pjic">'+pjMark(s.ui)+'</span><span class="pjtx"><b>'+esc(s.step)+'</b>'+(lead?'<em>'+esc(lead)+'</em>':'')+(sub.length?'<small>'+sub.map(esc).join(' · ')+'</small>':'')+'</span></button>'+acts+'</div>'}
+// 2026-12-10 (owner: "Kino's word must mean something"): what Kino promised, from the promise ledger - owed, running,
+// waiting, blocked (and why), kept (with what proves it); nothing here is a button: his word is his to keep
+var PJ_WM={kept:'done',progress:'progress',owed:'todo',awaiting:'awaiting',blocked:'blocked',failed:'cancelled',released:'cancelled'};
+function pjWord(w){var sub=[],lead='';
+ if(w.ui==='kept')lead=T('Tenu','Kept')+(w.proof?' · '+w.proof:'');
+ else if(w.ui==='blocked')lead=T('Bloqué : ','Blocked: ')+(w.why||T('Kino cherche une autre voie','Kino is finding another way'));
+ else if(w.ui==='awaiting')lead=w.stage==='needs_yes'?T('Attend ton accord','Waiting for your yes'):T('Attend une réponse','Waiting for an answer');
+ else if(w.ui==='progress')lead=T('Kino y travaille','Kino is on it');
+ else if(w.ui==='failed')lead=T('Pas possible','Not possible')+(w.why?' · '+w.why:'');
+ else if(w.ui==='released')lead=T('Plus nécessaire','No longer needed');
+ else lead=T('Promis','Promised');
+ if(w.due&&w.ui!=='kept'&&w.ui!=='failed'&&w.ui!=='released')sub.push((w.late?'⚠️ ':'')+T('pour le ','by ')+pjDate(w.due));
+ sub.push(T('dit le ','said ')+pjDate(w.t));
+ var u=PJ_WM[w.ui]||'todo';
+ return '<div class="pjst pjw pj-'+u+'"><div class="pjsr"><span class="pjic">'+pjMark(u)+'</span><span class="pjtx"><b>'+esc(w.what)+'</b><em>'+esc(lead)+'</em><small>'+sub.map(esc).join(' · ')+'</small></span></div></div>'}
+function pjWords(W,t){W=W||[];if(!W.length)return '';return '<div class="tsh">'+t+'</div><div class="pjlist pjwords">'+W.map(pjWord).join('')+'</div>'}
 function pjCard(p){var o=PJO===p.id,pg=p.progress,sub=[],ar=PJ_AR[p.area]||PJ_AR.other,line=[];
  if(ar[1])line.push(ar[1]);if(pg&&pg.of)line.push(pg.done+T(' sur ',' of ')+pg.of+T(' faites',' completed'));else line.push(T('Kino prépare le plan','Kino is working out the plan'));
  if(p.state!=='active')sub.push(pjSt(p.state));
@@ -334,6 +350,7 @@ function pjCard(p){var o=PJO===p.id,pg=p.progress,sub=[],ar=PJ_AR[p.area]||PJ_AR
   if(p.state==='suggested')h+='<div class="pjsug"><p>'+T('C’est une idée de Kino : rien ne démarre sans ton accord.','This is Kino’s idea: nothing starts without your yes.')+'</p><button class="tsb2" data-pj="accept" data-id="'+p.id+'">'+T('D’accord, on y va','Yes, let’s do it')+'</button></div>';
   var S=p.steps||[],live=S.filter(function(s){return s.ui!=='cancelled'}),gone=S.filter(function(s){return s.ui==='cancelled'});
   h+='<div class="tsh">'+T('Les étapes','The steps')+'</div><div class="pjlist">'+(live.length?live.map(function(s){return pjStep(p,s)}).join(''):'<p class="kn">'+T('Pas encore d’étapes.','No steps yet.')+'</p>')+'</div>';
+  h+=pjWords(p.words,T('Ce que Kino a promis ici','What Kino promised here'));
   if(gone.length)h+='<details class="pjgone"><summary>'+T('Plus nécessaires','No longer needed')+' · '+gone.length+'</summary>'+gone.map(function(s){return pjStep(p,s)}).join('')+'</details>';
   h+='<button class="tslink" data-pj="add" data-id="'+p.id+'">+ '+T('Ajouter une étape','Add a step')+'</button>';
   if(p.ahead&&p.ahead.length)h+='<div class="tsh">'+T('Ce que Kino voit venir','What Kino sees coming')+'</div><div class="kgrp">'+p.ahead.map(function(a){return '<div class="kmem"><span>'+esc(a)+'</span></div>'}).join('')+'</div>';
@@ -358,6 +375,8 @@ function pjRender(b,soft){
   var L=A.filter(function(p){return pjGrp(p.state)===PJF}),act=A.filter(function(p){return pjGrp(p.state)==='active'}),sd=0,sp=0;
   act.forEach(function(p){(p.steps||[]).forEach(function(s){if(s.ui==='done')sd++;else if(s.ui==='progress')sp++})});
   if(act.length&&PJF==='active')h+='<div class="pjsum"><div><b>'+act.length+'</b><small>'+(act.length>1?T('Projets','Projects'):T('Projet','Project'))+'</small></div><div><b>'+sd+'</b><small>'+T('Étapes faites','Steps done')+'</small></div><div><b>'+sp+'</b><small>'+T('En cours','In progress')+'</small></div></div>';
+  if(PJF==='active'){var Wo=(PJ.words||[]).filter(function(w){return w.ui!=='released'&&!(w.exec&&(w.exec.type==='step'||(A.some(function(p){return (p.jobs||[]).some(function(j){return j.id===w.exec.id})}))))});
+   h+=pjWords(Wo,T('Ce que Kino t’a promis','What Kino promised you'))}
   h+=L.map(pjCard).join('');
   if(!L.length)h+=empty('nodes',PJF==='active'?T('Aucun projet en cours. Quand tu me parles d’un vrai objectif (ouvrir un salon, déménager, un diplôme, lancer un produit…), je le reconnais et je l’organise ici tout seul. Tu n’as rien à gérer.','No project yet. When you tell me about a real objective (opening a salon, moving, a degree, launching a product…), I recognise it and organise it here on my own. Nothing for you to manage.'):T('Rien ici pour l’instant.','Nothing here yet.'));
   h+='<p class="kn">'+T('Une étape n’est cochée que quand c’est prouvé. Un prix affiché n’est jamais un achat : rien n’est payé sans ton accord.','A step is ticked only when it is proven. A price shown is never a purchase: nothing is paid without your yes.')+'</p>'}
@@ -366,19 +385,19 @@ function pjRender(b,soft){
  b.innerHTML=pjSeg()+'<p class="tsintro">'+T('Ce que tu construis, et où ça en est. Kino organise, tu décides.','What you are building, and where it stands. Kino organises, you decide.')+'</p>'+chips+'<div class="kres">'+h+'</div>';
  if(soft)b.scrollTop=y}
 function pjDo(b2,then){return post('kino_projects',b2).then(function(j){if(!j||!j.ok)throw 0;return then?then(j):pjLoad().then(function(){pjRender(body('threads'),1)})}).catch(function(){alert(T('Ça n’a pas marché, réessaie.','That did not work, try again.'))})}
-function pjAct(x){var a=x.dataset.pj,id=x.dataset.id||'',n=+(x.dataset.n||0),v,p=PJ&&(PJ.projects||[]).filter(function(q){return q.id===id})[0];
+function pjAct(x){var a=x.dataset.pj,id=x.dataset.id||'',n=+(x.dataset.n||0),sid=x.dataset.s||'',v,p=PJ&&(PJ.projects||[]).filter(function(q){return q.id===id})[0];
  if(a==='view'){THV=x.dataset.v;THD=null;R.threads();return}
  if(a==='filter'){PJF=x.dataset.f||'active';PJO='';pjRender(body('threads'),1);return}
  if(a==='toggle'){PJO=PJO===id?'':id;PJS='';pjRender(body('threads'),1);return}
- if(a==='stepmenu'){PJS=PJS===id+'.'+n?'':id+'.'+n;pjRender(body('threads'),1);return}
+ if(a==='stepmenu'){var sk_=id+'.'+(sid||n);PJS=PJS===sk_?'':sk_;pjRender(body('threads'),1);return}
  if(a==='resume'){pjDo({act:'focus',id:id},function(){closeAll();if(typeof tx!=='undefined'&&typeof send==='function'&&p){tx.value=T('On reprend le projet : ','Let us pick up the project: ')+p.name;send()}});return}
  if(a==='resume_p'){pjDo({act:'resume',id:id});return}
  if(a==='rename'){v=prompt(T('Nouveau nom :','New name:'),p&&p.name||'');if(v&&v.trim())pjDo({act:'rename',id:id,text:v.trim()});return}
  if(a==='add'){v=prompt(T('Quelle étape ajouter ?','Which step should be added?'));if(v&&v.trim())pjDo({act:'add',id:id,text:v.trim()});return}
- if(a==='step_edit'){var s=p&&(p.steps||[]).filter(function(q){return q.n===n})[0];v=prompt(T('L’étape :','The step:'),s&&s.step||'');if(v&&v.trim())pjDo({act:'step_edit',id:id,n:n,text:v.trim()});return}
+ if(a==='step_edit'){var s=p&&(p.steps||[]).filter(function(q){return sid?q.sid===sid:q.n===n})[0];v=prompt(T('L’étape :','The step:'),s&&s.step||'');if(v&&v.trim())pjDo({act:'step_edit',id:id,n:n,sid:sid,text:v.trim()});return}
  if(a==='cancel'){if(!confirm(T('Annuler ce projet ? Kino arrête d’y travailler. Tu pourras le rétablir.','Cancel this project? Kino stops working on it. You can restore it.')))return}
  if(a==='not_project'){if(!confirm(T('Ce n’est pas un projet ? Il quitte cette liste, Kino s’en souvient comme d’un simple besoin.','Not a project? It leaves this list; Kino keeps it as a simple need.')))return;PJO=''}
- if(['pause','archive','unarchive','cancel','restore','follow_on','follow_off','accept','not_project','step_accept','step_done','step_cancel','step_reopen'].indexOf(a)>=0){PJS='';pjDo({act:a,id:id,n:n});return}}
+ if(['pause','archive','unarchive','cancel','restore','follow_on','follow_off','accept','not_project','step_accept','step_done','step_cancel','step_reopen'].indexOf(a)>=0){PJS='';pjDo({act:a,id:id,n:n,sid:sid});return}}
 function thSec(t,L,f){L=(L||[]).filter(Boolean);if(!L.length)return '';return '<div class="tsh">'+t+'</div><div class="kgrp">'+L.map(function(x){return '<div class="kmem"><span>'+(f?f(x):esc(x.text))+'</span></div>'}).join('')+'</div>'}
 function thWho(x){return esc((x.who==='kino'?'Kino : ':x.who==='them'?T('Toi : ','You: '):'')+x.text)}
 function thKinds(){return {news:['#6CB4FF',T('Nouvelle','News')],development:['#6CB4FF',T('Étape','Step')],milestone:['#3DDC97',T('Étape franchie','Milestone')],decision:['#3DDC97',T('Décision','Decision')],

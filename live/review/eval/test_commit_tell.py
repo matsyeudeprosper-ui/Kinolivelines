@@ -36,7 +36,9 @@ H = {"chat": lambda cid: CH.get(cid), "event": lambda *a: None, "building": lamb
 K.tick(H)
 st = {x["id"]: x["status"] for x in K._load()["items"]}
 chk(st["c1"] == "open", "a non-robot 'tell' past due is NOT marked broken by the robot rule (left to the work link / lapse)")
-chk(st["c2"] == "broken", "a 'tell' made around a robot test, no result after due -> broken as before")
+_s2 = {x["id"]: x for x in K._load()["items"]}["c2"]
+chk(st["c2"] == "open" and _s2.get("stage") == "blocked",
+    "a 'tell' made around a robot test, no result after due -> blocked, still owed (12-10: never broken untold)")
 chk(st["c3"] == "kept", "a result after the promise -> kept")
 # 2026-12-10: a 'tell' about his own work joins that job; a 'tell' about someone else's event stays his word (never a job)
 K.LOG_DIR = T
@@ -50,7 +52,8 @@ admit = lambda uid, cid, what, **k: AD.append(what) or {"ok": True, "mid": "mkct
 K._klog = lambda line: None
 R = dict(K.link_words(now=now, ask=judge, admit=admit, limit=5))
 L = {x["id"]: x for x in K._load()["items"]}
-chk(R.get("c4") == "mkctesttell" and L["c4"]["status"] == "blocked" and AD == ["tell you when your logo is online"],
+chk(R.get("c4") == "mkctesttell" and L["c4"]["status"] == "open" and (L["c4"].get("exec") or {}).get("id") == "mkctesttell"
+    and AD == ["tell you when your logo is online"],
     "a 'tell' about his own work joins the job doing it")
 chk(L["c5"]["status"] == "open" and L["c5"].get("link") == "not work" and R.get("c5") == "tell kept open",
     "a 'tell' about someone else's event stays his open word, never released, never a job")
