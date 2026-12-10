@@ -389,7 +389,8 @@ def plan_rate(days=30):
         return 1.0
 
 
-def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None, guest_pass=False, kind=None, effort=None):
+def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None, guest_pass=False, kind=None, effort=None,
+                    domain_eur=0.0):
     """the floor of an honest price for this job, every part shown. Raises on bad input (the caller fails closed).
     guest_pass (owner 2026-12-10, his guests): their talk and Kino's own work are free, but money paid to OTHERS is not -
     the card then carries only that money plus the payment fee and tax: no work, no margin, no minimum fee, no floor
@@ -416,6 +417,9 @@ def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None,
         _svc, _est = None, None
     exec_usd = float(cost_usd) if cost_usd else (_est if _est else max(float(Q["exec_usd_min"]), meas or 0.0))
     own_fixed = float((_svc or {}).get("own_eur") or 0.0)          # real cash the service always costs (a domain year...)
+    # 2026-12-10 (domains): when the card buys the real domain, its live cost is in third - the service's own estimate of the
+    # domain (own_eur) is not counted twice
+    own_fixed = max(0.0, own_fixed - float(domain_eur or 0.0))
     if guest_pass:
         exec_usd, own_fixed = 0.0, 0.0
     rate = plan_rate()
@@ -472,7 +476,7 @@ def check_quote(eur, third_eur=0.0, cost_usd=None, monthly=False):
         return False, None
 
 
-def check_quote_full(eur, third_eur=0.0, cost_usd=None, monthly=False, uid=None, kind=None, effort=None):
+def check_quote_full(eur, third_eur=0.0, cost_usd=None, monthly=False, uid=None, kind=None, effort=None, domain_eur=0.0):
     """(ok, floor, breakdown or {"error": ...}) - fails closed. uid = the person: a guest's card = money for others only.
     kind = a catalogue service key: a service not yet deliverable ("later") is refused (never sold before it is real)."""
     try:
@@ -483,7 +487,7 @@ def check_quote_full(eur, third_eur=0.0, cost_usd=None, monthly=False, uid=None,
             _s = None
         if _s and _s["status"] != "live":
             return False, None, {"error": "service %s is not deliverable yet: %s" % (_s["key"], _s["blocker"]), "not_live": True}
-        b = quote_breakdown(eur, third_eur, cost_usd, monthly, kind=kind, effort=effort, guest_pass=any(guest(u) for u in (uid if isinstance(uid, (list, tuple)) else [uid]) if u))
+        b = quote_breakdown(eur, third_eur, cost_usd, monthly, kind=kind, effort=effort, domain_eur=domain_eur, guest_pass=any(guest(u) for u in (uid if isinstance(uid, (list, tuple)) else [uid]) if u))
         return bool(b["ok"]), b["floor_eur"], b
     except Exception as e:
         return False, None, {"error": str(e)[:200]}

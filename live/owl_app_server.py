@@ -17635,6 +17635,41 @@ def _chat_job_quote(cid, user, c, v, renews=None):
                               "(never guess a conversion)." % _dv.group(1).upper())
             except Exception:
                 pass
+    # 2026-12-10 (owner: autonomous domain purchasing): "| domaine <name>" = the card buys this domain after payment (its live
+    # cost becomes the money for others), "| ans 2" = years, "| site <name>" = attach their Kinoverse site once bought,
+    # "| renouvelle <name>" = one more year of a domain he registered for them. Checked live now, again before buying.
+    _dmc, _dsite = None, ""
+    _dn = re.search(r"\|\s*(domaine|domain|renouvelle|renew)\s*:?\s*([a-z0-9.-]+\.[a-z]{2,})\s*(?=\||$)", what, re.I)
+    _dy = re.search(r"\|\s*(?:ans|years?)\s*:?\s*(\d{1,2})\s*(?=\||$)", what, re.I)
+    _ds = re.search(r"\|\s*site\s*:?\s*([a-z0-9 _-]{2,50}?)\s*(?=\||$)", what, re.I) if _dn else None
+    _dy = _dy if _dn else None
+    for _mt in sorted([x for x in (_dn, _dy, _ds) if x], key=lambda x: -x.start()):
+        what = (what[:_mt.start()] + what[_mt.end():]).strip(" |")[:120] or "Kino"
+    if _ds:
+        _dsite = _ds.group(1).strip()
+    if _dn:
+        try:
+            import kino_domains as _KDc
+            if _dn.group(1).lower() in ("renouvelle", "renew"):
+                _kind = _kind or "domain_register"
+                _dmc = _KDc.card_renewal(_dn.group(2), user.get("id"))
+            else:
+                _kind = _kind or "domain_register"
+                _dmc = _KDc.card_domain(_dn.group(2), int(_dy.group(1)) if _dy else 1, user.get("id"), kind=_kind)
+        except Exception as _e_dm:
+            _dmc = {"ok": False, "why": "the domain check failed (%s)" % str(_e_dm)[:80]}
+        if not _dmc.get("ok"):
+            _KO._log(cid, "QUOTE_DOMAIN_NO", "%s: %s" % (_dn.group(2), _dmc.get("why")))
+            try:
+                import kino_missions as _KMd
+                _KMd.feedback(user.get("id"), "My price card \"%s\" was NOT created: %s. Never say the card is there; offer another "
+                              "name (check it with #domaine first)." % (what[:80], _dmc.get("why")))
+            except Exception:
+                pass
+            _frqd = _rc().member_lang(c, "fr") != "en"
+            _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Ce devis n'a pas été créé." if _frqd else "This quote was not created.")))
+            return
+        third = max(third, float(_dmc["third_eur"]))
     if not 2 <= eur <= 1000:                          # 12-10: up to kino_pay's cap (was a silent 500)
         _KO._log(cid, "QUOTE_OUT_OF_RANGE", "%.2f EUR" % eur)
         try:
@@ -17647,7 +17682,8 @@ def _chat_job_quote(cid, user, c, v, renews=None):
     try:                                              # 2026-12-07 MONETISATION V2: the floor is enforced in code, not only in his prompt
         import kino_economy as _KEq                   # 2026-12-10: execution (plan rate) + revisions + contingency + others + fees + tax, profit > 0
         _qok, _qf, _qest = _KEq.check_quote_full(eur, third, monthly=monthly, uid=[user.get("id"), _person(user.get("id"))],
-                                                 kind=_kind, effort=_effort)   # FAILS CLOSED - no validation, no card
+                                                 kind=_kind, effort=_effort,   # FAILS CLOSED - no validation, no card
+                                                 domain_eur=float((_dmc or {}).get("third_eur") or 0) if _kind in ("site_create", "hosting_renewal") else 0.0)
     except Exception as _qe:
         _qok, _qf, _qest = False, None, {"error": str(_qe)[:200]}
     if _qf is None and (_qest or {}).get("not_live"):     # 12-10: a service not deliverable yet - honest, no card
@@ -17752,7 +17788,7 @@ def _chat_job_quote(cid, user, c, v, renews=None):
     # already has a delivered small job left unpaid
     _owes = any((m.get("pay") or {}).get("status") == "owed" for m in (c.get("msgs") or []) if m.get("role") == "pay")
     _pok, _pwhy = _payafter_ok(user, c, what) if eur <= 9 and not _owes and not monthly else (False, "")
-    after = eur <= 9 and not _owes and _pok
+    after = eur <= 9 and not _owes and _pok and not _dmc
     if eur <= 9 and not after:
         _KO._log(cid, "PAYAFTER_NO", "%s: %s" % (_pwhy or "owes", what[:80]))
         _fr1 = _rc().member_lang(c, "fr") != "en"
@@ -17764,6 +17800,9 @@ def _chat_job_quote(cid, user, c, v, renews=None):
             if _x["ref"] == ref:
                 _x["after"] = bool(after)
                 _x["cost_est"] = _qest                # 2026-12-07: the cost breakdown the price was validated against
+                if _dmc:                              # 2026-12-10: the domain bought after payment (kino_domains.on_paid)
+                    _x["domain"] = _dmc["domain"]
+                    _x["site"] = _dsite
         _KPj._save(_dd)
     _last = next((m for m in reversed((_chat_load(user, cid) or c).get("msgs") or []) if m.get("role") == "ai"), {})
     _done = after and len(str(_last.get("text") or "")) > 350      # he delivered it in the same message
@@ -17811,7 +17850,7 @@ def _chat_job_quote(cid, user, c, v, renews=None):
     _omid = renews or _omid
     _chat_mut(cid, lambda cc: _chat_msg(cc, "pay", pay={"ref": ref, "eur": eur, "what": what, "url": url, "mid": _omid,
                                                         "third": round(third, 2), "fee": round(eur - third, 2), "monthly": monthly,
-                                                        "local": _local,
+                                                        "local": _local, "domain": ((_dmc or {}).get("domain") or {}).get("name"),
                                                         "status": ("owed" if _done else "trust") if after else "waiting", "after": after}))
     if after and not _done:
         try:
@@ -18239,6 +18278,19 @@ def _whop_paid(rec, env):
     if not loc.get("cid"):
         return
     if env == "production":
+        # 2026-12-10: the kino_pay invoice is marked paid ONCE (refunds, the mission's budget, a domain purchase read it); a
+        # second settle of the same payment (webhook retry, reconcile) does not start the job again
+        try:
+            _rc()
+            import kino_pay as _KPw
+            _st, _inv = _KPw.card_paid(rec.get("mission"), rec.get("gross"), "whop:" + rec["id"])
+        except Exception:
+            _st, _inv = None, None
+        if _st == "again":
+            return
+        if _st == "new" and _inv:
+            _chat_job_paid(_inv)
+            return
         _chat_job_paid({"kind": "chatjob", "cid": loc["cid"], "uid": loc.get("uid"), "ref": rec.get("mission"),
                         "what": loc.get("what"), "name": loc.get("name"), "usd": rec.get("gross"), "payment": "whop:" + rec["id"]})
         return
@@ -18380,6 +18432,37 @@ def _chat_job_paid(x):
                 _KMs.contract_open(_nm, float(x.get("usd") or 0), x.get("what") or "", x["ref"])
     except Exception:
         pass
+    if x.get("domain"):                               # 2026-12-10: a paid domain card -> Kino buys it himself (payment re-verified)
+        try:
+            import kino_domains as _KDp
+            threading.Thread(target=_KDp.on_paid, args=(dict(x),), daemon=True).start()
+        except Exception:
+            pass
+
+
+def _domain_tell(uid, cid, text):
+    """kino_domains: something real happened to their domain -> Kino tells them in his own words (one quick turn)"""
+    u = _user_by_id(uid)
+    if u and cid:
+        threading.Thread(target=_chat_quick, args=(cid, u, text + " send = true."), kwargs={"notify": True}, daemon=True).start()
+
+
+def _domain_tick():
+    """every 10 min: processing purchases polled, declined cards retried, renewals reminded and watched"""
+    time.sleep(90)
+    while True:
+        try:
+            _rc()
+            import kino_domains as _KDk
+            for _ref, _what in _KDk.tick():
+                _log_line = "DOMAIN %s -> %s" % (_ref, _what)
+                try:
+                    print(_log_line, flush=True)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        time.sleep(600)
 
 
 def kino_moments(user, body):
@@ -20775,7 +20858,18 @@ def _kino_mailbox(q, user):
 
 
 def _kino_domain(q, who=""):
-    """2026-11-12 (owner: "give him all abilities"): #domaine in the chat - check names / ideas, or ask the owner to buy one"""
+    """2026-11-12 (owner: "give him all abilities"): #domaine in the chat. 2026-12-10: kino_domains.command - live check and
+    honest price, ideas, the owner's details (titulaire), linking a site (relier), their domains (suivi); buying = a paid card"""
+    try:
+        _rc()
+        import kino_domains as _KDq
+        return _KDq.command(q, who)
+    except Exception as e:
+        return "the domain check failed (%s)" % str(e)[:80]
+
+
+def _kino_domain_old(q, who=""):
+    """the 11-12 version (owner approval card) - kept for reference, not called"""
     try:
         import kino_cf as _KCF, kino_hands as _KHd
         q = str(q or "").strip()
@@ -44459,6 +44553,15 @@ if __name__ == "__main__":
         if not globals().get("_GW_ON"):
             globals()["_GW_ON"] = True
             threading.Thread(target=_gw_tick, daemon=True).start()
+    except Exception:
+        pass
+    try:                                                               # 2026-12-10: domain purchases + renewals (kino_domains)
+        import kino_domains as _KDt
+        _KDt.TELL = _domain_tell
+        _KDt.NOTIFY = lambda tx: queue_push("kino", "Kino - domain", tx, urgent=True, tag="kino-domain")
+        if not globals().get("_DOM_ON"):
+            globals()["_DOM_ON"] = True
+            threading.Thread(target=_domain_tick, daemon=True).start()
     except Exception:
         pass
     try:                                                               # 2026-12-07: income engine (6-hourly, read-only feeds, low priority)

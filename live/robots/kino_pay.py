@@ -189,6 +189,22 @@ def paid(order_id, usd, pid):
     return True
 
 
+def card_paid(ref, amount, payment):
+    """2026-12-10: a card payment (Whop) confirmed on one of his chat cards -> the invoice is marked paid ONCE (refunds, the
+    mission budget, the domain purchase and the accounts all read it). -> ("new", invoice) | ("again", invoice) | (None, None)
+    The provider's own ledger (kino_whop) keeps the net and the shares; no callback is run here - the app starts the job."""
+    with _LK:
+        d = _load()
+        x = next((i for i in d["invoices"] if i["ref"] == str(ref)), None)
+        if x is None:
+            return None, None
+        if x.get("status") in ("paid", "delivered", "refunded") and x.get("payment"):
+            return "again", dict(x)
+        x.update(status="paid", paid_usd=float(amount or 0), paid_t=time.time(), payment=str(payment))
+        _save(d)
+        return "new", dict(x)
+
+
 # ------------------------------------------------------------------ 2026-12-07 V2b (owner point 10): refunds
 # Kino can only ASK for a refund (refund_due). The money is moved back by the owner on the payment rail - Kino has no
 # withdrawal or transfer power - and the owner records it (refund_done, "#rembourse <ref>" in his chat with Kino).

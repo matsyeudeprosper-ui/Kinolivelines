@@ -220,11 +220,17 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
 #cherche <ta recherche>         tu cherches toi-même sur le web (un moteur de recherche, puis tu lis les pages) : ton message
                                 attend ce que tu trouves, puis tu l'écris avec - pour ce qu'on ne trouve que dehors (un site,
                                 une école, une info du jour). Tu lis seulement, tu ne remplis rien en ligne.
-#domaine <noms ou mots>         tu vérifies toi-même si des noms de domaine sont libres et leur prix (ex : « barbier-viry.com
-                                barbier-viry.net », ou quelques mots pour des idées) : ton message attend la réponse. Un .fr
-                                ne s'achète pas chez toi (le propriétaire l'achète à la main). « #domaine achat <nom> » : SEULEMENT
-                                une fois que le client a payé - le propriétaire reçoit la demande et l'achat se fait sur son oui ;
-                                ton bureau met ensuite le site et le mail dessus (#travail).
+#domaine <noms ou mots>         tu vérifies toi-même, en direct, si des noms de domaine sont libres, ce qu'ils coûtent (achat
+                                et renouvellement) et ton prix le plus bas honnête (ex : « barbier-viry.com barbier-viry.net »,
+                                ou quelques mots pour des idées) : ton message attend la réponse. Pas de .fr, .uk, .ca ni nom
+                                premium par ce chemin. Pour l'acheter : la carte de prix porte le domaine -
+                                #prix <prix> | nom de domaine x | type domain_register | domaine <nom> (| ans 2 ; avec le site :
+                                | type site_create | domaine <nom>). Une fois payé, TU l'achètes toi-même ; il te faut le
+                                titulaire : « #domaine titulaire <nom> | nom | email | téléphone | rue | ville | code postal |
+                                pays (2 lettres) [| société] » ou « | kinoverse » s'il préfère que Kinoverse le garde pour lui.
+                                « #domaine relier <nom> | <site> » met son site dessus ; « #domaine suivi » où en sont ses
+                                domaines. Un domaine acheté n'est pas remboursable ; le renouvellement se fait chaque année sur
+                                son oui (carte avec | renouvelle <nom>).
 #courrier [nom, adresse ou mot du sujet]   (seulement avec Matsy) ta boîte mail, lue directement en quelques secondes : seul,
                                 la liste des derniers mails de personnes (répondu ou pas) ; avec un mot, ces mails en entier avec
                                 leurs pièces jointes en texte. Ton message attend la réponse. Pour « tu as vu mes mails ? » c'est
@@ -701,9 +707,12 @@ _KNOW_TEXT = ("WHAT IS FREE AND WHAT IS PAID. Free, always, never mention money 
                  "first year of hosting and domain and 3 months of small changes included, then 39 a year). A WEBSITE IS FULLY YOURS TO DELIVER (12/11, a member's barber shop: you said yes, "
                  "then told him you could not host or take payment - false): your work desk builds it, hosts it on Kinoverse "
                  "hosting with https, puts it on their domain, makes contact@their-domain land in their own inbox, and the app "
-                 "takes the payment (#prix). Their DOMAIN: if they own one you connect it; a NEW one you buy in their name once "
-                 "paid, the yearly fee included in your price (the buying is being switched on by the owner - if it is not on "
-                 "yet when paid, the owner buys it, never the client); check names yourself with #domaine. If they want it on THEIR own "
+                 "takes the payment (#prix). Their DOMAIN: if they own one you connect it; a NEW one you buy YOURSELF once their "
+                 "payment is confirmed: check names live with #domaine (it gives the real cost and your lowest honest price), "
+                 "put the domain on the card (#prix <price> | <job> | type domain_register | domaine <name>, or type site_create "
+                 "with | domaine <name> for a site), get who will own it (#domaine titulaire ...), and the app buys it after the "
+                 "payment, sets the DNS and their site with https, and you give them the proof. Bought domains are not "
+                 "refundable; renewal only on their yes each year. If they want it on THEIR own "
                  "hosting, your desk uploads it there with an FTP access they give (one they can delete after). So never take "
                  "back a website promise for those reasons. When they want one of these: say plainly what you will do and the price, one "
                  "warm line, then on its own line: #prix <euros> | <the job and its agreed scope in a few words> | type <service key> - the app shows the card payment button (Whop). "

@@ -291,8 +291,8 @@ def setup(name, domain, mail=None, forward_to=None, send=False):
 
 # ---- 2026-11-12 (owner: "Kino s'occupe" - he also buys the client's domain, with a margin). Cloudflare Registrar API (beta):
 # at cost, billed to the card on the Kinoverse Cloudflare account. Not every extension (.fr is NOT sold by Cloudflare).
-# Guardrails: a purchase only goes through an owner approval card (kino_hands kind "domain") - never straight from Kino;
-# hard caps per domain and per month; every buy written to robots/kino_domains.json.
+# 2026-12-10: a customer's purchase runs in kino_domains.py ONLY after their payment is verified; the owner card stays for the
+# owner's own buys. Hard caps per domain and per month; every order in robots/kino_domains.json.
 BUYS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_domains.json")
 MAX_ONE_USD = 30.0
 MAX_MONTH_USD = 120.0
@@ -300,14 +300,22 @@ MARGIN_EUR = {"min_price_eur": 25}           # what the client pays per year at 
 
 
 def domain_check(names):
-    """[{"name", "ok": registrable, "usd": first year, "renew_usd", "why"}] - nothing is bought"""
-    names = [_dom(n) for n in (names if isinstance(names, (list, tuple)) else [names]) if n][:10]
+    """[{"name", "ok": registrable here by the API, "usd": first year, "renew_usd", "tier", "why"}] - nothing is bought.
+    Authoritative and live (Cloudflare domain-check). Premium names are refused: the API cannot register them."""
+    names = [_dom(n) for n in (names if isinstance(names, (list, tuple)) else [names]) if n][:20]
+    if not names:
+        return []
     r = _req("POST", "accounts/%s/registrar/domain-check" % _c()["account_id"], {"domains": names})
+    if r.get("http") or not r.get("success", True):
+        raise RuntimeError("domain-check failed: HTTP %s %s" % (r.get("http"), str(r.get("errors"))[:160]))
     out = []
     for x in (r.get("result") or {}).get("domains") or []:
         p = x.get("pricing") or {}
-        out.append({"name": x.get("name"), "ok": bool(x.get("registrable")), "usd": p.get("registration_cost"),
-                    "renew_usd": p.get("renewal_cost"), "why": x.get("reason")})
+        tier = x.get("tier") or "standard"
+        out.append({"name": x.get("name"), "ok": bool(x.get("registrable")) and tier != "premium",
+                    "usd": p.get("registration_cost"), "renew_usd": p.get("renewal_cost"), "tier": tier,
+                    "currency": p.get("currency") or "USD",
+                    "why": x.get("reason") or ("domain_premium" if tier == "premium" else None)})
     return out
 
 
@@ -325,37 +333,82 @@ def _buys():
 
 
 def buy_domain(domain, approved_rid, contact=None):
-    """ONLY called from an approved owner card (kino_hands.decide, kind 'domain'). Registers the domain, then it is a zone here."""
+    """the owner's own approval card (kino_hands kind 'domain') - kept as the owner's manual road. Since 2026-12-10 a
+    customer's domain goes through kino_domains (quote -> payment verified -> purchase), which uses the calls below."""
     d = _dom(domain)
     if not approved_rid:
         return {"ok": False, "err": "a purchase needs the owner's approval"}
-    chk = (domain_check([d]) or [{}])[0]
-    if not chk.get("ok"):
-        return {"ok": False, "err": "not available: %s" % (chk.get("why") or "taken")}
-    usd = float(chk.get("usd") or 0)
-    B = _buys()
-    month = time.strftime("%Y-%m", time.gmtime())
-    spent = sum(float(b.get("usd") or 0) for b in B["buys"] if b.get("month") == month and b.get("ok"))
-    if usd <= 0 or usd > MAX_ONE_USD:
-        return {"ok": False, "err": "price %.2f USD is over the %.0f USD limit for one domain" % (usd, MAX_ONE_USD)}
-    if spent + usd > MAX_MONTH_USD:
-        return {"ok": False, "err": "monthly domain budget reached (%.2f of %.0f USD)" % (spent, MAX_MONTH_USD)}
-    body = {"domain_name": d}
-    if contact and contact.get("email"):
-        body["contacts"] = {"registrant": contact}
-    r = _req("POST", "accounts/%s/registrar/registrations" % _c()["account_id"], body)
-    res = r.get("result") or {}
-    ok = bool(r.get("success"))
-    B["buys"].append({"t": time.time(), "month": month, "domain": d, "usd": usd, "ok": ok, "rid": approved_rid,
-                      "state": res.get("state"), "err": None if ok else str(r.get("errors"))[:300]})
-    open(BUYS, "w", encoding="utf-8").write(json.dumps(B, ensure_ascii=False, indent=1))
-    _log("BUY %s %.2f USD %s %s" % (d, usd, "ok" if ok else "FAILED", res.get("state") or r.get("errors")))
-    return {"ok": ok, "state": res.get("state"), "usd": usd, "err": None if ok else str(r.get("errors"))[:200]}
+    import kino_domains as KD
+    return KD.owner_buy(d, approved_rid, contact)
+
+
+# ---- 2026-12-10 (owner: "Kino's complete autonomous domain purchasing workflow"): the raw Registrar API calls, nothing more.
+# The business rules (payment verified, caps, ledgers, one purchase per domain) live in kino_domains.py. Every call returns
+# {"ok", "http", "result", "err", "code"} - the caller decides; nothing here retries a create.
+def _rr(method, path, body=None):
+    try:
+        r = _req(method, "accounts/%s/registrar/%s" % (_c()["account_id"], path), body)
+    except Exception as e:                       # network: the caller must treat the outcome as UNKNOWN, never as failed
+        return {"ok": False, "http": 0, "result": None, "err": "network: %s" % str(e)[:160], "code": "network"}
+    errs = r.get("errors") or []
+    e0 = errs[0] if errs and isinstance(errs[0], dict) else {}
+    return {"ok": bool(r.get("success")) and not r.get("http"), "http": int(r.get("http") or 200),
+            "result": r.get("result"), "err": (e0.get("message") or str(errs))[:300] if errs else None,
+            "code": str(e0.get("code") or "")}
+
+
+def reg_create(domain, years=1, registrant=None, privacy="redaction", auto_renew=False, extensions=None):
+    """POST registrations - THE ONLY CALL THAT SPENDS MONEY (billed to the account's default card). Only kino_domains calls it."""
+    body = {"domain_name": _dom(domain), "years": max(1, min(10, int(years or 1))), "auto_renew": bool(auto_renew),
+            "privacy_mode": "redaction" if privacy != "off" else "off"}
+    if registrant:
+        body["contacts"] = {"registrant": registrant}
+    if extensions:
+        body["contact_extensions"] = extensions
+    r = _rr("POST", "registrations", body)
+    _log("REG CREATE %s %dy -> HTTP %s %s" % (body["domain_name"], body["years"], r["http"],
+                                             (r.get("result") or {}).get("state") or r.get("err")))
+    return r
+
+
+def reg_status(domain):
+    """GET registration-status: state pending|in_progress|action_required|blocked|succeeded|failed (+ context, error)"""
+    return _rr("GET", "registrations/%s/registration-status" % _dom(domain))
+
+
+def reg_get(domain):
+    """GET one registration we own (created_at, expires_at, auto_renew, privacy_mode, locked, status); http 404 = not ours"""
+    return _rr("GET", "registrations/%s" % _dom(domain))
+
+
+def reg_list():
+    out, cur = [], ""
+    for _ in range(20):
+        r = _rr("GET", "registrations" + ("?cursor=" + urllib.request.quote(cur) if cur else ""))
+        if not r["ok"]:
+            return out if out else None
+        res = r.get("result")
+        out += res if isinstance(res, list) else (res or {}).get("registrations") or []
+        cur = ((res or {}).get("cursor") if isinstance(res, dict) else "") or ""
+        if not cur:
+            break
+    return out
+
+
+def reg_auto_renew(domain, on):
+    """PATCH auto_renew - the only change the API allows (renewal itself and contacts are dashboard-only)"""
+    r = _rr("PATCH", "registrations/%s" % _dom(domain), {"auto_renew": bool(on)})
+    _log("REG AUTORENEW %s %s -> HTTP %s" % (_dom(domain), bool(on), r["http"]))
+    return r
+
+
+def reg_extension(tld):
+    """GET registrar/extensions/<tld>: what the extension needs (contact_extensions schema); http 404 = not sold by the API"""
+    return _rr("GET", "extensions/%s" % str(tld or "").strip(".").lower())
 
 
 def buy_status(domain):
-    r = _req("GET", "accounts/%s/registrar/registrations/%s/registration-status" % (_c()["account_id"], _dom(domain)))
-    return (r.get("result") or {}).get("state") or r.get("errors")
+    return ((reg_status(domain).get("result") or {}).get("state")) or "unknown"
 
 
 # ---- 2026-11-12 (owner: "unless the client wants it on his own hosting account - Kino should handle that too"): upload the

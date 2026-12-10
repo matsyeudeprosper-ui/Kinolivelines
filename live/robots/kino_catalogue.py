@@ -115,7 +115,13 @@ CATALOGUE = [
        scope="one small change (text, image, section); larger changes are priced on their size"),
     _s("site_fix", "tech", "Fix a website error", "Corriger une erreur de site", 9.99, exec_usd=M),
     _s("domain_setup", "tech", "Configure a domain name", "Configurer un nom de domaine", 9.99,
-       scope="DNS set up on a domain the customer owns or Kinoverse bought for them (purchase = owner's yes, customer pays first)"),
+       scope="DNS set up on a domain the customer already owns (buying a new one = domain_register)"),
+    # 2026-12-10 (owner: autonomous domain purchasing): the price = the domain's LIVE cost (money for others, '| domaine <name>' on
+    # the card fills it) + his work; bought by Kino himself only after the payment is verified
+    _s("domain_register", "tech", "Find and register a domain name", "Trouver et acheter un nom de domaine", 19.99, unit="year",
+       exec_usd=1.0, scope="names checked live (availability, first-year and renewal price), bought in the customer's name after "
+       "payment, DNS ready, their Kinoverse site attached with https; renewal each year only on their yes; non-refundable once "
+       "registered; .fr and premium names cannot be bought this way"),
     _s("pro_email", "tech", "Set up professional email", "Mettre en place un email pro", 9.99, status="later",
        blocker="mailbox provider path for customers not verified (forwarding works for Kino's own domain only)"),
     _s("booking_system", "tech", "Install a booking system", "Installer un système de réservation", 19.99, status="later",
