@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-10 20:54:00 UTC. Chat status: ready. Messages: 9.
+Written at 2026-12-10 20:56:30 UTC. Chat status: ready. Messages: 13.
 
 ---
 **1. KINO** - 2026-12-10 20:48:55 UTC / 14:48 app
@@ -156,6 +156,80 @@ Written at 2026-12-10 20:54:00 UTC. Chat status: ready. Messages: 9.
 > Par contre je ne suis pas d'accord sur le coup de chance. Le gars t'a vu passer, il avait six vélos qui attendaient quelqu'un, et des boîtes comme ça il doit y en avoir d'autres. Les gens qui vont bosser à vélo roulent même en décembre, eux, ils n'ont pas le luxe de la cave.
 >
 > Ça me démange de te dresser la liste de celles autour de l'île de Nantes, avec un petit mot à leur envoyer. Ta matinée de rêve, mais fait exprès.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": ""
+}
+```
+
+---
+**10. THEO (customer)** - 2026-12-10 20:54:06 UTC / 14:54 app
+
+> Ah ouais t'as raison, vu comme ça... Mais je saurais même pas par où commencer. Comment tu sais qu'une boîte a des vélos de fonction ? C'est pas écrit sur la porte 🤔
+
+```json
+{
+ "ear": {
+  "asked": null,
+  "question": false,
+  "lang": null,
+  "short": false,
+  "refers": null,
+  "words": 33
+ }
+}
+```
+
+---
+**11. KINO** - 2026-12-10 20:54:32 UTC / 14:54 app (+26 s)
+
+> Elles l'écrivent, mais pas sur la porte : dans leurs offres d'emploi. Pour attirer les gens elles se vantent, « vélo de fonction » ou « forfait mobilités durables ». Tu tapes ça avec « Nantes » et tu as déjà des noms. Le deuxième indice, c'est à l'ancienne : un parking à vélos plein un matin de décembre.
+>
+> Et ton gars aux six vélos, c'est ta meilleure piste. Demande-lui par qui ils les ont eus et s'il connaît une autre boîte équipée dans le coin. Un « de la part de… », ça ouvre bien plus de portes qu'un mail tombé du ciel (même écrit par moi, et ça me coûte de l'admettre).
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": ""
+}
+```
+
+---
+**12. THEO (customer)** - 2026-12-10 20:55:05 UTC / 14:55 app
+
+> Malin le coup des offres d'emploi 😮 Je vais demander au gars, oui. Mais la liste dont tu parlais, tu la ferais vraiment ? Parce que moi le soir après le camion, fouiller des offres d'emploi pendant 3h... je vais m'endormir sur le clavier.
+
+```json
+{
+ "ear": {
+  "asked": null,
+  "question": false,
+  "lang": null,
+  "short": false,
+  "refers": null,
+  "words": 44
+ }
+}
+```
+
+---
+**13. KINO** - 2026-12-10 20:56:16 UTC / 14:56 app (+71 s)
+
+> Oui, vraiment. Et pour de vrai, pas « un de ces quatre » : je lance une première fouille maintenant, des boîtes autour de Nantes qui se vantent d'avoir des vélos, avec le lien à chaque fois.
+>
+> Enfin non, je me suis emballé : je ne peux pas la lancer là. Ma réserve de coups de main gratuits est vide pour l'instant, pour tout le monde.
+>
+> Gratuit, je peux m'y mettre à partir de demain 11h. Si ça te presse, c'est 9,99 € pour 10 boîtes qualifiées, à payer avant, et tu les aurais avant 10h. Franchement, pour une matinée d'écart, j'attendrais.
+>
+> En attendant, pour ton gars aux six vélos : "Salut, c'est Théo, le réparateur sous la pluie. Petite question : vos vélos, vous les avez eus par qui ? Et vous connaissez d'autres boîtes équipées dans le coin ? Je viendrais bien les voir de votre part."
 
 ```json
 {

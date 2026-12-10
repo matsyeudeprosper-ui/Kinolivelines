@@ -110,14 +110,60 @@
    "one": true,
    "event": false,
    "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796936046,
+   "text": "Ah ouais t'as raison, vu comme ça... Mais je saurais même pas par où commencer. Comment tu sais qu'une boîte a des vélos de fonction ? C'est pas écrit sur la porte 🤔",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 33
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796936072,
+   "text": "Elles l'écrivent, mais pas sur la porte : dans leurs offres d'emploi. Pour attirer les gens elles se vantent, « vélo de fonction » ou « forfait mobilités durables ». Tu tapes ça avec « Nantes » et tu as déjà des noms. Le deuxième indice, c'est à l'ancienne : un parking à vélos plein un matin de décembre.\n\nEt ton gars aux six vélos, c'est ta meilleure piste. Demande-lui par qui ils les ont eus et s'il connaît une autre boîte équipée dans le coin. Un « de la part de… », ça ouvre bien plus de portes qu'un mail tombé du ciel (même écrit par moi, et ça me coûte de l'admettre).",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796936105,
+   "text": "Malin le coup des offres d'emploi 😮 Je vais demander au gars, oui. Mais la liste dont tu parlais, tu la ferais vraiment ? Parce que moi le soir après le camion, fouiller des offres d'emploi pendant 3h... je vais m'endormir sur le clavier.",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 44
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796936176,
+   "text": "Oui, vraiment. Et pour de vrai, pas « un de ces quatre » : je lance une première fouille maintenant, des boîtes autour de Nantes qui se vantent d'avoir des vélos, avec le lien à chaque fois.\n\nEnfin non, je me suis emballé : je ne peux pas la lancer là. Ma réserve de coups de main gratuits est vide pour l'instant, pour tout le monde.\n\nGratuit, je peux m'y mettre à partir de demain 11h. Si ça te presse, c'est 9,99 € pour 10 boîtes qualifiées, à payer avant, et tu les aurais avant 10h. Franchement, pour une matinée d'écart, j'attendrais.\n\nEn attendant, pour ton gars aux six vélos : \"Salut, c'est Théo, le réparateur sous la pluie. Petite question : vos vélos, vous les avez eus par qui ? Et vous connaissez d'autres boîtes équipées dans le coin ? Je viendrais bien les voir de votre part.\"",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T20:53:41Z",
+ "updated": "2026-12-10T20:56:16Z",
  "mind": {
-  "pursuing": "attendre s'il veut la liste des boîtes ; sinon rester dans la discussion, le moral d'abord",
-  "t": 1796936010.4238975
+  "pursuing": "attendre son choix (gratuit demain ou payant) ; demain, faire la liste avec les liens",
+  "t": 1796936176.3634124
  },
  "draft": "",
  "doing": null,
@@ -135,9 +181,9 @@
  "kwhy": "",
  "kf": {
   "v": 0.27,
-  "e": 0.99,
+  "e": 0.98,
   "tone": "warm",
-  "ti": 0.68
+  "ti": 0.7
  },
  "view": null,
  "luck": null,
