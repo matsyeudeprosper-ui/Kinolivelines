@@ -101,6 +101,19 @@ def main():
                  "pay": m.get("pay"), "file": m.get("name") or m.get("file")})
         if not got:
             print("(nothing from him in the wait window)")
+    elif cmd == "doc":                               # 2026-12-10: a file sent like the page's Document button (chat_doc)
+        import base64
+        path, note = a[1], (a[2] if len(a) > 2 else "")
+        t = time.time()
+        r = call("chat_doc", {"id": s["cid"], "data": "data:text/csv;base64," + base64.b64encode(open(path, "rb").read()).decode(),
+                              "name": os.path.basename(path), "note": note}, timeout=120)
+        log({"t": t, "ev": "me_doc", "file": os.path.basename(path), "note": note, "ok": r.get("ok"), "err": r.get("err")})
+        print("%s ME (document %s): %s -> %s" % (ts(t), os.path.basename(path), note, r))
+        if r.get("ok"):
+            c, got = wait(s["cid"], t, max_s=300)
+            show(got, t)
+            for m in got:
+                log({"t": m["t"], "ev": "kino", "role": m.get("role"), "text": m.get("text"), "lat": m["t"] - t, "pay": m.get("pay")})
     elif cmd == "wait":
         t = time.time()
         last = max([float(x.get("t") or 0) for x in call("chat_get?id=" + s["cid"]).get("msgs") or []] or [t])

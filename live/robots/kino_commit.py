@@ -1582,37 +1582,57 @@ def risk_tick(H, now=None):
     L = load(now)
     if not L["short"]:
         return 0
-    day, n = time.strftime("%Y-%m-%d", time.gmtime(now)), 0
+    # 2026-12-10 (customer test 3, watch): one person with 5 open words got 5 risk events in 7 minutes WHILE she was talking
+    # to him; each ran an extra turn beside the normal one, and one wrote a second price (8.99, "pay after") over the card
+    # just made (9, pay first). Now: one event per chat (all its short items together), and none while the person spoke in
+    # the last 15 minutes - his normal turns already carry the work book ("It does NOT all fit"); it fires once they go quiet.
+    day, n, by_cid = time.strftime("%Y-%m-%d", time.gmtime(now)), 0, {}
     for r in L["short"]:
-        if not (r["by"] and r.get("cid") and r.get("uid")):
-            continue                                      # no time was given: nothing said is being broken
-        told = [False]
-        if r["kind"] == "word":
-            def f(d, r=r):
-                for x in d["items"]:
-                    if x["id"] == r["id"] and x.get("risk_day") != day:
-                        x["risk_day"] = day
-                        told[0] = True
-            _mut(f)
-        else:
-            import kino_missions as KM
-            def g(d, r=r):
-                for m in d["missions"]:
-                    if m["id"] == r["id"] and m.get("risk_day") != day:
-                        m["risk_day"] = day
-                        told[0] = True
-            KM._mut(g)
-        if not told[0]:
+        if r["by"] and r.get("cid") and r.get("uid"):     # no time given: nothing said is being broken
+            by_cid.setdefault(r["cid"], []).append(r)
+    for cid, rows in by_cid.items():
+        try:
+            c = (H.get("chat") or (lambda _c: None))(cid) or {}
+            last_user = max([float(m.get("t") or 0) for m in (c.get("msgs") or [])[-40:] if m.get("role") == "user"] or [0])
+        except Exception:
+            last_user = 0
+        if now - last_user < 900:
+            continue                                      # live conversation: not marked, so it comes back when they go quiet
+        new_rows = []
+        for r in rows:
+            told = [False]
+            if r["kind"] == "word":
+                def f(d, r=r):
+                    for x in d["items"]:
+                        if x["id"] == r["id"] and x.get("risk_day") != day:
+                            x["risk_day"] = day
+                            told[0] = True
+                _mut(f)
+            else:
+                import kino_missions as KM
+                def g(d, r=r):
+                    for m in d["missions"]:
+                        if m["id"] == r["id"] and m.get("risk_day") != day:
+                            m["risk_day"] = day
+                            told[0] = True
+                KM._mut(g)
+            if told[0]:
+                new_rows.append(r)
+        if not new_rows:
             continue
         n += 1
-        late = r["by"] < now
-        H["event"](r["cid"], r["uid"], "YOUR WORD IS AT RISK (the app's count, not a feeling): \"%s\" - you said a time for it (%s) and "
-                   "%s. Your day has about %d steps of work left, and it starts again in %s. Before anything else: is there another "
-                   "way to get them what they need (a smaller first piece now, a different route, someone else's hands)? Then tell "
-                   "them now, plainly: what is true, the real time, what you do instead. They hear it from you, not from the silence."
-                   % (r["what"], ("%s ago" % _in(now - r["by"])) if late else ("in %s" % _in(r["by"] - now)),
-                      "it has passed with the work still open" if late else ("at the pace your work really has, behind what you owe "
-                      "before it, it would be finished in about %s" % _in(r.get("eta", now) - now)), L["room"], _in(L["back_s"])))
+        parts = []
+        for r in new_rows:
+            late = r["by"] < now
+            parts.append("\"%s\" - you said a time for it (%s) and %s" % (
+                r["what"], ("%s ago" % _in(now - r["by"])) if late else ("in %s" % _in(r["by"] - now)),
+                "it has passed with the work still open" if late else ("at the pace your work really has, behind what you owe "
+                "before it, it would be finished in about %s" % _in(r.get("eta", now) - now))))
+        H["event"](cid, new_rows[0]["uid"], "YOUR WORD IS AT RISK (the app's count, not a feeling): %s. Your day has about %d steps "
+                   "of work left, and it starts again in %s. Before anything else: is there another way to get them what they need "
+                   "(a smaller first piece now, a different route, someone else's hands)? Then tell them now, plainly: what is "
+                   "true, the real time, what you do instead. They hear it from you, not from the silence."
+                   % ("; ".join(parts), L["room"], _in(L["back_s"])))
     return n
 
 
