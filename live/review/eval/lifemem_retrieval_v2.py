@@ -85,6 +85,11 @@ def build(person, sits, now):
     return sid_of
 
 
+# 2026-12-10 recall at scale: the RECALL settings each method runs with (all with the people of the cue)
+V3 = {"v3_mix": {"fold": "mix"}, "v3_top2": {"fold": "top2"}}
+METHODS = ["v1", "v2_meaning", "v2_people"]
+
+
 def run(seed, n, m):
     sits = C.life(seed, n)
     P, now = C.probes(sits, seed, m)
@@ -102,7 +107,8 @@ def run(seed, n, m):
     sit_by_sid = {s: sits[i] for i, s in sid_of.items()}
     res = {}
     orig_news, orig_mtext = LM._latest_news, LM._mtext
-    for meth in ("v1", "v2_meaning", "v2_people"):
+    for meth in METHODS:
+        LM.RECALL.update({"fold": "max", "dev_cap": 4}, **V3.get(meth, {}))
         if meth == "v1":
             LM._latest_news = lambda person, X: {}
             LM._mtext = lambda x: x.get("what") or ""
@@ -115,7 +121,7 @@ def run(seed, n, m):
             g = gold_sid.get(p["gold"])
             if not g:
                 continue
-            ents = p["cue_people"] if meth == "v2_people" else None
+            ents = p["cue_people"] if meth == "v2_people" or meth in V3 else None
             t0 = time.perf_counter()
             A = LM.attention(person, p["cue"], now, LM.ATTN_CAP, ents=ents or ["__none__"])
             lat.append(time.perf_counter() - t0)
@@ -144,6 +150,7 @@ def run(seed, n, m):
                      "latency_ms_p95": round(1000 * sorted(lat)[int(0.95 * (len(lat) - 1))], 1) if lat else None,
                      "block_chars_median": int(statistics.median(chars)) if chars else None, "n": len(lat)}
     LM._latest_news, LM._mtext = orig_news, orig_mtext
+    LM.RECALL.update({"fold": "max", "dev_cap": 4})
     return {"seed": seed, "size": n, "stored": len(sid_of), "noise": sum(1 for x in sits if x["noise"]), "methods": res}
 
 
@@ -152,7 +159,9 @@ def main():
     ap.add_argument("--seeds", default="200,201,202")
     ap.add_argument("--sizes", default="100,500,1000,2000")
     ap.add_argument("--probes", type=int, default=100)
+    ap.add_argument("--methods", default=",".join(METHODS))
     a = ap.parse_args()
+    METHODS[:] = a.methods.split(",")
     tmp = tempfile.mkdtemp(prefix="lmv2_")
     LM.DB, LM.LOG, LM.CONFIG = os.path.join(tmp, "lm.sqlite"), os.path.join(tmp, "lm.log"), os.path.join(tmp, "none.json")
     LM.EMBED = EMBED

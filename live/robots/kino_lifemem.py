@@ -550,6 +550,33 @@ def _latest_news(person, X):
     return {G[g]: t for g, t in R if g in G and t}
 
 
+# 2026-12-10 recall at scale (owner: "do that too"): no model calls, settings the eval flips.
+#   fold   "max"  = best of wording and the latest development (v2, until 12-10)
+#          "mix"  = half the best text, half the mean over wording + the last dev_cap developments (the whole topic)
+#          "top2" = mean of the two best texts of the topic
+#   (a people-first gate was tried the same day: it changed nothing, people already lift their situations - removed)
+RECALL = {"fold": "mix", "dev_cap": 4}                # "mix" live 12-10: won 9/9 held-out runs (500-2000)
+
+
+def _news_all(person, X, cap=4):
+    """-> {index: [the last `cap` developments' words]} in one query (the topic as a whole, for folding)"""
+    if not X:
+        return {}
+    G = {x["id"]: i for i, x in enumerate(X)}
+    out = {}
+    with _LK:
+        c = _db()
+        try:
+            for g, t in c.execute("SELECT sid, text FROM hist WHERE kind IN ('news', 'development', 'milestone', 'decision', "
+                                  "'next') AND sid LIKE ? AND text<>'' ORDER BY t DESC, rowid DESC",
+                                  (person.replace("%", "") + "/%",)):
+                if g in G and len(out.setdefault(G[g], [])) < cap:
+                    out[G[g]].append(t)
+        finally:
+            c.close()
+    return out
+
+
 def attention(person, cue="", now=None, cap=ATTN_CAP, owners=("them",), min_score=0.12, wait_s=0.8, ents=None):
     """-> the few situations worth having in mind now: [(score, situation, why, history)], best first.
     2026-12-09 retrieval v2: meaning against each situation's wording AND its latest development (the best of the two);
@@ -560,15 +587,25 @@ def attention(person, cue="", now=None, cap=ATTN_CAP, owners=("them",), min_scor
         return []
     S = {}
     if cue:
-        NW = _latest_news(person, X)
+        fold = RECALL.get("fold") or "max"
+        if fold == "max":
+            NW = {i: [t] for i, t in _latest_news(person, X).items()}
+        else:
+            NW = _news_all(person, X, int(RECALL.get("dev_cap") or 4))
         T = [_mtext(x) for x in X]
-        J = sorted(NW)
-        raw = _sims(cue, T + [NW[i] for i in J], wait_s=wait_s)
-        S0 = {i: raw[i] for i in range(len(X)) if i in raw}
-        for k, i in enumerate(J):
+        own = [i for i in sorted(NW) for t in NW[i]]
+        raw = _sims(cue, T + [t for i in sorted(NW) for t in NW[i]], wait_s=wait_s)
+        per = {i: [raw[i]] for i in range(len(X)) if i in raw}
+        for k, i in enumerate(own):
             v = raw.get(len(X) + k)
             if v is not None:
-                S0[i] = max(S0.get(i, -1.0), v)
+                per.setdefault(i, []).append(v)
+        if fold == "mix":
+            S0 = {i: 0.5 * max(v) + 0.5 * sum(v) / len(v) for i, v in per.items()}
+        elif fold == "top2":
+            S0 = {i: sum(sorted(v)[-2:]) / len(sorted(v)[-2:]) for i, v in per.items()}
+        else:
+            S0 = {i: max(v) for i, v in per.items()}
         S = _relative(S0)
     E = set(_labels(ents)) if ents else set(in_talk(person, now))
     PE = people_of(person) if E else {}
