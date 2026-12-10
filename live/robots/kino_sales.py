@@ -667,6 +667,16 @@ def tracked(p):
     return TRACK_BASE + p["id"] if p.get("preview") else ""
 
 
+def _robot_ua(ua):
+    """2026-12-10 (watch: a 04:39 'open' by Chrome 124, 34 versions old, made Kino announce interest): mail scanners and link
+    checkers open links with empty, bot-named or long-outdated browser headers - a header check, not meaning"""
+    u = str(ua or "").lower()
+    if not u or any(k in u for k in ("bot", "crawl", "spider", "preview", "scan", "python", "curl", "headless", "proofpoint", "barracuda", "mimecast")):
+        return True
+    m = re.search(r"chrome/(\d+)", u)
+    return bool(m and int(m.group(1)) < 140)
+
+
 def on_click(pid, ua=""):
     """someone opened /v/<id> -> (preview url or None). Counted on the prospect; Kino hears about it"""
     with _LK:
@@ -677,6 +687,12 @@ def on_click(pid, ua=""):
         # 2026-11-07: Matsy opens the link himself while he sends a Messenger message (3 "clicks" were his) - not theirs
         if p.get("handed_t") and time.time() - float(p["handed_t"]) < 1800:
             _log("CLICK ignored (Matsy sending it) %s" % p["name"])
+            return p["preview"]
+        if _robot_ua(ua):
+            p.setdefault("robot_clicks", []).append({"t": time.time(), "ua": str(ua or "")[:120]})
+            p["robot_clicks"] = p["robot_clicks"][-20:]
+            _w(STORE, d)
+            _log("CLICK ignored (robot-like header) %s: %s" % (p["name"], str(ua)[:80]))
             return p["preview"]
         c = p.setdefault("clicks", [])
         c.append({"t": time.time(), "ua": str(ua or "")[:120]})
@@ -695,8 +711,9 @@ def on_click(pid, ua=""):
     if n == 1:
         try:
             import kino_urge as KU
-            KU.add("kino", "A BUSINESS OPENED WHAT YOU MADE: %s just opened the preview you sent them (%s). That is the moment "
-                           "interest is real - your follow-up can now come sooner and warmer, within the country rules." % (name, url))
+            KU.add("kino", "A BUSINESS OPENED WHAT YOU MADE: the preview link you sent %s was opened (%s). A sign, not a reply: it may "
+                           "be them or a mail filter, and they have said nothing - never tell anyone they replied or liked it. "
+                           "Your follow-up can come a little sooner, within the country rules." % (name, url))
         except Exception:
             pass
     return url
