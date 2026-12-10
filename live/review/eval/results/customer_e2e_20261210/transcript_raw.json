@@ -1,0 +1,400 @@
+{
+ "id": "kctest998_1796929418575",
+ "lang": "fr",
+ "created": "2026-12-10T19:03:38Z",
+ "status": "ready",
+ "robot": null,
+ "robot_id": null,
+ "rev": 0,
+ "msgs": [
+  {
+   "role": "ai",
+   "t": 1796929478,
+   "text": "Salut Camille, bienvenue ! Ta journée se finit comment ?",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": true,
+   "ekind": "FIRST MEETING - Camille just opened Kino Chat for the very first time and is here right no"
+  },
+  {
+   "role": "user",
+   "t": 1796929508,
+   "text": "salut ! bof, crevée. journée au téléphone avec des clients pas contents, je bosse dans un centre d'appels d'une banque",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 20
+   },
+   "react": "🫂",
+   "answered": true
+  },
+  {
+   "role": "ai",
+   "t": 1796929526,
+   "text": "Aïe, les clients de banque pas contents... j'imagine que quand c'est leur argent, ils montent vite dans les tours. Et c'est toi qui prends, même quand tu n'y es pour rien.\n\nT'en as eu un gratiné aujourd'hui, ou c'était plutôt l'usure du goutte-à-goutte ?",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796929558,
+   "text": "le goutte à goutte surtout. un monsieur m'a quand même crié dessus 10 min pour des frais de 8 euros 😅 bref. heureusement ce soir je me détends, j'ai un gâteau d'anniversaire à finir pour la fille d'une copine",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 39
+   },
+   "react": "🎂",
+   "answered": true
+  },
+  {
+   "role": "ai",
+   "t": 1796929572,
+   "text": "10 minutes de cris pour 8 euros, ça fait 80 centimes la minute. Il s'est vendu pas cher, le monsieur 😅\n\nEt finir un gâteau, c'est une bien meilleure fin de journée. Là au moins, si quelqu'un crie, c'est de joie (ou de sucre).",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796929604,
+   "text": "haha exactement. c'est un layer cake licorne, 3 étages, la petite a 6 ans. j'en suis à la ganache, après faut que je fasse la corne en pâte à sucre",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 30
+   },
+   "react": "🦄",
+   "answered": true
+  },
+  {
+   "role": "ai",
+   "t": 1796929638,
+   "text": "Trois étages pour ses 6 ans... tu viens de fixer la barre pour tous ses anniversaires jusqu'à ses 18 ans, j'espère que t'en as conscience.\n\nEt la corne, c'est le moment de vérité. Si elle penche un peu, tu dis que c'est une licorne rebelle, et personne ne discute avec une enfant de 6 ans sous sucre.",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796929672,
+   "text": "mdr licorne rebelle je retiens. en vrai c'est le 4e gâteau ce mois ci, tout le monde autour de moi m'en commande maintenant. ma copine me dit que je devrais me lancer et vendre",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 34
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796929693,
+   "text": "Quatre en un mois, ta copine a pas inventé ça toute seule. Les gens commandent pas un 3 étages par politesse.\n\nMoi, ce que je surveillerais, c'est si ça te détend encore le jour où un client te crie dessus parce que sa licorne a la corne à gauche 😅 Toi, ça te tente, ou c'est surtout elle qui s'emballe ?",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796929723,
+   "text": "ça me tente oui... j'en peux plus du centre d'appels, j'aimerais bien commencer à côté le week-end, et si ça marche un jour en faire mon vrai métier. mais je sais pas du tout combien faire payer. là je demande juste les ingrédients à mes copines",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 46
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796929749,
+   "text": "Là tu leur offres tes heures, et sur un 3 étages ça doit faire un sacré cadeau.\n\nLa base que je prendrais : les ingrédients, plus la boîte, le support et le four, plus ton temps payé à l'heure. Par exemple 25 € de courses, 5 € de frais et 6 h à 12 €, ça fait déjà 102 €. Ça peut piquer, mais c'est un exemple, à comparer avec les cake designers de ton coin.\n\nIl te prend combien de temps, la licorne, courses et vaisselle comprises ?\n\nEt avant de vendre pour de vrai, il y a quelques règles en France pour la pâtisserie. Rien à régler ce soir avec ta corne qui attend, mais on les regardera avant que tu encaisses quoi que ce soit.",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796929783,
+   "text": "avec tout compris je dirais 7h, peut être 8. 102€ ça me paraît énorme, personne va payer ça à Nantes non ? j'ai aucune idée de ce que prennent les autres ici",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 32
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796929828,
+   "text": "\"Personne va payer ça\", je parierais pas là-dessus.\n\nEn France, un cake designer indépendant tourne entre 3 et 8 € la part, et 90 à 160 € pour 20 parts : https://patissio.com/en/blog/combien-facturer-un-gateau-d-anniversaire-la-grille-de-prix-complete-du-cake-des\n\nDonc si ta licorne fait 30 parts, 102 € c'est 3,40 € la part. Pour trois étages et 7 h de boulot, c'est le bas de la fourchette 😅\n\nPar contre ce sont des repères nationaux, pas les prix de tes voisins à Nantes. Elle en fait combien, de parts ?",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": "",
+   "media": [
+    {
+     "kind": "link",
+     "url": "https://patissio.com/en/blog/combien-facturer-un-gateau-d-anniversaire-la-grille-de-prix-complete-du-cake-des",
+     "title": "Combien facturer un gâteau d'anniversaire ?",
+     "site": "patissio.com"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "t": 1796929888,
+   "text": "une trentaine oui. ok ça me rassure un peu. mais justement j'aimerais savoir qui fait ça à Nantes, combien ils prennent, ce qu'ils proposent... j'ai regardé insta 5 min hier soir et je me suis noyée, y en a partout",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 40
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796929956,
+   "text": "Normal, Insta à Nantes c'est un mur de gâteaux et zéro prix. Je te fais le tri : qui en fait, ce qu'ils proposent, et combien quand ils l'affichent.\n\nJ'ai une première piste à Nantes : Marie, de Sugar Sugar, cake designer depuis 2013. Gâteaux d'anniversaire à partir de 12 parts, mariages, événements : https://www.sugar-sugar.fr\nJe n'ai pas encore lu ses tarifs, donc je ne t'invente pas de chiffre. Le comparatif de 5 à 10 Nantaises avec leurs prix et ce qu'elles proposent, je te l'apporte demain dans la journée. Ce soir, pas d'Insta, tu as une corne à monter. J'ai aussi regardé les règles, et il y a un caillou, mieux vaut que tu le saches maintenant : pour vendre des gâteaux frais comme tes layer cakes, il faut en principe un CAP pâtissier ou 3 ans d'expérience dans le métier, même en micro-entreprise. Les biscuits et cakes secs sont possibles sans diplôme, avec les déclarations et les règles d'hygiène. Ça ne tue pas ton idée : le CAP peut se préparer en candidat libre, en gardant ton boulot. Je tiens ça d'un blog pro, pas d'un texte officiel, donc à confirmer auprès de la Chambre de métiers : https://patissio.com/en/blog/peut-on-vendre-ses-gateaux-faits-maison-sans-cap-la-reg",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": "",
+   "media": [
+    {
+     "kind": "link",
+     "url": "https://www.sugar-sugar.fr",
+     "title": "Création de Wedding Cakes, layer cakes, cupcakes pour tous vos événements. » Sugar Sugar, Cake design à Nantes",
+     "site": "sugar-sugar.fr"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "t": 1796930015,
+   "text": "ah mince le CAP je savais pas du tout 😬 bon je vais me renseigner. et oui je veux bien le comparatif, ça m'aiderait trop ! c'est gratuit ou je te dois quelque chose ?",
+   "ear": {
+    "asked": null,
+    "question": true,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 35
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796930036,
+   "text": "C'est gratuit, tu ne me dois rien. Tu l'as demain dans la journée, et je vérifie le coup du CAP sur une source officielle en même temps.\n\nLe seul paiement que j'accepte, c'est le verdict sur la corne. Droite ou rebelle ?",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796930094,
+   "text": "droite j'espère 😂 bon je file finir ma ganache, merci beaucoup Kino, à demain !",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 15
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796930143,
+   "text": "Bonne ganache, Camille. Et pour le CAP, pas de panique ce soir, on regarde ça demain avec le comparatif.\n\nAvant que tu files, un correctif : je t'ai promis le comparatif pour demain trop vite. Je ne peux plus lancer de travail gratuit aujourd'hui, et je ne peux pas te garantir qu'il sera prêt demain. Je t'ai dit gratuit, ça reste gratuit, mais sans date sûre pour l'instant. Si tu veux avancer avant : tape \"cake design Nantes\" sur Google Maps et ouvre les sites plutôt qu'Insta, les prix s'y trouvent parfois. Et pour le CAP, c'est la Chambre de métiers qui pourra te confirmer. Bonne ganache, Camille, et que la corne tienne droit 🦄",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796930178,
+   "text": "ah ok pas de souci, merci d'être honnête. et si je paye, tu peux le faire plus vite ? ça m'arrangerait de l'avoir rapidement, je voudrais commencer à prendre des commandes en janvier",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 33
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796930201,
+   "text": "Non, garde tes sous : payer ne le ferait pas arriver plus vite. J'ai mal dit ça tout à l'heure, ce n'est pas le gratuit qui coince, j'ai juste trop de boulot en file. Pas avant cette nuit au mieux, je vise demain sans te le jurer, et pour janvier ça laisse de la marge.\n\nCe qui peut vraiment bloquer janvier, c'est plutôt le CAP. S'il est confirmé et que tu n'as pas les 3 ans de métier, les layer cakes à vendre devront attendre, mais tu pourrais peut-être démarrer avec des biscuits et des cakes secs. On regarde ça au calme.\n\nFile à ta ganache, bonne soirée 🦄",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  }
+ ],
+ "brain": "one",
+ "app": "kinochat",
+ "updated": "2026-12-10T19:19:34Z",
+ "mind": {
+  "pursuing": "comparatif Nantes et CAP sur source officielle à faire dès la reprise, à lui apporter demain ; demander pour la corne",
+  "t": 1796930265.0745533
+ },
+ "held": [],
+ "seen_t": 1796930374,
+ "draft": "",
+ "doing": null,
+ "quick": null,
+ "whop_card": true,
+ "jobs": [],
+ "orders": [],
+ "paypal_me": "kryausa",
+ "decisions_v": [],
+ "kst": {
+  "fr": "de bonne humeur ☀️",
+  "en": "in a good mood ☀️"
+ },
+ "km": "happy",
+ "kwhy": "promised CAP check in 24h; real pace is ~6h behind existing load, 0 steps left, restarts in 42 min; must find alternativ",
+ "kf": {
+  "v": 0.27,
+  "e": 0.87,
+  "tone": "warm",
+  "ti": 0.72
+ },
+ "view": null,
+ "luck": null,
+ "ui_lang": "fr",
+ "admin": false,
+ "act": null,
+ "steps": [],
+ "building": false,
+ "money_plain": {
+  "lot": 0.02,
+  "grow": true,
+  "ref": 200.0,
+  "extra": 3,
+  "kill": -60.0,
+  "risk_pct": 0.1,
+  "day_cap": null,
+  "min_bal": 20.0
+ },
+ "owl_view": {
+  "name": "Owl",
+  "market": "BTCUSD",
+  "entry": {
+   "use": "cassure-tendance",
+   "name": "Cassure-Tendance",
+   "plain_fr": "Entre à la clôture d'une bougie au-delà d'une cassure de structure (BOS ou CHoCH). C'est l'entrée de l'Owl.",
+   "plain_en": "Enters at the close of a candle beyond a structure break (BOS or CHoCH). The Owl's entry.",
+   "rule": null,
+   "formula": false
+  },
+  "stop": {
+   "use": "point-protege",
+   "name": "Point protégé",
+   "plain_fr": "Le stop se place sur le dernier creux (achat) ou sommet (vente) que la structure protège.",
+   "plain_en": "The stop goes on the last low (buy) or high (sell) the structure protects.",
+   "rule": null,
+   "formula": false
+  },
+  "exit": {
+   "use": "objectif-08r",
+   "name": "Objectif 0,8R",
+   "plain_fr": "Ferme quand le gain atteint 0,8 fois le risque, ou au stop.",
+   "plain_en": "Closes when the gain reaches 0.8 times the risk, or at the stop.",
+   "rule": null,
+   "formula": false
+  },
+  "recovery": {
+   "use": "rattrapage-limite",
+   "name": "Rattrapage limité",
+   "plain_fr": "Après une perte : le changement de sens, puis un seul trade de plus dans le même sens.",
+   "plain_en": "After a loss: the change of direction, then only one more trade the same way.",
+   "rule": null,
+   "formula": false
+  },
+  "money": {
+   "use": "base",
+   "name": "Owl Standard",
+   "plain_fr": "Le modèle dont tous les autres héritent.",
+   "plain_en": "The model every other one inherits from.",
+   "rule": null,
+   "formula": false
+  },
+  "filters": [
+   {
+    "use": "tendance-fond",
+    "name": "Tendance de fond",
+    "plain_fr": "Seulement dans le sens de la tendance du graphique des reculs, et au-delà de sa dernière cassure.",
+    "plain_en": "Only with the pullback chart's trend, and beyond its last break.",
+    "rule": null,
+    "formula": false
+   },
+   {
+    "use": "orage",
+    "name": "Orage",
+    "plain_fr": "Pas de trade quand le marché s'emballe (bougies presque deux fois plus grandes que d'habitude).",
+    "plain_en": "No trade when the market storms (candles almost twice their usual size).",
+    "rule": null,
+    "formula": false
+   },
+   {
+    "use": "mouvement",
+    "name": "Mouvement",
+    "plain_fr": "Pas de trade si le marché n'a fait aucun grand mouvement depuis 2 heures.",
+    "plain_en": "No trade if the market made no big move in the last 2 hours.",
+    "rule": null,
+    "formula": false
+   }
+  ]
+ },
+ "can_undo": false,
+ "kc_clear_t": 0,
+ "tour_done": true,
+ "acct": {
+  "market": "BTCUSD",
+  "can": false,
+  "cur": "L'Owl",
+  "is_cur": false,
+  "allowed": false,
+  "pending": false
+ }
+}
