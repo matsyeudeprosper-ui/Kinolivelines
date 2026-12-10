@@ -1,6 +1,6 @@
 # Response times and costs - test account kctest989, chat kctest989_1796935699167
 
-Written by customer_e2e_metrics.py at 2026-12-10 21:33:33 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
+Written by customer_e2e_metrics.py at 2026-12-10 21:35:49 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
 
 ## Reply times
 
@@ -39,4 +39,5 @@ Replies: 9. First message: average 34.4 s, median 27.0 s, max 71.0 s.
 | talk | 30 | 0.000 | 0.939 |
 | jobs | 0 | 0.000 | 0.000 |
 
-Missions of this account: 0
+Missions of this account: 1
+- m342badd8 | open | paid True | eur 15.0 | 25 entreprises de la métropole nantaise (Nantes, Saint-Herblain, Rezé, Carquefou, Orvault.

@@ -2,7 +2,7 @@
  "id": "kctest989_1796935699167",
  "lang": "fr",
  "created": "2026-12-10T20:48:19Z",
- "status": "ready",
+ "status": "thinking",
  "robot": null,
  "robot_id": null,
  "rev": 0,
@@ -217,14 +217,14 @@
     "monthly": false,
     "local": null,
     "domain": null,
-    "status": "waiting",
+    "status": "paid",
     "after": false
    }
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T21:06:50Z",
+ "updated": "2026-12-10T21:35:29Z",
  "mind": {
   "pursuing": "carte 15 € en attente de paiement ; une fois payée : 25 boîtes avant midi demain, lui dire le nombre réellement trouvé et ajuster le prix si moins ; demander ensuite comment s'est passé son message au",
   "t": 1796936810.9317372
@@ -234,29 +234,27 @@
  "doing": null,
  "quick": null,
  "whop_card": true,
- "jobs": [],
- "orders": [
+ "jobs": [
   {
-   "ref": "2aecadc27d",
-   "what": "25 entreprises de la métropole nantaise (Nantes, Saint-Herblain, Rezé, Carquefou, Orvault...) avec vélos de fonction ou forfait mobilités affiché, pour chacune ",
-   "eur": 15.0,
-   "third": 0,
-   "fee": 15.0,
-   "url": "https://kino.owltrader.duckdns.org/pay/2aecadc27d/2c3fd5fcde73d8886b5c",
-   "status": "waiting",
-   "i": 17,
-   "t": 1796936353,
-   "until": 1797541153,
-   "expired": false
+   "id": "m342badd8",
+   "title": "",
+   "stage": "",
+   "new": true,
+   "eta": 1796938529,
+   "status": "open",
+   "watch": false,
+   "t": 1796938529,
+   "plan": [],
+   "step": 0,
+   "end": 0,
+   "what": "25 entreprises de la métropole nantaise (Nantes, Saint-Herblain, Rezé, Carquefou, Orvault...) avec vélos de fonction ou forfait mobilités affiché, pour chacune"
   }
  ],
+ "orders": [],
  "paypal_me": "kryausa",
  "decisions_v": [],
- "kst": {
-  "fr": "de bonne humeur ☀️",
-  "en": "in a good mood ☀️"
- },
- "km": "happy",
+ "kst": null,
+ "km": "focus",
  "kwhy": "your replies are coming slowly {\"reply_s\": 29.3}",
  "kf": {
   "v": 0.29,
