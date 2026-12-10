@@ -2904,6 +2904,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                     _tk = None
             except Exception:
                 _tk = None
+            _t_step = time.time()                  # 12-10: only a ceiling refusal from THIS step counts
             _n0 = _tk.turns if _tk is not None else 0
             if _lcu is not None and _LC.mode == "on":      # the stable frame as system part (cached), the moving part as user
                 j = _step(W, _lcu, log, None, None, system=_lcs, xml=True)
@@ -2919,6 +2920,16 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                     task, short or "(nothing yet)", i + 1, _NS)
                 j = _step(W, ctx, log, xml=(_LC is not None and _LC.mode == "on") or bool(_qmid))
                 if not isinstance(j, dict) or not j.get("action"):
+                    try:                           # 12-10 (watch): the ceiling refused the call - say so, or he guesses ("restarts")
+                        import robot_warm as RWs
+                        _sk = getattr(RWs._TL, "last_skip", None)
+                    except Exception:
+                        _sk = None
+                    if _sk and _sk[0] >= _t_step:
+                        _log("%s STOP no room at step %d: %s" % (person, i + 1, _sk[1]))
+                        rec["summary"] = ("NOT STARTED - no work room right now (%s). Nothing ran; it is not a crash or a restart. "
+                                          "It can run when room frees up: %s" % (_sk[1], task))
+                        break
                     _log("%s STOP empty answer at step %d" % (person, i + 1))
                     break
             a = str(j["action"]).lower()

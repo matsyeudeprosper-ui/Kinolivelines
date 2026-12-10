@@ -1066,6 +1066,7 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
                                     "src": src, "skip": "ceiling", "why": why, "lane": lane}) + "\n")
         except Exception:
             pass
+        _TL.last_skip = (time.time(), str(why or "capacity ceiling"))   # 12-10: callers can tell "refused by the ceiling" from "empty"
         # 2026-12-09 (owner: "customer commitments and member conversations protected"): the plan's OWN limit (new ledgers)
         # - work owed to a person keeps going on the zero-cost chain too (never real money: no_cash); optional lanes and
         # analysers pause until the reset (their refusal says when)
