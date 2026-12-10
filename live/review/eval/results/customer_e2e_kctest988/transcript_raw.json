@@ -2,7 +2,7 @@
  "id": "kctest988_1796944031563",
  "lang": "fr",
  "created": "2026-12-10T23:07:11Z",
- "status": "ready",
+ "status": "thinking",
  "robot": null,
  "robot_id": null,
  "rev": 0,
@@ -192,7 +192,7 @@
     "monthly": false,
     "local": null,
     "domain": null,
-    "status": "waiting",
+    "status": "paid",
     "after": false
    }
   },
@@ -274,13 +274,13 @@
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T23:34:04Z",
+ "updated": "2026-12-10T23:36:00Z",
  "mind": {
   "pursuing": "attend ses comptages 9h30 + paiement 9 € ; demander prix d'achat des NV et export Stock Shopify ; livraison ~14h vendredi",
   "t": 1796945594.3308613
  },
  "held": [],
- "draft": "",
+ "draft": "…",
  "doing": null,
  "quick": null,
  "whop_card": true,
@@ -336,7 +336,7 @@
    "id": "m9029c385",
    "title": "",
    "stage": "",
-   "new": true,
+   "new": false,
    "eta": 1796945585,
    "status": "open",
    "watch": false,
@@ -344,37 +344,20 @@
    "plan": [],
    "step": 0,
    "end": 0,
-   "what": "détailler les clics d'import Shopify avec le fichier"
+   "what": "détailler les clics d'import Shopify avec le fichier | Tableau du stock valorisé au prix d'achat HT, article par article (après recomptage des écarts), et fichi"
   }
  ],
- "orders": [
-  {
-   "ref": "856991f7c5",
-   "what": "Tableau du stock valorisé au prix d'achat HT, article par article (après recomptage des écarts), et fichier des quantités corrigées pour le site avec la marche ",
-   "eur": 9.0,
-   "third": 0,
-   "fee": 9.0,
-   "url": "https://kino.owltrader.duckdns.org/pay/856991f7c5/4339a3e1d0f2a24b7930",
-   "status": "waiting",
-   "i": 16,
-   "t": 1796944898,
-   "until": 1797549698,
-   "expired": false
-  }
- ],
+ "orders": [],
  "paypal_me": "kryausa",
  "decisions_v": [],
- "kst": {
-  "fr": "de bonne humeur ☀️",
-  "en": "in a good mood ☀️"
- },
- "km": "happy",
+ "kst": null,
+ "km": "focus",
  "kwhy": "your replies are coming slowly {\"reply_s\": 25.2}",
  "kf": {
   "v": 0.34,
   "e": 0.5,
   "tone": "uneasy",
-  "ti": 0.62
+  "ti": 0.6
  },
  "view": null,
  "luck": null,

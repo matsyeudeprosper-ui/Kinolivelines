@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-10 23:34:16 UTC. Chat status: ready. Messages: 24.
+Written at 2026-12-10 23:36:42 UTC. Chat status: thinking. Messages: 24.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -488,7 +488,7 @@ Written at 2026-12-10 23:34:16 UTC. Chat status: ready. Messages: 24.
   "monthly": false,
   "local": null,
   "domain": null,
-  "status": "waiting",
+  "status": "paid",
   "after": false
  }
 }
