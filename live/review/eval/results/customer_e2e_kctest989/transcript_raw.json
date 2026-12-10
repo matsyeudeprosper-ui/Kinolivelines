@@ -224,10 +224,10 @@
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T21:01:56Z",
+ "updated": "2026-12-10T21:06:50Z",
  "mind": {
-  "pursuing": "attendre le paiement ; livrer 25 boîtes demain avant midi, honnête si moins ; demander demain comment s'est passé le message au gars aux 6 vélos",
-  "t": 1796936342.71932
+  "pursuing": "carte 15 € en attente de paiement ; une fois payée : 25 boîtes avant midi demain, lui dire le nombre réellement trouvé et ajuster le prix si moins ; demander ensuite comment s'est passé son message au",
+  "t": 1796936810.9317372
  },
  "seen_t": 1796936516,
  "draft": "",
@@ -262,7 +262,7 @@
   "v": 0.27,
   "e": 0.8,
   "tone": "warm",
-  "ti": 0.71
+  "ti": 0.7
  },
  "view": null,
  "luck": null,

@@ -1,6 +1,6 @@
 # Response times and costs - test account kctest989, chat kctest989_1796935699167
 
-Written by customer_e2e_metrics.py at 2026-12-10 21:05:23 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
+Written by customer_e2e_metrics.py at 2026-12-10 21:07:48 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
 
 ## Reply times
 
@@ -36,7 +36,7 @@ Replies: 9. First message: average 34.4 s, median 27.0 s, max 71.0 s.
 
 | lane | calls | cash (paid per token) | plan (estimate, subscription) |
 |---|---|---|---|
-| talk | 29 | 0.000 | 0.862 |
+| talk | 30 | 0.000 | 0.939 |
 | jobs | 0 | 0.000 | 0.000 |
 
 Missions of this account: 0
