@@ -314,7 +314,7 @@ def goodwill_back_at(now=None):
     work -> epoch s, or None when it is not used up (or cannot be read). Kino tells the person this time, not a guess."""
     now = now or time.time()
     try:
-        cap = float(cfg()["goodwill_usd_day"])
+        cap = goodwill_caps(now)[0]          # 2026-12-10 (owner: dynamic capacity): the budget in force ("fixed" = config)
         free = {m["id"] for m in _missions() if not m.get("paid")}
         rows = []
         for j in _lines(COSTS, now - 86400):
@@ -337,17 +337,32 @@ def goodwill_back_at(now=None):
     return None
 
 
+def goodwill_caps(now=None):
+    """2026-12-10 (owner: dynamic capacity): the free-help budget in force -> (day_usd, person_week_usd, why).
+    capacity_policy "fixed" (default) or any failure: exactly the owner's numbers in the config, why "". "dynamic": they flex
+    with the idle mission room and paid need (kino_spend_guard.goodwill_flex - arithmetic only, one-line why)."""
+    C = cfg()
+    day, week = float(C["goodwill_usd_day"]), float(C["goodwill_usd_person_week"])
+    try:
+        import kino_spend_guard as SG
+        return SG.goodwill_flex(day, week, now)
+    except Exception:
+        return day, week, ""
+
+
 def goodwill_ok(uid):
-    """may Kino start one more FREE job for this person now? -> (ok, why). The owner and test chats are never blocked."""
+    """may Kino start one more FREE job for this person now? -> (ok, why). The owner and test chats are never blocked.
+    2026-12-10 (owner: dynamic capacity): the two caps come from goodwill_caps() - "fixed" = the config numbers, as before."""
     if uid in OWNER_UIDS or guest(uid):
         return True, ""
-    C = cfg()
+    cap_day, cap_week, flex = goodwill_caps()
+    tail = (" (%s)" % flex) if flex else ""
     day = goodwill_used(None, 1.0)
-    if day >= float(C["goodwill_usd_day"]):
-        return False, "%.2f of %.2f USD free-help budget used today for everyone" % (day, float(C["goodwill_usd_day"]))
+    if day >= cap_day:
+        return False, "%.2f of %.2f USD free-help budget used today for everyone%s" % (day, cap_day, tail)
     wk = goodwill_used(uid, 7.0)
-    if wk >= float(C["goodwill_usd_person_week"]):
-        return False, "%.2f of %.2f USD free help for this person this week" % (wk, float(C["goodwill_usd_person_week"]))
+    if wk >= cap_week:
+        return False, "%.2f of %.2f USD free help for this person this week%s" % (wk, cap_week, tail)
     return True, ""
 
 

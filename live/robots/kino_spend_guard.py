@@ -25,7 +25,7 @@ Ceilings (kino_economy_config.json "ceilings", USD per UTC day; the defaults bel
 A refused call says why; robot_warm then sends a member's reply down the zero-cost backup chain (Codex, Ollama) instead of
 leaving them without an answer, and lets a background engine skip its turn (the engines already handle "no answer").
 """
-import json, os, re, time, uuid
+import json, math, os, re, time, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, "kino_spend_guard.json")
@@ -553,9 +553,10 @@ SHADOW_LOG = None                    # kino_capacity_shadow.jsonl
 COSTS = None                         # brain_costs.jsonl
 EVENTS_LOG = None                    # kino_capacity_events.jsonl  one line per provider limit / recovery / repeat episode
 HARD_FILE = None                     # brain_hard_down.json        robot_warm's set-aside providers (read only here)
+MISSIONS_FILE = None                 # kino_missions.json          paid-demand history for capacity_policy "dynamic" (read only)
 _NAMES = {"LIMITS_FILE": "kino_provider_limits.json", "RES_FILE": "kino_reservations.json", "CAP_FILE": "kino_capacity.json",
           "SHADOW_LOG": "kino_capacity_shadow.jsonl", "COSTS": "brain_costs.jsonl", "EVENTS_LOG": "kino_capacity_events.jsonl",
-          "HARD_FILE": "brain_hard_down.json"}
+          "HARD_FILE": "brain_hard_down.json", "MISSIONS_FILE": "kino_missions.json"}
 
 
 def _f(name):
@@ -570,6 +571,32 @@ CAP_DEFAULTS = {
     "min_episodes": 3,         # fewer than this: the old ceiling stands in
     "mission_share": 0.70,     # missions together may hold this share of a day's allowance (the rest: replies, engines)
     "paid_share": 0.30,        # 12-10: of that, kept for paid work - free missions stop before it (owner commercial model)
+    # 2026-12-10 (owner: dynamic capacity) - used only when "capacity_policy" is "dynamic" (see dyn_protect below).
+    # "fixed" (the default) keeps paid_share above exactly as it was. Rollback = set "capacity_policy" back to "fixed".
+    "dyn_floor_jobs": 1,       # always keep room for at least this many typical paid jobs (a surprise payer)
+    "dyn_floor_frac": 0.03,    # ... and never less than this share of the mission room
+    "dyn_max_frac": 0.50,      # room kept for paid work NOT yet asked for never passes this share (held paid jobs: no limit)
+    "dyn_q": 0.90,             # keep room for the 90th-percentile count of paid asks expected in the window
+    "dyn_halflife_d": 3.0,     # paid-demand memory: an ask 3 days old counts half
+    "dyn_history_d": 30,       # paid asks older than this are not read
+    "dyn_quote_weight": 0.5,   # each open price card (a live negotiation) adds this many expected paid asks per day
+    "dyn_recovery": 0.15,      # extra room over what held paid jobs still need (retries, under-estimates) ...
+    "dyn_recovery_hit": 0.40,  # ... raised to this after a provider limit or a paid job that ran past its hold
+    "dyn_recent_limit_s": 21600,  # a provider limit seen this recently counts as "recent trouble"
+    "dyn_fall_halflife_s": 7200,  # demand may rise at once but falls slowly (half every 2 h): no flapping
+    "dyn_person_frac": 0.25,   # one person's free jobs may hold at most this share of the free room (a first job always fits)
+    "dyn_default_job_usd": 4.16,  # a typical paid job before there is history: 60+4 steps x 0.05 x 1.3
+    "dyn_window_min_d": 0.25,  # the window paid asks are counted over = the free job's own time, at least 6 h ...
+    "dyn_window_max_d": 3.0,   # ... at most 3 days
+    # 2026-12-10 (owner: dynamic capacity) - the free-help budget (kino_economy goodwill) flexes with "dynamic" too:
+    "gw_max_x": 2.0,           # the daily free-help budget may grow up to 2x when the room is idle and paid need is low
+    "gw_min_x": 0.5,           # ... and shrink down to half when paid work holds or needs much of the room
+    "gw_idle_lo": 0.5,         # growth starts when more than half of a day's room is neither held nor kept for paid
+    "gw_idle_span": 0.3,       # ... and is full at 80 % idle
+    "gw_share_lo": 0.25,       # growth only while paid work (held + kept) is under 25 % of the room, fading out by 40 %
+    "gw_share_hi": 0.40,       # shrinking starts above 40 % for paid ...
+    "gw_share_span": 0.30,     # ... and is full at 70 %
+    "gw_person_grow": 0.5,     # one person's weekly free help grows at most +50 % (it stays the abuse guard; never shrinks)
     "lapse_grace_s": 21600,    # a reservation lapses this long after its deadline
     "learn_every_s": 1800,
     # 2026-12-09 (owner: "excessive or unproductive computation controlled"): the same caller sending the SAME prompt again
@@ -1182,9 +1209,265 @@ def _shadow_log(lane, payer, est, old_ok, old_why, new_ok, new_why, by="old", pv
         pass
 
 
+# ---------------------------------------------------------------- dynamic room for paid work
+# 2026-12-10 (owner: dynamic capacity): "Replace the fixed 30% reservation for paid missions with an intelligent, dynamic
+# capacity allocation system." The switch: kino_economy_config.json "capacity_policy": "fixed" (default: paid_share as
+# before) | "dynamic". Read at every call (no cache): a rollback to "fixed" takes effect at the next call of every process.
+# Plain words: free work may fill the mission room except a slice kept for paid work. That slice =
+#   (A) room for paid asks not yet made: the 90th-percentile count of paid asks expected while the free job holds its
+#       room (recent paid demand, newest counts most, + open price cards), x a typical paid job; at least one job
+#       (a surprise payer), never more than half the room;
+#   (B) recovery room over what held paid jobs still need (15 %, 40 % after a provider limit or a paid job past its hold).
+# Paid jobs already held are never touched (they are holds); a paid job may always use the whole room, as before.
+# The total room (cap) is never raised: the slice only decides what a FREE job may take. No model call - arithmetic only.
+_DEMAND = {"t": 0.0, "path": None, "rows": []}
+
+
+def capacity_policy():
+    """-> "fixed" | "dynamic". Top-level "capacity_policy" in kino_economy_config.json (or in its "capacity" block);
+    anything else, a missing key or an unreadable file -> "fixed"."""
+    try:
+        j = json.load(open(CFG, encoding="utf-8"))
+        p = j.get("capacity_policy") or (j.get("capacity") or {}).get("capacity_policy") or "fixed"
+        p = str(p).lower()
+        return p if p in ("fixed", "dynamic") else "fixed"
+    except Exception:
+        return "fixed"
+
+
+def _poisson_q(lam, q):
+    """smallest n with P(N <= n) >= q for N ~ Poisson(lam) (lam small: a plain sum is exact enough)"""
+    lam = max(0.0, float(lam))
+    if lam <= 0:
+        return 0
+    p = cum = math.exp(-lam)
+    n = 0
+    while cum < q and n < 500:
+        n += 1
+        p *= lam / n
+        cum += p
+    return n
+
+
+def demand_rate(paid_times, now, C=None):
+    """paid asks per day, newest counts most (exponential memory, half-life dyn_halflife_d), over dyn_history_d days"""
+    C = C or capcfg()
+    hl = max(0.1, float(C["dyn_halflife_d"]))
+    H = max(1.0, float(C["dyn_history_d"]))
+    w = sum(0.5 ** ((now - float(t)) / 86400.0 / hl) for t in paid_times if 0 <= now - float(t) <= H * 86400)
+    norm = hl / math.log(2) * (1.0 - 0.5 ** (H / hl))     # the weight a steady 1 ask/day would give
+    return w / norm
+
+
+def dyn_protect(cap, window_d, holds, now, paid_times=(), paid_sizes=(), C=None, trouble=False, prev=None, exclude=None):
+    """PURE (no file, no lock): the slice of `cap` a FREE job may not take. cap: the mission room up to that job's deadline
+    (USD); window_d: days the free job would hold its room; holds: the reservations {mid: record}; paid_times: epochs of
+    past paid asks; paid_sizes: USD of past paid holds; trouble: a provider limit seen recently; prev: {"t", "rate"} the
+    last smoothed demand. -> {"cut", "free_cap", "share", "why", "rate", "ahead", "recov", "paid_held", "quotes", ...}"""
+    C = C or capcfg()
+    cap = max(0.0, float(cap))
+    paid_held, quotes, over = 0.0, 0, False
+    for k, r in (holds or {}).items():
+        if k == exclude or r.get("payer", "plan") != "plan" or not r.get("paid", True):
+            continue
+        paid_held += _remaining(r)
+        if str(k).startswith("pre_"):
+            quotes += 1
+        elif float(r.get("consumed") or 0) > float(r.get("total") or 0) > 0:
+            over = True
+    w = min(float(C["dyn_window_max_d"]), max(float(C["dyn_window_min_d"]), float(window_d)))
+    rate = demand_rate(paid_times, now, C) + float(C["dyn_quote_weight"]) * quotes
+    if prev and prev.get("rate") is not None and prev.get("t"):
+        fall = 0.5 ** (max(0.0, now - float(prev["t"])) / max(1.0, float(C["dyn_fall_halflife_s"])))
+        rate = max(rate, float(prev["rate"]) * fall)                  # rises at once, falls slowly
+    S = sorted(float(x) for x in paid_sizes if float(x) > 0)
+    size = S[len(S) // 2] if S else float(C["dyn_default_job_usd"])
+    n = max(int(C["dyn_floor_jobs"]), _poisson_q(rate * w, float(C["dyn_q"])))
+    ahead = max(n * size, float(C["dyn_floor_frac"]) * cap)
+    ahead = min(ahead, float(C["dyn_max_frac"]) * cap)
+    rf = float(C["dyn_recovery_hit"]) if (trouble or over) else float(C["dyn_recovery"])
+    recov = rf * paid_held
+    cut = min(cap, ahead + recov)
+    share = min(1.0, (paid_held + cut) / cap) if cap > 0 else 1.0
+    lvl = "low" if rate < 0.5 else "normal" if rate < 3 else "high"
+    held_n = sum(1 for k, r in (holds or {}).items() if k != exclude and r.get("paid", True) and not str(k).startswith("pre_")
+                 and r.get("payer", "plan") == "plan" and _remaining(r) > 0)
+    why = "protected %d%% for paid: %d paid job%s held, %d quote%s open, demand %s (%.1f/day)%s" % (
+        round(100 * share), held_n, "" if held_n == 1 else "s", quotes, "" if quotes == 1 else "s", lvl, rate,
+        ", recovery room up (recent trouble)" if rf > float(C["dyn_recovery"]) else "")
+    return {"cut": round(cut, 4), "free_cap": round(max(0.0, cap - cut), 4), "share": round(share, 4), "why": why,
+            "rate": round(rate, 4), "ahead": round(ahead, 4), "recov": round(recov, 4), "paid_held": round(paid_held, 4),
+            "quotes": quotes, "n_ahead": n, "size": round(size, 4), "window_d": round(w, 3)}
+
+
+def edf_room(holds, deadline, now, daycap, cut, exclude=None):
+    """PURE: 2026-12-10 (owner: "never let free work push paid commitments past deadline"): the most a NEW free job due at
+    `deadline` may need so that, at its deadline and at every later deadline already held, all work due by then still
+    fits the mission room of the time left (daycap per day) with `cut` kept aside for paid. Work due earlier is not
+    changed by a later job, so only those points are read. Held work with no deadline counts as due in a day."""
+    dl = float(deadline) if deadline else now + 86400.0
+    rows = []
+    for k, r in (holds or {}).items():
+        if k == exclude or r.get("payer", "plan") != "plan":
+            continue
+        rem = _remaining(r)
+        if rem > 0:
+            rows.append((float(r.get("deadline") or now + 86400.0), rem))
+    pts = sorted({dl} | {t for t, _ in rows if t > dl})
+    room = 1e9
+    for D in pts:
+        due = sum(u for t, u in rows if t <= D)
+        room = min(room, float(daycap) * max(0.0, D - now) / 86400.0 - float(cut) - due)
+    return room
+
+
+def _paid_history(d, now, C):
+    """(paid ask epochs, paid hold sizes) - read only. Asks: the paid asks the guard remembered (d["asks"]) and, before the
+    first of them, kino_missions.json jobs with paid/ref (cached 10 min) + paid holds not in it; sizes: paid holds open and
+    closed (not price cards)."""
+    p = _f("MISSIONS_FILE")
+    if _DEMAND["path"] != p or now - _DEMAND["t"] > 600:
+        rows = []
+        try:
+            for m in (json.load(open(p, encoding="utf-8")).get("missions") or []):
+                if (m.get("paid") or m.get("ref")) and m.get("t"):
+                    rows.append((str(m.get("id")), float(m["t"])))
+        except Exception:
+            rows = []
+        _DEMAND.update(t=now, path=p, rows=rows)
+    asks = [a for a in ((d or {}).get("asks") or []) if isinstance(a, list) and len(a) == 2]
+    if asks:                                     # asks remembered since 2026-12-10; sold jobs only before the first one
+        t0 = min(float(a[0]) for a in asks)
+        times = [float(a[0]) for a in asks] + [t for _, t in _DEMAND["rows"] if t < t0]
+        seen = None
+    else:
+        seen = {k for k, _ in _DEMAND["rows"]}
+        times = [t for _, t in _DEMAND["rows"]]
+    sizes = []
+    for r in list((d or {}).get("m", {}).values()) + list((d or {}).get("closed") or []):
+        k = str(r.get("mid") or "")
+        if r.get("paid") and r.get("payer", "plan") == "plan" and not k.startswith("pre_"):
+            sizes.append(float(r.get("total") or 0))
+            if seen is not None and k not in seen and r.get("t"):
+                times.append(float(r["t"]))
+                seen.add(k)
+    return times, sizes
+
+
+def _trouble(now, C):
+    try:
+        lim = _jload(_f("LIMITS_FILE"), {})
+        rs = float(C["dyn_recent_limit_s"])
+        return any(isinstance(r, dict) and float(r.get("until") or 0) > now - rs for r in lim.values())
+    except Exception:
+        return False
+
+
+def free_cap(cap, deadline, now=None, d=None, C=None, who=None, exclude=None, write=False):
+    """the part of `cap` (the mission room up to `deadline`) a FREE job may hold. -> (free_cap, info). info["person_room"]:
+    with "dynamic", the most THIS free job may need: this person's share of the free room and the deadline-by-deadline
+    check (edf_room) - None = no such limit ("fixed"). d: the reservations dict
+    (_miss_load) - pass it when already under the guard lock (never re-taken here). write: keep the smoothed demand in d.
+    "fixed" (default): exactly cap x (1 - paid_share), as before 2026-12-10."""
+    now = now or time.time()
+    C = C or capcfg()
+    fixed = cap * (1.0 - float(C.get("paid_share") or 0.0))
+    if capacity_policy() != "dynamic":
+        return fixed, {"policy": "fixed", "why": "fixed: %d%% kept for paid work" % round(100 * float(C.get("paid_share") or 0)),
+                       "person_room": None}
+    try:
+        d = d if d is not None else _miss_load(now)
+        times, sizes = _paid_history(d, now, C)
+        win = ((float(deadline) - now) / 86400.0) if deadline else 1.0
+        P = dyn_protect(cap, win, d.get("m") or {}, now, times, sizes, C, trouble=_trouble(now, C), prev=d.get("dyn"),
+                        exclude=exclude)
+        if write:
+            d["dyn"] = {"t": now, "rate": P["rate"]}
+        pr = 1e9
+        if who:
+            mine = sum(_remaining(r) for k, r in (d.get("m") or {}).items()
+                       if k != exclude and r.get("who") == who and not r.get("paid", True))
+            pr = (float(C["dyn_person_frac"]) * P["free_cap"] - mine) if mine > 0 else 1e9     # a first job: only the room
+        # the room of the time left, deadline by deadline (cap / its days = one day of mission room)
+        er = edf_room(d.get("m") or {}, deadline, now, cap / max(1.0, win), P["cut"], exclude=exclude)
+        return P["free_cap"], dict(P, policy="dynamic", person_room=min(pr, er), edf_room=round(er, 4),
+                                   person_only=(pr if pr < 1e9 else None))
+    except Exception as e:                       # fail-safe: the old fixed slice
+        return fixed, {"policy": "fixed (dynamic failed: %s)" % str(e)[:60], "why": "fixed (fallback)", "person_room": None}
+
+
+def paid_protect_line(now=None):
+    """one short line for his facts: what is kept for paid work now and why"""
+    try:
+        now = now or time.time()
+        C, L = capcfg(), learned()
+        cap = float(L["24h"]) * (1.0 - float(C["margin"])) * float(C["mission_share"])
+        return free_cap(cap, now + 86400, now, C=C)[1]["why"]
+    except Exception as e:
+        return "paid room unknown (%s)" % str(e)[:60]
+
+
+def goodwill_caps(base_day, base_week, daycap, holds, now, paid_times=(), paid_sizes=(), C=None, trouble=False, prev=None):
+    """PURE: 2026-12-10 (owner: dynamic capacity): the free-help budget (kino_economy goodwill) for "dynamic". Plain words:
+    when most of today's mission room is free of paid work and little is kept for paid work, free help may grow (up to gw_max_x times
+    the owner's daily number, never past the idle room itself); when paid work holds or needs much of the room, it shrinks
+    (down to gw_min_x times). Between the two it is exactly the owner's number. One person's weekly budget grows a little
+    with the daily one and never shrinks (it stays the abuse guard). -> (day_usd, week_usd, why, info)"""
+    C = C or capcfg()
+    base_day, base_week, daycap = float(base_day), float(base_week), max(1e-9, float(daycap))
+    P = dyn_protect(daycap, 1.0, holds, now, paid_times, paid_sizes, C, trouble=trouble, prev=prev)
+    # "idle" = the part of a day's room neither held by PAID work nor kept for it. Free holds are not counted: the budget
+    # must not fall because of the free work it already let in (in the simulation that loop made it swing - a burst of
+    # free jobs, then a lower budget than the cost already booked, and "free again at T" times that broke). The room check
+    # (mission_reserve) still stops free work that does not fit.
+    held = sum(_remaining(r) for r in (holds or {}).values() if r.get("payer", "plan") == "plan" and r.get("paid", True))
+    idle = max(0.0, 1.0 - (held + P["cut"]) / daycap)
+    pres = P["share"]
+
+    def clamp(x):
+        return min(1.0, max(0.0, x))
+    grow = clamp((idle - float(C["gw_idle_lo"])) / max(1e-9, float(C["gw_idle_span"])))
+    grow *= clamp((float(C["gw_share_hi"]) - pres) / max(1e-9, float(C["gw_share_hi"]) - float(C["gw_share_lo"])))
+    shrink = clamp((pres - float(C["gw_share_hi"])) / max(1e-9, float(C["gw_share_span"])))
+    x = 1.0 + (float(C["gw_max_x"]) - 1.0) * grow - (1.0 - float(C["gw_min_x"])) * shrink
+    day = base_day * x
+    if x > 1.0:                                  # growth never past the idle room itself
+        day = max(base_day, min(day, base_day + idle * daycap))
+    week = base_week * (1.0 + float(C["gw_person_grow"]) * grow)
+    if x > 1.0 + 1e-9:
+        why = "free-help budget today %.2f USD (owner's %.2f): %d%% of the room idle, paid work %d%% (demand %.1f/day)" % (
+            day, base_day, round(100 * idle), round(100 * pres), P["rate"])
+    elif x < 1.0 - 1e-9:
+        why = "free-help budget today %.2f USD (owner's %.2f): paid work holds or needs %d%% of the room" % (
+            day, base_day, round(100 * pres))
+    else:
+        why = "free-help budget today %.2f USD (the owner's number): room %d%% idle, paid work %d%%" % (
+            day, round(100 * idle), round(100 * pres))
+    return round(day, 4), round(week, 4), why, {"x": round(x, 4), "idle": round(idle, 4), "paid_share": pres,
+                                                "grow": round(grow, 4), "shrink": round(shrink, 4)}
+
+
+def goodwill_flex(base_day, base_week, now=None):
+    """the free-help budget for kino_economy.goodwill_ok -> (day_usd, week_usd, why). "fixed" (default) or any failure:
+    exactly the owner's numbers. Reads the stores without the guard lock (a read, like paid_protect_line)."""
+    if capacity_policy() != "dynamic":
+        return float(base_day), float(base_week), ""
+    try:
+        now = now or time.time()
+        C, L = capcfg(), learned()
+        daycap = float(L["24h"]) * (1.0 - float(C["margin"])) * float(C["mission_share"])
+        d = _miss_load(now)
+        times, sizes = _paid_history(d, now, C)
+        day, week, why, _ = goodwill_caps(base_day, base_week, daycap, d.get("m") or {}, now, times, sizes, C,
+                                          trouble=_trouble(now, C), prev=d.get("dyn"))
+        return day, week, why
+    except Exception:
+        return float(base_day), float(base_week), ""
+
+
 # ---------------------------------------------------------------- per-mission reservations (API)
 def mission_reserve(mid, exec_usd, verify_usd=0.0, deps_usd=0.0, recovery=0.3, deadline=None, payer="plan", lane="jobs", note="",
-                    expires=None, paid=True):
+                    expires=None, paid=True, who=None):
     """hold what an accepted mission needs until its deadline. Calling it again for the same mission RE-ESTIMATES (what is
     already consumed stays). -> (True, record) or (False, why). With capacity_mode not "on" the record is kept and the
     answer is always True (a refusal it would give is in record["would_refuse"])."""
@@ -1215,14 +1498,37 @@ def mission_reserve(mid, exec_usd, verify_usd=0.0, deps_usd=0.0, recovery=0.3, d
             # 2026-12-10 commercial model (owner: "prospecting and free tasks must not exhaust resources needed for paid
             # commitments"): a free mission may use the mission share only up to (1 - paid_share); the rest is kept for paid
             # work (a held price card counts as paid). Only a paid commitment reaches into that protected slice.
-            if not paid:
+            # 2026-12-10 (owner: dynamic capacity): the slice comes from free_cap() - "fixed" = the line above, unchanged;
+            # "dynamic" = sized from paid work held, open quotes, recent paid demand and recent trouble (+ one person's cap)
+            pinfo = None
+            if not paid and payer == "plan":
+                cap, pinfo = free_cap(cap, deadline, now, d=d, C=C, who=who, exclude=mid, write=True)
+            elif not paid:
                 cap = cap * (1.0 - float(C.get("paid_share") or 0.0))
             if not why and others + need > cap:
+                dyn = (pinfo or {}).get("policy") == "dynamic"
                 why = "no room before the deadline: %.2f held for other missions + %.2f asked > %.2f%s" % (
-                    others, need, cap, "" if paid else " (the rest is kept for paid work)")
+                    others, need, cap, "" if paid else (" (the rest is kept for paid work: %s)" % pinfo["why"]) if dyn
+                    else " (the rest is kept for paid work)")
+            if not why and pinfo and pinfo.get("person_only") is not None and need > pinfo["person_only"]:
+                why = "this person's free jobs already hold their share of the free room (%.2f left, %.2f asked)" % (
+                    max(0.0, pinfo["person_only"]), need)
+            if not why and pinfo and pinfo.get("edf_room") is not None and need > pinfo["edf_room"]:
+                why = ("free work due by then would not all fit before its deadlines with room kept for paid work "
+                       "(%.2f fits, %.2f asked: a later time fits better)" % (max(0.0, pinfo["edf_room"]), need))
+            # 2026-12-10 (owner: dynamic capacity): every NEW paid ask (a price card's hold, a paid job without one, or a
+            # paid ask refused for room) is remembered as paid demand - asks, not only sales: a refused ask is demand too
+            if paid and not cur and payer == "plan":
+                A = [a for a in (d.get("asks") or []) if isinstance(a, list) and len(a) == 2 and now - float(a[0]) < 45 * 86400]
+                if not any(a[1] == mid for a in A):
+                    d["asks"] = (A + [[round(now), mid]])[-400:]
             if why and capacity_mode() == "on":
+                if d.get("asks") and d["asks"][-1][1] == mid:
+                    _jsave(_f("RES_FILE"), d)
                 return False, why
             rec = dict(cur)
+            if who:                            # 2026-12-10 (owner: dynamic capacity): whose job (one person's free share)
+                rec["who"] = str(who)
             rec.update(mid=mid, payer=payer, lane=lane, paid=bool(paid), exec=float(exec_usd), deps=float(deps_usd), verify=float(verify_usd),
                        recovery=float(recovery), total=total, deadline=float(deadline) if deadline else None, note=str(note)[:80],
                        t=rec.get("t") or now, updated=now, estimates=int(rec.get("estimates") or 0) + 1)
@@ -1318,7 +1624,9 @@ def capacity_status(st=None):
                       for cls, f in (("optional", float(C["optional_frac"])), ("analysers_edu", float(C["analysers_frac"])),
                                      ("jobs", 1.0 / m))},
             "limit_now": X["lim"], "held_for_missions": {k: round(v, 2) for k, v in X["other"].items()},
-            "missions": len(_miss_load(now)["m"])}
+            "missions": len(_miss_load(now)["m"]),
+            # 2026-12-10 (owner: dynamic capacity): what is kept for paid work now, in one line, and which policy decides
+            "policy": capacity_policy(), "paid_protect": paid_protect_line(now)}
 
 
 def _work_room_new():

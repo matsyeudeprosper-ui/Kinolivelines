@@ -300,7 +300,7 @@ def _usd(est):
             float(est.get("deps") or 0) * DEP_STEPS * _G.STEP_USD)
 
 
-def _room(deadline, exclude=None, now=None, paid=True):
+def _room(deadline, exclude=None, now=None, paid=True, who=None):
     """USD of plan room missions can still hold before this deadline (read only). Asks the guard's mission_room() when it
     has one; else the same arithmetic as kino_spend_guard.mission_reserve, read from its public state."""
     import kino_spend_guard as _G
@@ -313,15 +313,20 @@ def _room(deadline, exclude=None, now=None, paid=True):
         return 0.0
     days = max(1.0, (float(deadline) - now) / 86400.0)
     cap = float(L["24h"]) * (1.0 - float(C["margin"])) * float(C["mission_share"]) * days
+    pr = None
     if not paid:                                # 12-10: the same protected paid slice as mission_reserve
-        cap *= 1.0 - float(C.get("paid_share") or 0.0)
+        if hasattr(_G, "free_cap"):             # 2026-12-10 (owner: dynamic capacity): "fixed" = cap x (1 - paid_share) as before
+            cap, _pi = _G.free_cap(cap, deadline, now, who=who, exclude=exclude)
+            pr = _pi.get("person_room")
+        else:
+            cap *= 1.0 - float(C.get("paid_share") or 0.0)
     S = _G.mission_status() or {}
     others = sum(float(r.get("remaining") or 0) for k, r in S.items()
                  if isinstance(r, dict) and k != exclude and r.get("payer", "plan") == "plan")
-    return cap - others
+    return cap - others if pr is None else min(cap - others, pr)
 
 
-def fit(est, mid=None, now=None):
+def fit(est, mid=None, now=None, who=None):
     """does this job fit before its deadline, next to every job already holding room? -> {"ok", "need", "room", "why",
     "offer": None | {"later_by": epoch or None, "first_part": share 0-1 that fits by the deadline, "queue": bool}}"""
     now = now or time.time()
@@ -330,7 +335,7 @@ def fit(est, mid=None, now=None):
         need = (e + v + dp) * (1.0 + RECOVERY)
         dl = float(est["deadline"])
         pd = bool(est.get("paid", True))
-        room = _room(dl, exclude=mid, now=now, paid=pd)
+        room = _room(dl, exclude=mid, now=now, paid=pd, who=who)
     except Exception as x:                      # 12-09 review #2: "unknown" - with capacity_mode "on" never read as a yes
         return {"ok": True, "unknown": True, "need": 0, "room": None, "why": "not measurable (%s)" % str(x)[:60], "offer": None}
     if need <= room:
@@ -339,7 +344,7 @@ def fit(est, mid=None, now=None):
     for i in range(1, 29):                         # every 12 h for two weeks: the first time it would fit
         t = dl + i * 12 * 3600
         try:
-            if _room(t, exclude=mid, now=now, paid=pd) >= need:
+            if _room(t, exclude=mid, now=now, paid=pd, who=who) >= need:
                 later = t
                 break
         except Exception:
@@ -415,7 +420,7 @@ def _replan(mid, now=None):
     for _i in range(4):                        # a guard file held a moment by a reader (Windows) is not a refusal
         ok, rec = _G.mission_reserve(mid, exec_usd=e, verify_usd=v, deps_usd=dp, recovery=RECOVERY, deadline=dl, payer="plan",
                                      lane="jobs", note="%s %d+%d steps" % (c["kind"], c["steps"], c.get("verify_steps") or 0),
-                                     paid=bool(m.get("paid") or m.get("ref") or m.get("pre")))
+                                     paid=bool(m.get("paid") or m.get("ref") or m.get("pre")), who=m.get("uid"))
         if ok or not str(rec).startswith("guard error"):
             break
         time.sleep(0.1 * (_i + 1))
@@ -779,7 +784,7 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadlin
         if of.get("later_by") and of["later_by"] >= est["deadline"]:  # the later time he offered, brought back = their yes
             est.update(deadline=round(of["later_by"]), deadline_basis="the later time offered to them")
     mode = _mode()
-    F = fit(est) if (_guard_ok() and mode != "off") else {"ok": True, "offer": None}
+    F = fit(est, who=uid) if (_guard_ok() and mode != "off") else {"ok": True, "offer": None}
     if not F["ok"]:
         _cap_log("%s %s/%s %s %d+%d steps by %s: %s | offer %s" % ("REFUSED" if mode == "on" else "WOULD_REFUSE (shadow)", uid, cid,
                  est["kind"], est["steps"], est["verify_steps"], _hhmm(est["deadline"]), F["why"], json.dumps(F["offer"])))
@@ -1100,7 +1105,7 @@ def precheck(uid, what, deadline=None, price=None, cid=None, ask=None, repeat_h=
         if of.get("later_by") and float(of["later_by"]) >= float(est["deadline"]):
             est.update(deadline=round(of["later_by"]), deadline_basis="the later time offered to them")
     offered_back = est.get("deadline_basis") == "the later time offered to them"
-    F = fit(est, now=now)
+    F = fit(est, now=now, who=uid)
     key = "q" + os.urandom(4).hex()
     out.update(est=est, key=key)
     if mode != "on":
