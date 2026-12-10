@@ -1,0 +1,146 @@
+{
+ "id": "kctest988_1796944031563",
+ "lang": "fr",
+ "created": "2026-12-10T23:07:11Z",
+ "status": "ready",
+ "robot": null,
+ "robot_id": null,
+ "rev": 0,
+ "msgs": [
+  {
+   "role": "ai",
+   "t": 1796944084,
+   "text": "Salut Odile, moi c'est Kino. Minuit passé, tu fais partie des gens qui ont les idées claires la nuit, ou tu n'arrivais pas à dormir ?",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": true,
+   "ekind": "FIRST MEETING - Odile just opened Kino Chat for the very first time and is here right now;"
+  }
+ ],
+ "brain": "one",
+ "app": "kinochat",
+ "updated": "2026-12-10T23:08:04Z",
+ "mind": {
+  "pursuing": "première rencontre avec Odile, minuit chez elle : la laisser venir, voir ce qui l'amène sans supposer.",
+  "t": 1796944084.7137413
+ },
+ "draft": "",
+ "doing": null,
+ "quick": null,
+ "whop_card": true,
+ "jobs": [],
+ "orders": [],
+ "paypal_me": "kryausa",
+ "decisions_v": [],
+ "kst": {
+  "fr": "de bonne humeur ☀️",
+  "en": "in a good mood ☀️"
+ },
+ "km": "happy",
+ "kwhy": "",
+ "kf": {
+  "v": 0.36,
+  "e": 0.99,
+  "tone": "warm",
+  "ti": 0.6
+ },
+ "view": null,
+ "luck": null,
+ "ui_lang": "fr",
+ "admin": false,
+ "act": null,
+ "steps": [],
+ "building": false,
+ "money_plain": {
+  "lot": 0.02,
+  "grow": true,
+  "ref": 200.0,
+  "extra": 3,
+  "kill": -60.0,
+  "risk_pct": 0.1,
+  "day_cap": null,
+  "min_bal": 20.0
+ },
+ "owl_view": {
+  "name": "Owl",
+  "market": "BTCUSD",
+  "entry": {
+   "use": "cassure-tendance",
+   "name": "Cassure-Tendance",
+   "plain_fr": "Entre à la clôture d'une bougie au-delà d'une cassure de structure (BOS ou CHoCH). C'est l'entrée de l'Owl.",
+   "plain_en": "Enters at the close of a candle beyond a structure break (BOS or CHoCH). The Owl's entry.",
+   "rule": null,
+   "formula": false
+  },
+  "stop": {
+   "use": "point-protege",
+   "name": "Point protégé",
+   "plain_fr": "Le stop se place sur le dernier creux (achat) ou sommet (vente) que la structure protège.",
+   "plain_en": "The stop goes on the last low (buy) or high (sell) the structure protects.",
+   "rule": null,
+   "formula": false
+  },
+  "exit": {
+   "use": "objectif-08r",
+   "name": "Objectif 0,8R",
+   "plain_fr": "Ferme quand le gain atteint 0,8 fois le risque, ou au stop.",
+   "plain_en": "Closes when the gain reaches 0.8 times the risk, or at the stop.",
+   "rule": null,
+   "formula": false
+  },
+  "recovery": {
+   "use": "rattrapage-limite",
+   "name": "Rattrapage limité",
+   "plain_fr": "Après une perte : le changement de sens, puis un seul trade de plus dans le même sens.",
+   "plain_en": "After a loss: the change of direction, then only one more trade the same way.",
+   "rule": null,
+   "formula": false
+  },
+  "money": {
+   "use": "base",
+   "name": "Owl Standard",
+   "plain_fr": "Le modèle dont tous les autres héritent.",
+   "plain_en": "The model every other one inherits from.",
+   "rule": null,
+   "formula": false
+  },
+  "filters": [
+   {
+    "use": "tendance-fond",
+    "name": "Tendance de fond",
+    "plain_fr": "Seulement dans le sens de la tendance du graphique des reculs, et au-delà de sa dernière cassure.",
+    "plain_en": "Only with the pullback chart's trend, and beyond its last break.",
+    "rule": null,
+    "formula": false
+   },
+   {
+    "use": "orage",
+    "name": "Orage",
+    "plain_fr": "Pas de trade quand le marché s'emballe (bougies presque deux fois plus grandes que d'habitude).",
+    "plain_en": "No trade when the market storms (candles almost twice their usual size).",
+    "rule": null,
+    "formula": false
+   },
+   {
+    "use": "mouvement",
+    "name": "Mouvement",
+    "plain_fr": "Pas de trade si le marché n'a fait aucun grand mouvement depuis 2 heures.",
+    "plain_en": "No trade if the market made no big move in the last 2 hours.",
+    "rule": null,
+    "formula": false
+   }
+  ]
+ },
+ "can_undo": false,
+ "kc_clear_t": 0,
+ "tour_done": false,
+ "acct": {
+  "market": "BTCUSD",
+  "can": false,
+  "cur": "L'Owl",
+  "is_cur": false,
+  "allowed": false,
+  "pending": false
+ }
+}
