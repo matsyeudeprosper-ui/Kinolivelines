@@ -24,6 +24,7 @@ MAX_ITEMS = 12
 # the planner), never by words: a passing chat, an ongoing topic, a single job, or a real multi-step PROJECT. Projects are the
 # same board items - one record - shown in the member's Projects panel and never trimmed away like small needs.
 SCALES = ("chat", "topic", "mission", "project")
+AREAS = ("business", "work", "home", "family", "personal", "education", "health", "money", "creative", "travel", "other")
 MAX_PROJECTS = 40
 
 
@@ -92,6 +93,9 @@ def _scale_set(it, j, now):
             it["scale"] = sc
     if _clean(j.get("name")) and not it.get("name_by"):
         it["name"] = _clean(j.get("name"), 60)
+    ar = str(j.get("area") or "").strip().lower()             # 2026-12-10 (owner liked "Business · 4 of 10"): the model's
+    if ar in AREAS and not it.get("area_by"):                  # judgement of the life area, shown on the project card
+        it["area"] = ar
     dl = j.get("deadline")
     if isinstance(dl, dict) and dl.get("said_by_them") is True:
         t = _date_t(dl.get("date"))
@@ -522,7 +526,8 @@ For each board item worth thinking about (not all - only where thinking adds som
 - scale: how big it really is - "chat" (passing talk), "topic" (something ongoing they like to talk about, nothing to
   build), "mission" (one job to get done), "project" (a real objective that takes several steps over days or weeks and that
   they mean to reach). Judge from what they said and did, never from words; most things are NOT projects.
-- for a project also: "name" (2-5 words, theirs), "deadline": {"date": "YYYY-MM-DD", "said_by_them": true} ONLY when they
+- for a project also: "name" (2-5 words, theirs), "area" (the part of their life it belongs to: business|work|home|family|
+  personal|education|health|money|creative|travel|other), "deadline": {"date": "YYYY-MM-DD", "said_by_them": true} ONLY when they
   gave a date; a step may carry "offer": a catalogue key from KINO'S PRICED WORK when it IS that paid job (its price is the
   catalogue's - never name one yourself), "due" like deadline (only their date), "status": "waiting" with "why" when it waits
   on someone outside, "was": the number of the earlier step it replaces when you reword one, "reopen": true when a done step
@@ -538,7 +543,7 @@ offer. If you speak: first person, in their language, one sentence of what you w
 "after_h" = when it would be welcome (their day and night respected), and if it needs a look first, say what to look up.
 
 Never invent a provider, a price, an availability or progress. Never mark a step done. JSON only:
-{"items": [{"id": "b..", "scale": "chat|topic|mission|project", "name": "", "deadline": null, "goal": "...", "plan": [...],
+{"items": [{"id": "b..", "scale": "chat|topic|mission|project", "name": "", "area": "", "deadline": null, "goal": "...", "plan": [...],
    "ahead": ["..."], "drop": false}],
  "new": {"key": "...", "need": "...", "goal": "...", "could": "...", "road": "now_free|ask_first|paid|not_kino", "scale": "..."} or null,
  "say": {"about": "b..", "kind": "show|propose|offer|follow_up|ask", "text": "...", "why": "...", "after_h": 0, "look_up": ""} or null}"""
@@ -830,7 +835,7 @@ def project_cards(uid, missions=None, now=None):
                  "suggested" if st in ("noticed", "proposed") else "active")
         last_ev = max([s_ for s_ in P if s_.get("status") == "done"], key=lambda s_: s_.get("done_t") or 0, default=None)
         out.append({
-            "id": it["id"], "name": it.get("name") or it.get("need"), "need": it.get("need"), "goal": it.get("goal") or "",
+            "id": it["id"], "name": it.get("name") or it.get("need"), "area": it.get("area") or "", "need": it.get("need"), "goal": it.get("goal") or "",
             "state": state, "status": st, "progress": progress(it), "steps": steps,
             "now": [s_["step"] for s_ in cur][:2],
             "next": ({"n": nxt["n"], "step": nxt["step"], "by": nxt["by"], "ui": nxt["ui"]} if nxt else None),

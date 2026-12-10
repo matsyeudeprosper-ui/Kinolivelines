@@ -24,6 +24,7 @@ await click('[data-pj="stepmenu"][data-id="b1"][data-n="4"]');await sleep(800);a
 await ev(`document.querySelector('.pjmoney').scrollIntoView({block:'center'})`);await sleep(500);await shot("6_money");
 await ev(`document.querySelector('.pjctl').scrollIntoView({block:'end'})`);await sleep(500);await shot("7_controls");
 await click('[data-pj="toggle"][data-id="b1"]');await sleep(500);await click('[data-pj="toggle"][data-id="b2"]');await sleep(800);await shot("8_blocked_late");
+await ev(`(()=>{const L=document.querySelectorAll('.pjcard.open .pjlist');L[L.length-1].scrollIntoView({block:'start'})})()`);await sleep(500);await shot("9_blocked_steps");
 const errs=events.filter(e=>e.method==="Runtime.exceptionThrown").map(e=>(e.params.exceptionDetails.exception||{}).description||e.params.exceptionDetails.text);
 console.log(errs.length?"JS ERRORS: "+errs.join(" | "):"no JS errors");
 ws.close();edge.kill();await sleep(800);try{rmSync(prof,{recursive:true,force:true})}catch{};process.exit(0);

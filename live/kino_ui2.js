@@ -269,18 +269,44 @@ var THV='topics',PJ=null,PJF='active',PJO='',PJS='';
 function pjLoad(){return post('kino_projects',{act:'list'}).then(function(j){if(!j||!j.ok)throw 0;PJ=j;return j})}
 function pjSeg(){var n=PJ?(PJ.projects||[]).filter(function(p){return p.state==='active'||p.state==='suggested'}).length:0;
  return '<div class="kseg pjseg"><button data-pj="view" data-v="topics"'+(THV==='topics'?' class="on"':'')+'>'+T('Sujets','Topics')+'</button><button data-pj="view" data-v="projects"'+(THV==='projects'?' class="on"':'')+'>'+T('Projets','Projects')+(n?' · '+n:'')+'</button></div>'}
-var PJ_IC={suggested:['💡',T('Suggéré','Suggested')],todo:['○',T('Pas commencé','Not started')],progress:['🔵',T('En cours','In progress')],
- awaiting:['🕒',T('En attente','Waiting')],blocked:['⚠️',T('Bloqué','Blocked')],done:['✅',T('Fait','Done')],cancelled:['⊘',T('Plus nécessaire','No longer needed')]};
+var PJ_IC={suggested:T('Idée de Kino','Kino’s idea'),todo:T('Pas commencé','Not started'),progress:T('En cours','In progress'),
+ awaiting:T('En attente','Waiting'),blocked:T('Bloqué','Blocked'),done:T('Fait','Done'),cancelled:T('Plus nécessaire','No longer needed')};
+// 2026-12-10 (owner, from a mock-up he liked): drawn marks - green tick, blue turning ring, grey dot, orange "!", amber clock
+var PJ_MK={done:'<circle cx="12" cy="12" r="10" class="f"/><path d="m7.5 12.3 3 3 6-6.3" class="w"/>',
+ progress:'<circle cx="12" cy="12" r="8.5" class="tr"/><circle cx="12" cy="12" r="8.5" class="arc"/>',
+ todo:'<circle cx="12" cy="12" r="9" class="f"/>',
+ awaiting:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+ blocked:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.3" r=".6" class="dot"/>',
+ suggested:'<circle cx="12" cy="12" r="8.5" class="dash"/><path d="M12 8.5v7M8.5 12h7"/>',
+ cancelled:'<circle cx="12" cy="12" r="8.5"/><path d="m6.5 17.5 11-11"/>'};
+function pjMark(u){return '<svg class="pjmk pjmk-'+u+'" viewBox="0 0 24 24" role="img" aria-label="'+(PJ_IC[u]||'')+'">'+(PJ_MK[u]||PJ_MK.todo)+'</svg>'}
+var PJ_AR={business:['<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 13h18"/>',T('Activité','Business')],
+ work:['<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7"/>',T('Travail','Work')],
+ home:['<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>',T('Maison','Home')],
+ family:['<circle cx="9" cy="8" r="3"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9.5" r="2.3"/><path d="M15.5 14.3A4.5 4.5 0 0 1 21 19"/>',T('Famille','Family')],
+ personal:['<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',T('Personnel','Personal')],
+ education:['<path d="m2.5 9.5 9.5-5 9.5 5-9.5 5z"/><path d="M6.5 11.7V16c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4.3"/>',T('Études','Education')],
+ health:['<path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>',T('Santé','Health')],
+ money:['<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.8"/>',T('Argent','Money')],
+ creative:['<path d="m12 3.5 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',T('Créatif','Creative')],
+ travel:['<path d="M12 21s-6.5-5.8-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.3"/>',T('Voyage','Travel')],
+ other:['<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.2"/>','']};
+function pjBar(pg){if(!pg||!pg.of)return '';var v=Math.round(100*pg.done/pg.of);return '<div class="pjbar"><i><b style="width:'+Math.max(v?3:0,v)+'%"></b></i><span>'+v+' %</span></div>'}
 function pjGrp(s){return s==='suggested'?'active':s==='cancelled'?'archived':s}
 function pjSt(s){return {active:T('En cours','Active'),paused:T('En pause','Paused'),completed:T('Terminés','Completed'),archived:T('Archivés','Archived'),
  suggested:T('Idée de Kino','Kino’s idea'),cancelled:T('Annulé','Cancelled')}[s]||s}
 function pjEur(v){return (Math.round(v*100)/100).toString().replace('.',EN?'.':',')+' €'}
 function pjDate(t){try{return new Date(t*1000).toLocaleDateString(EN?'en-GB':'fr-FR',{day:'numeric',month:'short'})}catch(e){return ''}}
 function pjBy(s){return s.by==='them'?T('par toi','by you'):s.by==='provider'?T('par un prestataire','by a provider'):T('par Kino','by Kino')}
-function pjStep(p,s){var ic=PJ_IC[s.ui]||PJ_IC.todo,sub=[pjBy(s)],open=PJS===p.id+'.'+s.n;
- if(s.ui==='awaiting')sub.push(s.status==='needs_yes'?(s.cost?T('attend ton accord et le paiement','waiting for your yes and payment'):T('attend ton accord','waiting for your yes')):(s.why||T('attend une réponse','waiting for an answer')));
- else if(s.why&&s.ui!=='done')sub.push(s.why);
- if(s.job)sub.push(T('travail ','job ')+(s.job.paid?T('payé ','paid ')+pjEur(s.job.eur):s.job.eur?pjEur(s.job.eur):T('gratuit','free'))+' · '+esc(s.job.status||''));
+function pjStep(p,s){var sub=[],lead='',open=PJS===p.id+'.'+s.n;
+ if(s.ui==='progress')lead=PJ_IC.progress;
+ else if(s.ui==='awaiting')lead=s.status==='needs_yes'?(s.cost?T('Attend ton accord et le paiement','Waiting for your yes and payment'):T('Attend ton accord','Waiting for your yes')):(s.why||T('Attend une réponse','Waiting for an answer'));
+ else if(s.ui==='blocked')lead=s.why||T('Pas encore possible','Not possible yet');
+ else if(s.ui==='suggested')lead=T('Idée de Kino · pas encore convenu','Kino’s idea · not agreed yet');
+ if(s.by==='them'&&s.ui!=='done'&&s.ui!=='cancelled')sub.push(T('à toi de jouer','your part'));
+ else if(s.by==='provider'&&s.ui!=='done'&&s.ui!=='cancelled')sub.push(T('avec un prestataire','with a provider'));
+ if(s.why&&s.ui!=='done'&&s.ui!=='blocked'&&s.ui!=='awaiting'&&s.ui!=='cancelled')sub.push(s.why);
+ if(s.job)sub.push(T('travail ','job ')+(s.job.paid?T('payé ','paid ')+pjEur(s.job.eur):s.job.eur?pjEur(s.job.eur):T('gratuit','free'))+' · '+(s.job.status||''));
  else if(s.cost&&s.ui!=='done'&&s.ui!=='cancelled')sub.push(pjEur(s.cost.eur)+T(' · facultatif, rien n’est acheté',' · optional, nothing is bought'));
  if(s.due)sub.push((s.late?'⚠️ ':'')+T('pour le ','by ')+pjDate(s.due));
  if(s.ui==='done'&&s.ev)sub.push('✓ '+s.ev);
@@ -291,16 +317,17 @@ function pjStep(p,s){var ic=PJ_IC[s.ui]||PJ_IC.todo,sub=[pjBy(s)],open=PJS===p.i
   if(s.ui==='done'||s.ui==='cancelled')A.push(['step_reopen',T('Rouvrir','Reopen')]);
   A.push(['step_edit',T('Modifier','Edit')]);
   acts='<div class="pjsa">'+A.map(function(a){return '<button data-pj="'+a[0]+'" data-id="'+p.id+'" data-n="'+s.n+'">'+a[1]+'</button>'}).join('')+'</div>'}
- return '<div class="pjst pj-'+s.ui+'"><button class="pjsr" data-pj="stepmenu" data-id="'+p.id+'" data-n="'+s.n+'" aria-expanded="'+(open?'true':'false')+'"><span class="pjic" title="'+ic[1]+'" aria-label="'+ic[1]+'">'+ic[0]+'</span><span class="pjtx"><b>'+esc(s.step)+'</b><small>'+sub.map(esc).join(' · ')+'</small></span></button>'+acts+'</div>'}
-function pjCard(p){var o=PJO===p.id,pg=p.progress,sub=[];
+ return '<div class="pjst pj-'+s.ui+'"><button class="pjsr" data-pj="stepmenu" data-id="'+p.id+'" data-n="'+s.n+'" aria-expanded="'+(open?'true':'false')+'"><span class="pjic">'+pjMark(s.ui)+'</span><span class="pjtx"><b>'+esc(s.step)+'</b>'+(lead?'<em>'+esc(lead)+'</em>':'')+(sub.length?'<small>'+sub.map(esc).join(' · ')+'</small>':'')+'</span></button>'+acts+'</div>'}
+function pjCard(p){var o=PJO===p.id,pg=p.progress,sub=[],ar=PJ_AR[p.area]||PJ_AR.other,line=[];
+ if(ar[1])line.push(ar[1]);if(pg&&pg.of)line.push(pg.done+T(' sur ',' of ')+pg.of+T(' faites',' completed'));else line.push(T('Kino prépare le plan','Kino is working out the plan'));
  if(p.state!=='active')sub.push(pjSt(p.state));
  if(p.due)sub.push((p.late?'⚠️ ':'')+T('échéance ','deadline ')+pjDate(p.due));
  if(p.money.agreed_eur)sub.push(pjEur(p.money.agreed_eur)+T(' payés',' paid'));
  var h='<div class="pjcard'+(o?' open':'')+(p.focus?' on':'')+'"><button class="pjhd" data-pj="toggle" data-id="'+p.id+'" aria-expanded="'+(o?'true':'false')+'">'+
-  '<div class="tshd">'+thTile({title:p.name,nature:p.goal})+'<span class="tsti"><b>'+esc(p.name)+'</b><small>'+esc(p.goal||p.need||'')+'</small></span><span class="pjchev">'+I('<path d="m6 9 6 6 6-6"/>')+'</span></div>'+
-  (pg?thBar(pg,1):'<div class="pjnop">'+T('Kino prépare le plan','Kino is working out the plan')+'</div>')+
-  (p.now&&p.now.length?'<p class="pjnow"><span>🔵</span>'+esc(T('En ce moment : ','Now: ')+p.now[0])+'</p>':'')+
-  (p.next?'<p class="pjnext"><span>→</span>'+esc(T('Ensuite : ','Next: ')+p.next.step)+' <em>'+esc(pjBy(p.next))+'</em></p>':'')+
+  '<div class="pjtop"><span class="pjtile">'+I(ar[0])+'</span><span class="pjti"><b>'+esc(p.name)+'</b><small>'+esc(line.join(' · '))+'</small></span><span class="pjchev">'+I('<path d="m6 9 6 6 6-6"/>')+'</span></div>'+
+  pjBar(pg)+
+  (!o&&p.now&&p.now.length?'<p class="pjnow"><span>'+pjMark('progress')+'</span>'+esc(T('En ce moment : ','Now: ')+p.now[0])+'</p>':'')+
+  (!o&&p.next?'<p class="pjnext"><span>→</span>'+esc(T('Ensuite : ','Next: ')+p.next.step)+' <em>'+esc(pjBy(p.next))+'</em></p>':'')+
   (sub.length?'<div class="pjmeta">'+sub.map(function(x){return '<span>'+esc(x)+'</span>'}).join('')+'</div>':'')+'</button>';
  if(o){h+='<div class="pjbody">';
   if(p.goal)h+='<div class="tsbox"><div class="tsk">'+T('L’objectif','The objective')+'</div><p>'+esc(p.goal)+'</p></div>';
@@ -313,7 +340,7 @@ function pjCard(p){var o=PJO===p.id,pg=p.progress,sub=[];
   if(p.money.agreed_eur||p.money.suggested_eur)h+='<div class="tsh">'+T('L’argent','Money')+'</div><div class="pjmoney"><div><b>'+pjEur(p.money.agreed_eur)+'</b><small>'+T('convenu et payé','agreed and paid')+'</small></div><div><b>'+pjEur(p.money.suggested_eur)+'</b><small>'+T('possible plus tard · rien n’est acheté','possible later · nothing is bought')+'</small></div></div>';
   if(p.jobs&&p.jobs.length)h+='<div class="tsh">'+T('Travaux liés','Linked jobs')+'</div><div class="kgrp">'+p.jobs.map(function(m){return row('work',esc(m.title||m.id),esc((m.paid?T('payé · ','paid · '):'')+(m.status||'')),'jobs')}).join('')+'</div>';
   if(p.last_done)h+='<p class="kn">'+T('Dernier pas prouvé : ','Last proven step: ')+esc(p.last_done.step)+(p.last_done.t?' · '+dayOf(p.last_done.t).toLowerCase():'')+'</p>';
-  if(p.state!=='archived'&&p.state!=='cancelled')h+='<button class="tsgo" data-pj="resume" data-id="'+p.id+'">'+ic('chat')+T('Continuer avec Kino','Continue with Kino')+'</button>';
+  if(p.state!=='archived'&&p.state!=='cancelled')h+='<button class="pjgo" data-pj="resume" data-id="'+p.id+'">'+T('Continuer avec Kino','Continue with Kino')+I('<path d="M5 12h14M13 6l6 6-6 6"/>')+'</button>';
   h+='<div class="tssw"><span><b>'+T('Kino peut relancer','Kino may follow up')+'</b><small>'+(p.follow?T('Il te dira quand quelque chose change','He tells you when something changes'):T('Seulement quand tu en parles','Only when you bring it up'))+'</small></span><button role="switch" aria-checked="'+(p.follow?'true':'false')+'" aria-label="'+T('Kino peut relancer','Kino may follow up')+'" data-pj="'+(p.follow?'follow_off':'follow_on')+'" data-id="'+p.id+'"><i></i></button></div>';
   h+='<div class="pjctl">'+
    (p.state==='paused'?'<button data-pj="resume_p" data-id="'+p.id+'">'+T('Reprendre','Resume')+'</button>':p.state==='active'||p.state==='suggested'?'<button data-pj="pause" data-id="'+p.id+'">'+T('Mettre en pause','Pause')+'</button>':'')+
@@ -328,7 +355,9 @@ function pjRender(b,soft){
  var h='',N={active:0,paused:0,completed:0,archived:0};
  if(!PJ){h=b._e?err('threads'):sk(3)}
  else{var A=PJ.projects||[];A.forEach(function(p){N[pjGrp(p.state)]=(N[pjGrp(p.state)]||0)+1});
-  var L=A.filter(function(p){return pjGrp(p.state)===PJF});
+  var L=A.filter(function(p){return pjGrp(p.state)===PJF}),act=A.filter(function(p){return pjGrp(p.state)==='active'}),sd=0,sp=0;
+  act.forEach(function(p){(p.steps||[]).forEach(function(s){if(s.ui==='done')sd++;else if(s.ui==='progress')sp++})});
+  if(act.length&&PJF==='active')h+='<div class="pjsum"><div><b>'+act.length+'</b><small>'+(act.length>1?T('Projets','Projects'):T('Projet','Project'))+'</small></div><div><b>'+sd+'</b><small>'+T('Étapes faites','Steps done')+'</small></div><div><b>'+sp+'</b><small>'+T('En cours','In progress')+'</small></div></div>';
   h+=L.map(pjCard).join('');
   if(!L.length)h+=empty('nodes',PJF==='active'?T('Aucun projet en cours. Quand tu me parles d’un vrai objectif (ouvrir un salon, déménager, un diplôme, lancer un produit…), je le reconnais et je l’organise ici tout seul. Tu n’as rien à gérer.','No project yet. When you tell me about a real objective (opening a salon, moving, a degree, launching a product…), I recognise it and organise it here on my own. Nothing for you to manage.'):T('Rien ici pour l’instant.','Nothing here yet.'));
   h+='<p class="kn">'+T('Une étape n’est cochée que quand c’est prouvé. Un prix affiché n’est jamais un achat : rien n’est payé sans ton accord.','A step is ticked only when it is proven. A price shown is never a purchase: nothing is paid without your yes.')+'</p>'}

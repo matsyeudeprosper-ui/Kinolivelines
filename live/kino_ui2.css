@@ -451,3 +451,45 @@ html.ui2 .pjmoney div{display:flex;flex-direction:column;gap:2px;padding:12px;bo
 html.ui2 .pjmoney b{font-size:17px}
 html.ui2 .pjmoney small{font-size:12px;color:var(--k-mut)}
 html.ui2 .pjctl{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 0}
+/* 2026-12-10 (owner liked a mock-up): drawn marks, crossed-out done steps, area tile, % bar, summary, outlined Continue */
+html.ui2 .pjtop{display:flex;align-items:center;gap:14px}
+html.ui2 .pjtile{flex:none;width:52px;height:52px;border-radius:15px;background:var(--k-line);display:grid;place-items:center;color:var(--k-ink)}
+html.ui2 .pjtile svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+html.ui2 .pjti{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+html.ui2 .pjti b{font-size:18px;font-weight:600;line-height:1.25}
+html.ui2 .pjti small{font-size:14px;color:var(--k-mut)}
+html.ui2 .pjbar{display:flex;align-items:center;gap:12px}
+html.ui2 .pjbar i{flex:1;height:4px;border-radius:2px;background:var(--k-line);overflow:hidden}
+html.ui2 .pjbar b{display:block;height:100%;border-radius:2px;background:#22B573;transition:width .4s var(--k-ease)}
+html.ui2 .pjbar span{font-size:14px;color:var(--k-mut);min-width:40px;text-align:right}
+html.ui2 .pjcard.open .pjbody{border-top:1px solid var(--k-line);padding-top:14px}
+html.ui2 .pjic{width:24px;line-height:0;padding-top:1px}
+html.ui2 .pjmk{width:22px;height:22px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+html.ui2 .pjmk-done .f{fill:#22B573;stroke:none}
+html.ui2 .pjmk-done .w{stroke:#fff;stroke-width:2.4}
+html.ui2 .pjmk-progress .tr{stroke:color-mix(in srgb,#3B9BFF 22%,transparent)}
+html.ui2 .pjmk-progress .arc{stroke:#3B9BFF;stroke-dasharray:38 60;transform-origin:12px 12px;animation:pjspin 2.4s linear infinite}
+@keyframes pjspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){html.ui2 .pjmk-progress .arc{animation:none}}
+html.ui2 .pjmk-todo .f{fill:color-mix(in srgb,var(--k-ink) 55%,transparent);stroke:none}
+html.ui2 .pjmk-awaiting{stroke:#E8B04B}
+html.ui2 .pjmk-blocked{stroke:#F07A2B}
+html.ui2 .pjmk-blocked .dot{fill:#F07A2B}
+html.ui2 .pjmk-suggested{stroke:var(--k-acc)}
+html.ui2 .pjmk-suggested .dash{stroke-dasharray:3 3}
+html.ui2 .pjmk-cancelled{stroke:var(--k-mut)}
+html.ui2 .pjtx em{font-style:normal;font-size:14px;line-height:1.35}
+html.ui2 .pj-progress .pjtx em{color:#3B9BFF}
+html.ui2 .pj-awaiting .pjtx em{color:#E8B04B}
+html.ui2 .pj-blocked .pjtx em{color:#F07A2B}
+html.ui2 .pj-suggested .pjtx em{color:var(--k-acc)}
+html.ui2 .pj-blocked .pjtx small{color:var(--k-mut)}
+html.ui2 .pj-suggested .pjtx b{font-style:normal}
+html.ui2 .pj-done .pjtx b,html.ui2 .pj-cancelled .pjtx b{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--k-mut);opacity:1}
+html.ui2 .pjsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 2px 16px;margin:0 0 12px;border-bottom:1px solid var(--k-line)}
+html.ui2 .pjsum b{display:block;font-size:30px;font-weight:600;line-height:1.1}
+html.ui2 .pjsum small{font-size:13.5px;color:var(--k-mut)}
+html.ui2 .pjgo{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:52px;margin:16px 0 4px;border-radius:26px;border:1.5px solid var(--k-line2);background:none;color:var(--k-ink);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+html.ui2 .pjgo svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+html.ui2 .pjgo:active{background:var(--k-line)}
+html.ui2 .pjnow .pjmk{width:18px;height:18px;vertical-align:-3px}
