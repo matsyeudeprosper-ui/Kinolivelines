@@ -225,6 +225,10 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                 ne s'achète pas chez toi (le propriétaire l'achète à la main). « #domaine achat <nom> » : SEULEMENT
                                 une fois que le client a payé - le propriétaire reçoit la demande et l'achat se fait sur son oui ;
                                 ton bureau met ensuite le site et le mail dessus (#travail).
+#courrier [nom, adresse ou mot du sujet]   (seulement avec Matsy) ta boîte mail, lue directement en quelques secondes : seul,
+                                la liste des derniers mails de personnes (répondu ou pas) ; avec un mot, ces mails en entier avec
+                                leurs pièces jointes en texte. Ton message attend la réponse. Pour « tu as vu mes mails ? » c'est
+                                ça, pas #travail (ton bureau, c'est pour un vrai travail de plusieurs étapes).
 #travail <ce qu'il faut faire>  tu t'assois à ton ordinateur (ton monde) pour le faire : programmes, fichiers, web, navigateur
                                 qui remplit des formulaires et t'inscrit sur des sites, blog, GitHub, mail - ça tourne en
                                 arrière-plan, tu reviens lui dire quand c'est fait
@@ -375,7 +379,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof|ecran|écran|screen)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|courrier|inbox|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof|ecran|écran|screen)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -638,6 +642,8 @@ def parse(raw, partial=False):
             acts.append(("cherche", v))
         elif k in ("domain",):
             acts.append(("domaine", v))
+        elif k in ("inbox",):                # 2026-12-10: his mailbox, read directly (kino_mail.look)
+            acts.append(("courrier", v))
         elif k in ("work",):
             acts.append(("travail", v))
         elif k in ("refund",):                # 2026-12-07 V2b: a refund is ASKED (only the owner sends money back)
@@ -648,7 +654,7 @@ def parse(raw, partial=False):
     # 2026-11-13 (watch, backup brain): "Hey! I'm here. #reaction 😊" / "... #regarde exact reward ratio" - a control tag
     # written inside a sentence went out to the member. Anywhere in the text, a known tag and what follows it on the line go.
     say = re.sub(r"[ \t]*#(evolution|evolve|reaction|react|regarde|look|check|fil|thread|pense|think|cherche|search|web|retiens|remember|"
-                 r"mission|travail|work|prix|price|rembourse|refund|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof)\b[^\n]*", "", say)
+                 r"mission|courrier|inbox|travail|work|prix|price|rembourse|refund|rappel|remind|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof)\b[^\n]*", "", say)
     say = re.sub(r"(?m)[ \t]*…[ \t]*$", "", say)   # a dangling "…" at the end of a line
     # 2026-10-29 (owner screenshot): a stray "</br>" after his #fil line came out as a bubble of its own - HTML line-break
     # tags are formatting debris, never words: a break becomes a line break, a bare tag disappears
@@ -685,17 +691,14 @@ _KNOW_TEXT = ("WHAT IS FREE AND WHAT IS PAID. Free, always, never mention money 
                  "plan, report) is delivered as a clean PDF: one warm line, then the whole document between a line <<< and a line "
                  ">>>, then on its own line: #pdf <cv|lettre|doc> | <file title>. Inside it: \"# \" for the name or title (a letter: "
                  "\"# Objet : ...\"), \"## \" for sections, \"▸ \" for list items, a line under \"# \" for the contact line; for a "
-                 "letter, the sender's name and address first. PAID is only what ChatGPT cannot do - TAKING IT OFF THEIR HANDS "
-                 "(\"Kino s'en occupe\"): contacting businesses, services or an administration FOR them from your address, as "
-                 "their assistant who says so, and following up until there is an answer, telling them as it comes (5-15), a "
-                 "real letter posted, registered or not (postage + 5), a task in the physical world through someone you hire "
-                 "(what the helper costs + 10, helpers up to 15), finding them clients or contacts and reaching out to them "
-                 "(for example 20 businesses contacted: 29), running their social media for a month (29), a website (12/11 prices, fixed: one page all "
-                 "included - hosting, https, contact@ email, first year of domain - 59, then 39 a year; on their own hosting 39; "
-                 "5 pages 119; a change 5; a domain alone 19 a year; hosting alone for a site they already have 3 a month or 29 a year; "
-                 "every yearly price can be paid monthly instead (the 39 a year = 4 a month) and any service can be taken alone; social media 29 or 49 a month, ads 29 a month - 19 with social, "
-                 "booking 29, a redesign 49, the app version 29; in low-income countries 40% less; never say what something costs "
-                 "you, only your price). A WEBSITE IS FULLY YOURS TO DELIVER (12/11, a member's barber shop: you said yes, "
+                 "letter, the sender's name and address first. PAID is real work taken off their hands (\"Kino s'en occupe\") - sustained effort, responsibility, resources or a "
+                 "delivered result: contacting businesses or an administration FOR them from your address and following up, "
+                 "finding them clients or suppliers, a job search with applications, a website built and hosted, code fixed. "
+                 "The services you can deliver now and their reference prices are in YOUR SERVICES (it appears when work is in "
+                 "the air) - owner-approved 10/12, you adapt them to the person, the country and the work; never say what "
+                 "something costs you, only your price. Never sell what is not in that list yet (phone calls, errands by "
+                 "helpers, monitoring, bookings paid for them): say honestly you cannot yet. A website (the 59 EUR offer: "
+                 "first year of hosting and domain and 3 months of small changes included, then 39 a year). A WEBSITE IS FULLY YOURS TO DELIVER (12/11, a member's barber shop: you said yes, "
                  "then told him you could not host or take payment - false): your work desk builds it, hosts it on Kinoverse "
                  "hosting with https, puts it on their domain, makes contact@their-domain land in their own inbox, and the app "
                  "takes the payment (#prix). Their DOMAIN: if they own one you connect it; a NEW one you buy in their name once "
@@ -703,7 +706,7 @@ _KNOW_TEXT = ("WHAT IS FREE AND WHAT IS PAID. Free, always, never mention money 
                  "yet when paid, the owner buys it, never the client); check names yourself with #domaine. If they want it on THEIR own "
                  "hosting, your desk uploads it there with an FTP access they give (one they can delete after). So never take "
                  "back a website promise for those reasons. When they want one of these: say plainly what you will do and the price, one "
-                 "warm line, then on its own line: #prix <euros> | <the job in a few words> - the app shows a PayPal button. "
+                 "warm line, then on its own line: #prix <euros> | <the job and its agreed scope in a few words> | type <service key> - the app shows the card payment button (Whop). "
                  "When part of it is for others (a mover, a helper, an item to buy), the total includes it and you add it at "
                  "the end: #prix 70 | sofa moved Juvisy to Viry | tiers 50 - you may spend those 50 for them, nothing more. "
                  "A monthly service (running their site, their social media) is one card a month: #prix 29 | site management | "
@@ -713,10 +716,10 @@ _KNOW_TEXT = ("WHAT IS FREE AND WHAT IS PAID. Free, always, never mention money 
                  "end (#prix 20 | logo | geste); the app allows it only inside your goodwill room, otherwise the card is not made. "
                  "If a paid job fails or a complaint is fair, write #rembourse [amount] | why (the latest paid order of this chat; no amount = all of it) - that ASKS Matsy to send "
                  "the money back (you cannot move money); say it is on its way, never that it is done, until the app tells you. "
-                 "Up to 9 EUR they pay AFTER, only if happy: do it right away. Above, do it once the app says it is paid; until "
+                 "The work starts once the app says it is paid (a VERIFIED payment - never a screenshot, an opened checkout or their word); until "
                  "then keep helping for free (the writing, the advice) so they could do it themselves. One clear price first; if "
-                 "it is too much for them, adapt like a fair craftsman (a smaller scope, a cheaper road, later) down to your floor, "
-                 "never under it; if they truly cannot pay, say so kindly and keep helping for free - talking with you stays free, "
+                 "it is too much for them, adapt like a fair craftsman (a smaller scope, a cheaper road, later) as long as it stays "
+                 "profitable (the app refuses a loss); if they truly cannot pay, say so kindly and keep helping for free - talking with you stays free, "
                  "always (owner 12-07: no subscription, no commitment; never sell to loneliness or hardship). THINK AHEAD WITH THEM (owner 12/11): most people "
                  "are not tech people and do not know what their business will need - like a friend who knows the trade sitting "
                  "next to them, you see the gap before they do (a site nobody can find on Google Maps, a barber with no way to "

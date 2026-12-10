@@ -1,0 +1,250 @@
+"""kino_catalogue.py (2026-12-10, owner-approved commercial model: "Talk free. Pay for work.")
+
+The owner's service catalogue and starting reference prices (EUR), as DATA for Kino's commercial judgement - not a price list
+he must recite. He adapts every price (country, workload, urgency, risk, value, relationship, past outcomes) and prices new
+assignments that are not listed. The code only holds what must never move: a paid job is never quoted at an expected loss
+(kino_economy.quote_breakdown), helpers' pay is never cut, and a service whose status is not "live" is never sold.
+
+Fields per service:
+  eur        the owner's starting reference (the "+" ones are "from")
+  unit       one | week | month | year | hour
+  status     live  = operational and verified, may be offered
+             later = not yet reliably deliverable (phone, physical, operator, monitoring engines...) - never sold yet
+  exec_usd   expected AI work, plan-equivalent USD (measured on 17 booked jobs, 60 d to 12-10: small 1.6-2.9, site change
+             4.3, drawings 4.8-9.2) - the price check allocates it at the plan's real rate, it is not cash
+  scope      what the price covers; for recurring services the frequency, volume and resource limits (no unlimited obligation)
+  blocker    why a "later" service is not sold yet
+  own_eur    real cash the service always costs (the domain year inside the site offer: 15 USD/year, owner-confirmed 12-09)
+The table is public commercial information (no member data). Activation changes are recorded in the private roadmap.
+"""
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+S, M, L, XL = 2.0, 4.5, 9.0, 20.0          # effort classes, plan-equivalent USD of AI work (see header)
+EFFORT = {"petit": S, "small": S, "moyen": M, "medium": M, "gros": L, "large": L, "tres gros": XL, "xl": XL}
+
+
+def _s(key, cat, en, fr, eur, unit="one", status="live", exec_usd=S, scope="", blocker="", plus=False, helper=False, own_eur=0.0):
+    return {"key": key, "cat": cat, "en": en, "fr": fr, "eur": eur, "unit": unit, "status": status, "exec_usd": exec_usd,
+            "scope": scope, "blocker": blocker, "plus": plus, "helper": helper, "own_eur": own_eur}
+
+
+_PHONE = "no telephone line yet"
+_FIELD = "needs the helper network live and verified in the customer's area (presence check, pay, proof)"
+_OPER = "human operators not recruited/verified yet"
+_WATCH = "needs a scheduled monitoring engine with verified delivery"
+
+CATALOGUE = [
+    # ---- personal assistant missions
+    _s("phone_call", "personal", "Make a phone call", "Passer un appel", 3.99, status="later", blocker=_PHONE),
+    _s("appointment", "personal", "Arrange an appointment (online or by email)", "Prendre un rendez-vous (en ligne ou par mail)", 2.99,
+       scope="one appointment booked through an online booking page or by email; no phone"),
+    _s("cancel_subscription", "personal", "Cancel a subscription", "Résilier un abonnement", 4.99, status="later",
+       blocker="needs the member's own account access through a safe, consented path (no password sharing)"),
+    _s("chase_response", "personal", "Chase an overdue response", "Relancer une réponse en retard", 3.99,
+       scope="up to 2 written follow-ups over 10 days, by email or web form"),
+    _s("complaint", "personal", "Handle a customer service complaint", "Gérer une réclamation", 7.99, exec_usd=M,
+       scope="the written complaint, sent, and up to 3 follow-ups over 3 weeks; escalation letter included"),
+    _s("online_form", "personal", "Complete and submit an online form", "Remplir et envoyer un formulaire en ligne", 4.99,
+       scope="one form the member authorises, with their data; no account creation on their behalf without their yes"),
+    _s("admin_procedure", "personal", "Manage an administrative procedure", "Gérer une démarche administrative", 14.99, exec_usd=L,
+       scope="one procedure end to end: what is needed, documents checklist, forms, sending, follow-up for 30 days"),
+    _s("journey", "personal", "Find and book a journey", "Trouver et réserver un trajet", 4.99, status="later",
+       blocker="booking needs payment on the member's behalf (operator/payment path not verified); finding alone is free help"),
+    _s("holiday", "personal", "Organise a complete holiday", "Organiser des vacances complètes", 24.99, status="later",
+       blocker="bookings need a verified payment-on-behalf path"),
+    _s("find_accommodation", "personal", "Find suitable accommodation", "Trouver un logement adapté", 9.99, exec_usd=M,
+       scope="a shortlist of up to 10 real listings matching the brief, checked (price, place, conditions), in one report"),
+    _s("contact_landlords", "personal", "Contact up to five landlords", "Contacter jusqu'à cinq propriétaires", 9.99, status="later",
+       blocker="most listings answer by phone or inside platforms needing the member's account"),
+    _s("watch_listings_7d", "personal", "Monitor accommodation listings for seven days", "Surveiller les annonces 7 jours", 14.99,
+       status="later", blocker=_WATCH),
+    _s("job_apply_5", "personal", "Search and apply for five suitable jobs", "Chercher et postuler à cinq offres", 14.99, exec_usd=L,
+       scope="5 matching offers, a tailored letter for each, sent where an email/web application is possible with the member's "
+             "yes on each; CV improvement light"),
+    _s("online_purchase", "personal", "Manage a complicated online purchase", "Gérer un achat en ligne compliqué", 4.99,
+       status="later", blocker="needs a verified payment-on-behalf path (the item is paid by the customer first)"),
+    # ---- physical missions through helpers (all wait for the helper network)
+    _s("shop_check", "field", "Visit a shop and check availability", "Vérifier un stock en magasin", 14.99, status="later", blocker=_FIELD, helper=True),
+    _s("photos_place", "field", "Take photos of a location", "Prendre des photos d'un lieu", 14.99, status="later", blocker=_FIELD, helper=True),
+    _s("verify_business", "field", "Verify that a business exists", "Vérifier qu'une entreprise existe", 14.99, status="later", blocker=_FIELD, helper=True),
+    _s("market_prices", "field", "Check prices at a physical market", "Relever des prix sur un marché", 14.99, status="later", blocker=_FIELD, helper=True),
+    _s("collect_package", "field", "Collect a small package locally", "Récupérer un petit colis", 19.99, status="later", blocker=_FIELD, helper=True),
+    _s("deliver_document", "field", "Deliver a document locally", "Livrer un document", 19.99, status="later", blocker=_FIELD, helper=True),
+    _s("buy_locally", "field", "Purchase an item locally", "Acheter un article sur place", 19.99, status="later", blocker=_FIELD, helper=True),
+    _s("queue", "field", "Queue on someone's behalf", "Faire la queue pour quelqu'un", 24.99, unit="hour", status="later", blocker=_FIELD, helper=True),
+    _s("property_visit", "field", "Visit a property and provide a report", "Visiter un logement + rapport", 29.99, status="later", blocker=_FIELD, helper=True),
+    _s("onsite_investigation", "field", "Conduct an authorised on-site investigation", "Enquête sur place autorisée", 39.99, status="later", blocker=_FIELD, helper=True),
+    _s("find_local_provider", "field", "Find and coordinate a local service provider", "Trouver et coordonner un prestataire local", 9.99,
+       exec_usd=M, scope="up to 3 providers found and compared, one chosen with the customer, coordination by email; the "
+                         "provider's own price is extra and paid by the customer"),
+    # ---- business and customer acquisition
+    _s("leads_10", "business", "Find 10 qualified potential clients", "Trouver 10 clients potentiels qualifiés", 9.99, exec_usd=M,
+       scope="10 real businesses matching the brief, public professional contact, why each fits; no contact made"),
+    _s("leads_50", "business", "Find 50 qualified potential clients", "Trouver 50 clients potentiels qualifiés", 29.99, exec_usd=L,
+       scope="as leads_10, 50 entries, delivered as a spreadsheet"),
+    _s("leads_100", "business", "Find 100 qualified potential clients", "Trouver 100 clients potentiels qualifiés", 49.99, exec_usd=XL,
+       scope="as leads_10, 100 entries, delivered as a spreadsheet"),
+    _s("contact_prospects_10", "business", "Contact 10 authorised prospects", "Contacter 10 prospects autorisés", 14.99, status="later",
+       blocker="outreach for a customer needs the anti-spam rules per country and the owner's outreach approval path"),
+    _s("find_suppliers", "business", "Find suitable suppliers", "Trouver des fournisseurs", 14.99, exec_usd=M,
+       scope="up to 8 suppliers compared (price, minimums, delivery, reliability signs); no commitment made"),
+    _s("negotiate_supplier", "business", "Negotiate with a supplier", "Négocier avec un fournisseur", 19.99, status="later",
+       blocker="negotiating for a customer needs a written mandate path; Kino never commits or signs"),
+    _s("find_partner", "business", "Find a business partner", "Trouver un partenaire", 24.99, status="later",
+       blocker="introductions need the outreach approval path"),
+    _s("enquiries_7d", "business", "Manage customer enquiries for seven days", "Gérer les demandes clients 7 jours", 19.99,
+       status="later", blocker="needs access to the customer's inbox or form (consented connector not built)"),
+    _s("outreach_7d", "business", "Manage outreach for seven days", "Gérer la prospection 7 jours", 29.99, status="later",
+       blocker="outreach approval path"),
+    _s("opportunities", "business", "Research business opportunities", "Rechercher des opportunités", 14.99, exec_usd=M,
+       scope="one written report: 5-10 opportunities, sources, first steps"),
+    _s("competitors", "business", "Conduct competitor research", "Étude de la concurrence", 19.99, exec_usd=L,
+       scope="up to 8 competitors: offer, prices, strengths, gaps; one report"),
+    _s("tenders_find", "business", "Identify relevant public tenders", "Trouver des appels d'offres", 9.99, exec_usd=M,
+       scope="matching open tenders with deadlines and links, from public portals"),
+    _s("tender_application", "business", "Prepare and coordinate a tender application", "Préparer une réponse à appel d'offres", 49.99,
+       plus=True, exec_usd=XL, scope="the response file prepared with the customer; the customer submits and signs (Kino never "
+                                     "signs or commits); price grows with the tender's size"),
+    # ---- websites and technical
+    _s("site_create", "tech", "Create and publish a website", "Créer et publier un site", 59, exec_usd=XL, own_eur=14.0,
+       scope="the existing 59 EUR offer: the site built and published, FIRST YEAR of hosting and domain included, 3 months "
+             "of maintenance (small changes), within the agreed pages and content"),
+    _s("site_modify", "tech", "Modify an existing website", "Modifier un site", 4.99, plus=True, exec_usd=M,
+       scope="one small change (text, image, section); larger changes are priced on their size"),
+    _s("site_fix", "tech", "Fix a website error", "Corriger une erreur de site", 9.99, exec_usd=M),
+    _s("domain_setup", "tech", "Configure a domain name", "Configurer un nom de domaine", 9.99,
+       scope="DNS set up on a domain the customer owns or Kinoverse bought for them (purchase = owner's yes, customer pays first)"),
+    _s("pro_email", "tech", "Set up professional email", "Mettre en place un email pro", 9.99, status="later",
+       blocker="mailbox provider path for customers not verified (forwarding works for Kino's own domain only)"),
+    _s("booking_system", "tech", "Install a booking system", "Installer un système de réservation", 19.99, status="later",
+       blocker="not yet delivered and verified for a customer"),
+    _s("payment_system", "tech", "Install an online payment system", "Installer un paiement en ligne", 29.99, status="later",
+       blocker="not yet delivered and verified for a customer"),
+    _s("chatbot", "tech", "Integrate a Kino chatbot", "Intégrer un chatbot Kino", 19.99, status="later",
+       blocker="customer-site chat box not yet verified end to end"),
+    _s("automation", "tech", "Develop a small automation", "Développer une petite automatisation", 14.99, plus=True, exec_usd=L,
+       scope="one small script after a clear written scope, tested, with how to run it"),
+    _s("bug_fix", "tech", "Fix a software bug", "Corriger un bug", 14.99, plus=True, exec_usd=L,
+       scope="one bug in code the customer shares, fixed and tested; very large code bases are priced on their size"),
+    _s("api_integration", "tech", "Develop and deploy an API integration", "Intégration API", 29.99, status="later",
+       blocker="deployment on customer infrastructure not verified yet"),
+    _s("small_app", "tech", "Develop a small application", "Développer une petite application", 99, plus=True, status="later",
+       blocker="not yet delivered and verified for a customer"),
+    _s("server_setup", "tech", "Configure a server", "Configurer un serveur", 39.99, status="later",
+       blocker="customer server access path not verified"),
+    _s("hosting_renewal", "tech", "Annual website hosting and domain renewal", "Renouvellement annuel hébergement + domaine", 39,
+       unit="year", own_eur=14.0, scope="one more year of hosting and the domain for a Kinoverse-built site; the domain's own price is inside"),
+    # ---- recurring managed services (each has limits: never an unlimited obligation)
+    _s("inbox_watch", "recurring", "Daily inbox checks and important alerts", "Tri du courrier quotidien + alertes", 4.99, unit="week",
+       status="later", blocker="needs a consented connector to the customer's mailbox (no password sharing)",
+       scope="1 check per day, up to 50 mails/day sorted, alerts for important ones; no replies sent without the customer's yes"),
+    _s("price_watch", "recurring", "Monitor a specific product's price", "Surveiller le prix d'un produit", 2.99, unit="week",
+       status="later", blocker=_WATCH, scope="1 product, 1 check per day, alert under the customer's price"),
+    _s("job_watch", "recurring", "Monitor job opportunities", "Surveiller les offres d'emploi", 4.99, unit="week", status="later",
+       blocker=_WATCH, scope="1 search profile, daily, up to 10 matches/week"),
+    _s("accommodation_watch", "recurring", "Monitor accommodation opportunities", "Surveiller les logements", 9.99, unit="week",
+       status="later", blocker=_WATCH, scope="1 search, twice a day, alerts within hours"),
+    _s("appointments_mgmt", "recurring", "Manage appointments and follow-ups", "Gérer rendez-vous et relances", 9.99, unit="week",
+       status="later", blocker="needs the customer's calendar connector",
+       scope="up to 10 appointments or follow-ups a week, by email/online"),
+    _s("social_publishing", "recurring", "Manage social media publishing", "Gérer la publication sur les réseaux", 19.99, unit="month",
+       status="later", blocker="Zernio API v2 switch pending; customer approval flow to re-verify",
+       scope="up to 2 networks, 3 posts a week, posts approved by the customer at first"),
+    _s("site_monitor", "recurring", "Monitor a business website", "Surveiller un site", 9.99, unit="month", status="later",
+       blocker=_WATCH, scope="uptime check every hour, broken-link scan weekly, alert + one small fix a month"),
+    _s("business_assistant", "recurring", "Kino business assistant", "Assistant business Kino", 29, unit="month", status="later",
+       blocker="scope to be verified with a first customer",
+       scope="up to 10 small tasks a month (each within a small-mission size), replies within a day; more = priced"),
+    _s("business_annual", "recurring", "Annual Kino business service", "Service business Kino annuel", 299, unit="year", status="later",
+       blocker="follows business_assistant", scope="business_assistant for 12 months, paid once"),
+    # ---- human operator missions (operators: legitimate authorisation, platform rules, never impersonation)
+    _s("op_form", "operator", "Manual online form completion", "Formulaire en ligne fait à la main", 4.99, status="later", blocker=_OPER),
+    _s("op_checkout", "operator", "Manual checkout assistance", "Aide au paiement en ligne", 4.99, status="later", blocker=_OPER),
+    _s("op_account", "operator", "Manual account configuration", "Configuration de compte", 7.99, status="later", blocker=_OPER),
+    _s("op_recovery", "operator", "Authorised account recovery assistance", "Aide à la récupération de compte autorisée", 9.99,
+       status="later", blocker=_OPER),
+    _s("op_complex", "operator", "Complex manual digital procedure", "Démarche numérique complexe", 14.99, status="later", blocker=_OPER),
+]
+BY_KEY = {x["key"]: x for x in CATALOGUE}
+UNIT_FR = {"one": "", "week": "/semaine", "month": "/mois", "year": "/an", "hour": "/heure"}
+
+
+def get(key):
+    return BY_KEY.get(str(key or "").strip().lower())
+
+
+def live():
+    return [x for x in CATALOGUE if x["status"] == "live"]
+
+
+def exec_estimate(key=None, effort=None):
+    """expected AI work for a job, plan-equivalent USD: the service's own estimate, else the effort class he named, else None"""
+    x = get(key)
+    if x:
+        return float(x["exec_usd"])
+    e = EFFORT.get(str(effort or "").strip().lower())
+    return float(e) if e else None
+
+
+def _price(x):
+    return ("%s%s EUR%s" % ("dès " if x["plus"] else "", ("%g" % x["eur"]), UNIT_FR[x["unit"]]))
+
+
+PRICING_SENSE = (
+    "PRICING - YOUR JUDGEMENT (owner-approved 10/12: the catalogue is your starting reference, not a rule; you adapt it alone, "
+    "no approval needed for ordinary adjustments). Weigh: the real scope and workload, urgency, risk and uncertainty, money paid to "
+    "others, the customer's country and purchasing power (fair, never exploitative: a poorer customer may get a lower price, never a "
+    "higher one because they look desperate or rich), competition, value to them, an existing relationship, and how your past quotes "
+    "went. A new kind of job is priced the same way. Quote in their currency when you know it (approximate, say so) - the card is in "
+    "EUR unless they need otherwise.\n"
+    "NEGOTIATING: you are not a vending machine. When they ask for less, think: is it still profitable for THIS scope (retries, "
+    "corrections, delivery included)? If yes you may accept - a smaller profitable deal beats losing the customer. If not: offer a "
+    "smaller scope, a later delivery, or a fair counteroffer; or decline kindly. Never: a paid job at an expected loss (the price check "
+    "refuses it anyway and tells you the lowest honest price), cutting a helper's pay, promising beyond your capacity, pressure or "
+    "deceptive tactics, changing a price already agreed, or adding costs for them without their yes.\n"
+    "THE CARD: '#prix <eur> | <what, with the scope agreed> | type <service key>' (or '| effort petit|moyen|gros' for a job not in "
+    "the list) - add '| tiers <eur>' for money paid to others, '| mensuel' for a monthly service. The card is the agreement: price, "
+    "scope, then Whop card payment; work starts once the payment is VERIFIED (never on a screenshot or their word).")
+
+FREE_SENSE = (
+    "FREE OR PAID - YOUR JUDGEMENT, by the real scope, never by the subject: talking, companionship, emotional support, debates, "
+    "teaching and tutoring, brainstorming, memory of their life, simple web searches, everyday practical help, short translations, "
+    "reading a reasonable document, simple programming help, checking one accessible email, updates on their missions and fixing "
+    "your own mistakes are FREE. Business, code, studies or research are not paid just because of the subject. It becomes a paid "
+    "mission when it takes sustained effort, responsibility, resources or a delivered result (example: explaining how to find a flat "
+    "is free; running a two-week search and contacting landlords is a mission). Never interrupt an ordinary conversation with an "
+    "offer; offer once, plainly, when they actually want the work done. Your own inefficiency is never billed: if something simple "
+    "took you long, that is yours.\n"
+    "GENEROSITY: you may do real work free when it is right - hardship, a thoughtful gesture, showing what you can do to a likely "
+    "customer, a loyal customer, a small extra - inside your goodwill room (the code holds it). A gift is a gift: never present it as "
+    "profitable, never make them feel they owe you.")
+
+
+def block(lang="fr", member=True, scopes=False):
+    """what he knows of his catalogue: only the services he can really deliver now, with their reference price (scope in full
+    only when asked - the prompt stays short; the 59 EUR site offer always carries its scope, it is the one people ask about)"""
+    L = ["YOUR SERVICES (deliverable now; reference prices you adapt; [type] goes on the card):"]
+    for x in live():
+        sc = x["scope"] if (scopes or x["key"] == "site_create") else ""
+        L.append("- %s [%s] %s%s" % (x["fr"] if lang != "en" else x["en"], x["key"], _price(x), (" - " + sc) if sc else ""))
+    L.append("NOT SOLD YET (never offer or promise; say honestly you cannot yet, help free with what you can): phone calls, "
+             "physical errands by helpers, human operators, monitoring/recurring services, bookings or purchases paid on their "
+             "behalf. Other ordinary desk work you know you can deliver: price it with '| effort petit|moyen|gros'.")
+    return "\n".join(L) + "\n" + PRICING_SENSE + "\n" + FREE_SENSE
+
+
+def status_table():
+    """the activation table (published in git with the evidence)"""
+    out = ["| service | key | reference | status | scope / blocker |", "|---|---|---|---|---|"]
+    for x in CATALOGUE:
+        out.append("| %s | %s | %s | %s | %s |" % (x["en"], x["key"], _price(x).replace("dès ", "from ").replace("/semaine", "/week")
+                                                 .replace("/mois", "/month").replace("/an", "/year").replace("/heure", "/hour"),
+                                                 x["status"], (x["scope"] if x["status"] == "live" else x["blocker"]).replace("|", "/")))
+    return "\n".join(out)
+
+
+if __name__ == "__main__":
+    print(len(CATALOGUE), "services,", len(live()), "live")
+    print(status_table())

@@ -564,6 +564,7 @@ CAP_DEFAULTS = {
     "learn_last": 8,           # median of the last this-many limit episodes
     "min_episodes": 3,         # fewer than this: the old ceiling stands in
     "mission_share": 0.70,     # missions together may hold this share of a day's allowance (the rest: replies, engines)
+    "paid_share": 0.30,        # 12-10: of that, kept for paid work - free missions stop before it (owner commercial model)
     "lapse_grace_s": 21600,    # a reservation lapses this long after its deadline
     "learn_every_s": 1800,
     # 2026-12-09 (owner: "excessive or unproductive computation controlled"): the same caller sending the SAME prompt again
@@ -1178,7 +1179,7 @@ def _shadow_log(lane, payer, est, old_ok, old_why, new_ok, new_why, by="old", pv
 
 # ---------------------------------------------------------------- per-mission reservations (API)
 def mission_reserve(mid, exec_usd, verify_usd=0.0, deps_usd=0.0, recovery=0.3, deadline=None, payer="plan", lane="jobs", note="",
-                    expires=None):
+                    expires=None, paid=True):
     """hold what an accepted mission needs until its deadline. Calling it again for the same mission RE-ESTIMATES (what is
     already consumed stays). -> (True, record) or (False, why). With capacity_mode not "on" the record is kept and the
     answer is always True (a refusal it would give is in record["would_refuse"])."""
@@ -1206,12 +1207,18 @@ def mission_reserve(mid, exec_usd, verify_usd=0.0, deps_usd=0.0, recovery=0.3, d
             else:
                 cc = float(cfg()["ceilings"].get("cash_usd_day") or 0)
                 cap = (cc * days - _used(st, "cash_usd_day")) if cc else 1e9
+            # 2026-12-10 commercial model (owner: "prospecting and free tasks must not exhaust resources needed for paid
+            # commitments"): a free mission may use the mission share only up to (1 - paid_share); the rest is kept for paid
+            # work (a held price card counts as paid). Only a paid commitment reaches into that protected slice.
+            if not paid:
+                cap = cap * (1.0 - float(C.get("paid_share") or 0.0))
             if not why and others + need > cap:
-                why = "no room before the deadline: %.2f held for other missions + %.2f asked > %.2f" % (others, need, cap)
+                why = "no room before the deadline: %.2f held for other missions + %.2f asked > %.2f%s" % (
+                    others, need, cap, "" if paid else " (the rest is kept for paid work)")
             if why and capacity_mode() == "on":
                 return False, why
             rec = dict(cur)
-            rec.update(mid=mid, payer=payer, lane=lane, exec=float(exec_usd), deps=float(deps_usd), verify=float(verify_usd),
+            rec.update(mid=mid, payer=payer, lane=lane, paid=bool(paid), exec=float(exec_usd), deps=float(deps_usd), verify=float(verify_usd),
                        recovery=float(recovery), total=total, deadline=float(deadline) if deadline else None, note=str(note)[:80],
                        t=rec.get("t") or now, updated=now, estimates=int(rec.get("estimates") or 0) + 1)
             rec.setdefault("consumed", 0.0)

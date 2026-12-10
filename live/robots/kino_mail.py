@@ -81,9 +81,20 @@ def _text(msg):
                     continue
         return ""
     try:
-        return msg.get_payload(decode=True).decode(msg.get_content_charset() or "utf-8", "replace")
+        t = msg.get_payload(decode=True).decode(msg.get_content_charset() or "utf-8", "replace")
+        return _strip_html(t) if msg.get_content_type() == "text/html" else t   # 12-10: an HTML-only mail was kept as raw markup
     except Exception:
         return str(msg.get_payload())
+
+
+def _strip_html(h):
+    h = re.sub(r"(?is)<(style|script|head)[^>]*>.*?</\1>", " ", str(h or ""))
+    h = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</tr>", "\n", h)
+    h = re.sub(r"<[^>]+>", " ", h)
+    for a, b in (("&nbsp;", " "), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&#39;", "'"), ("&quot;", '"')):
+        h = h.replace(a, b)
+    h = re.sub(r"[\u200b-\u200f\u2060\ufeff\u034f]+", "", h)
+    return re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n", h)).strip()
 
 
 KEY_DIR = r"C:\ProgramData\kino_secret"
@@ -158,6 +169,7 @@ def check(first_run_quiet=True):
         try:
             fn = os.path.join(WORLD, "inbox", "%s_%s.txt" % (time.strftime("%Y%m%d_%H%M%S"), re.sub(r"\W+", "", mid)[-12:]))
             open(fn, "w", encoding="utf-8").write("From: %s\nDate: %s\nSubject: %s\n\n%s\n" % (item["from"], item["date"], item["subject"], item["text"]))
+            _save_atts(msg, fn)                    # 2026-12-10: attachments kept (a tender's notice was never readable)
         except Exception:
             pass
         if not baseline:
@@ -511,3 +523,176 @@ def member_match(uid, to):
     """is this the address they gave him (even if they later said stop - then member_can says why not)"""
     r = (_ks().read(MEMBER_F, {}) or {}).get(str(uid)) or {}
     return bool(r.get("addr")) and email.utils.parseaddr(str(to or ""))[1].lower().strip() == r["addr"]
+
+
+# ---------------------------------------------------------------------------------------------------------- 2026-12-10
+# Owner (inbox incident): "a straightforward inbox check should not normally require 22 autonomous reasoning steps when direct
+# mailbox access is available". look() is the direct road: one IMAP check, then a compact list or the matching mails with their
+# attachments as text - seconds, no model call. The chat's #courrier uses it (owner's chat; his own mailbox).
+ATT = os.path.join(WORLD, "inbox", "att")
+ATT_MAX = 15 * 1024 * 1024
+
+
+def _att_text(path):
+    """an attachment as text (pdf, docx, txt/csv/html), '' if it cannot be read"""
+    low = path.lower()
+    try:
+        if low.endswith(".pdf"):
+            import pypdf
+            r = pypdf.PdfReader(path)
+            return "\n".join((pg.extract_text() or "") for pg in r.pages[:40])
+        if low.endswith(".docx"):
+            import zipfile
+            x = zipfile.ZipFile(path).read("word/document.xml").decode("utf-8", "replace")
+            x = re.sub(r"</w:p>", "\n", x)
+            return re.sub(r"<[^>]+>", "", x)
+        if low.endswith((".txt", ".csv", ".md")):
+            return open(path, encoding="utf-8", errors="replace").read()
+        if low.endswith((".html", ".htm")):
+            return _strip_html(open(path, encoding="utf-8", errors="replace").read())
+    except Exception:
+        return ""
+    return ""
+
+
+def _save_atts(msg, fn):
+    """attachments of one mail -> files beside its text copy (inbox/att/<mail stem>__<name>) + a .txt of each readable one"""
+    out = []
+    if not msg.is_multipart():
+        return out
+    stem = os.path.splitext(os.path.basename(fn))[0]
+    for part in msg.walk():
+        name = part.get_filename()
+        if not name or part.get_content_maintype() == "multipart":
+            continue
+        name = re.sub(r"[^\w.\- ]+", "_", _dec(name))[-80:] or "piece"
+        try:
+            data = part.get_payload(decode=True) or b""
+            if not data or len(data) > ATT_MAX:
+                continue
+            os.makedirs(ATT, exist_ok=True)
+            fp = os.path.join(ATT, "%s__%s" % (stem, name))
+            open(fp, "wb").write(data)
+            t = _att_text(fp)
+            if t.strip():
+                open(fp + ".txt", "w", encoding="utf-8").write(t)
+            out.append(fp)
+        except Exception:
+            continue
+    return out
+
+
+def _parse_copy(fn):
+    try:
+        raw = open(fn, encoding="utf-8", errors="replace").read()
+    except Exception:
+        return None
+    head, _, body = raw.partition("\n\n")
+    h = {}
+    for line in head.splitlines():
+        k, _, v = line.partition(":")
+        h[k.strip().lower()] = v.strip()
+    if "<" in body[:400] and ">" in body[:400]:
+        body = _strip_html(body)
+    return {"file": fn, "from": h.get("from", ""), "to": h.get("to", ""), "date": h.get("date", ""),
+            "subject": h.get("subject", ""), "text": body.strip()}
+
+
+def _when(x):
+    try:
+        return email.utils.parsedate_to_datetime(x["date"]).timestamp()
+    except Exception:
+        try:
+            return time.mktime(time.strptime(os.path.basename(x["file"])[:15], "%Y%m%d_%H%M%S"))
+        except Exception:
+            return 0.0
+
+
+_ROBOT = re.compile(r"(no-?reply|noreply|notification|mailer|newsletter|news@|info@|billing|accounts?@|support@|dmarc|linkedin|"
+                    r"facebookmail|whop\.com|github\.com|google\.com|stripe|paypal|cloudflare|resend)", re.I)
+
+
+def _refetch_atts(x):
+    """a mail kept before attachments were saved: fetch it again (read only) by sender + subject and keep its attachments"""
+    c = _cred()
+    M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=40)
+    try:
+        M.login(c["address"], c["app_password"])
+        M.select("INBOX", readonly=True)
+        a = email.utils.parseaddr(x["from"])[1]
+        ids = M.search(None, "FROM", '"%s"' % a)[1][0].split()[-10:] if a else []
+        for i in reversed(ids):
+            typ, data = M.fetch(i, "(BODY.PEEK[])")
+            if typ != "OK" or not data or not isinstance(data[0], tuple):
+                continue
+            msg = email.message_from_bytes(data[0][1])
+            if _dec(msg.get("Subject")).strip() == x["subject"].strip():
+                return _save_atts(msg, x["file"])
+    finally:
+        try:
+            M.logout()
+        except Exception:
+            pass
+    return []
+
+
+def look(query="", n=12, fresh=True):
+    """the direct road to his mailbox -> text for his mind. No query: the latest mails from people (sender, date, subject,
+    answered or not) and the robots' count. A query (a name, an address, a subject word): the matching mails in full, with their
+    attachments as text. Reads only - sends nothing."""
+    note = ""
+    if fresh:
+        try:
+            k = len(check())
+            note = "(%d new since your last look)" % k
+        except Exception as e:
+            note = "(the mailbox could not be refreshed just now: %s - this is what was already here)" % str(e)[:80]
+    inb = [x for x in (_parse_copy(os.path.join(WORLD, "inbox", f)) for f in os.listdir(os.path.join(WORLD, "inbox"))
+                       if f.endswith(".txt")) if x]
+    sent = [x for x in (_parse_copy(os.path.join(WORLD, "outbox", f)) for f in os.listdir(os.path.join(WORLD, "outbox"))
+                        if f.endswith(".txt")) if x] if os.path.isdir(os.path.join(WORLD, "outbox")) else []
+    inb.sort(key=_when, reverse=True)
+    last_to = {}
+    for s_ in sent:
+        for a in re.findall(r"[\w.+-]+@[\w.-]+", s_["to"].lower()):
+            last_to[a] = max(last_to.get(a, 0), _when(s_))
+
+    def answered(x):
+        a = email.utils.parseaddr(x["from"])[1].lower()
+        return last_to.get(a, 0) >= _when(x) > 0
+
+    q = str(query or "").strip().lower()
+    if q:
+        hits = [x for x in inb if q in (x["from"] + " " + x["subject"]).lower()][:3] or \
+               [x for x in inb if q in x["text"].lower()][:3]
+        if not hits:
+            return "YOUR MAILBOX %s: nothing matches \"%s\" (%d mails kept)." % (note, query, len(inb))
+        L = ["YOUR MAILBOX %s - %d mail(s) matching \"%s\":" % (note, len(hits), query)]
+        for x in hits:
+            stem = os.path.splitext(os.path.basename(x["file"]))[0]
+            atts = sorted(os.path.join(ATT, f) for f in (os.listdir(ATT) if os.path.isdir(ATT) else [])
+                          if f.startswith(stem + "__") and not f.endswith(".txt"))
+            if not atts:
+                try:
+                    atts = _refetch_atts(x)
+                except Exception:
+                    atts = []
+            L.append("\nFROM %s | %s | %s | %s\n%s" % (x["from"], x["date"], x["subject"],
+                                                       "you answered after it" if answered(x) else "NOT answered yet", x["text"][:3000]))
+            for fp in atts[:4]:
+                t = ""
+                try:
+                    t = open(fp + ".txt", encoding="utf-8").read() if os.path.exists(fp + ".txt") else ""
+                except Exception:
+                    pass
+                L.append("ATTACHMENT %s: %s" % (os.path.basename(fp).split("__", 1)[-1],
+                                                (t[:6000] + (" [...]" if len(t) > 6000 else "")) if t.strip() else "(kept, but not readable as text)"))
+        return "\n".join(L)[:16000]
+    people = [x for x in inb if not _ROBOT.search(x["from"])]
+    robots = len(inb) - len(people)
+    L = ["YOUR MAILBOX %s - the latest from people (newest first):" % note]
+    for x in people[:n]:
+        L.append("- %s | %s | %s | %s" % (x["date"][:22], x["from"][:60], x["subject"][:90], "answered" if answered(x) else "NOT answered"))
+    L.append("(%d automatic mails - services, notifications - not listed. To read one mail in full with its attachments: "
+             "#courrier <name, address or subject word>.)" % robots)
+    return "\n".join(L)

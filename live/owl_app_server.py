@@ -17581,7 +17581,9 @@ def _chat_job_quote(cid, user, c, v, renews=None):
                 for _x in _dd["invoices"]:
                     if _x["ref"] == _cr["ref"] and _x.get("status") == "waiting":
                         _x["status"] = "cancelled"
-                        _x["why"] = _x.get("why") or "withdrawn"      # 12-07: the funnel tells a withdrawn card from a replaced one
+                        # 12-07: the funnel tells a withdrawn card from a replaced one; 12-10: "#prix annule <why>" keeps his reason
+                        # (too expensive, scope changed, they found another way...) - the learning record of the commercial model
+                        _x["why"] = _x.get("why") or (re.sub(r"^\s*(?:annul\w*|cancel\w*)\s*[:|-]?\s*", "", str(v), flags=re.I)[:160] or "withdrawn")
                 _KPj._save(_dd)
         return
     m = re.match(r"\s*(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur|euros?)?\s*\|?\s*(.*)$", str(v), re.I)
@@ -17605,13 +17607,42 @@ def _chat_job_quote(cid, user, c, v, renews=None):
     _ge = re.search(r"\|\s*(?:geste|gesture|remise|discount|cadeau|gift)\s*(?=\||$)", what, re.I)
     if _ge:
         what = (what[:_ge.start()] + what[_ge.end():]).strip(" |")[:120] or "Kino"
-    if not 2 <= eur <= 500:
+    # 2026-12-10 commercial model: "| type <service key>" (catalogue) or "| effort petit|moyen|gros" sizes the AI work the
+    # price check allocates; a "later" service is refused there (never sold before it is real)
+    _ty = re.search(r"\|\s*(?:type|service)\s*:?\s*([a-z0-9_]+)\s*(?=\||$)", what, re.I)
+    _kind = _ty.group(1).lower() if _ty else None
+    if _ty:
+        what = (what[:_ty.start()] + what[_ty.end():]).strip(" |")[:120] or "Kino"
+    _ef = re.search(r"\|\s*effort\s*:?\s*([a-z ]+?)\s*(?=\||$)", what, re.I)
+    _effort = _ef.group(1).strip().lower() if _ef else None
+    if _ef:
+        what = (what[:_ef.start()] + what[_ef.end():]).strip(" |")[:120] or "Kino"
+    if not 2 <= eur <= 1000:                          # 12-10: up to kino_pay's cap (was a silent 500)
+        _KO._log(cid, "QUOTE_OUT_OF_RANGE", "%.2f EUR" % eur)
+        try:
+            import kino_missions as _KMr
+            _KMr.feedback(user.get("id"), "My price card \"%s\" at %.2f EUR was NOT created: a card is between 2 and 1000 EUR. "
+                          "Never say the card is there." % (what[:80], eur))
+        except Exception:
+            pass
         return
     try:                                              # 2026-12-07 MONETISATION V2: the floor is enforced in code, not only in his prompt
-        import kino_economy as _KEq                   # 2026-12-07 (owner): execution + revisions + others + payment fee + margin;
-        _qok, _qf, _qest = _KEq.check_quote_full(eur, third, monthly=monthly, uid=[user.get("id"), _person(user.get("id"))])   # FAILS CLOSED - no validation, no card
+        import kino_economy as _KEq                   # 2026-12-10: execution (plan rate) + revisions + contingency + others + fees + tax, profit > 0
+        _qok, _qf, _qest = _KEq.check_quote_full(eur, third, monthly=monthly, uid=[user.get("id"), _person(user.get("id"))],
+                                                 kind=_kind, effort=_effort)   # FAILS CLOSED - no validation, no card
     except Exception as _qe:
         _qok, _qf, _qest = False, None, {"error": str(_qe)[:200]}
+    if _qf is None and (_qest or {}).get("not_live"):     # 12-10: a service not deliverable yet - honest, no card
+        _KO._log(cid, "QUOTE_NOT_LIVE", "%s %.2f EUR: %s" % (_kind, eur, (_qest or {}).get("error")))
+        try:
+            import kino_missions as _KMn
+            _KMn.feedback(user.get("id"), "My price card \"%s\" was NOT created: %s. I cannot sell this yet - I say so honestly "
+                          "and help with what I really can (free if it is small)." % (what[:80], (_qest or {}).get("error")))
+        except Exception:
+            pass
+        _frqn = _rc().member_lang(c, "fr") != "en"
+        _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Ce devis n'a pas été créé." if _frqn else "This quote was not created.")))
+        return
     if _qf is None:
         _KO._log(cid, "QUOTE_UNVALIDATED", "%.2f EUR not created: %s" % (eur, (_qest or {}).get("error")))
         _frq0 = _rc().member_lang(c, "fr") != "en"
@@ -17647,9 +17678,10 @@ def _chat_job_quote(cid, user, c, v, renews=None):
                               ("My price card \"%s\" was NOT created: my own work is free for this person; a card is only for "
                                "money paid to others (tiers). Never say the card is there." % what[:80]))
             else:
-                _KMq.feedback(user.get("id"), "My price card \"%s\" at %.2f EUR was NOT created: under my floor of %.2f EUR (what goes to others "
-                              "+ my minimum fee). I must re-quote at least %.2f EUR or offer a smaller scope - never say the card is there."
-                              % (what[:80], eur, _qf, _qf))
+                _KMq.feedback(user.get("id"), "My price card \"%s\" at %.2f EUR was NOT created: it would be a loss or near it (lowest "
+                              "honest price %.2f EUR for this scope: work, retries, contingency, what goes to others, fees, tax). I "
+                              "re-quote at least %.2f EUR, or offer a smaller scope / later delivery, or decline kindly - never say "
+                              "the card is there." % (what[:80], eur, _qf, _qf))
         except Exception:
             pass
         _frq = _rc().member_lang(c, "fr") != "en"
@@ -17682,7 +17714,10 @@ def _chat_job_quote(cid, user, c, v, renews=None):
             _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Ce devis n'a pas été créé." if _frq2 else "This quote was not created.")))
             return
     ref = _KPj.manual(eur, what, kind="chatjob", method="paypal", cur="EUR", uid=user.get("id"), cid=cid, third=third,
-                      lang=_rc().member_lang(c, "fr"), name=user.get("name") or user.get("id"), monthly=monthly, renews=renews or "")
+                      lang=_rc().member_lang(c, "fr"), name=user.get("name") or user.get("id"), monthly=monthly, renews=renews or "",
+                      service=_kind or "", quote={k: (_qest or {}).get(k) for k in ("floor_eur", "expected_profit_eur", "execution_eur",
+                                                  "revisions_eur", "contingency_eur", "own_cash_eur", "payment_fee_eur", "tax_eur",
+                                                  "plan_rate", "compute_plan_equiv_usd")})
     if _pc.get("key"):
         try:
             _KMp.precheck_bind(_pc["key"], ref)        # the hold waits 48 h for the payment; the paid job takes it over
@@ -20703,6 +20738,21 @@ def _one_facts(user, c):
 LOOKUP_SYS = ("You look things up for Kino in the DATA below (an AI friend who trades with the member). Answer his QUESTION from the "
               "DATA only: exact figures, dates (UTC) and names as written there, a few short lines. If the answer is not in the "
               "DATA, say exactly what is missing. No advice, no opinion.")
+
+
+def _kino_mailbox(q, user):
+    """2026-12-10 (owner, inbox incident): #courrier - his own mailbox read directly (kino_mail.look: one IMAP check, no model
+    call), only in the owner's chat: his mail holds other people's business"""
+    if _person(str((user or {}).get("id") or "")) != "kino":
+        return "(your mailbox is read only with Matsy)"
+    q = str(q or "").strip()
+    if q.lower() in ("", "-", "tout", "all", "inbox", "boite", "boîte", "mails", "mes mails"):
+        q = ""
+    try:
+        import kino_mail as _KMl
+        return _KMl.look(q)
+    except Exception as e:
+        return "the mailbox could not be read just now (%s)" % str(e)[:120]
 
 
 def _kino_domain(q, who=""):
@@ -23783,7 +23833,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         # 2026-11-03 (owner: "think before speaking on hard questions"): he works it out the way a person does - look, see what
         # that tells him, look again where it points - up to 3 rounds, each round seeing everything found so far; the
         # message is written once he stops looking (or after the third round)
-        _lk = [(k, v) for k, v in acts if k in ("regarde", "cherche", "domaine") and v][:2]
+        _lk = [(k, v) for k, v in acts if k in ("regarde", "cherche", "domaine", "courrier") and v][:2]
         _found, _asked = [], set()
         _rounds = 0
         while _lk and _rounds < 3:
@@ -23799,7 +23849,8 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             import concurrent.futures as _cf
             _ex = _cf.ThreadPoolExecutor(max_workers=2)
             _futs = [(q_, _ex.submit(lambda k_=k_, q_=q_: _kino_websearch(q_) if k_ == "cherche" else
-                                     _kino_domain(q_, str(user.get("id") or "")) if k_ == "domaine" else _kino_lookup(user, c, q_)))
+                                     _kino_domain(q_, str(user.get("id") or "")) if k_ == "domaine" else
+                                     _kino_mailbox(q_, user) if k_ == "courrier" else _kino_lookup(user, c, q_)))
                      for k_, q_ in _lk if q_ not in _asked]
             # 15/11 (watch: 4 flip-flopping messages in 2 min - each follow-up launched another background look): a turn that
             # IS a look coming back waits for its looks here, it never starts another one in the background
@@ -23843,7 +23894,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     except Exception as _e5:
                         _KO._log(cid, "LOOKUP_BACK_ERROR", str(_e5)[:200])
                 threading.Thread(target=_later, daemon=True).start()
-                acts = [x for x in acts if x[0] not in ("regarde", "cherche", "domaine")]
+                acts = [x for x in acts if x[0] not in ("regarde", "cherche", "domaine", "courrier")]
                 break
             _new = [(q_, f_.result()) for q_, f_ in _futs]
             _asked.update(q_ for _, q_ in _lk)
@@ -23864,7 +23915,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             say, fil = r3["say"], r3["fil"] or fil
             _more = [(k, v) for k, v in r3["acts"] if k in ("regarde", "cherche") and v and v not in _asked]
             _lk = _more[:2] if not _last else []
-            acts = [x for x in r3["acts"] if x[0] not in ("regarde", "cherche", "domaine")]
+            acts = [x for x in r3["acts"] if x[0] not in ("regarde", "cherche", "domaine", "courrier")]
             if _last and _more and c.get("app") == "kinochat":
                 # 2026-11-13 (a member's TV: three empty looks, then "je te cherche ça maintenant" - and the 4th look was dropped,
                 # a promise with nothing behind it): what he still wants to look for becomes a real job, with its card
@@ -24171,7 +24222,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         if r5 and r5.get("say"):
                             say, fil = r5["say"], r5["fil"] or fil
                             _more5 = [(k_, v_) for k_, v_ in r5["acts"] if k_ in ("regarde", "cherche") and v_]
-                            acts = [x for x in r5["acts"] if x[0] not in ("regarde", "cherche", "domaine")]
+                            acts = [x for x in r5["acts"] if x[0] not in ("regarde", "cherche", "domaine", "courrier")]
                             if _more5 and c.get("app") == "kinochat":
                                 try:
                                     import kino_missions as _KMs5
@@ -24180,7 +24231,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                                 except Exception:
                                     pass
                         else:
-                            acts = [x for x in acts if x[0] not in ("regarde", "cherche", "domaine")]
+                            acts = [x for x in acts if x[0] not in ("regarde", "cherche", "domaine", "courrier")]
         except Exception as e:
             try:
                 _KO._log(cid, "IMAGINE_ERROR", "%s %s" % (type(e).__name__, e))

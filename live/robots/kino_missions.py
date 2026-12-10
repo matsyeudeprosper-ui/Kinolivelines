@@ -141,11 +141,15 @@ def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repe
 def _guard_ok():
     """the live reservations are touched only by the live job store - a test's temp store may reach a guard whose own files
     were moved to a temp folder too, never the live one"""
-    if os.path.normcase(os.path.abspath(STORE)) == os.path.normcase(os.path.join(HERE, "kino_missions.json")):
+    # 2026-12-10 (watch: 25 holds of missions that exist nowhere, ~100 USD of the mission room): a test that moved HERE to its
+    # temp folder (test_quick_lane: M.HERE = tmp) passed this check and reserved in the LIVE guard. The live place is where
+    # this file really is - never the patchable HERE.
+    _home = os.path.dirname(os.path.abspath(__file__))
+    if os.path.normcase(os.path.abspath(STORE)) == os.path.normcase(os.path.join(_home, "kino_missions.json")):
         return True
     try:
         import kino_spend_guard as _G
-        return os.path.normcase(os.path.abspath(_G._f("RES_FILE"))) != os.path.normcase(os.path.join(HERE, "kino_reservations.json"))
+        return os.path.normcase(os.path.abspath(_G._f("RES_FILE"))) != os.path.normcase(os.path.join(_home, "kino_reservations.json"))
     except Exception:
         return False
 
@@ -285,7 +289,7 @@ def estimate(what, kind=None, ask=None, paid=False, deadline=None, now=None):
         dl, dl_basis = float(deadline), "the time already given"
     return {"kind": k, "steps": max(1, steps), "verify_steps": vs, "deps": deps, "deadline": round(dl), "deadline_basis": dl_basis,
             "basis": basis, "c": round(c, 2), "read": bool(j), "t": round(now), "done_steps": 0.0,
-            "quick": bool(j and j.get("ready_now") is True and deps == 0)}     # 12-09 quick lane: the same reading, no extra call
+            "quick": bool(j and j.get("ready_now") is True and deps == 0), "paid": bool(paid)}     # 12-09 quick lane: the same reading, no extra call
 
 
 def _usd(est):
@@ -294,7 +298,7 @@ def _usd(est):
             float(est.get("deps") or 0) * DEP_STEPS * _G.STEP_USD)
 
 
-def _room(deadline, exclude=None, now=None):
+def _room(deadline, exclude=None, now=None, paid=True):
     """USD of plan room missions can still hold before this deadline (read only). Asks the guard's mission_room() when it
     has one; else the same arithmetic as kino_spend_guard.mission_reserve, read from its public state."""
     import kino_spend_guard as _G
@@ -307,6 +311,8 @@ def _room(deadline, exclude=None, now=None):
         return 0.0
     days = max(1.0, (float(deadline) - now) / 86400.0)
     cap = float(L["24h"]) * (1.0 - float(C["margin"])) * float(C["mission_share"]) * days
+    if not paid:                                # 12-10: the same protected paid slice as mission_reserve
+        cap *= 1.0 - float(C.get("paid_share") or 0.0)
     S = _G.mission_status() or {}
     others = sum(float(r.get("remaining") or 0) for k, r in S.items()
                  if isinstance(r, dict) and k != exclude and r.get("payer", "plan") == "plan")
@@ -321,7 +327,8 @@ def fit(est, mid=None, now=None):
         e, v, dp = _usd(est)
         need = (e + v + dp) * (1.0 + RECOVERY)
         dl = float(est["deadline"])
-        room = _room(dl, exclude=mid, now=now)
+        pd = bool(est.get("paid", True))
+        room = _room(dl, exclude=mid, now=now, paid=pd)
     except Exception as x:                      # 12-09 review #2: "unknown" - with capacity_mode "on" never read as a yes
         return {"ok": True, "unknown": True, "need": 0, "room": None, "why": "not measurable (%s)" % str(x)[:60], "offer": None}
     if need <= room:
@@ -330,7 +337,7 @@ def fit(est, mid=None, now=None):
     for i in range(1, 29):                         # every 12 h for two weeks: the first time it would fit
         t = dl + i * 12 * 3600
         try:
-            if _room(t, exclude=mid, now=now) >= need:
+            if _room(t, exclude=mid, now=now, paid=pd) >= need:
                 later = t
                 break
         except Exception:
@@ -358,11 +365,37 @@ def _offer_facts(est, F):
     return "; ".join(L) + " - offer them that and ask which they prefer; never say yes to the original time"
 
 
+_SWEPT = [0.0]
+
+
+def sweep_orphan_holds(now=None, min_age_s=600):
+    """2026-12-10: a hold whose job exists nowhere in the live store (and is not a pre-check hold) goes back to everyone -
+    leaked holds from a past test filled the mission room. Live store only; at most once per 10 min per process."""
+    now = now or time.time()
+    if now - _SWEPT[0] < 600 or not _guard_ok() or os.path.normcase(os.path.abspath(STORE)) != os.path.normcase(
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_missions.json")):
+        return []
+    _SWEPT[0] = now
+    try:
+        import kino_spend_guard as _G
+        ids = {x["id"] for x in _load().get("missions") or []}
+        gone = [k for k, r in (_G.mission_status() or {}).items() if isinstance(r, dict) and not k.startswith("pre_")
+                and k not in ids and now - float(r.get("t") or now) > min_age_s]
+        for k in gone:
+            _G.mission_release(k, "orphan (no such job)")
+        if gone:
+            _cap_log("SWEPT %d orphan hold(s): %s" % (len(gone), ",".join(gone)[:300]))
+        return gone
+    except Exception:
+        return []
+
+
 def _replan(mid, now=None):
     """(re)reserve a job's room from its estimate and its real deadline (the earliest time given, else its estimate's).
     The guard keeps what is already consumed. -> the guard's answer {"ok", "would_refuse", "remaining"} or None"""
     now = now or time.time()
     m = get(mid)
+    sweep_orphan_holds(now)
     if not m or m.get("status") not in OPEN or not _guard_ok():
         return None
     c = m.get("cap")
@@ -379,7 +412,8 @@ def _replan(mid, now=None):
     e, v, dp = _usd(c)
     for _i in range(4):                        # a guard file held a moment by a reader (Windows) is not a refusal
         ok, rec = _G.mission_reserve(mid, exec_usd=e, verify_usd=v, deps_usd=dp, recovery=RECOVERY, deadline=dl, payer="plan",
-                                     lane="jobs", note="%s %d+%d steps" % (c["kind"], c["steps"], c.get("verify_steps") or 0))
+                                     lane="jobs", note="%s %d+%d steps" % (c["kind"], c["steps"], c.get("verify_steps") or 0),
+                                     paid=bool(m.get("paid") or m.get("ref") or m.get("pre")))
         if ok or not str(rec).startswith("guard error"):
             break
         time.sleep(0.1 * (_i + 1))

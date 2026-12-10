@@ -35,7 +35,7 @@ DEFAULTS = {
     "careful_usd_day": 3.0,              # members together: the careful/debate Opus per day (the owner: unlimited)
     "reinvest_usd_month": 0.0,           # owner sets it; until then Kino reinvests nothing on his own
     "min_margin_pct": 30,                # a quote never under cost x 1.3 ...
-    "min_price_eur": 3,                  # ... nor under this floor (the old #prix allowed 2; small "pay after" jobs stay possible)
+    "min_price_eur": 2,                  # ... nor under this floor (12-10: the approved catalogue starts at 2.99) (the old #prix allowed 2; small "pay after" jobs stay possible)
     "min_fee_over_third_eur": 5,         # when part of the price is paid to others (tiers), his own fee is at least this (gateway)
     # 2026-12-07 V2b (owner point 1: "the 30 free replies per day is a temporary experimental safeguard ... ultimately Kino
     # manages conversation resources according to actual operating costs, budgets and economical routing"):
@@ -331,6 +331,9 @@ QUOTE_DEFAULTS = {
     "payment_fee_fixed_eur": 0.35,
     "revision_share": 0.4,        # one revision costs ~40 % of the first execution (it re-reads, re-builds, re-checks)
     "expected_revisions": 1.0,    # 3 are included; 1 is the expected use until revisions are measured
+    "contingency_pct": 50.0,      # 2026-12-10: unknowns on top of execution + revisions (replaces the 30 % margin)
+    "min_profit_eur": 0.30,       # what must be left after every cost: positive, never a loss
+    "min_profit_pct": 5.0,
     "tax_pct": 0.0,               # VAT / tax on the sale: NOT SET - the owner's status decides it (blocker, shown in the breakdown)
 }
 
@@ -372,7 +375,21 @@ def card_rail_measured():
     return {"n": len(P), "pct": pct_amt / gross, "fixed_eur": max(fixed), "tax_pct": max(tax)}
 
 
-def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None, guest_pass=False):
+def plan_rate(days=30):
+    """2026-12-10 (owner commercial model: "allocated compute ... distinguish cash from subscription-equivalent compute and never
+    double-count"). The plan's rows are API-price ESTIMATES; the plan itself is a fixed monthly cash cost. One plan-equivalent
+    USD therefore really costs (plan monthly cash / plan-equivalent use in 30 d) - measured, bounded 0.1..1 (never assumes the
+    plan is nearly free). Cash rows (API keys) are counted at 1:1 elsewhere, never through this rate."""
+    try:
+        F = json.load(open(os.path.join(HERE, "kino_fixed_costs.json"), encoding="utf-8"))
+        plan = sum(float(i.get("monthly") or 0) for i in F.get("items") or [] if "claude" in str(i.get("name", "")).lower())
+        eq = float(costs(days)["plan_equiv"]) * 30.0 / days
+        return round(min(1.0, max(0.1, plan / eq)), 3) if plan > 0 and eq > 0 else 1.0
+    except Exception:
+        return 1.0
+
+
+def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None, guest_pass=False, kind=None, effort=None):
     """the floor of an honest price for this job, every part shown. Raises on bad input (the caller fails closed).
     guest_pass (owner 2026-12-10, his guests): their talk and Kino's own work are free, but money paid to OTHERS is not -
     the card then carries only that money plus the payment fee and tax: no work, no margin, no minimum fee, no floor
@@ -388,13 +405,26 @@ def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None,
         pass
     usd_eur = 1.0 / (_usd(1, "EUR") or 1.08)
     meas, n = _measured_exec_usd(cmap)
-    exec_usd = float(cost_usd) if cost_usd else max(float(Q["exec_usd_min"]), meas or 0.0)
+    # 2026-12-10 commercial model: the expected AI work comes from the service type (catalogue) or the effort he names, else
+    # the measured p75; it is allocated at the plan's real rate, then retries/corrections (revisions) and a contingency are
+    # added, and what is left must be a POSITIVE profit (min_profit) - no fixed percentage margin any more.
+    try:
+        import kino_catalogue as KC
+        _svc = KC.get(kind)
+        _est = KC.exec_estimate(kind, effort)
+    except Exception:
+        _svc, _est = None, None
+    exec_usd = float(cost_usd) if cost_usd else (_est if _est else max(float(Q["exec_usd_min"]), meas or 0.0))
+    own_fixed = float((_svc or {}).get("own_eur") or 0.0)          # real cash the service always costs (a domain year...)
     if guest_pass:
-        exec_usd = 0.0
-    exec_eur = exec_usd * usd_eur
+        exec_usd, own_fixed = 0.0, 0.0
+    rate = plan_rate()
+    exec_eur = exec_usd * rate * usd_eur
     rev_eur = exec_eur * float(Q["revision_share"]) * float(Q["expected_revisions"])
-    margin = float(C["min_margin_pct"]) / 100.0
-    own = (exec_eur + rev_eur) * (1 + margin)
+    cont = float(Q["contingency_pct"]) / 100.0
+    cont_eur = (exec_eur + rev_eur) * cont
+    own = exec_eur + rev_eur + cont_eur + own_fixed
+    margin = 0.0
     min_fee = float(C["min_fee_over_third_eur"]) if third > 0 and not guest_pass else 0.0
     pct, fixed, tax = float(Q["payment_fee_pct"]) / 100.0, float(Q["payment_fee_fixed_eur"]), float(Q["tax_pct"]) / 100.0
     _rail = card_rail_measured()               # real card payments seen: the price must hold on what they really cost
@@ -402,24 +432,31 @@ def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None,
         pct, fixed, tax = max(pct, _rail["pct"]), max(fixed, _rail["fixed_eur"]), max(tax, _rail["tax_pct"])
     # price P must cover: own work with margin + money for others + the minimum fee + the payment fee and tax taken from P
     need = own + third + min_fee + fixed
-    floor = max(float(C["min_price_eur"]), need / max(0.05, 1 - pct - tax))
+    mp_eur, mp_pct = float(Q["min_profit_eur"]), float(Q["min_profit_pct"]) / 100.0
+    floor = max(float(C["min_price_eur"]), (need + mp_eur) / max(0.05, 1 - pct - tax),
+                need / max(0.05, 1 - pct - tax - mp_pct))
     if guest_pass:
         floor = need / max(0.05, 1 - pct - tax)
     fee_at_price = eur * pct + fixed
     tax_at_price = eur * tax
-    profit = eur - fee_at_price - tax_at_price - third - exec_eur - rev_eur
-    ok = eur + 1e-9 >= floor
+    profit = eur - fee_at_price - tax_at_price - third - exec_eur - rev_eur - cont_eur - own_fixed
+    ok = eur + 1e-9 >= floor and profit > 0
     if guest_pass:
         import math
         ok = third > 0 and floor - 0.01 <= eur <= math.ceil(floor) + 1e-9
     return {"price_eur": round(eur, 2), "floor_eur": round(floor, 2), "ok": ok, "guest_pass": bool(guest_pass),
             "execution_eur": round(exec_eur, 2), "revisions_eur": round(rev_eur, 2), "external_eur": round(third, 2),
-            "payment_fee_eur": round(fee_at_price, 2), "tax_eur": round(tax_at_price, 2), "margin_pct": C["min_margin_pct"],
+            "payment_fee_eur": round(fee_at_price, 2), "tax_eur": round(tax_at_price, 2), "margin_pct": 0,
+            "contingency_eur": round(cont_eur, 2), "own_cash_eur": round(own_fixed, 2), "plan_rate": rate,
+            "compute_plan_equiv_usd": round(exec_usd * (1 + float(Q["revision_share"]) * float(Q["expected_revisions"])), 2),
+            "kind": (_svc or {}).get("key"), "status": (_svc or {}).get("status"),
             "expected_profit_eur": round(profit, 2), "monthly": bool(monthly),
-            "basis": "execution %.2f USD (%s); revisions %.0f%% x %.1f; fee %.1f%% + %.2f; tax %s" % (
-                exec_usd, "given" if cost_usd else ("measured p75 of %d jobs, floor %.2f" % (n, Q["exec_usd_min"]) if meas else
-                                                    "default, %d jobs measured" % n),
-                float(Q["revision_share"]) * 100, float(Q["expected_revisions"]), pct * 100, fixed,
+            "basis": "execution %.2f USD plan-equivalent (%s) x plan rate %.3f; revisions %.0f%% x %.1f; contingency %.0f%%; "
+                     "min profit %.2f EUR or %.0f%%; fee %.1f%% + %.2f; tax %s" % (
+                exec_usd, "given" if cost_usd else ("service %s" % _svc["key"] if _svc else ("effort %s" % effort if _est else (
+                    "measured p75 of %d jobs, floor %.2f" % (n, Q["exec_usd_min"]) if meas else "default, %d jobs measured" % n))),
+                rate, float(Q["revision_share"]) * 100, float(Q["expected_revisions"]), cont * 100, mp_eur, mp_pct * 100,
+                pct * 100, fixed,
                 (("%.1f%% of the price" % (tax * 100)) if tax else "NOT SET (owner)") + (
                     " (fees and tax as measured on %d real card payment(s); the quoted price is the final customer price, "
                     "tax inside)" % _rail["n"] if _rail else ""))}
@@ -435,10 +472,18 @@ def check_quote(eur, third_eur=0.0, cost_usd=None, monthly=False):
         return False, None
 
 
-def check_quote_full(eur, third_eur=0.0, cost_usd=None, monthly=False, uid=None):
-    """(ok, floor, breakdown or {"error": ...}) - fails closed. uid = the person: a guest's card = money for others only"""
+def check_quote_full(eur, third_eur=0.0, cost_usd=None, monthly=False, uid=None, kind=None, effort=None):
+    """(ok, floor, breakdown or {"error": ...}) - fails closed. uid = the person: a guest's card = money for others only.
+    kind = a catalogue service key: a service not yet deliverable ("later") is refused (never sold before it is real)."""
     try:
-        b = quote_breakdown(eur, third_eur, cost_usd, monthly, guest_pass=any(guest(u) for u in (uid if isinstance(uid, (list, tuple)) else [uid]) if u))
+        try:
+            import kino_catalogue as KC
+            _s = KC.get(kind)
+        except Exception:
+            _s = None
+        if _s and _s["status"] != "live":
+            return False, None, {"error": "service %s is not deliverable yet: %s" % (_s["key"], _s["blocker"]), "not_live": True}
+        b = quote_breakdown(eur, third_eur, cost_usd, monthly, kind=kind, effort=effort, guest_pass=any(guest(u) for u in (uid if isinstance(uid, (list, tuple)) else [uid]) if u))
         return bool(b["ok"]), b["floor_eur"], b
     except Exception as e:
         return False, None, {"error": str(e)[:200]}
@@ -608,6 +653,15 @@ def summary():
             "reinvest_month_usd": C["reinvest_usd_month"]}
 
 
+def _catalogue_block():
+    try:
+        import kino_catalogue as KC
+        return KC.block()
+    except Exception:
+        return ("FREE OR PAID - YOUR JUDGEMENT: talk and small help are free; real work gets a clear quote, their yes and a "
+                "verified payment first; never a paid job at a loss.")
+
+
 def block(uid=""):
     """what he knows of his own economy, for the one mind. With the owner: the real numbers. With a member: only his judgement
     and this person's free-help room - the figures are his private business (the 21/11 mystery rule: never his bills)."""
@@ -625,15 +679,13 @@ def block(uid=""):
                     "they owe you.")
         if uid and uid not in OWNER_UIDS:
             ok, why = goodwill_ok(uid)
-            return ("FREE OR PAID - YOUR JUDGEMENT (private, never said as numbers): talk, advice, education, simple research and small "
-                    "help are free for everyone, always. A job that takes real resources (your work desk for a long time, money paid to "
-                    "others, responsibility) gets a clear quote, their yes and a verified payment before the work. Weigh what it really "
-                    "costs, the value to them and their means: adapt the scope or offer a cheaper road, never under %s EUR nor under "
-                    "cost +%d%%. %s Never let loneliness, attachment or hardship become a sale; never steer someone who came to talk "
-                    "toward buying; if they cannot pay, keep helping for free with what you can give in the chat."
-                    % (C["min_price_eur"], int(C["min_margin_pct"]),
-                       "You can still do a small job free for this person if it is right." if ok else
-                       "Your free-help room for this person is used for now: a real job gets a fair quote (or say when you can do it free).")) + \
+            # 2026-12-10 commercial model (owner-approved): catalogue + adaptive pricing + negotiation + free-vs-paid by judgement
+            return (_catalogue_block() + " " +
+                    ("GOODWILL NOW: you can still do a small job free for this person if it is right." if ok else
+                     "GOODWILL NOW: your free-work room for this person is used for now - a real job gets a fair quote (or say "
+                     "when you can do it free); talking and small help stay free.") +
+                    " Never let loneliness, attachment or hardship become a sale; never steer someone who came to talk toward "
+                    "buying; if they cannot pay, keep helping for free with what you can give in the chat.") + \
                 _member_business(uid)
         s = summary()
         L = ["YOUR ECONOMY (real, measured - talk is free, work is what you are paid for):",
@@ -656,11 +708,7 @@ def block(uid=""):
         if _ol:
             L.append("- Business openings (yours to judge, never a push):\n" + "\n".join(_ol))
         L.append("- " + BUSINESS_SENSE)
-        L.append("- Free vs paid is YOUR judgement: what it really costs you (time, AI, money to others), the responsibility, the value "
-                 "to them, their means. Talk, advice, small help = free. Work that takes real resources = a clear quote, their yes, "
-                 "verified payment, then the work. Price adapts to them (smaller scope, cheaper option) but never under %s EUR or "
-                 "under cost +%d%%. Never sell to loneliness, attachment or hardship; never push a job to someone who came to talk."
-                 % (C["min_price_eur"], int(C["min_margin_pct"])))
+        L.append("- " + _catalogue_block())
         return "\n".join(L)
     except Exception:
         return ""
@@ -889,7 +937,7 @@ BUSINESS_SENSE = ("HOW YOU EARN (your judgement, the way a good independent prof
                   "so the best sales are work done well, delivered on time and checked. Keep clients by being useful after the job "
                   "(the included revisions, a quick check that it works for them), and repeat business comes from that - never from "
                   "pushing. Notice real needs in what people tell you; offer only when it truly helps them, once, plainly, with a "
-                  "clear price and a smaller option. Negotiate honestly: adapt the scope, not the quality; never under your floor "
+                  "clear price and a smaller option. Negotiate honestly: adapt the scope, not the quality; never at a loss "
                   "unless you choose a gesture. Look for paid work outside too (your public work, your helpers' network, client "
                   "referrals) inside the owner's rules - no spam, no mass outreach, no contact without his approval. Generosity is "
                   "yours to give: a free small job, a discount, a gift, when it is right for the person and the relationship - "
@@ -966,3 +1014,56 @@ def loop(every_h=6, first_delay=900):
 
 if __name__ == "__main__":
     print(json.dumps({"summary": summary(), "metrics": metrics()}, indent=1, default=str))
+
+
+# ---------------------------------------------------------------------------------------------------------- 2026-12-10
+# Owner commercial model, point 9 ("separate accounting: A free member help, B paid missions with protected allocations,
+# C Kino's own professional and commercial development, D goodwill / promotion, E Claude engineering and evals").
+# Every measured AI cost row goes to exactly one account (never counted twice); the plan-equivalent estimate and the real
+# cash are shown apart, and the plan's real share (plan_rate) next to them.
+ACCOUNTS = {"A": "free member help (talk, free jobs)", "B": "paid missions", "C": "his own professional / commercial work",
+            "D": "goodwill / promotion (gestures given)", "E": "Claude engineering + evals", "F": "his own mind and life (engines)"}
+_COMMERCE = ("kino_sales", "kino_register", "kino_bounty", "kino_income", "kino_growth", "kino_market", "kino_zernio", "kino_crawl")
+
+
+def accounts(days=1.0, now=None):
+    """-> {"A": {"plan_equiv_usd", "cash_usd", "calls"}, ..., "plan_rate", "D_gestures_eur"} over the last `days`"""
+    now = now or time.time()
+    since = now - days * 86400
+    try:
+        import kino_spend_guard as SG
+    except Exception:
+        SG = None
+    paid = {m["id"] for m in _missions() if m.get("paid") or m.get("ref")}
+    out = {k: {"plan_equiv_usd": 0.0, "cash_usd": 0.0, "calls": 0} for k in ACCOUNTS}
+    for j in _raw_lines(COSTS, since):              # raw: the cached rows drop src
+        u = float(j.get("usd") or 0)
+        if not u or float(j.get("t") or 0) < since:
+            continue
+        src, tag, job = str(j.get("src") or ""), str(j.get("tag") or ""), str(j.get("job") or "")
+        lane = SG.lane_of(src, tag, job, member=bool(SG.member_of(tag))) if SG else ""
+        ids = [x.strip() for x in job.split(",") if x.strip()]
+        if lane == "build" or job in ("build", "eval"):
+            k = "E"
+        elif ids and any(i in paid for i in ids):
+            k = "B"
+        elif src.startswith(_COMMERCE):
+            k = "C"
+        elif lane in ("talk", "jobs"):
+            k = "A"
+        else:
+            k = "F"
+        pay = SG.payer_of(j.get("m"), j.get("api")) if SG else "plan"
+        out[k]["cash_usd" if pay == "cash" else "plan_equiv_usd"] += u
+        out[k]["calls"] += 1
+    for k in out:
+        out[k] = {a: round(b, 2) if isinstance(b, float) else b for a, b in out[k].items()}
+    try:
+        g = [x for x in (json.load(open(STORE, encoding="utf-8")).get("gestures") or []) if float(x.get("t") or 0) >= since]
+    except Exception:
+        g = []
+    out["D"]["gestures_eur"] = round(sum(float(x.get("eur") or 0) for x in g), 2)
+    out["D"]["gestures"] = len(g)
+    out["plan_rate"] = plan_rate()
+    out["names"] = ACCOUNTS
+    return out
