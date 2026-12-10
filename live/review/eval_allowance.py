@@ -48,14 +48,14 @@ def spent():
         return 0.0
     tot = 0.0
     try:
-        with open(COSTS, "rb") as f:
-            f.seek(int(d.get("offset") or 0))
+        # 2026-12-10: build/eval calls live in their own log (robot_warm.BUILD_COSTS), never in Kino's brain_costs
+        with open(os.path.join(ROB, "build_costs.jsonl"), "rb") as f:
             for raw in f:
                 try:
                     j = json.loads(raw.decode("utf-8", "replace"))
                 except Exception:
                     continue
-                if j.get("job") in ("eval", "build"):
+                if j.get("job") in ("eval", "build") and float(j.get("t") or 0) >= float(d.get("t") or 0):
                     tot += float(j.get("usd") or 0)
     except Exception:
         pass
@@ -109,7 +109,7 @@ def why():
 def enter():
     """call in every thread that makes eval model calls"""
     import robot_warm as W
-    W._TL.job = "build" if owner_override() else "eval"
+    W._TL.job = "build"      # 2026-12-10 (owner): engineer's tests are never Kino's work lane, budget or daily limit
     W._TL.no_cash = True
     W._TL.api = False
 

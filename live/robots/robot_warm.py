@@ -181,8 +181,29 @@ def _bg_usd_cap():
 _COSTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_costs.jsonl")
 
 
+BUILD_COSTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "build_costs.jsonl")
+
+
+def _is_build_line(line):
+    """2026-12-10 (owner: "don't let our tests and work through Claude Code affect Kino's budget and daily limit"): the
+    engineer's build/eval calls (job build/eval) are written to their OWN log - none of Kino's engines (budget day, wallet,
+    his day, trial report, scorecard, university room, spending guard) ever reads them"""
+    try:
+        return json.loads(line).get("job") in ("build", "eval")
+    except Exception:
+        return False
+
+
 def _cost_write(line):
     """2026-12-05 (worker split): one cost line, whole, even when the app and the workers write at the same instant"""
+    if _is_build_line(line):
+        try:
+            with __import__("kino_state").xlock("build_costs"):
+                with io.open(BUILD_COSTS, "a", encoding="utf-8") as f:
+                    f.write(line)
+        except Exception:
+            pass
+        return
     try:
         with __import__("kino_state").xlock("brain_costs"):
             with io.open(_COSTS, "a", encoding="utf-8") as f:
@@ -263,7 +284,7 @@ def _limited(name):
 
 def _budget_ok(log=None):
     now = time.time()
-    if log is None and getattr(_TL, "job", "") != "build" and not _capacity_on() and _bg_spent_today() >= _bg_usd_cap():      # the inner life's day is paid for; chats are never counted
+    if log is None and getattr(_TL, "job", "") not in ("build", "eval") and not _capacity_on() and _bg_spent_today() >= _bg_usd_cap():      # the inner life's day is paid for; chats are never counted
         return False
     with _LOCK:
         _HIST[:] = [h for h in _HIST if now - h[0] <= 3600]
@@ -1168,7 +1189,7 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
                         except Exception:
                             pass
                 if j.get("type") == "result":
-                    if log is None:               # 2026-10-27: background spend of the day
+                    if log is None and getattr(_TL, "job", "") not in ("build", "eval"):   # 2026-10-27: background spend of the day
                         try:
                             _dk = time.strftime("%Y-%m-%d", time.gmtime())
                             _BGDAY[_dk] = float(_BGDAY.get(_dk, 0.0)) + float(j.get("total_cost_usd") or 0)
@@ -1371,7 +1392,7 @@ class Talk(object):
             tot = float(res.get("total_cost_usd") or 0)
             usd = max(0.0, tot - self.total) if (TALK_TOTAL_IS_SESSION and tot >= self.total) else tot
             self.total = tot if TALK_TOTAL_IS_SESSION else self.total + tot
-            if log is None:
+            if log is None and getattr(_TL, "job", "") not in ("build", "eval"):
                 try:
                     _dk = time.strftime("%Y-%m-%d", time.gmtime())
                     _BGDAY[_dk] = float(_BGDAY.get(_dk, 0.0)) + usd

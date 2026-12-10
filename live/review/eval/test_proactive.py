@@ -141,5 +141,35 @@ check("not ripe before its time", KI.ripe(P2) == [])
 check("ripe when its moment comes", [y["text"] for y in KI.ripe(P2, now=time.time() + 4 * 3600)] == [say["text"]])
 check("the planner sees what he already intends", say["text"] in KI.intends_text(P2))
 
+print("-- the engineer's tests never touch Kino's budget (owner 12-10)")
+import json as _json
+import robot_warm as W
+_bc, _bb = W._COSTS, W.BUILD_COSTS
+W._COSTS, W.BUILD_COSTS = os.path.join(D, "brain_costs.jsonl"), os.path.join(D, "build_costs.jsonl")
+try:
+    open(W._COSTS, "w").close()
+    W._cost_write(_json.dumps({"t": int(time.time()), "m": "sonnet", "usd": 5.0, "job": "build", "src": "test"}) + "\n")
+    W._cost_write(_json.dumps({"t": int(time.time()), "m": "sonnet", "usd": 5.0, "job": "eval", "src": "test"}) + "\n")
+    check("a build/eval call is written to its own log", len(open(W.BUILD_COSTS).read().splitlines()) == 2)
+    check("Kino's cost log never sees it", open(W._COSTS).read() == "")
+    W._BGSHARED["t"] = 0
+    check("his background day ignores build lines", W._bg_spent_today() == float(W._BGDAY.get(time.strftime("%Y-%m-%d", time.gmtime()), 0.0)))
+    _pj = getattr(W._TL, "job", None)
+    W._TL.job = "build"
+    _cap = W._bg_usd_cap
+    W._bg_usd_cap = lambda: -1.0                # his day "full": a build call still is not refused by it
+    check("a build call is never refused by his background day", W._budget_ok())
+    W._bg_usd_cap = _cap
+    W._TL.job = _pj
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    import eval_allowance as EA
+    EA.enter()
+    check("eval threads always run as build (never Kino's jobs lane)", W._TL.job == "build")
+    import kino_spend_guard as SG
+    check("the spending guard's build lane is outside Kino's ceilings", SG.lane_of("x", "", "build") == "build")
+finally:
+    W._COSTS, W.BUILD_COSTS = _bc, _bb
+    W._TL.job = None
+
 print("\n%d ok, %d failed  (temp %s)" % (OK, FAIL, D))
 sys.exit(1 if FAIL else 0)
