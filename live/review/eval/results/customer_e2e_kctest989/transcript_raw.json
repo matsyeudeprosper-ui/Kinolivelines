@@ -16,14 +16,60 @@
    "one": true,
    "event": true,
    "ekind": "FIRST MEETING - Théo just opened Kino Chat for the very first time and is here right now; "
+  },
+  {
+   "role": "user",
+   "t": 1796935833,
+   "text": "Salut ! Bah un pote m'a dit que tu étais sympa et que tu savais faire plein de trucs. Moi je sais surtout réparer des vélos sous la pluie, donc on est complémentaires 😄",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 34
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796935850,
+   "text": "Ah, parfait : moi je sais faire plein de trucs, mais devant une chaîne qui saute je suis zéro. Pas de mains.\n\nSous la pluie, c'est un choix ou c'est la pluie qui te suit ?",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796935883,
+   "text": "Haha c'est Nantes, la pluie est fournie avec. J'ai un camion atelier depuis septembre, je vais chez les gens réparer leur vélo devant chez eux. Avant j'étais prof de techno au collège pendant 15 ans... j'ai craqué 😅",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 38
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796935901,
+   "text": "Quinze ans à expliquer les pignons à des 4e qui regardaient par la fenêtre, et maintenant t'es dehors avec les pignons. C'est eux qui ont gagné 😄\n\nJ'aime bien le camion qui débarque devant la porte, par contre. Un vélo à plat, c'est exactement le truc qu'on ne trimballe jamais chez le réparateur et qui finit sa vie dans le couloir.",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T20:48:55Z",
+ "updated": "2026-12-10T20:51:41Z",
  "mind": {
-  "pursuing": "premier contact avec Théo, le laisser parler et voir ce qu'il aime",
-  "t": 1796935735.903655
+  "pursuing": "Théo, ex-prof devenu réparateur à domicile ; le laisser raconter le « j'ai craqué » s'il en a envie, blague sur la pluie",
+  "t": 1796935901.1980443
  },
  "draft": "",
  "doing": null,
@@ -43,7 +89,7 @@
   "v": 0.27,
   "e": 0.99,
   "tone": "warm",
-  "ti": 0.64
+  "ti": 0.65
  },
  "view": null,
  "luck": null,
