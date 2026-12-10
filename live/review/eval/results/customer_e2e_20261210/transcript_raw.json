@@ -296,12 +296,12 @@
   "en": "in a good mood ☀️"
  },
  "km": "happy",
- "kwhy": "promised CAP check in 24h; real pace is ~6h behind existing load, 0 steps left, restarts in 42 min; must find alternativ",
+ "kwhy": "",
  "kf": {
   "v": 0.27,
-  "e": 0.87,
+  "e": 0.99,
   "tone": "warm",
-  "ti": 0.63
+  "ti": 0.69
  },
  "view": null,
  "luck": null,
