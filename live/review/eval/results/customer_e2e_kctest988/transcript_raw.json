@@ -62,20 +62,59 @@
    "one": true,
    "event": false,
    "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796944318,
+   "text": "Ils ne se parlent pas, non. Mon neveu a monté le site, et normalement je retire à la main dans la caisse ce qui part en ligne. Normalement. Le problème c'est que mon comptable veut un inventaire propre au 31 décembre, et moi je n'ai pas le temps de compter 90 références un par un en pleine période de Noël. J'ai sorti les deux listes en fichier ce soir, mais les références ne sont même pas écrites pareil d'un côté et de l'autre.",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 83
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796944409,
+   "text": "Le « normalement » s'entend d'ici. En pleine période de Noël, retirer à la main chaque vente en ligne, c'est une erreur garantie de temps en temps, pas un défaut de votre part.\n\nEnvoyez-moi les deux fichiers avec le + en bas, à côté de la zone où vous écrivez. Je rapproche les références même écrites différemment, et je vous rends une seule liste : celles où caisse et site sont d'accord, et celles qui divergent, avec l'écart.\n\nVous n'aurez probablement pas 90 articles à compter. Là où les deux chiffres se recoupent, on peut raisonnablement leur faire confiance. Il ne restera à compter que les articles qui divergent, ce qui se fait en une heure avant l'ouverture plutôt qu'en une semaine.",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": "",
+   "ui": "att"
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T23:11:15Z",
+ "updated": "2026-12-10T23:14:18Z",
  "mind": {
-  "pursuing": "écart de stock caisse/site : savoir s'ils sont synchronisés, tester un article ; rien à vendre, elle jauge si je suis utile",
-  "t": 1796944275.5149376
+  "pursuing": "vouvoiement ; attendre ses deux fichiers, rapprocher les références, puis la liste des articles à compter avant le 31/12 ; plus tard, éviter que ça recommence (synchronisation caisse/site)",
+  "t": 1796944410.4074943
  },
  "draft": "",
  "doing": null,
  "quick": null,
  "whop_card": true,
- "jobs": [],
+ "jobs": [
+  {
+   "id": "m8cc3f626",
+   "title": "",
+   "stage": "",
+   "new": true,
+   "eta": 1796944461,
+   "status": "open",
+   "watch": false,
+   "t": 1796944461,
+   "plan": [],
+   "step": 0,
+   "end": 0,
+   "what": "rapprocher les deux fichiers et rendre une liste des écarts caisse/site"
+  }
+ ],
  "orders": [],
  "paypal_me": "kryausa",
  "decisions_v": [],
@@ -87,9 +126,9 @@
  "kwhy": "your replies are coming slowly {\"reply_s\": 42.4}",
  "kf": {
   "v": 0.34,
-  "e": 0.57,
+  "e": 0.4,
   "tone": "warm",
-  "ti": 0.59
+  "ti": 0.58
  },
  "view": null,
  "luck": null,
