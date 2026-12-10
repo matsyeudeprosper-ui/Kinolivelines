@@ -2,7 +2,7 @@
  "id": "kctest989_1796935699167",
  "lang": "fr",
  "created": "2026-12-10T20:48:19Z",
- "status": "thinking",
+ "status": "ready",
  "robot": null,
  "robot_id": null,
  "rev": 0,
@@ -192,31 +192,76 @@
     "refers": null,
     "words": 69
    }
+  },
+  {
+   "role": "ai",
+   "t": 1796936342,
+   "text": "Deal. 25 boîtes pour 15 €, chacune avec la bonne personne et une phrase d'accroche faite pour elle. Et merci pour les étudiants fauchés, je leur dirai que c'est grâce au réparateur sous la pluie 😄\n\nUne seule réserve : si je ne trouve pas 25 boîtes qui montrent vraiment qu'elles ont des vélos, je ne bourre pas la liste avec du vide. Je te dis combien j'en ai trouvé et on ajuste le prix.\n\nTu l'as demain avant midi. Je commence dès que le paiement est validé.",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "pay",
+   "t": 1796936353,
+   "pay": {
+    "ref": "2aecadc27d",
+    "eur": 15.0,
+    "what": "25 entreprises de la métropole nantaise (Nantes, Saint-Herblain, Rezé, Carquefou, Orvault...) avec vélos de fonction ou forfait mobilités affiché, pour chacune ",
+    "url": "https://kino.owltrader.duckdns.org/pay/2aecadc27d/2c3fd5fcde73d8886b5c",
+    "mid": null,
+    "third": 0.0,
+    "fee": 15.0,
+    "monthly": false,
+    "local": null,
+    "domain": null,
+    "status": "waiting",
+    "after": false
+   }
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T20:58:33Z",
+ "updated": "2026-12-10T20:59:13Z",
  "mind": {
-  "pursuing": "attendre son choix (10 payant ou gratuit à partir de demain 11h) ; ne pas pousser",
-  "t": 1796936240.5590193
+  "pursuing": "attendre le paiement ; livrer 25 boîtes demain avant midi, honnête si moins ; demander demain comment s'est passé le message au gars aux 6 vélos",
+  "t": 1796936342.71932
  },
- "draft": "…",
+ "draft": "",
  "doing": null,
  "quick": null,
  "whop_card": true,
  "jobs": [],
- "orders": [],
+ "orders": [
+  {
+   "ref": "2aecadc27d",
+   "what": "25 entreprises de la métropole nantaise (Nantes, Saint-Herblain, Rezé, Carquefou, Orvault...) avec vélos de fonction ou forfait mobilités affiché, pour chacune ",
+   "eur": 15.0,
+   "third": 0,
+   "fee": 15.0,
+   "url": "https://kino.owltrader.duckdns.org/pay/2aecadc27d/2c3fd5fcde73d8886b5c",
+   "status": "waiting",
+   "i": 17,
+   "t": 1796936353,
+   "until": 1797541153,
+   "expired": false
+  }
+ ],
  "paypal_me": "kryausa",
  "decisions_v": [],
- "kst": null,
- "km": "focus",
+ "kst": {
+  "fr": "de bonne humeur ☀️",
+  "en": "in a good mood ☀️"
+ },
+ "km": "happy",
  "kwhy": "",
  "kf": {
   "v": 0.27,
-  "e": 0.86,
+  "e": 0.81,
   "tone": "warm",
-  "ti": 0.73
+  "ti": 0.72
  },
  "view": null,
  "luck": null,

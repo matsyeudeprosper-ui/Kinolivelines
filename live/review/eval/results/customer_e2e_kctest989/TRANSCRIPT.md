@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-10 20:58:41 UTC. Chat status: thinking. Messages: 16.
+Written at 2026-12-10 21:00:54 UTC. Chat status: ready. Messages: 18.
 
 ---
 **1. KINO** - 2026-12-10 20:48:55 UTC / 14:48 app
@@ -290,6 +290,47 @@ Written at 2026-12-10 20:58:41 UTC. Chat status: thinking. Messages: 16.
   "short": false,
   "refers": null,
   "words": 69
+ }
+}
+```
+
+---
+**17. KINO** - 2026-12-10 20:59:02 UTC / 14:59 app (+69 s)
+
+> Deal. 25 boîtes pour 15 €, chacune avec la bonne personne et une phrase d'accroche faite pour elle. Et merci pour les étudiants fauchés, je leur dirai que c'est grâce au réparateur sous la pluie 😄
+>
+> Une seule réserve : si je ne trouve pas 25 boîtes qui montrent vraiment qu'elles ont des vélos, je ne bourre pas la liste avec du vide. Je te dis combien j'en ai trouvé et on ajuste le prix.
+>
+> Tu l'as demain avant midi. Je commence dès que le paiement est validé.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": ""
+}
+```
+
+---
+**18. PAYMENT CARD** - 2026-12-10 20:59:13 UTC / 14:59 app (+11 s)
+
+```json
+{
+ "pay": {
+  "ref": "2aecadc27d",
+  "eur": 15.0,
+  "what": "25 entreprises de la métropole nantaise (Nantes, Saint-Herblain, Rezé, Carquefou, Orvault...) avec vélos de fonction ou forfait mobilités affiché, pour chacune ",
+  "url": "https://kino.owltrader.duckdns.org/pay/2aecadc27d/2c3fd5fcde73d8886b5c",
+  "mid": null,
+  "third": 0.0,
+  "fee": 15.0,
+  "monthly": false,
+  "local": null,
+  "domain": null,
+  "status": "waiting",
+  "after": false
  }
 }
 ```
