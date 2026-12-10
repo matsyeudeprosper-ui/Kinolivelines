@@ -8,7 +8,8 @@ import io, json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import customer_e2e as E
 
-OUT = os.path.join(E.LIVE, "review", "eval", "results", "customer_e2e_20261210")
+OUT = os.path.join(E.LIVE, "review", "eval", "results", sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else "customer_e2e_20261210")
+WHO = sys.argv[sys.argv.index("--who") + 1] if "--who" in sys.argv else "CAMILLE (customer)"
 
 
 def main():
@@ -17,7 +18,7 @@ def main():
     c = E.call("chat_get?id=" + cid)
     os.makedirs(OUT, exist_ok=True)
     json.dump(c, open(os.path.join(OUT, "transcript_raw.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    who = {"ai": "KINO", "user": "CAMILLE (customer)", "pay": "PAYMENT CARD", "sys": "SYSTEM LINE", "file": "FILE", "result": "RESULT"}
+    who = {"ai": "KINO", "user": WHO, "pay": "PAYMENT CARD", "sys": "SYSTEM LINE", "file": "FILE", "result": "RESULT"}
     L = ["# Raw conversation - test account %s, chat %s" % (E.UID, cid), "",
          "Written by customer_e2e_transcript.py straight from the app's chat_get (the same data the app shows).",
          "Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.",
