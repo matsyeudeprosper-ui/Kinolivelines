@@ -16,14 +16,60 @@
    "one": true,
    "event": true,
    "ekind": "FIRST MEETING - Odile just opened Kino Chat for the very first time and is here right now;"
+  },
+  {
+   "role": "user",
+   "t": 1796944152,
+   "text": "Bonsoir. Ni l'un ni l'autre, je fais mes comptes. Ma fille m'a dit d'essayer votre truc, je ne suis pas très convaincue par ces machins d'intelligence artificielle.",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 27
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796944202,
+   "text": "Méfiante, ça se défend. Je suis bien une IA, et votre fille... enfin ta fille ne t'a pas envoyée chez un expert-comptable à nœud papillon.\n\nFais tes comptes tranquille. Si une ligne refuse de tomber juste, tu me la lances, et tu jugeras le machin sur pièces.",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
+  },
+  {
+   "role": "user",
+   "t": 1796944247,
+   "text": "On peut se vouvoyer, si ça ne vous dérange pas. Ce ne sont pas des lignes, c'est tout mon stock qui ne tombe pas juste. J'ai une boutique de fournitures pour la poterie et depuis qu'on a mis la boutique en ligne en septembre, la caisse dit une chose et le site en dit une autre.",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 56
+   }
+  },
+  {
+   "role": "ai",
+   "t": 1796944275,
+   "text": "Va pour le vous. Tout le stock, à minuit, je comprends la tête que fait la soirée.\n\nLa caisse et le site se parlent-ils, ou chacun compte dans son coin ? S'ils ne se parlent pas, chaque vente d'un côté reste invisible de l'autre, et l'écart grossit depuis septembre sans que vous ayez fait la moindre erreur.\n\nEt n'attaquez pas tout cette nuit. Prenez un seul article qui cloche, un pot d'émail par exemple : comptez-le en rayon, puis comparez avec les deux chiffres. Lequel des deux a raison nous dira déjà par où ça fuit.",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": false,
+   "ekind": ""
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T23:08:04Z",
+ "updated": "2026-12-10T23:11:15Z",
  "mind": {
-  "pursuing": "première rencontre avec Odile, minuit chez elle : la laisser venir, voir ce qui l'amène sans supposer.",
-  "t": 1796944084.7137413
+  "pursuing": "écart de stock caisse/site : savoir s'ils sont synchronisés, tester un article ; rien à vendre, elle jauge si je suis utile",
+  "t": 1796944275.5149376
  },
  "draft": "",
  "doing": null,
@@ -38,12 +84,12 @@
   "en": "in a good mood ☀️"
  },
  "km": "happy",
- "kwhy": "",
+ "kwhy": "your replies are coming slowly {\"reply_s\": 42.4}",
  "kf": {
-  "v": 0.36,
-  "e": 0.99,
+  "v": 0.34,
+  "e": 0.57,
   "tone": "warm",
-  "ti": 0.6
+  "ti": 0.59
  },
  "view": null,
  "luck": null,
