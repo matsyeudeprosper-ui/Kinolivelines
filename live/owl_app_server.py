@@ -17609,7 +17609,7 @@ def _chat_job_quote(cid, user, c, v, renews=None):
         return
     try:                                              # 2026-12-07 MONETISATION V2: the floor is enforced in code, not only in his prompt
         import kino_economy as _KEq                   # 2026-12-07 (owner): execution + revisions + others + payment fee + margin;
-        _qok, _qf, _qest = _KEq.check_quote_full(eur, third, monthly=monthly)   # FAILS CLOSED - no validation, no card
+        _qok, _qf, _qest = _KEq.check_quote_full(eur, third, monthly=monthly, uid=[user.get("id"), _person(user.get("id"))])   # FAILS CLOSED - no validation, no card
     except Exception as _qe:
         _qok, _qf, _qest = False, None, {"error": str(_qe)[:200]}
     if _qf is None:
@@ -17638,9 +17638,18 @@ def _chat_job_quote(cid, user, c, v, renews=None):
         _KO._log(cid, "QUOTE_UNDER_FLOOR", "%.2f EUR < floor %.2f (tiers %.2f): %s" % (eur, _qf, third, what[:80]))
         try:
             import kino_missions as _KMq
-            _KMq.feedback(user.get("id"), "My price card \"%s\" at %.2f EUR was NOT created: under my floor of %.2f EUR (what goes to others "
-                          "+ my minimum fee). I must re-quote at least %.2f EUR or offer a smaller scope - never say the card is there."
-                          % (what[:80], eur, _qf, _qf))
+            if (_qest or {}).get("guest_pass"):          # 2026-12-10 owner: a guest pays only the money for others (+ card fee)
+                import math as _mq
+                _KMq.feedback(user.get("id"), ("My price card \"%s\" at %.2f EUR was NOT created: for this person a card carries only "
+                              "the money paid to others plus the payment fee - with %.2f EUR for others it must be exactly %d EUR "
+                              "(#prix %d | what | tiers %.2f). My own work stays free. Never say the card is there." %
+                              (what[:80], eur, third, _mq.ceil(_qf), _mq.ceil(_qf), third)) if third > 0 else
+                              ("My price card \"%s\" was NOT created: my own work is free for this person; a card is only for "
+                               "money paid to others (tiers). Never say the card is there." % what[:80]))
+            else:
+                _KMq.feedback(user.get("id"), "My price card \"%s\" at %.2f EUR was NOT created: under my floor of %.2f EUR (what goes to others "
+                              "+ my minimum fee). I must re-quote at least %.2f EUR or offer a smaller scope - never say the card is there."
+                              % (what[:80], eur, _qf, _qf))
         except Exception:
             pass
         _frq = _rc().member_lang(c, "fr") != "en"

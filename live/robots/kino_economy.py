@@ -372,8 +372,11 @@ def card_rail_measured():
     return {"n": len(P), "pct": pct_amt / gross, "fixed_eur": max(fixed), "tax_pct": max(tax)}
 
 
-def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None):
-    """the floor of an honest price for this job, every part shown. Raises on bad input (the caller fails closed)."""
+def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None, guest_pass=False):
+    """the floor of an honest price for this job, every part shown. Raises on bad input (the caller fails closed).
+    guest_pass (owner 2026-12-10, his guests): their talk and Kino's own work are free, but money paid to OTHERS is not -
+    the card then carries only that money plus the payment fee and tax: no work, no margin, no minimum fee, no floor
+    price, and it must not be more than that (rounded up to the euro). A guest card with nothing for others is refused."""
     eur, third = float(eur), float(third_eur or 0)
     if not eur > 0 or third < 0 or third > eur + 1e-9:
         raise ValueError("bad price %.2f / third %.2f" % (eur, third))
@@ -386,11 +389,13 @@ def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None)
     usd_eur = 1.0 / (_usd(1, "EUR") or 1.08)
     meas, n = _measured_exec_usd(cmap)
     exec_usd = float(cost_usd) if cost_usd else max(float(Q["exec_usd_min"]), meas or 0.0)
+    if guest_pass:
+        exec_usd = 0.0
     exec_eur = exec_usd * usd_eur
     rev_eur = exec_eur * float(Q["revision_share"]) * float(Q["expected_revisions"])
     margin = float(C["min_margin_pct"]) / 100.0
     own = (exec_eur + rev_eur) * (1 + margin)
-    min_fee = float(C["min_fee_over_third_eur"]) if third > 0 else 0.0
+    min_fee = float(C["min_fee_over_third_eur"]) if third > 0 and not guest_pass else 0.0
     pct, fixed, tax = float(Q["payment_fee_pct"]) / 100.0, float(Q["payment_fee_fixed_eur"]), float(Q["tax_pct"]) / 100.0
     _rail = card_rail_measured()               # real card payments seen: the price must hold on what they really cost
     if _rail:
@@ -398,10 +403,16 @@ def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None)
     # price P must cover: own work with margin + money for others + the minimum fee + the payment fee and tax taken from P
     need = own + third + min_fee + fixed
     floor = max(float(C["min_price_eur"]), need / max(0.05, 1 - pct - tax))
+    if guest_pass:
+        floor = need / max(0.05, 1 - pct - tax)
     fee_at_price = eur * pct + fixed
     tax_at_price = eur * tax
     profit = eur - fee_at_price - tax_at_price - third - exec_eur - rev_eur
-    return {"price_eur": round(eur, 2), "floor_eur": round(floor, 2), "ok": eur + 1e-9 >= floor,
+    ok = eur + 1e-9 >= floor
+    if guest_pass:
+        import math
+        ok = third > 0 and floor - 0.01 <= eur <= math.ceil(floor) + 1e-9
+    return {"price_eur": round(eur, 2), "floor_eur": round(floor, 2), "ok": ok, "guest_pass": bool(guest_pass),
             "execution_eur": round(exec_eur, 2), "revisions_eur": round(rev_eur, 2), "external_eur": round(third, 2),
             "payment_fee_eur": round(fee_at_price, 2), "tax_eur": round(tax_at_price, 2), "margin_pct": C["min_margin_pct"],
             "expected_profit_eur": round(profit, 2), "monthly": bool(monthly),
@@ -424,10 +435,10 @@ def check_quote(eur, third_eur=0.0, cost_usd=None, monthly=False):
         return False, None
 
 
-def check_quote_full(eur, third_eur=0.0, cost_usd=None, monthly=False):
-    """(ok, floor, breakdown or {"error": ...}) - fails closed"""
+def check_quote_full(eur, third_eur=0.0, cost_usd=None, monthly=False, uid=None):
+    """(ok, floor, breakdown or {"error": ...}) - fails closed. uid = the person: a guest's card = money for others only"""
     try:
-        b = quote_breakdown(eur, third_eur, cost_usd, monthly)
+        b = quote_breakdown(eur, third_eur, cost_usd, monthly, guest_pass=any(guest(u) for u in (uid if isinstance(uid, (list, tuple)) else [uid]) if u))
         return bool(b["ok"]), b["floor_eur"], b
     except Exception as e:
         return False, None, {"error": str(e)[:200]}
@@ -603,10 +614,15 @@ def block(uid=""):
     try:
         C = cfg()
         if guest(uid):
-            return ("THIS PERSON IS YOUR GUEST (the owner's decision, for now - private, never explained as a rule): everything is "
-                    "free for them - talk, help and real jobs alike. Do the work they ask as you would a paid one, with the same care "
-                    "and the same checks, and never bring up a price, a quote, a limit or a payment with them. What stays true for "
-                    "everyone: money paid to OTHERS (a helper, a purchase) still needs the owner's yes before it is spent.")
+            return ("THIS PERSON IS YOUR GUEST (the owner's decision, for now - private, never explained as a rule): talking with you "
+                    "and your own work for them (missions, research, writing, their site, any job you do yourself) are free, with no "
+                    "limit - do it with the same care and checks as a paid job and never bring up a price for it. ONE exception, as "
+                    "for everyone: anything that needs real money paid to someone else (a domain, a helper, a purchase, printing, "
+                    "delivery, ads, a paid service) is theirs to pay. For that part only, before anything is ordered: tell them what "
+                    "it is and what it really costs, and put a price card with exactly that money for others (#prix <total> | <what> "
+                    "| tiers <cost>) - the card adds only the payment fee, nothing for you. Nothing is bought before their payment "
+                    "is confirmed, and the owner's yes still applies to the purchase itself. Never present the free part as a favour "
+                    "they owe you.")
         if uid and uid not in OWNER_UIDS:
             ok, why = goodwill_ok(uid)
             return ("FREE OR PAID - YOUR JUDGEMENT (private, never said as numbers): talk, advice, education, simple research and small "
