@@ -29,9 +29,13 @@ List what Kino COMMITS TO DO himself after this message - firm, first person: "j
 NOT: conditionals ("si tu veux je..."), questions, offers, things already done in this message, the member's actions, generic
 "on verra", and paid work that starts ONCE THEY PAY ("I do it all once it's paid", a quote with a payment button) - that is an
 offer until paid, not a promise for now (12/11: a quoted website was marked broken 13 min later). Nothing firm = empty list.
-kind: test = start a robot test | build = build or change a TRADING ROBOT only (never a website, a text, a domain) | show = put something on a chart | check = look into
+kind: test = start a TRADING ROBOT test (only when a trading robot is what is being talked about; a code like "T3" may be a
+flat, a room, a level - never guess a test from it) | build = build or change a TRADING ROBOT only (never a website, a text, a domain) | show = put something on a chart | check = look into
 something and come back | tell = tell them when something happens later | other.
-minutes = when it must be kept: as Kino said; else test 3, build 10, show 2, check 10, tell 1440, other 30.
+A subject simply left for another time ("on en parle demain", "le T3 c'est au réveil", "we pick this up tomorrow") is NOT
+something Kino commits to DO - no item.
+minutes = when it must be kept: as Kino said (a vague later time like "au réveil", "demain", "tonight" = the real hours until
+then, never the short default); else test 3, build 10, show 2, check 10, tell 1440, other 30.
 what: in the member's language, at most 12 words, the thing itself ("lancer le test du robot Nasdaq").
 asked = true only if the member asked for this work or it answers a need they raised; false if it is Kino's own idea, curiosity
 or side interest (2026-12-05: Kino's own "I want to see if the gold spread widens" became a job pushed to a member who never asked).
@@ -552,6 +556,17 @@ def tick(H):
             continue
         try:
             c = H["chat"](x["cid"]) or {}
+            # 2026-12-10 (watch, pekos: "le T3, c'est au réveil" - a FLAT - was read as a robot test, due in 6 min, then marked
+            # BROKEN and Kino blamed himself): a test/build promise in a chat with no trading robot and no test record cannot be
+            # judged by robot evidence. It becomes an ordinary promise ("other"): the work link and lapse() judge it, a day on.
+            if not c.get("robot") and not _test_evidence(c, x["t"] - 6 * 3600):
+                def _rekind(d, x=x):
+                    for y in d["items"]:
+                        if y["id"] == x["id"] and y["status"] == "open":
+                            y["kind"] = "other"
+                            y["due"] = max(float(y["due"]), float(y["t"]) + 12 * 3600)
+                _mut(_rekind)
+                continue
             if _awaits_payment(c, x["t"]):                # 12/11: quoted paid work starts once paid - not broken, not retried
                 resolve(x["cid"], x["id"], "blocked", "waits for their payment")
                 continue
