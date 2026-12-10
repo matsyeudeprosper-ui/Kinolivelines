@@ -257,12 +257,12 @@
   "en": "in a good mood ☀️"
  },
  "km": "happy",
- "kwhy": "",
+ "kwhy": "your replies are coming slowly {\"reply_s\": 29.3}",
  "kf": {
-  "v": 0.27,
-  "e": 0.8,
+  "v": 0.29,
+  "e": 0.59,
   "tone": "warm",
-  "ti": 0.7
+  "ti": 0.69
  },
  "view": null,
  "luck": null,
