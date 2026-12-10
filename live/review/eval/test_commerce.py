@@ -86,5 +86,34 @@ check("commercial prospecting lands in C", a["C"]["plan_equiv_usd"] == 4.0, a["C
 # 7. member prompt block: catalogue + no later service offered as live
 blk = KC.block()
 check("member block lists live prices and a NOT SOLD YET line", "59" in blk and "NOT SOLD YET" in blk.upper(), blk[:200])
+# 8. local currency: a fixed peg needs no network; an unknown code gives no rate (euros only, never a guess)
+la = E.local_amount(59, "XOF")
+check("XOF shown at the fixed peg", la and la["amount"] == round(59 * 655.957) and "peg" in la["src"], la)
+check("an unknown currency gives no rate", E.local_amount(59, "ZZZ") is None)
+
+# 9. past price cards -> pricing record + lived cases (synthetic store; old cards without a service are left out)
+import tempfile
+import kino_university as KU
+_ef = tempfile.mktemp(suffix=".json")
+_now = time.time()
+json.dump({"invoices": [
+    {"kind": "chatjob", "service": "site_create", "usd": 59, "status": "paid", "t": _now - 86400, "uid": "s1", "quote": {"floor_eur": 27.7}},
+    {"kind": "chatjob", "service": "site_create", "usd": 79, "status": "cancelled", "why": "too expensive for them", "t": _now - 3600, "uid": "s2"},
+    {"kind": "chatjob", "service": "leads_50", "usd": 29.99, "status": "waiting", "t": _now - 9 * 86400, "uid": "s3"},
+    {"kind": "chatjob", "service": "leads_50", "usd": 29.99, "status": "waiting", "t": _now - 3600, "uid": "s4"},
+    {"kind": "chatjob", "usd": 9, "status": "cancelled", "t": _now - 3600, "uid": "s5"}]}, open(_ef, "w"))
+R = KC.quote_record(path=_ef)
+check("record counts won / lost / left unpaid / open per service",
+      R.get("site_create", {}).get("paid") == 1 and R["site_create"]["cancelled"] == 1 and R.get("leads_50", {}).get("unpaid") == 1
+      and R["leads_50"]["open"] == 1 and "other" not in R, R)
+_old = KC.EARN
+KC.EARN = _ef
+try:
+    Q = KU._quote_cases()
+finally:
+    KC.EARN = _old
+    os.remove(_ef)
+check("closed cards become lived cases (won 1, lost 2), open ones wait", sorted(c["outcome"] for c in Q) == ["lost", "lost", "won"], Q)
+
 print("\n%d ok, %d failed" % (OK, FAIL))
 sys.exit(1 if FAIL else 0)

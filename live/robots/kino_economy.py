@@ -1067,3 +1067,28 @@ def accounts(days=1.0, now=None):
     out["plan_rate"] = plan_rate()
     out["names"] = ACCOUNTS
     return out
+
+
+# 2026-12-10 commercial model point 12 (international): the card is charged in EUR (the Whop rail, fees known); the person
+# also sees their own currency at a VERIFIED rate - the ECB reference rate (kino_crawl.fx, cached a day) or a fixed legal peg.
+# No rate we can verify -> no local figure at all (never a guessed one).
+PEGS = {"XOF": 655.957, "XAF": 655.957, "KMF": 491.96775, "CVE": 110.265, "BAM": 1.95583, "DKK": None}
+
+
+def local_amount(eur, cur):
+    """-> {"cur", "amount", "rate", "src", "day"} or None"""
+    cur = str(cur or "").upper().strip()[:3]
+    if not cur or cur == "EUR" or not cur.isalpha():
+        return None
+    r, src = PEGS.get(cur), "fixed peg to the euro"
+    if r is None:
+        try:
+            import kino_crawl as KCr
+            r, src = KCr.fx("EUR", cur), "ECB reference rate"
+        except Exception:
+            r = None
+    if not r:
+        return None
+    a = float(eur) * float(r)
+    a = round(a) if a >= 100 else round(a, 2)
+    return {"cur": cur, "amount": a, "rate": round(float(r), 6), "src": src, "day": time.strftime("%Y-%m-%d", time.gmtime())}

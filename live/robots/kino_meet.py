@@ -84,7 +84,7 @@ def _kv_prices():
         out = []
         for x in d.get("services") or []:
             p = x.get("price_eur") if x.get("price_eur") is not None else x.get("from_eur")
-            if p is None:
+            if p is None or x.get("status") == "later":   # 2026-12-10: only services the catalogue says are live
                 continue
             out.append("- %s: %s%s EUR%s" % (x.get("name"), "" if x.get("price_eur") is not None else "from ", p,
                                              (" a " + x["per"]) if x.get("per") else ""))

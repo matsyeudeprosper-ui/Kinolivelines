@@ -82,7 +82,7 @@ LOOKS = {
 SCREEN = (
     ("nav", "Menu", "la liste de tous les volets (c'est ce qu'ouvrent les trois points)"),
     ("now", "En ce moment", "ton état du moment, ce que tu travailles, sa mission en cours, ce que montre ta sphère"),
-    ("jobs", "Missions", "ses missions : en cours, à régler, terminées, et ce que tu lui as remis"),
+    ("jobs", "Missions", "ses missions : en cours, à régler, terminées, et ce que tu lui as remis - pour chacune le prix convenu (et sa monnaie à lui au taux du jour si tu l'as donnée), le paiement, où en est le travail (étapes) et les fichiers livrés"),
     ("learn", "Apprentissage", "ce que tu apprends : expériences vécues, leçons proposées et validées, ce que tu travailles"),
     ("mem", "Mémoire", "ce que tu retiens d'elle, et d'elle seule ; un crayon pour te corriger, une croix pour que tu oublies"),
     ("threads", "Sujets", "les sujets que vous suivez ensemble dans le temps (ses études, un projet, un débat, sa vie, et ce que tu lui "

@@ -1227,7 +1227,40 @@ def _lived_cases():
                 C.append({"kind": "deal", "id": str(x.get("id")), "uid": str(x.get("uid") or ""), "names": [x.get("name"), x.get("ref")],
                           "outcome": x["status"], "t": float(x.get("t") or 0),
                           "story": "THE DEAL: %s\nHOW IT ENDED: %s (work: %s)" % (str(x.get("scope") or "")[:800], x["status"], x.get("work") or "-")})
+        C += _quote_cases()
     return [c for c in C if not str(c.get("uid") or "").startswith(("kctest", "probe"))]
+
+
+def _quote_cases(now=None):
+    """2026-12-10 (commercial model point 13): his closed price cards - paid, cancelled (with his reason) or left unpaid - so
+    won and lost quotes become lessons through the same pipeline (anonymous, validated, real-world-proven only by lived cases)"""
+    now = now or time.time()
+    try:
+        import kino_catalogue as KC
+        inv = (_jr(KC.EARN, {}) or {}).get("invoices") or []
+    except Exception:
+        return []
+    out = []
+    for x in inv:
+        if x.get("kind") != "chatjob" or "service" not in x:      # only cards made under the 12-10 model
+            continue
+        st, t = x.get("status"), float(x.get("t") or 0)
+        if st in ("paid", "verified"):
+            end = "won: they paid"
+        elif st in ("cancelled", "refunded"):
+            end = "lost: card %s (reason: %s)" % (st, x.get("why") or "none given")
+        elif st == "waiting" and now - t > KC.UNPAID_DAYS * 86400:
+            end = "lost: left unpaid for %d+ days" % KC.UNPAID_DAYS
+        else:
+            continue
+        q, c = x.get("quote") or {}, KC.BY_KEY.get(x.get("service") or "")
+        out.append({"kind": "quote", "id": str(x.get("ref")), "uid": str(x.get("uid") or ""), "names": [x.get("name")],
+                    "outcome": end.split(":")[0], "t": float(x.get("paid_t") or t),
+                    "story": "A PRICE CARD I GAVE: %s\nSERVICE: %s (reference price %s EUR)\nMY PRICE: %s EUR (my floor %s EUR)%s\n"
+                             "HOW IT ENDED: %s" % (str(x.get("what") or "")[:300], x.get("service") or "not in the catalogue",
+                                                   c["eur"] if c else "-", x.get("usd"), q.get("floor_eur", "-"),
+                                                   " - pay after" if x.get("after") else "", end)})
+    return out
 
 
 def _anon_ok(j, case):

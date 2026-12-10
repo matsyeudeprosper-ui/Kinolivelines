@@ -17617,6 +17617,24 @@ def _chat_job_quote(cid, user, c, v, renews=None):
     _effort = _ef.group(1).strip().lower() if _ef else None
     if _ef:
         what = (what[:_ef.start()] + what[_ef.end():]).strip(" |")[:120] or "Kino"
+    # 2026-12-10 (international): "| devise XOF" - the card is charged in EUR, the person also sees their currency at a
+    # verified rate (ECB or a fixed peg, kino_economy.local_amount); no verified rate -> no local figure, never a guess
+    _dv = re.search(r"\|\s*(?:devise|currency)\s*:?\s*([a-z]{3})\s*(?=\||$)", what, re.I)
+    _local = None
+    if _dv:
+        what = (what[:_dv.start()] + what[_dv.end():]).strip(" |")[:120] or "Kino"
+        try:
+            import kino_economy as _KEl
+            _local = _KEl.local_amount(eur, _dv.group(1))
+        except Exception:
+            _local = None
+        if not _local:
+            try:
+                import kino_missions as _KMl
+                _KMl.feedback(user.get("id"), "No verified exchange rate for %s: the card shows euros only - say it in euros "
+                              "(never guess a conversion)." % _dv.group(1).upper())
+            except Exception:
+                pass
     if not 2 <= eur <= 1000:                          # 12-10: up to kino_pay's cap (was a silent 500)
         _KO._log(cid, "QUOTE_OUT_OF_RANGE", "%.2f EUR" % eur)
         try:
@@ -17717,7 +17735,7 @@ def _chat_job_quote(cid, user, c, v, renews=None):
                       lang=_rc().member_lang(c, "fr"), name=user.get("name") or user.get("id"), monthly=monthly, renews=renews or "",
                       service=_kind or "", quote={k: (_qest or {}).get(k) for k in ("floor_eur", "expected_profit_eur", "execution_eur",
                                                   "revisions_eur", "contingency_eur", "own_cash_eur", "payment_fee_eur", "tax_eur",
-                                                  "plan_rate", "compute_plan_equiv_usd")})
+                                                  "plan_rate", "compute_plan_equiv_usd")}, local=_local)
     if _pc.get("key"):
         try:
             _KMp.precheck_bind(_pc["key"], ref)        # the hold waits 48 h for the payment; the paid job takes it over
@@ -17793,6 +17811,7 @@ def _chat_job_quote(cid, user, c, v, renews=None):
     _omid = renews or _omid
     _chat_mut(cid, lambda cc: _chat_msg(cc, "pay", pay={"ref": ref, "eur": eur, "what": what, "url": url, "mid": _omid,
                                                         "third": round(third, 2), "fee": round(eur - third, 2), "monthly": monthly,
+                                                        "local": _local,
                                                         "status": ("owed" if _done else "trust") if after else "waiting", "after": after}))
     if after and not _done:
         try:

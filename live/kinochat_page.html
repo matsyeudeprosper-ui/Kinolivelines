@@ -1177,6 +1177,8 @@ function gigSh(){post('gig_optin',{get:1}).then(function(j){var on=j&&j.on;
  $('gon').onclick=function(){post('gig_optin',{on:1,city:$('gcity').value.trim(),skills:$('gsk').value.trim(),email:$('gem').value.trim(),kind:$('gkind').value,country:$('gcountry').value.trim(),langs:$('glang').value.trim(),payout:$('gpay').value.trim()}).then(function(){shClose();toast(T('C’est noté ! Kino te proposera des missions ici.','Noted! Kino will offer you tasks here.'))})};
  if($('goff'))$('goff').onclick=function(){post('gig_optin',{on:0}).then(function(){shClose();toast(T('C’est noté.','Noted.'))})}})}
 function eu(x){var n=Math.round(Number(x||0)*100)/100;return (n%1?n.toFixed(2):String(n)).replace('.',EN?'.':',')+' €'}
+// 2026-12-10 (international): their own currency at a verified rate, shown beside the euro price (charged in EUR)
+function loc(p){var l=p&&p.local;if(!l||!l.amount)return '';var a=Number(l.amount);return '≈ '+a.toLocaleString(EN?'en-GB':'fr-FR')+' '+esc(l.cur)}
 function payCard(m,i){var p=m.pay||{},st=p.status||'waiting',eur=String(p.eur).replace('.',EN?'.':',');
  if(st==='waiting'&&m.t&&Date.now()/1000>m.t+(Number(p.third||0)>0?86400:7*86400))st='expired';
  // 2026-11-14 (owner: modern, professional, Kino's fee clearly stated): label + status, what, breakdown, total, then paying
@@ -1185,7 +1187,7 @@ function payCard(m,i){var p=m.pay||{},st=p.status||'waiting',eur=String(p.eur).r
  var rows=third>0?'<div class="rw"><span>'+T('Réservation / achat (payé pour toi)','Booking / purchase (paid for you)')+'</span><span>'+eu(third)+'</span></div><div class="rw"><span>'+T('Frais de service Kino','Kino service fee')+'</span><span>'+eu(fee)+'</span></div>'
    :'<div class="rw"><span>'+T('Service Kino','Kino service')+'</span><span>'+eu(p.eur)+'</span></div>';
  return '<div class="m gap"><div class="payc order'+(st==='cancelled'?'" style="opacity:.55':'')+(st==='paid'||st==='delivered'||st==='trust'?' ok':'')+'"><div class="oh"><span class="ol">💼 '+T('Ta commande','Your order')+'</span><span class="pill '+pill[1]+'">'+pill[0]+'</span></div><div class="pt">'+esc(p.what)+'</div>'+
-  '<div class="br">'+rows+'<div class="rt"><span>'+T('Total','Total')+'</span><b>'+eu(p.eur)+'</b></div></div><div class="ft">'+
+  '<div class="br">'+rows+'<div class="rt"><span>'+T('Total','Total')+'</span><b>'+eu(p.eur)+'</b></div>'+(loc(p)?'<div class="rw" style="opacity:.7"><span>'+T('Dans ta monnaie (taux du jour, payé en €)','In your currency (today’s rate, paid in €)')+'</span><span>'+loc(p)+'</span></div>':'')+'</div><div class="ft">'+
   (st==='paid'?'<div class="ps">✓ '+T('Payé, merci ! Kino s’y met.','Paid, thank you! Kino is on it.')+'</div>':
    st==='cancelled'?'<div class="ps">✕ '+T('Devis annulé. Rien à payer.','Quote cancelled. Nothing to pay.')+'</div>':
    st==='refunded'?'<div class="ps">↩ '+T('Remboursé sur ton moyen de paiement (quelques jours pour le voir).','Refunded to your payment method (a few days to show).')+'</div>':
@@ -1218,13 +1220,15 @@ function fileCard(m,i){var kb=Math.max(1,Math.round((m.size||0)/1024));
 document.addEventListener('click',function(e){var b=e.target.closest('[data-fsh]');if(!b)return;var f=b.dataset.fsh,nm=b.dataset.fnm;
  fetch(fileUrl(f)).then(function(r){return r.blob()}).then(function(bl){var fl=new File([bl],nm,{type:'application/pdf'});
   if(navigator.canShare&&navigator.canShare({files:[fl]}))return navigator.share({files:[fl],title:nm});window.open(fileUrl(f),'_blank')}).catch(function(){})});
+// 2026-12-10 (commercial model point 14): each order shows where its job is - stage and steps done
+function misProg(p){var j=(C.jobs||[]).filter(function(x){return x.id===p.mid||(x.order&&x.order.ref===p.ref)})[0];if(!j)return '';var P=j.plan||[],st=Math.min(j.step||0,P.length);if(j.status==='done')return '<div class="mr" style="opacity:.75">✔ '+T('Terminé','Done')+'</div>';return '<div class="mr" style="opacity:.75"><span>'+esc(j.stage||T('En cours','In progress'))+'</span>'+(P.length?'<span>'+st+'/'+P.length+' '+T('étapes','steps')+'</span>':'')+'</div>'}
 function missions(){var M=(C&&C.msgs)||[],P=M.filter(function(m){return m.role==='pay'&&m.pay}),F=M.filter(function(m){return m.role==='file'});
  var lab={trust:T('En cours · payé après','In progress · pay after'),owed:T('Livré · à payer si satisfait','Delivered · pay if happy'),claimed_after:T('Paiement vérifié…','Checking payment…'),waiting:T('À payer','To pay'),claimed:T('Paiement vérifié…','Checking payment…'),paid:T('En cours','In progress'),delivered:T('Livré','Delivered'),cancelled:T('Annulé','Cancelled'),refunded:T('Remboursé','Refunded')};
  var h='<h3>💼 '+T('Mes missions','My jobs')+'</h3>';
  if(!P.length)h+='<p>'+T('Pas encore de mission. Parler avec Kino et tout ce qu’il écrit pour toi (CV, lettres, mails, plans) est gratuit. Une mission, c’est quand il agit pour toi : envoyer tes candidatures et suivre les réponses, poster un vrai courrier, trouver des clients, gérer tes réseaux, un site, une tâche dans la vraie vie. Il te dit le prix avant.','No jobs yet. Talking with Kino and everything he writes for you (CVs, letters, emails, plans) is free. A job is when he acts for you: sending your applications and following up, posting a real letter, finding clients, running your social media, a website, a task in the real world. He tells you the price first.')+'</p>';
  h+=P.slice().reverse().map(function(m){var p=m.pay,st=p.status||'waiting',fs=F.filter(function(f){return f.ref===p.ref});
-  return '<div class="mis"><b>'+esc(p.what)+'</b><div class="mr"><span>'+String(p.eur).replace('.',EN?'.':',')+' € · '+dayOf(m.t)+'</span><span class="tag'+(st==='paid'||st==='delivered'||st==='trust'?' ok':'')+'">'+(lab[st]||st)+'</span></div>'+
-   fs.map(function(f){return '<a href="'+fileUrl(f.file)+'" target="_blank" rel="noopener">📄 '+esc(f.name)+'</a>'}).join('<br>')+'</div>'}).join('');
+  return '<div class="mis"><b>'+esc(p.what)+'</b><div class="mr"><span>'+String(p.eur).replace('.',EN?'.':',')+' €'+(loc(p)?' ('+loc(p)+')':'')+' · '+dayOf(m.t)+'</span><span class="tag'+(st==='paid'||st==='delivered'||st==='trust'?' ok':'')+'">'+(lab[st]||st)+'</span></div>'+
+   misProg(p)+fs.map(function(f){return '<a href="'+fileUrl(f.file)+'" target="_blank" rel="noopener">📄 '+esc(f.name)+'</a>'}).join('<br>')+'</div>'}).join('');
  shOpen(h+'<button class="btn g" onclick="this.closest(\'.sh\').classList.remove(\'on\')">'+T('Fermer','Close')+'</button>')}
 
 // ---- 2026-11-08: reminders (#rappel) and what Kino knows about me

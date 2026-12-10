@@ -432,7 +432,7 @@ T = {
              ("Plan an event or a trip", "A party, a trip or a move: planned and booked. Bookings are paid on top."),
              ("Errand or field job by a helper", "Someone who goes, looks, drops off or picks up for you, where helpers are available.")]),
           ("projects", "Personal projects", [
-             ("Freelance tasks", "Writing, a CV, a cover letter, research, a document, a translation - priced before it starts."),
+             ("Freelance tasks", "Desk work taken off your hands: research with sources, contacting a company for you, a job done end to end - priced before it starts. Writing a CV, a letter or a translation stays free."),
              ("Automation and reports", "A spreadsheet or a small script that does a repetitive job for you, after a clear written scope."),
              ("Essential website, all included", "A page of your own: a portfolio, a project, an association.")]),
           ("business", "Business", [
@@ -537,7 +537,7 @@ T = {
              ("Plan an event or a trip", "Une fête, un voyage ou un déménagement : organisé et réservé. Les réservations s'ajoutent."),
              ("Errand or field job by a helper", "Quelqu'un qui va voir, dépose ou récupère pour vous, là où des aidants sont disponibles.")]),
           ("projects", "Projets personnels", [
-             ("Freelance tasks", "Écrire, un CV, une lettre de motivation, des recherches, un document, une traduction - prix fixé avant de commencer."),
+             ("Freelance tasks", "Du travail de bureau fait à votre place : des recherches sourcées, contacter une entreprise pour vous, une tâche menée jusqu'au bout - prix fixé avant de commencer. Écrire un CV, une lettre ou une traduction reste gratuit."),
              ("Automation and reports", "Un tableur ou un petit script qui fait une tâche répétitive pour vous, après un cadrage écrit clair."),
              ("Essential website, all included", "Une page à vous : un portfolio, un projet, une association.")]),
           ("business", "Entreprise", [
@@ -798,6 +798,8 @@ def home(L):
     w.append('<section id="prices" style="padding-top:20px"><div class="wrap"><div class="center rv"><span class="kicker">%s</span><h2>%s</h2></div><div class="ex3">'
              % (d["px_k"], d["px_h"]))
     for area, name, p in d["px"]:
+        if svc(name).get("status") == "later":      # 2026-12-10: only what the catalogue says is sold now
+            continue
         nm = d.get("px_names", {}).get(name, name)
         w.append('<div class="px rv"><span>%s</span><h3>%s</h3><p>%s</p><div class="pr">%s</div></div>' % (area, nm, p, price(name, L)))
     w.append('</div><p class="note center">%s</p><div class="center more"><a class="btn btn-g" href="services.html">%s &rarr;</a></div></div></section>\n'
@@ -837,6 +839,9 @@ def services(L):
              % (gt, gp, gfree, esc(chat("services", T[L]["areas"][0][5])), d["ask_btn"]))
     w.append('</div></div></section>\n')
     for gid, gname, items in d["groups"]:
+        items = [(nm_, p_) for nm_, p_ in items if svc(nm_).get("status") != "later"]   # 2026-12-10: not sold yet = not shown
+        if not items:
+            continue
         w.append('<section class="grp" id="%s"><div class="wrap"><h2>%s</h2><div class="svc">' % (gid, gname))
         for name, p in items:
             pr = price(name, L)

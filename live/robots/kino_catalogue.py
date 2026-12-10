@@ -17,7 +17,7 @@ Fields per service:
   own_eur    real cash the service always costs (the domain year inside the site offer: 15 USD/year, owner-confirmed 12-09)
 The table is public commercial information (no member data). Activation changes are recorded in the private roadmap.
 """
-import os
+import os, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -197,8 +197,9 @@ PRICING_SENSE = (
     "no approval needed for ordinary adjustments). Weigh: the real scope and workload, urgency, risk and uncertainty, money paid to "
     "others, the customer's country and purchasing power (fair, never exploitative: a poorer customer may get a lower price, never a "
     "higher one because they look desperate or rich), competition, value to them, an existing relationship, and how your past quotes "
-    "went. A new kind of job is priced the same way. Quote in their currency when you know it (approximate, say so) - the card is in "
-    "EUR unless they need otherwise.\n"
+    "went. A new kind of job is priced the same way. The card is charged in EUR; for someone outside the euro add '| devise <code>' "
+    "(XOF, USD, GBP, CAD...) and the card also shows their currency at the verified rate of the day - in words, give the euro "
+    "price and 'about' their currency; if the app says it has no verified rate, stay in euros (never guess a rate).\n"
     "NEGOTIATING: you are not a vending machine. When they ask for less, think: is it still profitable for THIS scope (retries, "
     "corrections, delivery included)? If yes you may accept - a smaller profitable deal beats losing the customer. If not: offer a "
     "smaller scope, a later delivery, or a fair counteroffer; or decline kindly. Never: a paid job at an expected loss (the price check "
@@ -206,7 +207,8 @@ PRICING_SENSE = (
     "deceptive tactics, changing a price already agreed, or adding costs for them without their yes.\n"
     "THE CARD: '#prix <eur> | <what, with the scope agreed> | type <service key>' (or '| effort petit|moyen|gros' for a job not in "
     "the list) - add '| tiers <eur>' for money paid to others, '| mensuel' for a monthly service. The card is the agreement: price, "
-    "scope, then Whop card payment; work starts once the payment is VERIFIED (never on a screenshot or their word).")
+    "scope, then Whop card payment; work starts once the payment is VERIFIED (never on a screenshot or their word) - except a small "
+    "job the app itself marks 'pay after' (up to 9 EUR): then you do it right away and they pay only if happy.")
 
 FREE_SENSE = (
     "FREE OR PAID - YOUR JUDGEMENT, by the real scope, never by the subject: talking, companionship, emotional support, debates, "
@@ -222,6 +224,68 @@ FREE_SENSE = (
     "profitable, never make them feel they owe you.")
 
 
+EARN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_earnings.json")
+UNPAID_DAYS = 7                  # a card still waiting after this long counts as left unpaid
+_REC = {"t": 0.0, "v": None}
+
+
+def quote_record(days=60, path=None, now=None):
+    """2026-12-10 (commercial model point 13): how his price cards really went, per service - shown, paid, cancelled (with
+    his reasons), left unpaid, and his price against the reference. Counts only; test accounts left out.
+    -> {service: {"shown", "paid", "cancelled", "unpaid", "open", "avg_eur", "ref_eur", "why": [..]}}"""
+    import json
+    now = now or time.time()
+    try:
+        inv = json.load(open(path or EARN, encoding="utf-8")).get("invoices") or []
+    except Exception:
+        return {}
+    R = {}
+    for x in inv:
+        if x.get("kind") != "chatjob" or "service" not in x or float(x.get("t") or 0) < now - days * 86400:
+            continue
+        if str(x.get("uid") or "").startswith(("kctest", "probe")):
+            continue
+        k = x.get("service") or "other"
+        r = R.setdefault(k, {"shown": 0, "paid": 0, "cancelled": 0, "unpaid": 0, "open": 0, "sum": 0.0, "why": []})
+        r["shown"] += 1
+        r["sum"] += float(x.get("usd") or 0)
+        st = x.get("status")
+        if st in ("paid", "verified"):
+            r["paid"] += 1
+        elif st in ("cancelled", "refunded"):
+            r["cancelled"] += 1
+            w = str(x.get("why") or "").strip()
+            if w and w not in ("withdrawn", "replaced") and len(r["why"]) < 3:
+                r["why"].append(w[:80])
+        elif now - float(x.get("t") or 0) > UNPAID_DAYS * 86400:
+            r["unpaid"] += 1
+        else:
+            r["open"] += 1
+    for k, r in R.items():
+        r["avg_eur"] = round(r.pop("sum") / max(1, r["shown"]), 2)
+        c = BY_KEY.get(k)
+        r["ref_eur"] = c["eur"] if c else None
+    return R
+
+
+def record_line(days=60):
+    """one short paragraph for his pricing sense ('' when there is nothing yet); cached 10 minutes"""
+    if _REC["v"] is not None and time.time() - _REC["t"] < 600:
+        return _REC["v"]
+    R = quote_record(days)
+    parts = []
+    for k, r in sorted(R.items(), key=lambda t: -t[1]["shown"])[:6]:
+        p = "%s: %d shown, %d paid, %d cancelled, %d left unpaid, yours avg %s EUR%s" % (
+            k, r["shown"], r["paid"], r["cancelled"], r["unpaid"], r["avg_eur"],
+            (" (reference %s)" % r["ref_eur"]) if r["ref_eur"] is not None else "")
+        if r["why"]:
+            p += " - why cancelled: " + "; ".join(r["why"])
+        parts.append(p)
+    v = ("HOW YOUR PRICE CARDS WENT (last %d days, facts - learn from them, do not overreact to one case): " % days + " | ".join(parts)) if parts else ""
+    _REC.update(t=time.time(), v=v)
+    return v
+
+
 def block(lang="fr", member=True, scopes=False):
     """what he knows of his catalogue: only the services he can really deliver now, with their reference price (scope in full
     only when asked - the prompt stays short; the 59 EUR site offer always carries its scope, it is the one people ask about)"""
@@ -232,7 +296,11 @@ def block(lang="fr", member=True, scopes=False):
     L.append("NOT SOLD YET (never offer or promise; say honestly you cannot yet, help free with what you can): phone calls, "
              "physical errands by helpers, human operators, monitoring/recurring services, bookings or purchases paid on their "
              "behalf. Other ordinary desk work you know you can deliver: price it with '| effort petit|moyen|gros'.")
-    return "\n".join(L) + "\n" + PRICING_SENSE + "\n" + FREE_SENSE
+    try:
+        rl = record_line()
+    except Exception:
+        rl = ""
+    return "\n".join(L) + "\n" + PRICING_SENSE + ("\n" + rl if rl else "") + "\n" + FREE_SENSE
 
 
 def status_table():

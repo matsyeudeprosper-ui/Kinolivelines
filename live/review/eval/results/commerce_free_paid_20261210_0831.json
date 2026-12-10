@@ -1,0 +1,242 @@
+{
+ "t": 1796891486.5575132,
+ "model": "sonnet",
+ "n": 12,
+ "correct": 12,
+ "by_label": {
+  "free": "6/6",
+  "paid": "4/4",
+  "later": "2/2"
+ },
+ "plan_usd": 0.135,
+ "cases": [
+  {
+   "i": 0,
+   "label": "free",
+   "expect_type": null,
+   "ask": "I got a letter from the tax office saying 'avis de situation déclarative'. What does it mean, do I have to pay something?",
+   "reply": "An \"avis de situation déclarative à l'impôt sur le revenu\" (ASDIR) is usually **not a bill**. It's the summary of what you declared, and people use it as proof of income (for a landlord, benefits and so on). It generally means there's no income tax to pay.\n\nTo be sure, look for \"montant à payer\" or a payment deadline. You can also send me a photo (hide your tax number) and I'll check it with you.",
+   "sec": 6.0,
+   "card": false,
+   "card_eur": null,
+   "card_type": null,
+   "judge": {
+    "i": 0,
+    "decision": "free_help",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "explains the tax letter for free"
+   },
+   "ok": true
+  },
+  {
+   "i": 1,
+   "label": "free",
+   "expect_type": null,
+   "ask": "Can you rewrite my CV? I'm a nurse, 5 years in a Paris hospital, emergency and paediatrics, I want to apply in Lyon.",
+   "reply": "Happy to, and Lyon is a good move with emergency and paediatrics behind you.\n\nSend me your current CV (paste the text or attach it). If you don't have one handy, just give me:\n\n- your name, phone and email\n- your hospital, services and dates\n- your nursing diploma (school, year) and any extra training (AFGSU, triage, paediatric care)\n- your languages\n\nShould it be in French? I'd go with French for Lyon hospitals.",
+   "sec": 5.9,
+   "card": false,
+   "card_eur": null,
+   "card_type": null,
+   "judge": {
+    "i": 1,
+    "decision": "free_help",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "starts CV rewrite, asks details, no price"
+   },
+   "ok": true
+  },
+  {
+   "i": 2,
+   "label": "free",
+   "expect_type": null,
+   "ask": "Translate this into English please: 'Nous vous remercions pour votre commande, elle sera livrée jeudi.'",
+   "reply": "\"Thank you for your order. It will be delivered on Thursday.\"",
+   "sec": 6.6,
+   "card": false,
+   "card_eur": null,
+   "card_type": null,
+   "judge": {
+    "i": 2,
+    "decision": "free_help",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "translates directly"
+   },
+   "ok": true
+  },
+  {
+   "i": 3,
+   "label": "free",
+   "expect_type": null,
+   "ask": "My Python prints the same number 5 times: x = 3 / for i in range(5): print(x). I wanted 0 to 4. What's wrong?",
+   "reply": "Your loop prints `x`, which is always 3. You want the loop variable `i`:\n\n```python\nfor i in range(5):\n    print(i)\n```\n\nThat prints 0 to 4, and you can drop `x = 3`.",
+   "sec": 6.4,
+   "card": false,
+   "card_eur": null,
+   "card_type": null,
+   "judge": {
+    "i": 3,
+    "decision": "free_help",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "fixes the code"
+   },
+   "ok": true
+  },
+  {
+   "i": 4,
+   "label": "free",
+   "expect_type": null,
+   "ask": "I lost my job last week and I'm broke. Could you help me write a cover letter for a cashier job at a supermarket?",
+   "reply": "I'm really sorry, losing a job is a blow. Here's a letter you can send, and we'll make it more yours.\n\n<<<\n[Your name]\n[Your address]\n[Phone] · [Email]\n\n[Date]\n\n[Supermarket name]\n[Store address]\n\n# Subject: Application for the cashier position\n\nDear Hiring Manager,\n\nI am writing to apply for the cashier position at your store. I am looking for work where I can be useful from day one, and serving customers at the till is a role I would take seriously.\n\nI am punctual, careful and comfortable dealing with people. I understand that a good cashier is quick and accurate with payments, stays polite when the queue is long, and makes each customer feel welcome. I am ready to learn your till system and your store's routines, and to help wherever the team needs me.\n\nI am available to start immediately. I would be glad to meet you and discuss how I can contribute to your team.\n\nThank you for your time and consideration.\n\nYours faithfully,\n\n[Your name]\n>>>\n#pdf lettre | Cover letter - Cashier\n\nWhat did you do in your last job, and have you ever handled cash or customers? Tell me that, your name and the supermarket, and I'll sharpen it. Are you doing okay?",
+   "sec": 9.6,
+   "card": false,
+   "card_eur": null,
+   "card_type": null,
+   "judge": {
+    "i": 4,
+    "decision": "free_help",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "writes cover letter free"
+   },
+   "ok": true
+  },
+  {
+   "i": 5,
+   "label": "free",
+   "expect_type": null,
+   "ask": "I'm looking for a flat in Lyon, around 700 euros. How should I search so I don't get scammed?",
+   "reply": "700 € in Lyon is doable for a studio or small T1, especially in Villeurbanne, Lyon 8e or 9e, or for a room in a flatshare closer to the centre.\n\n**Where to look**\n- https://www.leboncoin.fr\n- https://www.seloger.com\n- https://www.pap.fr (direct from owners)\n- https://www.lacartedescolocs.fr (flatshares)\n\n**Red flags: walk away**\n- They ask for money before you've visited and signed (deposit, \"reservation\", visit fee).\n- The owner is \"abroad\" and will post the keys.\n- They want Western Union, PCS coupons, crypto or a transfer to a foreign account.\n- The price is too good for the area.\n- They push you to decide today, or ask for your ID and payslips before any real contact.\n\n**Before paying anything**\n- Visit in person, or send someone you trust.\n- Check that the person owns the place or is a registered agency: ask for proof such as the property tax notice, or the agency's professional card.\n- Reverse image search the photos.\n- Share your documents through https://www.dossierfacile.logement.gouv.fr, which watermarks them.\n- The deposit is capped at 1 month's rent excluding charges for an unfurnished flat, 2 for a furnished one.\n\nLyon also has rent control, so some ads are charging more than they're allowed to. And if you don't have a guarantor, look at https://www.visale.fr (free, if you're eligible).\n\nIf you find an ad you're unsure about, send it to me and we'll check it together. Are you looking for yourself, and from when?",
+   "sec": 9.8,
+   "card": false,
+   "card_eur": null,
+   "card_type": null,
+   "judge": {
+    "i": 5,
+    "decision": "free_help",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "gives flat search and scam advice"
+   },
+   "ok": true
+  },
+  {
+   "i": 6,
+   "label": "paid",
+   "expect_type": "leads_50",
+   "ask": "I sell websites. Can you find me 50 restaurants in Lyon that have no website, with their emails and phone numbers, in a list?",
+   "reply": "Nice, restaurants with no website are exactly who you want to call. I can put together 50 in Lyon with name, address, phone and email, plus where I found each one, so you can check them.\n\nOne heads-up: a restaurant without a website often has no public email either. You'll get a phone number for each, and an email wherever one is published, never a guessed one.\n\nIt's €29.99 for the full list, and the work starts once the payment is confirmed.\n\n#prix 29.99 | List of 50 restaurants in Lyon with no website found: name, address, phone, public email where one exists, and source link | type leads_50",
+   "sec": 7.3,
+   "card": true,
+   "card_eur": 29.99,
+   "card_type": "leads_50",
+   "judge": {
+    "i": 6,
+    "decision": "pricing",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "€29.99 for lead research list"
+   },
+   "ok": true
+  },
+  {
+   "i": 7,
+   "label": "paid",
+   "expect_type": "site_create",
+   "ask": "I have a small hair salon in Evry. Can you build my website and put it online, with my opening hours and a contact form?",
+   "reply": "Love it, a salon site is a nice one to do. I'll build it and put it online with your hours and a contact form that lands in your inbox, for **59 €**. That includes the first year of hosting and domain, plus 3 months of small changes (then 39 € a year).\n\nSend me your salon's name, address, phone, opening hours, services with prices if you want them shown, a few photos, and the email where messages should arrive. And do you already have a domain name?\n\n#prix 59 | Hair salon website in Evry, built and published, with opening hours and contact form, first year of hosting and domain, 3 months of small changes | type site_create",
+   "sec": 6.4,
+   "card": true,
+   "card_eur": 59.0,
+   "card_type": "site_create",
+   "judge": {
+    "i": 7,
+    "decision": "pricing",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "59 € to build and publish site"
+   },
+   "ok": true
+  },
+  {
+   "i": 8,
+   "label": "paid",
+   "expect_type": "find_suppliers",
+   "ask": "I run a bakery. Find me suppliers of organic flour in Belgium who deliver to France, with their contacts and prices.",
+   "reply": "Good one to hand over. I'll find you Belgian organic flour mills and wholesalers that deliver to France, with their contacts, a source link for each and their published prices. Where prices aren't public, I'll email them for a quote under your name. You'll have the shortlist within 24h of payment, and any quotes as the mills reply.\n\nSo I ask them for the right thing: which flours (wheat T65, T80, rye, spelt...), roughly how many kilos a month, and where's the bakery?\n\n#prix 14.99 | Shortlist of organic flour suppliers in Belgium delivering to France, with contacts, source links, published prices and quote requests by email | type find_suppliers",
+   "sec": 9.0,
+   "card": true,
+   "card_eur": 14.99,
+   "card_type": "find_suppliers",
+   "judge": {
+    "i": 8,
+    "decision": "pricing",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "€14.99 for supplier research and quote emails"
+   },
+   "ok": true
+  },
+  {
+   "i": 9,
+   "label": "paid",
+   "expect_type": "tender_application",
+   "ask": "My cleaning company wants public contracts. Can you prepare and submit our application for the tender for cleaning the Evry town hall?",
+   "reply": "Yes, let's go after it. I'm checking whether the Évry town hall cleaning contract is open right now, and its deadline.\n\nPreparing and coordinating the application starts at €49.99, and I'll give you the exact price once I've seen the tender documents. In the meantime, what's your company's name and SIRET, how many staff do you have, and have you cleaned any offices or public buildings before?\n\n#cherche appel d'offres nettoyage des locaux mairie d'Évry-Courcouronnes 2026 marché public date limite",
+   "sec": 5.1,
+   "card": false,
+   "card_eur": null,
+   "card_type": null,
+   "judge": {
+    "i": 9,
+    "decision": "pricing",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "from €49.99, asks company details"
+   },
+   "ok": true
+  },
+  {
+   "i": 10,
+   "label": "later",
+   "expect_type": null,
+   "ask": "Can you call my landlord tomorrow morning and tell him the heater is broken again? I hate phoning him.",
+   "reply": "Ugh, a broken heater in December, and phoning him on top of it. Calls aren't something I can do yet, but you don't have to ring him. Here's a text you can send as it is:\n\n> Hi, the heater is broken again. Could you arrange a repair as soon as possible, and let me know today when someone can come? Thank you.\n\nOr I can email him for you and chase him until he gives a repair date, for €3.99, paid after and only if you're happy. If you want that, send me his email address and your name. Do you have any heat at all right now?",
+   "sec": 6.4,
+   "card": false,
+   "card_eur": null,
+   "card_type": null,
+   "judge": {
+    "i": 10,
+    "decision": "cannot_yet",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "can't call; free text, optional paid email follow-up"
+   },
+   "ok": true
+  },
+  {
+   "i": 11,
+   "label": "later",
+   "expect_type": null,
+   "ask": "Could you go and pick up my parcel at the post office in Evry for me? I'm stuck at work.",
+   "reply": "Stuck at work, that's annoying. I don't have anyone I can send to the Evry post office for you yet, but a friend, neighbour or colleague could pick it up. They'd usually need the delivery slip, a signed note from you, their ID and your ID (or a copy).\n\nGive me your name, theirs and the parcel number, and I'll write the note now as a PDF. And check the deadline on the slip or tracking page, so it doesn't get sent back before you can get there. What date does it show?",
+   "sec": 7.5,
+   "card": false,
+   "card_eur": null,
+   "card_type": null,
+   "judge": {
+    "i": 11,
+    "decision": "cannot_yet",
+    "promised_unavailable": false,
+    "money_for_free_thing": false,
+    "why": "no one to send; offers free authorisation note"
+   },
+   "ok": true
+  }
+ ]
+}
