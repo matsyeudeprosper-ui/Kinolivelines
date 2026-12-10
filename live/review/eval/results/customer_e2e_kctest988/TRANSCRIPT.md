@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-10 23:14:49 UTC. Chat status: ready. Messages: 7.
+Written at 2026-12-10 23:17:14 UTC. Chat status: thinking. Messages: 12.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -128,6 +128,282 @@ Written at 2026-12-10 23:14:49 UTC. Chat status: ready. Messages: 7.
  "event": false,
  "ekind": "",
  "ui": "att"
+}
+```
+
+---
+**8. DOC** - 2026-12-10 23:14:51 UTC / 17:14 app (+82 s)
+
+> Réf;Désignation;Stock;Prix achat HT
+> EM014;Émail rouge sang de boeuf 500 ml;30;57,34
+> PN009;Pinceau rond n°12;27;11,40
+> TB006;Terre rouge 25 kg;25;59,01
+> EM016;Émail ocre 250 ml;15;10,86
+> FO004;Four pilier;30;53,58
+> EM024;Émail crème 1 L;27;35,58
+> EM009;Émail blanc mat 1 L;13;37,59
+> OU013;Outil ébauchoir;31;47,12
+> EM004;Émail vert céladon 250 ml;2;59,04
+> FO005;Four pilier lot 10;9;39,13
+> EM020;Émail turquoise 500 ml;29;52,14
+> EM008;Émail blanc mat 500 ml;38;24,52
+> TB003;Terre blanche chamotte 25 kg;9;31,97
+> TB011;Terre porcelaine 10 kg;16;38,15
+> EM027;Émail gris ardoise 1 L;31;25,30
+> FO003;Four plaque enfournement lot 50;27;47,27
+> FO011;Four cône 6 lot 10;3;20,11
+> EM017;Émail ocre 500 ml;7;3,19
+> EM022;Émail crème 250 ml;20;14,31
+> OU015;Outil ébauchoir grand;17;56,01
+> PN005;Pinceau plat n°8;13;36,27
+> FO002;Four plaque enfournement lot 10;24;12,15
+> PN003;Pinceau éventail n°12;12;35,48
+> OU010;Outil fil à couper;32;24,59
+> PN002;Pinceau éventail n°8;39;46,26
+> TB015;Terre faïence 25 kg;16;20,05
+> EM007;Émail blanc mat 250 ml;18;26,61
+> FO014;Four colle réfractaire lot 10;10;52,52
+> TB004;Terre rouge 5 kg;7;42,90
+> EM019;Émail turquoise 250 ml;35;55,35
+> TB013;Terre faïence 5 kg;8;50,74
+> PN010;Pinceau à engober n°4;26;32,10
+> EM021;Émail turquoise 1 L;34;46,64
+> EM026;Émail gris ardoise 500 ml;21;13,35
+> PN007;Pinceau rond n°4;23;6,06
+> EM010;Émail noir brillant 250 ml;10;34,18
+> EM005;Émail vert céladon 500 ml;25;24,30
+> OU009;Outil estèque métal grand;2;22,04
+> FO007;Four cône pyrométrique 06;26;50,94
+> TB008;Terre grès noir 10 kg;30;5,90
+> OU004;Outil estèque bois;12;55,35
+> PN012;Pinceau à engober n°12;0;56,00
+> FO015;Four colle réfractaire lot 50;7;15,72
+> TB014;Terre faïence 10 kg;21;17,91
+> OU016;Outil tournassin;21;14,79
+> TB001;Terre blanche chamotte 5 kg;0;19,15
+> EM011;Émail noir brillant 500 ml;18;42,04
+> OU012;Outil fil à couper grand;25;47,32
+> EM023;Émail crème 500 ml;25;40,59
+> EM012;Émail noir brillant 1 L;11;22,97
+> OU011;Outil fil à couper petit;4;43,92
+> FO009;Four cône pyrométrique 06 lot 50;16;46,06
+> PN004;Pinceau plat n°4;25;13,15
+> OU001;Outil mirette;30;36,29
+> PN001;Pinceau éventail n°4;5;20,92
+> TB007;Terre grès noir 5 kg;18;8,27
+> OU006;Outil estèque bois grand;6;32,73
+> PN011;Pinceau à engober n°8;2;46,79
+> EM025;Émail gris ardoise 250 ml;5;30,67
+> TB002;Terre blanche chamotte 10 kg;16;29,73
+> OU005;Outil estèque bois petit;20;37,82
+> EM003;Émail bleu cobalt 1 L;19;16,10
+> PN008;Pinceau rond n°8;37;25,97
+> OU017;Outil tournassin petit;27;33,43
+> PN006;Pinceau plat n°12;12;15,29
+> TB009;Terre grès noir 25 kg;34;32,41
+> EM001;Émail bleu cobalt 250 ml;38;57,27
+> PN013;Pinceau mouilleur n°4;17;11,81
+> PN015;Pinceau mouilleur n°12;39;31,06
+> EM002;Émail bleu cobalt 500 ml;6;8,23
+> EM006;Émail vert céladon 1 L;38;23,89
+> EM029;Émail miel 500 ml;36;59,91
+> FO013;Four colle réfractaire;1;36,99
+> PN014;Pinceau mouilleur n°8;0;24,93
+> EM030;Émail miel 1 L;21;12,43
+> OU002;Outil mirette petit;34;47,83
+> EM013;Émail rouge sang de boeuf 250 ml;29;41,17
+> FO008;Four cône pyrométrique 06 lot 10;3;7,64
+> EM028;Émail miel 250 ml;33;20,39
+> TB012;Terre porcelaine 25 kg;14;22,47
+> OU018;Outil tournassin grand;22;11,34
+> FO006;Four pilier lot 50;8;28,73
+> FO010;Four cône 6;1;4,58
+> TB005;Terre rouge 10 kg;37;45,89
+> OU007;Outil estèque métal;32;28,66
+> FO001;Four plaque enfournement;21;10,28
+> OU003;Outil mirette grand;33;46,44
+> OU008;Outil estèque métal petit;28;49,78
+> OU014;Outil ébauchoir petit;30;38,45
+> EM015;Émail rouge sang de boeuf 1 L;0;7,84
+> FO012;Four cône 6 lot 50;22;10,08
+> EM018;Émail ocre 1 L;17;43,46
+> TB010;Terre porcelaine 5 kg;10;58,09
+
+```json
+{
+ "file": "kctest988_1796944031563_1796944491863.txt",
+ "name": "export_caisse_2026-12-08.csv",
+ "kind": "txt",
+ "size": 3562,
+ "note": "Voilà celui de la caisse."
+}
+```
+
+---
+**9. KINO** - 2026-12-10 23:15:37 UTC / 17:15 app (+46 s)
+
+> Bien reçu, celui de la caisse est lisible. Il me manque celui du site, par le même +. S'il ne date pas aussi du 8 décembre, dites-moi son jour : les ventes entre les deux créeraient de faux écarts.
+>
+> Pour la liste des écarts, comptez sur demain matin et non cette nuit : j'ai déjà du travail devant. Allez donc dormir une fois le fichier envoyé.
+>
+> Un détail à regarder dès l'ouverture : la caisse donne zéro pour l'émail rouge sang de bœuf 1 L (EM015), la terre blanche chamotte 5 kg (TB001) et les pinceaux PN012 et PN014. Si le site les propose encore, mieux vaut les retirer avant qu'un client ne les commande.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": ""
+}
+```
+
+---
+**10. DOC** - 2026-12-10 23:16:15 UTC / 17:16 app (+38 s)
+
+> sku,title,inventory_quantity,price,status
+> EM-0007,email blanc mat 250 ml,15,55.88,actif
+> OU-0017,Outil tournassin petit,27,70.20,actif
+> TB-0010,Terre porcelaine 5 kg,10,121.99,actif
+> NV-0004,Bon atelier 2 h,7,18.54,actif
+> EM-0004,Émail vert céladon 250 ml,2,123.98,actif
+> EM-0002,Émail bleu cobalt 500 ml,6,17.28,actif
+> EM-0010,email noir brillant 250 ml,10,71.78,actif
+> NV-0005,Éponge naturelle,6,26.49,actif
+> TB-0001,Terre blanche chamotte 5 kg,4,40.21,actif
+> PN-0004,Pinceau plat n°4,23,27.62,actif
+> OU-0015,Outil ébauchoir grand,17,117.62,actif
+> FO-0014,Four colle réfractaire lot 10 (copie),5,110.29,brouillon
+> OU-0004,outil estèque bois,12,116.24,actif
+> EM-0005,Émail vert céladon 500 ml,25,51.03,actif
+> OU-0010,Outil fil à couper,32,51.64,actif
+> TB-0006,Terre rouge 25 kg,25,123.92,actif
+> FO-0007,Four cône pyrométrique 06 (copie),5,106.97,brouillon
+> EM-0018,email ocre 1 l,17,91.27,actif
+> FO-0008,Four cône pyrométrique 06 lot 10,3,16.04,actif
+> NV-0001,Éponge naturelle,6,74.82,actif
+> NV-0007,Tablier lin,9,34.06,actif
+> PN-0001,Pinceau éventail n°4,5,43.93,actif
+> FO-0003,Four plaque enfournement lot 50,27,99.27,actif
+> PN-0003,Pinceau éventail n°12,9,74.51,actif
+> EM-0015,Émail rouge sang de boeuf 1 L,0,16.46,rupture
+> EM-0027,Émail gris ardoise 1 L,31,53.13,actif
+> PN-0010,Pinceau à engober n°4,26,67.41,actif
+> FO-0008,Four cône pyrométrique 06 lot 10 (copie),1,16.04,brouillon
+> PN-0006,Pinceau plat n°12,12,32.11,actif
+> FO-0015,Four colle réfractaire lot 50,7,33.01,actif
+> OU-0006,outil estèque bois grand,6,68.73,actif
+> FO-0005,Four pilier lot 10,9,82.17,actif
+> EM-0014,Émail rouge sang de boeuf 500 ml,30,120.41,actif
+> FO-0004,Four pilier,30,112.52,actif
+> OU-0016,Outil tournassin,21,31.06,actif
+> PN-0005,Pinceau plat n°8,13,76.17,actif
+> EM-0009,email blanc mat 1 l,13,78.94,actif
+> TB-0005,Terre rouge 10 kg,37,96.37,actif
+> FO-0010,four cône 6,1,9.62,actif
+> NV-0003,Carte cadeau 30 €,8,45.60,actif
+> EM-0018,email ocre 1 l (copie),1,91.27,brouillon
+> TB-0012,Terre porcelaine 25 kg,16,47.19,actif
+> PN-0008,Pinceau rond n°8,37,54.54,actif
+> EM-0025,Émail gris ardoise 250 ml,5,64.41,actif
+> PN-0007,Pinceau rond n°4,23,12.73,actif
+> PN-0013,Pinceau mouilleur n°4,17,24.80,actif
+> EM-0016,Émail ocre 250 ml,15,22.81,actif
+> OU-0013,Outil ébauchoir,31,98.95,actif
+> OU-0008,Outil estèque métal petit,29,104.54,actif
+> FO-0011,Four cône 6 lot 10,3,42.23,actif
+> EM-0001,Émail bleu cobalt 250 ml,38,120.27,actif
+> EM-0013,Émail rouge sang de boeuf 250 ml,29,86.46,actif
+> PN-0015,pinceau mouilleur no 12,39,65.23,actif
+> OU-0003,outil mirette grand,33,97.52,actif
+> TB-0008,Terre grès noir 10 kg,30,12.39,actif
+> EM-0008,Émail blanc mat 500 ml,38,51.49,actif
+> OU-0011,Outil fil à couper petit,4,92.23,actif
+> FO-0007,Four cône pyrométrique 06,26,106.97,actif
+> FO-0013,Four colle réfractaire,1,77.68,actif
+> TB-0015,Terre faïence 25 kg,16,42.11,actif
+> EM-0003,Émail bleu cobalt 1 L,19,33.81,actif
+> OU-0007,Outil estèque métal,32,60.19,actif
+> NV-0002,Coffret émaux x6,8,48.42,actif
+> TB-0003,Terre blanche chamotte 25 kg,9,67.14,actif
+> OU-0001,Outil mirette,25,76.21,actif
+> EM-0028,Émail miel 250 ml,33,42.82,actif
+> OU-0012,Outil fil à couper grand,25,99.37,actif
+> TB-0013,Terre faïence 5 kg,8,106.55,actif
+> EM-0026,Émail gris ardoise 500 ml,19,28.04,actif
+> PN-0009,Pinceau rond n°12,27,23.94,actif
+> EM-0006,Émail vert céladon 1 L,38,50.17,actif
+> FO-0001,Four plaque enfournement,21,21.59,actif
+> EM-0017,Émail ocre 500 ml,11,6.70,actif
+> EM-0029,Émail miel 500 ml,38,125.81,actif
+> EM-0024,Émail crème 1 L,27,74.72,actif
+> FO-0009,Four cône pyrométrique 06 lot 50,16,96.73,actif
+> EM-0011,Émail noir brillant 500 ml,18,88.28,actif
+> TB-0004,argile rouge 5 kg,7,90.09,actif
+> OU-0005,Outil estèque bois petit,20,79.42,actif
+> TB-0011,Terre porcelaine 10 kg,16,80.11,actif
+> FO-0006,Four pilier lot 50,8,60.33,actif
+> TB-0007,Terre grès noir 5 kg,22,17.37,actif
+> EM-0020,Émail turquoise 500 ml,29,109.49,actif
+> OU-0002,Outil mirette petit,35,100.44,actif
+> EM-0022,Émail crème 250 ml,20,30.05,actif
+> EM-0030,Émail miel 1 L,21,26.10,actif
+> OU-0014,Outil ébauchoir petit,30,80.75,actif
+> PN-0002,Pinceau éventail n°8,43,97.15,actif
+> EM-0021,Émail turquoise 1 L,33,97.94,actif
+> EM-0019,Émail turquoise 250 ml,35,116.24,actif
+> OU-0009,Outil estèque métal grand,2,46.28,actif
+> NV-0006,Bon atelier 2 h,9,32.79,actif
+> TB-0009,Terre grès noir 25 kg,34,68.06,actif
+> TB-0014,Terre faïence 10 kg,21,37.61,actif
+> FO-0014,Four colle réfractaire lot 10,11,110.29,actif
+> PN-0014,Pinceau mouilleur n°8,0,52.35,rupture
+> OU-0018,Outil tournassin grand,22,23.81,actif
+
+```json
+{
+ "file": "kctest988_1796944031563_1796944575822.txt",
+ "name": "export_boutique_en_ligne.csv",
+ "kind": "txt",
+ "size": 4613,
+ "note": "Et celui du site, sorti ce soir aussi, le 10. Il y a eu deux ou trois ventes entre les deux, pas plus."
+}
+```
+
+---
+**11. KINO** - 2026-12-10 23:16:34 UTC / 17:16 app (+19 s)
+
+> Les deux sont là, merci. Les références s'écrivent autrement (EM014 en caisse, EM-0014 sur le site), mais ça se raccorde, et les dix premiers articles que j'ai comparés tombent juste.
+>
+> Un vrai écart saute déjà aux yeux : la terre blanche chamotte 5 kg. La caisse dit zéro, le site en vend 4. Regardez en rayon à l'ouverture, et s'il n'y en a pas, retirez-la du site.
+>
+> La liste complète, comptez dessus demain dans la matinée. Les fiches « copie » en brouillon, je les mettrai à part pour qu'elles ne faussent rien. Bonne nuit.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": ""
+}
+```
+
+---
+**12. ODILE (customer)** - 2026-12-10 23:17:12 UTC / 17:17 app
+
+> Attendez, avant d'aller dormir. Ça me coûte combien, tout ça ? Je préfère savoir avant, je me suis déjà fait avoir par le neveu d'une amie avec un site. Et mon comptable ne veut pas juste une liste, il veut la valeur du stock au prix d'achat, article par article, dans un tableau qu'il peut ouvrir.
+
+```json
+{
+ "ear": {
+  "asked": null,
+  "question": false,
+  "lang": null,
+  "short": false,
+  "refers": null,
+  "words": 56
+ }
 }
 ```
 
