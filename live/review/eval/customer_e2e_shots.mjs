@@ -1,7 +1,7 @@
 // customer_e2e_shots.mjs (2026-12-10): screenshots of the REAL Kino Chat page for one account (no stub): chat, Missions, Projects.
 //   node customer_e2e_shots.mjs <outdir> <url> <prefix>
 import { spawn } from "node:child_process"; import { writeFileSync, rmSync } from "node:fs";
-const EDGE="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",PORT=9377;const [OUT,URL_,PRE]=process.argv.slice(2);
+const EDGE="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",PORT=9377;const [OUT,URL_,PRE]=process.argv.slice(2,5);
 const prof=`${OUT}/../e2eprof_${Date.now()}`;
 const edge=spawn(EDGE,["--headless=new","--disable-gpu","--no-first-run",`--remote-debugging-port=${PORT}`,`--user-data-dir=${prof}`,"about:blank"],{stdio:"ignore"});
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
@@ -20,6 +20,7 @@ const shot=async(n,full)=>{let clip;if(full){const h=await ev("Math.max(document
 const click=async(sel)=>console.log(sel,await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return 'MISSING';e.click();return 'ok'})()`));
 const go=async()=>{await send("Page.navigate",{url:URL_},S);await sleep(8000)};
 await go();await shot("1_chat_bottom");
+if(process.argv[5]==="paysheet"){console.log("paysheet",await ev("(()=>{const L=[...document.querySelectorAll('[data-paysh]')];if(!L.length)return 'MISSING';L[L.length-1].click();return 'ok'})()"));await sleep(1500);await shot("1b_pay_sheet")}
 // whole conversation: scroll the message list to the top and capture page by page
 const n=await ev("(()=>{const L=[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+50&&getComputedStyle(e).overflowY!='visible');L.sort((a,b)=>b.scrollHeight-a.scrollHeight);window.__L=L[0];return L[0]?Math.ceil(L[0].scrollHeight/L[0].clientHeight):0})()");
 for(let i=0;i<Math.min(n||0,40);i++){await ev(`(()=>{const L=window.__L;L.scrollTop=${i}*L.clientHeight*0.92})()`);await sleep(500);await shot("chat_p"+String(i+1).padStart(2,"0"))}

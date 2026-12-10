@@ -137,6 +137,17 @@ def _over_cap(amt, ccy):
 _CKLK = __import__("kino_state").xlock("kino_whop_checkout")   # 2026-12-09 (owner point 5): check + create as ONE step
 
 
+def _title(t, n=30):
+    """2026-12-10 (customer test 2): Whop refuses a checkout whose title is over 30 characters ("Title is too long") - every
+    real job description is longer, so every card payment failed. Cut at a word, with an ellipsis; the full text stays in
+    the chat card."""
+    t = " ".join(str(t or "Kinoverse").split())
+    if len(t) <= n:
+        return t
+    cut = t[:n - 1].rsplit(" ", 1)[0] if " " in t[:n - 1] else t[:n - 1]
+    return cut.rstrip(" ,;:-(") + "…"
+
+
 def checkout(mid, amount=None, currency=None, title=None, redirect_url=None, admin=False):
     with _CKLK:                                # two calls at once -> one checkout, the second reuses it
         return _checkout(mid, amount, currency, title, redirect_url, admin)
@@ -170,7 +181,7 @@ def _checkout(mid, amount=None, currency=None, title=None, redirect_url=None, ad
             return {"ok": True, "url": open_["url"], "id": open_["id"], "reused": True}
     ref = uuid.uuid4().hex[:12]
     body = {"account_id": _creds(e).get("account_id"), "mode": "payment",
-            "variant": {"title": str(title or m.get("title") or m.get("what") or "Kinoverse mission")[:80],
+            "variant": {"title": _title(title or m.get("title") or m.get("what") or "Kinoverse mission"),
                         "billing_type": "one_time", "initial_price": round(amt, 2), "currency": ccy,
                         "stock": 1, "unlimited_stock": False, "visibility": "hidden",
                         "override_tax_type": "inclusive"},      # owner 12-08: the agreed price is what the customer pays, tax inside
@@ -264,7 +275,7 @@ def _checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect
             return {"ok": True, "url": o["url"], "id": o["id"], "reused": True}
     kref = uuid.uuid4().hex[:12]
     body = {"account_id": _creds(e).get("account_id"), "mode": "payment",
-            "variant": {"title": str(title)[:80], "billing_type": "one_time", "initial_price": amt, "currency": ccy,
+            "variant": {"title": _title(title), "billing_type": "one_time", "initial_price": amt, "currency": ccy,
                         "stock": 1, "unlimited_stock": False, "visibility": "hidden",
                         "override_tax_type": "inclusive"},      # owner 12-08: the agreed price is what the customer pays, tax inside
             "metadata": {"kino_mission": ref, "kino_ref": kref, "kino_env": e}}
