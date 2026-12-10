@@ -71,6 +71,9 @@ def _():
         assert "someone77" not in f("someone77@other.org")
         assert f("https://github.com/someone77-byte/x") == "https://github.com/someone77-byte/x"
         assert f("@someone77 on X") == "@someone77 on X"
+        # 12-10: an address the person wrote in the chat (it came in) is theirs to use - kept
+        assert f("sending it to someone77@example.com now", "send to someone77@example.com") == "sending it to someone77@example.com now"
+        assert "someone77@example.com" not in f("sending it to someone77@example.com now", "send it to my gmail")
     finally:
         W._ACCT = old
 

@@ -1310,6 +1310,7 @@ class Talk(object):
         self.p, self.q = None, None
         self.turns, self.chars, self.total, self.t0 = 0, 0, 0.0, time.time()
         self.dead = False
+        self.said = _said_secrets(system)                     # what came IN to this talk (an address written there is kept)
 
     def alive(self):
         return (not self.dead and self.p is not None and self.p.poll() is None and self.chars < TALK_MAX_CHARS
@@ -1345,6 +1346,7 @@ class Talk(object):
         _t.start()
 
     def ask(self, user, timeout=180, log=None):
+        self.said = _said_secrets(self.said, user)
         """one more turn of the conversation -> his text, or None (then it is closed: ask the ordinary way)"""
         if self.dead or getattr(_TL, "member", False) or bg_paused():
             self.close()
@@ -1421,7 +1423,7 @@ class Talk(object):
                 io.open(log, "a", encoding="utf-8").write("\n--- talk %s turn %d ---\n%s\n" % (self.model, self.turns, txt[-6000:]))
             except Exception:
                 pass
-        return scrub_account(txt)
+        return scrub_account(txt, self.said)
 
     def close(self):
         self.dead = True
@@ -1535,10 +1537,24 @@ def _acct_secrets():
 _ACCT = _acct_secrets()
 
 
-def scrub_account(t):
+def _said_secrets(*texts):
+    """only the account strings found in these input texts (kept short: never the whole conversation)"""
+    low = " ".join(str(x or "") for x in texts).lower()
+    return " ".join(s for s in _ACCT if s.lower() in low)
+
+
+def scrub_account(t, said=""):
+    """2026-12-10 (watch: the owner typed his own Gmail and asked for an email - it went to kino@ twice, the address was
+    blanked in Kino's act): an address that came IN (the person wrote it in the chat, it is in the prompt) is theirs to use
+    and is kept. Only the one the brain could only have taken from the injected account note is blanked."""
     if not t or not _ACCT or not isinstance(t, str):
         return t
+    low_said = str(said or "").lower()
+    if _ACCT[0].lower() in low_said:
+        return t                                     # the address itself was given: it (and its login name) stay
     for s in _ACCT:
+        if s.lower() in low_said:
+            continue
         if s.lower() in t.lower():
             if "@" in s:
                 t = re.sub(re.escape(s), "kino@kinoverseai.com", t, flags=re.I)
@@ -1555,5 +1571,6 @@ _ask_text_unscrubbed = ask_text
 
 
 def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, warm=True):
-    ot = (lambda p: on_text(scrub_account(p))) if on_text else None
-    return scrub_account(_ask_text_unscrubbed(system, user, model, timeout, log, ot, warm))
+    said = _said_secrets(system, user)
+    ot = (lambda p: on_text(scrub_account(p, said))) if on_text else None
+    return scrub_account(_ask_text_unscrubbed(system, user, model, timeout, log, ot, warm), said)
