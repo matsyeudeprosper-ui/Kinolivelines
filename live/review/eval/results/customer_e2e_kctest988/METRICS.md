@@ -1,6 +1,6 @@
 # Response times and costs - test account kctest988, chat kctest988_1796944031563
 
-Written by customer_e2e_metrics.py at 2026-12-10 23:24:38 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
+Written by customer_e2e_metrics.py at 2026-12-10 23:31:54 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
 
 ## Reply times
 
@@ -14,6 +14,7 @@ first = his first message after the customer's line (or after the chat opened); 
 | 3 | Ils ne se parlent pas, non. Mon neveu a monté le s | 23:11:58 | 91.0 | 276.0 | 5 |
 | 4 | Attendez, avant d'aller dormir. Ça me coûte combie | 23:17:12 | 85.0 | 85.0 | 1 |
 | 5 | Vendredi après-midi, c'est le pire moment, j'aurai | 23:20:06 | 76.0 | 244.0 | 6 |
+| 6 | Merci pour la liste, c'est déjà plus clair que ce  | 23:30:45 | - | - | 0 |
 
 Replies: 6. First message: average 63.7 s, median 76.0 s, max 91.0 s.
 
@@ -33,7 +34,7 @@ Replies: 6. First message: average 63.7 s, median 76.0 s, max 91.0 s.
 
 | lane | calls | cash (paid per token) | plan (estimate, subscription) |
 |---|---|---|---|
-| talk | 37 | 0.000 | 1.906 |
+| talk | 38 | 0.000 | 2.000 |
 | jobs | 11 | 0.000 | 0.443 |
 
 Missions of this account: 3

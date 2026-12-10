@@ -2,7 +2,7 @@
  "id": "kctest988_1796944031563",
  "lang": "fr",
  "created": "2026-12-10T23:07:11Z",
- "status": "ready",
+ "status": "thinking",
  "robot": null,
  "robot_id": null,
  "rev": 0,
@@ -223,11 +223,24 @@
    "one": true,
    "event": true,
    "ekind": "YOUR WORD IS AT RISK (the app's count, not a feeling): \"envoyer la liste des écarts de sto"
+  },
+  {
+   "role": "user",
+   "t": 1796945445,
+   "text": "Merci pour la liste, c'est déjà plus clair que ce que j'avais. Mais il faudrait savoir : votre carte dit 9 euros à payer avant, et votre message dit 8,99 et payer après. C'est lequel ? Et le site c'est Shopify, mon neveu l'avait écrit sur un post-it.",
+   "ear": {
+    "asked": null,
+    "question": false,
+    "lang": null,
+    "short": false,
+    "refers": null,
+    "words": 48
+   }
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T23:24:11Z",
+ "updated": "2026-12-10T23:30:45Z",
  "mind": {
   "pursuing": "liste livrée ; corrigé : paiement avant, tableau pas avant 13 h 30 ; attendre sa décision, ses comptages et la plateforme du site",
   "t": 1796945051.0959096
@@ -303,17 +316,14 @@
  ],
  "paypal_me": "kryausa",
  "decisions_v": [],
- "kst": {
-  "fr": "de bonne humeur ☀️",
-  "en": "in a good mood ☀️"
- },
- "km": "happy",
+ "kst": null,
+ "km": "focus",
  "kwhy": "your replies are coming slowly {\"reply_s\": 25.2}",
  "kf": {
   "v": 0.34,
-  "e": 0.77,
+  "e": 0.68,
   "tone": "curious",
-  "ti": 0.68
+  "ti": 0.58
  },
  "view": null,
  "luck": null,

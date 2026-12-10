@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-10 23:24:37 UTC. Chat status: ready. Messages: 20.
+Written at 2026-12-10 23:31:52 UTC. Chat status: thinking. Messages: 21.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -580,6 +580,24 @@ Written at 2026-12-10 23:24:37 UTC. Chat status: ready. Messages: 20.
  "one": true,
  "event": true,
  "ekind": "YOUR WORD IS AT RISK (the app's count, not a feeling): \"envoyer la liste des écarts de sto"
+}
+```
+
+---
+**21. ODILE (customer)** - 2026-12-10 23:30:45 UTC / 17:30 app
+
+> Merci pour la liste, c'est déjà plus clair que ce que j'avais. Mais il faudrait savoir : votre carte dit 9 euros à payer avant, et votre message dit 8,99 et payer après. C'est lequel ? Et le site c'est Shopify, mon neveu l'avait écrit sur un post-it.
+
+```json
+{
+ "ear": {
+  "asked": null,
+  "question": false,
+  "lang": null,
+  "short": false,
+  "refers": null,
+  "words": 48
+ }
 }
 ```
 
