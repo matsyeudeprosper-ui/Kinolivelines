@@ -449,6 +449,8 @@ def settle(e, pid, hint=""):
         rec["local"] = dict((ck2 or ck).get("local") or {})
         _save(e, d)
     _book(e, old, hint)
+    if old.get("status") == "paid" and not ON_PAID:      # 12-10: never silent again - a paid card with no hook = nothing starts
+        _log("ON_PAID NOT WIRED in this process - payment %s for %s recorded but the chat/job was not told" % (pid, mid))
     if old.get("status") == "paid" and ON_PAID:
         try:
             ON_PAID(dict(old, local=dict(ck.get("local") or {})), e)

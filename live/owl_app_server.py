@@ -44669,6 +44669,10 @@ if __name__ == "__main__":
         _KPh0.NOTIFY = lambda tx: queue_push("kino", "Kino - a refund", tx, urgent=True, tag="kino-refund")
     except Exception:
         pass
+    try:                                                               # 2026-12-10 (customer test 2): the Whop webhook is received and
+        __import__("kino_whop").ON_PAID = _whop_paid                  # settled in THIS (web) process; the hook was only set in the
+    except Exception:                                                  # operations worker, so a paid card stayed 'waiting' and no job started
+        pass
 
     try:                                                               # 2026-11-13: gigs for Kino Chat users who opted in
         import kino_helpers as _KHg
