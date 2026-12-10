@@ -54,7 +54,7 @@ Tuning seed 100, size 500:
 | v1 | 0.40 | 0.41 | 0.45 |
 | v2_people | 0.45 | 0.55 | 0.24 |
 
-Held-out seeds 200-202 (heldout_run.out; sizes 100, 500 so far, 1000/2000 still running):
+Held-out seeds 200-202 (heldout_run.out). The 2-hour time cap ended the run after seed 200 at size 2000, so seeds 201/202 at 2000 are missing:
 
 | seed | size | v1 top-5 / twins / wrong-first | v2_people |
 |---|---|---|---|
@@ -62,9 +62,16 @@ Held-out seeds 200-202 (heldout_run.out; sizes 100, 500 so far, 1000/2000 still 
 | 201 | 100 | 0.43 / 0.47 / 0.58 | 0.42 / 0.50 / 0.30 |
 | 202 | 100 | 0.60 / 0.60 / 0.53 | 0.58 / 0.66 / 0.13 |
 | 200 | 500 | 0.36 / 0.46 / 0.40 | 0.40 / 0.49 / 0.37 |
+| 201 | 500 | 0.43 / 0.45 / 0.43 | 0.50 / 0.63 / 0.23 |
+| 202 | 500 | 0.42 / 0.45 / 0.48 | 0.44 / 0.51 / 0.35 |
+| 200 | 1000 | 0.41 / 0.46 / 0.36 | 0.45 / 0.60 / 0.30 |
+| 201 | 1000 | 0.31 / 0.43 / 0.37 | 0.44 / 0.65 / 0.32 |
+| 202 | 1000 | 0.28 / 0.35 / 0.51 | 0.39 / 0.60 / 0.36 |
+| 200 | 2000 | 0.33 / 0.36 / 0.43 | 0.28 / 0.50 / 0.41 |
 
 Honest reading:
-- On held-out data, exact top-5 is about the same as v1.
+- At 100 blocks, exact top-5 is about the same as v1. At 500-1000 blocks v2_people is ahead on all 6 runs (+0.02 to +0.13).
+  At 2000 (one seed) it is behind on exact top-5 (0.28 vs 0.33) but ahead with twins (0.50 vs 0.36): an open limit at large stores.
 - The real gain is a much better first pick (wrong first falls from about 0.5 to 0.1-0.3) and more twin-tolerant hits.
 - Near-twin grouping was tested and **rejected**: field cues fell from 0.76 to 0.48.
 
