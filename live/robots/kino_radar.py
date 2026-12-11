@@ -144,7 +144,7 @@ def feed_growth():
     out = []
     for bid, leads in (d.get("leads") or {}).items():
         b = d["biz"].get(bid) or {}
-        test = str(b.get("owner_uid") or "") in TEST_UIDS
+        test = str(b.get("owner_uid") or "") in TEST_UIDS or __import__("kino_state").is_test_uid(b.get("owner_uid"))
         for lid, x in leads.items():
             ok, why = G.may_contact(bid, lid)
             out.append({

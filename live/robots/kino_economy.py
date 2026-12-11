@@ -61,7 +61,10 @@ def cfg():
 
 
 def _test(uid):
-    return str(uid or "").startswith("kctest")
+    try:                                       # 12-11: one test detector (flags, prefixes, the owner's test pages)
+        return __import__("kino_state").is_test_uid(uid)
+    except Exception:
+        return str(uid or "").startswith("kctest")
 
 
 def guest(uid):

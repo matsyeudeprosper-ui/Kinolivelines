@@ -414,6 +414,14 @@ def send(to, subject, body, why="", files=None):
     a = email.utils.parseaddr(to)[1].lower()
     if not a or "@" not in a:
         return {"ok": False, "why": "no valid address"}
+    try:                                           # 2026-12-11 (catalogue certification): the sandbox's own addresses
+        import kino_state as _KSs
+        if _KSs.is_sink_address(a):
+            _KSs.sink_record("mail", {"to": a, "subject": str(subject or ""), "body": str(body or ""), "why": why,
+                                      "files": [str(f[0] if isinstance(f, (list, tuple)) else f) for f in (files or [])]})
+            return {"ok": True, "sent": True}
+    except Exception:
+        pass
     if a in contacts():
         if a != OWNER_EMAIL:                       # 2026-11-01: a mail to a client goes through the same second mind as his posts
             try:

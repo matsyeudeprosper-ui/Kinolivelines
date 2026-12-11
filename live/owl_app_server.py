@@ -40751,7 +40751,8 @@ def _activate_free(name, pwd, tg, ident="", referred_by=None):
     except Exception:
         pass
     try:
-        queue_push("kino", "🆕 Découverte · " + name, "Nouveau membre gratuit (identifiant %s)" % rec["id"])
+        if not __import__("kino_state").is_test_uid(rec["id"]):   # 12-11: a test sign-up never pings the owner
+            queue_push("kino", "🆕 Découverte · " + name, "Nouveau membre gratuit (identifiant %s)" % rec["id"])
     except Exception:
         pass
     return ("redirect", "https://owltrader.duckdns.org/%s/?in=1" % rec["token"])

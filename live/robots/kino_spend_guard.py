@@ -25,7 +25,7 @@ Ceilings (kino_economy_config.json "ceilings", USD per UTC day; the defaults bel
 A refused call says why; robot_warm then sends a member's reply down the zero-cost backup chain (Codex, Ollama) instead of
 leaving them without an answer, and lets a background engine skip its turn (the engines already handle "no answer").
 """
-import json, math, os, re, time, uuid
+import json, math, os, re, threading, time, uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, "kino_spend_guard.json")
@@ -766,12 +766,40 @@ def _miss_close(d, mid, why, now=None):
     return r
 
 
+_VIEW = threading.local()
+
+
+def _test_mid(mid):
+    try:
+        import kino_state as _KSt
+        return _KSt.is_test_uid(_KSt.mission_uid(str(mid or "")))
+    except Exception:
+        return False
+
+
+class _as_viewer(object):
+    """2026-12-11 (owner, catalogue certification): a TEST account's job sees the real room (its test is authentic), but a
+    real job never sees a test job's hold - inside this block the caller's own kind decides what is counted"""
+    def __init__(self, mid):
+        self.t = _test_mid(mid)
+
+    def __enter__(self):
+        self.prev = getattr(_VIEW, "test", False)
+        _VIEW.test = self.t
+        return self
+
+    def __exit__(self, *a):
+        _VIEW.test = self.prev
+
+
 def _remaining(r):
     # 2026-12-11 (owner: "reserve room for prospecting"; 29 USD of room sat in one guest's jobs that were only WAITING on
     # her): a job waiting on its person (kino_missions sets "paused") holds nothing until it moves again - it keeps its
     # record, its total and its consumed; the hold comes back by itself when the job works again
     if r.get("paused"):
         return 0.0
+    if not getattr(_VIEW, "test", False) and r.get("mid") and _test_mid(r.get("mid")):
+        return 0.0                           # 12-11: a test account's hold never takes room from real work
     return max(0.0, float(r.get("total") or 0) - float(r.get("consumed") or 0))
 
 
@@ -802,6 +830,11 @@ def _wake_room(d, mid, r, now, C):
     """2026-12-11 (owner point 6: "when several waiting assignments reactivate simultaneously, their reservations must be
     restored through proper capacity checks"): None = the hold fits again; else why not. Same arithmetic as
     mission_reserve, against the holds that are active NOW (called under the guard lock, never re-takes it)."""
+    with _as_viewer(mid):
+        return _wake_room_core(d, mid, r, now, C)
+
+
+def _wake_room_core(d, mid, r, now, C):
     payer = r.get("payer", "plan")
     if payer != "plan":
         return None
@@ -1597,6 +1630,11 @@ def mission_reserve(mid, exec_usd, verify_usd=0.0, deps_usd=0.0, recovery=0.3, d
     already consumed stays). -> (True, record) or (False, why). With capacity_mode not "on" the record is kept and the
     answer is always True (a refusal it would give is in record["would_refuse"])."""
     mid = str(mid)
+    with _as_viewer(mid):
+        return _mission_reserve_core(mid, exec_usd, verify_usd, deps_usd, recovery, deadline, payer, lane, note, expires, paid, who)
+
+
+def _mission_reserve_core(mid, exec_usd, verify_usd, deps_usd, recovery, deadline, payer, lane, note, expires, paid, who):
     if payer not in ("plan", "cash"):
         return False, "payer must be plan or cash"
     total = round((float(exec_usd) + float(deps_usd) + float(verify_usd)) * (1.0 + float(recovery)), 4)

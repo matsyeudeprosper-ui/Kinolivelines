@@ -386,3 +386,102 @@ def periodic(name, every_s, fn, lane="operations", first_delay=0, tick=60, skip=
             _xlog("PERIODIC %s failed %s" % (name, str(e)[:200]))
         if _sleep(tick) is StopIteration:      # tests stop the loop this way
             return
+
+
+# ---------------------------------------------------------------- test accounts (2026-12-11, owner: catalogue certification)
+# ONE rule for "is this a test account" everywhere (payments, ledgers, statistics, sends, budgets): a uid with a test prefix,
+# or an account record flagged test. Engineering tests run on these accounts and must never count as Kino's real life.
+TEST_PREFIX = ("kctest", "probe", "evolve_probe", "lab_")
+TEST_UIDS = ("pekos", "fresh")   # 12-11 audit: the owner's test account (kino_whop) + the "Test Fresh" page
+SINK_DOMAIN = "sink.kinotest"          # emails to this domain are captured (test sink), never delivered
+FIXTURE_HOSTS = ("127.0.0.1:8799",)    # the local test web fixtures (forms, booking pages) - the only send target of a test job
+_TU = {"t": 0.0, "flag": set(), "mis": {}}
+
+
+def _test_cache():
+    if time.time() - _TU["t"] < 60:
+        return _TU
+    base = os.path.dirname(os.path.abspath(__file__))
+    flag, mis = set(), {}
+    try:
+        for u in json.load(open(os.path.join(os.path.dirname(base), "owl_nest_users.json"), encoding="utf-8")):
+            if u.get("test") is True or u.get("test_account") is True:
+                flag.add(str(u.get("id")))
+    except Exception:
+        pass
+    try:
+        for m in (json.load(open(os.path.join(base, "kino_missions.json"), encoding="utf-8")).get("missions") or []):
+            mis[str(m.get("id"))] = str(m.get("uid") or "")
+    except Exception:
+        pass
+    _TU.update(t=time.time(), flag=flag, mis=mis)
+    return _TU
+
+
+def is_test_uid(uid):
+    u = str(uid or "")
+    if not u:
+        return False
+    return u.startswith(TEST_PREFIX) or u in TEST_UIDS or u in _test_cache()["flag"]
+
+
+def mission_uid(mid):
+    c = _test_cache()
+    if str(mid) not in c["mis"]:
+        _TU["t"] = 0.0                       # a mission created a moment ago: read again once
+        c = _test_cache()
+    return c["mis"].get(str(mid), "")
+
+
+def test_uid_of(tag="", job=""):
+    """the test account a model call / an act works for, or "" (from the chat log tag 'uid_<13 digits>.log' or the mission id)"""
+    t = os.path.basename(str(tag or ""))
+    if t.endswith(".log"):
+        t = t[:-4]
+    if "_" in t:
+        u, n = t.rsplit("_", 1)
+        if n.isdigit() and len(n) >= 10 and is_test_uid(u):
+            return u
+    j = str(job or "")
+    if j and j not in ("build", "eval", "edu", "fairuse", "media"):
+        for one in j.split(","):
+            u = mission_uid(one.strip())
+            if u and is_test_uid(u):
+                return u
+    return ""
+
+
+SINK_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "review", "catalogue", "sink")
+
+
+def sink_record(kind, rec):
+    """2026-12-11 (owner, catalogue certification: "a simulated external action must never be presented as a verified
+    real-world action"): what a test job sent into the sandbox, kept for the verifier - marked simulated"""
+    try:
+        os.makedirs(SINK_DIR, exist_ok=True)
+        r = dict(rec, t=time.time(), simulated=True, kind=kind)
+        with open(os.path.join(SINK_DIR, "%s.jsonl" % kind), "a", encoding="utf-8") as f:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        return True
+    except Exception:
+        return False
+
+
+def all_sink(to):
+    """every address of a 'to' (comma list) is a sandbox address - one real address and it is not"""
+    parts = [x.strip() for x in str(to or "").replace(";", ",").split(",") if x.strip()]
+    return bool(parts) and all(is_sink_address(x) for x in parts)
+
+
+def is_fixture_url(url):
+    try:
+        from urllib.parse import urlsplit
+        p = urlsplit(str(url or "").strip().lower())
+        return p.scheme in ("http", "https") and p.netloc in FIXTURE_HOSTS
+    except Exception:
+        return False
+
+
+def is_sink_address(addr):
+    a = str(addr or "").strip().lower().rstrip(">")
+    return a.endswith("@" + SINK_DOMAIN) or a.endswith("." + SINK_DOMAIN)

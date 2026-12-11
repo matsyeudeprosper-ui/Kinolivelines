@@ -194,8 +194,26 @@ def _is_build_line(line):
         return False
 
 
+def _test_line(line):
+    """2026-12-11 (owner, catalogue certification: "Engineering tests must remain separate from Kino's operational budget and
+    commercial statistics"): a call made while serving a TEST account (its chat, or a mission of a test account) is the
+    engineer's - rewritten to job "build" with the account and the original job kept, so it lands in the build log"""
+    try:
+        j = json.loads(line)
+        if j.get("job") in ("build", "eval"):
+            return line
+        u = __import__("kino_state").test_uid_of(j.get("tag") or "", j.get("job") or "")
+        if not u:
+            return line
+        j["test"], j["for_job"], j["job"] = u, j.get("job") or "", "build"
+        return json.dumps(j) + ("\n" if line.endswith("\n") else "")
+    except Exception:
+        return line
+
+
 def _cost_write(line):
     """2026-12-05 (worker split): one cost line, whole, even when the app and the workers write at the same instant"""
+    line = _test_line(line)
     if _is_build_line(line):
         try:
             with __import__("kino_state").xlock("build_costs"):
@@ -1037,6 +1055,11 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
     lane = _SG.lane_of(src, os.path.basename(log) if log else "", getattr(_TL, "job", "") or "", member)
     cash = (getattr(_TL, "brain", None) == "openai") or (bool(getattr(_TL, "api", False)) and not hard_down("claude_api")
                                                         and time.time() > _RA_DOWN["until"])
+    try:                                      # 2026-12-11: serving a test account = the engineer's build lane (plan only)
+        if __import__("kino_state").test_uid_of(os.path.basename(log) if log else "", getattr(_TL, "job", "") or ""):
+            lane, cash = "build", False
+    except Exception:
+        pass
     _job = getattr(_TL, "job", "") or ""      # 2026-12-09 (owner #2): a mission's own calls may use its reservation
     # 2026-12-09 (per provider): who really serves a real-money call (OpenAI when his brain is set to it); and what the call
     # is FOR (caller + its prompt) - the new ledgers' repeat guard stops an engine sending the same prompt again and again

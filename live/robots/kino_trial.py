@@ -378,7 +378,7 @@ def _assignments(day):
     L.append("- Priced offers sent today: %d (all offers on record: %d, none counts until a yes) %s" % (len(of), len(offers), LIVE_T))
     for o in of[:5]:
         L.append("  - v%s %s %s to %s via %s %s" % (o.get("v"), o.get("price"), o.get("currency"), o.get("to"), o.get("channel"), LIVE_T))
-    M = _vals((_j("kino_missions.json") or {}).get("missions"))
+    M = _real_missions()
     nm = [m for m in M if _day_of(m.get("t")) == day]
     L.append("- Client missions opened today: %d (paid: %d) %s" % (len(nm), sum(1 for m in nm if m.get("paid")), LIVE_T))
     for m in nm[:6]:
@@ -387,10 +387,21 @@ def _assignments(day):
     return L
 
 
+def _real_missions(test=False):
+    """2026-12-11 (owner, catalogue certification): engineering test accounts' missions are never business"""
+    import kino_state as _KSt
+    return [m for m in _vals((_j("kino_missions.json") or {}).get("missions"))
+            if bool(_KSt.is_test_uid(m.get("uid"))) == bool(test)]
+
+
 def _work(day):
-    M = _vals((_j("kino_missions.json") or {}).get("missions"))
+    M = _real_missions()
     st = Counter(m.get("status") for m in M)
     L = ["## 4. Active and completed work", ""]
+    _tm = _real_missions(test=True)
+    if _tm:
+        L.append("- (engineering test accounts, NOT business, not counted below: %d missions, %d touched today) %s" % (
+            len(_tm), sum(1 for m in _tm if any(_day_of(e.get("t")) == day for e in m.get("log") or [])), TEST))
     L.append("- Missions by status: %s %s" % (", ".join("%s %d" % kv for kv in st.most_common()), LIVE_T))
     touched = [m for m in M if any(_day_of(e.get("t")) == day for e in m.get("log") or [])]
     done = [m for m in touched if m.get("status") in ("done", "completed", "delivered")]

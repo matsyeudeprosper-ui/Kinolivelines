@@ -1697,7 +1697,8 @@ def _test_mission(j):
         for _k in ("for", "mission", "id"):
             _m = _KMt.get(str(j.get(_k) or ""))
             if _m:
-                return str(_m.get("uid") or "").startswith("kctest")
+                import kino_state as _KSt          # 12-11: one test detector (flags, prefixes, the owner's test pages)
+                return _KSt.is_test_uid(_m.get("uid"))
     except Exception:
         pass
     return False
@@ -1848,9 +1849,22 @@ def _not_delegated(a, j):
 
 def _act(j, person, W=None):
     _a = str(j.get("action") or "").lower()
-    if _a not in TEST_SAFE and _test_mission(j):
-        return ("NOT DONE - this mission belongs to a TEST account (kctest): nothing goes out to anyone and no one is asked for "
-                "it, not Matsy, not a helper. Work it on paper only (research, notes, the mission card), or close it.")
+    _tm = _test_mission(j) if (_a not in TEST_SAFE or _a == "touch") else False
+    if _tm:
+        # 2026-12-11 (owner, catalogue certification: tests use his real work tools, but "never trigger actual external
+        # expenditure, purchases, helper dispatches or unsolicited communications to real people"): a test account's job
+        # reaches only its sandbox - its sandbox mail addresses and sandbox site; everything else stays undone
+        import kino_state as _KSt
+        if _a == "email" and _KSt.all_sink(j.get("to")):
+            pass
+        elif _a == "touch" and (j.get("path") or _KSt.is_fixture_url(j.get("url"))):
+            pass
+        else:
+            _KSt.sink_record("blocked", {"action": _a, "mission": str(j.get("for") or j.get("mission") or j.get("id") or ""),
+                                         "to": str(j.get("to") or j.get("url") or "")[:200]})
+            return ("NOT DONE - this job runs in a sandbox: it can reach only its own sandbox contacts and sandbox site, "
+                    "nothing outside (no one else is written to, nothing is paid, no helper is asked). Do this part of the "
+                    "work inside the job, or tell the person plainly what you cannot do from here.")
     _nb = _not_delegated(_a, j)                       # 2026-12-08 (owner: delegated authority enforced in code)
     if _nb:
         return _nb
