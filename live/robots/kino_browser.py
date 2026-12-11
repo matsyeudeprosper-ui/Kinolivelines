@@ -98,10 +98,42 @@ class Browser:
             self._pub[h] = self._KW._public(url)
         return self._pub[h]
 
+    def _sandbox(self, route, request, local):
+        """12-11: a catalogue sandbox address - answered by the local fixture server (its sends land in the sandbox sink)"""
+        import urllib.request as _ur
+        try:
+            rq = _ur.Request(local, data=request.post_data_buffer if request.method.upper() not in ("GET", "HEAD") else None,
+                             method=request.method.upper(),
+                             headers={k: v for k, v in request.headers.items() if k.lower() in ("content-type", "user-agent", "accept")})
+            with _ur.urlopen(rq, timeout=20) as r:
+                return route.fulfill(status=r.status, headers={"Content-Type": r.headers.get("Content-Type") or "text/html"}, body=r.read())
+        except Exception as e:
+            _log("SANDBOX error %s | %s" % (local[:160], str(e)[:120]))
+            return route.abort()
+
     def _gate(self, route, request):
         url, m = request.url, request.method.upper()
         if url.startswith(("data:", "blob:", "about:")):
             return route.continue_()
+        try:
+            import kino_state as _KS
+            _loc = _KS.sandbox_local(url)
+        except Exception:
+            _loc = ""
+        if _loc:
+            if m not in ("GET", "HEAD", "OPTIONS"):
+                _log("SEND sandbox %s %s" % (m, url[:200]))
+            return self._sandbox(route, request, _loc)
+        if getattr(self, "test", False) and m not in ("GET", "HEAD", "OPTIONS"):
+            # a test job's browser never sends to a real site, whatever the day's permits say
+            self.blocked.append("%s %s (test job: sandbox only)" % (m, urllib.parse.urlparse(url).hostname or ""))
+            _log("SEND blocked (test job) %s %s" % (m, url[:200]))
+            try:
+                import kino_state as _KS
+                _KS.sink_record("blocked", {"via": "browser", "method": m, "url": url[:300]})
+            except Exception:
+                pass
+            return route.abort()
         if not url.startswith(("http://", "https://")) or not self._public_host(url):
             return route.abort()
         if m in ("GET", "HEAD", "OPTIONS"):

@@ -1,4 +1,4 @@
-# Requirement (Masala Box Tiffin Service, Pune - fictional)
+# Requirement (Masala Box Tiffin Service, Pune)
 Orders arrive as plain-text emails (one file per email in `emails/`).
 Script: `python extract.py <emails_dir> <orders.csv>`
 Output columns: `order_id,customer,item,qty` - one row per item line, sorted by order_id.

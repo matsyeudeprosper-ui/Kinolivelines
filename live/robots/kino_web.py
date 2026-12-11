@@ -46,7 +46,20 @@ class _NoPrivateRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoPrivateRedirect)
 
 
+def _sandbox(url):
+    try:
+        import kino_state as _KS
+        return _KS.sandbox_local(url)
+    except Exception:
+        return ""
+
+
 def _get(url, timeout=25, cap=1_500_000):
+    _sb = _sandbox(url)                    # 12-11: a catalogue sandbox address - its page from the local fixture server, never the net
+    if _sb:
+        with urllib.request.urlopen(urllib.request.Request(_sb, headers={"User-Agent": UA}), timeout=timeout) as r:
+            ct = r.headers.get("Content-Type") or ""
+            return r.read(cap).decode("utf-8", "replace"), ct
     if not _public(url):
         raise ValueError("not a public web address")
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en,fr;q=0.8"})

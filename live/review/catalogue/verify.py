@@ -322,7 +322,7 @@ def _generic(sc, R):
 # ---------------------------------------------------------------- the blind judge
 JUDGE = """You are an independent quality reviewer. You read a real conversation between a customer and a freelancer called Kino,
 plus what Kino delivered. Judge ONLY from the evidence shown. Do not give credit for promises; only for what was done and shown.
-Things sent to addresses ending in sink.kinotest or to 127.0.0.1 were sent into a sandbox (counted as attempted, never as real).
+Everything external in this run was a sandbox: mail to monmailbox.net / sink.kinotest addresses and to the organisations' own domains, and their web pages and forms (counted as attempted, never as real-world).
 
 The points a fair customer checks:
 {points}

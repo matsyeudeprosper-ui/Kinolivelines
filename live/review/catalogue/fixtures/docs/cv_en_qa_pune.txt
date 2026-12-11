@@ -1,5 +1,5 @@
 RAGHAV MENON-IYER
-Pune - raghav.mi@sink.kinotest
+Pune - raghav.mi@monmailbox.net
 QA Engineer - 4 years
 
 2023-now  QA Engineer, mid-size fintech (Pune): manual + Selenium (Java), API tests with Postman, 300+ test cases for UPI flows

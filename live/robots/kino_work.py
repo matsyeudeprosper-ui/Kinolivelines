@@ -2636,6 +2636,7 @@ def _act0(j, person, W=None):
                 B = _BR["b"] = KBR.Browser()
             except Exception as e:
                 return "the browser could not start: %s" % str(e)[:200]
+        B.test = bool(_test_mission(j))         # 12-11: a test job's browser sends only into the sandbox
         return B.act(j)
     if a == "site_rule":                   # 2026-12-08 round 3: what he READ in a site's terms, recorded (never "verified" by himself)
         import kino_site_rules as KSRu

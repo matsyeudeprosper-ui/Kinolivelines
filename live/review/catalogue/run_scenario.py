@@ -252,9 +252,14 @@ def send_file(app, cid, R, name, note=""):
         return False
     mime = {"csv": "text/csv", "txt": "text/plain", "json": "application/json", "md": "text/markdown",
             "html": "text/html", "pdf": "application/pdf"}.get(path.rsplit(".", 1)[-1].lower(), "application/octet-stream")
-    r = app.call("chat_doc", {"id": cid, "data": "data:%s;base64,%s" % (mime, base64.b64encode(open(path, "rb").read()).decode()),
-                              "name": os.path.basename(path), "note": note}, timeout=120)
-    R["transcript"].append({"t": now(), "who": "customer", "text": "[file %s] %s" % (os.path.basename(path), note), "ok": r.get("ok")})
+    for _try in range(20):                     # 12-11: "Kino is still answering" -> the person waits and sends it again
+        r = app.call("chat_doc", {"id": cid, "data": "data:%s;base64,%s" % (mime, base64.b64encode(open(path, "rb").read()).decode()),
+                                  "name": os.path.basename(path), "note": note}, timeout=120)
+        if r.get("ok") or r.get("err") != "busy":
+            break
+        time.sleep(15)
+    R["transcript"].append({"t": now(), "who": "customer", "text": "[file %s] %s" % (os.path.basename(path), note), "ok": r.get("ok"),
+                            "err": r.get("err")})
     return bool(r.get("ok"))
 
 

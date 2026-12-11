@@ -1,4 +1,4 @@
-# Besoin (Epicerie fine Les Trois Bocaux, fictive)
+# Besoin (Epicerie fine Les Trois Bocaux)
 Chaque mois j'exporte mes ventes de la caisse dans un CSV (separateur `;`, virgule decimale).
 Je veux un script : `python resume.py <dossier_des_csv> <sortie.csv>`
 qui lit TOUS les fichiers `ventes_*.csv` du dossier et ecrit `sortie.csv` :

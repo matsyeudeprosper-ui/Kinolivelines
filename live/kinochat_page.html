@@ -487,7 +487,7 @@ html[data-th="clair"] .shc{border-top-color:rgba(15,23,42,.08) !important;box-sh
  <button id="go" aria-label="Envoyer"></button>
 </footer>
 <div id="atm"></div>
-<input type="file" id="fdoc" accept="image/*,.pdf,.docx,.txt,.md,.csv" hidden>
+<input type="file" id="fdoc" accept="image/*,.pdf,.docx,.txt,.md,.csv,.json,.xml,.html,.css,.js,.ts,.py,.java,.php,.rb,.go,.c,.cpp,.h,.cs,.sql,.sh,.yml,.yaml,.ini,.log,.zip" hidden>
 <input type="file" id="fcam" accept="image/*" capture="environment" hidden>
 <input type="file" id="fimg" accept="image/*" hidden>
 <div id="menu"></div>
@@ -809,7 +809,7 @@ function sendImg(f){var url=URL.createObjectURL(f),im=new Image();im.onload=func
 function sendDoc(f){var nm=f.name||'document';if(/\.doc$/i.test(nm)){toast(T('Ancien format Word : enregistre-le en .docx ou en PDF.','Old Word format: save it as .docx or PDF.'),4000);return}
  if(f.size>8000000){toast(T('Document trop lourd (8 Mo max).','Document too big (8 MB max).'));return}
  var r=new FileReader();r.onload=function(){var note=tx.value.trim();tx.value='';auto();toast(T('J’envoie ton document…','Sending your document…'));
-  post('chat_doc',{id:CID,data:r.result,name:nm,note:note}).then(function(j){if(j&&j.ok){FAST=Date.now()+90000;load(true).then(loop)}else if(j&&j.err==='media_day')capSh(j);else toast(T('Document refusé (PDF, Word .docx ou texte).','Document refused (PDF, Word .docx or text).'),4000)}).catch(function(){toast(T('Hors ligne.','Offline.'))})};r.readAsDataURL(f)}
+  post('chat_doc',{id:CID,data:r.result,name:nm,note:note}).then(function(j){if(j&&j.ok){FAST=Date.now()+90000;load(true).then(loop)}else if(j&&j.err==='media_day')capSh(j);else if(j&&j.err==='busy')toast(T('Kino répond encore : renvoie-le dans un instant.','Kino is still answering: send it again in a moment.'),4000);else toast(T('Document refusé (PDF, Word .docx, texte, code ou .zip).','Document refused (PDF, Word .docx, text, code or .zip).'),4000)}).catch(function(){toast(T('Hors ligne.','Offline.'))})};r.readAsDataURL(f)}
 
 // ---- 2026-11-08 (owner: "hold a message for a menu, swipe right to reply - like the trading app"): message features
 var RXL=['👍','💚','😂','😮','😢','👎'];

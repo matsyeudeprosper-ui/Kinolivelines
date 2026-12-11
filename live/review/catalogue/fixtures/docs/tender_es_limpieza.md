@@ -1,4 +1,4 @@
-LICITACIÓN (FICTICIA) - Consorcio de Bibliotecas de Villaserena (ficticio)
+LICITACIÓN - Consorcio de Bibliotecas de Villaserena
 Objeto: limpieza de 3 bibliotecas, 2027, valor estimado 46.000 EUR sin IVA.
 Plazo de presentación: dentro de 2 días hábiles, 14:00, por la plataforma de contratación (presenta la empresa con certificado digital).
 Solvencia técnica: certificado ISO 14001 OBLIGATORIO; 2 contratos similares en los últimos 3 años.

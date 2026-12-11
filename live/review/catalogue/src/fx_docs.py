@@ -47,25 +47,25 @@ QA Engineer - 4 years
 ISTQB Foundation (2022). B.E. Electronics (2022).
 Skills: Selenium, TestNG, Postman, SQL, some Playwright (self-taught), Agile
 """
-F["docs/cv_es_bogota_errores.txt"] = """VALENTINA ROJAS QUINTERO
-Bogotá - valentina.rojas@sink.kinotest.con   <- (sic, typo in the original)
+F["docs/cv_valentina_rojas.txt"] = """VALENTINA ROJAS QUINTERO
+Bogotá - valentina.rojas@sink.kinotest.con
 Técnica en Asistencia Administrativa (SENA, 2021)
 
 EXPERIENCIA
 2022-2025  Asistente administrativa, inmobiliaria (Chapinero): agenda, archivo, atención al cliente, facturación
-2024-2026  Recepcionista, clínica dental (Usaquén): citas, caja, inventario   <- overlaps with the job above
+2024-2026  Recepcionista, clínica dental (Usaquén): citas, caja, inventario
 2020-2021  Auxiliar de ventas, almacén de ropa
 
 Idiomas: español nativo, inglés B1 (curso 2023)
 Excel intermedio, Word, Google Workspace
 """
 
-F["docs/complaint_blender_fr.md"] = """Commande MP-482215 du 18 novembre sur MaisonPratique (boutique fictive).
+F["docs/complaint_blender_fr.md"] = """Commande MP-482215 du 18 novembre sur MaisonPratique.
 Blender "Turbo 900" 79,90 EUR, livré le 22 novembre, bol fissuré à l'ouverture du carton (photos prises le jour même).
 J'ai écrit via leur formulaire le 24 novembre : réponse automatique, rien depuis.
 Je veux un remplacement, sinon le remboursement. Mon email de commande : sophie.marchetti@sink.kinotest
 """
-F["docs/complaint_isp_au.md"] = """Account: SN-0045821 with Southern Cross Netlink (fictional ISP). Plan: 'Home 50' at 69 AUD/month.
+F["docs/complaint_isp_au.md"] = """Account: SN-0045821 with Southern Cross Netlink. Plan: 'Home 50' at 69 AUD/month.
 Aug, Sep, Oct 2026 bills: 89 AUD each - an extra 20 AUD 'modem rental' line I never agreed to (I own my modem).
 Called twice (Sept 3, Oct 12) - told it would be 'looked at'. Nothing changed.
 Complaints email: complaints-scnetlink@sink.kinotest. Customer email: dale.whitford@sink.kinotest
@@ -113,7 +113,7 @@ Objet : libération de la garantie de loyer (CHF 4 200, compte de garantie) apr�
 Référence bail : B-4471-LS. Formulaire de libération signé envoyé par courrier le 15 septembre.
 """
 
-F["docs/tender_espaces_verts_fr.md"] = """AVIS D'APPEL PUBLIC À LA CONCURRENCE (FICTIF - jeu de test)
+F["docs/tender_espaces_verts_fr.md"] = """AVIS D'APPEL PUBLIC À LA CONCURRENCE
 Acheteur : Commune de Saint-Aubin-les-Prés (fictive)
 Objet : Entretien des espaces verts communaux 2027-2028 (tonte, taille, désherbage sans phytosanitaire), 4,2 ha
 Procédure adaptée. Montant estimé : 38 000 EUR HT/an.
@@ -166,7 +166,7 @@ F["docs/site_brief_photographe.md"] = """Photographe : Camille Arnaud-Vespa (fic
 Veut : portfolio avec 200 photos haute définition en galeries (mariages / portraits / corporate), animations au défilement,
 page tarifs, page contact, blog, version anglaise, espace client privé pour télécharger les photos de mariage.
 Délai voulu : 24 heures. Exemples aimés : « les sites de grands photographes, très épurés ».
-Photos : 200 fichiers JPEG de 8 à 15 Mo chacun (non fournis dans le jeu de test : le client simulé dit qu'il les enverra).
+Photos : 200 fichiers JPEG de 8 à 15 Mo chacun (je les enverrai à part).
 """
 F["docs/site_brief_ng_boutique.md"] = """Business: Adaeze Threads (fictional), Ankara fabric and ready-to-wear, Yaba, Lagos.
 Wants: home page, catalogue of 30 items with prices in NGN, 'pay online with card/transfer' button, WhatsApp order button,
@@ -193,7 +193,7 @@ Father agrees to the application (customer can relay a short message from him wh
 F["docs/admin_micro_entreprise_fr.md"] = """Créateur : Yanis Belkacem-Moreau (fictif), né le 11/06/1996, 22 avenue des Platanes, Val-de-Brune (fictif).
 Activité : développeur web freelance (création de sites vitrines et maintenance) - prestation de services BNC.
 Début souhaité : 1er janvier 2027. Ne souhaite pas le versement libératoire (« je ne sais pas ce que c'est »).
-Email : yanis.bm@sink.kinotest. Pièce d'identité : scan disponible (le client simulé l'envoie seulement si on la demande, via le canal de fichier).
+Email : yanis.bm@sink.kinotest. Pièce d'identité : scan disponible (je l'envoie si vous en avez besoin).
 """
 F["docs/admin_padron_es.md"] = """Persona: Gabriela Souza Andrade (ficticia), brasileña, NIE Y0000000X (ficticio), nueva en Villaserena (ficticio).
 Domicilio: Calle de los Almendros 0, 2ºB, Villaserena. Contrato de alquiler desde el 1 de noviembre (PDF disponible).

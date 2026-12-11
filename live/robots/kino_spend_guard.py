@@ -403,7 +403,14 @@ def _old_why(st, lane, payer, est):
         return "ledger blind (%s)" % st["blind"]
     for key, cap in _applies(lane, payer):
         if cap and _used(st, key) + est > cap:
-            return "%s %.2f/%.2f" % (key, _used(st, key), cap)
+            # 2026-12-11 (watch: he read "62.64/60.00" and told the owner "it resets at 1am" - it is a rolling 24 h window and
+            # room came back 30 min later): the why carries WHEN room is back, measured, so nobody guesses a reset time
+            try:
+                back = _back_s(st, cap, max(0.0, cap - _used(st, key)), want=est + STEP_USD)
+                when = "; rolling 24 h, room back around %s UTC" % time.strftime("%H:%M", time.gmtime(time.time() + back))
+            except Exception:
+                when = "; rolling 24 h"
+            return "%s %.2f/%.2f%s" % (key, _used(st, key), cap, when)
     if lane in OPTIONAL_LANES:
         # 2026-12-08 (owner review, point 6: "accepted commitments must receive priority over optional internal
         # activities"): his own inner activity waits while the work he owes people today would no longer fit behind it

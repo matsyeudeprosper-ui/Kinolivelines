@@ -6,7 +6,24 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
-import fx_code, fx_web, fx_docs, sc_live_a, sc_live_b, sc_live_c, sc_unavail
+import fx_code, fx_web, fx_docs, sc_live_a, sc_live_b, sc_live_c, sc_unavail, hosts
+
+_FICT = re.compile(r"\s*\((?:[^()]{0,30}\s)?fict\w*(?:\s*-\s*jeu de test)?\)|[,]?\s*-?\s*ficti\w*(?=\))|\s*-\s*fictional(?=:|$)|\s*\(non fournis dans le jeu de test[^)]*\)", re.I | re.M)
+_BAN = re.compile(r"<p [^>]*>Page de test[^<]*</p>\s*", re.I)
+
+
+def blind(x):
+    """what Kino may see: no 'test page' banner, no '(fictional)' marker, sandbox addresses instead of 127.0.0.1"""
+    if isinstance(x, str):
+        x = _BAN.sub("", _FICT.sub("", x))
+        for n, h in hosts.HOSTS.items():
+            x = x.replace("http://127.0.0.1:8799/%s/" % n, "https://%s/" % h).replace("http://127.0.0.1:8799/%s" % n, "https://%s" % h)
+        return x
+    if isinstance(x, list):
+        return [blind(v) for v in x]
+    if isinstance(x, dict):
+        return {k: (v if k in ("verify", "id", "service", "kind") else blind(v)) for k, v in x.items()}
+    return x
 
 LIVE = ["appointment", "chase_response", "complaint", "online_form", "admin_procedure", "find_accommodation",
         "job_apply_5", "find_local_provider", "leads_10", "leads_50", "leads_100", "find_suppliers", "opportunities",
@@ -41,7 +58,7 @@ for mod in (fx_code, fx_web, fx_docs):
     for rel, content in mod.F.items():
         if rel in fx:
             err("duplicate fixture " + rel)
-        fx[rel] = content
+        fx[rel] = (content if rel.endswith(".py") else blind(content)).replace("@sink.kinotest", "@monmailbox.net")
 for rel, content in fx.items():
     p = os.path.join(ROOT, "fixtures", *rel.split("/"))
     os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -55,8 +72,10 @@ def fixture_exists(path):
 
 
 # ---- scenarios
-live = sc_live_a.L + sc_live_b.L + sc_live_c.L
-unav = sc_unavail.L
+live = blind(sc_live_a.L + sc_live_b.L + sc_live_c.L)
+unav = blind(sc_unavail.L)
+with open(os.path.join(ROOT, "sandbox_hosts.json"), "w", encoding="utf-8", newline="\n") as f:
+    json.dump({h: n for n, h in hosts.HOSTS.items()}, f, indent=1)
 
 
 def assign_ids(lst):
@@ -130,7 +149,7 @@ for s in live:
 
 for fn, lst in (("scenarios_live.json", live), ("scenarios_unavailable.json", unav)):
     with open(os.path.join(ROOT, fn), "w", encoding="utf-8", newline="\n") as f:
-        json.dump(lst, f, ensure_ascii=False, indent=1)
+        f.write(json.dumps(lst, ensure_ascii=False, indent=1).replace("@sink.kinotest", "@monmailbox.net").replace("sink.kinotest.con", "monmailbox.net.con"))
         f.write("\n")
 
 lm = collections.Counter(s["lang"] for s in live)

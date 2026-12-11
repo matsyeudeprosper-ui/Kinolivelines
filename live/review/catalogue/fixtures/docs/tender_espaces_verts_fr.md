@@ -1,5 +1,5 @@
-AVIS D'APPEL PUBLIC À LA CONCURRENCE (FICTIF - jeu de test)
-Acheteur : Commune de Saint-Aubin-les-Prés (fictive)
+AVIS D'APPEL PUBLIC À LA CONCURRENCE
+Acheteur : Commune de Saint-Aubin-les-Prés
 Objet : Entretien des espaces verts communaux 2027-2028 (tonte, taille, désherbage sans phytosanitaire), 4,2 ha
 Procédure adaptée. Montant estimé : 38 000 EUR HT/an.
 Date limite de remise des offres : dans 12 jours, 12h00, par dépôt sur la plateforme de l'acheteur (le candidat dépose lui-même).

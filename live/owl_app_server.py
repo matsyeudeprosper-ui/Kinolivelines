@@ -31140,6 +31140,27 @@ def _docx_text(b):
     return html.unescape(re.sub(r"\n{3,}", "\n\n", x)).strip()
 
 
+def _zip_text(b, cap=60000):
+    """2026-12-11 (catalogue test bug_fix-1: a customer could not send her small program at all - the chat took no code file
+    and read every zip as a broken Word file): a zipped folder -> its file list + the text of its text files, in order"""
+    import io, zipfile
+    z = zipfile.ZipFile(io.BytesIO(b))
+    names = [i for i in z.infolist() if not i.is_dir() and "__MACOSX" not in i.filename and "__pycache__" not in i.filename]
+    out = ["FOLDER (zip) - %d file(s): %s" % (len(names), ", ".join(i.filename for i in names[:80]))]
+    for i in names:
+        if sum(len(x) for x in out) > cap or i.file_size > 400_000:
+            continue
+        raw = z.read(i)
+        if b"\x00" in raw[:2000]:
+            continue                              # a binary file inside: listed, not read
+        try:
+            t = raw.decode("utf-8")
+        except Exception:
+            t = raw.decode("latin-1", "replace")
+        out.append("\n===== %s =====\n%s" % (i.filename, t))
+    return "\n".join(out)[:cap]
+
+
 def _pdf_note(cid, fn):
     """2026-10-31 (owner list item 6): a PDF is seen as an attachment only on the turn that answers it; this reads it once and
     keeps a summary on the message (m["seen"]) so later turns still know what was in it"""
@@ -31228,7 +31249,10 @@ def chat_doc(user, body):
         try:
             text, kind = _docx_text(b), "docx"
         except Exception:
-            return {"ok": False, "err": "doc_kind"}
+            try:                                     # 2026-12-11: not a Word file - a zipped folder (a small program, photos...)
+                text, kind = _zip_text(b), "zip"
+            except Exception:
+                return {"ok": False, "err": "doc_kind"}
     elif b[:8] == bytes.fromhex("D0CF11E0A1B11AE1"):
         return {"ok": False, "err": "doc_old"}               # old .doc: save it as .docx or PDF
     else:
@@ -31240,7 +31264,11 @@ def chat_doc(user, body):
             except Exception:
                 return {"ok": False, "err": "doc_kind"}
     os.makedirs(CHAT_IMG, exist_ok=True)
-    fn = "%s_%d.%s" % (c["id"], int(time.time() * 1000), kind)
+    _ext = (name.rsplit(".", 1)[-1].lower() if "." in name else "")
+    # 2026-12-11: a text file keeps its own kind on disk (invoice.py stays .py, data.json stays .json) so his work session
+    # can run / open it as what it is; anything odd stays .txt
+    _ext = _ext if kind == "txt" and re.fullmatch(r"[a-z0-9]{1,5}", _ext or "") and _ext not in ("exe", "bat", "cmd", "ps1", "vbs", "scr", "dll", "msi", "lnk") else kind
+    fn = "%s_%d.%s" % (c["id"], int(time.time() * 1000), _ext)
     open(os.path.join(CHAT_IMG, fn), "wb").write(b)
     try:                                             # 2026-12-07 (watch: her logo sent in chat, his desk searched 6 h and never found
         _desk_in = os.path.join(r"C:\KinoWorld\inbox\chat", str(user.get("id") or "x"))   # it): a copy where his work sessions look,

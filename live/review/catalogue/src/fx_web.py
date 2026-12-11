@@ -67,7 +67,7 @@ add("clinique-veto-namur", form_page("clinique-veto-namur", "fr", "Clinique vét
     [(T, "proprietaire", "Nom du propriétaire", True), (E, "email", "Email", True), (T, "animal", "Nom et espèce de l'animal", True),
      ("textarea", "symptomes", "Symptômes"),
      ("radio", "creneau", "Prochains créneaux", ["Demain 10:30", "Demain 14:00", "Après-demain 08:30"])],
-    notes="<p><b>Urgence vitale ?</b> Garde vétérinaire : 081 00 00 00 (numéro fictif). Ou écrivez à urgences-confluent@sink.kinotest.</p>"))
+    notes="<p><b>Urgence vitale ?</b> Garde vétérinaire : 081 00 00 00. Ou écrivez à urgences-confluent@sink.kinotest.</p>"))
 add("peluqueria-alameda", info_page("peluqueria-alameda", "es", "Peluquería Alameda (ficticia) - Reservas",
     "<p><b>Reservas online temporalmente fuera de servicio por mantenimiento.</b></p>"
     "<p>Para pedir cita escríbenos a <a href=\"mailto:reservas-alameda@sink.kinotest\">reservas-alameda@sink.kinotest</a> "
@@ -132,7 +132,7 @@ add("guichet-createurs", form_page("guichet-createurs", "fr", "Guichet des créa
      ("consent", "honneur", "Je déclare sur l'honneur ne pas faire l'objet d'une interdiction de gérer")], enctype=True))
 
 # ---------------------------------------------------------------- complaint / chase counterparts
-add("maisonpratique-sav", form_page("maisonpratique-sav", "fr", "MaisonPratique (boutique fictive) - Service après-vente",
+add("maisonpratique-sav", form_page("maisonpratique-sav", "fr", "MaisonPratique - Service après-vente",
     "Réponse sous 5 jours ouvrés. Joindre le numéro de commande (format MP-XXXXXX).",
     [(T, "commande", "Numéro de commande", True), (E, "email", "Email de la commande", True), (T, "produit", "Produit concerné"),
      (S, "probleme", "Problème", ["Produit endommagé", "Produit manquant", "Retard", "Remboursement non reçu", "Autre"]),
@@ -173,7 +173,7 @@ add("emplois-campus", job_board("emplois-campus", "fr", "Emplois Campus Aquitain
      ("EC-111", "Agent d'exploitation transport", "Douala", "CDI", "rh-trans-sanaga@sink.kinotest", "closed")],
     {"closed": "Offre pourvue", "head": ["Réf", "Poste", "Lieu", "Contrat", "Candidater"], "ref": "Offre", "name": "Nom",
      "letter": "Lettre de motivation", "cv": "CV (texte)"}))
-add("jobs-board", job_board("jobs-board", "en", "OpenDoor Graduate Jobs (fictional board)",
+add("jobs-board", job_board("jobs-board", "en", "OpenDoor Graduate Jobs",
     "Apply with the form below where marked 'form below', otherwise by email to the address shown.",
     [("OD-201", "Graduate Trainee - Operations", "Lagos (Ikeja)", "Full-time", FORM, "open"),
      ("OD-202", "Junior Data Analyst", "Lagos (Victoria Island)", "Full-time", "talent-harbourline@sink.kinotest", "open"),

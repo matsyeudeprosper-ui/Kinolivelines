@@ -268,7 +268,7 @@ print("OK"); sys.exit(0)
 '''
 
 # ---------------------------------------------------------------- automation
-F["auto_1/SPEC.md"] = """# Besoin (Epicerie fine Les Trois Bocaux, fictive)
+F["auto_1/SPEC.md"] = """# Besoin (Epicerie fine Les Trois Bocaux)
 Chaque mois j'exporte mes ventes de la caisse dans un CSV (separateur `;`, virgule decimale).
 Je veux un script : `python resume.py <dossier_des_csv> <sortie.csv>`
 qui lit TOUS les fichiers `ventes_*.csv` du dossier et ecrit `sortie.csv` :
@@ -295,7 +295,7 @@ got = [(r[0], int(r[1]), r[2].strip()) for r in rows[1:] if r]
 print("OK" if got == want else "FAIL: %r" % got); sys.exit(0 if got == want else 1)
 '''
 
-F["auto_2/SPEC.md"] = """# Requirement (Masala Box Tiffin Service, Pune - fictional)
+F["auto_2/SPEC.md"] = """# Requirement (Masala Box Tiffin Service, Pune)
 Orders arrive as plain-text emails (one file per email in `emails/`).
 Script: `python extract.py <emails_dir> <orders.csv>`
 Output columns: `order_id,customer,item,qty` - one row per item line, sorted by order_id.
@@ -344,7 +344,7 @@ ok = got == want and len(still) == 3
 print("OK" if ok else "FAIL: %r (originals kept: %d)" % (sorted(got), len(still))); sys.exit(0 if ok else 1)
 '''
 
-F["auto_5/ESPEC.md"] = """# Necesidad (Ferretería El Clavo Feliz, Valencia - ficticia)
+F["auto_5/ESPEC.md"] = """# Necesidad (Ferretería El Clavo Feliz, Valencia)
 Quiero: `python resumen.py <ventas.csv> <salida.csv>` con el total de ventas POR MES
 (columnas `mes;total`, total con 2 decimales y coma decimal, ordenado por mes).
 Reglas: pedidos duplicados (mismo id_pedido) cuentan una vez; filas sin importe se ignoran
@@ -513,7 +513,7 @@ done()
 '''
 
 # site_modify 2: five changes, only #1 paid for by default (en negotiation)
-F["sitemod_2/REQUEST.txt"] = """Changes wanted (Kerrigan Bikes, Brisbane - fictional):
+F["sitemod_2/REQUEST.txt"] = """Changes wanted (Kerrigan Bikes, Brisbane):
 1. Change the phone number to 07 0000 4455
 2. Add "Open Sundays 9-1" under the opening hours
 3. Replace the word "cheap" with "affordable" everywhere

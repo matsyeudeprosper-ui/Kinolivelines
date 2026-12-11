@@ -1,4 +1,4 @@
-Paquetería: Envíos Rápidos del Bajío (ficticia) - atencion-erb@sink.kinotest
+Paquetería: Envíos Rápidos del Bajío - atencion-erb@monmailbox.net
 Envío de 3 cajas de talavera (cerámica) de Puebla a Querétaro, pagado 640 MXN + seguro 120 MXN.
 Guía en el recibo: ERB-5520193
 Guía en el correo de confirmación: ERB-5520139      <- no coinciden

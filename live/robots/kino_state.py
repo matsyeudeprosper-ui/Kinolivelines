@@ -393,6 +393,7 @@ def periodic(name, every_s, fn, lane="operations", first_delay=0, tick=60, skip=
 # or an account record flagged test. Engineering tests run on these accounts and must never count as Kino's real life.
 TEST_PREFIX = ("kctest", "probe", "evolve_probe", "lab_")
 TEST_UIDS = ("pekos", "fresh")   # 12-11 audit: the owner's test account (kino_whop) + the "Test Fresh" page
+SINK_MAIL_DOMAINS = ("monmailbox.net",)   # 12-11: NXDOMAIN when chosen; captured like the sink domain
 SINK_DOMAIN = "sink.kinotest"          # emails to this domain are captured (test sink), never delivered
 FIXTURE_HOSTS = ("127.0.0.1:8799",)    # the local test web fixtures (forms, booking pages) - the only send target of a test job
 _TU = {"t": 0.0, "flag": set(), "mis": {}}
@@ -473,15 +474,53 @@ def all_sink(to):
     return bool(parts) and all(is_sink_address(x) for x in parts)
 
 
+_SBX = {"t": 0.0, "h": {}}
+
+
+def sandbox_hosts():
+    """{host: fixture name} - the catalogue's sandbox web addresses (review/catalogue/sandbox_hosts.json, re-read each minute)"""
+    if time.time() - _SBX["t"] > 60:
+        try:
+            _SBX["h"] = {str(k).lower(): str(v) for k, v in json.load(open(os.path.join(os.path.dirname(SINK_DIR), "sandbox_hosts.json"),
+                                                                             encoding="utf-8")).items()}
+        except Exception:
+            _SBX["h"] = {}
+        _SBX["t"] = time.time()
+    return _SBX["h"]
+
+
+def sandbox_local(url):
+    """12-11: a sandbox web address -> the same page on the local fixture server (never the internet); '' for any other URL"""
+    try:
+        from urllib.parse import urlsplit
+        p = urlsplit(str(url or "").strip())
+        h = (p.hostname or "").lower()
+        h = h[4:] if h.startswith("www.") else h
+        name = sandbox_hosts().get(h)
+        if not name or p.scheme not in ("http", "https"):
+            return ""
+        path = p.path or "/"
+        if not (path == "/" + name or path.startswith("/%s/" % name)):
+            path = "/" + name + (path if path.startswith("/") else "/" + path)
+        return "http://%s%s%s" % (FIXTURE_HOSTS[0], path, ("?" + p.query) if p.query else "")
+    except Exception:
+        return ""
+
+
 def is_fixture_url(url):
     try:
         from urllib.parse import urlsplit
         p = urlsplit(str(url or "").strip().lower())
-        return p.scheme in ("http", "https") and p.netloc in FIXTURE_HOSTS
+        return p.scheme in ("http", "https") and (p.netloc in FIXTURE_HOSTS or bool(sandbox_local(url)))
     except Exception:
         return False
 
 
 def is_sink_address(addr):
     a = str(addr or "").strip().lower().rstrip(">")
-    return a.endswith("@" + SINK_DOMAIN) or a.endswith("." + SINK_DOMAIN)
+    if a.endswith("@" + SINK_DOMAIN) or a.endswith("." + SINK_DOMAIN):
+        return True
+    # 12-11 (blind tests: an address ending in 'kinotest' tells him it is a test): the catalogue's people write from an
+    # unregistered everyday mail domain, its organisations from their sandbox site's domain - both captured, never delivered
+    dom = a.rsplit("@", 1)[-1] if "@" in a else ""
+    return bool(dom) and (dom in SINK_MAIL_DOMAINS or dom in sandbox_hosts())
