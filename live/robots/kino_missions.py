@@ -1520,8 +1520,27 @@ def for_uid(uid):
     return [m for m in _load()["missions"] if m["uid"] == uid and (m["status"] in OPEN or time.time() - m["t"] < 14 * 86400)]
 
 
+_PSYNC = {"t": 0.0}
+
+
+def sync_paused(now=None, force=False):
+    """2026-12-11 (owner): a job waiting on its person holds no room meanwhile (kino_spend_guard "paused"); at most once a
+    minute, read the missions (no guard lock held), then one guard write if something changed"""
+    now = now or time.time()
+    if not force and now - _PSYNC["t"] < 60:
+        return
+    _PSYNC["t"] = now
+    try:
+        import kino_spend_guard as _G
+        W = [m["id"] for m in _load()["missions"] if m.get("status") == "waiting"]
+        _G.set_paused(W)
+    except Exception:
+        pass
+
+
 def due(now=None):
     now = now or time.time()
+    sync_paused(now)
     _qo = quick_on()
     return gw_hold_back([m for m in _load()["missions"] if m["status"] in OPEN and float(m.get("next_t") or 0) <= now
                          and not (_qo and quick_held(m, now))], now)     # 12-09: a job the quick lane holds is not the missions lane's

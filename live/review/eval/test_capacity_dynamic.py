@@ -158,7 +158,8 @@ for i in range(40):
     ok, rec = G.mission_reserve("s%d" % i, exec_usd=1.5, deadline=dl, paid=False, who="spammer")
     if not ok:
         break
-check("fixed policy is unchanged: no person limit there (stopped at %d by the room only)" % i, i > 12)
+# 2026-12-11 (owner): under "fixed" a free job now keeps to its pool's share (members / guests / prospecting), not to one person
+check("fixed policy: free jobs stop at their pool's share (stopped at %d: %s)" % (i, str(rec)[:80]), i >= 5 and "share" in str(rec))
 
 print("recovery room after trouble")
 setup("dynamic", limits={"claude_plan": {"until": NOW - 3600, "kind": "5h"}})

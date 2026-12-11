@@ -562,6 +562,7 @@ _NAMES = {"LIMITS_FILE": "kino_provider_limits.json", "RES_FILE": "kino_reservat
 def _f(name):
     return globals().get(name) or os.path.join(HERE, _NAMES[name])
 CAP_DEFAULTS = {
+    "pool_business": 0.20, "pool_guest": 0.15,   # 2026-12-11 (owner): free room split - prospecting / guests / members (rest)
     "margin": 0.20,            # kept free under the learned max-before-limit (unexpected exhaustion, the owner's own use)
     "optional_frac": 0.75,     # inner / desk stop at this share of the allowance
     "analysers_frac": 0.90,    # analysers and education
@@ -766,7 +767,72 @@ def _miss_close(d, mid, why, now=None):
 
 
 def _remaining(r):
+    # 2026-12-11 (owner: "reserve room for prospecting"; 29 USD of room sat in one guest's jobs that were only WAITING on
+    # her): a job waiting on its person (kino_missions sets "paused") holds nothing until it moves again - it keeps its
+    # record, its total and its consumed; the hold comes back by itself when the job works again
+    if r.get("paused"):
+        return 0.0
     return max(0.0, float(r.get("total") or 0) - float(r.get("consumed") or 0))
+
+
+def pool_of(who):
+    """2026-12-11 (owner): whose room a FREE job uses - "business" (Kino's own prospecting and work for the owner),
+    "guest" (the owner's guests, all free - their own room, they never take members' or prospecting's), or "members"."""
+    w = str(who or "")
+    try:
+        import kino_economy as _E
+        if w in _E.OWNER_UIDS:
+            return "business"
+        if _E.guest(w):
+            return "guest"
+    except Exception:
+        pass
+    return "members"
+
+
+def pool_share(pool, C=None):
+    """the share of the whole mission room a pool of FREE work may hold (paid work keeps paid_share and may use all)"""
+    C = C or capcfg()
+    free = 1.0 - float(C.get("paid_share") or 0.0)
+    b, g = float(C.get("pool_business") or 0.0), float(C.get("pool_guest") or 0.0)
+    return {"business": b, "guest": g}.get(pool, max(0.0, free - b - g))
+
+
+def set_paused(mids_waiting):
+    """kino_missions tells which holds wait on their person; one write, only when something changed"""
+    W = set(str(x) for x in mids_waiting)
+    try:
+        with _lock():
+            d = _miss_load()
+            ch = False
+            for k, r in d["m"].items():
+                want = k in W
+                if bool(r.get("paused")) != want:
+                    if want:
+                        r["paused"] = True
+                    else:
+                        r.pop("paused", None)
+                    ch = True
+            if ch:
+                _jsave(_f("RES_FILE"), d)
+            return ch
+    except Exception:
+        return False
+
+
+def set_who(pairs):
+    """backfill whose job a hold is (older holds had none)"""
+    with _lock():
+        d = _miss_load()
+        n = 0
+        for k, w in pairs.items():
+            r = d["m"].get(k)
+            if r is not None and w and not r.get("who"):
+                r["who"] = str(w)
+                n += 1
+        if n:
+            _jsave(_f("RES_FILE"), d)
+        return n
 
 
 def _cap_account(j, sig, ok_provider):
@@ -1373,8 +1439,19 @@ def free_cap(cap, deadline, now=None, d=None, C=None, who=None, exclude=None, wr
     C = C or capcfg()
     fixed = cap * (1.0 - float(C.get("paid_share") or 0.0))
     if capacity_policy() != "dynamic":
+        pr = None
+        if who:                                  # 2026-12-11 (owner): each pool of free work keeps to its own share
+            try:
+                pool = pool_of(who)
+                d = d if d is not None else _miss_load(now)
+                held = sum(_remaining(r) for k, r in (d.get("m") or {}).items()
+                           if k != exclude and not r.get("paid", True) and r.get("payer", "plan") == "plan"
+                           and pool_of(r.get("who")) == pool)
+                pr = cap * pool_share(pool, C) - held
+            except Exception:
+                pr = None
         return fixed, {"policy": "fixed", "why": "fixed: %d%% kept for paid work" % round(100 * float(C.get("paid_share") or 0)),
-                       "person_room": None}
+                       "person_room": pr, "person_only": pr, "pool": pool_of(who) if who else None}
     try:
         d = d if d is not None else _miss_load(now)
         times, sizes = _paid_history(d, now, C)
@@ -1511,7 +1588,9 @@ def mission_reserve(mid, exec_usd, verify_usd=0.0, deps_usd=0.0, recovery=0.3, d
                     others, need, cap, "" if paid else (" (the rest is kept for paid work: %s)" % pinfo["why"]) if dyn
                     else " (the rest is kept for paid work)")
             if not why and pinfo and pinfo.get("person_only") is not None and need > pinfo["person_only"]:
-                why = "this person's free jobs already hold their share of the free room (%.2f left, %.2f asked)" % (
+                why = ("the %s share of the free room is held by its other jobs (%.2f left, %.2f asked)" % (
+                    pinfo["pool"], max(0.0, pinfo["person_only"]), need)) if pinfo.get("pool") else \
+                    "this person's free jobs already hold their share of the free room (%.2f left, %.2f asked)" % (
                     max(0.0, pinfo["person_only"]), need)
             if not why and pinfo and pinfo.get("edf_room") is not None and need > pinfo["edf_room"]:
                 why = ("free work due by then would not all fit before its deadlines with room kept for paid work "
