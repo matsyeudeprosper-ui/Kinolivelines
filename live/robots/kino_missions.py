@@ -595,7 +595,11 @@ def wake(mid):
 
 def promised_by(mid, due):
     """2026-12-08 (owner review, point 6: "what he has promised, to whom, by when"): the time he gave in the chat for this job
-    stays ON the job (the earliest one said and still ahead of the job's end) - the book in kino_commit counts from it"""
+    stays ON the job (the earliest one said and still ahead of the job's end) - the book in kino_commit counts from it.
+    2026-12-11: None (he gave no time) changes nothing."""
+    if not due:
+        return
+
     def f(d):
         for m in d["missions"]:
             if m["id"] == mid and m["status"] in OPEN:
@@ -1519,8 +1523,88 @@ def for_uid(uid):
 def due(now=None):
     now = now or time.time()
     _qo = quick_on()
-    return [m for m in _load()["missions"] if m["status"] in OPEN and float(m.get("next_t") or 0) <= now
-            and not (_qo and quick_held(m, now))]     # 12-09: a job the quick lane holds is not the missions lane's
+    return gw_hold_back([m for m in _load()["missions"] if m["status"] in OPEN and float(m.get("next_t") or 0) <= now
+                         and not (_qo and quick_held(m, now))], now)     # 12-09: a job the quick lane holds is not the missions lane's
+
+
+# ------------------------------------------------------------------ 2026-12-10 GOODWILL PAUSE (goodwill overshoot audit:
+# 11.01 of 6.00 USD free-help budget spent on 12-10 - the door was asked once, at admission, and free jobs then ran step after
+# step for days with nothing looking at the budget again). Now, once today's free spend reaches the budget, a FREE job of a
+# limited person (kino_economy.goodwill_limited) is PAUSED, never dropped: it keeps its status, its hold and its promise; its
+# next time moves to when budget room comes back (kino_economy.goodwill_back_at - an honest time, not a guess), he is told
+# once (his journal: the job, the new time, and the time he gave if it can no longer be kept), and it resumes by itself.
+# Paid work (paid / a price card / a pre-check / a contract) is never paused by goodwill. Arithmetic only, no model.
+def gw_free(m):
+    """a job the free-help budget limits: unpaid (no payment, no price card, no pre-check hold, no contract) and its person
+    limited (not the owner; a guest only with "goodwill_guests": "inside")"""
+    if not m or m.get("paid") or m.get("ref") or m.get("pre") or m.get("contract"):
+        return False
+    try:
+        import kino_economy as KE
+        return KE.goodwill_limited(m.get("uid"))
+    except Exception:
+        return False
+
+
+def gw_pause_state(now=None):
+    """-> None (free work may run) or {"until", "why", ...} (kino_economy.goodwill_day_over)"""
+    try:
+        import kino_economy as KE
+        return KE.goodwill_day_over(now)
+    except Exception:
+        return None
+
+
+def gw_hold_back(D, now=None):
+    """the due list without the free jobs paused for the budget; the newly paused ones are marked (one store write, outside
+    any other lock of this module) and he is told once per pause"""
+    now = now or time.time()
+    F = [m for m in D if gw_free(m)]
+    if not F:
+        return D
+    st = gw_pause_state(None if abs(now - time.time()) < 5 else now)
+    if not st:
+        return D
+    ids = set(m["id"] for m in F)
+    try:
+        gw_pause(ids, st["until"], st.get("why") or "", now)
+    except Exception:
+        pass
+    return [m for m in D if m["id"] not in ids]
+
+
+def gw_pause(ids, until, why, now=None):
+    """mark these free jobs paused until `until` (their next time moves there, never earlier than it was). -> the ids told"""
+    now = now or time.time()
+    until = float(until)
+    told = []
+
+    def f(d):
+        for x in d["missions"]:
+            if x["id"] not in ids or x["status"] not in OPEN or float(x.get("next_t") or 0) >= until - 1:
+                continue
+            p = x.get("gw_pause") or {}
+            again = bool(p) and abs(float(p.get("until") or 0) - until) < 1800 and now - float(p.get("t") or 0) < 86400
+            x["next_t"] = until
+            x["gw_pause"] = {"t": p.get("t") if again else now, "until": until, "why": str(why)[:120]}
+            if again:                          # woken again (a new word of theirs) inside the same pause: no second note
+                continue
+            x.setdefault("log", []).append({"t": now, "kind": "note", "text": (
+                "PAUSED, not dropped: %s. The job, its plan and what is done are kept; it resumes by itself around %s." % (
+                    why or "today's free-help budget is used up", _hhmm(until)))[:800]})
+            x["log"] = x["log"][-60:]
+            told.append((x.get("uid"), str(x.get("title") or x.get("what") or "")[:80], x.get("by")))
+    try:
+        _mut(f)                                # one write under the store lock; the journal notes after it (no lock held)
+    except Exception:
+        return []
+    for uid, title, by in told:
+        late = ((" The time I gave them (%s) can no longer be kept: tell them the new time honestly, once." % _hhmm(by))
+                if by and float(by) < until else "")
+        feedback(uid, "My free job \"%s\" is PAUSED, not dropped: the free-help budget shared by everyone is used up for "
+                      "today. It resumes by itself around %s.%s Never say I am working on it before then; if they want it "
+                      "sooner, the paid road is real (a price card)." % (title, _hhmm(until), late))
+    return [t[1] for t in told]
 
 
 # ------------------------------------------------------------------ 2026-12-09 QUICK LANE (owner: "a small client request
@@ -1687,6 +1771,7 @@ def quick_due(now=None, skip=()):
          and float(m.get("next_t") or 0) <= now and not quick_running(m, now) and not m.get("pending_verify")
          and int((m.get("quick") or {}).get("tries") or 0) < QUICK_MAX_TRIES
          and now - float(m.get("quick_back_t") or 0) >= QUICK_COOLDOWN_S and m["id"] not in set(skip or ())]
+    Q = gw_hold_back(Q, now)                   # 2026-12-10: a free job paused for the budget waits here too
     return sorted(Q, key=lambda m: float((m.get("quick") or {}).get("t") or 0))
 
 
@@ -2472,6 +2557,15 @@ def foreign_why(mid):
         return "this quick sitting is for job %s only - the other job stays with the missions lane" % q
     if not q and quick_running(m):
         return "the quick lane is doing this job right now - leave it to that sitting"
+    if gw_free(m):                             # 2026-12-10: the budget reached DURING a sitting - its next steps stop here
+        st = gw_pause_state()
+        if st:
+            try:
+                gw_pause({m["id"]}, st["until"], st.get("why") or "")
+            except Exception:
+                pass
+            return ("PAUSED for the free-help budget (%s) - stop work on it now, nothing is lost: it is kept and resumes by "
+                    "itself around %s" % (st.get("why") or "used up for today", _hhmm(st["until"])))
     return ""
 
 
@@ -2486,6 +2580,55 @@ def session_ids():
         return [q]
     o = getattr(_SES, "owner", None)
     return [m["id"] for m in due() if o is None or _who(m) == o]
+
+
+def _tz_for(uid):
+    """the person's phone zone {off: minutes WEST of UTC, name} (owl_push_prefs.json, as the app keeps it); {} unknown"""
+    try:
+        T = json.load(open(os.path.join(os.path.dirname(HERE), "owl_push_prefs.json"), encoding="utf-8")).get("_tz") or {}
+        return T.get(uid) or {}
+    except Exception:
+        return {}
+
+
+def _span(s):
+    s = abs(float(s))
+    return ("%d min" % (s / 60)) if s < 5400 else ("%.1f h" % (s / 3600)) if s < 172800 else ("%.1f days" % (s / 86400))
+
+
+def time_block(m, now=None):
+    """2026-12-11 (owner #3: Theo, promised his list 'before noon tomorrow', was told the same evening it was late - the job
+    brief had no deadline and no clock, he guessed from the conversation): the job's time facts, by the app, in the person's
+    own clock - the time he TOLD them (or that none was told), what is left, where the job stands, and which of the words
+    on-track / at risk / late applies. Never a sentence for the person."""
+    now = now or time.time()
+    tz = _tz_for(m.get("uid"))
+    off = int(tz.get("off") or 0) if tz else 0
+    zn = str(tz.get("name") or "") if tz else ""
+    loc = lambda t: time.strftime("%a %d %b %H:%M", time.gmtime(float(t) - off * 60)) + (" (%s)" % zn if zn else (" UTC" if not tz else ""))
+    c = m.get("cap") or {}
+    told = float(m.get("by") or 0)
+    est_dl = float(c.get("deadline") or 0)
+    L = ["TIME (the app's clock, their local time): now %s." % loc(now)]
+    if told:
+        left = told - now
+        L.append("You TOLD them: by %s - %s." % (loc(told), ("%s left" % _span(left)) if left > 0 else ("PASSED %s ago" % _span(left))))
+    elif est_dl:
+        L.append("No time was told to them for this job; your own planning estimate is %s (%s) - not a promise, never call it late."
+                 % (loc(est_dl), c.get("deadline_basis") or "estimate"))
+    st = str(m.get("status") or "")
+    if st == "waiting":
+        L.append("It waits on THEM (status waiting): time spent waiting for what they must send is not your lateness.")
+    if told:
+        left = told - now
+        if left <= 0:
+            L.append("Word: LATE - the time you told them has passed. Say so plainly once, with the new honest time.")
+        elif st != "waiting" and left < 6 * 3600 and float(c.get("done_steps") or 0) < 0.5 * float(c.get("steps") or 1):
+            L.append("Word: AT RISK - still ahead of the time, but less than half the work is done. Not late: no apology for "
+                     "lateness; say it only if it changes what they should expect.")
+        else:
+            L.append("Word: ON TRACK - the time has not come. Do not apologise or call it late; a progress note is optional.")
+    return " ".join(L)
 
 
 def block(limit=6, only=None):
@@ -2521,7 +2664,10 @@ def block(limit=6, only=None):
             _conv = K1.transcript((_c.get("msgs") or [])[-8:], n=8, lang=m.get("lang") or "fr")   # The conversation as it is
         except Exception:
             pass
-        _adp = ""
+        try:
+            _adp = "\n  " + time_block(m)
+        except Exception:
+            _adp = ""
         try:                                   # 12-07 adaptive: what this job is FOR, the road now, the roads that failed,
             import kino_skills as _KSb         # and how he did this kind of job before (or that it is new to him)
             if m.get("objective"):
@@ -2609,4 +2755,4 @@ def chat_line(uid):
                                             (", last: " + m["log"][-1]["text"][:140]) if m["log"] else
                                             (" - JUST RECEIVED, starts within minutes (nothing found or sent yet - say what comes "
                                              "next and when, never that it is done)" if m["status"] in OPEN else ""),
-                                            _nx(m)) for m in ([x for x in M if x["status"] in OPEN] + _ended[-3:])[:8])
+                                            _nx(m) + ((" | " + time_block(m)) if m["status"] in OPEN else "")) for m in ([x for x in M if x["status"] in OPEN] + _ended[-3:])[:8])

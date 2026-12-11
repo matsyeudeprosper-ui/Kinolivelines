@@ -531,6 +531,15 @@ class H(BaseHTTPRequestHandler):
                 return self._html(KSI.message("Not found", "This link is not valid."), 404)
             if x.get("status") == "paid":
                 return self._html(KSI.message("Already paid", "This one is paid - thank you!"))
+            try:                                        # 2026-12-10 (customer test): a test account never meets real PayPal
+                import kino_whop as _KWt
+                _tst = _KWt.is_test_account(x.get("uid"))
+            except Exception:
+                _tst = str(x.get("uid") or "").startswith(("kctest", "probe"))
+            if _tst:
+                return self._html(KSI.message("Compte de test / Test account",
+                                              "Ce compte paie seulement par la carte de test (sandbox) dans Kino Chat. "
+                                              "This account pays only with the test card (sandbox) in Kino Chat."), 403)
             x2 = dict(x)
             x2["method"] = "PayPal"
             if x.get("kind") == "chatjob":
@@ -542,6 +551,14 @@ class H(BaseHTTPRequestHandler):
             ref, tok = (parts[2] if len(parts) > 2 else ""), (parts[3] if len(parts) > 3 else "")
             if not re.fullmatch(r"[0-9a-f]{10}", ref) or not _hm.compare_digest(KS._token(ref), tok):
                 return self._html(KSI.message("Not found", "This link is not valid."), 404)
+            _xt = next((i for i in KPY._load()["invoices"] if i["ref"] == ref), {})
+            try:                                        # 2026-12-10: no manual PayPal claim for a test account
+                import kino_whop as _KWt
+                _tst = _KWt.is_test_account(_xt.get("uid"))
+            except Exception:
+                _tst = str(_xt.get("uid") or "").startswith(("kctest", "probe"))
+            if _tst:
+                return self._html(KSI.message("Compte de test / Test account", "Sandbox card only."), 403)
             KPY.claim(ref, (q.get("email") or [""])[0])
             _xj = next((i for i in KPY._load()["invoices"] if i["ref"] == ref), {})
             if _xj.get("kind") == "chatjob":

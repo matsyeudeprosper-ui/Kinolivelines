@@ -58,15 +58,17 @@ done_when = what will show it was really done, from the person's side, at most 1
 something (then telling them is part of the promise).
 A subject simply left for another time ("on en parle demain", "le T3 c'est au réveil", "we pick this up tomorrow") is NOT
 something Kino commits to DO - no item.
-minutes = when it must be kept: as Kino said (a vague later time like "au réveil", "demain", "tonight" = the real hours until
-then, never the short default); else test 3, build 10, show 2, check 10, tell 1440, other 30.
+at = WHEN it must be kept, as Kino said it, in the PERSON'S local clock "YYYY-MM-DD HH:MM" (their current local date and time
+is given above the message: "demain avant midi" said on Thu 22:00 = Fri 12:00; "vendredi vers 14h" = that Friday 14:00; a
+vague later time like "au réveil" or "tonight" = your honest reading of it). null when Kino gave NO time - never invent one.
+minutes = null (kept for old readers).
 what: in the member's language, at most 12 words, the thing itself ("lancer le test du robot Nasdaq").
 asked = true only if the member asked for this work or it answers a need they raised; false if it is Kino's own idea, curiosity
 or side interest (2026-12-05: Kino's own "I want to see if the gold spread widens" became a job pushed to a member who never asked).
 SEPARATELY, "standing": a lasting promise about HOW HE WILL BEHAVE with this person from now on, in any language ("from now
 on I only give you numbers I measured", "je ne te relance plus le soir", "nunca más te doy un precio sin comprobarlo") - the
 sentence as he wrote it. Not a one-off task (that is an item), not an offer, not a wish. None = empty list.
-Reply with JSON only: {"items": [{"what": "...", "kind": "...", "minutes": n, "asked": true, "done_when": "...", "notify": false}],
+Reply with JSON only: {"items": [{"what": "...", "kind": "...", "at": "YYYY-MM-DD HH:MM or null", "minutes": null, "asked": true, "done_when": "...", "notify": false}],
 "standing": ["..."]}"""
 
 
@@ -124,14 +126,24 @@ def add(uid, cid, items, src="text", said="", now=None):
                 continue
             if any(x["cid"] == cid and x["status"] == "open" and (x["what"] == what or _same(x["what"], what)) for x in d["items"]):
                 continue
-            try:
-                mins = max(1, min(2880, int(it.get("minutes") or DEFAULT_MIN[kind])))
-            except Exception:
-                mins = DEFAULT_MIN[kind]
+            # 2026-12-11 (owner #3: Theo, told "tomorrow before noon", got an apology the same evening; Odile's "Friday ~14:00"
+            # became "in 30 min"): a time HE GAVE is read in the person's clock (at_s); no time given = a SOFT default the job's
+            # own estimate replaces - never a hard deadline the person was told
+            soft = False
+            if it.get("at_s") and float(it["at_s"]) > now:
+                due = float(it["at_s"])
+            else:
+                try:
+                    mins = max(1, min(2880, int(it.get("minutes"))))
+                except Exception:
+                    mins, soft = DEFAULT_MIN[kind], True
+                due = now + 60 * mins
             d["n"] = int(d.get("n") or 0) + 1
-            x = {"id": "c%d" % d["n"], "uid": uid, "cid": cid, "t": now, "what": what, "kind": kind, "due": now + 60 * mins, "status": "open",
+            x = {"id": "c%d" % d["n"], "uid": uid, "cid": cid, "t": now, "what": what, "kind": kind, "due": due, "status": "open",
                  "src": src, "said": str(said or "")[:160], "tries": 0, "stage": "recognised", "ev": [],
                  "done_when": str(it.get("done_when") or "").strip()[:120], "notify": bool(it.get("notify")) or kind == "tell"}
+            if soft:
+                x["due_soft"] = True
             d["items"].append(x)
             ids.append(x["id"])
         return ids
@@ -424,7 +436,49 @@ def extract_text(say, W, log=None, their=""):
     return extract_read(say, W, log, their)["items"]
 
 
-def extract_read(say, W, log=None, their=""):
+def _hard_due(x):
+    """the time he TOLD the person (a deadline the job must keep), or None when he gave no time (soft default)"""
+    return None if x.get("due_soft") else float(x["due"])
+
+
+def _adopt_job_due(x, mid):
+    """2026-12-11 (owner #3): a word with no time given takes the time of the job it became (its own estimate), so it is
+    not 'late' 30 minutes after it was said while the job runs to plan"""
+    if not x.get("due_soft") or not mid:
+        return
+    try:
+        import kino_missions as _KMa
+        m = _KMa.get(mid) or {}
+        dl = float(m.get("by") or (m.get("cap") or {}).get("deadline") or 0)
+        if dl > float(x.get("due") or 0):
+            _mut(lambda d: [y.__setitem__("due", dl) for y in d["items"] if y["id"] == x["id"]])
+    except Exception:
+        pass
+
+
+def _local_clock(tz, now=None):
+    """(line for the reader, offset minutes west of UTC) - the person's own date and time"""
+    now = now or time.time()
+    try:
+        off = int((tz or {}).get("off") or 0)
+    except Exception:
+        off = 0
+    lt = time.gmtime(now - off * 60)
+    name = str((tz or {}).get("name") or ("UTC%+g" % (-off / 60.0) if off else "UTC"))
+    return ("THE PERSON'S LOCAL DATE AND TIME NOW: %s (%s)\n" % (time.strftime("%A %Y-%m-%d %H:%M", lt), name)), off
+
+
+def _at_epoch(at, off, now):
+    """"YYYY-MM-DD HH:MM" in the person's clock -> epoch, or None (unreadable, not in the future, beyond 30 days)"""
+    try:
+        import calendar
+        t = calendar.timegm(time.strptime(str(at).strip()[:16], "%Y-%m-%d %H:%M")) + off * 60
+        return float(t) if now < t < now + 30 * 86400 else None
+    except Exception:
+        return None
+
+
+def extract_read(say, W, log=None, their="", tz=None):
     """ONE reading of a message he sent -> {"items": his commitments, "standing": lasting promises about how he will behave}
     (2026-12-08: the standing promises were found by a French/English phrase list in kino_promises - the same reading names
     them now, in any language). Never raises."""
@@ -437,6 +491,8 @@ def extract_read(say, W, log=None, their=""):
             return R
         _LASTX[say[:60]] = time.time()
         _th = ("WHAT THE MEMBER WROTE JUST BEFORE:\n<<<\n%s\n>>>\n" % str(their)[:800]) if their else ""
+        _clk, _off = _local_clock(tz)
+        _th = _clk + _th
         j = W.ask_json(EXTRACT_SYSTEM, _th + "KINO'S MESSAGE:\n<<<\n%s\n>>>\nJSON only." % say[:1500], models=("haiku", "sonnet"), timeout=60, log=log, warm=False)
         items = (j or {}).get("items") if isinstance(j, dict) else None
         out = []
@@ -448,8 +504,9 @@ def extract_read(say, W, log=None, their=""):
                     _mn = 0
                 if _mn >= 120 and it.get("kind") in ("test", "build", "show"):
                     continue                              # "demain je lance" is not for the next 3 minutes
+                _ats = _at_epoch(it.get("at"), _off, time.time()) if it.get("at") else None
                 out.append({"what": str(it["what"]).strip()[:120], "kind": it.get("kind") if it.get("kind") in KINDS else "other",
-                            "minutes": it.get("minutes"), "asked": it.get("asked") is not False,
+                            "minutes": it.get("minutes"), "at_s": _ats, "asked": it.get("asked") is not False,
                             "done_when": str(it.get("done_when") or "")[:120], "notify": it.get("notify") is True})
         R["items"] = out[:4]
         R["standing"] = [" ".join(str(x).split())[:200] for x in ((j or {}).get("standing") or []) if str(x or "").strip()][:3] \
@@ -475,7 +532,11 @@ def harvest(uid, cid, say, q, pa, W, H, log=None, now=None):
                            if m.get("role") == "user"), "")
         except Exception:
             _their = ""
-        _rd = extract_read(say, W, log, their=_their)
+        try:
+            _tz = (H.get("tz") or (lambda _u: {}))(uid)
+        except Exception:
+            _tz = {}
+        _rd = extract_read(say, W, log, their=_their, tz=_tz)
         T = _rd["items"]
         if _rd["standing"]:                               # a promise about how he will be, kept on the person's record
             try:
@@ -555,17 +616,19 @@ def harvest(uid, cid, say, q, pa, W, H, log=None, now=None):
                             if _jm:
                                 KMc.update(_jm, note="also promised in the chat: %s" % x["what"][:200])
                                 KMc.wake(_jm)
-                                KMc.promised_by(_jm, x["due"])
+                                KMc.promised_by(_jm, _hard_due(x))
+                                _adopt_job_due(x, _jm)
                                 link(x["id"], "job", _jm, why="joined", now=now)
                                 continue
                             # 2026-12-09 (review #3): a promise becomes a job only through the capacity door (admit: sized,
                             # its due as the deadline, room held BEFORE it is opened). Refused / pending -> his journal has the
                             # counter-offer or "confirm the time shortly"; the word stays open (owed) - never a silent job.
                             _ad = KMc.admit(uid, cid, x["what"], name=str(c.get("name") or uid), lang=str(c.get("lang") or "fr"),
-                                            judge=lambda _u, _c, _t: None, goodwill=lambda _u: (True, ""), deadline=float(x["due"]))
+                                            judge=lambda _u, _c, _t: None, goodwill=lambda _u: (True, ""), deadline=_hard_due(x))
                             _mid = _ad.get("mid") if _ad.get("ok") else None
                             if _mid:
-                                KMc.promised_by(_mid, x["due"])
+                                KMc.promised_by(_mid, _hard_due(x))
+                                _adopt_job_due(x, _mid)
                                 link(x["id"], "job", _mid, now=now)
                             elif not _ad.get("pending"):       # pending: link_words reads it again once the time is confirmed
                                 _refused(x["id"], str(_ad.get("why"))[:160], now)
@@ -1154,12 +1217,13 @@ def link_words(now=None, ask=None, admit=None, limit=2, board_step=None):
             mine = sorted(KM.for_uid(x["uid"]), key=lambda m: float(m.get("t") or 0))
             lang = (mine[-1].get("lang") if mine else "") or "fr"
             name = (mine[-1].get("name") if mine else "") or ""
-            r = (admit or KM.admit)(x["uid"], x["cid"], x["what"], name=name, lang=lang, deadline=float(x["due"]))
+            r = (admit or KM.admit)(x["uid"], x["cid"], x["what"], name=name, lang=lang, deadline=_hard_due(x))
         except Exception as e:
             r = {"ok": False, "why": "job system error %r" % e}
         if r.get("ok") and r.get("mid"):
             try:
-                KM.promised_by(r["mid"], float(x["due"]))
+                KM.promised_by(r["mid"], _hard_due(x))
+                _adopt_job_due(x, r["mid"])
             except Exception:
                 pass
             link(x["id"], "job", r["mid"], why="joined" if r.get("joined") else "", now=now)

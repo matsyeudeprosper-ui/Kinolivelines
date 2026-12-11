@@ -289,12 +289,105 @@ def _missions():
 
 
 # ---------------------------------------------------------------------------------------------------------- budgets
+def goodwill_guests_mode():
+    """2026-12-10 (goodwill overshoot audit): the owner's guests ("all_free_for") and the owner's own ids are never limited
+    by the free-help budget (goodwill_ok has always let them through). "outside" (default) = their jobs are not COUNTED in it
+    either (guest(): "for a guest nothing is counted") - before, the guest's free jobs (never checked) used the whole shared
+    budget (11.01 of 6.00 on 12-10, 100% hers) and every member was refused. "inside" (config key "goodwill_guests") = a guest's
+    free jobs are counted, admitted only within the budget and paused with everyone else's. The owner's ids: always outside."""
+    v = str(cfg().get("goodwill_guests") or "outside").strip().lower()
+    return "inside" if v == "inside" else "outside"
+
+
+def goodwill_limited(uid):
+    """is this person's FREE work limited (and counted) by the shared free-help budget? Owner ids never; a guest only with
+    "goodwill_guests": "inside"; everyone else (test chats too, as at the door) yes."""
+    if uid in OWNER_UIDS:
+        return False
+    if guest(uid):
+        return goodwill_guests_mode() == "inside"
+    return True
+
+
+def _gw_free_ids():
+    """free (unpaid) jobs whose cost counts in the budget: id -> uid (test chats and the exempt left out)"""
+    mode, out = goodwill_guests_mode(), {}
+    G = set(str(x) for x in (cfg().get("all_free_for") or []))
+    for m in _missions():
+        u = m.get("uid")
+        if m.get("paid") or u in OWNER_UIDS or (mode == "outside" and str(u) in G):
+            continue
+        out[m["id"]] = u
+    return out
+
+
 def goodwill_used(uid=None, days=1.0, now=None):
     """USD spent on FREE jobs (unpaid missions) - AI cost booked to them; one person's or everyone's"""
-    free = {m["id"]: m.get("uid") for m in _missions() if not m.get("paid")}
+    free = _gw_free_ids()
     c = costs(days, now)
     ai = sum(v for k, v in c["per_job"].items() if k in free and (uid is None or free[k] == uid))
     return round(ai + gestures_usd(uid, days, now), 2)
+
+
+def goodwill_held(uid=None, now=None, week=False):
+    """2026-12-10 (goodwill overshoot audit): what free work ALREADY ACCEPTED will still spend - the spend guard's holds on
+    free jobs (total x recovery - consumed; the consumed part is already in goodwill_used, never counted twice). The door
+    counted only booked cost, so every admitted job's future steps were invisible: 25.5 USD of free holds on 12-10 with the
+    budget at 6. Today's share of a hold = its remaining spread evenly to its deadline (all of it when due within a day);
+    week=True = all of it. Read only, no lock (kino_spend_guard.mission_status reads its file). -> USD"""
+    now = now or time.time()
+    try:
+        import kino_spend_guard as SG
+        S = SG.mission_status() or {}
+    except Exception:
+        return 0.0
+    H = [(k, r) for k, r in S.items() if isinstance(r, dict) and "error" not in r and not r.get("paid")
+         and float(r.get("remaining") or 0) > 0]
+    if not H:
+        return 0.0
+    try:
+        import kino_missions as KM
+        owners = {m["id"]: m.get("uid") for m in KM._load()["missions"]}
+    except Exception:
+        owners = {}
+    tot = 0.0
+    for k, r in H:
+        u = r.get("who") or owners.get(k)
+        if u is None or _test(u) or not goodwill_limited(u) or (uid is not None and u != uid):
+            continue
+        rem = float(r.get("remaining") or 0)
+        dl = float(r.get("deadline") or 0)
+        if not week and dl > now + 86400:
+            rem *= 86400.0 / (dl - now)
+        tot += rem
+    return round(tot, 2)
+
+
+_GWS = {"t": 0.0, "v": None}
+
+
+def goodwill_day_over(now=None):
+    """2026-12-10 (goodwill overshoot audit): is today's free-help budget reached by what free work has really SPENT?
+    -> None (free work may go on) or {"used", "cap", "until", "why"}: until = when room comes back (goodwill_back_at, else
+    in 1 h - looked at again then). Booked cost only: running work is never paused for its own hold. Arithmetic only, no
+    model; the live answer is kept 60 s (kino_missions.due asks it often)."""
+    if now is None and time.time() - _GWS["t"] < 60:
+        return _GWS["v"]
+    t = now or time.time()
+    try:
+        cap = float(goodwill_caps(t)[0])
+        used = goodwill_used(None, 1.0, now)
+        v = None
+        if used >= cap:
+            b = goodwill_back_at(now)
+            until = float(b) if b and b > t else t + 3600
+            v = {"used": used, "cap": cap, "until": until,
+                 "why": "%.2f of %.2f USD free-help budget spent today for everyone" % (used, cap)}
+    except Exception:
+        v = None                               # not readable: nothing is paused on a guess (the door still checks)
+    if now is None:
+        _GWS.update(t=time.time(), v=v)
+    return v
 
 
 def _gw_used_line():
@@ -315,7 +408,7 @@ def goodwill_back_at(now=None):
     now = now or time.time()
     try:
         cap = goodwill_caps(now)[0]          # 2026-12-10 (owner: dynamic capacity): the budget in force ("fixed" = config)
-        free = {m["id"] for m in _missions() if not m.get("paid")}
+        free = set(_gw_free_ids())           # 2026-12-10: the same jobs goodwill_used counts (exempt ones left out)
         rows = []
         for j in _lines(COSTS, now - 86400):
             ids = [x for x in str(j.get("job") or "").split(",") if x]
@@ -353,16 +446,22 @@ def goodwill_caps(now=None):
 def goodwill_ok(uid):
     """may Kino start one more FREE job for this person now? -> (ok, why). The owner and test chats are never blocked.
     2026-12-10 (owner: dynamic capacity): the two caps come from goodwill_caps() - "fixed" = the config numbers, as before."""
-    if uid in OWNER_UIDS or guest(uid):
+    if not goodwill_limited(uid):              # the owner; a guest (unless "goodwill_guests": "inside")
         return True, ""
     cap_day, cap_week, flex = goodwill_caps()
     tail = (" (%s)" % flex) if flex else ""
-    day = goodwill_used(None, 1.0)
+    # 2026-12-10 (goodwill overshoot audit): booked cost + what free work already accepted still holds - the door counted
+    # only booked cost, so it let in job after job whose steps were still to come (spend reached 2-5x the budget)
+    held = goodwill_held(None)
+    day = goodwill_used(None, 1.0) + held
+    hs = (" (%.2f spent + %.2f still to be spent by free work already accepted)" % (day - held, held)) if held else ""
     if day >= cap_day:
-        return False, "%.2f of %.2f USD free-help budget used today for everyone%s" % (day, cap_day, tail)
-    wk = goodwill_used(uid, 7.0)
+        return False, "%.2f of %.2f USD free-help budget used today for everyone%s%s" % (day, cap_day, hs, tail)
+    held_p = goodwill_held(uid, week=True)
+    wk = goodwill_used(uid, 7.0) + held_p
+    hs = (" (%.2f still to be spent by their free work already accepted)" % held_p) if held_p else ""
     if wk >= cap_week:
-        return False, "%.2f of %.2f USD free help for this person this week%s" % (wk, cap_week, tail)
+        return False, "%.2f of %.2f USD free help for this person this week%s%s" % (wk, cap_week, hs, tail)
     return True, ""
 
 
@@ -409,8 +508,13 @@ def floor_eur(cost_usd=0.0, third_eur=0.0):
 QUOTE_DEFAULTS = {
     "exec_usd_min": 2.0,          # AI work for one job, plan-equivalent USD: measured on the 6 jobs booked in 60 d - median 0.19,
                                   # p75 0.94, max 1.84; most desk work is not yet booked to a job, so the floor of the estimate is 2.0
-    "payment_fee_pct": 3.5,       # PayPal-type card/wallet payment: percent of the price (verify on the first real statement)
+    # 2026-12-10 (customer test: a 9.00 EUR card netted 6.46): the Whop card rail as MEASURED on 3 sandbox payments (9, 15,
+    # 70.80 EUR): processing ~2.7 % + cross-border ~1.5 % + currency conversion ~1 % + Whop tax service ~2 % + orchestration
+    # ~0.8 % = ~8.1 % of the price, plus 0.25 card fixed + 0.07 Radar = 0.32 EUR. The old 3.5 % + 0.35 (PayPal guess) was
+    # half the real cost. card_rail_measured() raises these from real settled payments.
+    "payment_fee_pct": 8.1,
     "payment_fee_fixed_eur": 0.35,
+    "refund_risk_pct": 3.0,       # 12-10: refunds / lost disputes allowance (the rail keeps its fee on a refund) - % of price
     "revision_share": 0.4,        # one revision costs ~40 % of the first execution (it re-reads, re-builds, re-checks)
     "expected_revisions": 1.0,    # 3 are included; 1 is the expected use until revisions are measured
     "contingency_pct": 50.0,      # 2026-12-10: unknowns on top of execution + revisions (replaces the 30 % margin)
@@ -428,18 +532,28 @@ def _measured_exec_usd(cmap=None):
         return None, 0
 
 
-def card_rail_measured():
+def card_rail_measured(payments=None):
     """2026-12-08 (owner: "ensure the quoted price is the final customer price, with taxes and fees accounted for correctly in
     Kino's financial intelligence"). The quoted price is what the customer pays (Whop checkout: tax INSIDE the price), so tax
     and fees come out of it. What they really are is READ from the real card payments settled on Whop (production records,
     fee lines as Whop reports them) - not assumed: the share that went to tax (the highest seen: it depends on where the buyer
-    lives), the percentage fees, the fixed fees (highest seen). None before the first real payment."""
+    lives), the percentage fees, the fixed fees (highest seen). None before the first real payment.
+    2026-12-10 (customer test: 9.00 EUR card -> 6.46 net, the floor had used 3.5 % and NO tax): no production payment yet ->
+    the SANDBOX settlements are read instead (same Whop fee and tax engine: they reported 20 % VAT inside the price and ~8 %
+    fees), so the floor never prices on a guess. payments= (tests) replaces both stores."""
+    src = "production"
     try:
-        import kino_whop as KW
-        P = [x for x in KW._load("production").get("payments") or [] if x.get("status") == "paid"
-             and float(x.get("gross") or 0) > 0 and x.get("fee_lines")]
+        if payments is not None:
+            P, src = list(payments), "given"
+        else:
+            import kino_whop as KW
+            ok = lambda L: [x for x in L or [] if x.get("status") == "paid" and float(x.get("gross") or 0) > 0 and x.get("fee_lines")]
+            P = ok(KW._load("production").get("payments"))
+            if not P:
+                P, src = ok(KW._load("sandbox").get("payments")), "sandbox"
     except Exception:
         P = []
+    P = [x for x in P if x.get("status") == "paid" and float(x.get("gross") or 0) > 0 and x.get("fee_lines")]
     if not P:
         return None
     gross = pct_amt = 0.0
@@ -447,14 +561,15 @@ def card_rail_measured():
     for x in P:
         g = float(x["gross"])
         istax = lambda f: "tax_remittance" in str(f.get("origin") or "")
-        ispct = lambda f: "percentage" in str(f.get("origin") or "")
+        # 12-10: Whop's "stripe_sales_tax_fee" (~2 %) has no "percentage" in its name - only the fixed card fee and Radar are fixed
+        ispct = lambda f: not any(w in str(f.get("origin") or "") for w in ("fixed", "radar"))
         L = x["fee_lines"]
         gross += g
         pct_amt += sum(float(f.get("amount") or 0) for f in L if ispct(f) and not istax(f))
         fx = sum(float(f.get("amount") or 0) for f in L if not ispct(f) and not istax(f))
         fixed.append((_usd(fx, str(x.get("currency") or "usd").upper()) or fx) / (_usd(1, "EUR") or 1.08))
         tax.append(max(float(x.get("tax") or 0), sum(float(f.get("amount") or 0) for f in L if istax(f))) / g)
-    return {"n": len(P), "pct": pct_amt / gross, "fixed_eur": max(fixed), "tax_pct": max(tax)}
+    return {"n": len(P), "pct": pct_amt / gross, "fixed_eur": max(fixed), "tax_pct": max(tax), "source": src}
 
 
 def plan_rate(days=30):
@@ -519,13 +634,16 @@ def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None,
     # price P must cover: own work with margin + money for others + the minimum fee + the payment fee and tax taken from P
     need = own + third + min_fee + fixed
     mp_eur, mp_pct = float(Q["min_profit_eur"]), float(Q["min_profit_pct"]) / 100.0
-    floor = max(float(C["min_price_eur"]), (need + mp_eur) / max(0.05, 1 - pct - tax),
-                need / max(0.05, 1 - pct - tax - mp_pct))
+    # 2026-12-10 (customer test, 9.00 EUR -> 6.46 net): a refund / dispute allowance comes out of every paid price too
+    rr = 0.0 if guest_pass else float(Q.get("refund_risk_pct") or 0) / 100.0
+    floor = max(float(C["min_price_eur"]), (need + mp_eur) / max(0.05, 1 - pct - tax - rr),
+                need / max(0.05, 1 - pct - tax - rr - mp_pct))
     if guest_pass:
         floor = need / max(0.05, 1 - pct - tax)
     fee_at_price = eur * pct + fixed
     tax_at_price = eur * tax
-    profit = eur - fee_at_price - tax_at_price - third - exec_eur - rev_eur - cont_eur - own_fixed
+    risk_at_price = eur * rr
+    profit = eur - fee_at_price - tax_at_price - risk_at_price - third - exec_eur - rev_eur - cont_eur - own_fixed
     ok = eur + 1e-9 >= floor and profit > 0
     if guest_pass:
         import math
@@ -533,19 +651,21 @@ def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None,
     return {"price_eur": round(eur, 2), "floor_eur": round(floor, 2), "ok": ok, "guest_pass": bool(guest_pass),
             "execution_eur": round(exec_eur, 2), "revisions_eur": round(rev_eur, 2), "external_eur": round(third, 2),
             "payment_fee_eur": round(fee_at_price, 2), "tax_eur": round(tax_at_price, 2), "margin_pct": 0,
+            "refund_risk_eur": round(risk_at_price, 2),
+            "net_after_fees_tax_eur": round(eur - fee_at_price - tax_at_price, 2),
             "contingency_eur": round(cont_eur, 2), "own_cash_eur": round(own_fixed, 2), "plan_rate": rate,
             "compute_plan_equiv_usd": round(exec_usd * (1 + float(Q["revision_share"]) * float(Q["expected_revisions"])), 2),
             "kind": (_svc or {}).get("key"), "status": (_svc or {}).get("status"),
             "expected_profit_eur": round(profit, 2), "monthly": bool(monthly),
             "basis": "execution %.2f USD plan-equivalent (%s) x plan rate %.3f; revisions %.0f%% x %.1f; contingency %.0f%%; "
-                     "min profit %.2f EUR or %.0f%%; fee %.1f%% + %.2f; tax %s" % (
+                     "min profit %.2f EUR or %.0f%%; refund risk %.0f%%; fee %.1f%% + %.2f; tax %s" % (
                 exec_usd, "given" if cost_usd else ("service %s" % _svc["key"] if _svc else ("effort %s" % effort if _est else (
                     "measured p75 of %d jobs, floor %.2f" % (n, Q["exec_usd_min"]) if meas else "default, %d jobs measured" % n))),
                 rate, float(Q["revision_share"]) * 100, float(Q["expected_revisions"]), cont * 100, mp_eur, mp_pct * 100,
-                pct * 100, fixed,
+                rr * 100, pct * 100, fixed,
                 (("%.1f%% of the price" % (tax * 100)) if tax else "NOT SET (owner)") + (
-                    " (fees and tax as measured on %d real card payment(s); the quoted price is the final customer price, "
-                    "tax inside)" % _rail["n"] if _rail else ""))}
+                    " (fees and tax as measured on %d %s card payment(s); the quoted price is the final customer price, "
+                    "tax inside)" % (_rail["n"], "real" if _rail.get("source") == "production" else _rail.get("source", "")) if _rail else ""))}
 
 
 def check_quote(eur, third_eur=0.0, cost_usd=None, monthly=False):

@@ -137,15 +137,40 @@ def _over_cap(amt, ccy):
 _CKLK = __import__("kino_state").xlock("kino_whop_checkout")   # 2026-12-09 (owner point 5): check + create as ONE step
 
 
-def _title(t, n=30):
-    """2026-12-10 (customer test 2): Whop refuses a checkout whose title is over 30 characters ("Title is too long") - every
-    real job description is longer, so every card payment failed. Cut at a word, with an ellipsis; the full text stays in
-    the chat card."""
-    t = " ".join(str(t or "Kinoverse").split())
+def _words(t, n):
+    """t cut to at most n characters at a word end (never inside a word); '' if not even one word fits"""
+    t = " ".join(str(t or "").split())
     if len(t) <= n:
         return t
-    cut = t[:n - 1].rsplit(" ", 1)[0] if " " in t[:n - 1] else t[:n - 1]
-    return cut.rstrip(" ,;:-(") + "…"
+    cut = t[:n + 1]
+    cut = cut.rsplit(" ", 1)[0] if " " in cut else ""
+    return cut.rstrip(" ,;:-(/'’")
+
+
+def _title(t, n=30, ref=""):
+    """2026-12-10 (customer test 2): Whop refuses a variant title over 30 characters ("Title is too long"). Customer test 3: the
+    title looked cut. Now: whole words only, no ellipsis, plus a short reference "#ab12cd" so the buyer can match it to his
+    chat card; the FULL text goes in the variant description (_desc, customer-visible). Nothing fits -> "Kinoverse #ref"."""
+    tag = (" #" + str(ref)[:6]) if ref else ""
+    t = " ".join(str(t or "").split())
+    if len(t) + len(tag) <= n and t:
+        return t + tag
+    w = _words(t, n - len(tag))
+    if len(w) >= 8:                                # a real fragment of the job, not one lonely word
+        return w + tag
+    return ("Kinoverse" + tag)[:n]
+
+
+def _desc(t, n=500):
+    """the customer-visible variant description: the whole job text (sandbox checked 12-10: 1000 chars accepted; 500 kept).
+    A card text that was already cut upstream at a fixed length (120 / 160) is brought back to its last whole word."""
+    t = " ".join(str(t or "").split())
+    if not t:
+        return ""
+    if len(t) in (80, 120, 160) or len(t) > n:     # the chat's [:120] / [:160] cuts can stop inside a word
+        w = _words(t, min(n, len(t) - 1))
+        return (w + "…") if w else t[:n]
+    return t
 
 
 def checkout(mid, amount=None, currency=None, title=None, redirect_url=None, admin=False):
@@ -180,10 +205,12 @@ def _checkout(mid, amount=None, currency=None, title=None, redirect_url=None, ad
         if open_:
             return {"ok": True, "url": open_["url"], "id": open_["id"], "reused": True}
     ref = uuid.uuid4().hex[:12]
+    _txt = title or m.get("title") or m.get("what") or "Kinoverse mission"
     body = {"account_id": _creds(e).get("account_id"), "mode": "payment",
-            "variant": {"title": _title(title or m.get("title") or m.get("what") or "Kinoverse mission"),
+            "variant": {"title": _title(_txt, ref=mid), "description": _desc(_txt),
                         "billing_type": "one_time", "initial_price": round(amt, 2), "currency": ccy,
                         "stock": 1, "unlimited_stock": False, "visibility": "hidden",
+                        "adaptive_pricing_enabled": False,   # 12-10: on by default -> a US visitor saw 9.88 USD for 9.00 EUR
                         "override_tax_type": "inclusive"},      # owner 12-08: the agreed price is what the customer pays, tax inside
             "metadata": {"kino_mission": str(mid), "kino_ref": ref, "kino_env": e}}
     if redirect_url:
@@ -211,10 +238,27 @@ OWNER_UIDS = ("kino", "std")                   # the owner's own two pages
 TEST_PREFIX = ("kctest", "probe")
 
 
-def env_for(uid):
+def is_test_account(uid, user=None):
+    """2026-12-10 (customer test: real PayPal / crypto were offered to kctest accounts). ONE rule for every payment surface: a
+    test account = uid starting kctest/probe, OR an account record flagged test ("test" / "test_account" true), OR a uid
+    listed in whop.json "test_uids". A test account sees the SANDBOX card only - no PayPal, no crypto, no "I've paid"."""
+    u = str(uid or "")
+    if not u:
+        return False
+    if u.startswith(TEST_PREFIX):
+        return True
+    if isinstance(user, dict) and (user.get("test") is True or user.get("test_account") is True):
+        return True
+    try:
+        return u in [str(x) for x in (cfg().get("test_uids") or [])]
+    except Exception:
+        return False
+
+
+def env_for(uid, user=None):
     """2026-12-10 (owner's end-to-end customer test: "a safe test payment mechanism without spending real money"): a test
     account never meets real money - its card checkouts go to the sandbox even while production is on. Everyone else: env()."""
-    if str(uid or "").startswith(TEST_PREFIX):
+    if is_test_account(uid, user):
         # 2026-12-10 (review): never fall back to production - no sandbox keys = no card for a test account at all
         return "sandbox" if (_creds("sandbox").get("api_key") and cfg().get("env")) else ""
     return env()
@@ -235,7 +279,7 @@ def allowed(uid, admin=False):
     mine = bool(admin) or u in OWNER_UIDS or u in TEST_UIDS
     if e == "production":
         return mine or cfg().get("production_open") is True
-    return mine or u.startswith(TEST_PREFIX)
+    return mine or is_test_account(u)
 
 
 def offer_to(uid, admin=False):
@@ -275,8 +319,13 @@ def _checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect
             return {"ok": True, "url": o["url"], "id": o["id"], "reused": True}
     kref = uuid.uuid4().hex[:12]
     body = {"account_id": _creds(e).get("account_id"), "mode": "payment",
-            "variant": {"title": _title(title), "billing_type": "one_time", "initial_price": amt, "currency": ccy,
+            "variant": {"title": _title(title, ref=ref), "description": _desc(title),
+                        "billing_type": "one_time", "initial_price": amt, "currency": ccy,
                         "stock": 1, "unlimited_stock": False, "visibility": "hidden",
+                        # 12-10 (customer test): Whop's adaptive pricing (ON by default, checked on ch_86CbBjqq1V5K6mW) showed a
+                        # US-IP visitor 9.88 USD (local currency + Whop's conversion fee) for a 9.00 EUR card. Off = the buyer
+                        # sees and pays exactly the card's euros, tax inside; only his own bank may convert.
+                        "adaptive_pricing_enabled": False,
                         "override_tax_type": "inclusive"},      # owner 12-08: the agreed price is what the customer pays, tax inside
             "metadata": {"kino_mission": ref, "kino_ref": kref, "kino_env": e}}
     if redirect_url:

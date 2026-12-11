@@ -981,6 +981,50 @@ def _rel_allow(uid):
         return ""
 
 
+AG_STATE = {"waiting": "card sent, NOT PAID yet - the work starts once it is paid", "trust": "small job, they pay AFTER delivery if happy",
+            "owed": "delivered, they pay if happy (remind once at most, kindly)", "claimed": "they say they paid - being checked, not confirmed",
+            "claimed_after": "delivered, they say they paid - being checked", "paid": "PAID", "delivered": "delivered and closed"}
+
+
+def agreement_block(chat, now=None):
+    """2026-12-11 (owner #2: Odile was told 9 EUR pay-after, saw a 9 EUR pay-first card, then read 8.99 pay-after): the deals
+    of this chat as the APP holds them - the price card the person sees and the job it opened. Scope, price, payment terms,
+    state, the time he told them, what is waiting on them. Facts only, never a sentence for the person."""
+    now = now or time.time()
+    cards = [m.get("pay") for m in chat.get("msgs") or [] if m.get("role") == "pay" and m.get("pay")
+             and now - float(m.get("t") or 0) < 30 * 86400 and (m.get("pay") or {}).get("status") not in ("cancelled", "refused")]
+    if not cards:
+        return ""
+    try:
+        import kino_missions as _KMa
+        mine = {str(x.get("ref")): x for x in _KMa.for_uid(chat.get("uid") or "") if x.get("ref")}
+    except Exception:
+        _KMa, mine = None, {}
+    L = []
+    for p in cards[-4:]:
+        st = str(p.get("status") or "waiting")
+        if st == "delivered" and len(cards) > 1:
+            continue
+        terms = "pay AFTER delivery" if (p.get("after") or st in ("trust", "owed", "claimed_after")) else "pay BEFORE the work"
+        m = mine.get(str(p.get("ref") or ""))
+        row = "- card %s: \"%s\" - %.2f EUR, %s; state: %s" % (p.get("ref"), str(p.get("what") or "")[:220], float(p.get("eur") or 0),
+                                                         terms, AG_STATE.get(st, st))
+        if m:
+            row += "; job %s %s, stage \"%s\"" % (m["id"], m.get("status"), str(m.get("stage") or "")[:90])
+            try:
+                row += "; " + _KMa.time_block(m, now)
+            except Exception:
+                pass
+        L.append(row)
+    if not L:
+        return ""
+    return ("THE AGREEMENTS IN THIS CHAT (the app's record - what the person sees on the card is the deal): \n" + "\n".join(L) +
+            "\nOnce a card is sent its price, payment terms, scope and time are the deal. Every word you say about this work - in a reply, "
+            "an own message, an update - matches it. Before they pay you may still negotiate, and a change is a NEW card they see; after "
+            "they pay, a change of price, terms, scope or time happens only when they ask or say yes. A mistake of yours: correct it "
+            "toward the card, plainly.")
+
+
 def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
     """the message for one turn"""
     en = lang == "en"
@@ -997,12 +1041,11 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                  "the day warmly in their language: where you both are, the ONE next step for them, and that you pick it up with "
                  "them tomorrow. Do not mention plans, prices or limits - the app shows that itself.")
     if chat.get("app") == "kinochat":
-        _jobs = [m.get("pay") for m in chat.get("msgs") or [] if m.get("role") == "pay" and m.get("pay")]
-        if _jobs:            # 2026-11-08: the pay cards are not words in the conversation - he must still know each job's state
-            _st = {"trust": "small job, they pay AFTER if happy - deliver it now if you have not already (if it is above, it is done)", "owed": "delivered, they pay if happy - do not chase "
-                   "them more than once, kindly", "claimed_after": "delivered, they say they paid - the owner is checking",
-                   "waiting": "quoted, not paid yet - do not do it yet", "claimed": "they say they paid, the owner is checking - not yet",
-                   "paid": "PAID - deliver it now if not done", "delivered": "delivered", "cancelled": "cancelled"}
+        try:                 # 2026-12-11 (owner #2): ONE authoritative agreement per job - every turn sees it (this block was dead
+            _ag = agreement_block(chat)        # code: built, never appended; an event turn wrote "8.99, pay after" under a 9 EUR
+            if _ag:                            # pay-first card it could not see)
+                P.append(_ag)
+        except Exception:
             pass
         try:                                   # 2026-11-08: what he is taking care of for this person, and where it stands
             import kino_missions as _KMp

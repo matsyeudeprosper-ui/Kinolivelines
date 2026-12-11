@@ -18241,9 +18241,11 @@ def chat_pay_crypto(user, body):
     pm = next((x for x in c.get("msgs") or [] if x.get("role") == "pay" and (x.get("pay") or {}).get("ref") == ref), None)
     if pm is None or pm["pay"].get("status") not in ("waiting", "trust", "owed"):
         return {"ok": False, "err": "state"}
+    _rc()
+    if __import__("kino_whop").is_test_account(user.get("id"), user):    # 2026-12-10: test accounts never meet real crypto
+        return {"ok": False, "err": "test account: sandbox card only"}
     if pm["pay"].get("np"):
         return {"ok": True, "url": pm["pay"]["np"]}
-    _rc()
     import kino_pay as _KPj
     try:
         _, url = _KPj.create(float(pm["pay"]["eur"]), pm["pay"]["what"], payer=user.get("name") or user.get("id"),
@@ -18335,6 +18337,8 @@ def chat_paid(user, body):
     if pm is None:
         return {"ok": False}
     _rc()
+    if __import__("kino_whop").is_test_account(user.get("id"), user):    # 2026-12-10: no manual PayPal claim on a test account
+        return {"ok": False, "err": "test account: sandbox card only"}
     import kino_pay as _KPj
     _who = re.sub(r"\s+", " ", str(body.get("who") or "")).strip()[:80]
     _KPj.claim(ref, ("%s (PayPal: %s)" % (user.get("name") or user.get("id"), _who)) if _who else (user.get("name") or user.get("id")))
@@ -20321,7 +20325,8 @@ def _commit_H():
 
     return {"chat": lambda cid: json.load(open(_chat_path(cid), encoding="utf-8")), "act_test": _act_test, "build": _build,
             "work_add": _work_add, "show": lambda cid, uid: None, "event": _event, "building": lambda cid: cid in _CHAT_B,
-            "remind": lambda uid, cid, at, what: _reminder_at(uid, cid, max(float(at), time.time() + 300), what)}
+            "remind": lambda uid, cid, at, what: _reminder_at(uid, cid, max(float(at), time.time() + 300), what),
+            "tz": lambda uid: dict(_tz_of(uid) or {})}   # 2026-12-11 (owner #3): promise times read in the person's own clock
 
 
 def _commit_harvest_bg(cid, user, q, pa, event=None):
@@ -30394,6 +30399,14 @@ def chat_get(user, cid, ui=""):
             c["paypal_me"] = _KSIp.cfg().get("paypal_me") or ""
         except Exception:
             c["paypal_me"] = ""
+        try:                                         # 2026-12-10 (customer test): a test account sees the sandbox card ONLY
+            c["test_pay"] = bool(__import__("kino_whop").is_test_account(user.get("id"), user))
+        except Exception:
+            c["test_pay"] = str(user.get("id") or "").startswith(("kctest", "probe"))
+        if c["test_pay"]:
+            c["paypal_me"] = ""
+            for _o in c.get("orders") or []:
+                _o["url"] = ""                       # the /pay page link = real PayPal
         # 2026-11-15 (owner: 'a Payer card below the task card it relates to'): each job carries its own unpaid order
         try:                                         # the order filed under its job when it was made (which_job), never guessed
             _om = {}
@@ -43019,7 +43032,22 @@ class H(BaseHTTPRequestHandler):
                         fn_count("site_" + _src)
                 except Exception:
                     pass
-                self._send(_KCA.start_page(en=not (self.headers.get("Accept-Language") or "fr").lower().startswith("fr")),
+                # 2026-12-10 (customer test): a payment provider sends the buyer back here (Whop: ?receipt_id=..&checkout_status=..)
+                # - a signed-in phone goes straight back to its chat (the paid card is there); a signed-out one gets SIGN IN, not sign-up
+                _qs0 = self.path.split("?", 1)[1] if "?" in self.path else ""
+                _ret = bool(re.search(r"(^|&)(checkout_status|receipt_id|payment_id|paid)=", _qs0))
+                _su = sess_user(self.headers) if _ret else None
+                if _su is not None and _su.get("token"):
+                    self.send_response(302)
+                    self.send_header("Location", "/%s/kinochat" % _su["token"])
+                    self.end_headers()
+                    return
+                _enr = not (self.headers.get("Accept-Language") or "fr").lower().startswith("fr")
+                _okp = "checkout_status=success" in _qs0 or "checkout_status" not in _qs0
+                self._send(_KCA.start_page(((("Paiement reçu. " if _okp else "") + "Connecte-toi pour retrouver ta conversation.")
+                                            if not _enr else (("Payment received. " if _okp else "") + "Sign in to get back to your chat."))
+                                           if _ret else "",
+                                           en=_enr, tab="in" if _ret else ""),
                            "text/html; charset=utf-8")
             return
         if len(parts) == 2 and parts[0] == "appel" and re.match(r"^[A-Za-z0-9_-]{12,40}$", parts[1]):
@@ -44102,7 +44130,12 @@ class H(BaseHTTPRequestHandler):
                     _ap = _kinochat_page(_u2 == "2" or (_u2 != "1" and (os.path.exists(os.path.join(DIR, "kino_ui2.on")) or _ui2_preview(user))))
                 else:
                     _ap = open(os.path.join(DIR, "owl_atelier_page.html"), encoding="utf-8").read()
-                self._send(_ap, "text/html; charset=utf-8")
+                # 2026-12-10 (customer test: Whop sent the buyer back to bare /kinochat = the sign-up form): opening one's
+                # chat signs this phone in (same rule as /home), so a payment return can find the person again
+                _ck = None
+                if sub == "kinochat" and not user.get("public") and not (admin_cookie_ok(self.headers) and user.get("id") not in OWNER_UIDS):
+                    _ck = SESS_SET % parts[0]
+                self._send(_ap, "text/html; charset=utf-8", cookie=_ck)
             elif not _ok:
                 self._send(json.dumps({"err": "strategy"}), "application/json")
             elif sub == "chat_get":

@@ -43,8 +43,8 @@ check("a later service is refused even at 3x price", not ok and b.get("not_live"
 check("site at 45 (negotiated) passes", E.check_quote_full(45, kind="site_create")[0])
 check("site at 20 refused (loss)", not E.check_quote_full(20, kind="site_create")[0])
 b = E.check_quote_full(59, kind="site_create")[2]
-check("profit = price - fee - tax - exec - rev - contingency - own cash", abs(
-    59 - b["payment_fee_eur"] - b["tax_eur"] - b["execution_eur"] - b["revisions_eur"] - b["contingency_eur"] - b["own_cash_eur"]
+check("profit = price - fee - tax - refund risk - exec - rev - contingency - own cash", abs(
+    59 - b["payment_fee_eur"] - b["tax_eur"] - b.get("refund_risk_eur", 0) - b["execution_eur"] - b["revisions_eur"] - b["contingency_eur"] - b["own_cash_eur"]
     - b["expected_profit_eur"]) < 0.05, b)
 check("compute shown as plan share, not cash", b["plan_rate"] == 0.16 and b["own_cash_eur"] >= 0)
 
