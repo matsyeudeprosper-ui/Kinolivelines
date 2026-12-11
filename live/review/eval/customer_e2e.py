@@ -79,6 +79,14 @@ def main():
     s = st()
     if cmd == "start":
         t = time.time()
+        try:                       # 2026-12-11: a real phone reports its zone when the chat opens - so does the test customer
+            tzo = a[a.index("--tz") + 1] if "--tz" in a else "-60/Europe/Paris"
+            urllib.request.urlopen(urllib.request.Request(BASE + token() + "/push_pref", data=(
+                "tzo=%s&tzn=%s" % tuple(tzo.split("/", 1))).encode(), headers={
+                "Content-Type": "application/x-www-form-urlencoded",
+                "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"}), timeout=20)
+        except Exception as e:
+            print("(zone not set: %s)" % e)
         r = call("chat_start", {"lang": "fr", "app": "kinochat", "brain": "one"})
         s = {"cid": r["id"], "t0": t}
         json.dump(s, open(STATE, "w", encoding="utf-8"))

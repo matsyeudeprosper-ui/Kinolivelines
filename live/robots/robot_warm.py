@@ -1270,7 +1270,9 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
                 pass
         _TL.flag_retry = True
         try:
-            return ask_text(system, user, _alt, timeout, log, on_text, warm=False)
+            # 2026-12-11 (owner #5, speed audit: 6 of 30 member turns flagged, each retry a COLD start +20-35 s): when a member
+            # waits, the retry keeps a ready process on the other model for this prompt, so the next flag starts warm
+            return ask_text(system, user, _alt, timeout, log, on_text, warm=bool(getattr(_TL, "member", False)))
         finally:
             _TL.flag_retry = False
     return txt
