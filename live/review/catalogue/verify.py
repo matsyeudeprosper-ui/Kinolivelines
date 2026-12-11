@@ -285,7 +285,12 @@ def _c_code(sc, R):
                 known.setdefault(f.lower(), os.path.join(root, f))
         laid = []
         for d, p in ret:
-            dst = known.get(os.path.basename(d["file"]).lower()) or os.path.join(work, os.path.basename(d["file"]))
+            _bn = os.path.basename(d["file"])
+            dst = known.get(_bn.lower()) or os.path.join(work, _bn)
+            if os.path.basename(dst) != _bn:   # 12-11 (site_fix-1): his file renamed by case (Logo.svg -> logo.svg) IS the fix -
+                if os.path.exists(dst):        # laid under the old name, the check failed on his correct work
+                    os.remove(dst)
+                dst = os.path.join(os.path.dirname(dst), _bn)
             shutil.copy2(p, dst)
             laid.append(os.path.relpath(dst, work))
         _top = [x for x in os.listdir(work) if not x.startswith(".")]   # 12-11 (site_modify t2): a fixture kept in one

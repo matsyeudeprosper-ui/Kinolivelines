@@ -133,7 +133,7 @@ WORLD = r"C:\KinoWorld"
 STORE = os.path.join(HERE, "kino_work.json")
 LOG = os.path.join(HERE, "kino_work.log")
 _LK = __import__("kino_state").xlock("kino_work")
-_BUSY = {"on": False, "lab": False, "mis": False, "rep": False, "quick": False}          # 2026-11-07 (owner: "multitask - advantage of being an AI"): two lanes
+_BUSY = {"on": False, "lab": False, "mis": False, "mis2": False, "rep": False, "quick": False}          # 2026-11-07 (owner: "multitask - advantage of being an AI"): two lanes
 class _PerThread(object):
     """12-11 (concurrency audit: a missions sitting and a quick sitting already run side by side, in their own threads, and
     shared ONE browser - its sandbox switch "test" set by one sitting could flip under the other, and the first to end closed
@@ -809,6 +809,69 @@ def mission_now(now=None):
     return now - last >= _gap                # 13/11: 90 s let the lane run 56 sessions in 2 h
 
 
+# 12-11 (owner: "Yes I want it" - a second missions sitting at once): lane "mis2", its own lease and inflight file. It starts
+# only while the first missions sitting is working AND another person's job is due that no sitting holds (the person claim in
+# kino_missions.session_open makes two sittings never serve the same person). Brake on the Claude plan: no second sitting
+# when the plan's 5 h or 7 d use is high, or the jobs room of the day is small; off with "mis_slots": 1 in
+# kino_economy_config.json. More plan use, no extra real money.
+MIS2_GAP = 120
+MIS2_BRAKE = 0.80
+
+
+def mis_slots():
+    try:
+        return int(json.load(open(os.path.join(HERE, "kino_economy_config.json"), encoding="utf-8")).get("mis_slots", 2))
+    except Exception:
+        return 1
+
+
+def _plan_room_ok():
+    try:
+        import kino_spend_guard as SG
+        st = SG.status()
+        use, line = st.get("use") or {}, (st.get("lines") or {}).get("jobs") or {}
+        for k in ("5h", "7d"):
+            if line.get(k) and float(use.get(k) or 0) >= MIS2_BRAKE * float(line[k]):
+                return False
+        if st.get("limit_now"):
+            return False
+        return int((SG.work_room() or {}).get("steps") or 0) >= 40
+    except Exception:
+        return False
+
+
+def _held_jobs():
+    out = []
+    for f in ("work_inflight_mis.json", "work_inflight_mis2.json"):
+        try:
+            out += json.load(open(os.path.join(HERE, f), encoding="utf-8")).get("jobs") or []
+        except Exception:
+            pass
+    return out
+
+
+def mission2_now(now=None):
+    """-> True when a second missions sitting should start now (see above)"""
+    now = now or time.time()
+    if mis_slots() < 2 or _BUSY["mis2"] or _fallback():
+        return False
+    if not os.path.exists(os.path.join(HERE, "work_inflight_mis.json")):
+        return False                           # the first sitting is free - it takes the work itself
+    _S = [x for x in _load().get("sessions") or [] if x.get("care") == "missions" and x.get("slot") == "mis2"]
+    if _S and now - max(float(x["t"]) for x in _S) < MIS2_GAP:
+        return False
+    try:
+        import kino_missions as KMIS
+        held = set(_held_jobs())
+        claimed = set((KMIS._load().get("sit_claims") or {}).keys())
+        D = [m for m in KMIS.due(now) if m["id"] not in held and KMIS._who(m) not in claimed]
+        if not D:
+            return False
+    except Exception:
+        return False
+    return _plan_room_ok()
+
+
 def mission_task():
     import kino_missions as KMIS
     return MISSION_TIME + "\n\nMISSIONS DUE NOW:\n" + KMIS.block()
@@ -856,7 +919,7 @@ def quick_now(now=None):
         if not KMIS.quick_on():
             return False
         try:
-            _held = json.load(open(os.path.join(HERE, "work_inflight_mis.json"), encoding="utf-8")).get("jobs") or []
+            _held = _held_jobs()           # 12-11: both missions sittings
         except Exception:
             _held = []
         Q = KMIS.quick_due(now, skip=_held)
@@ -3059,6 +3122,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         task = str((ch or {}).get("do") or "").strip() if isinstance(ch, dict) else ""
         rec = {"t": t0, "day": time.strftime("%Y-%m-%d", time.gmtime(t0)), "task": task[:300], "why": str((ch or {}).get("why") or "")[:300],
                "project": str((ch or {}).get("project") or "")[:80], "steps": [], "summary": ""}
+        if lane == "mis2":
+            rec["slot"] = "mis2"               # 12-11: the second missions sitting (its own spacing)
         if isinstance(ch, dict) and ch.get("night"):
             rec["night"] = True
         if isinstance(ch, dict) and ch.get("care"):
@@ -3170,7 +3235,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         try:                                   # 2026-12-07 MONETISATION V2: what a missions session costs is booked to the jobs it
             import robot_warm as _RWj, kino_missions as _KMj      # serves ("job" on each cost line; kino_economy splits it)
             if rec.get("care") == "missions":      # 2026-12-08 (owner review, point 5): one session = one person's jobs
-                _KMj.session_open()
+                if not _KMj.session_open() and lane == "mis2":
+                    _no2 = True                # 12-11: the second sitting found nobody free - it ends at once
             elif _qmid:                            # 2026-12-09 quick lane: one job, its person, its reservation
                 _KMj.session_open_for(_qmid)
             else:
@@ -3188,6 +3254,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                     pass
         except Exception:
             pass
+        if locals().get("_no2"):
+            return None
         care_set(rec.get("care") or "own")         # 2026-12-08: the session's kind, for the authority gate (code-set)
         _tk, _tk_h, _tk_d, _tk_m, _tk_x = None, 0, 0, None, 0    # 2026-12-08: the session's one conversation, what it has seen
         _LC, _NS = None, STEPS

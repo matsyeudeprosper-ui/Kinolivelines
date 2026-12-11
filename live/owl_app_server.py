@@ -28946,6 +28946,11 @@ def _ops_kino(pm, uid, ctx, now):
                              kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.mission_task(),
                                      "project": "client missions", "lane": "mis", "care": "missions",
                                      "why": "people count on me"}, daemon=True).start()
+        elif pm == "kino" and hasattr(_KWk, "mission2_now") and _KWk.mission2_now(now):   # 12-11 (owner): a 2nd sitting,
+            threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),            # another person's jobs
+                             kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.mission_task(),
+                                     "project": "client missions", "lane": "mis2", "care": "missions",
+                                     "why": "people count on me"}, daemon=True).start()
         _qm = _KWk.quick_now(now) if (pm == "kino" and hasattr(_KWk, "quick_now")) else False
         if _qm:                                  # 2026-12-09 (owner: small asks = "ask -> done within minutes"): ONE job, own lane
             threading.Thread(target=_KWk.session, args=(_rc().W, pm, uid),
