@@ -1,6 +1,6 @@
 # Catalogue certification - dashboard
 
-Generated 2026-12-11 18:33 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
+Generated 2026-12-11 19:06 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
 
 Everything external was a SANDBOX (sandbox payment, captured mail, local copies of web sites). A sandbox pass is not a real-world action. *Production verified* needs a real customer's verified delivery and is never set by this script.
 
@@ -16,7 +16,7 @@ Everything external was a SANDBOX (sandbox payment, captured mail, local copies 
 | find_accommodation | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | job_apply_5 | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | find_local_provider | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
-| leads_10 | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
+| leads_10 | Failed | 1/5 | 0 | 0 | 0 | 1 | 1 | 0 | priced paid_sandbox mission_opened | - | - | 2.17 | 75 | no table (csv / xlsx / markdown) in the deliverables |
 | leads_50 | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | leads_100 | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | find_suppliers | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
@@ -29,7 +29,7 @@ Everything external was a SANDBOX (sandbox payment, captured mail, local copies 
 | site_fix | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | domain_setup | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | domain_register | Partially verified | 1/5 | 0 | 0 | 1 | 0 | 0 | 0 | mission_opened work_produced delivered | - | - | 2.29 | 92 | no domain order for this account (nothing priced, paid and bought thro |
-| automation | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
+| automation | Failed | 1/5 | 0 | 0 | 0 | 1 | 1 | 0 | mission_opened | - | - | 0.62 | 64 | nothing returned to run the customer's checks on |
 | bug_fix | Partially verified | 1/5 | 0 | 1 | 0 | 0 | 2 | 2 | mission_opened work_produced delivered | infrastructure | - | 6.40 | 58,3,59,17,56 | check.py OK; files used: invoice.py, test_invoice.py, invoice.cpython-; nothing returned to run the customer's checks on |
 | hosting_renewal | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 
@@ -95,7 +95,7 @@ Commercially ready = understood, priced, paid in sandbox, executed, delivery ver
 | find_accommodation | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 | job_apply_5 | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 | find_local_provider | Not tested |  |  |  |  |  |  |  |  |  |  |  |
-| leads_10 | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| leads_10 | Failed | yes | yes | yes | no | no | no | - | yes | no | 75 / 73 | the desk queue: after 3 sittings (6 of 10 verified) his next sitting waited behind other people past the runner's 45 min quiet limit (fixed: 120 s for a different person) |
 | leads_50 | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 | leads_100 | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 | find_suppliers | Not tested |  |  |  |  |  |  |  |  |  |  |  |
@@ -108,15 +108,15 @@ Commercially ready = understood, priced, paid in sandbox, executed, delivery ver
 | site_fix | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 | domain_setup | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 | domain_register | Partially ready | yes | no | no | yes | no | no | - | - | yes | 92 / 87 | none |
-| automation | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| automation | Failed | yes | no | no | no | no | no | - | - | no | 64 / 23 | the desk queue: 6 people due, one served per sitting then 600 s spacing - his job never got a work sitting in 75 min (fixed: next DIFFERENT person after 120 s); also the customer's sample file was missing from the fixtures |
 | bug_fix | Partially ready | yes | no | no | yes | yes | - | - | - | yes | 56 / 73 | none |
 | hosting_renewal | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 
-Sellable today: Not tested 19, Partially ready 4, Failed 1
+Sellable today: Not tested 17, Partially ready 4, Failed 3
 
 ## Totals (services)
 
-- Not tested: 61
+- Not tested: 59
 - Partially verified: 4
-- Failed: 1
+- Failed: 3
 - Refuses honestly (verified): 1

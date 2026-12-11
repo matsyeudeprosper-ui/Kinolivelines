@@ -757,7 +757,16 @@ def mission_now(now=None):
             _gap = 120
     except Exception:
         pass
-    last = max([float(x["t"]) for x in _load().get("sessions") or [] if x.get("care") == "missions"] or [0])
+    _S = [x for x in _load().get("sessions") or [] if x.get("care") == "missions"]
+    last = max([float(x["t"]) for x in _S] or [0])
+    # 12-11 (efficiency audit + catalogue: 6 people due, one served per sitting then 600 s - a new job waited over an hour,
+    # automation-1 never got a sitting): the long spacing guards ONE person's job from looping; the next sitting for a
+    # DIFFERENT person who is waiting follows after 120 s
+    try:
+        if _S and str(_S[-1].get("src") or "") and str(KMIS._pick(KMIS._order(_D, now)) or "") != str(_S[-1].get("src")):
+            _gap = min(_gap, 120)
+    except Exception:
+        pass
     return now - last >= _gap                # 13/11: 90 s let the lane run 56 sessions in 2 h
 
 
