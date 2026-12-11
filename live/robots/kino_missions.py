@@ -2101,7 +2101,11 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 _moved = _m1.get("step") != _l1.get("step")      # the checklist moved (the card's words change every time)
                 _c1 = json.load(open(os.path.join(HERE, "chats", _m1["cid"] + ".json"), encoding="utf-8"))
                 _ans = any(x.get("role") == "user" and float(x.get("t") or 0) > float(_l1["t"]) for x in _c1.get("msgs") or [])
-                if not _moved and not _ans and time.time() - float(_l1["t"]) < 20 * 3600:
+                # 12-11 (a customer's list, 2 of 25 found, the honest last-hour word was held for the card and the time
+                # passed in silence): near or past the time told to them, a report is news - never held
+                _by1 = float(_m1.get("by") or 0)
+                _near = bool(_by1) and _by1 - time.time() < 3600
+                if not _moved and not _ans and not _near and time.time() - float(_l1["t"]) < 20 * 3600:
                     _held = " ".join(str(tell).split())
                     note = ((note + " | ") if note else "") + "held for the card (no step since the last report, not answered): " + _held[:300]
                     if not stage:
@@ -2349,6 +2353,14 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             # "around 02:05"): a job that has not given its first news yet comes back within the hour
             _told = any(x.get("kind") == "tell" for x in m["log"])
             m["next_t"] = now + (float(m["repeat_h"]) if m.get("repeat_h") else (24 if _told else 1)) * 3600
+        # 12-11 (same customer: the session after the last-hour one was set 2 h 45 AFTER the time told to them): a job
+        # never sleeps past the time it told its person - one last session before it, and one just after it passes
+        _by = float(m.get("by") or 0)
+        if _by and m["status"] in OPEN and m["status"] != "waiting" and m.get("next_t"):
+            if _by - now > 900:
+                m["next_t"] = min(float(m["next_t"]), _by - 900)
+            elif _by + 120 > now:
+                m["next_t"] = min(float(m["next_t"]), _by + 120)
         m["log"] = m["log"][-60:]
         out.update(m)
     _mut(f)
