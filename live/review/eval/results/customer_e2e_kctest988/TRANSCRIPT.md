@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-11 08:52:15 UTC. Chat status: thinking. Messages: 26.
+Written at 2026-12-11 08:54:41 UTC. Chat status: thinking. Messages: 30.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -799,6 +799,181 @@ Written at 2026-12-11 08:52:15 UTC. Chat status: thinking. Messages: 26.
  "kind": "txt",
  "size": 10129,
  "note": "Bonjour. Voici l'export Shopify, j'en ai gardé une copie intacte comme vous dites."
+}
+```
+
+---
+**27. KINO** - 2026-12-11 08:52:43 UTC / 02:52 app (+81 s)
+
+> Bonjour Odile, c'est le bon fichier, merci. Et vos 9 € sont bien arrivés.
+>
+> Pour le comptage : un article vendu en ligne mais pas encore parti, s'il est toujours dans la boutique, comptez-le avec le reste. Shopify le compte aussi dans son stock "On hand".
+>
+> Avec vos chiffres, envoyez-moi le prix d'achat HT des éponges, du tablier et du coffret si vous l'avez. Et pour l'heure, je vous avais dit 14 h, mais avec le travail que j'ai devant moi ce sera plutôt vers 16 h. Je préfère vous prévenir maintenant.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": ""
+}
+```
+
+---
+**28. DOC** - 2026-12-11 08:53:24 UTC / 02:53 app (+41 s)
+
+> Réf;Désignation;Compté
+> EM001;Émail bleu cobalt 250 ml;36
+> EM002;Émail bleu cobalt 500 ml;6
+> EM003;Émail bleu cobalt 1 L;19
+> EM004;Émail vert céladon 250 ml;2
+> EM005;Émail vert céladon 500 ml;25
+> EM006;Émail vert céladon 1 L;38
+> EM007;Émail blanc mat 250 ml;18
+> EM008;Émail blanc mat 500 ml;38
+> EM009;Émail blanc mat 1 L;13
+> EM010;Émail noir brillant 250 ml;10
+> EM011;Émail noir brillant 500 ml;18
+> EM012;Émail noir brillant 1 L;12
+> EM013;Émail rouge sang de boeuf 250 ml;29
+> EM014;Émail rouge sang de boeuf 500 ml;30
+> EM015;Émail rouge sang de boeuf 1 L;0
+> EM016;Émail ocre 250 ml;15
+> EM017;Émail ocre 500 ml;7
+> EM018;Émail ocre 1 L;17
+> EM019;Émail turquoise 250 ml;35
+> EM020;Émail turquoise 500 ml;29
+> EM021;Émail turquoise 1 L;34
+> EM022;Émail crème 250 ml;20
+> EM023;Émail crème 500 ml;25
+> EM024;Émail crème 1 L;27
+> EM025;Émail gris ardoise 250 ml;5
+> EM026;Émail gris ardoise 500 ml;21
+> EM027;Émail gris ardoise 1 L;31
+> EM028;Émail miel 250 ml;33
+> EM029;Émail miel 500 ml;36
+> EM030;Émail miel 1 L;21
+> FO001;Four plaque enfournement;20
+> FO002;Four plaque enfournement lot 10;24
+> FO003;Four plaque enfournement lot 50;25
+> FO004;Four pilier;30
+> FO005;Four pilier lot 10;9
+> FO006;Four pilier lot 50;8
+> FO007;Four cône pyrométrique 06;26
+> FO008;Four cône pyrométrique 06 lot 10;4
+> FO009;Four cône pyrométrique 06 lot 50;16
+> FO010;Four cône 6;1
+> FO011;Four cône 6 lot 10;3
+> FO012;Four cône 6 lot 50;22
+> FO013;Four colle réfractaire;1
+> FO014;Four colle réfractaire lot 10;10
+> FO015;Four colle réfractaire lot 50;7
+> NV-0001;Éponge naturelle;6
+> NV-0002;Coffret émaux x6;8
+> NV-0003;Carte cadeau 30 ;7
+> NV-0004;Bon atelier 2 h;7
+> NV-0005;Éponge naturelle;6
+> NV-0006;Bon atelier 2 h;9
+> NV-0007;Tablier lin;9
+> OU001;Outil mirette;30
+> OU002;Outil mirette petit;34
+> OU003;Outil mirette grand;33
+> OU004;Outil estèque bois;12
+> OU005;Outil estèque bois petit;20
+> OU006;Outil estèque bois grand;6
+> OU007;Outil estèque métal;32
+> OU008;Outil estèque métal petit;28
+> OU009;Outil estèque métal grand;2
+> OU010;Outil fil à couper;32
+> OU011;Outil fil à couper petit;4
+> OU012;Outil fil à couper grand;25
+> OU013;Outil ébauchoir;31
+> OU014;Outil ébauchoir petit;30
+> OU015;Outil ébauchoir grand;16
+> OU016;Outil tournassin;21
+> OU017;Outil tournassin petit;25
+> OU018;Outil tournassin grand;22
+> PN001;Pinceau éventail n°4;5
+> PN002;Pinceau éventail n°8;39
+> PN003;Pinceau éventail n°12;12
+> PN004;Pinceau plat n°4;25
+> PN005;Pinceau plat n°8;13
+> PN006;Pinceau plat n°12;12
+> PN007;Pinceau rond n°4;23
+> PN008;Pinceau rond n°8;36
+> PN009;Pinceau rond n°12;27
+> PN010;Pinceau à engober n°4;26
+> PN011;Pinceau à engober n°8;2
+> PN012;Pinceau à engober n°12;0
+> PN013;Pinceau mouilleur n°4;17
+> PN014;Pinceau mouilleur n°8;0
+> PN015;Pinceau mouilleur n°12;39
+> TB001;Terre blanche chamotte 5 kg;0
+> TB002;Terre blanche chamotte 10 kg;16
+> TB003;Terre blanche chamotte 25 kg;9
+> TB004;Terre rouge 5 kg;7
+> TB005;Terre rouge 10 kg;37
+> TB006;Terre rouge 25 kg;25
+> TB007;Terre grès noir 5 kg;18
+> TB008;Terre grès noir 10 kg;30
+> TB009;Terre grès noir 25 kg;34
+> TB010;Terre porcelaine 5 kg;10
+> TB011;Terre porcelaine 10 kg;17
+> TB012;Terre porcelaine 25 kg;14
+> TB013;Terre faïence 5 kg;8
+> TB014;Terre faïence 10 kg;21
+> TB015;Terre faïence 25 kg;16
+
+```json
+{
+ "file": "kctest988_1796944031563_1796979204676.txt",
+ "name": "comptage_rayons_2026-12-11.csv",
+ "kind": "txt",
+ "size": 3189,
+ "note": "J'ai compté ce matin finalement, ma vendeuse était là. Les prix d'achat suivent."
+}
+```
+
+---
+**29. KINO** - 2026-12-11 08:53:39 UTC / 02:53 app (+15 s)
+
+> Le comptage est bien arrivé, merci à votre vendeuse.
+>
+> La terre blanche chamotte 5 kg est bien à zéro, alors que le site en proposait. Mettez-la à zéro sur Shopify dès maintenant, sans attendre mon fichier.
+>
+> En envoyant les prix, dites-moi aussi pour les éponges : NV-0001 et NV-0005 en ont 6 chacune. Est-ce deux tas différents, ou les mêmes 6 sous deux références ? Je ne voudrais pas les compter deux fois chez votre comptable.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": ""
+}
+```
+
+---
+**30. DOC** - 2026-12-11 08:54:04 UTC / 02:54 app (+25 s)
+
+> Prix d'achat HT des nouveautés (factures fournisseur) :
+> NV-0004  Bon atelier 2 h : 29,05 €
+> NV-0005  Éponge naturelle : 17,28 €
+> NV-0001  Éponge naturelle : 34,93 €
+> NV-0007  Tablier lin : 16,70 €
+> NV-0003  Carte cadeau 30 € : 33,18 €
+> NV-0002  Coffret émaux x6 : 21,33 €
+> NV-0006  Bon atelier 2 h : 20,81 €
+
+```json
+{
+ "file": "kctest988_1796944031563_1796979244347.txt",
+ "name": "prix_achat_nouveautes.txt",
+ "kind": "txt",
+ "size": 330,
+ "note": "Les prix d'achat des nouveautés."
 }
 ```
 
