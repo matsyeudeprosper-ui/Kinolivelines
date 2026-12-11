@@ -2742,6 +2742,52 @@ def after_sitting(owner, t0, now=None, jobs_dir=None, quick_on_=False):
     return out
 
 
+# 12-11 scheduler step 2 (owner: "every mission should have a clear operational state ... each waiting state an explicit
+# reason, dependency and wake-up event; do not rely on a generic next_t"). READ-ONLY for now (shadow): derived by code from
+# the job's own fields, shown and counted; nothing schedules from it yet.
+OP_WAKE = {
+    "ready": "a free sitting with room in the spend guard",
+    "running": "the sitting ends",
+    "verifying": "the independent look returns (retry_pending)",
+    "wait_payment": "the payment webhook confirms (authoritative record only)",
+    "wait_customer": "their next message or file",
+    "wait_capacity": "budget/provider room comes back",
+    "backoff": "its backoff time, or a new word from them",
+    "scheduled": "the time he set (an agreed follow-up or a check)",
+    "stuck": "a new strategy or their decision",
+    "resolved": "nothing - closed",
+}
+
+
+def op_state(m, now=None):
+    """-> {"state", "why", "wake", "until"} for one job, by code only"""
+    now = now or time.time()
+    st, nt = m.get("status"), float(m.get("next_t") or 0)
+    sch, gw = m.get("sched") or {}, m.get("gw_pause") or {}
+
+    def r(state, why, until=None):
+        return {"state": state, "why": str(why)[:160], "wake": OP_WAKE[state], "until": round(until) if until else None}
+    if st not in OPEN and st != "stuck":
+        return r("resolved", st)
+    if quick_running(m, now):
+        return r("running", "a quick sitting holds it")
+    if st == "stuck":
+        return r("stuck", (m.get("failed") or m.get("root_cause") or "marked stuck"))
+    if m.get("pending_verify"):
+        return r("verifying", "finished work waits for its second look")
+    if gw and float(gw.get("until") or 0) > now and nt > now:
+        return r("wait_capacity", gw.get("why") or "free-help budget", gw.get("until"))
+    if m.get("ref") and not m.get("paid"):
+        return r("wait_payment", "price card %s not paid" % m.get("ref"))
+    if st == "waiting":
+        return r("wait_customer", "waiting on them", nt if nt > now else None)
+    if nt > now:
+        if sch.get("state") == "backoff" and float(sch.get("t") or 0) >= nt - IDLE_BACKOFF_S[-1] - 5:
+            return r("backoff", sch.get("why") or "no progress", nt)
+        return r("scheduled", "next time set", nt)
+    return r("ready", "due now")
+
+
 def last_sitting_moved():
     """did the latest missions sitting move any job? (read by the desk's spacing)"""
     try:
