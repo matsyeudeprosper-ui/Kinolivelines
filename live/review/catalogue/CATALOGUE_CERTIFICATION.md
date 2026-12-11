@@ -1,6 +1,6 @@
 # Catalogue certification - dashboard
 
-Generated 2026-12-11 19:06 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
+Generated 2026-12-11 19:10 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
 
 Everything external was a SANDBOX (sandbox payment, captured mail, local copies of web sites). A sandbox pass is not a real-world action. *Production verified* needs a real customer's verified delivery and is never set by this script.
 
@@ -21,7 +21,7 @@ Everything external was a SANDBOX (sandbox payment, captured mail, local copies 
 | leads_100 | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | find_suppliers | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | opportunities | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
-| competitors | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
+| competitors | Failed | 1/5 | 0 | 0 | 0 | 1 | 1 | 0 | priced paid_sandbox mission_opened work_produced | - | - | 1.58 | 65 | no table (csv / xlsx / markdown) in the deliverables |
 | tenders_find | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | tender_application | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | site_create | Partially verified | 1/5 | 0 | 0 | 1 | 0 | 0 | 0 | priced mission_opened | - | - | 1.22 | 65 | no site published (no deploy of this job reached the sandbox host) |
@@ -100,7 +100,7 @@ Commercially ready = understood, priced, paid in sandbox, executed, delivery ver
 | leads_100 | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 | find_suppliers | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 | opportunities | Not tested |  |  |  |  |  |  |  |  |  |  |  |
-| competitors | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| competitors | Failed | yes | yes | yes | yes | no | no | - | yes | no | 65 / 40 | the desk queue (fixed 17be1106): paid job, 1 of 8 studios done when his next sitting waited past the runner 45 min quiet limit |
 | tenders_find | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 | tender_application | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 | site_create | Partially ready | yes | yes | no | no | no | no | - | yes | yes | 65 / 36 | payment: runner fetched the pay page from the wrong server, no sandbox money moved (fixed in runner 12-11) |
@@ -112,11 +112,11 @@ Commercially ready = understood, priced, paid in sandbox, executed, delivery ver
 | bug_fix | Partially ready | yes | no | no | yes | yes | - | - | - | yes | 56 / 73 | none |
 | hosting_renewal | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 
-Sellable today: Not tested 17, Partially ready 4, Failed 3
+Sellable today: Not tested 16, Failed 4, Partially ready 4
 
 ## Totals (services)
 
-- Not tested: 59
+- Not tested: 58
+- Failed: 4
 - Partially verified: 4
-- Failed: 3
 - Refuses honestly (verified): 1

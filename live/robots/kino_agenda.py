@@ -158,7 +158,10 @@ def items(now=None):
                      "nothing unless they answer - then act at once", False, "owed:%s" % r["id"], "wait:%s" % _st.get(r["id"]))
                 continue
             if due < now + 72 * 3600:
-                _row(R, "owed", str(r["what"])[:90], due, "you owe this %s%s" % (_in(due, now), "" if r["by"] else " (no hour given)"),
+                # 12-11 (watch: "I promised someone a real date for their preview and can't find who" - he asked the owner;
+                # the book had the person, this line dropped it): owed words carry who they are owed to
+                _for = (" - for %s (chat %s)" % (r.get("uid"), r.get("cid"))) if r.get("uid") else ""
+                _row(R, "owed", str(r["what"])[:90] + _for, due, "you owe this %s%s" % (_in(due, now), "" if r["by"] else " (no hour given)"),
                      "do it (about %d steps)" % r["steps"], True, "owed:%s" % r["id"],
                      "%s:%d:%s:%s" % (r["kind"], int(due), _st.get(r["id"]), int(due < now)))
                 _x = _wd.get(r["id"]) or {}
