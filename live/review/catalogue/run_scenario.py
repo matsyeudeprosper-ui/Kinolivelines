@@ -167,7 +167,7 @@ def sim_turn(sc, transcript, phase="talk"):
 def real_member_active(window_s=120):
     """a real person wrote to Kino in the last window: the test waits (they always go first)"""
     import kino_state as KSt
-    d = os.path.join(LIVE, "chats")
+    d = os.path.join(LIVE, "robots", "chats")        # 12-11: was LIVE/chats (no such folder) - tests never yielded
     t = now()
     try:
         for fn in os.listdir(d):
