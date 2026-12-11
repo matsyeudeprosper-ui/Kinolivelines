@@ -20949,12 +20949,25 @@ def _kino_websearch(q):
         _in = None
     if _in:
         return _in[:7000]
+    # 2026-12-11 (catalogue appointment-1~t3: given the clinic's own address, he searched for it 6 times, the search engine
+    # never returned that page, and he told her "I can't read their site right now"): an address he names is read itself,
+    # first - a search only adds to it
+    _urls = re.findall(r"https?://[^\s<>\"'|)]+", str(q or ""))[:2]
+    _direct = []
+    for _u in _urls:
+        try:
+            import kino_web as KW
+            _direct.append("PAGE %s:\n%s" % (_u, KW.fetch(_u.rstrip(".,;:"), max_chars=3500)))
+        except Exception as e:
+            _direct.append("PAGE %s: could not be opened (%s)" % (_u, str(e)[:120]))
+    if _direct and not re.sub(r"https?://\S+", "", str(q or "")).strip(" :-,."):
+        return "\n".join(_direct)[:7000]
     try:
         import kino_web as KW
         hits = KW.search(q, n=6) or []
     except Exception as e:
         return "search failed: %s" % str(e)[:150]
-    out = ["RESULTS: " +" | ".join("%s <%s> %s" % (h.get("title", ""), h.get("url", ""), h.get("snippet", "")) for h in hits)[:2500]]
+    out = _direct + ["RESULTS: " +" | ".join("%s <%s> %s" % (h.get("title", ""), h.get("url", ""), h.get("snippet", "")) for h in hits)[:2500]]
     for h in hits[:2]:
         try:
             out.append("PAGE %s:\n%s" % (h.get("url", ""), KW.fetch(h.get("url", ""), max_chars=2500)))
