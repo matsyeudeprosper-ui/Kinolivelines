@@ -186,3 +186,126 @@ def check(texts, name=None):
         summ = "opened %d: " % len(R) + "; ".join("%s ok%s" % (x["what"][-70:], (" - " + ", ".join(x["warn"])) if x["warn"] else "")
                                                for x in R[:4])
     return {"ok": not failed, "artifacts": len(R), "results": R, "summary": summ[:700], "t": int(time.time())}
+
+
+# ------------------------------------------------------------------------------------------------ rows check (12-11)
+# 2026-12-11 (owner + ChatGPT, commercial execution point 5: "numeric jobs should rely on deterministic computation, structured
+# validation and independent reconciliation"). A job built from tables the person sent (stock counts, price lists, exports)
+# can silently drop rows: a script loops over ONE file and the rows only present in another never reach the result. The machine
+# reads every table the person sent for the job, finds the column that joins it to his delivered tables (the one whose codes
+# appear most in them - structure only, never meaning), and lists the rows of that table that appear in NONE of his files.
+# A row he leaves out on purpose is fine once it is written in a delivered file with the reason (then its code is there).
+TAB_EXT = (".csv", ".txt", ".tsv")
+_CODE = re.compile(r"^([A-Za-z]{0,6})[-_ ./]?0*(\d{1,9})$")
+
+
+def _code(s):
+    """'EM012', 'em-0012', 'EM 12' -> 'EM12'; a plain word or a price -> None (codes only, no meaning)"""
+    s = str(s or "").strip().strip('"')
+    if not s or len(s) > 24 or "," in s:
+        return None
+    m = _CODE.match(s)
+    if m and (m.group(1) or len(s) >= 3):
+        return m.group(1).upper() + str(int(m.group(2)))
+    return None
+
+
+def _table(path):
+    """-> list of rows (lists of cells) when the file is a table, else None"""
+    try:
+        if os.path.splitext(path)[1].lower() not in TAB_EXT or os.path.getsize(path) > MAX_BYTES:
+            return None
+        b = open(path, "rb").read()
+        try:
+            t = b.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            t = b.decode("cp1252", "replace")
+        lines = [l for l in t.splitlines() if l.strip()]
+        if len(lines) < 4:
+            return None
+        import csv
+        best = None
+        for sep in (";", "\t", ","):
+            rows = list(csv.reader(lines, delimiter=sep))
+            w = [len(r) for r in rows]
+            common = max(set(w), key=w.count)
+            if common >= 2 and w.count(common) >= 0.8 * len(rows) and (best is None or common > best[0]):
+                best = (common, rows)
+        return best[1] if best else None
+    except Exception:
+        return None
+
+
+def rows_check(inputs, outputs):
+    """inputs: files the person sent; outputs: his delivered files. -> {"ok", "tables": [{file, key_col, rows, missing}],
+    "summary"}. ok False when a sent table that joins his result has rows found in none of his files."""
+    have = set()
+    for p in outputs:
+        T = _table(p)
+        if T is None:
+            try:
+                T = [[w] for w in re.split(r"[\s;,|]+", open(p, encoding="utf-8", errors="replace").read(MAX_BYTES))]
+            except Exception:
+                continue
+        for r in T:
+            for c in r:
+                k = _code(c)
+                if k:
+                    have.add(k)
+    out = {"ok": True, "tables": [], "summary": ""}
+    if not have:
+        out["summary"] = "no codes in the delivered files"
+        return out
+    for p in inputs:
+        T = _table(p)
+        if not T:
+            continue
+        best, orig = None, {}
+        for j in range(max(len(r) for r in T)):
+            ks = []
+            for r in T[1:]:
+                k = _code(r[j]) if j < len(r) else None
+                if k:
+                    ks.append(k)
+                    orig.setdefault((j, k), r[j].strip())
+            if len(ks) < 3 or len(set(ks)) < 0.9 * len(ks):
+                continue                       # a key column has (almost) one code per row
+            hit = sum(k in have for k in set(ks)) / float(len(set(ks)))
+            if best is None or hit > best[0]:
+                best = (hit, j, sorted(set(ks)))
+        if not best or best[0] < 0.3:
+            continue                           # this table does not feed his result
+        miss = [orig.get((best[1], k), k) for k in best[2] if k not in have]
+        out["tables"].append({"file": os.path.basename(p), "key_col": (T[0][best[1]] if best[1] < len(T[0]) else best[1]),
+                              "rows": len(best[2]), "missing": miss})
+        if miss:
+            out["ok"] = False
+    bad = [t for t in out["tables"] if t["missing"]]
+    if not out["tables"]:
+        out["summary"] = "no sent table joins the delivered files"
+    elif bad:
+        out["summary"] = "; ".join("%s: %d of %d rows (column %s) are in none of your delivered files: %s" % (
+            t["file"], len(t["missing"]), t["rows"], t["key_col"], ", ".join(t["missing"][:20])) for t in bad)
+    else:
+        out["summary"] = "every row of %d sent table(s) is in your delivered files" % len(out["tables"])
+    return out
+
+
+def job_rows_check(m, now=None):
+    """the rows check for a job: sent = files of the person's chat folder from 3 days before the job on; delivered = tables
+    in C:\KinoWorld\jobs\<id>\ (scripts and pages are not deliverables). None when there is nothing to compare."""
+    try:
+        uid, mid = str(m.get("uid") or ""), str(m.get("id") or "")
+        src = os.path.join(WORLD, "inbox", "chat", uid)
+        dst = os.path.join(WORLD, "jobs", mid)
+        if not (uid and mid and os.path.isdir(src) and os.path.isdir(dst)):
+            return None
+        t0 = float(m.get("t") or 0) - 3 * 86400
+        ins = [os.path.join(src, f) for f in sorted(os.listdir(src)) if os.path.getmtime(os.path.join(src, f)) >= t0]
+        outs = [os.path.join(dst, f) for f in sorted(os.listdir(dst)) if os.path.splitext(f)[1].lower() in TAB_EXT]
+        if not ins or not outs:
+            return None
+        r = rows_check(ins, outs)
+        return r if r["tables"] else None
+    except Exception:
+        return None

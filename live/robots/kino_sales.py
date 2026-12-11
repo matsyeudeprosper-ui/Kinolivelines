@@ -268,6 +268,7 @@ def recheck_held():
         v = stop_verdict(h.get("subject"), h.get("text"))
         if v is None:
             continue
+        # (12-11: when the held answer is not a stop, the _replied call below also marks the reply owed)
         with _LK:
             O2 = _j(OPTOUT, {"emails": [], "domains": []})
             O2["held"] = [x for x in O2.get("held") or [] if x.get("a") != h.get("a")]
@@ -338,11 +339,61 @@ def on_mail(addr, subject, text):
     if v:
         opt_out(a, "replied: " + (subject or "")[:60])
         return
-    _replied(a)
+    _replied(a, subject)
 
 
-def _replied(a):
+REPLY_OWED_H = 12      # 2026-12-11 (conversion audit: a buying signal waited 35 h for a price, another 8 days)
+
+
+def owe_reply(a, subject=""):
+    """a customer wrote to us: an answer is owed until Kino emails them back (kino_mail.send clears it). Kept on the
+    prospect with the time it started, so the register shows it first and the delay is measured."""
+    with _LK:
+        d = _j(STORE, {"items": []})
+        p = next((x for x in d["items"] if a and (x.get("email") or "").lower() == a), None)
+        if not p or p.get("stage") == "lost":
+            return None
+        if not p.get("reply_owed"):
+            p["reply_owed"] = {"t": int(time.time()), "subject": str(subject or "")[:160]}
+            _w(STORE, d)
+        name, since = p["name"], p["reply_owed"]["t"]
+    try:
+        import kino_urge as KU
+        KU.add("kino", "A CUSTOMER WROTE - %s answered your email (\"%s\"). Your answer is owed - within %d h, in their working "
+                       "hours: one clear next step, the price and how they would pay if they asked." % (
+                           name, str(subject or "")[:100], REPLY_OWED_H))
+    except Exception:
+        pass
+    return since
+
+
+def reply_sent(a):
+    """kino_mail sent an email to this address: the owed answer is given (delay kept in the prospect's history)"""
+    a = str(a or "").lower().strip()
+    if "@" not in a:
+        return
+    with _LK:
+        d = _j(STORE, {"items": []})
+        for p in d["items"]:
+            if (p.get("email") or "").lower() == a and p.get("reply_owed"):
+                w = int(time.time()) - int(p["reply_owed"].get("t") or time.time())
+                p.setdefault("history", []).append([int(time.time()), p.get("stage"), "answered after %.1f h" % (w / 3600.0)])
+                p.pop("reply_owed", None)
+                _w(STORE, d)
+                return
+
+
+def owed_replies():
+    """[(name, email, hours waiting)] oldest first"""
+    now = time.time()
+    return sorted(((p["name"], p.get("email"), (now - float(p["reply_owed"]["t"])) / 3600.0)
+                   for p in _j(STORE, {"items": []})["items"] if p.get("reply_owed")), key=lambda x: -x[2])
+
+
+def _replied(a, subject=""):
     p = find(a)
+    if p and p.get("stage") not in ("lost",):
+        owe_reply(a, subject)                  # 12-11: every answer from a customer, at any stage, is owed a reply
     if p and p["stage"] in ("contacted", "opened", "followed_up"):
         prospect(p["name"], url=p.get("url"), key=p["key"], stage="replied")   # 12-09: by its own key (osm: leads have no url)
         _log("REPLIED %s" % a)
@@ -378,7 +429,7 @@ def country_code(c):
             return _c
     except Exception:
         pass
-    return _CC.get(s.lower(), s.upper()[:2])
+    return _CC.get(s.lower(), "")              # 12-11: an unknown name is no country (Mauritius was stored as MA)
 
 
 VOICE_PASS = """You are Kino - the whole person below, the same Kino his friends know in OwlNest. Your work session drafted a first

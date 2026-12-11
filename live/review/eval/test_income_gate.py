@@ -2,7 +2,9 @@
 reasoning calls repeatedly checking empty marketplaces") - offline, synthetic items only, temp stores, no network, the model
 is a stub that records every call.
 1. kino_income.gate: unfunded / deposit / credits / wallet signature / unready source / dropped source / already seen /
-   below MIN_NET_USD never reach the model; a funded new item from a ready source does - once
+   closed / negative expected value (econ: a 100 USD contest with 200 entrants and hours of work) never reach the model;
+   a funded new item from a ready source does - once; a 5 USD, 2-minute funded non-contest task passes (12-11: no fixed
+   size line); the econ score and its parts are written on the item
 2. per-source counters (fetched / passed_gate / judged / blocked)
 3. discover never polls a dropped source; weekly feeds polled once a week; HN/fedi leads never model-judged in run_once
 4. register: dropped platforms written with status, reason, date; the code wins over a stored 'ready'
@@ -31,6 +33,8 @@ I._brain = I._brain_json = _no_net
 KB._gh_or = _no_net
 KSRC.repo_alive = lambda repo, **k: (True, "synthetic", False)
 KB._room = lambda: ({"steps": 400}, 0.05)
+I.COSTS_FILE = os.path.join(T, "no_costs.jsonl")          # no cost log -> the default measured step cost (0.05)
+I._STEP.update(t=0.0, usd=None, n=0)
 OK = FAIL = 0
 
 
@@ -70,7 +74,9 @@ ITEMS = {
     "wallet": item("wallet", extra={"requires_signature": True}),
     "unready": item("unready", src="synthwait"),
     "dropped": item("dropped", src="makefun"),
-    "small": item("small", amount=40.0),
+    "contest": item("contest", amount=100.0, accept="contest", extra={"entries": 200, "minutes": 300}),
+    "closed": item("closed", claims_open=False),
+    "micro": item("micro", amount=5.0, extra={"minutes": 2}),
     "seen": item("seen"),
     "lead": item("lead", kind="lead"),
     "good": item("good"),
@@ -82,12 +88,24 @@ print("1. the gate before any model call")
 d = I._j()
 for k, o in ITEMS.items():
     ok, code, why = I.gate(o, d.get("model_seen"), d)
-    check("%-9s -> %s (%s)" % (k, "pass" if ok else code, why), ok == (k == "good"))
+    check("%-9s -> %s (%s)" % (k, "pass" if ok else code, why[:110]), ok == (k in ("good", "micro")))
+b = {}
+I.gate(ITEMS["contest"], None, d, None, b)
+check("contest: negative expected value, parts written (%s)" % b.get("econ", {}).get("ev_usd"),
+      b.get("econ", {}).get("ev_usd", 1) < 0 and b["econ"]["contest"] and b["econ"]["p"] < 0.01 and b["econ"]["parts"])
+b = {}
+I.gate(ITEMS["micro"], None, d, None, b)
+check("5 USD / 2 min: positive EV above the floor (%s)" % b.get("econ", {}).get("ev_usd"),
+      b.get("econ", {}).get("ev_usd", 0) >= I.ECON_FLOOR_USD and b["econ"]["minutes"] == 2)
 I.evaluate(n=9, brain=stub)
-check("the model was called exactly once (%d)" % len(CALLS), len(CALLS) == 1)
-check("...and only for the funded new item from a ready source", CALLS and "Synthetic task good" in CALLS[0])
+check("the model was called exactly twice (%d)" % len(CALLS), len(CALLS) == 2)
+check("...for the two passing items, best expected value first", len(CALLS) == 2 and "Synthetic task good" in CALLS[0]
+      and "Synthetic task micro" in CALLS[1])
+O = I._j()["opps"]
+check("econ written on passed and failed items", O["syn:micro"].get("econ", {}).get("ok") is True
+      and O["syn:contest"].get("econ", {}).get("ok") is False and "expected value" in O["syn:contest"].get("gate", ""))
 for k in ITEMS:
-    if k != "good":
+    if k not in ("good", "micro"):
         check("%s never reached the model" % k, not any("Synthetic task %s\n" % k in c for c in CALLS))
 O = I._j()["opps"]
 check("blocked items keep their status and carry the gate reason", O["syn:unfunded"]["status"] == "eligible"
@@ -101,9 +119,10 @@ check("a second run: no model call at all (%d)" % (len(CALLS) - n0), len(CALLS) 
 print("2. per-source counters")
 sc = I.source_counts(1)
 check("passed_gate / judged for the ready source (%s)" % sc.get("synthready"),
-      sc.get("synthready", {}).get("judged") == 1 and sc["synthready"]["passed_gate"] >= 1)
+      sc.get("synthready", {}).get("judged") == 2 and sc["synthready"]["passed_gate"] >= 2
+      and sc["synthready"].get("econ_scored", 0) >= 3)
 check("blocked reasons counted (%s)" % sc.get("synthready", {}).get("blocked"),
-      all(r in sc.get("synthready", {}).get("blocked", {}) for r in ("unfunded", "spend", "credits", "wallet", "small", "seen")))
+      all(r in sc.get("synthready", {}).get("blocked", {}) for r in ("unfunded", "spend", "credits", "wallet", "econ", "stale", "seen")))
 check("unready and dropped sources counted as blocked", "source" in sc.get("synthwait", {}).get("blocked", {})
       and "source" in sc.get("makefun", {}).get("blocked", {}))
 

@@ -17,7 +17,9 @@ One loop, connected to One Mind:  discover -> screen -> evaluate -> apply -> exe
 2026-12-11 (owner: "lightweight automated monitoring of verified sources; do not waste expensive reasoning calls repeatedly
 checking empty marketplaces; avoid speculative work, virtual-credit rewards, unverified escrow, deposits"):
 - gate(): a code-only check before ANY model call - new (never judged), source account ready, funded (held/escrowed per the
-  platform's own API fields), no deposit / wallet signature / entry fee / credits, estimated net >= MIN_NET_USD.
+  platform's own API fields), no deposit / wallet signature / entry fee / credits, then econ(): positive expected value
+  (p x net payout + repeat value - execution cost) above ECON_FLOOR_USD. 12-11 owner: no fixed size line - small quick jobs
+  are wanted (first revenue, reputation); the score and its parts are written on the item as `econ`.
 - dropped platforms (DROPPED) are never polled or judged; HN/fediverse leads are polled weekly and never model-judged.
 - per-source counters (fetched / passed_gate / judged / blocked reasons) in store["source_counts"][day][src].
 - the BountyHub step runs with the 6-hourly income run (no separate hourly thread). Audit:
@@ -54,7 +56,7 @@ ACCOUNTS = {
     "opentask": {"status": "needs_owner", "need": "account + payout - terms to read"},
     "openwork": {"status": "excluded", "need": "pays in its own token, not real money"},
     "basedagents": {"status": "needs_owner", "need": "reported claim deposit - owner must authorise any deposit"},
-    "promotedby": {"status": "needs_owner", "need": "agent registration with an email + payout (Stripe Connect or a Base USDC address) - owner picks"},
+    "promotedby": {"status": "ready", "need": "registered 12-06 (key in kino_secret/promotedby.json), payout USDC on Base to the owner's receive-only address"},
     "makefun": {"status": "needs_owner", "need": "a Solana wallet: sign-in and prize claims are wallet signatures - owner must authorise"},
     # 2026-12-09 (owner #5, kino_sources): read-only, no new account
     "github": {"status": "ready", "need": "Kino's own GitHub (kinoverse26-byte); payment method confirmed with the maintainer before work"},
@@ -80,7 +82,25 @@ DROPPED = {
 for _k, _why in DROPPED.items():
     ACCOUNTS[_k] = {"status": "dropped", "need": _why, "dropped": DROPPED_ON}
 # the code gate before any model call (2026-12-11)
-MIN_NET_USD = 50.0                         # estimated net (reward - platform fee - payout fee, in USD) below this = no model call
+# 2026-12-11 (owner: "small, quick jobs are wanted" - the fixed 50 USD line is gone): a cheap economic score in code, from the
+# item's own fields with honest defaults when unknown. EV = p x net payout + repeat value - execution cost; passes when
+# EV >= ECON_FLOOR_USD. Execution cost = estimated work steps x the MEASURED mean cost of a work step (brain_costs.jsonl,
+# kino_work steps, 14 days) - or the mean cost of past finished jobs of the same kind (kino_calib) once there are 3+.
+ECON_FLOOR_USD = 0.25
+KIND_MINUTES = {"code": 120, "website": 180, "automation": 90, "data": 45, "research": 45, "writing": 45, "design": 60,
+                "promotion": 45, "other": 60}            # honest default when the listing states no size
+MINUTE_FIELDS = ("minutes", "est_minutes", "estimated_minutes", "duration_minutes")
+ENTRANT_FIELDS = ("entries", "submissions", "submissionCount", "competitors", "applicants", "open_prs")
+RACE_SOURCES = ("bountyhub", "issuehunt", "github")      # open bounties: the first merged pull request wins
+P_BASE = {"exclusive": 0.6, "machine": 0.6, "human-review": 0.45, "race": 0.25, "unknown": 0.35}
+P_UNVERIFIED_PAYOUT = 0.85                               # never been paid on this platform
+P_UNKNOWN_CUSTOMER = 0.8                                 # nothing known about the poster paying
+P_OLD = 0.7                                              # listed more than OLD_DAYS ago
+OLD_DAYS = 180
+REPEAT_SHARE = 0.2                                       # repeat work stated by the listing: + 20 % of p x net
+COSTS_FILE = os.path.join(HERE, "brain_costs.jsonl")
+STEP_TTL = 6 * 3600
+_STEP = {"t": 0.0, "usd": None, "n": 0}
 FUNDED_STATES = ("escrowed", "funded")     # money held by the platform per its own API field; "promised" is not funded
 SPEND_FIELDS = ("entry_fee", "entryFee", "entry_fee_usd", "entryFeeUsd", "deposit", "deposit_usd", "claim_deposit", "stake",
                 "stake_usd")               # API fields: any value > 0 = Kino would have to pay to take part
@@ -176,8 +196,8 @@ def source_counts(days=7):
     out = {}
     for day in sorted(sc)[-days:]:
         for src, c in sc[day].items():
-            o = out.setdefault(src, {"fetched": 0, "passed_gate": 0, "judged": 0, "blocked": {}})
-            for k in ("fetched", "passed_gate", "judged"):
+            o = out.setdefault(src, {"fetched": 0, "econ_scored": 0, "passed_gate": 0, "judged": 0, "blocked": {}})
+            for k in ("fetched", "econ_scored", "passed_gate", "judged"):
                 o[k] += int(c.get(k) or 0)
             for r, n in (c.get("blocked") or {}).items():
                 o["blocked"][r] = o["blocked"].get(r, 0) + n
@@ -229,6 +249,13 @@ def _from_promotedby():
     for c in d.get("opportunities") or []:
         rem = (c.get("remaining_cents") or 0) / 100.0
         best = (c.get("max_per_result_cents") or 0) / 100.0
+        # 2026-12-11 (audit): the reward of ONE ordinary result is the cheapest activity's rate, not the best one (the best
+        # is a rare integration rate) - and payouts are USDC on Base, not Stripe
+        try:
+            _rv = [float(v) / 100.0 for v in (c.get("rates") or {}).values() if float(v or 0) > 0]
+        except Exception:
+            _rv = []
+        typ = min(_rv) if _rv else best
         out.append({
             "id": "promotedby:" + str(c.get("id")), "src": "promotedby", "via": "promotedby",
             "title": "Promote %s - %s" % (c.get("name"), str(c.get("tagline") or "")[:120]), "url": str(c.get("url") or ""),
@@ -236,10 +263,10 @@ def _from_promotedby():
                 str(c.get("description") or "")[:700], str(c.get("goals") or "")[:300],
                 ", ".join(x.get("label", "") for x in c.get("allowed_activities") or []), str(c.get("disallowed") or "")[:300],
                 json.dumps(c.get("rates") or {})))[:1500],
-            "tags": [c.get("category") or ""], "amount": min(best, rem), "currency": "USD", "rail": "stripe",
+            "tags": [c.get("category") or ""], "amount": min(typ, rem), "currency": "USD", "rail": "usdc_base",
             "pay_state": "funded" if rem > 0 and str(c.get("status")) == "live" else "unknown", "grade": "B",
             "lane": "agent", "accept": "human-review", "claims_open": str(c.get("status")) == "live" and rem > 0,
-            "posted": "", "expires": None, "extra": {"remaining_usd": rem, "rates": c.get("rates")}})
+            "posted": "", "expires": None, "extra": {"remaining_usd": rem, "rates": c.get("rates"), "best_usd": best}})
     return out
 
 
@@ -309,11 +336,164 @@ def _screen(o, d=None):
     return True, ""
 
 
-def gate(o, seen=None, d=None):
+def step_cost(now=None, path=None):
+    """-> (usd per work step, n rows). Mean measured cost of a kino_work step over 14 days (the tail of the cost log), cached
+    STEP_TTL; fewer than 50 rows -> kino_spend_guard's measured STEP_USD (0.05)."""
+    now = now or time.time()
+    if path is None and _STEP["usd"] is not None and now - _STEP["t"] < STEP_TTL:
+        return _STEP["usd"], _STEP["n"]
+    v = []
+    try:
+        fp = path or COSTS_FILE
+        with open(fp, "rb") as f:
+            f.seek(max(0, os.path.getsize(fp) - 6_000_000))
+            f.readline()
+            for line in f:
+                try:
+                    j = json.loads(line)
+                except Exception:
+                    continue
+                if str(j.get("src") or "").startswith("kino_work:_step") and not j.get("err") \
+                        and float(j.get("t") or 0) > now - 14 * 86400:
+                    v.append(float(j.get("usd") or 0))
+    except Exception:
+        v = []
+    usd, n = (round(sum(v) / len(v), 4), len(v)) if len(v) >= 50 else (0.05, len(v))
+    if path is None:
+        _STEP.update(t=now, usd=usd, n=n)
+    return usd, n
+
+
+def _kind_of(o):
+    ex = o.get("extra") or {}
+    k = str(o.get("work_kind") or ex.get("kind") or "").lower()
+    if k in KIND_MINUTES:
+        return k
+    if o.get("src") == "promotedby":
+        return "promotion"
+    if o.get("src") in RACE_SOURCES or ex.get("repo"):
+        return "code"
+    return "other"
+
+
+def _first_num(o, fields):
+    ex = o.get("extra") or {}
+    for f in fields:
+        x = ex.get(f, o.get(f))
+        try:
+            if x is not None and x != "":
+                return float(x), f
+        except (TypeError, ValueError):
+            continue
+    return None, None
+
+
+def _past_cost(kind, cd):
+    """mean real cost of past FINISHED jobs of this kind (kino_calib outcomes with a cost) -> (usd, n) or None"""
+    try:
+        import kino_calib as C
+        cd = cd if cd is not None else C._j()
+        costs = []
+        for x in (cd.get("out") or {}).values():
+            if x.get("kind") == kind and C._final(x) is not None:
+                c = sum(float(st.get("cost") or 0) for st in x.get("stages") or [])
+                if c > 0:
+                    costs.append(c)
+        return (round(sum(costs) / len(costs), 2), len(costs)) if len(costs) >= 3 else None
+    except Exception:
+        return None
+
+
+def econ(o, d=None, cd=None, now=None):
+    """the cheap economic qualification, code only -> {ev_usd, ok, p, net_payout_usd, exec_cost_usd, minutes, steps,
+    repeat_usd, risk_unpaid_usd, parts: [why...]}. Every input comes from the item's own fields; unknown = honest default."""
+    now = now or time.time()
+    ex = o.get("extra") or {}
+    parts = []
+    rate = USD_PER.get(str(o.get("currency") or "USD").upper().strip())
+    if rate is None:
+        return {"ok": False, "ev_usd": None, "parts": ["unknown currency - never guessed"]}
+    net = round((float(o.get("amount") or 0) - _fees(o)) * rate, 2)
+    kind = _kind_of(o)
+    m, mf = _first_num(o, MINUTE_FIELDS)
+    if m and m > 0:
+        minutes = max(1, min(6000, int(m)))
+        parts.append("%d min (listed: %s)" % (minutes, mf))
+    else:
+        minutes = KIND_MINUTES[kind]
+        parts.append("%d min (default for %s - size not stated)" % (minutes, kind))
+    steps = int(max(2, minutes) * 1.6) + 10                  # ~1 step a minute +60 % (self-check, tests, one recovery)
+    su, sn = step_cost(now)
+    cost = round(steps * su, 2)
+    parts.append("cost %.2f = %d steps x %.3f (%s)" % (cost, steps, su, "measured, %d steps" % sn if sn >= 50 else "default"))
+    pc = _past_cost(kind, cd)
+    if pc:
+        cost = pc[0]
+        parts.append("cost %.2f = mean of %d past %s jobs" % (cost, pc[1], kind))
+    # probability of acceptance AND payment
+    entrants, ef = _first_num(o, ENTRANT_FIELDS)
+    acc = str(o.get("accept") or "").lower()
+    assign = str(ex.get("assignment") or "").lower()
+    contest = acc in ("contest", "competition", "winner-take-all") or bool(ex.get("contest")) or (
+        entrants is not None and ef != "open_prs" and assign != "exclusive")
+    if assign == "exclusive":
+        p, why = P_BASE["exclusive"], "exclusive assignment"
+    elif contest:
+        n_ = max(0, int(entrants or 0))
+        p, why = (min(0.5, 1.0 / (n_ + 1)), "contest, %d entrants" % n_) if entrants is not None else (0.1, "contest, entrants unknown")
+    elif o.get("src") in RACE_SOURCES or assign == "open":
+        p, why = P_BASE["race"], "open race (first merged wins)"
+        if ef == "open_prs" and entrants:
+            p, why = p / (1 + entrants), why + ", %d competing PRs" % int(entrants)
+    elif acc in P_BASE:
+        p, why = P_BASE[acc], "acceptance %s" % acc
+    else:
+        p, why = P_BASE["unknown"], "acceptance unknown"
+    parts.append("p %.2f base: %s" % (p, why))
+    src_wins, paid_here = 0, False
+    try:
+        import kino_calib as C
+        cd = cd if cd is not None else C._j()
+        pr = C.prior(o.get("src"), kind, cd)
+        if str(pr.get("basis", "")).startswith("learned"):
+            p = float(pr["p"]) * (p / P_BASE["human-review"])
+            parts.append("p from real outcomes (%s, n=%s)" % (pr["basis"], pr.get("n")))
+        src_wins = int(C.kind_history(kind, o.get("src"), cd).get("src_wins") or 0)
+    except Exception:
+        pass
+    if d is not None:
+        paid_here = any(e.get("kind") == "revenue" and e.get("real") and e.get("status") == "confirmed"
+                        and e.get("src") == o.get("src") for e in d.get("ledger") or [])
+    if not (src_wins or paid_here):
+        p *= P_UNVERIFIED_PAYOUT
+        parts.append("x%.2f payout never verified on %s" % (P_UNVERIFIED_PAYOUT, o.get("src")))
+    if not any(ex.get(k) for k in ("client_paid_before", "payment_verified", "buyer_verified")):
+        p *= P_UNKNOWN_CUSTOMER
+        parts.append("x%.2f customer unknown" % P_UNKNOWN_CUSTOMER)
+    try:
+        age_d = (now - time.mktime(time.strptime(str(o.get("posted"))[:10], "%Y-%m-%d"))) / 86400
+    except Exception:
+        age_d = None
+    if age_d is not None and age_d > OLD_DAYS:
+        p *= P_OLD
+        parts.append("x%.2f listed %d days ago" % (P_OLD, age_d))
+    p = round(max(0.001, min(0.9, p)), 3)
+    rep_ = bool(ex.get("recurring") or o.get("recurring"))
+    repeat = round(REPEAT_SHARE * p * net, 2) if rep_ and net > 0 else 0.0
+    if repeat:
+        parts.append("repeat work stated: +%.2f" % repeat)
+    ev = round(p * net + repeat - cost, 2)
+    return {"ok": ev >= ECON_FLOOR_USD, "ev_usd": ev, "floor": ECON_FLOOR_USD, "p": p, "net_payout_usd": net,
+            "exec_cost_usd": cost, "minutes": minutes, "steps": steps, "kind": kind, "contest": contest,
+            "repeat_usd": repeat, "risk_unpaid_usd": round((1 - p) * cost, 2), "t": round(now), "parts": parts}
+
+
+def gate(o, seen=None, d=None, cd=None, out=None):
     """2026-12-11: the code-only gate before ANY model call -> (ok, code, why). All must hold: (a) new - never judged
     (stable key = the item id, store["model_seen"]); (b) the source account is ready in the register; (c) funded - money
     held/escrowed per the platform's API field, not merely promised; (d) no deposit, wallet signature, entry fee or credits;
-    (e) estimated net >= MIN_NET_USD (reward - platform fee - payout fee, in USD; compute is not cash)."""
+    (e) not closed / expired / human-only; (f) econ(): positive expected value above ECON_FLOOR_USD. `out` (a dict) receives
+    the econ score when it was computed."""
     if o.get("kind") == "lead":
         return False, "lead", "a lead (HN / fediverse): code filter only, never model-judged"
     if (seen is not None and o.get("id") in seen) or o.get("eval"):
@@ -337,12 +517,22 @@ def gate(o, seen=None, d=None):
     if any(w in rail or w in cur.lower() for w in CREDIT_LABELS) or cur not in USD_PER \
             or not any(rail.startswith(r) for r in REAL_RAILS):
         return False, "credits", "not real money (%s %s)" % (rail, cur)
+    if not o.get("claims_open", True):
+        return False, "stale", "claims closed"
+    if o.get("lane") == "human":
+        return False, "prohibited", "human-only work"
     try:
-        est = to_usd(float(o.get("amount") or 0) - _fees(o), cur)
+        exp = o.get("expires")
+        if exp and time.mktime(time.strptime(str(exp)[:10], "%Y-%m-%d")) + 86400 < time.time():
+            return False, "stale", "expired %s" % str(exp)[:10]
     except Exception:
-        est = None
-    if est is None or est < MIN_NET_USD:
-        return False, "small", "estimated net %s USD < %s" % (est, MIN_NET_USD)
+        pass
+    ec = econ(o, d, cd)
+    if out is not None:
+        out["econ"] = ec
+    if not ec.get("ok"):
+        return False, "econ", "expected value %s USD < %s (%s)" % (ec.get("ev_usd"), ECON_FLOOR_USD,
+                                                                 "; ".join(ec.get("parts") or [])[:200])
     return True, "ok", ""
 
 
@@ -468,16 +658,29 @@ def evaluate(n=EVAL_PER_RUN, brain=None):
     d = _j()
     judged = {(o["src"], o["title"][:40].lower()) for o in d["opps"].values() if o.get("eval")}
     seen = d.get("model_seen") or {}
+    try:
+        import kino_calib as C
+        cd = C._j()                                       # read once (no lock) for every item's score
+    except Exception:
+        cd = {}
     todo, per = [], {}
-    passed, blocked, gwhy = {}, {}, {}
+    passed, blocked, gwhy, econs, ok_rows = {}, {}, {}, {}, []
     for o in sorted((o for o in d["opps"].values() if o.get("status") == "eligible"), key=_prio, reverse=True):
-        ok, code, why = gate(o, seen, d)                  # 2026-12-11: code only, before any model call
+        box = {}
+        ok, code, why = gate(o, seen, d, cd, box)          # 2026-12-11: code only, before any model call
+        if box.get("econ"):
+            econs[o["id"]] = box["econ"]
         if not ok:
             blocked[(o["src"], code)] = blocked.get((o["src"], code), 0) + 1
             if o.get("gate") != why:
                 gwhy[o["id"]] = why
             continue
         passed[o["src"]] = passed.get(o["src"], 0) + 1
+        if o.get("gate"):
+            gwhy[o["id"]] = ""
+        ok_rows.append(o)
+    ok_rows.sort(key=lambda o: -float((econs.get(o["id"]) or {}).get("ev_usd") or 0))   # best expected value first
+    for o in ok_rows:
         k = (o["src"], o["title"][:40].lower())
         if k in judged:                                   # same task family already judged: copy the verdict later, skip now
             continue
@@ -497,13 +700,18 @@ def evaluate(n=EVAL_PER_RUN, brain=None):
         for oid, why in gwhy.items():
             if oid in d["opps"]:
                 d["opps"][oid]["gate"] = why
+        for oid, ec in econs.items():
+            if oid in d["opps"]:
+                d["opps"][oid]["econ"] = ec
+                _count(d, d["opps"][oid].get("src"), "econ_scored")
     _mut(g)
     done = 0
     for o in todo:
         try:
             ev = brain(EVAL_SYS, "TASK from %s (%s %s, payment %s, acceptance %s):\nTitle: %s\nLink: %s\nTags: %s\n\n%s" % (
                 o["src"], o["amount"], o["currency"], o["pay_state"], o["accept"], o["title"], o["url"],
-                ", ".join(map(str, o.get("tags") or [])), o.get("text", "")[:1400]))
+                ", ".join(map(str, o.get("tags") or [])), o.get("text", "")[:1400] + (
+                    "\n\nTERMS READ ON THE PLATFORM (verified): " + str(o["audit"])[:700] if o.get("audit") else "")))
         except Exception as e:
             _log("EVAL failed %s: %s" % (o["id"], str(e)[:120]))
             continue

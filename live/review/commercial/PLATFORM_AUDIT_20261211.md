@@ -32,7 +32,7 @@ marketplaces; no speculative work, virtual-credit rewards, unverified escrow or 
 - **Code gate before any model call** (`kino_income.gate`). An item reaches the model only if it is: new (never judged -
   persisted seen-set by item id); from a source whose account is ready in the register; funded (held or escrowed per the
   platform's own API field - "promised" is not funded); free of any deposit, entry fee, wallet signature or credit/points/token
-  reward; and worth at least `MIN_NET_USD` = 50 USD after platform and payout fees.
+  reward; and positive expected value in code (`econ`): chance of being accepted and paid x net payout (after platform and payout fees) + stated repeat work - execution cost (estimated steps x the measured cost of a work step), above a 0.25 USD floor. No fixed size line: small quick jobs pass; contests with many entrants fail. The score and its parts are stored on each item.
 - **Dropped platforms** are marked in the register (status `dropped`, reason, date 2026-12-11) and are never polled or judged.
 - **HN / fediverse lead batches** are no longer sent to the model; the feeds are polled weekly at most.
 - **BountyHub step** runs every 6 h with the income run (was hourly). The model reads a project's rules only when the bounty

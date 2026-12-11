@@ -1897,6 +1897,14 @@ def block():
         return ""
     line = "YOUR COMMERCIAL REGISTER (warm customers before any new cold prospect): " + ", ".join(
         "%s %d" % (k.replace("_", " "), v) for k, v in c.items() if v) + "."
+    try:                                       # 12-11 (conversion audit): customers who wrote and wait for your answer
+        import kino_sales as _KSr
+        _ow = _KSr.owed_replies()
+        if _ow:
+            line = ("ANSWERS YOU OWE (they wrote, you have not emailed back): " + " | ".join(
+                "%s waiting %.0f h" % (n, h) for n, _e, h in _ow[:5]) + ". ") + line
+    except Exception:
+        pass
     if w:
         line += " Answer first: " + " | ".join("%s (%s, last move %s)" % (
             r["name"], r["bucket"], time.strftime("%d/%m", time.gmtime(r["last"]))) for r in w) + "."

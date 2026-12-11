@@ -2147,6 +2147,10 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 _tx = [verified] if any(_KDv.find([verified])) else                     [x.get("text") for x in (_mq.get("log") or [])[-8:] if x.get("kind") == "tell"][-3:]   # his check first, else his last reports
                 _dv = _KDv.check(_tx, name=_mq.get("name"))
                 note = ((note + " | ") if note else "") + "deliverable check: " + _dv["summary"]
+                _rc = _KDv.job_rows_check(_mq)                    # 12-11 (owner point 5): every sent row accounted for
+                if _rc and not _rc["ok"] and _dv["ok"]:
+                    _dv = dict(_dv, ok=False, summary="rows check: " + _rc["summary"][:500])
+                    note += " | rows check: " + _rc["summary"][:300]
                 if not _dv["ok"]:
                     status = None
                     _qc_msg = (" - NOT closed: the deliverable check opened what you delivered and found a problem: %s. Fix it, "
@@ -2615,6 +2619,22 @@ def _span(s):
     return ("%d min" % (s / 60)) if s < 5400 else ("%.1f h" % (s / 3600)) if s < 172800 else ("%.1f days" % (s / 86400))
 
 
+def _plan_frac(m):
+    """where the job stands on its own plan (step / plan length), None when it has no plan"""
+    P = m.get("plan") or []
+    if not P:
+        return None
+    try:
+        return max(0.0, min(1.0, float(m.get("step") or 0) / float(len(P))))
+    except Exception:
+        return None
+
+
+def _plan_pos(m):
+    P = m.get("plan") or []
+    return "%d/%d" % (int(m.get("step") or 0), len(P)) if P else "?"
+
+
 def time_block(m, now=None):
     """2026-12-11 (owner #3: Theo, promised his list 'before noon tomorrow', was told the same evening it was late - the job
     brief had no deadline and no clock, he guessed from the conversation): the job's time facts, by the app, in the person's
@@ -2642,9 +2662,18 @@ def time_block(m, now=None):
         left = told - now
         if left <= 0:
             L.append("Word: LATE - the time you told them has passed. Say so plainly once, with the new honest time.")
-        elif st != "waiting" and left < 6 * 3600 and float(c.get("done_steps") or 0) < 0.5 * float(c.get("steps") or 1):
-            L.append("Word: AT RISK - still ahead of the time, but less than half the work is done. Not late: no apology for "
-                     "lateness; say it only if it changes what they should expect.")
+        elif st != "waiting" and left < 6 * 3600 and (_plan_frac(m) < 0.5 if _plan_frac(m) is not None else
+                                                     float(c.get("done_steps") or 0) < 0.5 * float(c.get("steps") or 1)):
+            # 12-11 (a paid list job: 1 of 25 found, 56 min left, the word said ON TRACK - steps SPENT were read as progress): progress
+            # is where the job stands on its own plan; in the last hour an unfinished job needs a decision, not more search
+            if left < 3600:
+                L.append("Word: AT RISK, LAST HOUR - the job is at step %s of its plan and the time you told them comes in %s. "
+                         "Decide now, before it passes: deliver what is VERIFIED so far with its limits said plainly, and "
+                         "offer them a choice (a new time you can keep, a smaller scope at an adjusted price, or a refund) - "
+                         "never let the time pass in silence." % (_plan_pos(m), _span(left)))
+            else:
+                L.append("Word: AT RISK - still ahead of the time, but less than half the job's plan is done (step %s). Not "
+                         "late: no apology for lateness; say it only if it changes what they should expect." % _plan_pos(m))
         else:
             L.append("Word: ON TRACK - the time has not come. Do not apologise or call it late; a progress note is optional.")
     return " ".join(L)
@@ -2700,6 +2729,23 @@ def block(limit=6, only=None):
                     "%s (%s)" % (f.get("road") or "?", f.get("why")) for f in m["failed"][-5:])
             if not m.get("objective"):
                 _adp += "\n  (no objective written yet: in your mission action give \"objective\" and \"done_when\")"
+            try:                               # 12-11 (owner point 5): rows of the tables they sent missing from his result
+                _rc = __import__("kino_deliverable").job_rows_check(m)
+                if _rc and not _rc["ok"]:
+                    _adp += ("\n  ROWS CHECK (the machine compared the tables they sent with the tables in your job folder): %s. "
+                             "Anything you have told them that was computed from these tables may be wrong - check it again, "
+                             "and tell them plainly if a figure you gave changes. A row left out on purpose: write it in the "
+                             "delivered file with the reason." % _rc["summary"][:900])
+            except Exception:
+                pass
+            try:                               # 12-11 (owner point 6): a job woke with others and its room did not fit
+                _sq = __import__("kino_spend_guard").squeezed(m["id"])
+                if _sq:
+                    _adp += ("\n  ROOM: this job came back from waiting, but its room did not fit next to the jobs already "
+                             "running (%s). Jobs already promised keep their room. Agree a later time with them before you "
+                             "work on it, and tell them the time (a paid job may also be refunded if they cannot wait)." % _sq)
+            except Exception:
+                pass
             _ub = understanding_block(m)       # 12-08 deep understanding: the job as he understands it now
             if _ub:
                 _adp += "\n  " + _ub.replace("\n", "\n  ")

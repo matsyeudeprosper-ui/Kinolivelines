@@ -346,6 +346,12 @@ def send_now(to, subject, body, image=None, link=None, files=None):
     except Exception:
         pass
     _mut(lambda d: d.setdefault("sent", []).append(item))
+    try:                                            # 12-11 (conversion audit): an owed answer to a customer is now given
+        import kino_sales as _KSo
+        for _a in str(to or "").split(","):
+            _KSo.reply_sent(email.utils.parseaddr(_a)[1])
+    except Exception:
+        pass
     try:
         open(os.path.join(WORLD, "outbox", "%s_sent.txt" % time.strftime("%Y%m%d_%H%M%S")), "w", encoding="utf-8").write(
             "To: %s\nSubject: %s\n\n%s\n" % (to, subject, body))

@@ -798,26 +798,74 @@ def pool_share(pool, C=None):
     return {"business": b, "guest": g}.get(pool, max(0.0, free - b - g))
 
 
-def set_paused(mids_waiting):
-    """kino_missions tells which holds wait on their person; one write, only when something changed"""
+def _wake_room(d, mid, r, now, C):
+    """2026-12-11 (owner point 6: "when several waiting assignments reactivate simultaneously, their reservations must be
+    restored through proper capacity checks"): None = the hold fits again; else why not. Same arithmetic as
+    mission_reserve, against the holds that are active NOW (called under the guard lock, never re-takes it)."""
+    payer = r.get("payer", "plan")
+    if payer != "plan":
+        return None
+    need = _remaining(dict(r, paused=False))
+    if need <= 0:
+        return None
+    dl = r.get("deadline")
+    days = max(1.0, (float(dl) - now) / 86400.0) if dl else 1.0
+    cap = float(learned()["24h"]) * (1.0 - float(C["margin"])) * float(C["mission_share"]) * days
+    if not r.get("paid", True):
+        cap, _pi = free_cap(cap, dl, now, d=d, C=C, who=r.get("who"), exclude=mid, write=False)
+    others = sum(_remaining(x) for k, x in d["m"].items() if k != mid and x.get("payer", "plan") == "plan")
+    if others + need > cap:
+        return "no room to wake: %.2f held by active jobs + %.2f for this one > %.2f before its deadline" % (others, need, cap)
+    return None
+
+
+def set_paused(mids_waiting, now=None):
+    """kino_missions tells which holds wait on their person; one write, only when something changed. A hold that wakes
+    (its job left 'waiting') gets its room back only through the capacity check, earliest deadline first, paid before
+    free; one that does not fit stays without room and is marked "squeezed" (why) - its job must agree a new time."""
     W = set(str(x) for x in mids_waiting)
+    now = now or time.time()
     try:
         with _lock():
             d = _miss_load()
             ch = False
+            wake = []
             for k, r in d["m"].items():
-                want = k in W
-                if bool(r.get("paused")) != want:
-                    if want:
+                if k in W:
+                    if not r.get("paused") or r.get("squeezed"):
                         r["paused"] = True
+                        r.pop("squeezed", None)
+                        ch = True
+                elif r.get("paused"):
+                    wake.append(k)
+            if wake:
+                C = capcfg()
+                wake.sort(key=lambda k: (not d["m"][k].get("paid", True), float(d["m"][k].get("deadline") or 9e12)))
+                for k in wake:
+                    r = d["m"][k]
+                    why = _wake_room(d, k, r, now, C) if capacity_mode() == "on" else None
+                    if why:
+                        if r.get("squeezed") != why:
+                            r["squeezed"] = why
+                            ch = True
                     else:
                         r.pop("paused", None)
-                    ch = True
+                        r.pop("squeezed", None)
+                        ch = True
             if ch:
                 _jsave(_f("RES_FILE"), d)
             return ch
     except Exception:
         return False
+
+
+def squeezed(mid):
+    """why a woken job has no room (None = it has its room)"""
+    try:
+        r = (_miss_load().get("m") or {}).get(str(mid)) or {}
+        return r.get("squeezed") if r.get("paused") else None
+    except Exception:
+        return None
 
 
 def set_who(pairs):

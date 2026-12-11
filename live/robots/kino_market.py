@@ -209,7 +209,9 @@ def on_mail(addr, subject, text):
     if b is None:
         return
     import kino_sales as KS
-    stop = KS.wants_stop(subject, text)
+    stop = KS.stop_verdict(subject, text)     # 12-11 (conversion audit): 'unsure' is held and asked again, never a stop
+    if stop is None:
+        KS._hold(a, subject, text)
     if stop:
         KS.opt_out(a, "operator said stop")
 
