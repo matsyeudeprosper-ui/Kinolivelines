@@ -290,7 +290,13 @@ def run(sid, max_wall_min=120, with_job=True):
     import eval_allowance as EA
     S = scenarios()
     sc = S[sid]
-    R = {"id": sid, "service": sc["service"], "kind": sc["kind"], "started": now(), "transcript": [], "price_cards": [],
+    # 12-11 (owner: failures are kept, fixed, then a FRESH run): a scenario run again gets its own name (<id>~t2, ...) -
+    # the earlier result and its raw run are never overwritten
+    run_name, _n = sid, 1
+    while os.path.exists(os.path.join(RESULTS, run_name + ".json")) or os.path.exists(os.path.join(BRIDGE, run_name)):
+        _n += 1
+        run_name = "%s~t%d" % (sid, _n)
+    R = {"id": sid, "run": run_name, "service": sc["service"], "kind": sc["kind"], "started": now(), "transcript": [], "price_cards": [],
          "payments": [], "blocked": [], "sim_notes": [], "wakes": [], "limits": {"max_turns": sc.get("max_turns", 14),
                                                                                   "max_wall_min": max_wall_min},
          "clock": "real clock; accelerated only by waking his next work session at once (sim_days=%s)" % sc.get("sim_days")}
@@ -300,7 +306,7 @@ def run(sid, max_wall_min=120, with_job=True):
     wait_live_first(R)
     R["uid"] = uid = signup(sid, sc["persona"])
     app = App(uid)
-    outdir = os.path.join(BRIDGE, sid)
+    outdir = os.path.join(BRIDGE, R["run"])
     os.makedirs(outdir, exist_ok=True)
     try:
         tzo, tzn = sc.get("tz", "-60/Europe/Paris").split("/", 1)
@@ -389,7 +395,7 @@ def finish(R, sc, state, outdir=None):
     os.makedirs(RESULTS, exist_ok=True)
     pub = {k: v for k, v in R.items() if k not in ("transcript", "sim_notes", "missions", "sink")}
     pub["transcript_turns"] = len(R["transcript"])
-    json.dump(pub, open(os.path.join(RESULTS, "%s.json" % R["id"]), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump(pub, open(os.path.join(RESULTS, "%s.json" % (R.get("run") or R["id"])), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if outdir:
         json.dump(R, open(os.path.join(outdir, "run.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return R
