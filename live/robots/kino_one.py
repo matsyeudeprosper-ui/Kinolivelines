@@ -981,9 +981,9 @@ def _rel_allow(uid):
         return ""
 
 
-AG_STATE = {"waiting": "card sent, NOT PAID yet - the work starts once it is paid", "trust": "small job, they pay AFTER delivery if happy",
+AG_STATE = {"waiting": "card sent, NOT PAID yet - the work starts once it is paid", "trust": "small job, they pay AFTER delivery if happy - deliver it now if not done",
             "owed": "delivered, they pay if happy (remind once at most, kindly)", "claimed": "they say they paid - being checked, not confirmed",
-            "claimed_after": "delivered, they say they paid - being checked", "paid": "PAID", "delivered": "delivered and closed"}
+            "claimed_after": "delivered, they say they paid - being checked", "paid": "PAID - deliver it if not done yet", "delivered": "delivered and closed"}
 
 
 def agreement_block(chat, now=None):
@@ -1090,9 +1090,7 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
         _files = [m.get("name") for m in chat.get("msgs") or [] if m.get("role") == "file" and m.get("name")]
         if _files:
             P.append("PDFS YOU MADE IN THIS CHAT (you can attach them to an email): " + "; ".join(_files[-8:]))
-        if _jobs:
-            P.append(("JOBS IN THIS CHAT: " if work_in_air(chat, event) else "AT THE BACK OF YOUR MIND TOO, jobs in this chat: ") + "; ".join("\"%s\" %s EUR: %s" % (j.get("what"), j.get("eur"), _st.get(j.get("status"), j.get("status")))
-                                                       for j in _jobs[-5:]))
+        # 2026-12-11: the old "JOBS IN THIS CHAT" line is replaced by agreement_block above (same cards, plus terms/job/time)
         # 2026-11-08 (owner: "normal talk free, serious help is the job that earns money"; PayPal, the owner confirms each one)
         # 2026-11-08 (owner review: "no sense charging what ChatGPT or Claude give for free"): writing is free, DOING is paid
         _KNOW = _KNOW_TEXT

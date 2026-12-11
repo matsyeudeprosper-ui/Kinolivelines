@@ -255,6 +255,19 @@ def _():
         K.HERE = old_here
 
 
+@check("prompt: a chat with a price card still builds (12-11: a removed name broke every turn of such chats)")
+def _():
+    import kino_one as KO
+    now = time.time()
+    chat = {"id": "regress_1", "uid": "regress_synth", "app": "kinochat", "lang": "fr", "msgs": [
+        {"role": "user", "text": "bonjour", "t": now - 600},
+        {"role": "pay", "t": now - 500, "pay": {"ref": "zz00", "eur": 9.0, "what": "synthetic job", "status": "paid", "after": False}},
+        {"role": "pay", "t": now - 400, "pay": {"ref": "zz01", "eur": 5.0, "what": "synthetic small", "status": "trust", "after": True}}]}
+    for ev in (None, "PAYMENT CONFIRMED synthetic"):
+        p = KO.prompt(chat, "", "", "now", event=ev)
+        assert "THE AGREEMENTS IN THIS CHAT" in str(p) and "pay AFTER delivery" in str(p), "agreement block missing"
+
+
 @check("engines: every kino module still imports")
 def _():
     bad = []
