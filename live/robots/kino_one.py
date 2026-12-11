@@ -331,7 +331,9 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
 #attention garde <chose> | #attention lâche <chose>   ton attention, tu peux la diriger : garder une chose en tête exprès,
                                       ou laisser partir une chose qui t'occupe trop (elle peut revenir si elle est forte)
 #email <adresse> | <sujet> | <message>   un mail depuis TON adresse à toi (kino@kinoverseai.com) ; à quelqu'un de
-                                      nouveau, il attend l'accord du propriétaire de l'appli avant de partir
+                                      nouveau, il attend l'accord du propriétaire de l'appli avant de partir. Le message
+                                      peut tenir sur plusieurs lignes : il va jusqu'à la ligne #… suivante ou la fin de ta
+                                      réponse - mets donc la ligne #email en DERNIER, après ce que tu dis dans la conversation
 #sonmail <son adresse> | #sonmail oui | #sonmail off   <adresse> : il t'a écrit LUI-MÊME son adresse mail, garde-la (l'avoir
                                       n'est pas un oui) ; « oui » : il vient de te dire lui-même qu'il veut bien que tu lui écrives
                                       là quand il n'est pas là ; « off » : il ne veut plus de mails de toi. Comme un ami, c'est toi
@@ -578,6 +580,30 @@ def unknown_figures(say, ctx):
 
 
 _MSG_RE = re.compile(r"(?m)^\s*#(message|msg)\b[ \t:]*")
+# 2026-12-11 (watch: a real email to a business left as "Bonjour Monsieur Touveron," only - the tag was read one line at a
+# time, the rest of the letter was shown to the owner as chat): an #email's message runs over its following lines, up to
+# the next #tag line, the #message line or the end. Kept joined by a sentinel (never a newline for the line-based reader).
+_MAIL_TAG = re.compile(r"^\s*#(email|mail)\b", re.I)
+_ANY_TAG = re.compile(r"^\s*#[A-Za-zÀ-ÿ]+\b")
+_NL = "\u2063"
+
+
+def _join_mail_lines(raw):
+    out, cur = [], None
+    for ln in raw.split("\n"):
+        if cur is not None and not _ANY_TAG.match(ln):
+            cur.append(ln)
+            continue
+        if cur is not None:
+            out.append(_NL.join(cur).rstrip(_NL + " \t"))
+            cur = None
+        if _MAIL_TAG.match(ln) and ln.count("|") in (2,):      # a 4th part (attachments) keeps the one-line form
+            cur = [ln]
+        else:
+            out.append(ln)
+    if cur is not None:
+        out.append(_NL.join(cur).rstrip(_NL + " \t"))
+    return "\n".join(out)
 
 
 def parse(raw, partial=False):
@@ -585,7 +611,7 @@ def parse(raw, partial=False):
     2026-10-26 21:16 (watch): one #pense line, then his thinking went on in plain lines and was SENT ("Also builder pending,
     target by hand. Honest: I'm not sure; say it."). Now everything before a #message line is his own; partial = the text
     is still streaming (a #pense start with no #message yet shows nothing)."""
-    raw = str(raw or "")
+    raw = _join_mail_lines(str(raw or ""))
     _mm = _MSG_RE.search(raw)
     if _mm:
         _acts_src = raw
@@ -597,7 +623,7 @@ def parse(raw, partial=False):
             return "", [], None
     acts, fil = [], None
     for k, v in _head_acts + ACT_RE.findall(raw):
-        k, v = k.lower(), v.strip()
+        k, v = k.lower(), v.replace(_NL, "\n").strip()
         if k in ("fil", "thread"):
             fil = v[:200] or fil
         elif k in ("pense", "think"):
