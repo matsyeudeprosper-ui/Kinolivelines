@@ -2683,6 +2683,75 @@ def session_close():
     _SES.quick = None
 
 
+# ------------------------------------------------------------------ 2026-12-11 PROGRESS-AWARE SCHEDULING (owner: "an accepted
+# mission should not sleep simply because Kino has already worked on it"). Before: after every missions sitting, each of that
+# person's jobs still due was pushed one hour, moving or not. Now code reads the evidence of the sitting per job: a job that
+# moved stays ready (its next sitting comes when the desk is free); a job that did not move gets a targeted, growing backoff
+# (5, 10, 20, 40, 60 min) - only that job, never another person's. Words alone ("I continue") count once: two sittings in a
+# row that only talked are "not moving".
+IDLE_BACKOFF_S = (300, 600, 1200, 2400, 3600)
+MOVED_KINDS = ("status", "verify", "review")
+
+
+def sitting_moved(m, t0, jobs_dir=None):
+    """-> "work" (a status change, a check, a result kept, a file made in its folder since t0), "words" (only told them
+    something), or "" (nothing). Decided by code on the job's own record."""
+    L = [l for l in (m.get("log") or []) if float(l.get("t") or 0) >= t0]
+    if any(l.get("kind") in MOVED_KINDS for l in L) or any(float(e.get("t") or 0) >= t0 for e in (m.get("evidence") or [])):
+        return "work"
+    if jobs_dir:
+        try:
+            for root, _d, fs in os.walk(os.path.join(jobs_dir, str(m["id"]))):
+                for f in fs:
+                    if os.path.getmtime(os.path.join(root, f)) >= t0:
+                        return "work"
+        except Exception:
+            pass
+    return "words" if any(l.get("kind") == "tell" for l in L) else ""
+
+
+def after_sitting(owner, t0, now=None, jobs_dir=None, quick_on_=False):
+    """after a missions sitting for `owner`: each of their open jobs still due -> ready again (moved) or backed off (not).
+    One store write; the file look happens before the lock. -> {mid: "ready" | backoff seconds}"""
+    now = now or time.time()
+    seen = {}
+    for m in _load()["missions"]:
+        if owner is not None and _who(m) != owner:
+            continue
+        if m["status"] in OPEN and float(m.get("next_t") or 0) <= now and not (quick_on_ and quick_held(m, now)):
+            seen[m["id"]] = sitting_moved(m, t0, jobs_dir)
+    out = {}
+
+    def f(d):
+        for m in d["missions"]:
+            if m["id"] not in seen or m["status"] not in OPEN or float(m.get("next_t") or 0) > now:
+                continue
+            mv = seen[m["id"]]
+            sch = m.setdefault("sched", {})
+            sch["words_only"] = int(sch.get("words_only") or 0) + 1 if mv == "words" else 0
+            if mv == "work" or (mv == "words" and sch["words_only"] < 2):
+                sch.update(idle=0, state="ready", why="moved in the last sitting", t=round(now))
+                out[m["id"]] = "ready"
+                continue
+            n = int(sch.get("idle") or 0) + 1
+            wait = IDLE_BACKOFF_S[min(n, len(IDLE_BACKOFF_S)) - 1]
+            sch.update(idle=n, state="backoff", why="no progress in %d sitting(s) in a row" % n, t=round(now))
+            m["next_t"] = now + wait
+            out[m["id"]] = wait
+    _mut(f)
+    return out
+
+
+def last_sitting_moved():
+    """did the latest missions sitting move any job? (read by the desk's spacing)"""
+    try:
+        now = time.time()
+        return any((m.get("sched") or {}).get("state") == "ready" and now - float(m["sched"].get("t") or 0) < 1800
+                   and float(m.get("next_t") or 0) <= now for m in _load()["missions"] if m["status"] in OPEN)
+    except Exception:
+        return False
+
+
 def foreign_why(mid):
     """inside a session: why a step naming this job may not run in it ("" = it may). Another person's job never; in a quick
     sitting any other job; in a missions sitting a job the quick lane is doing right now."""
@@ -2699,7 +2768,9 @@ def foreign_why(mid):
         return "this quick sitting is for job %s only - the other job stays with the missions lane" % q
     if not q and quick_running(m):
         return "the quick lane is doing this job right now - leave it to that sitting"
-    if gw_free(m):                             # 2026-12-10: the budget reached DURING a sitting - its next steps stop here
+    # 12-11 (owner scheduler review: "goodwill restrictions govern admission; accepted responsibilities stay protected"):
+    # this mid-sitting pause ignored the "goodwill_pause_accepted" switch gw_hold_back respects - now both obey it
+    if _cfg_on("goodwill_pause_accepted") and gw_free(m):   # 2026-12-10: the budget reached DURING a sitting
         st = gw_pause_state()
         if st:
             try:

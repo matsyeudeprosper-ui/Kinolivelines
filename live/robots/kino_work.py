@@ -757,6 +757,11 @@ def mission_now(now=None):
             _gap = 120
     except Exception:
         pass
+    try:                                       # 12-11: the last sitting moved a job -> work is flowing, no long spacing
+        if KMIS.last_sitting_moved():
+            _gap = 120
+    except Exception:
+        pass
     _S = [x for x in _load().get("sessions") or [] if x.get("care") == "missions"]
     last = max([float(x["t"]) for x in _S] or [0])
     # 12-11 (efficiency audit + catalogue: 6 people due, one served per sitting then 600 s - a new job waited over an hour,
@@ -3304,13 +3309,9 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 _sown = getattr(KMe._SES, "owner", None)
                 _qon = KMe.quick_on()              # (read before the lock) 12-09: a job the quick lane holds is not pushed
 
-                def _push(dm):
-                    for m in dm["missions"]:
-                        if _sown is not None and KMe._who(m) != _sown:
-                            continue
-                        if m["status"] in KMe.OPEN and float(m.get("next_t") or 0) <= _now and not (_qon and KMe.quick_held(m, _now)):
-                            m["next_t"] = _now + 3600
-                KMe._mut(_push)
+                # 12-11 (owner scheduler review): the blanket hour is gone - a job that moved stays ready, one that did
+                # not gets its own growing backoff (kino_missions.after_sitting, decided from the job's evidence)
+                rec["sched"] = KMe.after_sitting(_sown, t0, _now, JOBS, _qon)
             except Exception:
                 pass
         if _qmid:

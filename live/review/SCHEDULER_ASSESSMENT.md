@@ -1,0 +1,70 @@
+# Kino scheduler - assessment and plan (2026-12-11)
+
+Owner direction (12-11): one mind, one mission registry, one scheduler. "Work ready + resources available = execute."
+Kino decides what and how; ordinary code decides when.
+
+## 1. What the code does today (verified in the code)
+
+| Part | Where | What it does |
+|---|---|---|
+| Mission registry | `robots/kino_missions.py` (`kino_missions.json`) | one record per job: status (open/working/waiting/watching/done/stuck/cancelled), `next_t`, log, plan, cap, evidence |
+| Due list | `kino_missions.due()` | open jobs with `next_t <= now`, minus quick-lane jobs, plus "they came back while words were held", minus goodwill-paused |
+| Missions lane | `kino_work` lane check (~line 745) | ONE sitting at a time for ONE person (`_pick(_order(due))`), spaced 600 s (120 s for tests / another person, 12-11) |
+| Quick lane | `kino_missions.quick_*`, `kino_work.quick_now` | switch `quick_lane` = **on** in production. A job read as "ready_now" at admission gets a short sitting (12 steps, destination check) |
+| Lifecycle | `robots/kino_lifecycle.py` (switch `exec_lifecycle` = **on**) | brief per job, progress verdict per step (stall -> change of approach -> stop), evidence kept between sittings |
+| Capacity / spend | `kino_spend_guard`, `kino_missions.progress/_replan/_risk` | per-job room reserved, plan grows, deadline risk told once a day |
+| Promises | `robots/kino_commit.py`, `kino_agenda.py` | word ledger; owed words become agenda rows |
+| Verify / deliver | `kino_missions.update` (+ `kino_verify`, `retry_pending`) | second look, destination check, `give` files in the chat |
+| Goodwill | `kino_economy.goodwill_ok` (admission), `kino_missions.gw_hold_back` / `foreign_why` (execution) | free-help budget |
+
+## 2. Confirmed problems
+
+1. **Hidden one-hour postpone** (`kino_work.session` end, `_push`): after every missions sitting, every still-due job of that
+   person got `next_t = now + 3600`, moving or not. **Fixed 12-11** (see 4).
+2. **Goodwill contradiction**: `gw_hold_back` obeys `goodwill_pause_accepted` (off = accepted work is never paused), but
+   `foreign_why` paused an accepted free job mid-sitting without reading that switch. **Fixed 12-11**. Audit of every goodwill
+   path: `goodwill_ok` (admission - correct), `gw_hold_back` (gated), `foreign_why` (now gated), `kino_commit.words_for_member`
+   (display only), `kino_spend_guard.goodwill_flex` (computes the caps only). No other execution path reads goodwill.
+   No accepted job was paused at the time of the fix (0 open jobs with a future goodwill pause).
+3. **Quick lane is on but rarely used**: in the last 3 days 3 of 29 new jobs were marked quick (the admission reading's
+   `ready_now`). All 3 quick sittings ran 7-11 steps (~7-10 min) and were handed back:
+   - a code file could not be sent (`give` took pictures only - fixed earlier on 12-11),
+   - a sandbox-only email,
+   - a live-page edit not seen at its destination within the sitting.
+   Each hand-back then fell into the missions lane, and its spacing and the one-hour postpone.
+   So simple jobs took 60-90 min mostly from **waiting between sittings**, not from thinking.
+4. **Steps are slow**: median about 40 s per step in missions/quick sittings (a model call + the tool + the rebuilt context).
+5. **One sitting at a time, one person per sitting**: with N people due, person N waits N-1 sittings plus the spacing.
+6. **One `next_t` means many things**: waiting for the person, a backoff, a goodwill pause, an agreed follow-up and a
+   verification retry all write the same field. The reason is only in the free-text log.
+7. **The history is thin**: the desk keeps only the last 20 missions sittings, so past runs can't be replayed in full.
+   Rough reading of the job logs from the last 3 days: most of an open job's life passes with no logged activity. The
+   status parsing was approximate, so this is a direction, not a measured number.
+
+## 3. Plan (progressive, nothing stops)
+
+| Step | What | State |
+|---|---|---|
+| 1 | Progress-aware end of sitting (replaces the hour) + goodwill fix | **done 12-11** |
+| 2 | `op_state(m)`: one derived, deterministic operational state per job (ready, running, wait_customer, wait_auth, wait_payment, wait_external, wait_capacity, backoff, stuck, verifying, delivering, resolved), each with its reason, dependency and wake event. Read-only first (shadow): shown in the watch and counted, no behaviour change | next |
+| 3 | Events wake jobs directly: customer message/upload (exists: `held_back_due`, file note), Whop paid (webhook), helper result, verification done, capacity back. Each event sets the job ready. A reconciliation sweep every few minutes recovers missed events | after 2 |
+| 4 | The lane spacing becomes a resource rule: a sitting starts when a job is ready AND the spend guard/provider has room AND no other sitting is running for that person. The fixed 600 s is removed once 2-3 show no runaway | after 3 |
+| 5 | Quick vs full vs delegate chosen from the same admission reading (complexity, deps, ready_now) plus what the job already holds (received files); a quick hand-back keeps its readiness instead of re-entering the queue | after 3 |
+| 6 | Concurrency: 2 sittings at once for DIFFERENT people, only after a lock/shared-file audit (kino_missions store, kino_work store, browser `_BR`, `_SES` thread-locals, job folders, spend guard). Raised only on measured capacity; no extra real spend without the owner | after 4 |
+| 7 | Leases: an atomic claim per job (owner + expiry) so two sittings never run one job; external actions (email, buy, pay, register) keyed by an idempotency key already in the job | with 6 |
+| 8 | Simulation bench (1 / 5 / 20 / 100 customers): replay of the scheduler rules with synthetic jobs (missing info, provider exhausted, paid at once, stuck research, urgent simple ask). Simulated numbers are labelled simulated | with 2-4 |
+
+## 4. Step 1 details (12-11)
+
+- `kino_missions.after_sitting(owner, t0)`: for each of the person's open jobs still due after the sitting:
+  - **moved** (a status change, a check, a result kept, a file made in its folder since the sitting began) -> stays ready;
+  - **only words** -> stays ready once; two such sittings in a row count as not moving;
+  - **not moved** -> its own backoff of 5, 10, 20, 40, 60 min. Only that job: other people are never touched.
+- The desk spacing drops to 120 s while the last sitting moved a job.
+- Records: `m["sched"] = {state, idle, words_only, why, t}` on the job, `rec["sched"]` on the sitting.
+
+## 5. Open blockers
+
+- Provider room is the real limit: the plan's usage is shared with the owner's own sessions. More concurrency needs the
+  owner's go on real spend.
+- Deeper history for measured comparisons: the desk keeps 20 sittings; a sitting journal (append-only) is needed first.
