@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-11 11:10:55 UTC. Chat status: ready. Messages: 21.
+Written at 2026-12-11 13:27:58 UTC. Chat status: ready. Messages: 22.
 
 ---
 **1. KINO** - 2026-12-10 20:48:55 UTC / 14:48 app
@@ -369,6 +369,19 @@ Written at 2026-12-11 11:10:55 UTC. Chat status: ready. Messages: 21.
 **21. KINO** - 2026-12-11 11:10:19 UTC / 05:10 app (+47707 s)
 
 > Je suis en retard sur ta liste : pour l'instant 2 employeurs confirmés sur 25 (dont un hôpital public, à toi de dire si tu le gardes), car peu d'employeurs l'affichent clairement. Je continue et je te redonne le chiffre vers 14h ; s'il reste sous 25, on ajustera le prix.
+
+```json
+{
+ "mission": "m342badd8",
+ "one": true,
+ "quick": true
+}
+```
+
+---
+**22. KINO** - 2026-12-11 13:26:53 UTC / 07:26 app (+8194 s)
+
+> Point sur ta liste : j'en suis toujours à 2 employeurs confirmés sur 25 (dont un hôpital public, à toi de me dire si tu le gardes). Une troisième piste, Nature et Aliments, apparaît dans un article de Nantes Métropole sur des vélos de fonction, mais je n'ai pas encore pu lire l'article, donc je ne la compte pas. Peu d'employeurs affichent ça publiquement, il se peut que je n'arrive pas à 25 ; je continue et je te redonne le chiffre exact vers 17h30, avec une proposition d'ajustement du prix si on reste loin du compte.
 
 ```json
 {
