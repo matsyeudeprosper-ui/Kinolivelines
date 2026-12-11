@@ -457,7 +457,7 @@ def send(to, subject, body, why="", files=None):
     # 2026-12-11 (watch: the owner approved a card that named only the subject; the body was a lone greeting): the card
     # shows the letter itself, so what is approved is what leaves
     _bp = re.sub(r"\s+", " ", str(body or "")).strip()
-    r = KH.request("send an email to %s: %s%s - \u00ab %s \u00bb" % (a, str(subject)[:100], (" (+%d attached)" % len(files)) if files else "",
+    r = KH.request("send an email to %s: %s%s - \u00ab %s \u00bb" % (a, str(subject)[:100], (" (+%d attached: %s)" % (len(files), ", ".join(os.path.basename(str(f[0] if isinstance(f, (list, tuple)) else f)) for f in files)[:300])) if files else "",
                                                                (_bp[:600] + (" \u2026" if len(_bp) > 600 else "")) or "(empty message)"),
                    why or "Kino wants to write to someone new",
                    command=json.dumps({"to": a, "subject": subject, "body": body, "files": [list(f) if isinstance(f, (list, tuple)) else f for f in (files or [])]},

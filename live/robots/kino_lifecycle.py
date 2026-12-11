@@ -88,9 +88,13 @@ strategy: the approach chosen for THIS assignment - which means (own tools and t
   read, a helper, a supplier, the person), in which order, and the plan B;
 steps: 3-6 short steps;
 question: the ONE blocking question only the person can answer - "" when nothing blocks the work;
-risks: up to 3, short.
+risks: up to 3, short;
+feasibility: when something must be FOUND or collected (a number of companies, people, offers, facts, sources): how many
+  plausibly exist that meet the criteria and where they would be visible (which registries, directories, official data,
+  publications, languages), and how sure that is - "" when nothing has to be found. A count that may not exist is a
+  feasibility question for the person, not a deadline to keep moving.
 JSON only: {"objective": "", "deliverables": [], "acceptance": [], "complexity": 0.5, "strategy": "", "steps": [],
-"question": "", "risks": []}"""
+"question": "", "risks": [], "feasibility": ""}"""
 
 
 def brief_key(m):
@@ -167,7 +171,7 @@ def build_brief(m, context="", ask_json=None, notes=None):
         b = {"objective": _s(j.get("objective"), 300), "deliverables": _L(j.get("deliverables")),
              "acceptance": _L(j.get("acceptance"), 5, 160), "complexity": _cl(j.get("complexity"), 0.5),
              "strategy": _s(j.get("strategy"), 400), "steps": _L(j.get("steps"), 6, 90), "question": _s(j.get("question"), 240),
-             "risks": _L(j.get("risks"), 3, 140), "src": "model"}
+             "risks": _L(j.get("risks"), 3, 140), "feasibility": _s(j.get("feasibility"), 300), "src": "model"}
     b.update(key=brief_key(m), t=time.time(), notes=list(notes or [])[:3])
     return b
 
@@ -190,6 +194,8 @@ def brief_text(m, b):
                  "it): %s" % b["question"])
     if b.get("risks"):
         L.append("  RISKS: %s" % "; ".join(b["risks"]))
+    if b.get("feasibility"):
+        L.append("  FEASIBILITY (read when the job was prepared): %s" % b["feasibility"])
     if b.get("notes"):
         L.append("  WHAT SIMILAR PAST JOBS TAUGHT ME: %s" % " | ".join(b["notes"]))
     if b.get("stalls"):

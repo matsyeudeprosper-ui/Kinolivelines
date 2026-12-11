@@ -79,5 +79,7 @@
   "cost_usd_plan": 1.2094,
   "margin_note": "no price"
  },
- "transcript_turns": 11
+ "transcript_turns": 11,
+ "failure_class": "execution",
+ "failure_class_why": "stopped his own job once it opened and told her to book herself; slot seen, never booked"
 }

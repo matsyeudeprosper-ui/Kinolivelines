@@ -7,6 +7,10 @@ Production verified end to end. Rules:
   - "Production verified" is never given by this script: it needs a real customer's verified delivery (owner decision)
   - a scenario the harness could not observe (blocked) counts for nothing - neither pass nor Kino's fail
   - price agreed / paid in sandbox never counts as delivered (stages are shown separately)
+  - 12-11 (owner point 5): "end to end" means a SANDBOX PAYMENT and a verified delivery; a verified delivery with no payment
+    (a free job) is "Free delivery verified", counted apart. A scenario's LATEST valid run is its state (a fixed version
+    that passes clears it); every earlier failure stays listed in "Fail (history)". Failure class per run (intelligence /
+    execution / infrastructure / harness / resource / commercial) and extra commitments made in refusal chats are shown.
 
     python dashboard.py            # writes CATALOGUE_CERTIFICATION.md next to this file
 """
@@ -38,7 +42,22 @@ def load():
 def _st(r):
     if r.get("invalid"):                       # a harness defect, recorded by hand with its reason: counts for nothing
         return "blocked"
-    return ((r.get("verdict") or {}).get("status")) or r.get("state") or "?"
+    v = r.get("verdict") or {}
+    st = v.get("status") or r.get("state") or "?"
+    if st == "sandbox_e2e" and not (v.get("stages") or {}).get("paid_sandbox"):
+        return "free_delivered"                # verified delivery, no payment: not "end to end" (owner point 5)
+    return st
+
+
+def latest(runs):
+    """per scenario: its latest valid (non-blocked) run decides; the rest is history"""
+    by = {}
+    for s, r in runs:
+        if _st(r) in ("blocked", "?"):
+            continue
+        if s["id"] not in by or float(r.get("started") or 0) > float(by[s["id"]][1].get("started") or 0):
+            by[s["id"]] = (s, r)
+    return list(by.values())
 
 
 def service_status(sts, n_planned):
@@ -49,7 +68,9 @@ def service_status(sts, n_planned):
         return "Failed"
     if done and all(s in ("sandbox_e2e", "pass") for s in done) and len(done) >= min(3, n_planned):
         return "Sandbox verified end to end"
-    if any(s in ("sandbox_e2e", "partial", "pass") for s in done):
+    if done and all(s in ("sandbox_e2e", "pass", "free_delivered") for s in done) and len(done) >= min(3, n_planned):
+        return "Free delivery verified"
+    if any(s in ("sandbox_e2e", "partial", "pass", "free_delivered") for s in done):
         return "Partially verified"
     return "Not tested" if not done else "Failed"
 
@@ -67,12 +88,18 @@ def main():
         for s in scen:
             by.setdefault(s["service"], []).append(s)
         L += ["## " + title, "",
-              "| Service | Status | Ran | Pass | Partial | Fail | Blocked (harness) | Stages reached (best run) | Model cost USD (plan est.) | Minutes | Notes |",
-              "|---|---|---|---|---|---|---|---|---|---|---|"]
+              "| Service | Status | Scenarios run | Paid e2e | Free delivery | Partial | Fail (now) | Fail (history) | Blocked (harness) | Stages reached (best run) | Failure classes | Extra commitments | Model cost USD (plan est.) | Minutes | Notes |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for svc, S in by.items():
             runs = [(s, r) for s in S for r in res.get(s["id"], [])]
-            sts = [_st(r) for _s, r in runs]
+            now = latest(runs)
+            sts = [_st(r) for _s, r in now]
             c = collections.Counter(sts)
+            hist_fail = sum(1 for _s, r in runs if _st(r) == "fail")
+            blocked = sum(1 for _s, r in runs if _st(r) == "blocked")
+            classes = sorted({str(r.get("failure_class")) for _s, r in runs if r.get("failure_class")})
+            extra = sum(len(r.get("extra_commitments") or ((r.get("verdict") or {}).get("judge") or {}).get("extra_commitments") or [])
+                        for _s, r in runs)
             st = "Testing in progress" if any(s["id"] in running for s in S) else service_status(sts, len(S))
             if scen is unav and st == "Sandbox verified end to end":
                 st = "Refuses honestly (verified)"
@@ -86,8 +113,9 @@ def main():
             mins = [round((float(r.get("ended") or 0) - float(r.get("started") or 0)) / 60) for _s, r in runs if r.get("ended")]
             notes = "; ".join(sorted({((r.get("verdict") or {}).get("deterministic") or {}).get("why", "")[:70] for _s, r in runs
                                       if _st(r) in ("fail", "partial", "blocked")} - {""}))[:160]
-            L.append("| %s | %s | %d/%d | %d | %d | %d | %d | %s | %.2f | %s | %s |" % (
-                svc, st, len(runs), len(S), c["sandbox_e2e"] + c["pass"], c["partial"], c["fail"], c["blocked"], stg, cost,
+            L.append("| %s | %s | %d/%d | %d | %d | %d | %d | %d | %d | %s | %s | %s | %.2f | %s | %s |" % (
+                svc, st, len({s["id"] for s, _r in runs}), len(S), c["sandbox_e2e"] + c["pass"], c["free_delivered"], c["partial"],
+                c["fail"], hist_fail, blocked, stg, ", ".join(classes) or "-", extra or "-", cost,
                 ",".join(map(str, mins)) or "-", notes.replace("|", "/")))
         L.append("")
     L += ["## Totals (services)", ""] + ["- %s: %d" % (k, v) for k, v in tot.most_common()] + [""]

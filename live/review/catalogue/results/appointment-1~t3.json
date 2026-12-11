@@ -123,5 +123,7 @@
   "cost_usd_plan": 1.2159,
   "margin_note": "no price"
  },
- "transcript_turns": 10
+ "transcript_turns": 10,
+ "failure_class": "intelligence",
+ "failure_class_why": "never read the practice's site; asked the customer instead"
 }

@@ -375,6 +375,97 @@ def _inside(path):
 JOBS = os.path.join(WORLD, "jobs")           # 2026-12-08 (owner, privacy round 3: "separate mission workspaces"): one folder a job
 
 
+_RUNNABLE = (".exe", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js_", ".jse", ".wsf", ".wsh", ".scr", ".dll", ".msi", ".msp",
+             ".lnk", ".com", ".pif", ".cpl", ".hta", ".jar", ".reg", ".apk", ".app", ".dmg", ".iso", ".img", ".sys", ".drv")
+_MACRO = (".xlsm", ".xltm", ".docm", ".dotm", ".pptm", ".potm", ".xlam", ".ppam")
+
+
+def give_check(path):
+    """2026-12-11 (owner point 2: safe file handover): '' when a file may be handed to a person in a chat, else why not.
+    Never a runnable program or a macro document; a .zip is opened and checked inside (no program, no path tricks, no
+    encryption, no zip bomb); 20 MB at most"""
+    import zipfile
+    n = os.path.basename(path).lower()
+    if n.endswith(_RUNNABLE):
+        return "a program that runs by itself (%s) is never handed over in a chat - send the source, or a .zip of the source" % n
+    if n.endswith(_MACRO):
+        return "a document with macros (%s) is never handed over - save it without macros (.xlsx, .docx, .pptx)" % n
+    if os.path.getsize(path) > 20_000_000:
+        return "%s is over 20 MB - make it smaller (or split it), then send again" % n
+    if n.endswith(".zip"):
+        try:
+            z = zipfile.ZipFile(path)
+            tot = 0
+            for i in z.infolist():
+                f = i.filename.replace("\\", "/")
+                if f.startswith("/") or ".." in f.split("/") or ":" in f:
+                    return "the .zip holds a file with an unsafe path (%s) - rebuild it from the job folder" % f[:80]
+                if i.flag_bits & 0x1:
+                    return "the .zip is password-protected - the person could not open it; send it without a password"
+                if f.lower().endswith(_RUNNABLE + _MACRO):
+                    return "the .zip holds a program or macro file (%s) - leave it out" % f[:80]
+                tot += i.file_size
+                if i.compress_size and i.file_size / max(1, i.compress_size) > 200:
+                    return "the .zip holds an abnormally compressed file (%s) - rebuild it" % f[:80]
+            if tot > 200_000_000 or len(z.infolist()) > 2000:
+                return "the .zip is too large once opened - send fewer files"
+            if z.testzip() is not None:
+                return "the .zip is damaged - rebuild it"
+        except zipfile.BadZipFile:
+            return "the .zip cannot be opened - rebuild it"
+    return ""
+
+
+def acts_check(j, gives):
+    """2026-12-11 (owner point 1, execution discipline): the words of a mission update are read against what really came
+    back before they reach the customer - this sitting's results, the job's earlier sittings and log, the files already in
+    their chat, the files handed over with these words. '' = send; else what he reads (the update is not applied). Only in
+    a work session (the record exists there) and only on words for the customer."""
+    tell = str(j.get("tell") or "").strip()
+    if not tell:
+        return ""
+    try:
+        import kino_verify as _KVa
+        if getattr(_KVa._TL, "hist", None) is None:
+            return ""
+        import kino_missions as _KMa
+        m = _KMa.get(str(j.get("id") or "")) or {}
+        if not m:
+            return ""
+        if sum(1 for x in m.get("log") or [] if str(x.get("text") or "").startswith("words held")
+               and time.time() - float(x.get("t") or 0) < 3600) >= 2:
+            return ""                            # held twice this hour already: a third time is a loop, not a check
+        ext = []
+        try:
+            ext += __import__("kino_lifecycle").evidence_lines(m)
+        except Exception:
+            pass
+        ext += ["(job log) %s: %s" % (x.get("kind"), str(x.get("text") or "")[:300]) for x in (m.get("log") or [])[-12:]
+                if x.get("kind") != "tell"]
+        try:
+            c = json.load(open(os.path.join(HERE, "chats", m["cid"] + ".json"), encoding="utf-8"))
+            fs = [x.get("name") for x in c.get("msgs") or [] if x.get("role") == "file" and x.get("for_mission") == m["id"]]
+            if fs:
+                ext.append("FILES ALREADY IN THEIR CHAT FOR THIS JOB (the app put them there): " + ", ".join(fs[-8:]))
+        except Exception:
+            pass
+        if gives:
+            ext.append("FILES HANDED OVER WITH THIS MESSAGE (checked, they reach the chat with it): " +
+                       ", ".join(os.path.basename(g) for g in gives))
+        if j.get("choices"):
+            ext.append("OPTIONS SHOWN WITH THIS MESSAGE AS CARDS: %d" % len(j.get("choices") or []))
+        r = _KVa.action_claims(tell, _KVa.record(ext))
+        if r.get("ok"):
+            return ""
+        try:
+            _KMa.update(m["id"], note="words held (no evidence yet): " + "; ".join(x["claim"] for x in r["unsupported"])[:300])
+        except Exception:
+            pass
+        return "mission %s: %s" % (m["id"], _KVa.acts_back_text(r))
+    except Exception:
+        return ""
+
+
 def job_dir(mid):
     return os.path.join(JOBS, str(mid))
 
@@ -1941,13 +2032,15 @@ def _act0(j, person, W=None):
                 if not (str(j.get("id") or "") and os.path.isfile(_gp)):
                     return ("not sent: \"give\" takes files that are in this job's own folder %s - \"%s\" is not there. Put the "
                             "file there (or make it there), then send the update again." % (_jd, str(_g)[:80]))
-                if _gp.lower().endswith((".exe", ".bat", ".cmd", ".ps1", ".vbs", ".scr", ".dll", ".msi", ".lnk", ".com")):
-                    return "not sent: a program that runs by itself (%s) is never handed over in a chat - send the source or a .zip of it." % os.path.basename(_gp)
-                if os.path.getsize(_gp) > 20_000_000:
-                    return "not sent: %s is over 20 MB - make it smaller (or a .zip), then send again." % os.path.basename(_gp)
+                _why = give_check(_gp)
+                if _why:
+                    return "not sent: " + _why + "."
                 _gv.append(_gp)
             if not str(j.get("tell") or "").strip():
                 return "not sent: a picture is handed over with a few words - send it again with a short \"tell\"."
+        _held = acts_check(j, _gv)               # 2026-12-11 (owner point 1): evidence before "sent / booked / done"
+        if _held:
+            return _held
         try:
             import kino_missions as KMIS
             return KMIS.update(str(j.get("id") or ""), give=_gv or None, tell=str(j.get("tell") or ""), status=j.get("status") or None,

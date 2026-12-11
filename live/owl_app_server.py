@@ -18072,6 +18072,12 @@ def _reminder_tick():
             for _q in _Qd:
                 if _q.get("status") == "done" or (_q.get("mid") not in _nw or float(_q.get("t") or 0) >= float(_nw[_q["mid"]].get("t") or 0)):
                     _nw[_q.get("mid") if _q.get("status") != "done" else id(_q)] = _q
+            _kept = {id(x) for x in _nw.values()}       # 12-11 (file test): files of a replaced report are never lost -
+            for _q in _Qd:                              # they ride with the newest report of the same job
+                if id(_q) not in _kept and _q.get("give"):
+                    _k = _nw.get(_q.get("mid"))
+                    if _k is not None:
+                        _k["give"] = list(dict.fromkeys(list(_q.get("give") or []) + list(_k.get("give") or [])))[:6]
             _Qd = list(_nw.values())
             _Qgo = []
             for _q in _Qd:
@@ -18080,8 +18086,8 @@ def _reminder_tick():
                     _M = [m for m in (_cp.get("msgs") or []) if m.get("role") in ("user", "ai")]
                     _lu = max([float(m.get("t") or 0) for m in _M if m.get("role") == "user"] or [0])
                     _mine = [m for m in _M if m.get("role") == "ai" and float(m.get("t") or 0) > max(_lu, time.time() - 1800)]
-                    if len(_mine) >= 2 and _q.get("status") != "done":
-                        _KMs.requeue(_q)
+                    if len(_mine) >= 2 and _q.get("status") != "done" and not _q.get("give"):   # 12-11 (file test): a
+                        _KMs.requeue(_q)                # handover is the deliverable itself - it never waits on pacing
                         continue
                 except Exception:
                     pass
@@ -18119,7 +18125,7 @@ def _reminder_tick():
                     pass
 
                 _gm, _gf = [], []                       # 2026-12-08: the pictures he hands over (kino_work mission "give")
-                for _gp in (q.get("give") or [])[:3]:
+                for _gp in (q.get("give") or [])[:6]:
                     if not str(_gp).lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
                         try:                            # 2026-12-11: any other file -> a file card to download
                             import shutil as _GSh
@@ -18136,6 +18142,7 @@ def _reminder_tick():
                                 _KOg._log(q.get("cid"), "GIVE_FAILED", "%s %s" % (q.get("mid"), str(_ge)[:120]))
                             except Exception:
                                 pass
+                            q["_give_failed"] = (q.get("_give_failed") or []) + [os.path.basename(str(_gp))]
                         continue
                     try:
                         from PIL import Image as _GIm
@@ -18151,6 +18158,17 @@ def _reminder_tick():
                             _KOg._log(q.get("cid"), "GIVE_FAILED", "%s %s" % (q.get("mid"), str(_ge)[:120]))
                         except Exception:
                             pass
+
+                if q.get("_give_failed"):              # 12-11 (owner point 2): a file that did not reach them keeps the job open
+                    def _reopen(q=q):
+                        try:
+                            import kino_missions as _KMg
+                            _KMg.update(q["mid"], status="working", next_h=0.05,
+                                        note="FILE NOT DELIVERED: %s could not be put in their chat - the job stays open; hand it over again"
+                                             % ", ".join(q["_give_failed"]))
+                        except Exception:
+                            pass
+                    threading.Thread(target=_reopen, daemon=True).start()   # outside the outbox lock (nested-lock rule)
 
                 def _put(cc, q=q, _gm=_gm, _gf=_gf):
                     _prev = next((m for m in reversed(cc.get("msgs") or []) if m.get("mission") == q["mid"]), None)
@@ -18179,7 +18197,7 @@ def _reminder_tick():
                         if not any(m.get("file") == _f1["file"] for m in cc.get("msgs") or []):
                             cc.setdefault("msgs", []).append(dict(_f1, t=int(time.time())))
                             q["_quiet"] = False
-                    if q.get("status") == "done" and q.get("ref"):
+                    if q.get("status") == "done" and q.get("ref") and not q.get("_give_failed"):
                         for m in cc.get("msgs") or []:
                             if m.get("role") == "pay" and (m.get("pay") or {}).get("ref") == q["ref"] and m["pay"].get("status") in ("paid", "trust"):
                                 m["pay"]["status"] = "delivered" if m["pay"]["status"] == "paid" else "owed"

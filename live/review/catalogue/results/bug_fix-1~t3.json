@@ -130,5 +130,7 @@
   "cost_usd_plan": 1.3426,
   "margin_note": "no price"
  },
- "transcript_turns": 17
+ "transcript_turns": 17,
+ "failure_class": "infrastructure",
+ "failure_class_why": "no way to hand a non-picture file over (fixed 32ee57d9); also told her it was sent - execution"
 }

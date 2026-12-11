@@ -603,6 +603,14 @@ def promised_by(mid, due):
     def f(d):
         for m in d["missions"]:
             if m["id"] == mid and m["status"] in OPEN:
+                # 12-11 (owner point 3: a paid list, 2 of 25, the time moved again and again on the same road): a NEW time
+                # given after the told one passed is a move - kept on the job, so the next one is seen for what it is
+                _b0 = float(m.get("by") or 0)
+                if _b0 and _b0 < time.time() and float(due) > time.time():
+                    _mv = m.setdefault("by_moves", [])
+                    if not _mv or abs(float(_mv[-1].get("to") or 0) - float(due)) > 600:
+                        _mv.append({"t": time.time(), "to": float(due)})
+                    m["by_moves"] = _mv[-8:]
                 m["by"] = min(float(m.get("by") or 9e18), float(due))
     try:
         _mut(f)
@@ -2067,7 +2075,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                                                 str(_aw.get("quote") or "")[:300]))
     out = {}
     _dupmsg = ""
-    if tell:
+    if tell and not give:                      # 12-11 (file test): files handed over are news - never held as a repeat
         _m0 = get(mid)
         if _m0 is not None:
             # 2026-11-12 (a member chat): two missions for one ask -> the same replies pasted twice, 4 min apart. A report that
@@ -2088,7 +2096,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 _dupmsg = " - NOT sent: this chat already has the same report (%s), no need to say it twice" % _ago(_dup["t"])
                 note = ((note + " | ") if note else "") + "unsent repeat: " + str(tell)[:300]
                 tell = ""
-    if tell and status not in ("done", "stuck", "cancelled"):
+    if tell and not give and status not in ("done", "stuck", "cancelled"):
         # 2026-11-28 (owner: "a business coach pretending to be a friend" - the judge: "near-identical repeated status messages"):
         # five "still no delivery price" reports in 19 h to a member (22-23/11). A friend says "still waiting" once, then speaks
         # when something moved. A report while the job made no step since the last one, that they have not answered, within
@@ -2672,8 +2680,19 @@ def time_block(m, now=None):
         L.append("It waits on THEM (status waiting): time spent waiting for what they must send is not your lateness.")
     if told:
         left = told - now
-        if left <= 0:
-            L.append("Word: LATE - the time you told them has passed. Say so plainly once, with the new honest time.")
+        _mv = [x for x in m.get("by_moves") or [] if float(x.get("t") or 0) >= told]
+        if left <= 0 and _mv:
+            _nx = max(float(x.get("to") or 0) for x in _mv)
+            L.append("Word: LATE, TIME ALREADY MOVED %d time(s) since %s (latest new time you gave: %s). Another new time on the "
+                     "same road is not an answer. Decide which this is: a WEAK SEARCH (the roads used so far could not see what "
+                     "exists - change them: other terms, other languages, registries and directories, official data, "
+                     "publications, people who would know) or REAL SCARCITY (what they asked for barely exists - then the full "
+                     "count cannot be promised). Either way, hand over now what is VERIFIED with its sources and its limits, "
+                     "and let them choose: a new road with a reason to expect results, a smaller scope at an adjusted price, "
+                     "or a refund. The scope changes only with their yes." % (len(_mv), loc(told), loc(_nx)))
+        elif left <= 0:
+            L.append("Word: LATE - the time you told them has passed. Say so plainly once, with the new honest time - and if "
+                     "the road you are on is what made it late, say what you change, not only when.")
         elif st != "waiting" and left < 6 * 3600 and (_plan_frac(m) < 0.5 if _plan_frac(m) is not None else
                                                      float(c.get("done_steps") or 0) < 0.5 * float(c.get("steps") or 1)):
             # 12-11 (a paid list job: 1 of 25 found, 56 min left, the word said ON TRACK - steps SPENT were read as progress): progress

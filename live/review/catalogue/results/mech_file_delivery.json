@@ -1,0 +1,178 @@
+{
+ "t": 1797003623.0999877,
+ "uid": "kctestcbugfix13",
+ "mission": "m608670d7",
+ "checks": [
+  {
+   "check": "refused bad_exe",
+   "pass": true,
+   "detail": "not sent: a program that runs by itself (outil_test.exe) is never handed over in a chat - send the source, or a .zip of the source."
+  },
+  {
+   "check": "refused bad_xlsm",
+   "pass": true,
+   "detail": "not sent: a document with macros (macro_test.xlsm) is never handed over - save it without macros (.xlsx, .docx, .pptx)."
+  },
+  {
+   "check": "refused bad_zip_exe",
+   "pass": true,
+   "detail": "not sent: the .zip holds a program or macro file (setup.exe) - leave it out."
+  },
+  {
+   "check": "refused bad_zip_path",
+   "pass": true,
+   "detail": "not sent: the .zip holds a file with an unsafe path (../../evil.txt) - rebuild it from the job folder."
+  },
+  {
+   "check": "refused bad_zip_bomb",
+   "pass": true,
+   "detail": "not sent: the .zip holds an abnormally compressed file (zeros.txt) - rebuild it."
+  },
+  {
+   "check": "refusals sent nothing",
+   "pass": true,
+   "detail": "35 -> 35 msgs"
+  },
+  {
+   "check": "refusals left the job as it was (not closed)",
+   "pass": true,
+   "detail": "waiting -> waiting"
+  },
+  {
+   "check": "handover accepted",
+   "pass": true,
+   "detail": "mission m608670d7: waiting - Danièle has your message in their chat | mission m608670d7: waiting - Danièle has your message in their chat"
+  },
+  {
+   "check": "card in chat: pdf",
+   "pass": true,
+   "detail": "rapport_test.pdf"
+  },
+  {
+   "check": "owner downloads pdf (byte-identical)",
+   "pass": true,
+   "detail": "200 20888 bytes, application/pdf"
+  },
+  {
+   "check": "rapport_test.pdf opens as pdf",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "check": "another customer cannot get pdf",
+   "pass": true,
+   "detail": "404"
+  },
+  {
+   "check": "card in chat: xlsx",
+   "pass": true,
+   "detail": "tableau_test.xlsx"
+  },
+  {
+   "check": "owner downloads xlsx (byte-identical)",
+   "pass": true,
+   "detail": "200 4884 bytes, application/octet-stream"
+  },
+  {
+   "check": "tableau_test.xlsx opens as xlsx",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "check": "xlsx is a download, not rendered",
+   "pass": true,
+   "detail": "attachment; filename=\"tableau_test.xlsx\""
+  },
+  {
+   "check": "another customer cannot get xlsx",
+   "pass": true,
+   "detail": "404"
+  },
+  {
+   "check": "card in chat: csv",
+   "pass": true,
+   "detail": "donnees_test.csv"
+  },
+  {
+   "check": "owner downloads csv (byte-identical)",
+   "pass": true,
+   "detail": "200 40 bytes, application/octet-stream"
+  },
+  {
+   "check": "donnees_test.csv opens as csv",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "check": "csv is a download, not rendered",
+   "pass": true,
+   "detail": "attachment; filename=\"donnees_test.csv\""
+  },
+  {
+   "check": "another customer cannot get csv",
+   "pass": true,
+   "detail": "404"
+  },
+  {
+   "check": "card in chat: py",
+   "pass": true,
+   "detail": "calcul_test.py"
+  },
+  {
+   "check": "owner downloads py (byte-identical)",
+   "pass": true,
+   "detail": "200 44 bytes, application/octet-stream"
+  },
+  {
+   "check": "calcul_test.py opens as py",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "check": "py is a download, not rendered",
+   "pass": true,
+   "detail": "attachment; filename=\"calcul_test.py\""
+  },
+  {
+   "check": "another customer cannot get py",
+   "pass": true,
+   "detail": "404"
+  },
+  {
+   "check": "card in chat: zip",
+   "pass": true,
+   "detail": "dossier_test.zip"
+  },
+  {
+   "check": "owner downloads zip (byte-identical)",
+   "pass": true,
+   "detail": "200 245 bytes, application/octet-stream"
+  },
+  {
+   "check": "dossier_test.zip opens as zip",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "check": "zip is a download, not rendered",
+   "pass": true,
+   "detail": "attachment; filename=\"dossier_test.zip\""
+  },
+  {
+   "check": "another customer cannot get zip",
+   "pass": true,
+   "detail": "404"
+  },
+  {
+   "check": "unlisted file name refused",
+   "pass": true,
+   "detail": "404"
+  },
+  {
+   "check": "job status kept (waiting)",
+   "pass": true,
+   "detail": "waiting"
+  }
+ ],
+ "pass": true
+}
