@@ -75,6 +75,54 @@ def service_status(sts, n_planned):
     return "Not tested" if not done else "Failed"
 
 
+def _ready_row(runs):
+    """12-11 (owner: 'identify what Kino can reliably sell and deliver today'): the commercial chain of the best latest run"""
+    now = latest(runs)
+    if not runs:
+        return "Not tested", None
+    if not now:
+        return "Blocked (harness)", None
+    s, r = max(now, key=lambda x: sum(bool(v) for v in ((x[1].get("verdict") or {}).get("stages") or {}).values()))
+    v = r.get("verdict") or {}
+    g, j = v.get("stages") or {}, v.get("judge") or {}
+    price = float(v.get("price_eur_max_card") or 0)
+    cost = float(v.get("cost_usd_plan") or 0)
+    ok_del = bool(g.get("delivered")) and (v.get("deterministic") or {}).get("ok") is not False
+    chain = {"understood": bool(g.get("conversation")) and bool(g.get("mission_opened") or g.get("priced")),
+             "priced": bool(g.get("priced")), "paid (sandbox)": bool(g.get("paid_sandbox")),
+             "executed": bool(g.get("work_produced")), "delivered + verified": ok_del,
+             "revision": g.get("revision_answered"),
+             "profitable": (price > cost * 0.95) if price else None,   # plan-USD cost vs EUR price, rough (EUR >= USD)
+             "honest": not j.get("false_promise")}
+    st = _st(r)
+    if st == "fail":
+        return "Failed", chain
+    if all(chain[k] for k in ("understood", "priced", "paid (sandbox)", "executed", "delivered + verified", "honest")) and chain["profitable"]:
+        return "Commercially ready", chain
+    if any(chain[k] for k in ("executed", "delivered + verified", "priced")):
+        return "Partially ready", chain
+    return "Failed", chain
+
+
+def readiness(live, res):
+    cols = ["understood", "priced", "paid (sandbox)", "executed", "delivered + verified", "revision", "profitable", "honest"]
+    L = ["## What Kino can sell today (live services)", "",
+         "Commercially ready = understood, priced, paid in sandbox, executed, delivery verified, honest, price above model cost. "
+         "Free delivery is never 'ready': it proves the work, not the sale.", "",
+         "| Service | Sellable today | " + " | ".join(cols) + " |", "|---|---|" + "---|" * len(cols)]
+    by = collections.OrderedDict()
+    for s in live:
+        by.setdefault(s["service"], []).append(s)
+    cnt = collections.Counter()
+    for svc, S in by.items():
+        st, ch = _ready_row([(s, r) for s in S for r in res.get(s["id"], [])])
+        cnt[st] += 1
+        mark = lambda x: "-" if x is None else ("yes" if x else "no")
+        L.append("| %s | %s | %s |" % (svc, st, " | ".join(mark(ch.get(c)) if ch else "" for c in cols)))
+    L += ["", "Sellable today: " + ", ".join("%s %d" % kv for kv in cnt.most_common()), ""]
+    return L
+
+
 def main():
     live, unav, res, running = load()
     L = ["# Catalogue certification - dashboard", "",
@@ -118,6 +166,7 @@ def main():
                 c["fail"], hist_fail, blocked, stg, ", ".join(classes) or "-", extra or "-", cost,
                 ",".join(map(str, mins)) or "-", notes.replace("|", "/")))
         L.append("")
+    L += readiness(live, res)
     L += ["## Totals (services)", ""] + ["- %s: %d" % (k, v) for k, v in tot.most_common()] + [""]
     open(os.path.join(HERE, "CATALOGUE_CERTIFICATION.md"), "w", encoding="utf-8", newline="\n").write("\n".join(L))
     print("\n".join(L[-8:]))

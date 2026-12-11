@@ -612,7 +612,11 @@ def harvest(uid, cid, say, q, pa, W, H, log=None, now=None):
                                     continue
                             except Exception:
                                 pass
-                            _jm = KMc.which_job(uid, cid, x["what"])
+                            _wi = {}
+                            _jm = KMc.which_job(uid, cid, x["what"], info=_wi)
+                            if not _jm and _wi.get("unknown"):     # 12-11: no answer is not "a new job" - ask once more
+                                _wi = {}
+                                _jm = KMc.which_job(uid, cid, x["what"], info=_wi)
                             if _jm:
                                 KMc.update(_jm, note="also promised in the chat: %s" % x["what"][:200])
                                 KMc.wake(_jm)

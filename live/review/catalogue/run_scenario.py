@@ -65,7 +65,18 @@ class App(object):
     def call(self, fn, body=None, timeout=90):
         req = urllib.request.Request(BASE + self.tok + "/" + fn, data=json.dumps(body).encode() if body is not None else None,
                                      headers={"Content-Type": "application/json", "User-Agent": UA})
-        return json.loads(urllib.request.urlopen(req, timeout=timeout).read().decode("utf-8"))
+        # 12-11 (3 runs killed by an app restart): the app down = wait for it (up to ~12 min). A refused connection never
+        # reached the app -> safe to resend; a reset mid-request is resent only for a read (a send might have landed)
+        import socket
+        for k in range(40):
+            try:
+                return json.loads(urllib.request.urlopen(req, timeout=timeout).read().decode("utf-8"))
+            except (ConnectionRefusedError, ConnectionResetError, urllib.error.URLError, socket.timeout) as e:
+                why = getattr(e, "reason", e)
+                refused = isinstance(why, ConnectionRefusedError) or isinstance(e, ConnectionRefusedError)
+                if getattr(e, "code", None) or k == 39 or not (refused or body is None):
+                    raise
+                time.sleep(18)
 
     def tz(self, tzo, tzn):
         urllib.request.urlopen(urllib.request.Request(BASE + self.tok + "/push_pref", data=(

@@ -143,7 +143,14 @@ def erase(uid, person=None, dry=True, now=None):
                 if not dry:
                     tmp = p + ".erase.tmp"
                     io.open(tmp, "w", encoding="utf-8").write(json.dumps(d2, ensure_ascii=False, indent=1))
-                    os.replace(tmp, p)
+                    for _i in range(10):       # 12-11: a live reader can hold the file a moment (Windows) - retry
+                        try:
+                            os.replace(tmp, p)
+                            break
+                        except PermissionError:
+                            if _i == 9:
+                                raise
+                            time.sleep(0.1 * (_i + 1))
         finally:
             if lk is not None:
                 lk.__exit__(None, None, None)
@@ -197,7 +204,20 @@ def erase(uid, person=None, dry=True, now=None):
             rep["logs"][os.path.basename(p)] = len(L) - len(keep)
             if not dry:
                 io.open(p + ".erase.tmp", "w", encoding="utf-8").write("".join(keep))
-                os.replace(p + ".erase.tmp", p)
+                try:
+                    os.replace(p + ".erase.tmp", p)
+                except PermissionError:
+                    # 12-11 (test retirement: kino_one.log held open by the live server - Windows refuses the rename):
+                    # the same lines rewritten in place; if even that is refused the log is named in the report
+                    try:
+                        with io.open(p, "w", encoding="utf-8") as fh:
+                            fh.write("".join(keep))
+                    except Exception:
+                        rep.setdefault("logs_locked", []).append(os.path.basename(p))
+                    try:
+                        os.remove(p + ".erase.tmp")
+                    except Exception:
+                        pass
     # 4. the meaning cache: every removed string's vector, then no free-page copies
     rep["vectors_removed"] = _purge(gone_strings, dry)
     # 5. what is left in free text (journals without an owner field): counted, not guessed

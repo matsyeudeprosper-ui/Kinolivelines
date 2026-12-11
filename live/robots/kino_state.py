@@ -455,6 +455,33 @@ def test_uid_of(tag="", job=""):
 SINK_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "review", "catalogue", "sink")
 
 
+def sandbox_publish(folder, mid):
+    """12-11: a test job's site folder copied to the fixture web (served on FIXTURE_HOSTS[0]) -> its URL, or ''.
+    Only plain web files; a fresh copy each time (a deploy replaces the previous one)."""
+    import re, shutil
+    try:
+        mid = re.sub(r"[^A-Za-z0-9_-]", "", str(mid))[:40] or "site"
+        web = os.path.join(os.path.dirname(SINK_DIR), "fixtures", "web", "_hosted", mid)
+        if os.path.isdir(web):
+            shutil.rmtree(web, ignore_errors=True)      # a file the host is serving stays and is overwritten
+        ok_ext = (".html", ".htm", ".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".txt", ".xml",
+                  ".json", ".woff", ".woff2", ".pdf")
+        n = 0
+        src = folder if os.path.isdir(folder) else os.path.dirname(folder)
+        for root, _ds, fs in os.walk(src):
+            for f in fs:
+                if f.lower().endswith(ok_ext):
+                    rel = os.path.relpath(os.path.join(root, f), src)
+                    os.makedirs(os.path.dirname(os.path.join(web, rel)), exist_ok=True)
+                    shutil.copy2(os.path.join(root, f), os.path.join(web, rel))
+                    n += 1
+                    if n > 400:
+                        break
+        return ("http://%s/_hosted/%s/" % (FIXTURE_HOSTS[0], mid)) if n else ""
+    except Exception:
+        return ""
+
+
 def sink_record(kind, rec):
     """2026-12-11 (owner, catalogue certification: "a simulated external action must never be presented as a verified
     real-world action"): what a test job sent into the sandbox, kept for the verifier - marked simulated"""

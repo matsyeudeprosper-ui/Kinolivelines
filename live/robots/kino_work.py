@@ -742,12 +742,23 @@ def mission_now(now=None):
             KMIS.retry_pending(now)            # here, without a work session (the work is not redone)
         except Exception:
             pass
-        if not KMIS.due(now):
+        _D = KMIS.due(now)
+        if not _D:
             return False
     except Exception:
         return False
+    # 12-11 (owner: "skip artificial waiting periods between mission execution sessions where this does not change the
+    # authenticity of Kino's decisions"): when EVERY due job is a test account's, the next sitting may follow after 120 s;
+    # any real job due keeps the production spacing (and its runaway protection) untouched
+    _gap = 600
+    try:
+        import kino_state as _KSg
+        if all(_KSg.is_test_uid(m.get("uid")) for m in _D):
+            _gap = 120
+    except Exception:
+        pass
     last = max([float(x["t"]) for x in _load().get("sessions") or [] if x.get("care") == "missions"] or [0])
-    return now - last >= 600                 # 13/11: 90 s let the lane run 56 sessions in 2 h
+    return now - last >= _gap                # 13/11: 90 s let the lane run 56 sessions in 2 h
 
 
 def mission_task():
@@ -1951,6 +1962,20 @@ def _act(j, person, W=None):
             pass
         elif _a == "touch" and (j.get("path") or _KSt.is_fixture_url(j.get("url"))):
             pass
+        elif _a == "deploy" and j.get("path") and not j.get("ftp_host"):
+            # 12-11 (owner: breadth-first certification - site creation must be testable end to end): a test job's site is
+            # published on the SANDBOX host (the local fixture web, 127.0.0.1:8799), the same way a real deploy would be
+            # used afterwards (open it, run qa on it); nothing reaches Cloudflare
+            _fp = _inside(j.get("path"))
+            if not _fp:
+                return "the site folder must be in your world"
+            import kino_missions as _KMd
+            _mid = next((str(j.get(_k)) for _k in ("for", "mission", "id") if _KMd.get(str(j.get(_k) or ""))), "site")
+            _url = _KSt.sandbox_publish(_fp, _mid)
+            if not _url:
+                return "not deployed: the sandbox host refused the folder"
+            _KSt.sink_record("deploy", {"action": "deploy", "mission": _mid, "url": _url, "path": str(j.get("path"))[:200]})
+            return "live at %s (sandbox hosting for this job) - run qa on it before you call it delivered" % _url
         else:
             _KSt.sink_record("blocked", {"action": _a, "mission": str(j.get("for") or j.get("mission") or j.get("id") or ""),
                                          "to": str(j.get("to") or j.get("url") or "")[:200]})

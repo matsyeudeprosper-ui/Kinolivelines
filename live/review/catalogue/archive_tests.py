@@ -104,6 +104,12 @@ def audit():
 def evidence(uid, dest):
     """copy everything that belongs to the account into dest (nothing is changed in Kino)"""
     import kino_erase as KE
+    # 12-11 (kctest991/992: an erase interrupted by a locked log was run again and the second copy - taken after the stores
+    # were already cleaned - overwrote the first one's store items and log lines): evidence is never overwritten
+    base, n = dest, 1
+    while os.path.exists(os.path.join(dest, "evidence.json")):
+        n += 1
+        dest = "%s_pass%d" % (base, n)
     os.makedirs(dest, exist_ok=True)
     rep = {"uid": uid, "t": time.time(), "chats": 0, "stores": {}, "memory": 0, "log_lines": {}}
     cids = set()

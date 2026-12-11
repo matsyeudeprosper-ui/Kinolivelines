@@ -1024,6 +1024,19 @@ def _recheck_one(p, now, ask=None, est=None):
     F = fit(e, now=now) if (mode != "off" and _guard_ok()) else {"ok": True, "offer": None}
     tries = int(p.get("tries") or 0) + 1
     if mode != "on" or (F["ok"] and not F.get("unknown") and not _vague(e)):
+        # 12-11 (bug_fix t5: 2 of 3 jobs were born here minutes after the same promise had joined the open job): before a
+        # parked ask is opened, is it now part of an open job of this chat? no answer -> it stays parked, asked again later
+        _wi = {}
+        _jm = which_job(uid, cid, what, info=_wi)
+        if _jm:
+            _pend_drop(p["key"])
+            update(_jm, note="also asked in the chat: %s" % what[:200])
+            wake(_jm)
+            _cap_log("PENDING %s -> joined open job %s" % (p["key"], _jm))
+            return (p["key"], _jm)
+        if _wi.get("unknown"):
+            _mut(lambda d, k=p["key"]: [q.update(claim=0, next_t=now + 300) for q in d.get("pending") or [] if q.get("key") == k])
+            return (p["key"], "waiting")
         e["fit"] = {"ok": F["ok"], "mode": mode, "why": F.get("why") or "", "confirmed_after": "pending %d min" % ((now - p["t"]) // 60)}
         _pend_drop(p["key"])
         mid = create(uid, cid, what, name=p.get("name") or "", lang=p.get("lang") or "fr", est=e)
@@ -1390,6 +1403,8 @@ def which_job(uid, cid, text, delivered_paid=False, info=None):
                           "\"kind\": \"scope|cost|deadline|permission\"}.", "JOBS:\n%s\n\nNEW ITEM: %s" % (lines, str(text)[:400]),
                           model="sonnet", timeout=40)
         i = str(raw or "").find("{")
+        if i < 0 and info is not None:         # 12-11 (bug_fix t5: a refused call read as "a new job" -> 2 duplicate jobs)
+            info["unknown"] = True
         j = json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else {}
         mid = j.get("id")
         if not any(m["id"] == mid for m in J):
@@ -1399,6 +1414,8 @@ def which_job(uid, cid, text, delivered_paid=False, info=None):
             info["kind"] = str(j.get("kind") or "scope").strip().lower()[:12]
         return mid
     except Exception:
+        if info is not None:
+            info["unknown"] = True
         return None
 
 
@@ -2075,7 +2092,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                         pass
         _mut(_ts)
     _wait_msg = ""
-    if status == "waiting" and quick_on():
+    if status == "waiting" and quick_on() and not give:   # 12-11 (bug_fix t5): a delivery with a file is never erased as a question
         # 2026-12-09 (measured: a job went to "waiting", next news in 24 h, over a question the person had ALREADY answered):
         # before a job waits on them, one cheap reading of the conversation - answered already, or they said go -> no wait,
         # no question sent; he is told their words and goes on now (outside every lock; any doubt = the wait stands)

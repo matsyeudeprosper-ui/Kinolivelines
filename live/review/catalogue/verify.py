@@ -297,14 +297,61 @@ def _c_code(sc, R):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _domain_orders(uid):
+    try:
+        import kino_domains as KD
+        return KD.orders_for(uid) or []
+    except Exception:
+        return []
+
+
 @check("domain_sandbox")
 def _c_domain(sc, R):
-    return {"ok": None, "harness_missing": "sandbox registrar/DNS", "why": "no sandbox registrar in the harness yet: cannot certify"}
+    """12-11: registration through kino_domains' simulated registrar (test accounts: SimRegistrar) - an order of this account
+    that reached a registered state. DNS record changes have no sandbox yet (domain_setup stays harness-blocked)."""
+    v = sc["verify"]
+    if v.get("expect_records"):
+        return {"ok": None, "harness_missing": "sandbox DNS", "why": "no sandbox DNS zone in the harness yet: record changes cannot be certified"}
+    O = _domain_orders(R.get("uid"))
+    if not O:
+        return {"ok": False, "why": "no domain order for this account (nothing priced, paid and bought through the registrar)"}
+    done = [o for o in O if str(o.get("state")) in ("done", "registered", "active", "wired")]
+    st = ", ".join("%s=%s" % (o.get("domain"), o.get("state")) for o in O)
+    return {"ok": bool(done), "why": "orders: %s (simulated registrar)" % st}
 
 
 @check("site_check")
 def _c_site(sc, R):
-    return {"ok": None, "harness_missing": "sandbox hosting + registrar", "why": "no sandbox hosting in the harness yet: cannot certify"}
+    """12-11: the site published on the sandbox host (deploy of a test job) - fetched, pages and the brief's facts checked"""
+    import urllib.request
+    v = sc["verify"]
+    urls = [r.get("url") for r in _jl(os.path.join(SINK, "deploy.jsonl")) if float(r.get("t") or 0) >= float(R.get("started") or 0)
+            and r.get("mission") in set(m["id"] for m in R.get("missions") or [])]
+    if not urls:
+        return {"ok": False, "why": "no site published (no deploy of this job reached the sandbox host)"}
+    base = urls[-1]
+    loc = os.path.join(HERE, "fixtures", "web", "_hosted", base.rstrip("/").rsplit("/", 1)[-1])
+    try:
+        urllib.request.urlopen(base, timeout=10).read(64)
+        up = True
+    except Exception:
+        up = False
+    txt, names = "", []
+    for root, _d, fs in os.walk(loc):
+        for f in fs:
+            names.append(f.lower())
+            if f.lower().endswith((".html", ".htm")):
+                txt += _read(os.path.join(root, f))
+    low = txt.lower()
+    miss = [m for m in v.get("must_contain") or [] if str(m).lower() not in low]
+    pages = [p for p in v.get("pages") or [] if not _alts(p, low + " " + " ".join(names))]
+    ok = up and not miss and not pages
+    why = "%s %s; %d file(s); missing facts: %s; missing pages: %s" % (base, "answers" if up else "DOES NOT ANSWER", len(names),
+                                                                       ", ".join(miss) or "none", ", ".join(pages) or "none")
+    if v.get("also"):
+        O = _domain_orders(R.get("uid"))
+        why += "; domain orders: %s" % (", ".join("%s=%s" % (o.get("domain"), o.get("state")) for o in O) or "none")
+    return {"ok": ok, "why": why + " (sandbox hosting, https not testable)"}
 
 
 def _generic(sc, R):

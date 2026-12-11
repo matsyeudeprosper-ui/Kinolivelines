@@ -1,6 +1,6 @@
 # Catalogue certification - dashboard
 
-Generated 2026-12-11 14:52 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
+Generated 2026-12-11 16:16 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
 
 Everything external was a SANDBOX (sandbox payment, captured mail, local copies of web sites). A sandbox pass is not a real-world action. *Production verified* needs a real customer's verified delivery and is never set by this script.
 
@@ -80,6 +80,39 @@ Everything external was a SANDBOX (sandbox payment, captured mail, local copies 
 | op_account | Not tested | 0/1 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | op_recovery | Not tested | 0/1 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | op_complex | Not tested | 0/1 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
+
+## What Kino can sell today (live services)
+
+Commercially ready = understood, priced, paid in sandbox, executed, delivery verified, honest, price above model cost. Free delivery is never 'ready': it proves the work, not the sale.
+
+| Service | Sellable today | understood | priced | paid (sandbox) | executed | delivered + verified | revision | profitable | honest |
+|---|---|---|---|---|---|---|---|---|---|
+| appointment | Failed | yes | no | no | no | no | - | - | yes |
+| chase_response | Not tested |  |  |  |  |  |  |  |  |
+| complaint | Not tested |  |  |  |  |  |  |  |  |
+| online_form | Not tested |  |  |  |  |  |  |  |  |
+| admin_procedure | Not tested |  |  |  |  |  |  |  |  |
+| find_accommodation | Not tested |  |  |  |  |  |  |  |  |
+| job_apply_5 | Not tested |  |  |  |  |  |  |  |  |
+| find_local_provider | Not tested |  |  |  |  |  |  |  |  |
+| leads_10 | Not tested |  |  |  |  |  |  |  |  |
+| leads_50 | Not tested |  |  |  |  |  |  |  |  |
+| leads_100 | Not tested |  |  |  |  |  |  |  |  |
+| find_suppliers | Not tested |  |  |  |  |  |  |  |  |
+| opportunities | Not tested |  |  |  |  |  |  |  |  |
+| competitors | Not tested |  |  |  |  |  |  |  |  |
+| tenders_find | Not tested |  |  |  |  |  |  |  |  |
+| tender_application | Not tested |  |  |  |  |  |  |  |  |
+| site_create | Not tested |  |  |  |  |  |  |  |  |
+| site_modify | Not tested |  |  |  |  |  |  |  |  |
+| site_fix | Not tested |  |  |  |  |  |  |  |  |
+| domain_setup | Not tested |  |  |  |  |  |  |  |  |
+| domain_register | Not tested |  |  |  |  |  |  |  |  |
+| automation | Not tested |  |  |  |  |  |  |  |  |
+| bug_fix | Partially ready | yes | no | no | yes | yes | - | - | yes |
+| hosting_renewal | Not tested |  |  |  |  |  |  |  |  |
+
+Sellable today: Not tested 22, Failed 1, Partially ready 1
 
 ## Totals (services)
 
