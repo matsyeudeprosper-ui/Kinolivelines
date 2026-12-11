@@ -164,13 +164,13 @@ I._mut(lambda d: [d["opps"].__setitem__("done%d" % i, {"id": "done%d" % i, "src"
                   for i in range(I.APPLY_PER_DAY)])
 check("at most APPLY_PER_DAY offers a day", I.act_items(now=NOW + 60) == [])
 
-print("5. evaluate on real cash")
+print("5. evaluate on real cash")  # 12-11: amount above kino_income.MIN_NET_USD (the code gate)
 I.set_account("synthboard", "ready", "synthetic")
 task = {"id": "t1", "src": "synthboard", "via": "x", "title": "Synthetic CSV clean-up", "url": "https://ex.example/t1", "text": "x",
-        "tags": [], "amount": 8.0, "currency": "USD", "rail": "paypal", "pay_state": "escrowed", "grade": "B", "lane": "agent",
+        "tags": [], "amount": 80.0, "currency": "USD", "rail": "paypal", "pay_state": "escrowed", "grade": "B", "lane": "agent",
         "accept": "human-review", "claims_open": True, "status": "eligible", "first": NOW}
 I._mut(lambda d: d["opps"].__setitem__("t1", task))
-fake = lambda s, u: {"can_do": True, "why": "easy", "minutes": 400, "risk": "low", "ai_allowed": "yes", "looks_real": True,
+fake = lambda s, u: {"can_do": True, "why": "easy", "minutes": 5000, "risk": "low", "ai_allowed": "yes", "looks_real": True,
                      "plan": "do it", "kind": "data", "recurring": False}
 I.evaluate(n=3, brain=fake)
 o = I._j()["opps"]["t1"]

@@ -272,19 +272,54 @@ def _rank(o, now=None):
     return s
 
 
+FUNDED = ("escrowed", "funded")
+
+
+def _issue_open(o):
+    """2026-12-11: ONE GitHub API call, code only -> (open, why). Unknown repo/issue = not open."""
+    ex = o.get("extra") or {}
+    repo, num = ex.get("repo"), ex.get("issue")
+    if not repo or not num:
+        m = re.search(r"github\.com/([^/]+/[^/]+)/issues/(\d+)", str(ex.get("github_issue") or o.get("url") or ""))
+        if not m:
+            return False, "not a GitHub issue"
+        repo, num = m.group(1), m.group(2)
+    iss = _gh_or("GET", "/repos/%s/issues/%s" % (repo, num))
+    if not iss:
+        return False, "issue not reachable"
+    if iss.get("state") != "open" or iss.get("locked"):
+        return False, "issue closed or locked"
+    return True, ""
+
+
 def qualify_some(n=10, brain=None):
+    """2026-12-11 (owner: no expensive calls on empty marketplaces): the model reads a project's rules only for a bounty
+    that is NEWLY seen (never checked), FUNDED (escrowed per the platform) and whose issue is OPEN (one GitHub call). A
+    'later' one is re-checked with the rules verdict it already has - no new model call."""
     I = _opps()
     d = I._j()
-    ready = {s for s in SOURCES if I.account(s).get("status") == "ready"}
+    ready = {s for s in SOURCES if I.account(s, d).get("status") == "ready"}
     later_ok = time.time() - 86400                      # a "later" (no room, too busy) is looked at again after a day
-    cand = sorted((o for o in d["opps"].values() if o["src"] in ready and (
+    cand = sorted((o for o in d["opps"].values() if o["src"] in ready and str(o.get("pay_state")) in FUNDED and (
         o.get("status") in ("eligible", "needs_rules", "ready_to_apply") and not (o.get("bounty") or {}).get("checked")
-        or o.get("status") == "later" and float((o.get("bounty") or {}).get("checked") or 0) < later_ok)),
+        or o.get("status") == "later" and float((o.get("bounty") or {}).get("checked") or 0) < later_ok
+        and ((o.get("bounty") or {}).get("facts") or {}).get("rules"))),
         key=lambda o: -_rank(o))[:n]
     got = 0
     for o in cand:
+        cached = ((o.get("bounty") or {}).get("facts") or {}).get("rules") if o.get("status") == "later" else None
+        if not cached:
+            try:
+                live, why = _issue_open(o)
+            except Exception as e:
+                _log("OPEN-CHECK-ERR %s %s" % (o["id"], e))
+                continue
+            if not live:
+                _set(o["id"], status="declined", checked=time.time(), facts={"why": why}, why=why)
+                _log("QUALIFY %s -> declined %s (code check, no model call)" % (o["id"], why))
+                continue
         try:
-            st, facts = qualify(o, brain)
+            st, facts = qualify(o, (lambda s, u, c=dict(cached): dict(c)) if cached else brain)
         except Exception as e:
             _log("QUALIFY-ERR %s %s" % (o["id"], e))
             continue

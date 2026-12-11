@@ -181,6 +181,7 @@ def feed_sales():
             "src_status": stage, "contact": "email" if em else "none found",
             "may": False if opted else None, "may_why": "opted out" if opted else "",
             "ref": "kino_sales:" + str(p.get("id")), "test": False, "suspicious": "",
+            "channel": p.get("channel") or ("public_requests" if p.get("asked") else "direct"),
         })
     return out
 
@@ -272,6 +273,253 @@ def feed_demand(queries, brain=None, search=None):
             "suspicious": "fraud signs" if intent == "fraud" else "",
         })
     return out
+
+
+# ------------------------------------------------------------------------------------------------ channels (2026-12-11)
+# Owner + ChatGPT, "Kino Global Revenue Engine": hunt where paid work is, by four channels with starting priorities that
+# the results move (conversion, acquisition cost, money collected) - priorities of his attention, never an extra budget.
+CHANNELS = {"public_requests": 0.45, "agencies": 0.25, "direct": 0.20, "marketplaces": 0.10}
+CH_WORDS = {"public_requests": "explicit public requests for paid work", "agencies": "agency partnerships and subcontracting",
+            "direct": "direct business acquisition", "marketplaces": "AI-agent marketplaces and funded bounties"}
+STAGES = ("discovered", "qualified", "contacted", "replied", "negotiating", "contract", "delivered", "paid")
+_ST_STAGE = {"found": "discovered", "new": "discovered", "needs_rules": "discovered", "blocked_account": "discovered",
+             "eligible": "qualified", "checked": "qualified", "preview": "qualified", "qualified": "qualified",
+             "contacted": "contacted", "opened": "contacted", "followed_up": "contacted", "applied": "contacted",
+             "submitted": "contacted", "tried": "contacted", "replied": "replied", "enquiry": "replied",
+             "quoted": "negotiating", "negotiating": "negotiating", "won": "contract", "booked": "contract",
+             "accepted": "contract", "contract": "contract", "delivered": "delivered", "completed": "delivered", "paid": "paid"}
+MIX_MIN_TRIES = 10            # a channel keeps its starting priority until it has this many real contacts
+MIX_CLIP = (0.5, 2.0)         # results can halve or double a priority, never zero it (a floor keeps every channel looked at)
+MIX_FLOOR = 0.05
+
+
+def channel_of(o):
+    ch = o.get("channel")
+    if ch in CHANNELS:
+        return ch
+    if o.get("feeder") in ("income", "bounty") or o.get("division") == "funded_work":
+        return "marketplaces"
+    if o.get("division") == "partnership":
+        return "agencies"
+    if o.get("feeder") == "demand":
+        return "public_requests"
+    return "direct"
+
+
+def stage_of(o):
+    return _ST_STAGE.get(str(o.get("src_status") or ""))
+
+
+_COST = {"t": 0.0, "days": 0, "by": {}}
+
+
+def _cost_channel(src, job):
+    job, src = str(job or ""), str(src or "")
+    if job.startswith("com:") and job[4:] in CHANNELS:
+        return job[4:]
+    if src.startswith(("kino_income", "kino_bounty")):
+        return "marketplaces"
+    if src.startswith("kino_radar"):
+        return "public_requests"
+    if src.startswith(("kino_sales", "kino_growth", "kino_100k")):
+        return "direct"
+    return None
+
+
+def channel_costs(days=7, now=None):
+    """USD (plan-equivalent) the model calls of each channel cost over the last days; cached 10 minutes"""
+    now = now or time.time()
+    if now - _COST["t"] < 600 and _COST["days"] == days:
+        return dict(_COST["by"])
+    by = {k: 0.0 for k in CHANNELS}
+    cut = now - days * 86400
+    p = os.path.join(HERE, "brain_costs.jsonl")
+    try:
+        sz = os.path.getsize(p)
+        with open(p, "rb") as f:
+            f.seek(max(0, sz - 12 * 1024 * 1024))    # ~a week of lines; older ones are not needed
+            for ln in f:
+                if b'"kino_' not in ln and b'"com:' not in ln:
+                    continue
+                try:
+                    r = json.loads(ln)
+                except Exception:
+                    continue
+                if float(r.get("t") or 0) < cut:
+                    continue
+                ch = _cost_channel(r.get("src"), r.get("job"))
+                if ch:
+                    by[ch] += float(r.get("usd") or 0)
+    except Exception:
+        pass
+    by = {k: round(v, 2) for k, v in by.items()}
+    _COST.update(t=now, days=days, by=by)
+    return dict(by)
+
+
+def _deal_money():
+    """real money collected per channel, from the register (deal payments, refunds negative); deals reach a channel through
+    their prospect (ref kino_sales:<id>) or their own channel field"""
+    out = {k: {"paid_eur": 0.0, "contracts": 0, "delivered": 0, "customers": {}} for k in CHANNELS}
+    try:
+        import kino_sales as S
+        pch = {str(p.get("id")): p.get("channel") or ("public_requests" if p.get("asked") else "direct")
+               for p in json.load(open(S.STORE, encoding="utf-8")).get("items") or []}
+        dd = json.load(open(os.path.join(HERE, "kino_deals.json"), encoding="utf-8")).get("deals") or []
+    except Exception:
+        return out
+    for x in dd:
+        if x.get("test") or x.get("sandbox"):
+            continue
+        ref = str(x.get("ref") or x.get("key") or "")
+        ch = x.get("channel") if x.get("channel") in CHANNELS else pch.get(ref.split(":")[-1], "direct")
+        b = out[ch]
+        b["contracts"] += 1
+        b["delivered"] += str(x.get("status")) in ("delivered", "verified", "invoiced", "completed", "paid")
+        got = 0.0
+        for p in x.get("payments") or []:
+            if p.get("test") or p.get("sandbox"):
+                continue
+            v = float(p.get("net") if p.get("net") is not None else p.get("gross") or 0)
+            got += -v if p.get("kind") == "refund" else v
+        b["paid_eur"] += got
+        if got > 0:
+            who = str(x.get("to") or x.get("name") or ref)
+            b["customers"][who] = b["customers"].get(who, 0) + 1
+    return out
+
+
+def funnel(days=7, now=None):
+    """per channel: how many opportunities reached each stage (all time), new ones in the window, cost of the window,
+    real money collected, paying and returning customers, acquisition cost per paying customer"""
+    now = now or time.time()
+    d = _j()
+    cost = channel_costs(days, now)
+    money = _deal_money()
+    F = {}
+    for ch in CHANNELS:
+        F[ch] = {"stages": {s: 0 for s in STAGES}, "new": 0, "lost": 0, "cost_usd": cost.get(ch, 0.0),
+                 "paid_eur": round(money[ch]["paid_eur"], 2), "contracts_register": money[ch]["contracts"],
+                 "payers": sum(1 for v in money[ch]["customers"].values() if v >= 1),
+                 "repeat": sum(1 for v in money[ch]["customers"].values() if v >= 2)}
+    for o in d["opps"].values():
+        if o.get("test"):
+            continue
+        ch = channel_of(o)
+        b = F[ch]
+        i = STAGES.index(o.get("stage_max") or stage_of(o) or "discovered")
+        for s in STAGES[:i + 1]:
+            b["stages"][s] += 1
+        b["new"] += float(o.get("first") or 0) >= now - days * 86400
+        b["lost"] += o.get("status") in ("lost", "gone", "rejected")
+    for ch, b in F.items():
+        b["stages"]["contract"] = max(b["stages"]["contract"], b["contracts_register"])
+        b["cac_usd"] = round(b["cost_usd"] / b["payers"], 2) if b["payers"] else None
+    return F
+
+
+def mix(days=14, now=None, F=None):
+    """the four priorities now: the owner's starting ones, moved by results once a channel has real contacts - money and
+    signed work per dollar of hunting there, relative to the other learned channels; clipped and floored"""
+    F = F or funnel(days, now)
+    score = {}
+    for ch in CHANNELS:
+        b = F[ch]
+        if b["stages"]["contacted"] >= MIX_MIN_TRIES:
+            val = b["paid_eur"] + 30.0 * b["stages"]["contract"] + 5.0 * b["stages"]["replied"]
+            score[ch] = (val + 5.0) / (b["cost_usd"] + 5.0)
+    w = dict(CHANNELS)
+    if len(score) >= 2:
+        mean = sum(score.values()) / len(score)
+        for ch, sc in score.items():
+            w[ch] = CHANNELS[ch] * min(MIX_CLIP[1], max(MIX_CLIP[0], sc / mean if mean else 1.0))
+    w = {k: max(MIX_FLOOR, v) for k, v in w.items()}
+    t = sum(w.values())
+    return {k: round(v / t, 3) for k, v in w.items()}
+
+
+def pick_channel(recent, now=None, W=None):
+    """recent = [channel of each hunting session of the last days]; the channel furthest below its priority goes next"""
+    W = W or mix(now=now)
+    n = len(recent) + 1
+    have = {k: sum(1 for c in recent if c == k) for k in W}
+    return max(W, key=lambda k: (W[k] * n - have[k], W[k]))
+
+
+def dashboard(days=7):
+    """the owner's commercial page: where he hunts, what he found, what is moving, what blocks, money for real"""
+    F = funnel(days)
+    W = mix()
+    out = {"window_days": days, "priorities_start": CHANNELS, "priorities_now": W, "channels": F}
+    try:
+        import kino_register as KR
+        m = KR.money()
+        out["money"] = {k: m.get(k) for k in ("received_usd", "promised_usd", "invoiced_usd", "held_payments_usd", "disputed_usd")}
+    except Exception as e:
+        out["money"] = {"error": str(e)[:120]}
+    try:
+        import kino_sales as S
+        it = json.load(open(S.STORE, encoding="utf-8")).get("items") or []
+        out["warm"] = [{"name": p.get("name"), "stage": p.get("stage"), "channel": p.get("channel") or "direct",
+                        "country": p.get("country"), "updated": p.get("updated")}
+                       for p in it if p.get("stage") in ("replied", "quoted", "won")][-20:]
+    except Exception:
+        out["warm"] = []
+    return out
+
+
+def blocks():
+    """what stands in the way right now, read from the live switches and the register - not from words"""
+    B = []
+    for f, why in (("BUSINESS_HUNT_PAUSED.flag", "business hunting is paused by the owner"),
+                   ("DESK_PAUSED.flag", "the desk pause is on (client hunts and owed work still run through it)"),
+                   ("PREVIEWS_PAUSED.flag", "website previews are off (offers go without a preview)")):
+        if os.path.exists(os.path.join(HERE, f)):
+            B.append(why)
+    try:
+        acc = (json.load(open(os.path.join(HERE, "kino_income.json"), encoding="utf-8")).get("accounts") or {})
+        for k, a in (acc.items() if isinstance(acc, dict) else []):
+            st = str((a or {}).get("status") or "")
+            if st and st not in ("ready", "approved", "dropped", "active"):
+                B.append("marketplace %s: %s" % (k, st))
+    except Exception:
+        pass
+    return B
+
+
+def dashboard_html(days=7):
+    import html as _h
+    D = dashboard(days)
+    e = lambda x: _h.escape(str(x if x is not None else ""))
+    rows = []
+    for ch, b in D["channels"].items():
+        st = b["stages"]
+        rows.append("<tr><td><b>%s</b><br><small>%s</small></td><td>%d%% &rarr; <b>%d%%</b></td>%s<td>%.2f</td><td>%.2f</td>"
+                    "<td>%d / %d</td><td>%s</td></tr>" % (
+                        e(CH_WORDS[ch]), e(ch), round(100 * CHANNELS[ch]), round(100 * D["priorities_now"][ch]),
+                        "".join("<td>%d</td>" % st[s] for s in STAGES), b["cost_usd"], b["paid_eur"], b["payers"], b["repeat"],
+                        e(b["cac_usd"] if b["cac_usd"] is not None else "-")))
+    m = D.get("money") or {}
+    warm = "".join("<li>%s - %s (%s, %s)</li>" % (e(w["name"]), e(w["stage"]), e(w["channel"]), e(w.get("country") or "?"))
+                   for w in D.get("warm") or []) or "<li>none</li>"
+    bl = "".join("<li>%s</li>" % e(x) for x in blocks()) or "<li>nothing</li>"
+    got = float(m.get("received_usd") or 0)
+    return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<title>Kino - business</title><style>body{font:15px system-ui;margin:16px;background:#0f1115;color:#e8e8e8}"
+            "table{border-collapse:collapse;width:100%%;font-size:13px}td,th{border:1px solid #333;padding:5px;text-align:right}"
+            "td:first-child,th:first-child{text-align:left}th{background:#1b1e25}.big{font-size:28px;font-weight:700}"
+            "small{color:#999}.box{background:#171a21;border-radius:10px;padding:12px;margin:12px 0}</style>"
+            "<h2>Kino's business</h2><div class=box><div>Real money collected (no sandbox, no tests)</div>"
+            "<div class=big>%.2f USD</div><small>First goal: 100 EUR. Promised %.2f - invoiced %.2f - held for a check %.2f"
+            "</small></div><div class=box><b>Where he hunts and what came of it</b> <small>(each opportunity counted at every "
+            "stage it reached; cost = AI calls of the last %d days, plan-equivalent USD)</small><div style='overflow-x:auto'>"
+            "<table><tr><th>Channel</th><th>Priority start &rarr; now</th>%s<th>Cost USD</th><th>Paid EUR</th><th>Payers / "
+            "repeat</th><th>Cost per payer</th></tr>%s</table></div></div><div class=box><b>In conversation now</b><ul>%s</ul>"
+            "</div><div class=box><b>What blocks</b><ul>%s</ul></div><small>Priorities move only with real results (a channel "
+            "needs %d real contacts first). Updated %s UTC.</small>" % (
+                got, float(m.get("promised_usd") or 0), float(m.get("invoiced_usd") or 0), float(m.get("held_payments_usd") or 0),
+                days, "".join("<th>%s</th>" % s for s in STAGES), "".join(rows), warm, bl, MIX_MIN_TRIES,
+                time.strftime("%d/%m %H:%M", time.gmtime())))
 
 
 # ------------------------------------------------------------------------------------------------ ranking + learning
@@ -394,7 +642,7 @@ def sync(rows_by_source=None, now=None):
                     counts["updated"] += 1
                 for f_ in ("source", "url", "title", "division", "intent", "evidence", "budget", "funding", "payout",
                            "net", "minutes", "feasible", "competition", "expires", "posted", "eligible", "src_status",
-                           "contact", "may", "may_why", "ref", "test", "suspicious", "query"):
+                           "contact", "may", "may_why", "ref", "test", "suspicious", "query", "channel"):
                     if f_ in r:
                         o[f_] = r[f_]
                 o["seen"] = now
@@ -419,6 +667,12 @@ def sync(rows_by_source=None, now=None):
                 counts["expired"] += 1
             if o["status"] == "open" and o.get("src_status") in ("gone", "declined", "lost", "opted_out", "rejected"):
                 o["status"] = "gone"
+            o["channel"] = channel_of(o)          # 2026-12-11 owner: every opportunity on one of the 4 channels
+            _sg = stage_of(o)
+            if _sg and STAGES.index(_sg) > STAGES.index(o.get("stage_max") or "discovered"):
+                o.setdefault("stage_hist", []).append([int(now), _sg])
+                o["stage_max"] = _sg
+            o.setdefault("stage_max", "discovered")
             o["p"], o["unc"], o["ev"], o["learn"] = _value(d, o)
             o["next"] = _next(o, paused) if o["status"] == "open" else "none: " + o["status"]
         if len(d["opps"]) > 6000:

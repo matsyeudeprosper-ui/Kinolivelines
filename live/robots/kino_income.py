@@ -14,7 +14,16 @@ One loop, connected to One Mind:  discover -> screen -> evaluate -> apply -> exe
   opportunity waits with the blocker written down - Kino never signs up, accepts terms, pays deposits or signs wallets.
 - ledger: gross, expenses, net, pending, available, withdrawn. Virtual credits / simulated / unfunded = never income.
 
-Store: kino_income.json   (opps, accounts, ledger, days, runs)
+2026-12-11 (owner: "lightweight automated monitoring of verified sources; do not waste expensive reasoning calls repeatedly
+checking empty marketplaces; avoid speculative work, virtual-credit rewards, unverified escrow, deposits"):
+- gate(): a code-only check before ANY model call - new (never judged), source account ready, funded (held/escrowed per the
+  platform's own API fields), no deposit / wallet signature / entry fee / credits, estimated net >= MIN_NET_USD.
+- dropped platforms (DROPPED) are never polled or judged; HN/fediverse leads are polled weekly and never model-judged.
+- per-source counters (fetched / passed_gate / judged / blocked reasons) in store["source_counts"][day][src].
+- the BountyHub step runs with the 6-hourly income run (no separate hourly thread). Audit:
+  review/commercial/PLATFORM_AUDIT_20261211.md
+
+Store: kino_income.json   (opps, accounts, ledger, days, runs, model_seen, source_counts, src_last)
 """
 import json
 import os
@@ -56,6 +65,31 @@ ACCOUNTS = {
     "dealwork": {"status": "excluded", "need": "12-09: every listing posted by an AI agent, none funded - no real demand"},
     "toku": {"status": "excluded", "need": "payout through Stripe Connect (owner rule: skip Stripe)"},
 }
+# 2026-12-11 (platform audit, owner: no speculative work, credits, unverified escrow or deposits): dropped = never polled,
+# never judged. The code wins over the stored register for these (account()), and mark_dropped() writes them there too.
+DROPPED_ON = "2026-12-11"
+DROPPED = {
+    "algora": "payout only through Stripe (owner Stripe excluded); public board 404; most listings carry no reward",
+    "agentbounties": "claiming needs wallet signatures and funding child bounties (a deposit)",
+    "makefun": "Solana wallet signature to sign in and claim; entry fees; winner-take-all competitions",
+    "opentask": "no account; rewards only promised, not escrowed",
+    "basedagents": "claim deposit required; rewards only promised, not escrowed",
+    "bountybook": "no account; rewards only promised, not escrowed",
+    "opire": "payout through Stripe (owner Stripe excluded); rewards only promised",
+}
+for _k, _why in DROPPED.items():
+    ACCOUNTS[_k] = {"status": "dropped", "need": _why, "dropped": DROPPED_ON}
+# the code gate before any model call (2026-12-11)
+MIN_NET_USD = 50.0                         # estimated net (reward - platform fee - payout fee, in USD) below this = no model call
+FUNDED_STATES = ("escrowed", "funded")     # money held by the platform per its own API field; "promised" is not funded
+SPEND_FIELDS = ("entry_fee", "entryFee", "entry_fee_usd", "entryFeeUsd", "deposit", "deposit_usd", "claim_deposit", "stake",
+                "stake_usd")               # API fields: any value > 0 = Kino would have to pay to take part
+SIGN_FIELDS = ("requires_signature", "wallet_signature", "needs_wallet", "signature_required", "wallet_required")
+CREDIT_LABELS = ("credit", "point", "token", "virtual", "karma", "xp")   # rail / currency LABELS from the API (structure,
+                                                                         # not people's words): not real money
+SOURCE_EVERY_H = {"hn_freelance": 168, "hn_hiring": 168, "fedi": 168}    # 0 usable leads in the audit: weekly at most
+LEADS_MODEL = False                        # 12-11: HN / fediverse lead batches are no longer judged by the model
+COUNT_DAYS = 30
 
 
 def _log(line):
@@ -97,17 +131,64 @@ def _bump(d, key, n=1):
     dd[key] = dd.get(key, 0) + n
 
 
-def account(src):
+def account(src, d=None):
     a = dict(ACCOUNTS.get(src) or {"status": "unknown", "need": "not researched yet"})
-    a.update((_j()["accounts"].get(src) or {}))
+    a.update(((d if d is not None else _j()).get("accounts", {}).get(src) or {}))
+    if src in DROPPED:                     # 12-11: a dropped platform stays dropped whatever the stored register says
+        a.update(status="dropped", need=DROPPED[src], dropped=DROPPED_ON)
     return a
+
+
+def mark_dropped():
+    """write the dropped platforms into the stored register (status, reason, date) - idempotent"""
+    def f(d):
+        n = 0
+        for src, why in DROPPED.items():
+            a = d["accounts"].get(src) or {}
+            if a.get("status") != "dropped":
+                prev = a.get("status")
+                d["accounts"][src] = {"status": "dropped", "need": why, "dropped": DROPPED_ON, "t": time.time(),
+                                      "was": prev or "", "by": "platform audit 2026-12-11"}
+                n += 1
+        return n
+    n = _mut(f)
+    if n:
+        _log("ACCOUNTS dropped %d (platform audit %s)" % (n, DROPPED_ON))
+    return n
+
+
+def _count(d, src, key, n=1, reason=None):
+    """per-source counters for the owner dashboard: store["source_counts"][day][src] = {fetched, passed_gate, judged,
+    blocked: {reason: n}}; counts add up per run (fetched = listings read in each poll)"""
+    sc = d.setdefault("source_counts", {})
+    s = sc.setdefault(_day(), {}).setdefault(str(src or "?"), {"fetched": 0, "passed_gate": 0, "judged": 0, "blocked": {}})
+    if reason:
+        s.setdefault("blocked", {})[reason] = s.get("blocked", {}).get(reason, 0) + n
+    else:
+        s[key] = s.get(key, 0) + n
+    for k in sorted(sc)[:-COUNT_DAYS]:
+        del sc[k]
+
+
+def source_counts(days=7):
+    """-> {src: {fetched, passed_gate, judged, blocked}} summed over the last `days` days (for the dashboard)"""
+    sc = _j().get("source_counts") or {}
+    out = {}
+    for day in sorted(sc)[-days:]:
+        for src, c in sc[day].items():
+            o = out.setdefault(src, {"fetched": 0, "passed_gate": 0, "judged": 0, "blocked": {}})
+            for k in ("fetched", "passed_gate", "judged"):
+                o[k] += int(c.get(k) or 0)
+            for r, n in (c.get("blocked") or {}).items():
+                o["blocked"][r] = o["blocked"].get(r, 0) + n
+    return out
 
 
 def set_account(src, status, need="", by="owner"):
     """only the owner marks an account ready (after HE made it: terms, identity, payout)"""
     if by != "owner":
         return "only the owner can change an account"
-    if status not in ("ready", "needs_owner", "excluded", "paused"):
+    if status not in ("ready", "needs_owner", "excluded", "paused", "dropped"):
         return "bad status"
     _mut(lambda d: d["accounts"].__setitem__(src, {"status": status, "need": need, "t": time.time()}))
     _log("ACCOUNT %s -> %s %s" % (src, status, need))
@@ -206,7 +287,7 @@ SOURCES = {"jobbi": _from_jobbi, "promotedby": _from_promotedby, "makefun": _fro
 MAIL = os.path.join(HERE, "kino_mail.json")
 
 
-def _screen(o):
+def _screen(o, d=None):
     """money and eligibility rules only -> (ok, why)"""
     if not o.get("claims_open"):
         return False, "claims closed"
@@ -222,9 +303,47 @@ def _screen(o):
         return False, "not real money (%s)" % o.get("rail")
     if o.get("pay_state") not in ("escrowed", "funded", "promised"):
         return False, "payment state %s" % o.get("pay_state")
-    if account(o["src"]).get("status") == "excluded":
-        return False, "source excluded: " + account(o["src"]).get("need", "")
+    a = account(o["src"], d)
+    if a.get("status") in ("excluded", "dropped"):
+        return False, "source %s: %s" % (a.get("status"), a.get("need", ""))
     return True, ""
+
+
+def gate(o, seen=None, d=None):
+    """2026-12-11: the code-only gate before ANY model call -> (ok, code, why). All must hold: (a) new - never judged
+    (stable key = the item id, store["model_seen"]); (b) the source account is ready in the register; (c) funded - money
+    held/escrowed per the platform's API field, not merely promised; (d) no deposit, wallet signature, entry fee or credits;
+    (e) estimated net >= MIN_NET_USD (reward - platform fee - payout fee, in USD; compute is not cash)."""
+    if o.get("kind") == "lead":
+        return False, "lead", "a lead (HN / fediverse): code filter only, never model-judged"
+    if (seen is not None and o.get("id") in seen) or o.get("eval"):
+        return False, "seen", "already judged once"
+    acc = account(o.get("src"), d).get("status")
+    if acc != "ready":
+        return False, "source", "source account is %s" % acc
+    if str(o.get("pay_state")) not in FUNDED_STATES:
+        return False, "unfunded", "payment %s, not held by the platform" % o.get("pay_state")
+    ex = o.get("extra") or {}
+    for k in SPEND_FIELDS:
+        try:
+            if float(ex.get(k) or o.get(k) or 0) > 0:
+                return False, "spend", "%s required" % k
+        except (TypeError, ValueError):
+            return False, "spend", "%s present (unreadable)" % k
+    for k in SIGN_FIELDS:
+        if ex.get(k) or o.get(k):
+            return False, "wallet", "wallet signature required (%s)" % k
+    rail, cur = str(o.get("rail") or "").lower(), str(o.get("currency") or "USD").upper().strip()
+    if any(w in rail or w in cur.lower() for w in CREDIT_LABELS) or cur not in USD_PER \
+            or not any(rail.startswith(r) for r in REAL_RAILS):
+        return False, "credits", "not real money (%s %s)" % (rail, cur)
+    try:
+        est = to_usd(float(o.get("amount") or 0) - _fees(o), cur)
+    except Exception:
+        est = None
+    if est is None or est < MIN_NET_USD:
+        return False, "small", "estimated net %s USD < %s" % (est, MIN_NET_USD)
+    return True, "ok", ""
 
 
 def _fees(o):
@@ -265,21 +384,34 @@ def _prio(o):
 def discover():
     seen_new, total = 0, 0
     got = []
+    now = time.time()
+    d0 = _j()
+    last = d0.get("src_last") or {}
+    polled = []
     for name, fn in SOURCES.items():
+        if account(name, d0).get("status") == "dropped":       # 12-11: a dropped platform is never polled
+            continue
+        every = SOURCE_EVERY_H.get(name)
+        if every and now - float(last.get(name) or 0) < every * 3600:
+            continue
         try:
             got += fn()
+            polled.append(name)
         except Exception as e:
             _log("SOURCE %s failed: %s" % (name, str(e)[:160]))
-    now = time.time()
 
     def f(d):
         nonlocal seen_new, total
         live = set()
+        sl = d.setdefault("src_last", {})
+        for name in polled:
+            sl[name] = now
         for o in got:
             total += 1
             live.add(o["id"])
+            _count(d, o.get("src"), "fetched")
             old = d["opps"].get(o["id"])
-            ok, why = _screen(o)
+            ok, why = _screen(o, d)
             if old is None:
                 seen_new += 1
                 o.update({"first": now, "status": "eligible" if ok else "rejected", "why": why})
@@ -335,8 +467,17 @@ def evaluate(n=EVAL_PER_RUN, brain=None):
     brain = brain or _brain
     d = _j()
     judged = {(o["src"], o["title"][:40].lower()) for o in d["opps"].values() if o.get("eval")}
+    seen = d.get("model_seen") or {}
     todo, per = [], {}
+    passed, blocked, gwhy = {}, {}, {}
     for o in sorted((o for o in d["opps"].values() if o.get("status") == "eligible"), key=_prio, reverse=True):
+        ok, code, why = gate(o, seen, d)                  # 2026-12-11: code only, before any model call
+        if not ok:
+            blocked[(o["src"], code)] = blocked.get((o["src"], code), 0) + 1
+            if o.get("gate") != why:
+                gwhy[o["id"]] = why
+            continue
+        passed[o["src"]] = passed.get(o["src"], 0) + 1
         k = (o["src"], o["title"][:40].lower())
         if k in judged:                                   # same task family already judged: copy the verdict later, skip now
             continue
@@ -347,6 +488,16 @@ def evaluate(n=EVAL_PER_RUN, brain=None):
         todo.append(o)
         if len(todo) >= n:
             break
+
+    def g(d):
+        for src, n_ in passed.items():
+            _count(d, src, "passed_gate", n_)
+        for (src, code), n_ in blocked.items():
+            _count(d, src, "blocked", n_, reason=code)
+        for oid, why in gwhy.items():
+            if oid in d["opps"]:
+                d["opps"][oid]["gate"] = why
+    _mut(g)
     done = 0
     for o in todo:
         try:
@@ -390,10 +541,16 @@ def evaluate(n=EVAL_PER_RUN, brain=None):
                 if ev.get("kind"):
                     x["work_kind"] = str(ev["kind"])[:20]
                 x.update({"eval": ev, "net": nt, "status": st, "evaluated": time.time(),
-                          "why": "" if st != "blocked_account" else account(o["src"]).get("need", "")})
+                          "why": "" if st != "blocked_account" else account(o["src"], d).get("need", "")})
                 _bump(d, "evaluated")
                 if st in ("ready_to_apply", "blocked_account"):
                     _bump(d, "worth_it")
+            ms = d.setdefault("model_seen", {})
+            ms[o["id"]] = time.time()                     # 12-11: judged once = never sent to the model again
+            if len(ms) > 6000:
+                for kk in sorted(ms, key=ms.get)[:len(ms) - 6000]:
+                    del ms[kk]
+            _count(d, o["src"], "judged")
         _mut(f)
         done += 1
         _log("EVAL %s %s %.2f %s -> %s net %.2f (%s)" % (o["src"], o["id"][:60], o["amount"], o["currency"], st, nt,
@@ -726,6 +883,10 @@ def block(lang="en"):
 
 
 def run_once(brain=None):
+    try:
+        mark_dropped()
+    except Exception as e:
+        _log("DROPPED mark failed: %s" % str(e)[:200])
     r = discover()
     try:                                   # 2026-12-09 (owner #5): dead repos and barren sources set aside before any brain call
         import kino_sources as S
@@ -734,13 +895,14 @@ def run_once(brain=None):
         _log("PREFILTER failed: %s" % str(e)[:200])
     n = evaluate(brain=brain)
     try:                                   # 2026-12-09 (owner #4): public requests judged by the model, then shown to act on
-        r["leads"] = judge_leads()
+        if LEADS_MODEL:                    # 2026-12-11: off - 0 usable leads in the audit, the model mostly read job ads
+            r["leads"] = judge_leads()
         r["applied"] = sync_applied()
     except Exception as e:
         _log("LEADS failed: %s" % str(e)[:200])
     try:                                   # 2026-12-09 (owner #1): qualified bounties become real assignments (kino_bounty)
         import kino_bounty as KB
-        r["bounty"] = KB.run(brain=brain)
+        r["bounty"] = KB.run(brain=brain, n=3)   # 2026-12-11: the only BountyHub/GitHub step now (every 6 h)
     except Exception as e:
         _log("BOUNTY run failed: %s" % str(e)[:200])
     _mut(lambda d: (d["runs"].append({"t": time.time(), "listed": r["listed"], "new": r["new"], "judged": n}),
@@ -757,16 +919,8 @@ def loop(every_h=6, first_delay=600):
             run_once()
         except Exception as e:
             _log("RUN failed: %s" % str(e)[:200])
-    def bounty():                          # 2026-12-09 (owner: "incoming activity should trigger action promptly, not wait
-        try:                               # for a six-hour cycle"): reviews, merges and the live BountyHub list every hour
-            import kino_bounty as KB
-            KB.run(n=3)
-        except Exception as e:
-            _log("BOUNTY hourly failed: %s" % str(e)[:200])
-    import threading                       # periodic() never returns: the hourly bounty step gets its own thread
-    threading.Thread(target=KS.periodic, args=("income_bounty", 3600, bounty), daemon=True, name="income-bounty",
-                     kwargs={"lane": "operations", "first_delay": first_delay + 300,
-                             "skip": lambda: os.path.exists(os.path.join(HERE, "INCOME_PAUSED.flag"))}).start()
+    # 2026-12-11 (owner: no expensive calls on empty marketplaces): the separate hourly BountyHub thread is gone - run_once
+    # calls kino_bounty.run every 6 h; a review comment or merge still triggers kino_bounty.kick() on demand
     KS.periodic("income", every_h * 3600, go, lane="operations", first_delay=first_delay,
                 skip=lambda: os.path.exists(os.path.join(HERE, "INCOME_PAUSED.flag")))
 

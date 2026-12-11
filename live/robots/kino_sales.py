@@ -192,7 +192,11 @@ def _key(url, name):
     return host
 
 
-def prospect(name, url=None, email_=None, country=None, lang=None, need=None, notes=None, stage=None, key=None, asked=None):
+CHANNELS = ("public_requests", "agencies", "direct", "marketplaces")   # 2026-12-11 owner: Global Revenue Engine
+
+
+def prospect(name, url=None, email_=None, country=None, lang=None, need=None, notes=None, stage=None, key=None, asked=None,
+             channel=None):
     """add or update one business (by its website or name) -> the record"""
     with _LK:
         d = _j(STORE, {"items": []})
@@ -211,6 +215,8 @@ def prospect(name, url=None, email_=None, country=None, lang=None, need=None, no
                      ("asked", asked)):
             if v:
                 p[k] = str(v)[:1500]
+        if channel in CHANNELS and not p.get("channel"):     # 2026-12-11: how it was found - set once, never rewritten
+            p["channel"] = channel
         if stage in ("won", "delivered") and p["stage"] != stage:
             try:
                 import kino_story as KST

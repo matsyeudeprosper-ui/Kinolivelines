@@ -43502,6 +43502,16 @@ class H(BaseHTTPRequestHandler):
         elif sub == "place":
             # 2026-10-17 (owner): La place des robots - its own page, in the Robots page's look, served from disk
             self._send(open(os.path.join(DIR, "owl_place_page.html"), encoding="utf-8").read(), "text/html; charset=utf-8")
+        elif sub == "commerce":
+            # 2026-12-11 (owner: "a clear owner-facing commercial dashboard"): channels, funnel, cost, real money, blocks
+            if not (is_admin(user) or admin_cookie_ok(self.headers)):
+                self._not_found()
+                return
+            try:
+                import kino_radar as _KRd
+                self._send(_KRd.dashboard_html(), "text/html; charset=utf-8")
+            except Exception as e:
+                self._send("<pre>%s</pre>" % __import__("html").escape(str(e)[:300]), "text/html; charset=utf-8")
         elif sub in ("console", "console_data"):
             # 2026-10-18 (owner): the owner's control room - everything needed to run the business on one page.
             # Owner only; the actions it triggers are the existing admin POSTs (master password on each).

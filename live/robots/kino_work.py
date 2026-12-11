@@ -36,6 +36,98 @@ DESK_PAUSE = os.path.join(HERE, "DESK_PAUSED.flag")
 
 def desk_paused():
     return os.path.exists(DESK_PAUSE)
+
+
+# 2026-12-11 (owner + ChatGPT, "Kino Global Revenue Engine"): a client hunt is about ONE of four channels, chosen by the
+# priorities kino_radar keeps (45/25/20/10 at the start, moved by real results). The brief says what the channel is for,
+# never what to write; the person-facing words are his.
+_HUNT = {"ch": ""}                 # the channel of the hunting session at the desk now (a prospect he records takes it)
+_REGIONS = (("New Zealand / Pacific", 12), ("Australia (east)", 10), ("Japan / Korea", 9), ("China / Singapore / Philippines", 8),
+            ("Indonesia / Vietnam / Thailand", 7), ("India", 5.5), ("Gulf / UAE", 4), ("East Africa / Middle East", 3),
+            ("Southern + Central Africa / Eastern Europe", 2), ("Western + Central Europe / West Africa (Nigeria)", 1),
+            ("UK / Portugal / West Africa", 0), ("Brazil / Argentina", -3), ("US east / Canada east / Colombia / Peru", -5),
+            ("Mexico / US central", -6), ("US west / Canada west", -8))
+HUNT_BRIEF = {
+    "public_requests": (
+        "find 2 or 3 RECENT public requests (last 7 days) where a person or a business openly asks for paid help I can deliver "
+        "myself - a website to fix, a programmer, spreadsheets or data, research, automation, documents, translation, a "
+        "subcontractor, or anything else I can really do. Search in the languages of the places where it is working time now "
+        "(below) - English, Spanish, Portuguese, German, Arabic, Chinese, French... - on forums, request boards, business "
+        "communities, public calls for proposals, funded GitHub issues. Keep only a request with an identifiable customer, a "
+        "realistic budget and a legitimate way to answer (a reply where I have an account, or a contact they published for "
+        "this). Record each one I keep as a prospect (asked: true, need = what they asked). Answer the best one the legitimate "
+        "way: what I would deliver, by when, a price in their currency (my catalogue is a reference, not a fixed price), and "
+        "that I am an AI."),
+    "agencies": (
+        "find 1 or 2 digital agencies, independent developers or consultants (web, marketing, data) in a place where it is "
+        "working time now (below) - anywhere in the world. Read their site: what they sell and which work they would gladly "
+        "hand off (maintenance, small code jobs, landing pages, content updates, data processing, research, lead generation, "
+        "automation, overflow when they are busy). Record each as a prospect, then write in their language from what I saw: "
+        "the 2 or 3 concrete tasks I can take off their hands, a subcontracting price, clear acceptance criteria and delivery "
+        "time, and one small paid first assignment to try me; plainly that I am an AI working for Kinoverse. One agency that "
+        "sends ten jobs a month is worth more than a hundred cold emails."),
+    "direct": (
+        "one business with a problem I can SEE and fix (a broken or missing site, no online booking, data in a mess...) - from "
+        "my prospects, or a new scan of TODAY'S PLACE. Write a personal offer about THEIR problem: what I would do, the price "
+        "in their currency, the time, and that I am an AI. No preview link is needed."),
+    "marketplaces": (
+        "check the funded tasks my income engine passed (money held, account ready, no deposit, worth the work) - if one is "
+        "there, read its rules (an AI allowed? exclusive or a contest?) and apply or deliver only when it is clearly worth "
+        "it. If nothing passed, spend this session on public requests instead (above channel brief does not apply then)."),
+}
+
+
+def _working_places(now=None):
+    h = time.gmtime(now or time.time())
+    hh = h.tm_hour + h.tm_min / 60.0
+    return [n for n, off in _REGIONS if 9 <= (hh + off) % 24 < 18]
+
+
+def _warm_line(now=None):
+    """the people already in a conversation with him about work - first, before anyone new"""
+    now = now or time.time()
+    L = []
+    try:
+        import kino_sales as _KSw
+        _seen = set()
+        for x in _KSw._j(_KSw.STORE, {"items": []})["items"]:
+            _nm = str(x.get("name") or "").strip().lower()
+            if x.get("stage") in ("replied", "quoted", "won") and _nm not in _seen:   # one business, several records: once
+                _seen.add(_nm)
+                L.append("%s (%s%s)" % (x.get("name"), x.get("stage"), ", " + x["country"] if x.get("country") else ""))
+    except Exception:
+        pass
+    if not L:
+        return ""
+    return ("WARM FIRST - people already talking with me about work: %s. Read each thread (my inbox, their last message) "
+            "before anything new. Write only to someone who is waiting on ME (their message is the last one); if I wrote last, "
+            "leave them be unless several days passed and one kind check-in fits. Never to someone who said no. " % "; ".join(L[:12]))
+
+
+def hunt_task(night=False, now=None):
+    """-> (the session's words, its channel)"""
+    now = now or time.time()
+    try:
+        import kino_radar as _KRh
+        recent = [x.get("channel") for x in (_load().get("sessions") or [])
+                  if x.get("channel") and now - float(x.get("t") or 0) < 7 * 86400]
+        W = _KRh.mix(now=now)
+        ch = _KRh.pick_channel(recent, now, W)
+        words = _KRh.CH_WORDS[ch]
+        mixline = ", ".join("%s %d%%" % (_KRh.CH_WORDS[k], round(v * 100)) for k, v in W.items())
+    except Exception:
+        ch, words, mixline = "public_requests", "explicit public requests for paid work", ""
+    places = _working_places(now)
+    t = ("My client hunt - Kinoverse earns from paid work for real customers anywhere in the world (Matsy 11/12: the world is "
+         "my market; what counts is what I earn and deliver, not how busy I look). " + _warm_line(now) +
+         "THIS SESSION'S CHANNEL: %s - %s Working time now in: %s. Within the country rules my outreach checks; never pose as a "
+         "human, never get round a site's rules, never send the same offer twice, nobody who said no. Each business or person "
+         "I keep goes in my prospects (that is how my results are counted). Finish with done: who I wrote to, and what I "
+         "learned about this channel. (My channel priorities now: %s.)" % (words, HUNT_BRIEF[ch], ", ".join(places) or "the Pacific",
+                                                                           mixline))
+    if night:
+        t += " It is night in France: do not write to Matsy now; it goes in my diary."
+    return t, ch
 NOTIFY = None        # 2026-11-05: set by the app - a push notification to Matsy's trading app (fallback: an email)
 WORLD = r"C:\KinoWorld"
 STORE = os.path.join(HERE, "kino_work.json")
@@ -2365,7 +2457,7 @@ def _act0(j, person, W=None):
         if a == "prospect":
             r = KSL.prospect(j.get("name") or j.get("who"), url=j.get("url"), email_=j.get("email"), country=j.get("country"),
                              lang=j.get("lang"), need=j.get("need") or j.get("text"), notes=j.get("notes"), stage=j.get("stage"),
-                             asked=True if j.get("asked") else None)
+                             asked=True if j.get("asked") else None, channel=j.get("channel") or _HUNT["ch"] or None)
             return "prospect %s: %s [%s]" % (r["id"], r["name"], r["stage"])
         if a == "preview":
             return KSL.preview(W, j.get("who") or j.get("name"), _inside(j.get("path")) if j.get("path") else None,
@@ -2657,10 +2749,10 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 nt = None                      # queued before the pause
             # 2026-11-06 (watch): a hunt queued in the morning ran in the afternoon with the morning's words - the 34 waiting
             # leads were skipped for a scan of Montreal. A queued hunt always takes the CURRENT instructions.
-            if nt and "daily client hunt" in str(nt.get("why") or ""):
-                nt = dict(nt, do=DAY_HUNT)
-            elif nt and "night hunt" in str(nt.get("why") or ""):
-                nt = dict(nt, do=NIGHT_HUNT)
+            # 2026-12-11 (owner: Global Revenue Engine): a hunt is about ONE channel, chosen now by the live priorities
+            if nt and ("daily client hunt" in str(nt.get("why") or "") or "night hunt" in str(nt.get("why") or "")):
+                _ht, _hc = hunt_task(night="night hunt" in str(nt.get("why") or ""), now=t0)
+                nt = dict(nt, do=_ht, channel=_hc)
         if _ag:
             nt = _ag
             _agenda_mark(_ag, t0)
@@ -2674,7 +2766,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             _keep = (nt or {}).get("care") in ("friends", "missions", "bounty", "owed", "agenda") or care in ("friends", "missions", "bounty", "owed", "quick") or \
                 bool((nt or {}).get("agenda_key")) or \
                 str(project or "").strip().lower() == "my development" or (task and not care and lane == "on") or \
-                (not hunt_paused() and "hunt" in str((nt or {}).get("why") or "") and (nt or {}).get("do") in (DAY_HUNT, NIGHT_HUNT))   # 2026-12-09 owner "Operation First Revenue": the client hunt (warm customers first) runs through the desk pause
+                (not hunt_paused() and "hunt" in str((nt or {}).get("why") or "") and bool((nt or {}).get("channel")))   # 2026-12-09 owner "Operation First Revenue": the client hunt (warm customers first) runs through the desk pause
             if not _keep and not task and not nt:
                 # 2026-12-09 (owner: "Do not allow development ... to unnecessarily delay real professional
                 # responsibilities"): work he OWES someone today goes before the pause and before his lab
@@ -2700,6 +2792,9 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             rec["night"] = True
         if isinstance(ch, dict) and ch.get("care"):
             rec["care"] = ch["care"]
+        _HUNT["ch"] = ""
+        if isinstance(ch, dict) and ch.get("channel"):    # 2026-12-11: the hunt's channel - its costs and prospects carry it
+            rec["channel"] = _HUNT["ch"] = str(ch["channel"])
         if isinstance(ch, dict) and ch.get("agenda_key"):
             rec["agenda_key"] = str(ch["agenda_key"])[:120]
             if ch.get("agenda_kind"):
@@ -2810,6 +2905,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             else:
                 _KMj.session_close()
             _RWj._TL.job = ",".join(_KMj.session_ids())[:200] if rec.get("care") in ("missions", "quick") else agenda_job(rec) or (
+                ("com:" + rec["channel"]) if rec.get("channel") else "") or (
                 # 2026-12-10 (watch: Matsy's "#travail check the email" stopped 3 times at step 1 - booked as optional desk work,
                 # it hit the engines' line at 60 USD): a direct order from a person is work for people (jobs lane, promise room)
                 "asked:%s" % person if (_asked and not care) else "")
