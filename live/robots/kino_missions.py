@@ -1569,6 +1569,10 @@ def due(now=None):
     _qo = quick_on()
     D = [m for m in _load()["missions"] if m["status"] in OPEN and float(m.get("next_t") or 0) <= now
          and not (_qo and quick_held(m, now))]     # 12-09: a job the quick lane holds is not the missions lane's
+    try:                                       # 12-11 step 3: they answered a waiting job -> read again (background)
+        word_back_check(now)
+    except Exception:
+        pass
     try:                                       # 12-11: they came back while words were held for them -> due now, once
         _hb = held_back_due(now)
         if _hb:
@@ -1811,12 +1815,57 @@ def answered(mid, waits_for, ask=None):
     return {"answered": j.get("answered") is True, "go": j.get("go") is True, "quote": " ".join(str(j.get("quote") or "").split())[:300]}
 
 
-def recheck_waits(only=None):
+_WB = {"busy": False}
+
+
+def word_back_check(now=None):
+    """12-11 scheduler step 3 (owner: "a customer supplies missing information: resume the relevant mission"). Before, a
+    waiting job slept until its own time (up to 12 h) even when the person had answered. Now: a waiting job whose person wrote
+    or sent a file AFTER the job's last move is read again (the same answered() reading, one cheap call, in the background);
+    answered or a go -> the wait is lifted and the job is ready now. Once per new word; a word that answers nothing changes
+    nothing. Called from due() - reconciliation, so a restart or a missed hook loses nothing."""
+    now = now or time.time()
+    if _WB["busy"]:
+        return []
+    cand, cache = [], {}
+    for m in _load()["missions"]:
+        if m["status"] != "waiting" or not m.get("cid") or m.get("pending_verify"):
+            continue
+        if m["cid"] not in cache:
+            try:
+                c = json.load(open(os.path.join(HERE, "chats", m["cid"] + ".json"), encoding="utf-8"))
+                cache[m["cid"]] = max([float(x.get("t") or 0) for x in c.get("msgs") or []
+                                       if x.get("role") in ("user", "doc", "image", "show")] or [0])
+            except Exception:
+                cache[m["cid"]] = 0.0
+        wt = cache[m["cid"]]
+        moved = max([float(e.get("t") or 0) for e in m.get("log") or [] if e.get("kind") in ("tell", "status")] or [0])
+        if wt > moved and wt > float(m.get("word_seen_t") or 0):
+            cand.append((m["id"], wt))
+    if not cand:
+        return []
+    W = dict(cand)
+    _mut(lambda d: [x.__setitem__("word_seen_t", W[x["id"]]) for x in d["missions"] if x["id"] in W])
+
+    def run():
+        try:
+            recheck_waits(only=set(W), again=True)
+        except Exception:
+            pass
+        finally:
+            _WB["busy"] = False
+    _WB["busy"] = True
+    import threading
+    threading.Thread(target=run, daemon=True).start()
+    return list(W)
+
+
+def recheck_waits(only=None, again=False):
     """2026-12-09: jobs put in "waiting" BEFORE the answered() reading existed (or before its own-thing rule) are read once
     the same way - a wait for a go they already gave is lifted (status open, their words in a note). Each job read once
     ("wait_rechecked" mark). -> [(mid, lifted, quote)]"""
     out = []
-    for m in [x for x in _load()["missions"] if x["status"] == "waiting" and not x.get("wait_rechecked")
+    for m in [x for x in _load()["missions"] if x["status"] == "waiting" and (again or not x.get("wait_rechecked"))
               and (only is None or x["id"] in only)]:
         # what it waits for = the question he put to them (as update() reads it), never the old refusal reason (that one
         # carries the earlier verdict - "refused by authority" - and the reading just repeated it)
@@ -1866,6 +1915,15 @@ def quick_claim(mid, now=None):
         return bool(_mut(f))
     except Exception:
         return False
+
+
+def quick_renew(mid):
+    """12-11 (concurrency audit): the quick hold (20 min) was never renewed - a long sitting lost it and the missions lane
+    could take the job while it was still being worked. Each step renews it; a crash still frees it 20 min after the last step."""
+    try:
+        _mut(lambda d: [x.__setitem__("quick_run", {"t": time.time()}) for x in d["missions"] if x["id"] == mid and x.get("quick_run")])
+    except Exception:
+        pass
 
 
 def quick_end(mid, steps=None, why=""):
@@ -2491,39 +2549,44 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
         _refund_failed(out, out["_refund_check"], note or tell)
     if _qc_msg or _wait_msg:
         out["_qc"] = (_qc_msg or "") + _wait_msg
+    _shown = None
     if tell:
+        # 12-11 (concurrency audit): the reading of their language (a model call, up to 60 s) and the local times ran INSIDE
+        # the store lock - every other sitting and the app's own reads waited behind it. Prepared first; the lock holds only
+        # the outbox read / append / write.
+        _cards = None
+        if cards:                              # 15/11 (owner): what the desk found, shown as cards under its message
+            try:
+                import kino_crawl as KCm
+                _cards = KCm.latest()
+            except Exception:
+                _cards = None
+        _shown = (choices(choices_) if choices_ else ((_cards or {}).get("items")[:6] if _cards else None))
+        _lg = out.get("lang")
+        try:                                   # 06/12 (watch): the language they write in NOW wins
+            import robot_chat as RCl
+            _lg = RCl.member_lang(json.load(open(os.path.join(HERE, "chats", out["cid"] + ".json"), encoding="utf-8")), _lg or "fr")
+        except Exception:
+            pass
+        tell = _in_their_lang(tell, _lg)
+        try:
+            import kino_one as _KOt
+            tell = _KOt.local_times(tell, out.get("uid"))
+        except Exception:
+            pass
+        _row = {"uid": out["uid"], "cid": out["cid"], "mid": mid, "text": str(tell)[:2000], "status": out["status"],
+                "ref": out.get("ref") or "", "t": time.time(), "replace": bool(out.get("_replace")),
+                "cards": _shown if choices_ else ((_cards or {}).get("items")[:6] if _cards else None),
+                "cards_kind": "choice" if choices_ else (_cards or {}).get("kind"),
+                "cards_dates": (_cards or {}).get("dates"),
+                "give": [str(x) for x in (give or [])][:3]}     # 2026-12-08: pictures/files of the job's folder, under his words
         with _LK:
             try:
                 Q = json.load(open(OUTBOX, encoding="utf-8"))
             except Exception:
                 Q = []
             Q = [q for q in Q if not (q.get("mid") == mid and out.get("_replace"))]      # not delivered yet: the newer one wins
-            _cards = None
-            if cards:                          # 15/11 (owner): what the desk found, shown as cards under its message
-                try:
-                    import kino_crawl as KCm
-                    _cards = KCm.latest()
-                except Exception:
-                    _cards = None
-            _shown = (choices(choices_) if choices_ else ((_cards or {}).get("items")[:6] if _cards else None))
-            _lg = out.get("lang")
-            try:                               # 06/12 (watch): job stored 'en', a member writes French now - the French update was
-                import robot_chat as RCl       # "translated" to English. The language they write in NOW wins here too.
-                _lg = RCl.member_lang(json.load(open(os.path.join(HERE, "chats", out["cid"] + ".json"), encoding="utf-8")), _lg or "fr")
-            except Exception:
-                pass
-            tell = _in_their_lang(tell, _lg)
-            try:
-                import kino_one as _KOt
-                tell = _KOt.local_times(tell, out.get("uid"))
-            except Exception:
-                pass
-            Q.append({"uid": out["uid"], "cid": out["cid"], "mid": mid, "text": str(tell)[:2000], "status": out["status"],
-                      "ref": out.get("ref") or "", "t": time.time(), "replace": bool(out.get("_replace")),
-                      "cards": (choices(choices_) if choices_ else ((_cards or {}).get("items")[:6] if _cards else None)),
-                      "cards_kind": "choice" if choices_ else (_cards or {}).get("kind"),
-                      "cards_dates": (_cards or {}).get("dates"),
-                      "give": [str(x) for x in (give or [])][:3]})     # 2026-12-08: pictures of the job's folder, shown under his words
+            Q.append(_row)
             json.dump(Q, open(OUTBOX, "w", encoding="utf-8"), ensure_ascii=False)
         if _shown:                             # 15/11: the options he showed stay with the job (links, prices) - when they pick,
             remember_options(mid, _shown)      # the job knows WHICH listing (outside the outbox lock: 22/11 deadlock)
@@ -2646,7 +2709,15 @@ def _order(D, now=None):
     due inside a day, goes before the others, soonest first - by the app, before he chooses anything. Then paid, then oldest."""
     now = now or time.time()
     soon = lambda m: bool(m.get("by")) and float(m["by"]) - now < 86400
-    return sorted(D, key=lambda m: (not soon(m), float(m.get("by") or 0) if soon(m) else 0, not m.get("paid"), m["next_t"]))
+    # 2026-12-11 (owner scheduler point 6, "one job never delays another customer"): paid goes first only while the other
+    # job's wait is short - a job ready for AGE_S or more competes on its waiting time, so a stream of paid jobs never
+    # starves an accepted free one (a catalogue test sat ready 50 min while 4 sittings went to paid jobs)
+    late = lambda m: now - float(m["next_t"]) >= AGE_S
+    return sorted(D, key=lambda m: (not soon(m), float(m.get("by") or 0) if soon(m) else 0,
+                                    not (m.get("paid") or late(m)), m["next_t"]))
+
+
+AGE_S = 1800
 
 
 def _pick(D):

@@ -68,3 +68,37 @@ Kino decides what and how; ordinary code decides when.
 - Provider room is the real limit: the plan's usage is shared with the owner's own sessions. More concurrency needs the
   owner's go on real spend.
 - Deeper history for measured comparisons: the desk keeps 20 sittings; a sitting journal (append-only) is needed first.
+
+## 6. Concurrency audit (12-11, read-only review of the code)
+
+**Finding: two sittings already run at once today.** Each lane (on, lab, rep, missions, quick) runs its sitting in its own
+thread inside the operations process. So a missions sitting and a quick sitting can work side by side for different people.
+One-per-lane is held by `_BUSY[lane]` + the file lease `work_<lane>`.
+
+Fixed now (live bugs, because missions + quick already overlap):
+- **One shared browser** (`kino_work._BR`): its sandbox switch for test jobs was set on the shared object, so it could flip
+  under the other sitting, and the first sitting to end closed the other's browser. Now one browser per sitting thread.
+- **A model call inside the store lock**: `update()` read the person's language (a model call, up to 60 s) while holding
+  the missions lock. Now that is prepared first; the lock covers only the outbox write.
+- **The quick hold expired mid-sitting** (20 min, never renewed): now renewed every step.
+- **The live "doing" line file** was written read-change-write with no lock: now under its own lock, atomic replace.
+
+Blockers before 2 MISSIONS sittings (step 6, not done):
+1. No claim on a person: two sittings would `_pick` the same person. Fix: an owner claim (`sit_run`, copied from
+   `quick_claim`) with a heartbeat each step; `_pick` skips claimed people.
+2. Lane lock/lease and `work_inflight_<lane>.json` are one per lane. Fix: slots (`work_mis_0`, `work_mis_1`), one in-flight
+   file per slot; the quick lane and `restart.ps1` read all of them.
+3. Isolation gaps: only write/read/give check another person's job folder. `run` (shell), deploy, download, see/touch and
+   browse do not. With no owner set (lanes on/lab/rep), every folder is open.
+4. Duplicate external actions after a crash: email send, posts and deploy have no idempotency key (domain buys, helper
+   dispatch, Whop and refunds already do).
+
+## 7. Step 3 + fairness (12-11 evening)
+
+- **Customer reply wakes a waiting job** (`kino_missions.word_back_check`, called from `due()`): a waiting job whose person
+  wrote, sent a file or an image after the job's last word gets its wait re-read at once (`recheck_waits(only=..., again=True)`),
+  in its own thread. Before this, a waiting job slept until its timer (up to 12 h) after the answer came.
+- **Starvation found by the catalogue** (tenders_find-1, opportunities-1): `_order` put every paid job first, always. Paid jobs
+  left open by ended test runs jumped ahead of an unpaid accepted job for 50+ min. Fix: paid goes first only while the other
+  job's wait is short; a job ready for 30 min (`AGE_S`) competes on its waiting time. Ended test accounts are retired
+  (`archive_tests.py --retire-eligible`) so their jobs leave the queue.

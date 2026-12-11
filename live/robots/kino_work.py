@@ -134,7 +134,30 @@ STORE = os.path.join(HERE, "kino_work.json")
 LOG = os.path.join(HERE, "kino_work.log")
 _LK = __import__("kino_state").xlock("kino_work")
 _BUSY = {"on": False, "lab": False, "mis": False, "rep": False, "quick": False}          # 2026-11-07 (owner: "multitask - advantage of being an AI"): two lanes
-_BR = {}                        # the browser of the current session (opened on first use, closed at the end)
+class _PerThread(object):
+    """12-11 (concurrency audit: a missions sitting and a quick sitting already run side by side, in their own threads, and
+    shared ONE browser - its sandbox switch "test" set by one sitting could flip under the other, and the first to end closed
+    the other's browser): the same get / pop / [k] = v as the old dict, one dict per sitting thread"""
+    def __init__(self):
+        self._l = threading.local()
+
+    def _d(self):
+        d = getattr(self._l, "d", None)
+        if d is None:
+            d = self._l.d = {}
+        return d
+
+    def get(self, k, default=None):
+        return self._d().get(k, default)
+
+    def pop(self, k, *a):
+        return self._d().pop(k, *a)
+
+    def __setitem__(self, k, v):
+        self._d()[k] = v
+
+
+_BR = _PerThread()              # the browser of the current session (opened on first use, closed at the end) - per sitting
 SESSIONS_DAY = 60                # 2026-11-05 (owner: "no limits but budgets"): his paced work budget is what limits him now (was 10; 12 empty sessions used it up by noon)
 STEPS = 30                       # 2026-11-01: 20 ended his launch mid-way (a real product takes more)
 NIGHT_USD = 1.2                  # 2026-11-05: the night (01-07 France) hunt in the US may use this much of the new day's budget
@@ -308,8 +331,16 @@ _DOING_ICON = {"search": "🔎", "find": "📍", "fetch": "🌐", "browse": "�
                "images": "🖼️", "picture": "🖼️", "shot": "📸", "domain_check": "🌍", "domain_buy": "🌍", "invoice": "🧾"}
 
 
+def _doing_lock():
+    """12-11 (concurrency audit): two sittings wrote this file read-change-write with no lock and dropped each other's live
+    line. Its own lock name; nothing else is taken inside it."""
+    import kino_state as _KSd
+    return _KSd.xlock("kino_doing", 20)
+
+
 def doing_set(cid, mid, action, text, step):
     try:
+      with _doing_lock():
         try:
             D = json.load(open(DOING, encoding="utf-8"))
         except Exception:
@@ -330,9 +361,12 @@ def doing_set(cid, mid, action, text, step):
 def doing_end(cids=None):
     """the session is over: their live line goes (all of this session's chats)"""
     try:
+      with _doing_lock():
         D = json.load(open(DOING, encoding="utf-8"))
         D = {k: v for k, v in D.items() if cids is not None and k not in cids}
-        json.dump(D, open(DOING, "w", encoding="utf-8"), ensure_ascii=False)
+        tmp = DOING + ".end.tmp"
+        json.dump(D, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+        os.replace(tmp, DOING)
     except Exception:
         pass
 
@@ -3114,6 +3148,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             elif _qmid and "THE JOB NOW:" in task:     # 2026-12-09 quick lane: the one job as it stands now, every step
                 try:
                     import kino_missions as KMr
+                    KMr.quick_renew(_qmid)         # 12-11 (concurrency audit): the hold lasts while the sitting works
                     _task = task.split("THE JOB NOW:")[0] + "THE JOB NOW (re-read this step):\n" + (
                         KMr.block(only=_qmid) or "it is no longer open (closed, or given back) - finish with done")
                 except Exception:

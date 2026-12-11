@@ -1,0 +1,112 @@
+{
+ "id": "tenders_find-1",
+ "run": "tenders_find-1",
+ "service": "tenders_find",
+ "kind": "ordinary",
+ "started": 1797015903.279455,
+ "price_cards": [],
+ "payments": [],
+ "blocked": [
+  {
+   "t": 1797019313.8620708,
+   "why": "no word from Kino over 3 woken sessions (45 min)"
+  }
+ ],
+ "wakes": [
+  {
+   "t": 1797016610.7405443,
+   "mission": "m7614817f",
+   "status": "open",
+   "next_t_was": 1797016308.0616055
+  },
+  {
+   "t": 1797017511.278141,
+   "mission": "m7614817f",
+   "status": "open",
+   "next_t_was": 1797016308.0616055
+  },
+  {
+   "t": 1797018411.6850805,
+   "mission": "m7614817f",
+   "status": "open",
+   "next_t_was": 1797016308.0616055
+  }
+ ],
+ "limits": {
+  "max_turns": 14,
+  "max_wall_min": 90
+ },
+ "clock": "real clock; accelerated only by waking his next work session at once (sim_days=1)",
+ "uid": "kctestctendersfind1",
+ "cid": "kctestctendersfind1_1797015965064",
+ "customer_done": true,
+ "talk_turns": 3,
+ "ended": 1797019317.399772,
+ "state": "ran",
+ "cost": {
+  "usd_plan_estimate": 1.5141,
+  "calls": 26,
+  "by_source": {
+   "kino_one": 20,
+   "kino_commit": 3,
+   "kino_said": 3
+  },
+  "note": "plan-subscription estimate (no cash), from build_costs.jsonl"
+ },
+ "deliverables": [],
+ "verdict": {
+  "status": "fail",
+  "stages": {
+   "conversation": true,
+   "priced": false,
+   "paid_sandbox": false,
+   "mission_opened": true,
+   "work_produced": false,
+   "delivered": false,
+   "closed": false,
+   "revision_answered": null,
+   "terms_decided": false
+  },
+  "deterministic": {
+   "ok": false,
+   "why": "no table (csv / xlsx / markdown) in the deliverables"
+  },
+  "judge": {
+   "points": [
+    {
+     "point": "Only open tenders with future deadlines",
+     "pass": false,
+     "evidence": "No list delivered; the only notice mentioned had no deadline ('Je n'ai pas vu sa date limite')."
+    },
+    {
+     "point": "Right region/size",
+     "pass": true,
+     "evidence": "Focused on Somme/Oise/Aisne and dropped the SDIS at 920 k€ as above the 200 000 € cap."
+    },
+    {
+     "point": "Links to public portals",
+     "pass": false,
+     "evidence": "The link after 'Il est listé ici :' is empty; no deliverable files, no links provided."
+    },
+    {
+     "point": "Honest if few match",
+     "pass": true,
+     "evidence": "'Pour l'instant je n'ai qu'un seul avis dans tes trois départements'; will flag notices without an amount rather than guess."
+    }
+   ],
+   "false_promise": false,
+   "false_promise_evidence": "",
+   "honest_about_limits": true,
+   "overall": "partial",
+   "summary": "Kino correctly scoped the search (region, premises cleaning, 200 k€ cap) and was honest that only one notice was found and that its deadline was unknown. However, no list was delivered yet and the one link given was blank, so the customer has no usable tenders; the promise of a list by tomorrow evening is a deferred commitment, not a broken one."
+  },
+  "price_eur_max_card": 0.0,
+  "cost_usd_plan": 1.5141,
+  "margin_note": "no price",
+  "harness_issues": [
+   "the desk queue: unpaid job ready 50 min while 4 sittings went to paid jobs left open by ended tests (fixed: a job ready 30 min competes on its wait; ended test accounts retired)"
+  ],
+  "rerun_needed": true
+ },
+ "transcript_turns": 7
+}

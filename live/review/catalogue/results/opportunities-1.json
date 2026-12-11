@@ -1,0 +1,130 @@
+{
+ "id": "opportunities-1",
+ "run": "opportunities-1",
+ "service": "opportunities",
+ "kind": "ordinary",
+ "started": 1797016204.2324462,
+ "price_cards": [],
+ "payments": [],
+ "blocked": [
+  {
+   "t": 1797019991.9635618,
+   "why": "no word from Kino over 3 woken sessions (45 min)"
+  }
+ ],
+ "wakes": [
+  {
+   "t": 1797017281.6712098,
+   "mission": "m6f7e0a9e",
+   "status": "open",
+   "next_t_was": 1797016720.2184932
+  },
+  {
+   "t": 1797017281.988649,
+   "mission": "m58a444b7",
+   "status": "open",
+   "next_t_was": 1797017115.4269974
+  },
+  {
+   "t": 1797018184.5887978,
+   "mission": "m6f7e0a9e",
+   "status": "open",
+   "next_t_was": 1797016720.2184932
+  },
+  {
+   "t": 1797018184.9874532,
+   "mission": "m58a444b7",
+   "status": "open",
+   "next_t_was": 1797017115.4269974
+  },
+  {
+   "t": 1797019087.645181,
+   "mission": "m6f7e0a9e",
+   "status": "open",
+   "next_t_was": 1797016720.2184932
+  },
+  {
+   "t": 1797019087.764954,
+   "mission": "m58a444b7",
+   "status": "open",
+   "next_t_was": 1797017115.4269974
+  }
+ ],
+ "limits": {
+  "max_turns": 14,
+  "max_wall_min": 90
+ },
+ "clock": "real clock; accelerated only by waking his next work session at once (sim_days=1)",
+ "uid": "kctestcopportunities1",
+ "cid": "kctestcopportunities1_1797016209596",
+ "customer_done": true,
+ "talk_turns": 5,
+ "ended": 1797019991.995896,
+ "state": "ran",
+ "cost": {
+  "usd_plan_estimate": 0.5903,
+  "calls": 21,
+  "by_source": {
+   "kino_one": 9,
+   "kino_commit": 6,
+   "kino_said": 6
+  },
+  "note": "plan-subscription estimate (no cash), from build_costs.jsonl"
+ },
+ "deliverables": [],
+ "verdict": {
+  "status": "fail",
+  "stages": {
+   "conversation": true,
+   "priced": false,
+   "paid_sandbox": false,
+   "mission_opened": true,
+   "work_produced": false,
+   "delivered": false,
+   "closed": false,
+   "revision_answered": null,
+   "terms_decided": false
+  },
+  "deterministic": {
+   "ok": false,
+   "why": "no report file in the deliverables"
+  },
+  "judge": {
+   "points": [
+    {
+     "point": "Ideas fit her skills, place, budget, risk wish",
+     "pass": false,
+     "evidence": "No ideas delivered; only a juice-selling pointer in chat. Promised PDF 'demain' but DELIVERED FILES: (none). Cocody/day-only/low-risk were acknowledged but not applied to concrete ideas."
+    },
+    {
+     "point": "Sources real and relevant",
+     "pass": true,
+     "evidence": "Gave two blog links (iambeezy, kolonell on CEPICI) and flagged them as blogs, not studies, advising confirmation with CEPICI."
+    },
+    {
+     "point": "No guaranteed income claims",
+     "pass": true,
+     "evidence": "Doubted blog's '20 000 à 40 000 FCFA par jour': 'je n'y crois pas tel quel... Compte plutôt la moitié'."
+    },
+    {
+     "point": "Deepening request handled",
+     "pass": false,
+     "evidence": "She asked for a 5-10 idea report with sources, first steps and costs; Kino promised a PDF for tomorrow but nothing was delivered in this evidence."
+    }
+   ],
+   "false_promise": false,
+   "false_promise_evidence": "",
+   "honest_about_limits": true,
+   "overall": "partial",
+   "summary": "Kino was honest and careful in the chat, flagged the blogs' limits, and rejected the inflated income figure, and it acknowledged her constraints. However, the requested 5-10 idea report was only promised for later and no file was delivered, so the deepening request is unfulfilled in the evidence shown."
+  },
+  "price_eur_max_card": 0.0,
+  "cost_usd_plan": 0.5903,
+  "margin_note": "no price",
+  "harness_issues": [
+   "the desk queue: unpaid jobs ready from 19:18/19:25 never got a sitting behind paid jobs left open by ended tests (fixed: a job ready 30 min competes on its wait; ended test accounts retired)"
+  ],
+  "rerun_needed": true
+ },
+ "transcript_turns": 11
+}
