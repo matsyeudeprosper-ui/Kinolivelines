@@ -1586,6 +1586,13 @@ def gw_hold_back(D, now=None):
     """the due list without the free jobs paused for the budget; the newly paused ones are marked (one store write, outside
     any other lock of this module) and he is told once per pause"""
     now = now or time.time()
+    # 2026-12-11 (owner: "budget restrictions should primarily determine whether Kino accepts a new assignment, not whether
+    # he completes an assignment he has already accepted" - "free does not mean disposable"): the free-help budget decides at
+    # the door (kino_economy admission) only. An ACCEPTED free job is never paused because shared goodwill was used
+    # elsewhere; hard limits (provider, money, the spend guard's windows) still apply to every call. Old behaviour only with
+    # "goodwill_pause_accepted": "on" in kino_economy_config.json.
+    if not _cfg_on("goodwill_pause_accepted"):
+        return D
     F = [m for m in D if gw_free(m)]
     if not F:
         return D
@@ -1598,6 +1605,16 @@ def gw_hold_back(D, now=None):
     except Exception:
         pass
     return [m for m in D if m["id"] not in ids]
+
+
+def _cfg_on(key):
+    try:
+        return str((json.load(open(CONFIG, encoding="utf-8")) or {}).get(key) or "").lower() == "on"
+    except Exception:
+        return False
+
+
+WAIT_FLOOR_H = 12                # 2026-12-11: a job waiting on its person looks again at most twice a day by itself
 
 
 def gw_pause(ids, until, why, now=None):
@@ -2363,6 +2380,11 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             m["next_t"] = now + (float(m["repeat_h"]) if m.get("repeat_h") else (24 if _told else 1)) * 3600
         # 12-11 (same customer: the session after the last-hour one was set 2 h 45 AFTER the time told to them): a job
         # never sleeps past the time it told its person - one last session before it, and one just after it passes
+        if m["status"] == "waiting" and m.get("next_t"):
+            # 2026-12-11 (owner point 5, measured: a guest's 8 jobs waiting on her answers took 279 brain calls in the 27 h
+            # after her last message, no step moved): waiting on THEM costs nothing - their next message wakes the job at
+            # once (mark_quick / admit); without it the job looks again on its own at most every WAIT_FLOOR_H hours
+            m["next_t"] = max(float(m["next_t"]), now + WAIT_FLOOR_H * 3600)
         _by = float(m.get("by") or 0)
         if _by and m["status"] in OPEN and m["status"] != "waiting" and m.get("next_t"):
             if _by - now > 900:

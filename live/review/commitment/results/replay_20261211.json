@@ -1,0 +1,33 @@
+{
+ "t": 1797003873.2197294,
+ "days": 7.0,
+ "rule_C_waiting_floor_h": 12.0,
+ "old": {
+  "sittings": 141,
+  "calls": 1896,
+  "usd": 77.44
+ },
+ "new": {
+  "sittings": 110,
+  "calls": 1568,
+  "usd": 67.6
+ },
+ "saved_usd": 9.84,
+ "saved_calls": 328,
+ "saved_by_job": {
+  "m7fa8b9ed": 2.951,
+  "mc5417679": 1.901,
+  "mcf60ef9d": 1.277,
+  "m53d7da54": 0.933,
+  "ma50f1613": 0.928,
+  "med91d36c": 0.474,
+  "mbee897db": 0.388,
+  "m0d88389f": 0.341,
+  "m2bbaa9d8": 0.316,
+  "m0ff5ad30": 0.186,
+  "m9029c385": 0.147
+ },
+ "rule_A_accepted_free_jobs_paused_in_window": 0,
+ "rule_B_wake_refusals_logged": 0,
+ "note": "plan-estimate USD (not cash). Saved sittings were on jobs waiting on their person with no new message from them and less than 12 h since the last look."
+}

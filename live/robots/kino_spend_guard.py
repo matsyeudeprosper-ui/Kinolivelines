@@ -864,8 +864,9 @@ def _wake_room_core(d, mid, r, now, C):
     dl = r.get("deadline")
     days = max(1.0, (float(dl) - now) / 86400.0) if dl else 1.0
     cap = float(learned()["24h"]) * (1.0 - float(C["margin"])) * float(C["mission_share"]) * days
-    if not r.get("paid", True):
-        cap, _pi = free_cap(cap, dl, now, d=d, C=C, who=r.get("who"), exclude=mid, write=False)
+    # 2026-12-11 (owner: once accepted, a job's resources are protected; free is not disposable): the pools (business /
+    # guest / members) and the paid slice shape ADMISSION only - a job already accepted that wakes is weighed against the
+    # whole mission room, paid ones first (set_paused sorts them), never against its pool's slice
     others = sum(_remaining(x) for k, x in d["m"].items() if k != mid and x.get("payer", "plan") == "plan")
     if others + need > cap:
         return "no room to wake: %.2f held by active jobs + %.2f for this one > %.2f before its deadline" % (others, need, cap)
