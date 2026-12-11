@@ -2636,7 +2636,7 @@ def _plan_pos(m):
 
 
 def time_block(m, now=None):
-    """2026-12-11 (owner #3: Theo, promised his list 'before noon tomorrow', was told the same evening it was late - the job
+    """2026-12-11 (owner #3: a customer, promised a list 'before noon tomorrow', was told the same evening it was late - the job
     brief had no deadline and no clock, he guessed from the conversation): the job's time facts, by the app, in the person's
     own clock - the time he TOLD them (or that none was told), what is left, where the job stands, and which of the words
     on-track / at risk / late applies. Never a sentence for the person."""
