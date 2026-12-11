@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-11 11:41:49 UTC. Chat status: ready. Messages: 36.
+Written at 2026-12-11 15:55:49 UTC. Chat status: ready. Messages: 40.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -1071,6 +1071,61 @@ Written at 2026-12-11 11:41:49 UTC. Chat status: ready. Messages: 36.
  "mission": "m9029c385",
  "one": true,
  "quick": true
+}
+```
+
+---
+**37. KINO** - 2026-12-11 15:54:33 UTC / 09:54 app (+15235 s)
+
+> Voici vos fichiers : l'import des quantités, le stock valorisé (avec les bons et la carte cadeau à part, dans l'archive) et la notice. Commencez par le test sur un seul article indiqué dans la notice, je n'ai pas pu le faire dans votre boutique, et regardez les points « À vérifier » (fiches en double) avant l'import complet ; dites-moi ensuite quelle quantité Shopify affiche.
+
+```json
+{
+ "mission": "m9029c385",
+ "one": true,
+ "quick": true
+}
+```
+
+---
+**38. FILE** - 2026-12-11 15:54:33 UTC / 09:54 app (+0 s)
+
+```json
+{
+ "file": "kctest988_1796944031563_give_1797004473207_import_stock_shopify.csv",
+ "name": "import_stock_shopify.csv",
+ "kind": "give",
+ "ref": "",
+ "size": 10129,
+ "for_mission": "m9029c385"
+}
+```
+
+---
+**39. FILE** - 2026-12-11 15:54:33 UTC / 09:54 app (+0 s)
+
+```json
+{
+ "file": "kctest988_1796944031563_give_1797004473853_stock_valorise.zip",
+ "name": "stock_valorise.zip",
+ "kind": "give",
+ "ref": "",
+ "size": 2302,
+ "for_mission": "m9029c385"
+}
+```
+
+---
+**40. FILE** - 2026-12-11 15:54:33 UTC / 09:54 app (+0 s)
+
+```json
+{
+ "file": "kctest988_1796944031563_give_1797004473860_notice_import.txt",
+ "name": "notice_import.txt",
+ "kind": "give",
+ "ref": "",
+ "size": 1897,
+ "for_mission": "m9029c385"
 }
 ```
 

@@ -387,11 +387,49 @@
    "mission": "m9029c385",
    "one": true,
    "quick": true
+  },
+  {
+   "role": "ai",
+   "t": 1797004473,
+   "text": "Voici vos fichiers : l'import des quantités, le stock valorisé (avec les bons et la carte cadeau à part, dans l'archive) et la notice. Commencez par le test sur un seul article indiqué dans la notice, je n'ai pas pu le faire dans votre boutique, et regardez les points « À vérifier » (fiches en double) avant l'import complet ; dites-moi ensuite quelle quantité Shopify affiche.",
+   "mission": "m9029c385",
+   "one": true,
+   "quick": true
+  },
+  {
+   "role": "file",
+   "file": "kctest988_1796944031563_give_1797004473207_import_stock_shopify.csv",
+   "name": "import_stock_shopify.csv",
+   "kind": "give",
+   "ref": "",
+   "size": 10129,
+   "for_mission": "m9029c385",
+   "t": 1797004473
+  },
+  {
+   "role": "file",
+   "file": "kctest988_1796944031563_give_1797004473853_stock_valorise.zip",
+   "name": "stock_valorise.zip",
+   "kind": "give",
+   "ref": "",
+   "size": 2302,
+   "for_mission": "m9029c385",
+   "t": 1797004473
+  },
+  {
+   "role": "file",
+   "file": "kctest988_1796944031563_give_1797004473860_notice_import.txt",
+   "name": "notice_import.txt",
+   "kind": "give",
+   "ref": "",
+   "size": 1897,
+   "for_mission": "m9029c385",
+   "t": 1797004473
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-11T11:40:38Z",
+ "updated": "2026-12-11T15:54:33Z",
  "mind": {
   "pursuing": "Odile prévenue clairement : essai et fichiers vers 19 h, remboursement possible si elle le demande ; ne pas réécrire avant livraison sauf si elle répond.",
   "t": 1796988926.343233
@@ -413,9 +451,9 @@
   {
    "id": "m9029c385",
    "title": "Stock Shopify",
-   "stage": "Fichiers prêts, envoi à organiser",
+   "stage": "Fichiers prêts, test sur un article à faire",
    "new": false,
-   "eta": 1796996412,
+   "eta": 1797047648,
    "status": "waiting",
    "watch": false,
    "t": 1796945585,
@@ -440,12 +478,12 @@
   "en": "in a good mood ☀️"
  },
  "km": "happy",
- "kwhy": "Two promised deliveries for member at risk: overbooked work pace puts them ~5h and ~7h past my stated times, with 127 st",
+ "kwhy": "your replies are coming slowly {\"reply_s\": 39.1}",
  "kf": {
-  "v": 0.83,
-  "e": 0.9,
-  "tone": "uneasy",
-  "ti": 0.63
+  "v": 0.8,
+  "e": 0.4,
+  "tone": "warm",
+  "ti": 0.49
  },
  "view": null,
  "luck": null,
