@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-11 08:54:41 UTC. Chat status: thinking. Messages: 30.
+Written at 2026-12-11 08:57:09 UTC. Chat status: ready. Messages: 33.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -974,6 +974,60 @@ Written at 2026-12-11 08:54:41 UTC. Chat status: thinking. Messages: 30.
  "kind": "txt",
  "size": 330,
  "note": "Les prix d'achat des nouveautés."
+}
+```
+
+---
+**31. KINO** - 2026-12-11 08:54:54 UTC / 02:54 app (+50 s)
+
+> Tout y est, merci. Je m'y mets, et c'est toujours pour vers 16 h.
+>
+> Les deux éponges n'ont pas le même prix d'achat (17,28 € et 34,93 €). Je les traite donc comme deux articles différents, sauf si vous me dites que ce sont les mêmes.
+>
+> La carte cadeau et les bons atelier ne sont pas de la marchandise en rayon. Je les mets à part en bas du tableau, avec une note pour votre comptable. Il décidera s'il les compte dans le stock, ce qui est rarement le cas. Une carte de 30 € achetée 33,18 €, ça mérite d'ailleurs qu'il y jette un œil.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": ""
+}
+```
+
+---
+**32. ODILE (customer)** - 2026-12-11 08:55:33 UTC / 02:55 app
+
+> Deux tas différents, une petite et une grande éponge. Pour la carte cadeau, je laisse le comptable voir. 16 h ça me va.
+
+```json
+{
+ "ear": {
+  "asked": null,
+  "question": false,
+  "lang": null,
+  "short": false,
+  "refers": null,
+  "words": 23
+ }
+}
+```
+
+---
+**33. KINO** - 2026-12-11 08:56:01 UTC / 02:56 app (+28 s)
+
+> Noté, deux articles. Je suppose que la grande éponge est celle à 34,93 € (NV-0001) et la petite celle à 17,28 € (NV-0005), dites-moi seulement si c'est l'inverse.
+>
+> Bonne journée à la boutique, Odile.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": false,
+ "ekind": ""
 }
 ```
 
