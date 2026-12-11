@@ -102,3 +102,38 @@ Blockers before 2 MISSIONS sittings (step 6, not done):
   left open by ended test runs jumped ahead of an unpaid accepted job for 50+ min. Fix: paid goes first only while the other
   job's wait is short; a job ready for 30 min (`AGE_S`) competes on its waiting time. Ended test accounts are retired
   (`archive_tests.py --retire-eligible`) so their jobs leave the queue.
+
+## 8. Step 6 safety + more events (12-11 night)
+
+- **Person claim** (`kino_missions.session_open` / `sit_renew` / `sit_release`, store key `sit_claims`): a missions sitting
+  claims its person under the store lock, renews every step, frees at the end (or 20 min after a crash). A second sitting at
+  the same time takes the next person or nobody. Tested with 3 threads / 2 people: one person each, the third got none.
+  The lane still runs ONE missions sitting: a second slot needs the owner's go (plan usage).
+- **No email twice** (`kino_mail.send`: `sent_key` / `claim_send`): the same letter to the same address leaves at most once a
+  day; a failed send frees the key.
+- **No post twice** (`kino_work._act`, `ONCE_ACTIONS` xpost/skeet/toot/post/telegram, `kino_once_keys.json`): same text to the
+  same place at most once a day; a refusal or error frees it.
+- **Helper result wakes the job** (`kino_missions.event_wake`, called from the server's gateway event): that person's open
+  jobs are due now, their waits re-read, a backoff cleared. Whop/NOWPayments payment already creates the job due at once.
+
+## 9. Simulation bench (`review/sched_sim.py`) - SIMULATED, NOT MEASURED
+
+Synthetic job mix (simple 40%, medium 35%, needs-an-answer 15%, stuck 10%), step 40 s (the measured median), sitting <= 12
+steps. Minutes from arrival, seed 1 (seeds 2 and 3 give the same direction):
+
+| customers | policy | delivered | first work median / p90 | done median / p90 | simple done median |
+|---|---|---|---|---|---|
+| 5 | before | 4/4 | 14 / 60 | 115 / 184 | 51 |
+| 5 | now | 4/4 | 13 / 37 | 56 / 103 | 16 |
+| 5 | now+2 | 4/4 | 0 / 5 | 23 / 40 | 11 |
+| 20 | before | 16/16 | 338 / 653 | 830 / 1335 | 78 |
+| 20 | now | 16/16 | 47 / 131 | 291 / 433 | 16 |
+| 20 | now+2 | 16/16 | 15 / 44 | 126 / 165 | 16 |
+| 100 | before | 50/87 in 48 h | 635 / 2721 | 1519 / 2506 | 732 |
+| 100 | now | 87/87 | 338 / 756 | 1291 / 2078 | 73 |
+| 100 | now+2 | 87/87 | 131 / 326 | 553 / 856 | 60 |
+
+Reading: today's rules mostly fix the waiting between sittings (simple jobs ~50-80 min -> ~16 min at 5-20 customers). Above
+~20 customers one sitting at a time is the limit; a second sitting roughly halves the time. At 100 customers even 2 sittings
+mean hours - that load needs shorter steps (less model work per step) more than more sittings.
+Limits of the model: no provider limit, no failures inside a sitting, one job kind per customer.

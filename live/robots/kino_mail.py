@@ -409,6 +409,40 @@ def _check_asked(text):
         return False, "the check could not run (%s)" % str(e)[:100]
 
 
+SENT_KEY_S = 86400
+
+
+def sent_key(to, subject, body):
+    import hashlib
+    return hashlib.sha1(("%s|%s|%s" % (str(to).lower().strip(), " ".join(str(subject or "").split()),
+                                       " ".join(str(body or "").split()))).encode("utf-8")).hexdigest()[:20]
+
+
+def claim_send(k, now=None):
+    """-> 0 when this letter may go (and it is now marked as going), else the time it already went"""
+    now = now or time.time()
+
+    def f(d):
+        K = {x: t for x, t in (d.get("sent_keys") or {}).items() if now - float(t) < SENT_KEY_S}
+        if k in K:
+            d["sent_keys"] = K
+            return float(K[k])
+        K[k] = now
+        d["sent_keys"] = K
+        return 0
+    try:
+        return _mut(f)
+    except Exception:
+        return 0
+
+
+def unclaim_send(k):
+    try:
+        _mut(lambda d: (d.get("sent_keys") or {}).pop(k, None))
+    except Exception:
+        pass
+
+
 def send(to, subject, body, why="", files=None):
     """he writes: to an allowed contact it goes now; to someone new it waits for the owner's yes"""
     a = email.utils.parseaddr(to)[1].lower()
@@ -430,9 +464,18 @@ def send(to, subject, body, why="", files=None):
                     return {"ok": False, "why": "not sent - the check said: %s" % why2}
             except Exception:
                 pass
+        _k = sent_key(a, subject, body)            # 12-11 (scheduler point 9): the same letter never leaves twice (a crash and a
+        _dup = claim_send(_k)                      # re-run, two sittings, a retried step) - at most once a day
+        if _dup:
+            return {"ok": True, "sent": True, "duplicate": True,
+                    "why": "this same email already went to %s at %s UTC - not sent twice" % (a, time.strftime("%H:%M", time.gmtime(_dup)))}
         if a != OWNER_EMAIL and "/kinochat" not in str(body):
             body = str(body).rstrip() + "\n\n" + chat_invite(a, body)
-        send_now(a, subject, body, files=files)
+        try:
+            send_now(a, subject, body, files=files)
+        except Exception:
+            unclaim_send(_k)                       # it did not leave: a later try may send it
+            raise
         try:                                       # 2026-11-05: a mail to a client with a running job is news for them
             import kino_sales as KSL
             KSL.client_wrote(a)

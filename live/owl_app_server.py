@@ -17543,6 +17543,11 @@ def _gw_event(m, text):
     u = _user_by_id(m["uid"]) if m else None
     if u and m.get("cid"):
         threading.Thread(target=_chat_quick, args=(m["cid"], u, text), kwargs={"notify": True}, daemon=True).start()
+    try:                                       # 12-11 (scheduler step 3): the helper's result wakes that person's jobs at once
+        if m and m.get("uid"):
+            __import__("kino_missions").event_wake(m["uid"], "helper " + str(m.get("id") or ""))
+    except Exception:
+        pass
 
 
 def _gw_tick():

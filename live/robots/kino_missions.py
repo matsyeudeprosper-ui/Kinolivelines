@@ -593,6 +593,34 @@ def wake(mid):
     _mut(f)
 
 
+def event_wake(uid, why=""):
+    """12-11 (scheduler step 3, owner point 4: "work ready = execute"): something arrived for this person from outside the
+    chat (a helper's proof or failure, a payment) -> their open jobs are due now and their waits are read again at once,
+    instead of sleeping until a timer. One person only; nothing else moves."""
+    now = time.time()
+    W, ids = [], []
+
+    def f(d):
+        for m in d["missions"]:
+            if m["uid"] == uid and m["status"] in OPEN and not m.get("pending_verify"):
+                ids.append(m["id"])
+                if m["status"] == "waiting":
+                    W.append(m["id"])
+                elif float(m.get("next_t") or 0) > now:
+                    m["next_t"] = now
+                sc = m.get("sched") or {}
+                if sc.get("state") == "backoff":
+                    m["sched"] = dict(sc, state="ready", idle=0, why=("event: " + str(why))[:120], t=now)
+        return True
+    try:
+        _mut(f)
+    except Exception:
+        return []
+    if W:
+        threading.Thread(target=lambda: recheck_waits(only=set(W), again=True), daemon=True).start()
+    return ids
+
+
 def promised_by(mid, due):
     """2026-12-08 (owner review, point 6: "what he has promised, to whom, by when"): the time he gave in the chat for this job
     stays ON the job (the earliest one said and still ahead of the job's end) - the book in kino_commit counts from it.
@@ -2732,13 +2760,58 @@ def _pick(D):
     return P[1] if len(P) > 1 and _TURN["o"] == P[0] and _TURN["n"] >= 2 else P[0]
 
 
+SIT_TTL = 1200      # a sitting's hold on its person; renewed every step, so a crash frees the person 20 min after its last step
+
+
+def _sit_token():
+    return "%d:%d" % (os.getpid(), threading.get_ident())
+
+
 def session_open():
-    """called by the work session itself, in its own thread, before its first step -> the person it works for"""
-    o = _pick(_order(due()))
+    """called by the work session itself, in its own thread, before its first step -> the person it works for.
+    12-11 (scheduler step 6, owner point 9): the person is CLAIMED under the store lock - a second sitting running at the
+    same time never takes the same person (it takes the next one, or nobody)."""
+    D = _order(due())
+    now = time.time()
+    tok = _sit_token()
+
+    def f(d):
+        C = {o: c for o, c in (d.get("sit_claims") or {}).items() if now - float(c.get("t") or 0) < SIT_TTL and c.get("tok") != tok}
+        o = _pick([m for m in D if _who(m) not in C])
+        if o:
+            C[o] = {"t": now, "tok": tok}
+        d["sit_claims"] = C
+        return o
+    try:
+        o = _mut(f)
+    except Exception:
+        o = _pick(D)
     _TURN.update(o=o, n=(_TURN["n"] + 1) if _TURN["o"] == o else 1)
     _SES.owner = o
     _SES.quick = None
     return o
+
+
+def sit_renew():
+    """each step of a missions sitting: its hold on its person lasts while it works"""
+    o, tok = getattr(_SES, "owner", None), _sit_token()
+    if not o or getattr(_SES, "quick", None):
+        return
+    try:
+        _mut(lambda d: [c.__setitem__("t", time.time()) for k, c in (d.get("sit_claims") or {}).items()
+                        if k == o and c.get("tok") == tok])
+    except Exception:
+        pass
+
+
+def sit_release():
+    """the sitting ended: its person is free for the next sitting at once"""
+    o, tok = getattr(_SES, "owner", None), _sit_token()
+    if o:
+        try:
+            _mut(lambda d: (d.get("sit_claims") or {}).pop(o, None) if ((d.get("sit_claims") or {}).get(o) or {}).get("tok") == tok else None)
+        except Exception:
+            pass
 
 
 def session_open_for(mid):

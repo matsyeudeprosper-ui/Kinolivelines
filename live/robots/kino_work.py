@@ -2045,11 +2045,80 @@ def _act(j, person, W=None):
                     j = dict(j, **{_f: _KPv.in_voice(W, j[_f], _k, max_len=280 if _a == "xhand" else None)})
             except Exception:
                 pass
+    if _a in ONCE_ACTIONS and not (j.get("about") and _a in ("skeet", "toot")):
+        # 12-11 (scheduler point 9: no duplicate external actions): the same post / message to the same place goes out at most
+        # once a day - a crash and re-run, a retried step or two sittings never publish it twice. A refusal or an error frees it.
+        _ok = once_claim(_a, j)
+        if _ok is not True:
+            return "NOT SENT AGAIN - this same %s already went out at %s UTC (one time is enough)" % (_a, _ok)
+        try:
+            import robot_warm as _RW
+            with _RW.api_scope():
+                _r = _act0(j, person, W)
+        except Exception:
+            once_free(_a, j)
+            raise
+        if not str(_r).lower().startswith(("posted", "sent", "published")):
+            once_free(_a, j)
+        return _r
     if _a in COMM_ACTIONS:
         import robot_warm as _RW
         with _RW.api_scope():
             return _act0(j, person, W)
     return _act0(j, person, W)
+
+
+ONCE_ACTIONS = ("xpost", "skeet", "toot", "post", "telegram")
+ONCE_S = 86400
+ONCE_STORE = os.path.join(HERE, "kino_once_keys.json")
+
+
+def _once_key(a, j):
+    import hashlib
+    t = " ".join(str(j.get("text") or j.get("content") or "").split())
+    where = "|".join(str(j.get(k) or "") for k in ("url", "who", "title", "image"))
+    return hashlib.sha1(("%s|%s|%s" % (a, where, t)).encode("utf-8")).hexdigest()[:20]
+
+
+def _once_mut(fn):
+    import kino_state as _KSo
+    with _KSo.xlock("kino_once_keys", 20):
+        try:
+            d = json.load(open(ONCE_STORE, encoding="utf-8"))
+        except Exception:
+            d = {}
+        r = fn(d)
+        tmp = ONCE_STORE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(tmp, ONCE_STORE)
+        return r
+
+
+def once_claim(a, j, now=None):
+    """-> True when it may go (now marked), else the HH:MM it already went"""
+    now = now or time.time()
+    k = _once_key(a, j)
+
+    def f(d):
+        for x in [x for x, t in d.items() if now - float(t) >= ONCE_S]:
+            d.pop(x, None)
+        if k in d:
+            return time.strftime("%H:%M", time.gmtime(float(d[k])))
+        d[k] = now
+        return True
+    try:
+        return _once_mut(f)
+    except Exception:
+        return True
+
+
+def once_free(a, j):
+    try:
+        k = _once_key(a, j)
+        _once_mut(lambda d: d.pop(k, None))
+    except Exception:
+        pass
 
 
 def _act0(j, person, W=None):
@@ -3141,6 +3210,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             if rec.get("care") == "missions" and "MISSIONS DUE NOW:" in task:
                 try:
                     import kino_missions as KMr
+                    KMr.sit_renew()                # 12-11 (scheduler step 6): the hold on this sitting's person lasts while it works
                     _task = task.split("MISSIONS DUE NOW:")[0] + "MISSIONS DUE NOW (re-read this step):\n" + (
                         KMr.block() or "none left - every mission is handled for now")
                 except Exception:
@@ -3414,6 +3484,11 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         return rec
     finally:
         _BUSY[lane] = False
+        if (locals().get("rec") or {}).get("care") == "missions":      # 12-11 (scheduler step 6): the person this sitting held is free at once
+            try:
+                __import__("kino_missions").sit_release()
+            except Exception:
+                pass
         if _qmid and not _qend:                # 12-09 quick lane: a sitting that broke off never keeps its job held
             try:
                 __import__("kino_missions").quick_end(_qmid, [], why="the sitting broke off")
