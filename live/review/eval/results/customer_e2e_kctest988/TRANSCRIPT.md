@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-11 07:01:36 UTC. Chat status: ready. Messages: 25.
+Written at 2026-12-11 08:52:15 UTC. Chat status: thinking. Messages: 26.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -687,6 +687,118 @@ Written at 2026-12-11 07:01:36 UTC. Chat status: ready. Messages: 25.
  "mission": "m9029c385",
  "one": true,
  "quick": true
+}
+```
+
+---
+**26. DOC** - 2026-12-11 08:51:22 UTC / 02:51 app (+6680 s)
+
+> Handle,Title,Option1 Name,Option1 Value,SKU,HS Code,COO,Location,Incoming,Unavailable,Committed,Available,On hand
+> email-blanc-mat-250-ml,email blanc mat 250 ml,Title,Default Title,EM-0007,,,Boutique Odile,0,0,0,15,15
+> outil-tournassin-petit,Outil tournassin petit,Title,Default Title,OU-0017,,,Boutique Odile,0,0,0,27,27
+> terre-porcelaine-5-kg,Terre porcelaine 5 kg,Title,Default Title,TB-0010,,,Boutique Odile,0,0,0,10,10
+> bon-atelier-2-h,Bon atelier 2 h,Title,Default Title,NV-0004,,,Boutique Odile,0,0,1,6,7
+> émail-vert-céladon-250-ml,Émail vert céladon 250 ml,Title,Default Title,EM-0004,,,Boutique Odile,0,0,0,2,2
+> émail-bleu-cobalt-500-ml,Émail bleu cobalt 500 ml,Title,Default Title,EM-0002,,,Boutique Odile,0,0,1,5,6
+> email-noir-brillant-250-ml,email noir brillant 250 ml,Title,Default Title,EM-0010,,,Boutique Odile,0,0,0,10,10
+> éponge-naturelle,Éponge naturelle,Title,Default Title,NV-0005,,,Boutique Odile,0,0,1,5,6
+> terre-blanche-chamotte-5-kg,Terre blanche chamotte 5 kg,Title,Default Title,TB-0001,,,Boutique Odile,0,0,0,4,4
+> pinceau-plat-n4,Pinceau plat n°4,Title,Default Title,PN-0004,,,Boutique Odile,0,0,0,23,23
+> outil-ébauchoir-grand,Outil ébauchoir grand,Title,Default Title,OU-0015,,,Boutique Odile,0,0,0,17,17
+> four-colle-réfractaire-lot-10-(copie),Four colle réfractaire lot 10 (copie),Title,Default Title,FO-0014,,,Boutique Odile,0,0,0,5,5
+> outil-estèque-bois,outil estèque bois,Title,Default Title,OU-0004,,,Boutique Odile,0,0,0,12,12
+> émail-vert-céladon-500-ml,Émail vert céladon 500 ml,Title,Default Title,EM-0005,,,Boutique Odile,0,0,0,25,25
+> outil-fil-à-couper,Outil fil à couper,Title,Default Title,OU-0010,,,Boutique Odile,0,0,0,32,32
+> terre-rouge-25-kg,Terre rouge 25 kg,Title,Default Title,TB-0006,,,Boutique Odile,0,0,0,25,25
+> four-cône-pyrométrique-06-(copie),Four cône pyrométrique 06 (copie),Title,Default Title,FO-0007,,,Boutique Odile,0,0,0,5,5
+> email-ocre-1-l,email ocre 1 l,Title,Default Title,EM-0018,,,Boutique Odile,0,0,0,17,17
+> four-cône-pyrométrique-06-lot-10,Four cône pyrométrique 06 lot 10,Title,Default Title,FO-0008,,,Boutique Odile,0,0,0,3,3
+> éponge-naturelle,Éponge naturelle,Title,Default Title,NV-0001,,,Boutique Odile,0,0,0,6,6
+> tablier-lin,Tablier lin,Title,Default Title,NV-0007,,,Boutique Odile,0,0,1,8,9
+> pinceau-éventail-n4,Pinceau éventail n°4,Title,Default Title,PN-0001,,,Boutique Odile,0,0,0,5,5
+> four-plaque-enfournement-lot-50,Four plaque enfournement lot 50,Title,Default Title,FO-0003,,,Boutique Odile,0,0,0,27,27
+> pinceau-éventail-n12,Pinceau éventail n°12,Title,Default Title,PN-0003,,,Boutique Odile,0,0,0,9,9
+> émail-rouge-sang-de-boeuf-1-l,Émail rouge sang de boeuf 1 L,Title,Default Title,EM-0015,,,Boutique Odile,0,0,0,0,0
+> émail-gris-ardoise-1-l,Émail gris ardoise 1 L,Title,Default Title,EM-0027,,,Boutique Odile,0,0,0,31,31
+> pinceau-à-engober-n4,Pinceau à engober n°4,Title,Default Title,PN-0010,,,Boutique Odile,0,0,1,25,26
+> four-cône-pyrométrique-06-lot-10-(copie),Four cône pyrométrique 06 lot 10 (copie),Title,Default Title,FO-0008,,,Boutique Odile,0,0,0,1,1
+> pinceau-plat-n12,Pinceau plat n°12,Title,Default Title,PN-0006,,,Boutique Odile,0,0,0,12,12
+> four-colle-réfractaire-lot-50,Four colle réfractaire lot 50,Title,Default Title,FO-0015,,,Boutique Odile,0,0,1,6,7
+> outil-estèque-bois-grand,outil estèque bois grand,Title,Default Title,OU-0006,,,Boutique Odile,0,0,0,6,6
+> four-pilier-lot-10,Four pilier lot 10,Title,Default Title,FO-0005,,,Boutique Odile,0,0,0,9,9
+> émail-rouge-sang-de-boeuf-500-ml,Émail rouge sang de boeuf 500 ml,Title,Default Title,EM-0014,,,Boutique Odile,0,0,0,30,30
+> four-pilier,Four pilier,Title,Default Title,FO-0004,,,Boutique Odile,0,0,0,30,30
+> outil-tournassin,Outil tournassin,Title,Default Title,OU-0016,,,Boutique Odile,0,0,0,21,21
+> pinceau-plat-n8,Pinceau plat n°8,Title,Default Title,PN-0005,,,Boutique Odile,0,0,0,13,13
+> email-blanc-mat-1-l,email blanc mat 1 l,Title,Default Title,EM-0009,,,Boutique Odile,0,0,0,13,13
+> terre-rouge-10-kg,Terre rouge 10 kg,Title,Default Title,TB-0005,,,Boutique Odile,0,0,0,37,37
+> four-cône-6,four cône 6,Title,Default Title,FO-0010,,,Boutique Odile,0,0,0,1,1
+> carte-cadeau-30-€,Carte cadeau 30 €,Title,Default Title,NV-0003,,,Boutique Odile,0,0,0,8,8
+> email-ocre-1-l-(copie),email ocre 1 l (copie),Title,Default Title,EM-0018,,,Boutique Odile,0,0,1,0,1
+> terre-porcelaine-25-kg,Terre porcelaine 25 kg,Title,Default Title,TB-0012,,,Boutique Odile,0,0,0,16,16
+> pinceau-rond-n8,Pinceau rond n°8,Title,Default Title,PN-0008,,,Boutique Odile,0,0,0,37,37
+> émail-gris-ardoise-250-ml,Émail gris ardoise 250 ml,Title,Default Title,EM-0025,,,Boutique Odile,0,0,0,5,5
+> pinceau-rond-n4,Pinceau rond n°4,Title,Default Title,PN-0007,,,Boutique Odile,0,0,0,23,23
+> pinceau-mouilleur-n4,Pinceau mouilleur n°4,Title,Default Title,PN-0013,,,Boutique Odile,0,0,0,17,17
+> émail-ocre-250-ml,Émail ocre 250 ml,Title,Default Title,EM-0016,,,Boutique Odile,0,0,0,15,15
+> outil-ébauchoir,Outil ébauchoir,Title,Default Title,OU-0013,,,Boutique Odile,0,0,1,30,31
+> outil-estèque-métal-petit,Outil estèque métal petit,Title,Default Title,OU-0008,,,Boutique Odile,0,0,0,29,29
+> four-cône-6-lot-10,Four cône 6 lot 10,Title,Default Title,FO-0011,,,Boutique Odile,0,0,1,2,3
+> émail-bleu-cobalt-250-ml,Émail bleu cobalt 250 ml,Title,Default Title,EM-0001,,,Boutique Odile,0,0,0,38,38
+> émail-rouge-sang-de-boeuf-250-ml,Émail rouge sang de boeuf 250 ml,Title,Default Title,EM-0013,,,Boutique Odile,0,0,0,29,29
+> pinceau-mouilleur-no-12,pinceau mouilleur no 12,Title,Default Title,PN-0015,,,Boutique Odile,0,0,0,39,39
+> outil-mirette-grand,outil mirette grand,Title,Default Title,OU-0003,,,Boutique Odile,0,0,0,33,33
+> terre-grès-noir-10-kg,Terre grès noir 10 kg,Title,Default Title,TB-0008,,,Boutique Odile,0,0,0,30,30
+> émail-blanc-mat-500-ml,Émail blanc mat 500 ml,Title,Default Title,EM-0008,,,Boutique Odile,0,0,0,38,38
+> outil-fil-à-couper-petit,Outil fil à couper petit,Title,Default Title,OU-0011,,,Boutique Odile,0,0,0,4,4
+> four-cône-pyrométrique-06,Four cône pyrométrique 06,Title,Default Title,FO-0007,,,Boutique Odile,0,0,0,26,26
+> four-colle-réfractaire,Four colle réfractaire,Title,Default Title,FO-0013,,,Boutique Odile,0,0,0,1,1
+> terre-faïence-25-kg,Terre faïence 25 kg,Title,Default Title,TB-0015,,,Boutique Odile,0,0,0,16,16
+> émail-bleu-cobalt-1-l,Émail bleu cobalt 1 L,Title,Default Title,EM-0003,,,Boutique Odile,0,0,0,19,19
+> outil-estèque-métal,Outil estèque métal,Title,Default Title,OU-0007,,,Boutique Odile,0,0,0,32,32
+> coffret-émaux-x6,Coffret émaux x6,Title,Default Title,NV-0002,,,Boutique Odile,0,0,0,8,8
+> terre-blanche-chamotte-25-kg,Terre blanche chamotte 25 kg,Title,Default Title,TB-0003,,,Boutique Odile,0,0,0,9,9
+> outil-mirette,Outil mirette,Title,Default Title,OU-0001,,,Boutique Odile,0,0,0,25,25
+> émail-miel-250-ml,Émail miel 250 ml,Title,Default Title,EM-0028,,,Boutique Odile,0,0,0,33,33
+> outil-fil-à-couper-grand,Outil fil à couper grand,Title,Default Title,OU-0012,,,Boutique Odile,0,0,0,25,25
+> terre-faïence-5-kg,Terre faïence 5 kg,Title,Default Title,TB-0013,,,Boutique Odile,0,0,0,8,8
+> émail-gris-ardoise-500-ml,Émail gris ardoise 500 ml,Title,Default Title,EM-0026,,,Boutique Odile,0,0,0,19,19
+> pinceau-rond-n12,Pinceau rond n°12,Title,Default Title,PN-0009,,,Boutique Odile,0,0,0,27,27
+> émail-vert-céladon-1-l,Émail vert céladon 1 L,Title,Default Title,EM-0006,,,Boutique Odile,0,0,0,38,38
+> four-plaque-enfournement,Four plaque enfournement,Title,Default Title,FO-0001,,,Boutique Odile,0,0,0,21,21
+> émail-ocre-500-ml,Émail ocre 500 ml,Title,Default Title,EM-0017,,,Boutique Odile,0,0,0,11,11
+> émail-miel-500-ml,Émail miel 500 ml,Title,Default Title,EM-0029,,,Boutique Odile,0,0,0,38,38
+> émail-crème-1-l,Émail crème 1 L,Title,Default Title,EM-0024,,,Boutique Odile,0,0,0,27,27
+> four-cône-pyrométrique-06-lot-50,Four cône pyrométrique 06 lot 50,Title,Default Title,FO-0009,,,Boutique Odile,0,0,0,16,16
+> émail-noir-brillant-500-ml,Émail noir brillant 500 ml,Title,Default Title,EM-0011,,,Boutique Odile,0,0,0,18,18
+> argile-rouge-5-kg,argile rouge 5 kg,Title,Default Title,TB-0004,,,Boutique Odile,0,0,0,7,7
+> outil-estèque-bois-petit,Outil estèque bois petit,Title,Default Title,OU-0005,,,Boutique Odile,0,0,0,20,20
+> terre-porcelaine-10-kg,Terre porcelaine 10 kg,Title,Default Title,TB-0011,,,Boutique Odile,0,0,0,16,16
+> four-pilier-lot-50,Four pilier lot 50,Title,Default Title,FO-0006,,,Boutique Odile,0,0,0,8,8
+> terre-grès-noir-5-kg,Terre grès noir 5 kg,Title,Default Title,TB-0007,,,Boutique Odile,0,0,0,22,22
+> émail-turquoise-500-ml,Émail turquoise 500 ml,Title,Default Title,EM-0020,,,Boutique Odile,0,0,0,29,29
+> outil-mirette-petit,Outil mirette petit,Title,Default Title,OU-0002,,,Boutique Odile,0,0,0,35,35
+> émail-crème-250-ml,Émail crème 250 ml,Title,Default Title,EM-0022,,,Boutique Odile,0,0,0,20,20
+> émail-miel-1-l,Émail miel 1 L,Title,Default Title,EM-0030,,,Boutique Odile,0,0,0,21,21
+> outil-ébauchoir-petit,Outil ébauchoir petit,Title,Default Title,OU-0014,,,Boutique Odile,0,0,0,30,30
+> pinceau-éventail-n8,Pinceau éventail n°8,Title,Default Title,PN-0002,,,Boutique Odile,0,0,0,43,43
+> émail-turquoise-1-l,Émail turquoise 1 L,Title,Default Title,EM-0021,,,Boutique Odile,0,0,0,33,33
+> émail-turquoise-250-ml,Émail turquoise 250 ml,Title,Default Title,EM-0019,,,Boutique Odile,0,0,1,34,35
+> outil-estèque-métal-grand,Outil estèque métal grand,Title,Default Title,OU-0009,,,Boutique Odile,0,0,0,2,2
+> bon-atelier-2-h,Bon atelier 2 h,Title,Default Title,NV-0006,,,Boutique Odile,0,0,0,9,9
+> terre-grès-noir-25-kg,Terre grès noir 25 kg,Title,Default Title,TB-0009,,,Boutique Odile,0,0,0,34,34
+> terre-faïence-10-kg,Terre faïence 10 kg,Title,Default Title,TB-0014,,,Boutique Odile,0,0,0,21,21
+> four-colle-réfractaire-lot-10,Four colle réfractaire lot 10,Title,Default Title,FO-0014,,,Boutique Odile,0,0,0,11,11
+> pinceau-mouilleur-n8,Pinceau mouilleur n°8,Title,Default Title,PN-0014,,,Boutique Odile,0,0,0,0,0
+> outil-tournassin-grand,Outil tournassin grand,Title,Default Title,OU-0018,,,Boutique Odile,0,0,0,22,22
+
+```json
+{
+ "file": "kctest988_1796944031563_1796979082491.txt",
+ "name": "inventory_export_shopify.csv",
+ "kind": "txt",
+ "size": 10129,
+ "note": "Bonjour. Voici l'export Shopify, j'en ai gardé une copie intacte comme vous dites."
 }
 ```
 

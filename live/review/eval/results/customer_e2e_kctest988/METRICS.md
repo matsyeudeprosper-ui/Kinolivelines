@@ -1,6 +1,6 @@
 # Response times and costs - test account kctest988, chat kctest988_1796944031563
 
-Written by customer_e2e_metrics.py at 2026-12-11 07:01:37 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
+Written by customer_e2e_metrics.py at 2026-12-11 08:52:18 UTC, from the live app (chat, kino_stages.jsonl, brain_costs.jsonl).
 
 ## Reply times
 
@@ -15,7 +15,7 @@ first = his first message after the customer's line (or after the chat opened); 
 | 4 | Attendez, avant d'aller dormir. Ça me coûte combie | 23:17:12 | 85.0 | 85.0 | 1 |
 | 5 | Vendredi après-midi, c'est le pire moment, j'aurai | 23:20:06 | 76.0 | 244.0 | 6 |
 | 6 | Merci pour la liste, c'est déjà plus clair que ce  | 23:30:45 | 74.0 | 74.0 | 1 |
-| 7 | Bon. Avant de payer, dites-moi exactement ce que j | 23:32:31 | 43.0 | 26851.0 | 2 |
+| 7 | Bon. Avant de payer, dites-moi exactement ce que j | 23:32:31 | 43.0 | 33531.0 | 3 |
 
 Replies: 8. First message: average 62.4 s, median 74.0 s, max 91.0 s.
 
@@ -38,7 +38,7 @@ Replies: 8. First message: average 62.4 s, median 74.0 s, max 91.0 s.
 | lane | calls | cash (paid per token) | plan (estimate, subscription) |
 |---|---|---|---|
 | talk | 47 | 0.000 | 2.765 |
-| jobs | 25 | 0.000 | 0.721 |
+| jobs | 32 | 0.000 | 0.867 |
 
 Missions of this account: 4
 - m8cc3f626 | done | paid False | eur 0.0 | rapprocher les deux fichiers et rendre une liste des écarts caisse/site | Préparer la list
