@@ -254,11 +254,19 @@
    "mission": "m342badd8",
    "one": true,
    "quick": true
+  },
+  {
+   "role": "ai",
+   "t": 1797005303,
+   "text": "Le chiffre promis pour 17h30 : 2 employeurs confirmés sur 25, dont l'hôpital public (tu me dis si tu le gardes). La 3e piste, Nature et Aliments, est sérieuse : un article de Nantes Métropole titre sur ses vélos de fonction. Je ne la compte pas encore, car il me reste à confirmer sa commune et le détail du dispositif : https://entreprises.nantesmetropole.fr/comprendre/nature-et-aliments-inciter-a-la-mobilite-douce-grace-aux-velos-de-fonction-cle-en-main/\n\nJe suis loin des 25 et je ne remplirai pas la liste avec des suppositions. Si on reste en dessous, je te proposerai d'ajuster le prix au nombre de lignes vérifiées. Je continue et je te redis où j'en suis vers 19h30.",
+   "mission": "m342badd8",
+   "one": true,
+   "quick": true
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-11T13:26:53Z",
+ "updated": "2026-12-11T16:08:23Z",
  "mind": {
   "pursuing": "Nuit chez lui (4h) : ne rien envoyer. Mission payée en cours ; point avant 11h et liste avant midi, avec le nombre réel de boîtes vérifiées et le prix ajusté si moins de 25.",
   "t": 1796958478.9447834
@@ -272,9 +280,9 @@
   {
    "id": "m342badd8",
    "title": "25 entreprises vélo à Nantes",
-   "stage": "2 employeurs confirmés sur 25, 1 piste à vérifier",
+   "stage": "2 employeurs confirmés sur 25, 1 piste sérieuse à confirmer",
    "new": false,
-   "eta": 1797004583,
+   "eta": 1797014285,
    "status": "working",
    "watch": false,
    "t": 1796938529,
@@ -298,12 +306,12 @@
   "en": "in a good mood ☀️"
  },
  "km": "happy",
- "kwhy": "your replies are coming slowly {\"reply_s\": 25.6}",
+ "kwhy": "your replies are coming slowly {\"reply_s\": 39.1}",
  "kf": {
-  "v": 0.82,
-  "e": 0.52,
+  "v": 0.9,
+  "e": 0.4,
   "tone": "warm",
-  "ti": 0.51
+  "ti": 0.47
  },
  "view": null,
  "luck": null,
