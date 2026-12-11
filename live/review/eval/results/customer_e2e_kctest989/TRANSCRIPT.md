@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-10 21:56:17 UTC. Chat status: ready. Messages: 20.
+Written at 2026-12-11 11:10:55 UTC. Chat status: ready. Messages: 21.
 
 ---
 **1. KINO** - 2026-12-10 20:48:55 UTC / 14:48 app
@@ -356,6 +356,19 @@ Written at 2026-12-10 21:56:17 UTC. Chat status: ready. Messages: 20.
 **20. KINO** - 2026-12-10 21:55:12 UTC / 15:55 app (+1146 s)
 
 > Ta liste n'est pas prête ce soir, alors que je te la devais aujourd'hui. Je n'ai pas encore d'entreprise de la métropole nantaise que je puisse te donner avec une preuve publique vérifiée : trouver des sources qui les nomment clairement est plus difficile que prévu. Je reprends demain et je te fais un point avant 11 h, avec ce qui est vérifié. Si je ne peux pas arriver à 25 solides, je te donnerai le chiffre exact et je te proposerai d'ajuster le prix.
+
+```json
+{
+ "mission": "m342badd8",
+ "one": true,
+ "quick": true
+}
+```
+
+---
+**21. KINO** - 2026-12-11 11:10:19 UTC / 05:10 app (+47707 s)
+
+> Je suis en retard sur ta liste : pour l'instant 2 employeurs confirmés sur 25 (dont un hôpital public, à toi de dire si tu le gardes), car peu d'employeurs l'affichent clairement. Je continue et je te redonne le chiffre vers 14h ; s'il reste sous 25, on ajustera le prix.
 
 ```json
 {

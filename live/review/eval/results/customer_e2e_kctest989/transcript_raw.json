@@ -238,14 +238,22 @@
    "mission": "m342badd8",
    "one": true,
    "quick": true
+  },
+  {
+   "role": "ai",
+   "t": 1796987419,
+   "text": "Je suis en retard sur ta liste : pour l'instant 2 employeurs confirmés sur 25 (dont un hôpital public, à toi de dire si tu le gardes), car peu d'employeurs l'affichent clairement. Je continue et je te redonne le chiffre vers 14h ; s'il reste sous 25, on ajustera le prix.",
+   "mission": "m342badd8",
+   "one": true,
+   "quick": true
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-10T21:55:12Z",
+ "updated": "2026-12-11T11:10:19Z",
  "mind": {
-  "pursuing": "livrer les 25 boîtes avant midi (nombre réel, ajuster le prix si moins) ; demander ensuite des nouvelles de son message au gars du logiciel",
-  "t": 1796938567.3589091
+  "pursuing": "Nuit chez lui (4h) : ne rien envoyer. Mission payée en cours ; point avant 11h et liste avant midi, avec le nombre réel de boîtes vérifiées et le prix ajusté si moins de 25.",
+  "t": 1796958478.9447834
  },
  "seen_t": 1796939099,
  "draft": "",
@@ -256,17 +264,17 @@
   {
    "id": "m342badd8",
    "title": "25 entreprises vélo à Nantes",
-   "stage": "Recherche des preuves publiques en cours",
+   "stage": "2 employeurs confirmés sur 25, recherche en cours",
    "new": false,
-   "eta": 1796979288,
+   "eta": 1796994599,
    "status": "working",
    "watch": false,
    "t": 1796938529,
    "plan": [
-    "Repérer les entreprises de la métropole",
-    "Vérifier la preuve vélo ou forfait mobilités",
-    "Trouver la bonne personne ou le bon poste",
-    "Écrire les accroches et livrer la liste"
+    "Repérer les employeurs de la métropole",
+    "Vérifier vélo ou forfait mobilités",
+    "Trouver la bonne personne à contacter",
+    "Livrer la liste avec les accroches"
    ],
    "step": 0,
    "end": 0,
@@ -274,19 +282,20 @@
   }
  ],
  "orders": [],
- "paypal_me": "kryausa",
+ "paypal_me": "",
+ "test_pay": true,
  "decisions_v": [],
  "kst": {
   "fr": "de bonne humeur ☀️",
   "en": "in a good mood ☀️"
  },
  "km": "happy",
- "kwhy": "member paid 15 EUR for 25 Nantes-metro companies with company bikes or mobility allowance",
+ "kwhy": "your replies are coming slowly {\"reply_s\": 37.0}",
  "kf": {
-  "v": 0.29,
-  "e": 0.99,
+  "v": 0.83,
+  "e": 0.4,
   "tone": "warm",
-  "ti": 0.58
+  "ti": 0.52
  },
  "view": null,
  "luck": null,
@@ -377,7 +386,7 @@
  },
  "can_undo": false,
  "kc_clear_t": 0,
- "tour_done": true,
+ "tour_done": false,
  "acct": {
   "market": "BTCUSD",
   "can": false,
