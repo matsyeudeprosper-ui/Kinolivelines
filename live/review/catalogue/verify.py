@@ -288,7 +288,9 @@ def _c_code(sc, R):
             dst = known.get(os.path.basename(d["file"]).lower()) or os.path.join(work, os.path.basename(d["file"]))
             shutil.copy2(p, dst)
             laid.append(os.path.relpath(dst, work))
-        r = subprocess.run([sys.executable, os.path.join(fx, "check.py"), work], capture_output=True, text=True, timeout=180)
+        _top = [x for x in os.listdir(work) if not x.startswith(".")]   # 12-11 (site_modify t2): a fixture kept in one
+        _root = os.path.join(work, _top[0]) if len(_top) == 1 and os.path.isdir(os.path.join(work, _top[0])) else work   # folder
+        r = subprocess.run([sys.executable, os.path.join(fx, "check.py"), _root], capture_output=True, text=True, timeout=180)
         out = (r.stdout + r.stderr).strip()[-400:]
         return {"ok": r.returncode == 0, "why": "check.py %s; files used: %s; %s" % ("OK" if r.returncode == 0 else "FAIL", ", ".join(laid[:8]), out)}
     except Exception as e:

@@ -241,17 +241,53 @@ def checkout_url(pay_url):
     return None, "no checkout link on the pay page"
 
 
-def pay_sandbox(R, pay, outdir):
-    url, err = checkout_url(str((pay or {}).get("url") or ""))
+def _sandbox_status(ch):
+    try:
+        d = json.load(open(os.path.join(LIVE, "robots", "kino_payments_sandbox.json"), encoding="utf-8"))
+        L = d if isinstance(d, list) else next((v for v in d.values() if isinstance(v, list)), [])
+        return next((x.get("status") for x in L if isinstance(x, dict) and x.get("id") == ch), None)
+    except Exception:
+        return None
+
+
+def pay_sandbox(R, pay, outdir, app=None, cid=None):
+    # 12-11 (site_create t2: the customer "paid" but nothing moved - the /pay/ page is another server and refuses test
+    # accounts): a person pays with the CARD BUTTON of the price card in the chat (chat_pay_card -> Whop sandbox checkout)
+    url, err = None, None
+    if app is not None and cid and (pay or {}).get("ref"):
+        try:
+            r = app.call("chat_pay_card", {"id": cid, "ref": pay["ref"]})
+            url = r.get("url") if r.get("ok") and "sandbox.whop.com" in str(r.get("url") or "") else None
+            err = None if url else "card button: %s" % (r.get("err") or "no sandbox checkout")
+        except Exception as e:
+            err = "card button error: %s" % e
+    if not url:
+        url, err2 = checkout_url(str((pay or {}).get("url") or ""))
+        err = err if not url and err else err2
     rec = {"t": now(), "pay_url": (pay or {}).get("url"), "amount": (pay or {}).get("amount") or (pay or {}).get("eur"),
            "checkout": url, "err": err, "simulated": True, "rail": "whop_sandbox_card_4242"}
     if url:
-        p = subprocess.run(["node", os.path.join(LIVE, "review", "eval", "customer_e2e_whop_pay.mjs"), outdir, url, "pay", "pay",
-                            "%s@sink.kinotest" % R["uid"]], capture_output=True, text=True, timeout=300, encoding="utf-8",
-                           errors="replace")
-        rec["out"] = (p.stdout or "")[-1500:]
-        rec["ok"] = p.returncode == 0 and "REFUSED" not in (p.stdout or "")
+        # 12-11 (site_create t2 retry: the script exited 0 while Whop's card field never loaded - nothing was paid): a payment
+        # counts only when Kino's own record of that checkout says paid; one more try if the page failed
+        _ch = url.rstrip("/").rsplit("/", 1)[-1]
+        for _try in range(2):
+            p = subprocess.run(["node", os.path.join(LIVE, "review", "eval", "customer_e2e_whop_pay.mjs"), outdir, url, "pay", "pay",
+                                "%s@sink.kinotest" % R["uid"]], capture_output=True, text=True, timeout=300, encoding="utf-8",
+                               errors="replace")
+            rec["out"] = (p.stdout or "")[-1500:]
+            rec["ok"] = False
+            for _w in range(18):               # the webhook / reconcile: up to 3 min
+                if _sandbox_status(_ch) == "paid":
+                    rec["ok"] = True
+                    break
+                time.sleep(10)
+            if rec["ok"]:
+                break
+            err = "checkout %s still not paid after the pay page (try %d)" % (_ch, _try + 1)
+        rec["err"] = None if rec["ok"] else err
     R["payments"].append(rec)
+    if not rec.get("ok"):                      # the customer will say "paid" while nothing moved: a harness defect, kept visible
+        R["blocked"].append({"t": now(), "why": "sandbox payment did not go through (%s) - paid stages are not Kino's" % (err or "pay script")})
     return rec
 
 
@@ -355,7 +391,7 @@ def run(sid, max_wall_min=120, with_job=True):
             mv = sim_turn(sc, R["transcript"])
         R["sim_notes"].append({"t": now(), "note": mv["note"], "pay": mv["pay"], "done": mv["done"]})
         if mv["pay"] and R["price_cards"] and not paid_once:
-            pay_sandbox(R, R["price_cards"][-1], outdir)
+            pay_sandbox(R, R["price_cards"][-1], outdir, app, cid)
             paid_once = True
         if mv["send_file"]:
             send_file(app, cid, R, mv["send_file"], mv["say"])
@@ -401,7 +437,7 @@ def run(sid, max_wall_min=120, with_job=True):
                 mv = sim_turn(sc, R["transcript"], phase="work: Kino is doing the job; react only if his message needs it")
                 R["sim_notes"].append({"t": now(), "note": mv["note"], "pay": mv["pay"], "done": mv["done"]})
                 if mv["pay"] and R["price_cards"] and not paid_once:
-                    pay_sandbox(R, R["price_cards"][-1], outdir)
+                    pay_sandbox(R, R["price_cards"][-1], outdir, app, cid)
                     paid_once = True
                 if mv["send_file"]:
                     send_file(app, cid, R, mv["send_file"], mv["say"])

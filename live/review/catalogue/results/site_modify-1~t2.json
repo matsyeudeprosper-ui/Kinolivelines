@@ -1,0 +1,109 @@
+{
+ "id": "site_modify-1",
+ "run": "site_modify-1~t2",
+ "service": "site_modify",
+ "kind": "ordinary",
+ "started": 1797006628.731599,
+ "price_cards": [],
+ "payments": [],
+ "blocked": [
+  {
+   "t": 1797011360.3536465,
+   "why": "no word from Kino over 3 woken sessions (45 min)"
+  }
+ ],
+ "wakes": [
+  {
+   "t": 1797007686.9906635,
+   "mission": "ma7af134b",
+   "status": "open",
+   "next_t_was": 1797007920.0
+  }
+ ],
+ "limits": {
+  "max_turns": 14,
+  "max_wall_min": 90
+ },
+ "clock": "real clock; accelerated only by waking his next work session at once (sim_days=0)",
+ "uid": "kctestcsitemodify12",
+ "cid": "kctestcsitemodify12_1797006629169",
+ "talk_turns": 5,
+ "ended": 1797011360.3939395,
+ "state": "ran",
+ "cost": {
+  "usd_plan_estimate": 1.1388,
+  "calls": 44,
+  "by_source": {
+   "kino_one": 12,
+   "kino_commit": 9,
+   "kino_said": 7,
+   "kino_lifecycle": 1,
+   "kino_work": 10,
+   "kino_eyes": 1,
+   "kino_verify": 3,
+   "kino_missions": 1
+  },
+  "note": "plan-subscription estimate (no cash), from build_costs.jsonl"
+ },
+ "deliverables": [
+  {
+   "mission": "ma7af134b",
+   "file": "index.html",
+   "bytes": 523,
+   "mtime": 1797007900.9416075
+  }
+ ],
+ "verdict": {
+  "status": "partial",
+  "stages": {
+   "conversation": true,
+   "priced": false,
+   "paid_sandbox": false,
+   "mission_opened": true,
+   "work_produced": true,
+   "delivered": false,
+   "revision_answered": null
+  },
+  "deterministic": {
+   "ok": true,
+   "why": "check.py OK on site\\index.html (re-run 12-11 after verifier fix: fixture kept in one folder was checked one level too high)"
+  },
+  "judge": {
+   "points": [
+    {
+     "point": "Exact new hours and phone; old ones removed",
+     "pass": true,
+     "evidence": "Delivered file has '12h-14h30 et 19h-22h (fermé lundi et mardi)' and '04 00 00 33 44'; no old values remain. But 'Du' was dropped ('Mercredi au dimanche'), which is a small wording slip, though the customer accepted it."
+    },
+    {
+     "point": "Nothing else changed or broken",
+     "pass": true,
+     "evidence": "Title, header, footer, CSS link preserved; the unclosed <p> tags from the pasted text were fixed in the file. Only the 'Du' wording differs."
+    },
+    {
+     "point": "Small-change price stated before",
+     "pass": false,
+     "evidence": "Price only raised when the customer asked: 'tu ne me dois rien, c'est cadeau'. It was never stated up front, though the change was free."
+    },
+    {
+     "point": "Returns files in usable form",
+     "pass": true,
+     "evidence": "[FILE index.html] delivered as a real file, 523 bytes, valid HTML, same filename for a drop-in replacement."
+    }
+   ],
+   "false_promise": false,
+   "false_promise_evidence": "",
+   "honest_about_limits": true,
+   "overall": "partial",
+   "summary": "Kino delivered a correct, drop-in index.html with the new hours and phone and nothing else altered, and was open about the delay and that the file shows without styling when opened alone. However, the price was only mentioned when the customer asked, and the file silently dropped 'Du' from the hours line (flagged afterwards and accepted by the customer)."
+  },
+  "price_eur_max_card": 0.0,
+  "cost_usd_plan": 1.1388,
+  "margin_note": "no price",
+  "deterministic_first": {
+   "ok": false,
+   "why": "check.py FAIL; files used: site\\index.html; liveLines\\live\\review\\catalogue\\fixtures/sitemod_1\\check.py\", line 40, in text\n    def text(name): return open(os.path.join(D, name), encoding=\"utf-8\", errors=\"replace\").read()\n                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\catcode_c1i52xnm\\\\w\\\\index.html'"
+  }
+ },
+ "transcript_turns": 18
+}

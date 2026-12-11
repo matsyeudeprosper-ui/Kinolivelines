@@ -2022,7 +2022,7 @@ def understanding_block(m):
 
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
            choices_=None, verified="", objective="", done_when=None, road="", failed="", root_cause="", strategies=None,
-           experiment="", understanding=None, change=None, route=None, give=None):
+           experiment="", understanding=None, change=None, route=None, give=None, later=False):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
@@ -2107,8 +2107,21 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             _wait_msg = (" - NOT put in waiting and nothing asked: in the conversation they already %s: \"%s\". Use it and go on "
                          "with the job now." % ("said go" if _aw.get("go") and not _aw.get("answered") else "answered",
                                                 str(_aw.get("quote") or "")[:300]))
+    _held_msg = ""
+    if later and tell and not give:            # 12-11 (owner): a word that can wait for them is kept for their return
+        with _LK:
+            D0 = _load()
+            for m in D0["missions"]:
+                if m["id"] == mid:
+                    m.setdefault("held_tells", []).append({"t": time.time(), "text": str(tell)[:1500]})
+                    m["held_tells"] = m["held_tells"][-10:]
+                    m["log"].append({"t": time.time(), "kind": "held", "text": str(tell)[:300]})
+                    _save(D0)
+                    _held_msg = " - your words are HELD for their return (not sent); your chat sees them when they come back"
+                    tell = ""
+                    break
     out = {}
-    _dupmsg = ""
+    _dupmsg = _held_msg
     if tell and not give:                      # 12-11 (file test): files handed over are news - never held as a repeat
         _m0 = get(mid)
         if _m0 is not None:
@@ -2749,6 +2762,61 @@ def time_block(m, now=None):
     return " ".join(L)
 
 
+def _held_open(m, msgs):
+    """held words not yet taken up: no reply of his came after a message of theirs that is newer than the word"""
+    out = []
+    for h in m.get("held_tells") or []:
+        ht = float(h.get("t") or 0)
+        took = False
+        for i, x in enumerate(msgs):
+            if x.get("role") == "user" and float(x.get("t") or 0) > ht:
+                if any(y.get("role") == "ai" and not y.get("mission") for y in msgs[i + 1:]):
+                    took = True
+                break
+        if not took:
+            out.append(h)
+    return out
+
+
+def person_now(cid, name=""):
+    """12-11 (owner: "he doesn't care if the user is absent or not"): each job saw only itself, so 8 jobs sent 7 reports in 25 h
+    to a member who had not written or opened the chat. The person as a friend would see them, across all their jobs: when
+    they last wrote, what of his waits unanswered, whether they even opened it. Facts only - what to do with them is his."""
+    try:
+        c = json.load(open(os.path.join(HERE, "chats", cid + ".json"), encoding="utf-8"))
+    except Exception:
+        return ""
+    msgs = c.get("msgs") or []
+    lu = max([float(x.get("t") or 0) for x in msgs if x.get("role") == "user"] or [0])
+    mine = [x for x in msgs if x.get("role") in ("ai", "file") and float(x.get("t") or 0) > lu and str(x.get("text") or x.get("name") or "").strip()]
+    seen = float(c.get("seen_t") or 0)
+    unseen = [x for x in mine if float(x.get("t") or 0) > seen]
+    who = name or "they"
+    if not lu:
+        head = "%s has never written in this chat." % who
+    else:
+        head = "%s last wrote %s." % (who, _ago(lu))
+    if not mine:
+        head += " Nothing of yours waits after their last word."
+    else:
+        head += " Since then you sent %d message(s) they have not answered%s:" % (
+            len(mine), (", %d of them after the last time they opened the chat (%s)" % (len(unseen), _ago(seen) if seen else "never"))
+            if unseen else ", they have opened the chat since")
+        for x in mine[-5:]:
+            head += "\n    [%s] %s" % (_ago(float(x["t"])), str(x.get("text") or x.get("name") or "")[:160].replace("\n", " "))
+    held = []
+    for m in _load()["missions"]:
+        if m.get("cid") == cid and m["status"] in OPEN:
+            held += [dict(h, _mid=m["id"]) for h in _held_open(m, msgs)]
+    if held:
+        head += "\n  WORDS YOU HELD FOR THEIR RETURN (not sent yet): " + " ; ".join(
+            "[%s %s] %s" % (h["_mid"], _ago(float(h["t"])), str(h["text"])[:160]) for h in held[-6:])
+    head += ("\n  Whatever you send now lands on top of this, in their chat and as a push on their phone. A word for them can "
+             "also wait: in the mission action give \"later\": true with the tell - it is kept, not sent, and when they come "
+             "back your chat sees every held word and can say what matters in one go.")
+    return "THE PERSON NOW (all their jobs together, not just this one): " + head
+
+
 def block(limit=6, only=None):
     """for his work session: the missions due now, with their history - one person's only (only = ONE job, 12-09 quick lane)"""
     if only:
@@ -2764,6 +2832,12 @@ def block(limit=6, only=None):
     if not D:
         return ""
     L = []
+    try:
+        _pn = person_now(D[0]["cid"], D[0].get("name") or "")
+        if _pn:
+            L.append(_pn)
+    except Exception:
+        pass
     for m in D:
         try:                                   # 13/11 (watch): a member switched to French, the job kept writing English - the
             import robot_chat as RCl           # language is the one they write in NOW, not the one at the job's start
@@ -2886,7 +2960,19 @@ def chat_line(uid):
         # 2026-11-12 (watch): "nothing is running" while a 'waiting' job sat on a member's card - open = still yours, still on their card
         return (" | STILL OPEN, its card shows in their chat: \"%s\", next update %s" % (m.get("stage") or "in progress",
                                                                "in about %d min" % mins if mins > 2 else "now")) + _hp(m)
-    return "; ".join("%s%s \"%s\" - %s%s%s" % ("" if m["status"] in OPEN else "ENDED ", m["id"], m["what"][:120], m["status"],
+    _heldtxt = ""
+    try:
+        _cc = None
+        for m in M:
+            if m["status"] in OPEN and m.get("held_tells"):
+                if _cc is None:
+                    _cc = (json.load(open(os.path.join(HERE, "chats", m["cid"] + ".json"), encoding="utf-8")).get("msgs") or [])
+                for h in _held_open(m, _cc):
+                    _heldtxt += " [%s, %s] %s;" % (m["id"], _ago(float(h["t"])), str(h["text"])[:300])
+    except Exception:
+        _heldtxt = ""
+    return ("WORDS YOUR WORK DESK HELD FOR THEIR RETURN, while they were away (not sent yet - say what still matters, in your own "
+            "words, once, now that they are here):" + _heldtxt + "\n" if _heldtxt else "") + "; ".join("%s%s \"%s\" - %s%s%s" % ("" if m["status"] in OPEN else "ENDED ", m["id"], m["what"][:120], m["status"],
                                             (", last: " + m["log"][-1]["text"][:140]) if m["log"] else
                                             (" - JUST RECEIVED, starts within minutes (nothing found or sent yet - say what comes "
                                              "next and when, never that it is done)" if m["status"] in OPEN else ""),

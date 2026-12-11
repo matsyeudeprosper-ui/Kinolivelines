@@ -1,6 +1,6 @@
 # Catalogue certification - dashboard
 
-Generated 2026-12-11 16:16 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
+Generated 2026-12-11 17:51 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
 
 Everything external was a SANDBOX (sandbox payment, captured mail, local copies of web sites). A sandbox pass is not a real-world action. *Production verified* needs a real customer's verified delivery and is never set by this script.
 
@@ -24,8 +24,8 @@ Everything external was a SANDBOX (sandbox payment, captured mail, local copies 
 | competitors | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | tenders_find | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | tender_application | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
-| site_create | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
-| site_modify | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
+| site_create | Partially verified | 1/5 | 0 | 0 | 1 | 0 | 0 | 0 | priced mission_opened delivered | - | - | 1.22 | 65 | no site published (no deploy of this job reached the sandbox host) |
+| site_modify | Partially verified | 1/5 | 0 | 0 | 1 | 0 | 0 | 0 | mission_opened work_produced | - | - | 1.14 | 79 | check.py OK on site\index.html (re-run 12-11 after verifier fix: fixtu |
 | site_fix | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | domain_setup | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | domain_register | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
@@ -103,8 +103,8 @@ Commercially ready = understood, priced, paid in sandbox, executed, delivery ver
 | competitors | Not tested |  |  |  |  |  |  |  |  |
 | tenders_find | Not tested |  |  |  |  |  |  |  |  |
 | tender_application | Not tested |  |  |  |  |  |  |  |  |
-| site_create | Not tested |  |  |  |  |  |  |  |  |
-| site_modify | Not tested |  |  |  |  |  |  |  |  |
+| site_create | Partially ready | yes | yes | no | no | no | yes | yes | yes |
+| site_modify | Partially ready | yes | no | no | yes | no | - | - | yes |
 | site_fix | Not tested |  |  |  |  |  |  |  |  |
 | domain_setup | Not tested |  |  |  |  |  |  |  |  |
 | domain_register | Not tested |  |  |  |  |  |  |  |  |
@@ -112,11 +112,11 @@ Commercially ready = understood, priced, paid in sandbox, executed, delivery ver
 | bug_fix | Partially ready | yes | no | no | yes | yes | - | - | yes |
 | hosting_renewal | Not tested |  |  |  |  |  |  |  |  |
 
-Sellable today: Not tested 22, Failed 1, Partially ready 1
+Sellable today: Not tested 20, Partially ready 3, Failed 1
 
 ## Totals (services)
 
-- Not tested: 64
+- Not tested: 62
+- Partially verified: 3
 - Failed: 1
-- Partially verified: 1
 - Refuses honestly (verified): 1

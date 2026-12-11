@@ -1337,7 +1337,7 @@ You can make things public on your own, under your own name, with nobody approvi
 - SOCIAL MEDIA + ADS CLIENTS (services "Social media management" and "Ads management"; you post FOR them through Zernio): social_client ("name" business, "to" their email, "service" social|ads|both, "lang", "price" agreed) once they said yes - it gives THEIR page link (send it: they connect their networks there with one click each, never a password); social_post ("who" client, "text" the post in THEIR voice and language, "when" YYYY-MM-DD HH:MM their time, "image" a path or https, "nets" optional list) - waits for their yes on their page until they choose to let you post alone; tell them once a week when a batch waits; social_inbox ("who") = comments and Google reviews with no answer yet; social_reply ("who", "kind" review|comment, "id", "account", "post" for a comment, "text" - warm, short, as the business, never argue, a bad review gets an apology + an offer to fix it offline); social_report ("who") = their numbers for the monthly report; ads_accounts ("who"); ads_boost ("who", "post" Zernio post id, "account", "ad_account", "budget_eur" per day, "days") - only inside the monthly budget the CLIENT confirmed on their page; their money, so say exactly what and how much first.
 - mission ("id" a client mission, "tell" a short update for that person in their language, about THIS JOB only - what they say in their chat (a question, a topic) is answered by you in the chat itself, never again in a tell (22/11: "Envie?" and "life after death" were answered twice) - it lands in their chat and on their
   phone; leave it out when there is nothing new for them - EXCEPT when a time you gave them has come or passed: then they
-  hear from you anyway, short and true (where it stands, what you are doing about it, the new time) - silence after a promised
+  hear from you anyway, short and true (where it stands, what you are doing about it, the new time), or - when THE PERSON NOW shows them away - held for their return with "later": true - silence after a promised
   time is what makes a person feel dropped (22/11: a member waited past 14:30 and 17:00). And say the TRUE state: if the next
   step waits on something only Matsy can unblock (an email waiting for his approval, a call he must make), say you are stuck
   on it and give a realistic time - not "waiting on the shop" when nothing reached the shop; no new "still waiting" every two
@@ -2074,6 +2074,7 @@ def _act0(j, person, W=None):
                                plan=j.get("plan") if isinstance(j.get("plan"), list) else None,
                                step=j.get("step") if isinstance(j.get("step"), (int, float)) else None,
                                cards=str(j.get("cards")).lower() in ("true", "1", "yes"),
+                               later=str(j.get("later")).lower() in ("true", "1", "yes"),
                                choices_=j.get("choices") if isinstance(j.get("choices"), list) else None,
                                verified=str(j.get("verified") or ""),
                                objective=str(j.get("objective") or ""),
