@@ -173,6 +173,10 @@ def record(eur, kind, what, ref="", mission=""):
     except Exception:
         pass
     try:
+        # 2026-12-11: tests point STORE at a temp file and never stub the mailer - 92 "a spend" mails reached the owner on 12-10
+        # from test runs; only the real store mails
+        if os.path.abspath(STORE) != os.path.abspath(os.path.join(HERE, "kino_spend.json")):
+            raise RuntimeError("test store - no mail")
         import kino_mail as KM
         KM.send_now(KM.OWNER_EMAIL, "Kino - a spend: %.2f EUR (%s)" % (rec["eur"], kind),
                     msg + "\n\nTo stop all his spending at once: tell Claude 'freeze Kino spending' (or create robots/kino_spend_off).")
