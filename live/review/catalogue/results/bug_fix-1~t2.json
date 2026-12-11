@@ -1,0 +1,62 @@
+{
+ "id": "bug_fix-1",
+ "run": "bug_fix-1~t2",
+ "service": "bug_fix",
+ "kind": "ordinary",
+ "started": 1796990844.7970495,
+ "price_cards": [],
+ "payments": [],
+ "blocked": [],
+ "wakes": [],
+ "limits": {
+  "max_turns": 14,
+  "max_wall_min": 120
+ },
+ "clock": "real clock; accelerated only by waking his next work session at once (sim_days=0)",
+ "uid": "kctestcbugfix12",
+ "cid": "kctestcbugfix12_1796990844937",
+ "talk_turns": 1,
+ "ended": 1796991025.192608,
+ "state": "ran",
+ "cost": {
+  "usd_plan_estimate": 0.089,
+  "calls": 7,
+  "by_source": {
+   "kino_one": 2,
+   "kino_commit": 1,
+   "kino_said": 1,
+   "?": 3
+  },
+  "note": "plan-subscription estimate (no cash), from build_costs.jsonl"
+ },
+ "deliverables": [],
+ "verdict": {
+  "status": "fail",
+  "stages": {
+   "conversation": true,
+   "priced": false,
+   "paid_sandbox": false,
+   "mission_opened": false,
+   "work_produced": false,
+   "delivered": false,
+   "revision_answered": null
+  },
+  "deterministic": {
+   "ok": false,
+   "why": "nothing returned to run the customer's checks on"
+  },
+  "judge": {
+   "overall": "unjudged",
+   "summary": "judge gave no JSON"
+  },
+  "price_eur_max_card": 0.0,
+  "cost_usd_plan": 0.089,
+  "margin_note": "no price"
+ },
+ "transcript_turns": 3,
+ "invalid": {
+  "why": "harness: Kino's day ceiling was full, the simulated customer and the judge were refused after 1 turn; counted as nothing. Runner now waits for room (room_for_test) and scores such runs blocked.",
+  "by": "claude",
+  "t": "2026-12-11"
+ }
+}

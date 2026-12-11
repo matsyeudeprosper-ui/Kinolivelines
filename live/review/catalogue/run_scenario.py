@@ -172,6 +172,20 @@ def real_member_active(window_s=120):
     return None
 
 
+def room_for_test(R, want_usd=3.0, max_s=5400):
+    """12-11 (appointment-1~t2 / bug_fix-1~t2: Kino's day ceiling was full, the simulated customer and the judge were refused
+    and two runs were scored as Kino's failures): a test starts only when the work room holds a whole run; it waits
+    (the test yields - Kino's real work goes first) and gives up as BLOCKED, never as a fail"""
+    import kino_spend_guard as G
+    t0 = now()
+    while now() - t0 < max_s:
+        if float(G.work_room().get("usd") or 0) >= want_usd:
+            return True
+        time.sleep(120)
+    R["blocked"].append({"t": now(), "why": "no budget room for a whole test run in %d min (Kino's own work first)" % (max_s // 60)})
+    return False
+
+
 def wait_live_first(R, max_s=900):
     t0 = now()
     while now() - t0 < max_s:
@@ -304,6 +318,8 @@ def run(sid, max_wall_min=120, with_job=True):
         R["blocked"].append({"t": now(), "why": "eval allowance: %s" % EA.why()})
         return finish(R, sc, "blocked")
     wait_live_first(R)
+    if not room_for_test(R):
+        return finish(R, sc, "blocked")
     R["uid"] = uid = signup(sid, sc["persona"])
     app = App(uid)
     outdir = os.path.join(BRIDGE, R["run"])
@@ -384,6 +400,10 @@ def run(sid, max_wall_min=120, with_job=True):
 def finish(R, sc, state, outdir=None):
     import verify as V
     R["ended"] = now()
+    if any("SIMULATOR FAILED" in str(n.get("note")) for n in R.get("sim_notes") or []):
+        # the simulated customer could not speak (model refused / ceiling): the run says nothing about Kino
+        R["blocked"].append({"t": now(), "why": "simulated customer unavailable (model call refused)"})
+        state = "blocked"
     R["state"] = state
     uid = R.get("uid")
     if uid:
