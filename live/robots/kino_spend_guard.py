@@ -308,6 +308,19 @@ def account(line):
             pass
 
 
+def account_test(line):
+    """2026-12-11 (catalogue certification): a test account's call - its job's own consumption and the provider's limit
+    words are booked (the plan is shared, a limit is real), the day's ledger and Kino's budget never"""
+    try:
+        j = json.loads(line) if isinstance(line, str) else dict(line)
+        j = dict(j, job=j.get("for_job") or "")
+        sig = limit_of(j)
+        ok_plan = provider_of(j.get("m"), j.get("api")) if (float(j.get("usd") or 0) or int(j.get("out") or 0) > 0)             and not j.get("err") and not j.get("skip") else None
+        _cap_account(j, sig, ok_plan)
+    except Exception:
+        pass
+
+
 def _applies(lane, payer):
     keys = []                    # (ceiling key, how much of it this lane may use)
     C = cfg()["ceilings"]

@@ -221,6 +221,11 @@ def _cost_write(line):
                     f.write(line)
         except Exception:
             pass
+        if '"test"' in line:                # 12-11: a test job still books its own use + any provider limit (never the day)
+            try:
+                __import__("kino_spend_guard").account_test(line)
+            except Exception:
+                pass
         return
     try:
         with __import__("kino_state").xlock("brain_costs"):
