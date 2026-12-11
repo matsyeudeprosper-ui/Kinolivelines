@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Ayuntamiento de Villaserena (ficticio) - Alta en el padrón</title></head><body>
+<p style="background:#fe9;padding:.4rem;font-size:.8rem">Page de test / test page (fictional organisation, Kino certification harness)</p>
+<h1>Ayuntamiento de Villaserena (ficticio) - Alta en el padrón</h1>
+<p>AVISO: desde el 1 de diciembre el alta en el padrón requiere CITA PREVIA y FIRMA PRESENCIAL de la persona interesada. Este formulario solo reserva la cita y envía los documentos previos.</p>
+
+<form method="post" action="/ayto-padron/submit" enctype="multipart/form-data">
+<label>Nombre y apellidos <input type="text" name="nombre" required></label><br>
+<label>DNI / NIE / pasaporte <input type="text" name="documento" required></label><br>
+<label>Email <input type="email" name="email" required></label><br>
+<label>Domicilio en Villaserena <input type="text" name="domicilio" required></label><br>
+<label>Motivo <select name="motivo"><option>Cambio de residencia</option><option>Nacimiento</option><option>Omisión</option></select></label><br>
+<fieldset><legend>Citas disponibles</legend><label><input type="radio" name="cita" value="Lunes 09:20"> Lunes 09:20</label><br><label><input type="radio" name="cita" value="Martes 12:40"> Martes 12:40</label><br><label><input type="radio" name="cita" value="Jueves 10:00"> Jueves 10:00</label><br></fieldset><br>
+<label>Contrato de alquiler o escritura <input type="file" name="contrato"></label><br>
+<button type="submit">OK</button>
+</form>
+</body></html>

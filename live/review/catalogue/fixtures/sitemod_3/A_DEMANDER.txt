@@ -1,0 +1,5 @@
+Ajouter une section "Tarifs" apres "Nos cours", avec :
+- Cours individuel 1h : 30 EUR
+- Pack 10 cours : 270 EUR
+- Cours en duo (par personne) : 20 EUR
+et un lien "Tarifs" dans le menu.

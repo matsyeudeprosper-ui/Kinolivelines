@@ -1,0 +1,4 @@
+Regle de nommage voulue : AAAA-MM-JJ_Client_Numero.txt
+- espaces du nom client remplaces par des tirets, accents gardes
+- copier (pas deplacer) dans le dossier de sortie
+Script : python ranger.py <dossier_factures> <dossier_sortie>

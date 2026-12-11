@@ -1,0 +1,8 @@
+body{font-family:Georgia,serif;margin:0}
+.header{background:#3b2f2f;color:#fff;padding:1.5rem;
+  text-align:center;
+
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;padding:1rem}
+.card{border:1px solid #ccc;padding:2rem}
+.footer{padding:1rem;background:#eee}
+@media (max-width:600px){.grid{grid-template-columns:1fr}}

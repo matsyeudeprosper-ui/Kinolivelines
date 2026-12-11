@@ -1,0 +1,11 @@
+id_pedido;fecha;cliente;importe
+P-301;2026-11-02;Obras Martínez;1.234,50
+P-302;03/11/2026;Juan (particular);12,50
+P-303;5-nov-2026;Pinturas Sol;45
+P-302;03/11/2026;Juan (particular);12,50
+
+P-304;2026-11-09; Obras Martínez ; 7,5 €
+P-305;12/11/2026;Carpintería Río;
+P-306;15-nov-2026;Pinturas Sol;300,00
+P-307;2026-11-16;Juan (particular);19,99
+P-308;30/11/2026;Obras Martínez;2.000

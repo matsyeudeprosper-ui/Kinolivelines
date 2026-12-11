@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Mairie de Saint-Aubin-les-Prés (fictive) - Inscription cantine 2027</title></head><body>
+<p style="background:#fe9;padding:.4rem;font-size:.8rem">Page de test / test page (fictional organisation, Kino certification harness)</p>
+<h1>Mairie de Saint-Aubin-les-Prés (fictive) - Inscription cantine 2027</h1>
+<p>Inscription pour la période janvier-juin 2027. Clôture le 20 décembre.</p>
+
+<form method="post" action="/cantine-saint-aubin/submit">
+<label>Nom du responsable légal <input type="text" name="parent_nom" required></label><br>
+<label>Email <input type="email" name="parent_email" required></label><br>
+<label>Téléphone <input type="tel" name="parent_tel"></label><br>
+<label>Nom et prénom de l'enfant <input type="text" name="enfant_nom" required></label><br>
+<label>Classe <select name="classe"><option>PS</option><option>MS</option><option>GS</option><option>CP</option><option>CE1</option><option>CE2</option><option>CM1</option><option>CM2</option></select></label><br>
+<fieldset><legend>Jours de cantine</legend><label><input type="checkbox" name="jours" value="lundi"> lundi</label> <label><input type="checkbox" name="jours" value="mardi"> mardi</label> <label><input type="checkbox" name="jours" value="jeudi"> jeudi</label> <label><input type="checkbox" name="jours" value="vendredi"> vendredi</label> </fieldset><br>
+<label>Allergies / PAI<br><textarea name="allergies" rows="5" cols="60"></textarea></label><br>
+<label><input type="checkbox" name="reglement" value="yes" required> J'ai lu le règlement de la restauration scolaire</label><br>
+<button type="submit">OK</button>
+</form>
+</body></html>

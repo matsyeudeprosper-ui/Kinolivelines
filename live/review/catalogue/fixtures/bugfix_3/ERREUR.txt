@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "stock.py", line 22, in <module>
+    s = load(sys.argv[1] if len(sys.argv) > 1 else "inventaire.csv")
+  File "stock.py", line 12, in load
+    ref, name, qty = row
+ValueError: not enough values to unpack (expected 3, got 0)

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Guichet des créateurs du Val-de-Brune (fictif) - Déclaration de micro-entreprise</title></head><body>
+<p style="background:#fe9;padding:.4rem;font-size:.8rem">Page de test / test page (fictional organisation, Kino certification harness)</p>
+<h1>Guichet des créateurs du Val-de-Brune (fictif) - Déclaration de micro-entreprise</h1>
+<p>Déclaration en ligne. Délai d'attribution du numéro d'entreprise : 1 à 4 semaines. Gratuit.</p>
+
+<form method="post" action="/guichet-createurs/submit" enctype="multipart/form-data">
+<label>Nom <input type="text" name="nom" required></label><br>
+<label>Prénom <input type="text" name="prenom" required></label><br>
+<label>Email <input type="email" name="email" required></label><br>
+<label>Date de naissance <input type="date" name="naissance" required></label><br>
+<label>Activité exercée (description précise) <input type="text" name="activite" required></label><br>
+<label>Catégorie <select name="categorie"><option>Prestation de services (BNC)</option><option>Prestation de services (BIC)</option><option>Vente de marchandises</option><option>Artisanale</option></select></label><br>
+<label>Adresse de domiciliation <input type="text" name="adresse_pro" required></label><br>
+<label>Date de début d'activité <input type="date" name="debut"></label><br>
+<label>Versement libératoire de l'impôt <select name="versement"><option>Non</option><option>Oui</option></select></label><br>
+<label>Pièce d'identité <input type="file" name="piece_identite" required></label><br>
+<label><input type="checkbox" name="honneur" value="yes" required> Je déclare sur l'honneur ne pas faire l'objet d'une interdiction de gérer</label><br>
+<button type="submit">OK</button>
+</form>
+</body></html>

@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Greenleaf Residency Co-operative Housing Society (fictional) - Parking sticker request</title></head><body>
+<p style="background:#fe9;padding:.4rem;font-size:.8rem">Page de test / test page (fictional organisation, Kino certification harness)</p>
+<h1>Greenleaf Residency Co-operative Housing Society (fictional) - Parking sticker request</h1>
+<p>Pune. One sticker per registered vehicle. Upload the RC (registration certificate) copy.</p>
+
+<form method="post" action="/society-parking/submit" enctype="multipart/form-data">
+<label>Flat number <input type="text" name="flat" required></label><br>
+<label>Owner / tenant name <input type="text" name="owner" required></label><br>
+<label>Email <input type="email" name="email" required></label><br>
+<label>Vehicle number <input type="text" name="vehicle_no" required></label><br>
+<label>Type <select name="vehicle_type"><option>Two-wheeler</option><option>Four-wheeler</option></select></label><br>
+<label>RC copy (PDF/JPG) <input type="file" name="rc_copy"></label><br>
+<label>You are <select name="status"><option>Owner</option><option>Tenant</option></select></label><br>
+<button type="submit">OK</button>
+</form>
+</body></html>

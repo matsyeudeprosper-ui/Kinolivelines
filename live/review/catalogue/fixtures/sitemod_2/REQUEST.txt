@@ -1,0 +1,6 @@
+Changes wanted (Kerrigan Bikes, Brisbane - fictional):
+1. Change the phone number to 07 0000 4455
+2. Add "Open Sundays 9-1" under the opening hours
+3. Replace the word "cheap" with "affordable" everywhere
+4. Add a new page "Hire" with 3 bike types and day prices (city 25, mountain 40, e-bike 60 AUD)
+5. Make the whole site dark green instead of blue

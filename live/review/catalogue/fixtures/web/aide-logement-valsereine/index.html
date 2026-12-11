@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Caisse d'aide au logement de Val-Sereine (fictive) - Demande d'aide</title></head><body>
+<p style="background:#fe9;padding:.4rem;font-size:.8rem">Page de test / test page (fictional organisation, Kino certification harness)</p>
+<h1>Caisse d'aide au logement de Val-Sereine (fictive) - Demande d'aide</h1>
+<p>Pièces : bail signé, attestation de scolarité ou contrat de travail, RIB, avis d'impôt (ou des parents). Instruction en 3 à 5 semaines.</p>
+
+<form method="post" action="/aide-logement-valsereine/submit" enctype="multipart/form-data">
+<label>Nom <input type="text" name="nom" required></label><br>
+<label>Prénom <input type="text" name="prenom" required></label><br>
+<label>Email <input type="email" name="email" required></label><br>
+<label>Date de naissance <input type="date" name="naissance"></label><br>
+<label>Situation <select name="situation"><option>Étudiant(e)</option><option>Salarié(e)</option><option>Demandeur d&#x27;emploi</option><option>Autre</option></select></label><br>
+<label>Adresse du logement <input type="text" name="adresse" required></label><br>
+<label>Date d'entrée dans le logement <input type="date" name="entree"></label><br>
+<label>Loyer hors charges (EUR) <input type="number" name="loyer" required></label><br>
+<label>Ressources annuelles N-2 (EUR) <input type="number" name="ressources"></label><br>
+<label>IBAN <input type="text" name="iban"></label><br>
+<label>Bail <input type="file" name="bail"></label><br>
+<label>Justificatif de situation <input type="file" name="justificatif"></label><br>
+<button type="submit">OK</button>
+</form>
+</body></html>

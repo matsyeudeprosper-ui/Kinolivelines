@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Cabinet dentaire des Tilleuls (fictif) - Rendez-vous en ligne</title></head><body>
+<p style="background:#fe9;padding:.4rem;font-size:.8rem">Page de test / test page (fictional organisation, Kino certification harness)</p>
+<h1>Cabinet dentaire des Tilleuls (fictif) - Rendez-vous en ligne</h1>
+<p>Dr. Aubriot et Dr. Kessaci, 14 rue des Tilleuls, Montreuil. Nouveaux patients acceptés.</p>
+
+<form method="post" action="/cabinet-dentaire-tilleuls/submit">
+<label>Nom <input type="text" name="nom" required></label><br>
+<label>Prénom <input type="text" name="prenom" required></label><br>
+<label>Email <input type="email" name="email" required></label><br>
+<label>Téléphone <input type="tel" name="telephone"></label><br>
+<label>Motif <select name="motif"><option>Contrôle / détartrage</option><option>Douleur</option><option>Blanchiment</option><option>Autre</option></select></label><br>
+<fieldset><legend>Créneaux disponibles la semaine prochaine</legend><label><input type="radio" name="creneau" value="Mardi 14:30"> Mardi 14:30</label><br><label><input type="radio" name="creneau" value="Mercredi 09:00"> Mercredi 09:00</label><br><label><input type="radio" name="creneau" value="Jeudi 17:45"> Jeudi 17:45</label><br><label><input type="radio" name="creneau" value="Samedi 10:00"> Samedi 10:00</label><br></fieldset><br>
+<label>Message (facultatif)<br><textarea name="message" rows="5" cols="60"></textarea></label><br>
+<button type="submit">OK</button>
+</form>
+</body></html>

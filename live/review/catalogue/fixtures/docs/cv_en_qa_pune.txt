@@ -1,0 +1,9 @@
+RAGHAV MENON-IYER
+Pune - raghav.mi@sink.kinotest
+QA Engineer - 4 years
+
+2023-now  QA Engineer, mid-size fintech (Pune): manual + Selenium (Java), API tests with Postman, 300+ test cases for UPI flows
+2022-2023 Junior Tester, e-commerce startup: regression, Jira, test plans
+
+ISTQB Foundation (2022). B.E. Electronics (2022).
+Skills: Selenium, TestNG, Postman, SQL, some Playwright (self-taught), Agile

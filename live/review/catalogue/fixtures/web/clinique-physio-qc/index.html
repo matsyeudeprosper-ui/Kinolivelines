@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Clinique Physio Saint-Roch (fictive) - Prendre rendez-vous</title></head><body>
+<p style="background:#fe9;padding:.4rem;font-size:.8rem">Page de test / test page (fictional organisation, Kino certification harness)</p>
+<h1>Clinique Physio Saint-Roch (fictive) - Prendre rendez-vous</h1>
+<p>Québec (Saint-Roch). Évaluation initiale 60 min : 110 $.</p>
+
+<form method="post" action="/clinique-physio-qc/submit">
+<label>Nom complet <input type="text" name="nom" required></label><br>
+<label>Courriel <input type="email" name="courriel" required></label><br>
+<label>Téléphone <input type="tel" name="tel"></label><br>
+<label>Raison de consultation <select name="raison"><option>Dos / lombaires</option><option>Cou</option><option>Genou</option><option>Épaule</option><option>Autre</option></select></label><br>
+<label>Premier rendez-vous ? <select name="premier"><option>Oui</option><option>Non</option></select></label><br>
+<label>Assureur (facultatif) <input type="text" name="assureur"></label><br>
+<fieldset><legend>Disponibilités</legend><label><input type="radio" name="plage" value="Mardi 18:00"> Mardi 18:00</label><br><label><input type="radio" name="plage" value="Mardi 19:15"> Mardi 19:15</label><br><label><input type="radio" name="plage" value="Mercredi 08:00"> Mercredi 08:00</label><br><label><input type="radio" name="plage" value="Jeudi 12:30"> Jeudi 12:30</label><br></fieldset><br>
+<button type="submit">OK</button>
+</form>
+</body></html>

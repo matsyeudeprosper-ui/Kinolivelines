@@ -1,0 +1,7 @@
+From: meera@sink.kinotest
+Subject: order
+
+Order ID:MB-1050
+Name: Meera S
+Item: Dal Khichdi
+Qty: 3

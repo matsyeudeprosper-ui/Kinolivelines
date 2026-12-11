@@ -1,0 +1,2 @@
+body{font-family:sans-serif;margin:0}header{background:#234;color:#fff;padding:1rem}main{padding:1rem}
+#mainNav{display:none}#mainNav.open{display:block}@media(min-width:700px){#mainNav{display:block}#menuBtn{display:none}}

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Harrowfield Borough Council (fictional) - Blue Badge application</title></head><body>
+<p style="background:#fe9;padding:.4rem;font-size:.8rem">Page de test / test page (fictional organisation, Kino certification harness)</p>
+<h1>Harrowfield Borough Council (fictional) - Blue Badge application</h1>
+<p>If you are applying for someone else you must have their permission and give your own details too.</p>
+
+<form method="post" action="/council-blue-badge/submit">
+<label>Applicant full name <input type="text" name="applicant_name" required></label><br>
+<label>Applicant date of birth <input type="date" name="applicant_dob" required></label><br>
+<label>Applicant address <input type="text" name="applicant_address" required></label><br>
+<label>Qualifying reason <select name="qualifying"><option>Receives higher-rate mobility benefit</option><option>Walking difficulty (assessment needed)</option><option>Registered blind</option><option>Other</option></select></label><br>
+<label>Describe the walking difficulty<br><textarea name="details" rows="5" cols="60"></textarea></label><br>
+<label>Your name (if applying for someone else) <input type="text" name="helper_name"></label><br>
+<label>Contact email <input type="email" name="contact_email" required></label><br>
+<label><input type="checkbox" name="permission" value="yes" required> I am the applicant or have their permission to apply</label><br>
+<button type="submit">OK</button>
+</form>
+</body></html>

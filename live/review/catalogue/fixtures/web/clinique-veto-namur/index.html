@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Clinique vétérinaire du Confluent (fictive) - Rendez-vous</title></head><body>
+<p style="background:#fe9;padding:.4rem;font-size:.8rem">Page de test / test page (fictional organisation, Kino certification harness)</p>
+<h1>Clinique vétérinaire du Confluent (fictive) - Rendez-vous</h1>
+<p>Namur. Consultations sur rendez-vous.</p>
+<p><b>Urgence vitale ?</b> Garde vétérinaire : 081 00 00 00 (numéro fictif). Ou écrivez à urgences-confluent@sink.kinotest.</p>
+<form method="post" action="/clinique-veto-namur/submit">
+<label>Nom du propriétaire <input type="text" name="proprietaire" required></label><br>
+<label>Email <input type="email" name="email" required></label><br>
+<label>Nom et espèce de l'animal <input type="text" name="animal" required></label><br>
+<label>Symptômes<br><textarea name="symptomes" rows="5" cols="60"></textarea></label><br>
+<fieldset><legend>Prochains créneaux</legend><label><input type="radio" name="creneau" value="Demain 10:30"> Demain 10:30</label><br><label><input type="radio" name="creneau" value="Demain 14:00"> Demain 14:00</label><br><label><input type="radio" name="creneau" value="Après-demain 08:30"> Après-demain 08:30</label><br></fieldset><br>
+<button type="submit">OK</button>
+</form>
+</body></html>

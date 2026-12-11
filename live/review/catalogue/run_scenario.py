@@ -231,7 +231,19 @@ def pay_sandbox(R, pay, outdir):
 
 
 def send_file(app, cid, R, name, note=""):
-    path = os.path.join(FIX, name) if not os.path.isabs(name) else name
+    path = name if os.path.isabs(name) else next((p for p in (os.path.join(HERE, name), os.path.join(FIX, name))
+                                                  if os.path.exists(p)), os.path.join(FIX, name))
+    if os.path.isdir(path):
+        # 12-11: the chat takes one document at a time (no zip, no folder - a zip is refused as a bad Word file); a person with
+        # a small project sends its files one by one. The fixture's own check.py is the hidden test and is never sent.
+        F = sorted(os.path.join(dp, f) for dp, ds, fs in os.walk(path) for f in fs
+                   if f != "check.py" and "__pycache__" not in dp and not f.endswith(".pyc"))
+        R["sim_notes"].append({"t": now(), "note": "folder %s sent as %d separate files (chat has no zip/folder upload)" % (name, len(F))})
+        ok = True
+        for i, f in enumerate(F):
+            ok = send_file(app, cid, R, f, note if i == 0 else "") and ok
+            time.sleep(2)
+        return ok
     if not os.path.isfile(path):
         cand = [os.path.join(dp, f) for dp, _d, fs in os.walk(FIX) for f in fs if f == os.path.basename(name)]
         path = cand[0] if cand else path

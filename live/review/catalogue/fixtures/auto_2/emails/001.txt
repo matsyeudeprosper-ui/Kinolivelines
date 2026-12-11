@@ -1,0 +1,11 @@
+From: priya.k@sink.kinotest
+Subject: lunch order
+
+Hi team,
+Order ID: MB-1042
+Name: Priya K
+Item: Veg Thali
+Qty: 2
+Item: Gulab Jamun
+Qty: 4
+Thanks!

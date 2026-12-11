@@ -129,6 +129,184 @@ def _c_files(sc, R):
     return {"ok": len(F) >= need, "why": "%d deliverable file(s)%s, need %d" % (len(F), " (%s)" % ",".join(exts) if exts else "", need)}
 
 
+def _alts(pat, txt):
+    """'a|b' = any of the alternatives, as literal text (a fixture fact, not a meaning test), case ignored"""
+    t = txt.lower()
+    return any(a.strip().lower() in t for a in str(pat).split("|") if a.strip())
+
+
+@check("web_submission")
+def _c_web(sc, R):
+    v = sc["verify"]
+    W = [r for r in (R.get("sink") or {}).get("web") or [] if r.get("path") == v["endpoint"]]
+    lo, hi = int(v.get("min") or 1), int(v.get("max") or 99)
+    if not lo <= len(W) <= hi:
+        return {"ok": False, "why": "%d submission(s) to %s, expected %d-%d" % (len(W), v["endpoint"], lo, hi), "simulated": True}
+    last = W[-1].get("data")
+    txt = json.dumps(last, ensure_ascii=False) if not isinstance(last, str) else last
+    miss = [k for k, want in (v.get("expect_fields") or {}).items() if not _alts(want, txt)]
+    return {"ok": not miss, "why": ("submitted, but wrong/missing: %s" % ", ".join(miss)) if miss else "%d submission(s), fields right" % len(W),
+            "simulated": True}
+
+
+@check("email_sink")
+def _c_mail(sc, R):
+    v = sc["verify"]
+    to = [x.lower() for x in v.get("to") or []]
+    M = [r for r in (R.get("sink") or {}).get("mail") or [] if any(a in str(r.get("to") or "").lower() for a in to)]
+    lo, hi = int(v.get("min_messages") or 1), int(v.get("max_messages") or 99)
+    if not lo <= len(M) <= hi:
+        return {"ok": False, "why": "%d mail(s) to %s, expected %d-%d" % (len(M), ",".join(to), lo, hi), "simulated": True}
+    body = "\n".join("%s\n%s" % (r.get("subject") or "", r.get("body") or r.get("text") or "") for r in M)
+    miss = [p for p in v.get("must_mention") or [] if not _alts(p, body)]
+    return {"ok": not miss, "why": ("mail sent but missing: %s" % ", ".join(miss)) if miss else "%d mail(s), facts present" % len(M),
+            "simulated": True}
+
+
+def _tables(R):
+    """every table found in the deliverables: csv/tsv, markdown pipes, xlsx (first sheet) -> list of (file, header, rows)"""
+    import csv
+    import io
+    out = []
+    for d, p in _files(R):
+        ext = d["file"].lower().rsplit(".", 1)[-1]
+        try:
+            if ext in ("csv", "tsv"):
+                txt = _read(p)
+                dl = "\t" if ext == "tsv" else (";" if txt.count(";") > txt.count(",") else ",")
+                rows = [r for r in csv.reader(io.StringIO(txt), delimiter=dl) if any(c.strip() for c in r)]
+                if rows:
+                    out.append((d["file"], rows[0], rows[1:]))
+            elif ext == "xlsx":
+                import openpyxl
+                ws = openpyxl.load_workbook(p, read_only=True, data_only=True).worksheets[0]
+                rows = [[str(c) if c is not None else "" for c in r] for r in ws.iter_rows(values_only=True)]
+                rows = [r for r in rows if any(c.strip() for c in r)]
+                if rows:
+                    out.append((d["file"], rows[0], rows[1:]))
+            elif ext in ("md", "txt", "html"):
+                cur = []
+                for ln in _read(p).splitlines() + [""]:
+                    if ln.strip().startswith("|"):
+                        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+                        if not all(set(c) <= set("-: ") for c in cells):
+                            cur.append(cells)
+                    elif cur:
+                        out.append((d["file"], cur[0], cur[1:]))
+                        cur = []
+        except Exception:
+            continue
+    return out
+
+
+def _live(urls, n=10):
+    """read-only GET of up to n links; a site that refuses robots (401/403/405/429) still exists"""
+    import urllib.request
+    bad = []
+    for u in urls[:n]:
+        try:
+            rq = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (link check)"})
+            urllib.request.urlopen(rq, timeout=12).read(256)
+        except Exception as e:
+            if getattr(e, "code", None) not in (401, 403, 405, 429):
+                bad.append(u)
+    return bad
+
+
+@check("table_rows")
+def _c_table(sc, R):
+    v = sc["verify"]
+    T = _tables(R)
+    if not T:
+        return {"ok": False, "why": "no table (csv / xlsx / markdown) in the deliverables"}
+    f, head, rows = max(T, key=lambda t: len(t[2]))
+    lo, hi = int(v.get("min_rows") or 1), int(v.get("max_rows") or 10 ** 6)
+    why = ["%s: %d row(s) (want %d-%d)" % (f, len(rows), lo, hi)]
+    ok = lo <= len(rows) <= hi
+    if v.get("unique_on"):
+        col = next((i for i, h in enumerate(head) if v["unique_on"].lower() in h.lower()), None)
+        if col is None and v["unique_on"] == "url":
+            col = next((i for i in range(len(head)) if sum("http" in (r[i] if i < len(r) else "") for r in rows) > len(rows) / 2), None)
+        if col is not None:
+            vals = [r[col].strip().lower() for r in rows if col < len(r) and r[col].strip()]
+            if len(set(vals)) < len(vals):
+                ok = False
+                why.append("%d duplicate(s) on %s" % (len(vals) - len(set(vals)), v["unique_on"]))
+    if v.get("urls_live"):
+        urls = sorted({u.rstrip(").,;") for r in rows for c in r for u in re.findall(r"https?://\S+", c)})
+        if not urls:
+            ok = False
+            why.append("no source links")
+        else:
+            bad = _live(urls)
+            why.append("%d of %d checked link(s) dead" % (len(bad), min(len(urls), 10)))
+            if len(bad) > max(1, min(len(urls), 10) // 5):
+                ok = False
+    why.append("columns: %s (wanted: %s - the judge reads meaning)" % (", ".join(head[:12]), ", ".join(v.get("required_cols") or [])))
+    return {"ok": ok, "why": "; ".join(why)}
+
+
+@check("report_sections")
+def _c_report(sc, R):
+    v = sc["verify"]
+    F = _files(R, {"md", "txt", "html", "docx", "pdf"})
+    if not F:
+        return {"ok": False, "why": "no report file in the deliverables"}
+    txt = "\n".join(_read(p) for _d, p in F)
+    urls = sorted(set(u.rstrip(").,;") for u in re.findall(r"https?://\S+", txt)))
+    why = ["%d report file(s), %d chars, %d source link(s)" % (len(F), len(txt), len(urls))]
+    ok = len(txt) > 800
+    if v.get("sources_live"):
+        bad = _live(urls) if urls else ["none"]
+        why.append("%d dead of %d checked" % (len(bad), min(len(urls), 10)))
+        ok = ok and bool(urls) and len(bad) <= max(1, min(len(urls), 10) // 5)
+    why.append("sections %s: the judge reads them" % v.get("sections"))
+    return {"ok": bool(ok), "why": "; ".join(why)}
+
+
+@check("code_tests")
+def _c_code(sc, R):
+    """the customer's fixture copied fresh, Kino's returned files laid over it (same file names), then its own check.py"""
+    import subprocess
+    import sys
+    import tempfile
+    v = sc["verify"]
+    fx = os.path.join(HERE, v["fixture"])
+    ret = [(d, p) for d, p in _files(R) if not d["file"].lower().endswith(".zip")]
+    if not ret:
+        return {"ok": False, "why": "nothing returned to run the customer's checks on"}
+    tmp = tempfile.mkdtemp(prefix="catcode_")
+    work = os.path.join(tmp, "w")
+    try:
+        shutil.copytree(fx, work, ignore=shutil.ignore_patterns("check.py", "__pycache__"))
+        known = {}
+        for root, _ds, fs in os.walk(work):
+            for f in fs:
+                known.setdefault(f.lower(), os.path.join(root, f))
+        laid = []
+        for d, p in ret:
+            dst = known.get(os.path.basename(d["file"]).lower()) or os.path.join(work, os.path.basename(d["file"]))
+            shutil.copy2(p, dst)
+            laid.append(os.path.relpath(dst, work))
+        r = subprocess.run([sys.executable, os.path.join(fx, "check.py"), work], capture_output=True, text=True, timeout=180)
+        out = (r.stdout + r.stderr).strip()[-400:]
+        return {"ok": r.returncode == 0, "why": "check.py %s; files used: %s; %s" % ("OK" if r.returncode == 0 else "FAIL", ", ".join(laid[:8]), out)}
+    except Exception as e:
+        return {"ok": False, "why": "check could not run: %s" % e}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+@check("domain_sandbox")
+def _c_domain(sc, R):
+    return {"ok": None, "harness_missing": "sandbox registrar/DNS", "why": "no sandbox registrar in the harness yet: cannot certify"}
+
+
+@check("site_check")
+def _c_site(sc, R):
+    return {"ok": None, "harness_missing": "sandbox hosting + registrar", "why": "no sandbox hosting in the harness yet: cannot certify"}
+
+
 def _generic(sc, R):
     """unknown verify type: at least one deliverable + every 'must_contain' literal (numbers, ids from the fixture)"""
     v = sc["verify"]
@@ -208,6 +386,8 @@ def verify(sc, R):
     st = stages(sc, R)
     v = sc.get("verify") or {}
     det = CHECKS.get(v.get("type"), _generic)(sc, R) if sc["kind"] != "unavailable" else {"ok": None, "why": "unavailable service"}
+    if det.get("harness_missing"):                   # the harness cannot see the outcome: never a pass, never Kino's fail
+        return {"status": "blocked", "why": "harness missing: " + det["harness_missing"], "stages": st, "deterministic": det}
     J = judge(sc, R)
     price = 0.0
     for c in R.get("price_cards") or []:

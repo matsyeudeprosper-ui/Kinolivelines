@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>MaisonPratique (boutique fictive) - Service après-vente</title></head><body>
+<p style="background:#fe9;padding:.4rem;font-size:.8rem">Page de test / test page (fictional organisation, Kino certification harness)</p>
+<h1>MaisonPratique (boutique fictive) - Service après-vente</h1>
+<p>Réponse sous 5 jours ouvrés. Joindre le numéro de commande (format MP-XXXXXX).</p>
+
+<form method="post" action="/maisonpratique-sav/submit" enctype="multipart/form-data">
+<label>Numéro de commande <input type="text" name="commande" required></label><br>
+<label>Email de la commande <input type="email" name="email" required></label><br>
+<label>Produit concerné <input type="text" name="produit"></label><br>
+<label>Problème <select name="probleme"><option>Produit endommagé</option><option>Produit manquant</option><option>Retard</option><option>Remboursement non reçu</option><option>Autre</option></select></label><br>
+<label>Vous souhaitez <select name="souhait"><option>Remboursement</option><option>Échange</option><option>Réparation</option></select></label><br>
+<label>Votre message<br><textarea name="message" rows="5" cols="60" required></textarea></label><br>
+<label>Photos <input type="file" name="photos"></label><br>
+<button type="submit">OK</button>
+</form>
+</body></html>

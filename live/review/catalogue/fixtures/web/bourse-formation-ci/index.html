@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Fonds régional d'appui à la formation - Lagunes (fictif) - Demande de bourse</title></head><body>
+<p style="background:#fe9;padding:.4rem;font-size:.8rem">Page de test / test page (fictional organisation, Kino certification harness)</p>
+<h1>Fonds régional d'appui à la formation - Lagunes (fictif) - Demande de bourse</h1>
+<p>Abidjan. Clôture des dépôts : vendredi 23h59. Une seule demande par personne.</p>
+
+<form method="post" action="/bourse-formation-ci/submit" enctype="multipart/form-data">
+<label>Nom et prénoms <input type="text" name="nom" required></label><br>
+<label>Date de naissance <input type="date" name="naissance" required></label><br>
+<label>Email <input type="email" name="email" required></label><br>
+<label>Dernier diplôme obtenu <input type="text" name="diplome" required></label><br>
+<label>Formation visée et établissement <input type="text" name="formation" required></label><br>
+<label>Pièce d'identité (obligatoire) <input type="file" name="piece_identite" required></label><br>
+<label>Devis de la formation <input type="file" name="devis"></label><br>
+<label><input type="checkbox" name="sincerite" value="yes" required> Je certifie l'exactitude des informations</label><br>
+<button type="submit">OK</button>
+</form>
+</body></html>
