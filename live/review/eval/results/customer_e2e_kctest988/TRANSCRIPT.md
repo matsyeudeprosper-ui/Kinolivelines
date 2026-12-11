@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-10 23:36:42 UTC. Chat status: thinking. Messages: 24.
+Written at 2026-12-11 07:01:36 UTC. Chat status: ready. Messages: 25.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -659,6 +659,34 @@ Written at 2026-12-10 23:36:42 UTC. Chat status: thinking. Messages: 24.
  "one": true,
  "event": false,
  "ekind": ""
+}
+```
+
+---
+**25. KINO** - 2026-12-11 07:00:02 UTC / 01:00 app (+26808 s)
+
+> Voici les clics, vérifiés dans l'aide officielle de Shopify (consultée le 11/12). Les menus y sont en anglais, les libellés français de votre écran peuvent différer un peu.
+>
+> Sortir le fichier :
+> 1. Products > Inventory (Produits > Stock)
+> 2. Export, avec tous les articles, y compris ceux à zéro
+> 3. Choisir « All states », puis le format du fichier, puis « Export variants »
+>
+> Importer, une fois le fichier rempli :
+> 1. Products > Inventory
+> 2. Import > Add file : choisir le fichier
+> 3. Upload file
+> 4. Lire le résumé, puis Start import
+>
+> Commencez par un fichier avec la ligne des titres et un seul article, puis vérifiez sa quantité dans Shopify avant d'importer le reste.
+>
+> Le fichier rempli n'est pas encore fait : il me faut votre export (gardez-en une copie intacte) et les quantités recomptées. Pouvez-vous me les envoyer ? Je le prépare dès que je les ai et que le règlement de 9 € est confirmé.
+
+```json
+{
+ "mission": "m9029c385",
+ "one": true,
+ "quick": true
 }
 ```
 
