@@ -2,7 +2,7 @@
  "id": "kctest988_1796944031563",
  "lang": "fr",
  "created": "2026-12-10T23:07:11Z",
- "status": "ready",
+ "status": "thinking",
  "robot": null,
  "robot_id": null,
  "rev": 0,
@@ -369,14 +369,24 @@
    "mission": "m9029c385",
    "one": true,
    "quick": true
+  },
+  {
+   "role": "ai",
+   "t": 1796988758,
+   "text": "Odile, les quatre fiches « copie » en brouillon (FO-0007, FO-0008, FO-0014 et EM-0018) sont bien à part de la comparaison. Vous n'avez rien à faire pour elles, sauf si l'une est en réalité un vrai article.\n\nPour les deux fichiers, 16 h ne tient plus à coup sûr : j'ai plus de travail devant moi que prévu, comptez plutôt vers 19 h. Pareil pour l'essai sur un article, il ne sera pas prêt avant 13 h. D'ici là, n'importez toujours rien.",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": true,
+   "ekind": "YOUR WORD IS OWED (the app's ledger, not a feeling):\n- 12 h ago you told them you would \"M"
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-11T09:19:14Z",
+ "updated": "2026-12-11T11:32:39Z",
  "mind": {
-  "pursuing": "tableau + fichier Shopify vers 16h ; grande éponge NV-0001, petite NV-0005 sauf correction ; carte cadeau et bons atelier à part pour le comptable",
-  "t": 1796979362.1218815
+  "pursuing": "prévenue : fichiers vers 19 h au lieu de 16 h ; reste à contrôler les colonnes de quantité, puis essai d'import sur un seul article",
+  "t": 1796988759.1266003
  },
  "held": [],
  "draft": "",
@@ -387,9 +397,9 @@
   {
    "id": "m9029c385",
    "title": "Stock Shopify",
-   "stage": "Stock valorisé, fichier d'import à contrôler",
+   "stage": "Fichiers prévus vers 19 h",
    "new": false,
-   "eta": 1796987925,
+   "eta": 1796988862,
    "status": "working",
    "watch": false,
    "t": 1796945585,
@@ -409,17 +419,14 @@
  "paypal_me": "",
  "test_pay": true,
  "decisions_v": [],
- "kst": {
-  "fr": "un peu soucieux",
-  "en": "a bit worried"
- },
- "km": "worried",
- "kwhy": "",
+ "kst": null,
+ "km": "focus",
+ "kwhy": "Two promised deliveries for member at risk: overbooked work pace puts them ~5h and ~7h past my stated times, with 127 st",
  "kf": {
-  "v": 0.84,
-  "e": 0.86,
+  "v": 0.83,
+  "e": 0.85,
   "tone": "uneasy",
-  "ti": 0.56
+  "ti": 0.65
  },
  "view": null,
  "luck": null,

@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-11 09:20:45 UTC. Chat status: ready. Messages: 34.
+Written at 2026-12-11 11:35:05 UTC. Chat status: thinking. Messages: 35.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -1041,6 +1041,23 @@ Written at 2026-12-11 09:20:45 UTC. Chat status: ready. Messages: 34.
  "mission": "m9029c385",
  "one": true,
  "quick": true
+}
+```
+
+---
+**35. KINO** - 2026-12-11 11:32:38 UTC / 05:32 app (+8004 s)
+
+> Odile, les quatre fiches « copie » en brouillon (FO-0007, FO-0008, FO-0014 et EM-0018) sont bien à part de la comparaison. Vous n'avez rien à faire pour elles, sauf si l'une est en réalité un vrai article.
+>
+> Pour les deux fichiers, 16 h ne tient plus à coup sûr : j'ai plus de travail devant moi que prévu, comptez plutôt vers 19 h. Pareil pour l'essai sur un article, il ne sera pas prêt avant 13 h. D'ici là, n'importez toujours rien.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": true,
+ "ekind": "YOUR WORD IS OWED (the app's ledger, not a feeling):\n- 12 h ago you told them you would \"M"
 }
 ```
 
