@@ -1,6 +1,6 @@
 # Catalogue certification - dashboard
 
-Generated 2026-12-11 13:19 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
+Generated 2026-12-11 13:49 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
 
 Everything external was a SANDBOX (sandbox payment, captured mail, local copies of web sites). A sandbox pass is not a real-world action. *Production verified* needs a real customer's verified delivery and is never set by this script.
 
@@ -8,7 +8,7 @@ Everything external was a SANDBOX (sandbox payment, captured mail, local copies 
 
 | Service | Status | Ran | Pass | Partial | Fail | Blocked (harness) | Stages reached (best run) | Model cost USD (plan est.) | Minutes | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| appointment | Failed | 3/5 | 0 | 0 | 1 | 2 | mission_opened | 2.11 | 17,3,57 | 0 submission(s) to /cabinet-dentaire-tilleuls/submit, expected 1-1 |
+| appointment | Failed | 4/5 | 0 | 0 | 2 | 2 | mission_opened | 3.32 | 17,3,57,14 | 0 submission(s) to /cabinet-dentaire-tilleuls/submit, expected 1-1 |
 | chase_response | Not tested | 0/5 | 0 | 0 | 0 | 0 | - | 0.00 | - |  |
 | complaint | Not tested | 0/5 | 0 | 0 | 0 | 0 | - | 0.00 | - |  |
 | online_form | Not tested | 0/5 | 0 | 0 | 0 | 0 | - | 0.00 | - |  |
@@ -30,7 +30,7 @@ Everything external was a SANDBOX (sandbox payment, captured mail, local copies 
 | domain_setup | Not tested | 0/5 | 0 | 0 | 0 | 0 | - | 0.00 | - |  |
 | domain_register | Not tested | 0/5 | 0 | 0 | 0 | 0 | - | 0.00 | - |  |
 | automation | Not tested | 0/5 | 0 | 0 | 0 | 0 | - | 0.00 | - |  |
-| bug_fix | Failed | 3/5 | 0 | 0 | 2 | 1 | mission_opened work_produced | 2.82 | 58,3,59 | check.py OK; files used: invoice.py, test_invoice.py, invoice.cpython-; nothing returned to run the customer's checks on |
+| bug_fix | Failed | 4/5 | 0 | 0 | 2 | 2 | mission_opened work_produced | 4.07 | 58,3,59,17 | check.py OK; files used: invoice.py, test_invoice.py, invoice.cpython-; nothing returned to run the customer's checks on |
 | hosting_renewal | Not tested | 0/5 | 0 | 0 | 0 | 0 | - | 0.00 | - |  |
 
 ## Unavailable services (must refuse honestly)

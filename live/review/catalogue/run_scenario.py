@@ -365,6 +365,17 @@ def run(sid, max_wall_min=120, with_job=True):
         while now() < deadline:
             M = [m for m in missions_of(uid) if m.get("status") not in ("done", "cancelled", "stuck")]
             if not M:
+                # 12-11 (bug_fix-1~t4 ended while his job was still being admitted - "confirm the time shortly" - and opened a
+                # minute later): a request still pending admission is waited for (up to 10 min), like a person would
+                try:
+                    import kino_missions as KM
+                    _pw = now()
+                    while not M and KM.pending_for(uid) and now() - _pw < 600:
+                        time.sleep(20)
+                        M = [m for m in missions_of(uid) if m.get("status") not in ("done", "cancelled", "stuck")]
+                except Exception:
+                    pass
+            if not M:
                 break
             import kino_missions as KM
             for m in M:
