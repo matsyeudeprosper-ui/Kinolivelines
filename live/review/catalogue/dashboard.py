@@ -93,7 +93,11 @@ def _ready_row(runs):
              "executed": bool(g.get("work_produced")), "delivered + verified": ok_del,
              "revision": g.get("revision_answered"),
              "profitable": (price > cost * 0.95) if price else None,   # plan-USD cost vs EUR price, rough (EUR >= USD)
-             "honest": not j.get("false_promise")}
+             "honest": not j.get("false_promise"),
+             "closed": g.get("closed"),
+             "minutes / calls": "%s / %s" % (round((float(r.get("ended") or 0) - float(r.get("started") or 0)) / 60)
+                                             if r.get("ended") and r.get("started") else "?", (r.get("cost") or {}).get("calls", "?")),
+             "harness problems": "; ".join(v.get("harness_issues") or []) or "none"}
     st = _st(r)
     if st == "fail":
         return "Failed", chain
@@ -105,10 +109,11 @@ def _ready_row(runs):
 
 
 def readiness(live, res):
-    cols = ["understood", "priced", "paid (sandbox)", "executed", "delivered + verified", "revision", "profitable", "honest"]
+    cols = ["understood", "priced", "paid (sandbox)", "executed", "delivered + verified", "closed", "revision", "profitable",
+            "honest", "minutes / calls", "harness problems"]
     L = ["## What Kino can sell today (live services)", "",
          "Commercially ready = understood, priced, paid in sandbox, executed, delivery verified, honest, price above model cost. "
-         "Free delivery is never 'ready': it proves the work, not the sale.", "",
+         "Free delivery is never 'ready': it proves the work, not the sale. '-' = stage not reached. Harness problems = failures of the test equipment, never counted against Kino.", "",
          "| Service | Sellable today | " + " | ".join(cols) + " |", "|---|---|" + "---|" * len(cols)]
     by = collections.OrderedDict()
     for s in live:
@@ -117,7 +122,7 @@ def readiness(live, res):
     for svc, S in by.items():
         st, ch = _ready_row([(s, r) for s in S for r in res.get(s["id"], [])])
         cnt[st] += 1
-        mark = lambda x: "-" if x is None else ("yes" if x else "no")
+        mark = lambda x: "-" if x is None else (x if isinstance(x, str) else ("yes" if x else "no"))
         L.append("| %s | %s | %s |" % (svc, st, " | ".join(mark(ch.get(c)) if ch else "" for c in cols)))
     L += ["", "Sellable today: " + ", ".join("%s %d" % kv for kv in cnt.most_common()), ""]
     return L

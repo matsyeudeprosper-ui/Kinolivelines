@@ -327,6 +327,8 @@ def send_file(app, cid, R, name, note=""):
 def take(R, got, t_sent):
     for m in got:
         role = m.get("role")
+        if role in ("user", "doc", "image", "show"):     # 12-11: the customer's own upload came back as a "kino" file
+            continue
         txt = m.get("text") or ""
         if role == "pay":
             txt = "[PRICE CARD %s]" % json.dumps(m.get("pay") or {}, ensure_ascii=False)[:400]
@@ -404,6 +406,7 @@ def run(sid, max_wall_min=120, with_job=True):
             take(R, wait_reply(app, cid, ts), ts)
             turns += 1
         if mv["done"]:
+            R["customer_done"] = True
             break
     R["talk_turns"] = turns
     # ---- the work: wake his job session after session, the customer reads what comes
@@ -424,6 +427,12 @@ def run(sid, max_wall_min=120, with_job=True):
                     pass
             if not M:
                 break
+            # 12-11 (efficiency audit: site_modify-1~t2 waited 45 min with no calls - the customer had said done, the file was
+            # delivered, his job sat "waiting"): customer done + every job only waiting on them = the end; kept as a finding
+            if R.get("customer_done") and all(m.get("status") == "waiting" for m in M):
+                R["blocked"].append({"t": now(), "why": "customer finished; job(s) left open as 'waiting' (not closed by Kino)",
+                                     "kino": True})
+                break
             import kino_missions as KM
             for m in M:
                 if m.get("status") != "waiting":
@@ -436,6 +445,8 @@ def run(sid, max_wall_min=120, with_job=True):
                 take(R, got, None)
                 mv = sim_turn(sc, R["transcript"], phase="work: Kino is doing the job; react only if his message needs it")
                 R["sim_notes"].append({"t": now(), "note": mv["note"], "pay": mv["pay"], "done": mv["done"]})
+                if mv["done"]:
+                    R["customer_done"] = True
                 if mv["pay"] and R["price_cards"] and not paid_once:
                     pay_sandbox(R, R["price_cards"][-1], outdir, app, cid)
                     paid_once = True

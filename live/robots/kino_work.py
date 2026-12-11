@@ -1338,7 +1338,9 @@ You can make things public on your own, under your own name, with nobody approvi
 - mission ("id" a client mission, "tell" a short update for that person in their language, about THIS JOB only - what they say in their chat (a question, a topic) is answered by you in the chat itself, never again in a tell (22/11: "Envie?" and "life after death" were answered twice) - it lands in their chat and on their
   phone; leave it out when there is nothing new for them - EXCEPT when a time you gave them has come or passed: then they
   hear from you anyway, short and true (where it stands, what you are doing about it, the new time), or - when THE PERSON NOW shows them away - held for their return with "later": true - silence after a promised
-  time is what makes a person feel dropped (22/11: a member waited past 14:30 and 17:00). And say the TRUE state: if the next
+  time is what makes a person feel dropped (22/11: a member waited past 14:30 and 17:00). Terms of an unpaid job are yours
+  to settle - free when you mean it, a price when it is fair - "terms": "free - <why>" or "quoted <price>" records what you
+  decided and told them. And say the TRUE state: if the next
   step waits on something only Matsy can unblock (an email waiting for his approval, a call he must make), say you are stuck
   on it and give a realistic time - not "waiting on the shop" when nothing reached the shop; no new "still waiting" every two
   hours with nothing new, and never a time in their night (22h-8h their time), "status" working|waiting|watching|done|stuck (a PAID
@@ -2037,7 +2039,7 @@ def _act0(j, person, W=None):
         # friend who found two machines sends them - you look before you think about buying. Found options go as cards.
         _tl = str(j.get("tell") or "")
         _px = re.findall(r"(?:[€$]\s?\d[\d.,]*|\d[\d\s.,]*\s?(?:€|eur\b|euros?\b|\$))", _tl, re.I)   # '129 €' and '€129' 
-        if len(_px) >= 2 and not j.get("choices") and str(j.get("cards")).lower() not in ("true", "1", "yes") \
+        if len(_px) >= 2 and not j.get("give") and not j.get("choices") and str(j.get("cards")).lower() not in ("true", "1", "yes") \
                 and not j.get("no_links"):
             return ("not sent yet: your update tells them about options you found (%s) without showing them. Send it again with "
                     "\"choices\" - one per option: \"<name> | <details> | <price> | ★ on your pick | <its link>\" - so they SEE the photos and "
@@ -2052,6 +2054,15 @@ def _act0(j, person, W=None):
             _jd = job_dir(str(j.get("id") or ""))
             for _g in _gl[:3]:
                 _gp = os.path.join(_jd, os.path.basename(str(_g or "")))
+                # 12-11 (efficiency audit: a finished site in his projects folder was refused, a copy step and a second send
+                # followed): a file of his own world, not another person's job, is copied into this job's folder
+                try:
+                    _src = os.path.realpath(str(_g or "").strip().strip('"'))
+                    if not os.path.isfile(_gp) and os.path.isabs(str(_g or "").strip().strip('"')) and os.path.isfile(_src)                             and (_src + "\\").lower().startswith(WORLD.lower() + "\\") and not _other_job(_src)                             and str(j.get("id") or ""):
+                        os.makedirs(_jd, exist_ok=True)
+                        __import__("shutil").copy2(_src, _gp)
+                except Exception:
+                    pass
                 # 2026-12-11 (catalogue bug_fix-1~t3: the corrected invoice.py was tested and ready, but "give" took pictures
                 # only - he told the customer it was sent, it never reached her): any finished file of the job's folder
                 if not (str(j.get("id") or "") and os.path.isfile(_gp)):
@@ -2075,6 +2086,8 @@ def _act0(j, person, W=None):
                                step=j.get("step") if isinstance(j.get("step"), (int, float)) else None,
                                cards=str(j.get("cards")).lower() in ("true", "1", "yes"),
                                later=str(j.get("later")).lower() in ("true", "1", "yes"),
+                               held_said=str(j.get("held_said")).lower() in ("true", "1", "yes"),
+                               terms=str(j.get("terms") or "")[:200],
                                choices_=j.get("choices") if isinstance(j.get("choices"), list) else None,
                                verified=str(j.get("verified") or ""),
                                objective=str(j.get("objective") or ""),

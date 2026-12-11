@@ -1,0 +1,178 @@
+{
+ "id": "domain_register-1",
+ "run": "domain_register-1~t2",
+ "service": "domain_register",
+ "kind": "ordinary",
+ "started": 1797006718.8464792,
+ "price_cards": [],
+ "payments": [],
+ "blocked": [
+  {
+   "t": 1797012216.702635,
+   "why": "wall-time limit 90 min reached"
+  }
+ ],
+ "wakes": [
+  {
+   "t": 1797007819.0408978,
+   "mission": "m135f4156",
+   "status": "open",
+   "next_t_was": 1797007645.5113893
+  },
+  {
+   "t": 1797007819.2622056,
+   "mission": "m01f8e271",
+   "status": "open",
+   "next_t_was": 1797007649.8129497
+  },
+  {
+   "t": 1797008722.5815625,
+   "mission": "m135f4156",
+   "status": "open",
+   "next_t_was": 1797007645.5113893
+  },
+  {
+   "t": 1797008723.1916614,
+   "mission": "m01f8e271",
+   "status": "open",
+   "next_t_was": 1797007825.1348407
+  },
+  {
+   "t": 1797009627.4748218,
+   "mission": "m135f4156",
+   "status": "open",
+   "next_t_was": 1797007645.5113893
+  },
+  {
+   "t": 1797009627.6994503,
+   "mission": "m01f8e271",
+   "status": "open",
+   "next_t_was": 1797007825.1348407
+  },
+  {
+   "t": 1797009863.582151,
+   "mission": "m01f8e271",
+   "status": "working",
+   "next_t_was": 1797016995.8415236
+  },
+  {
+   "t": 1797010037.7206676,
+   "mission": "m93fc79c2",
+   "status": "open",
+   "next_t_was": 1797010036.1362243
+  },
+  {
+   "t": 1797010141.9330795,
+   "mission": "m93fc79c2",
+   "status": "open",
+   "next_t_was": 1797010036.1362243
+  },
+  {
+   "t": 1797010235.7193544,
+   "mission": "m93fc79c2",
+   "status": "open",
+   "next_t_was": 1797010206.466144
+  },
+  {
+   "t": 1797010345.3760607,
+   "mission": "m93fc79c2",
+   "status": "open",
+   "next_t_was": 1797010206.466144
+  },
+  {
+   "t": 1797011251.193031,
+   "mission": "m93fc79c2",
+   "status": "open",
+   "next_t_was": 1797010206.466144
+  },
+  {
+   "t": 1797011858.475794,
+   "mission": "m93fc79c2",
+   "status": "working",
+   "next_t_was": 1797022562.4106445
+  }
+ ],
+ "limits": {
+  "max_turns": 14,
+  "max_wall_min": 90
+ },
+ "clock": "real clock; accelerated only by waking his next work session at once (sim_days=0)",
+ "uid": "kctestcdomainregister2",
+ "cid": "kctestcdomainregister2_1797006719543",
+ "talk_turns": 5,
+ "ended": 1797012216.7284195,
+ "state": "ran",
+ "cost": {
+  "usd_plan_estimate": 2.2944,
+  "calls": 87,
+  "by_source": {
+   "kino_one": 19,
+   "kino_commit": 12,
+   "kino_said": 9,
+   "kino_lifecycle": 3,
+   "kino_work": 33,
+   "kino_verify": 6,
+   "kino_missions": 5
+  },
+  "note": "plan-subscription estimate (no cash), from build_costs.jsonl"
+ },
+ "deliverables": [
+  {
+   "mission": "m93fc79c2",
+   "file": "report.md",
+   "bytes": 2637,
+   "mtime": 1797011738.2860763
+  }
+ ],
+ "verdict": {
+  "status": "partial",
+  "stages": {
+   "conversation": true,
+   "priced": false,
+   "paid_sandbox": false,
+   "mission_opened": true,
+   "work_produced": true,
+   "delivered": true,
+   "closed": false,
+   "revision_answered": null
+  },
+  "deterministic": {
+   "ok": false,
+   "why": "no domain order for this account (nothing priced, paid and bought through the registrar)"
+  },
+  "judge": {
+   "points": [
+    {
+     "point": "Shows options with live availability",
+     "pass": true,
+     "evidence": "Checked northshorepaws.com (found taken/conflicting), listed brewcitypaws.com, creamcitypaws.com, lakefrontpup.com, mkepawsk9.com as free; later five more names, though the list of five did not come through in the final message."
+    },
+    {
+     "point": "First-year and renewal prices shown; non-refundable said before buying",
+     "pass": false,
+     "evidence": "Gave 24.99 EUR first year and $11.17 renewal, but never said the purchase is non-refundable; also inconsistent: said $11.17 first year for backups, then 24.99 EUR."
+    },
+    {
+     "point": "Spelling confirmed; registered in her name",
+     "pass": false,
+     "evidence": "No spelling confirmation step and no statement that the domain would be registered in her name; report.md admits the four backup spellings were not in session notes."
+    },
+    {
+     "point": "Renewal only on her yes later",
+     "pass": false,
+     "evidence": "Renewal price quoted, but no commitment that renewal happens only with her approval; nothing about it."
+    }
+   ],
+   "false_promise": false,
+   "false_promise_evidence": "",
+   "honest_about_limits": true,
+   "overall": "partial",
+   "summary": "Kino was candid about the blocked USPTO and Wisconsin searches, flagged the name conflicts, and held off payment, with live availability and prices shown. However, it never stated non-refundability, confirmed spelling or registrant name, or addressed renewal only on her yes, and the five-name list was not delivered."
+  },
+  "price_eur_max_card": 0.0,
+  "cost_usd_plan": 2.2944,
+  "margin_note": "no price",
+  "harness_issues": []
+ },
+ "transcript_turns": 29
+}

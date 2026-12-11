@@ -25065,8 +25065,8 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         _imgs = sorted([f for f in os.listdir(_din) if time.time() - os.path.getmtime(os.path.join(_din, f)) < 3 * 86400]
                                        if os.path.isdir(_din) else [])[-6:]
                         if _imgs:
-                            _KMs.update(_ad["mid"], note="Images envoyées par la personne dans la conversation (3 derniers jours) : " +
-                                        " ; ".join(os.path.join(_din, f) for f in _imgs))
+                            _KMs.update(_ad["mid"], note="Fichiers envoyés par la personne dans la conversation (3 derniers jours) : " +
+                                        " ; ".join(os.path.join(_din, f) for f in _imgs), keep_time=True)
                     else:
                         _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=("Ce travail n'a pas encore démarré."
                                                                             if _rc().member_lang(c, "fr") != "en" else

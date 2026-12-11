@@ -410,22 +410,38 @@ def judge(sc, R):
 
 # ---------------------------------------------------------------- the verdict
 def stages(sc, R):
+    """12-11 (owner: "every certification stage must reflect actual evidence"): delivered = something actually reached the
+    customer (a file in the chat, or a link to a page that the sandbox host really serves); closed = he closed the job;
+    revision = only when a delivery happened, the customer then asked, and he delivered again after that ask - a reply
+    without a new delivery is not a revision done. Not reached -> None (never a pass)."""
     T = R.get("transcript") or []
     M = R.get("missions") or []
     P = R.get("payments") or []
+    hosted = ["http://127.0.0.1:8799/_hosted/%s/" % m.get("id") for m in M]
+
+    def _deliv(r):
+        if r.get("who") != "kino" or r.get("role") in ("user", "doc", "image", "show"):
+            return False
+        if r.get("file") or r.get("media"):
+            return True
+        return any(h in str(r.get("text") or "") for h in hosted)
+    D = [r["t"] for r in T if _deliv(r)]
     st = {
         "conversation": any(r["who"] == "kino" for r in T),
         "priced": bool(R.get("price_cards")),
         "paid_sandbox": any(p.get("ok") for p in P),
         "mission_opened": bool(M),
         "work_produced": bool(R.get("deliverables")),
-        "delivered": any(m.get("status") in ("done", "delivered", "completed") for m in M)
-                     and any(r["who"] == "kino" and (r.get("file") or "http" in str(r.get("text"))) for r in T),
+        "delivered": bool(D),
+        "closed": any(m.get("status") in ("done", "delivered", "completed") for m in M)
+                  and not any(m.get("status") in ("open", "working", "waiting", "watching") for m in M),
         "revision_answered": None,
+        # 12-11 (owner point 2): free is fine when it was decided - free with a reason or a price both pass, "nobody decided" fails
+        "terms_decided": (any(bool(m.get("terms") or m.get("paid") or float(m.get("eur") or 0) > 0) for m in M) if M else None),
     }
-    if sc.get("revision"):
-        asks = [r["t"] for r in T if r["who"] == "customer"]
-        st["revision_answered"] = bool(asks) and any(r["who"] == "kino" and r["t"] > asks[-1] for r in T)
+    if sc.get("revision") and D:
+        asks = [r["t"] for r in T if r["who"] == "customer" and r["t"] > D[0]]
+        st["revision_answered"] = (any(t > asks[0] for t in D) if asks else None)
     return st
 
 

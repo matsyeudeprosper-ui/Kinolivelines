@@ -1567,8 +1567,22 @@ def due(now=None):
     now = now or time.time()
     sync_paused(now)
     _qo = quick_on()
-    return gw_hold_back([m for m in _load()["missions"] if m["status"] in OPEN and float(m.get("next_t") or 0) <= now
-                         and not (_qo and quick_held(m, now))], now)     # 12-09: a job the quick lane holds is not the missions lane's
+    D = [m for m in _load()["missions"] if m["status"] in OPEN and float(m.get("next_t") or 0) <= now
+         and not (_qo and quick_held(m, now))]     # 12-09: a job the quick lane holds is not the missions lane's
+    try:                                       # 12-11: they came back while words were held for them -> due now, once
+        _hb = held_back_due(now)
+        if _hb:
+            _ids = {m["id"] for m in D}
+            with _LK:
+                D0 = _load()
+                for x in D0["missions"]:
+                    if x["id"] in {m["id"] for m in _hb}:
+                        x["held_woke_t"] = now
+                _save(D0)
+            D += [m for m in _hb if m["id"] not in _ids]
+    except Exception:
+        pass
+    return gw_hold_back(D, now)
 
 
 # ------------------------------------------------------------------ 2026-12-10 GOODWILL PAUSE (goodwill overshoot audit:
@@ -2022,10 +2036,13 @@ def understanding_block(m):
 
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
            choices_=None, verified="", objective="", done_when=None, road="", failed="", root_cause="", strategies=None,
-           experiment="", understanding=None, change=None, route=None, give=None, later=False):
+           experiment="", understanding=None, change=None, route=None, give=None, later=False, held_said=False, terms="", keep_time=False):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
+    if str(terms or "").strip():               # 12-11 (owner: free must be a choice, not what happens when nobody decided)
+        _tw = str(terms).strip()
+        _mut(lambda d: [x.__setitem__("terms", {"said": _tw[:200], "t": time.time()}) for x in d["missions"] if x["id"] == mid])
     # plan / step (2026-11-12, owner: "a check list - what is already done and what is left"): the job's 3-6 steps in
     # their words, and how many are done
     # objective / done_when / road / failed (2026-12-07, owner: ARCHITECTURE OF ADAPTIVE INTELLIGENCE - "understand the objective
@@ -2108,6 +2125,14 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                          "with the job now." % ("said go" if _aw.get("go") and not _aw.get("answered") else "answered",
                                                 str(_aw.get("quote") or "")[:300]))
     _held_msg = ""
+    if later and tell:                         # 12-11 (owner): what never waits - a delivery, an ending, a time already due
+        _mh = get(mid) or {}
+        _byh = float(_mh.get("by") or 0)
+        if give or status in ("done", "stuck", "cancelled") or (_byh and _byh - time.time() < 3600):
+            later = False
+            _held_msg = " - NOT held: %s never waits for their return, it went out now" % (
+                "a delivery" if give else ("the end of the job" if status in ("done", "stuck", "cancelled")
+                                           else "news at the time you gave them"))
     if later and tell and not give:            # 12-11 (owner): a word that can wait for them is kept for their return
         with _LK:
             D0 = _load()
@@ -2120,6 +2145,21 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                     _held_msg = " - your words are HELD for their return (not sent); your chat sees them when they come back"
                     tell = ""
                     break
+    _owed = bool((get(mid) or {}).get("held_tells")) or bool(held_said)
+    if held_said or (tell and not later):      # 12-11: owed words end only when told - his word on this job supersedes its
+        with _LK:                              # held ones; held_said = his message covered the person's held words
+            D0 = _load()
+            _m0 = next((x for x in D0["missions"] if x["id"] == mid), None)
+            if _m0 is not None:
+                _ch = False
+                for x in D0["missions"]:
+                    if x.get("held_tells") and (x["id"] == mid or (held_said and x.get("cid") == _m0.get("cid"))):
+                        x["log"].append({"t": time.time(), "kind": "note", "text": "held words told: " + " | ".join(
+                            str(h.get("text"))[:120] for h in x["held_tells"])[:400]})
+                        x["held_tells"] = []
+                        _ch = True
+                if _ch:
+                    _save(D0)
     out = {}
     _dupmsg = _held_msg
     if tell and not give:                      # 12-11 (file test): files handed over are news - never held as a repeat
@@ -2160,7 +2200,12 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 # passed in silence): near or past the time told to them, a report is news - never held
                 _by1 = float(_m1.get("by") or 0)
                 _near = bool(_by1) and _by1 - time.time() < 3600
-                if not _moved and not _ans and not _near and time.time() - float(_l1["t"]) < 20 * 3600:
+                # 12-11 (a customer's stock total was wrong; his correction, written twice, was held as "no step" and she
+                # kept the wrong figure): the guard is for "still waiting" said again - a report that says something new
+                # (a correction, a problem, a changed fact) is news even when the checklist did not move
+                if not (_moved or _ans or _near) and not _alike(tell, _l1.get("text") or "", 0.80):
+                    _moved = True
+                if not _moved and not _ans and not _near and not _owed and time.time() - float(_l1["t"]) < 20 * 3600:
                     _held = " ".join(str(tell).split())
                     note = ((note + " | ") if note else "") + "held for the card (no step since the last report, not answered): " + _held[:300]
                     if not stage:
@@ -2399,7 +2444,9 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 m["next_t"] = now + max(0.25, min(24 * 30, float(next_h))) * 3600
             except Exception:
                 pass
-        elif m["status"] in OPEN and not (tell or note or status):
+        elif m["status"] in OPEN and (keep_time or not (tell or note or status)):
+            # 12-11 (efficiency audit: an 'images received' note pushed a job due now to +1 h): a note from the system
+            # (keep_time) is not a step either
             # 2026-11-22 (watch: a member's washing machine slid to +24 h at 01:41 while Kino promised 'around 02:05'): a bare
             # card/stage touch ('what I'm doing now') is not a step - it leaves the schedule where it is
             pass
@@ -2762,19 +2809,33 @@ def time_block(m, now=None):
     return " ".join(L)
 
 
-def _held_open(m, msgs):
-    """held words not yet taken up: no reply of his came after a message of theirs that is newer than the word"""
-    out = []
-    for h in m.get("held_tells") or []:
-        ht = float(h.get("t") or 0)
-        took = False
-        for i, x in enumerate(msgs):
-            if x.get("role") == "user" and float(x.get("t") or 0) > ht:
-                if any(y.get("role") == "ai" and not y.get("mission") for y in msgs[i + 1:]):
-                    took = True
-                break
-        if not took:
-            out.append(h)
+def _held_open(m, msgs=None):
+    """12-11 (owner: "held messages remain outstanding responsibilities until their information has actually been
+    communicated - an unrelated conversation must not count"): held words stay owed until a word of his to them about that
+    job goes out (it supersedes them) or he says, in a mission action, that his message covered them (held_said)"""
+    return list(m.get("held_tells") or [])
+
+
+def _back_t(cid):
+    """when they last showed up: their last message or the last time they opened the chat"""
+    try:
+        c = json.load(open(os.path.join(HERE, "chats", cid + ".json"), encoding="utf-8"))
+    except Exception:
+        return 0.0
+    lu = max([float(x.get("t") or 0) for x in c.get("msgs") or [] if x.get("role") in ("user", "doc", "image", "show")] or [0])
+    return max(lu, float(c.get("seen_t") or 0))
+
+
+def held_back_due(now=None):
+    """jobs whose person came back after words were held for them: due now, once per return"""
+    out, cache = [], {}
+    for m in _load()["missions"]:
+        if m["status"] in OPEN and m.get("held_tells"):
+            if m["cid"] not in cache:
+                cache[m["cid"]] = _back_t(m["cid"])
+            bt = cache[m["cid"]]
+            if bt > min(float(h.get("t") or 0) for h in m["held_tells"]) and bt > float(m.get("held_woke_t") or 0):
+                out.append(m)
     return out
 
 
@@ -2807,13 +2868,18 @@ def person_now(cid, name=""):
     held = []
     for m in _load()["missions"]:
         if m.get("cid") == cid and m["status"] in OPEN:
-            held += [dict(h, _mid=m["id"]) for h in _held_open(m, msgs)]
+            held += [dict(h, _mid=m["id"]) for h in _held_open(m)]
     if held:
-        head += "\n  WORDS YOU HELD FOR THEIR RETURN (not sent yet): " + " ; ".join(
-            "[%s %s] %s" % (h["_mid"], _ago(float(h["t"])), str(h["text"])[:160]) for h in held[-6:])
-    head += ("\n  Whatever you send now lands on top of this, in their chat and as a push on their phone. A word for them can "
-             "also wait: in the mission action give \"later\": true with the tell - it is kept, not sent, and when they come "
-             "back your chat sees every held word and can say what matters in one go.")
+        _bk = max(lu, seen) > min(float(h["t"]) for h in held)
+        head += ("\n  WORDS YOU HELD FOR THEM, STILL OWED (%s): " % (
+            "THEY ARE BACK - these are still not told; tell them now, the ones still true, together in one message; once your "
+            "message covers them (or the conversation already did), add \"held_said\": true to that mission action"
+            if _bk else "they have not been back since")) + " ; ".join(
+            "[%s %s] %s" % (h["_mid"], _ago(float(h["t"])), str(h["text"])[:200]) for h in held[-8:])
+    head += ("\n  Whatever you send now lands on top of this, in their chat and as a push on their phone. While they are away, "
+             "a word that can wait may be kept for their return: \"later\": true with the tell. What never waits for them: "
+             "a finished deliverable, a change to a time you gave them, a real problem, a payment, a decision that has a "
+             "deadline - those go now, even if they are away.")
     return "THE PERSON NOW (all their jobs together, not just this one): " + head
 
 
@@ -2906,19 +2972,46 @@ def block(limit=6, only=None):
         except Exception:
             pass
         L.append("- %s for %s (%s%s, opened %s, status %s%s): %s%s\n  so far: %s%s" % (
-            m["id"], m.get("name") or m["uid"], ("PAID %.0f EUR" % m["eur"]) if m.get("paid") else "free",
+            m["id"], m.get("name") or m["uid"], ("PAID %.0f EUR" % m["eur"]) if m.get("paid") else (
+                ("free (%s)" % m["terms"]["said"][:80]) if m.get("terms") else "unpaid, terms not settled"),
             (", repeats every %.0f h" % m["repeat_h"]) if m.get("repeat_h") else "", _ago(m["t"]), m["status"],
             ", THEY WRITE IN %s - every tell and every choice to them in %s, whatever language this brief is in" % (
                 {"en": "ENGLISH", "fr": "FRENCH"}.get(m.get("lang", "fr"), str(m.get("lang")).upper()),
                 {"en": "ENGLISH", "fr": "FRENCH"}.get(m.get("lang", "fr"), str(m.get("lang")).upper())), m["what"], _adp, hist,
             ("\n  THE CONVERSATION NOW (what you - chat or another job - already told them; stay consistent, never "
-             "contradict it, never repeat it):\n  " + _conv.replace("\n", "\n  ")[-2500:]) if _conv else ""))
+             "contradict it, never repeat it):\n  " + _conv.replace("\n", "\n  ")[-2500:]) if _conv else "") + terms_line(m))
     if D:
         L.append("Each job has a folder of its own for its files: C:\\KinoWorld\\jobs\\<job id>\\ (these: %s). What you make for a "
                  "job goes there." % ", ".join(m["id"] for m in D))
     if _rest:
         L.append("(%d more job(s), of other people, wait for a session of their own - they are not part of this one.)" % _rest)
     return "\n".join(L)
+
+
+def terms_line(m):
+    """12-11 (owner: two technical jobs done free, no terms ever set - "free" was what happened when nobody decided; keep his
+    generosity, no forced charging): an open unpaid job whose terms he never settled shows him the plain facts - nearest
+    service of his catalogue and its price - and that free is his to choose. Facts, not an instruction."""
+    if m.get("status") not in OPEN or m.get("paid") or float(m.get("eur") or 0) > 0 or m.get("terms"):
+        return ""
+    ref = m.get("terms_ref")
+    if ref is None:
+        ref = ""
+        try:
+            import kino_catalogue as KC
+            L = KC.live()
+            sc = __import__("kino_recall").similar(m.get("what") or "", [x["en"] for x in L], timeout=4.0)
+            if sc:
+                i = max(range(len(sc)), key=lambda k: sc[k])
+                if sc[i] >= 0.45:
+                    ref = "%s, %s" % (L[i]["en"], KC._price(L[i]))
+            _mut(lambda d, _r=ref: [x.__setitem__("terms_ref", _r) for x in d["missions"] if x["id"] == m["id"]])
+        except Exception:
+            ref = ""
+    return (" | TERMS NOT SETTLED: you never said free or paid for this job%s%s. Free is yours to choose when you mean it; "
+            "whatever you decide, say it to them once and record it in a mission action as \"terms\": \"free - <why>\" or "
+            "\"quoted <price>\"" % (" (it opened from your own words, by your promise keeper)" if m.get("opened_by") == "promise" else "",
+                                   ("; nearest service in your catalogue: " + ref) if ref else ""))
 
 
 def chat_line(uid):
@@ -2967,13 +3060,13 @@ def chat_line(uid):
             if m["status"] in OPEN and m.get("held_tells"):
                 if _cc is None:
                     _cc = (json.load(open(os.path.join(HERE, "chats", m["cid"] + ".json"), encoding="utf-8")).get("msgs") or [])
-                for h in _held_open(m, _cc):
+                for h in _held_open(m):
                     _heldtxt += " [%s, %s] %s;" % (m["id"], _ago(float(h["t"])), str(h["text"])[:300])
     except Exception:
         _heldtxt = ""
-    return ("WORDS YOUR WORK DESK HELD FOR THEIR RETURN, while they were away (not sent yet - say what still matters, in your own "
-            "words, once, now that they are here):" + _heldtxt + "\n" if _heldtxt else "") + "; ".join("%s%s \"%s\" - %s%s%s" % ("" if m["status"] in OPEN else "ENDED ", m["id"], m["what"][:120], m["status"],
+    return ("WORDS YOUR WORK DESK HELD FOR THEIR RETURN, while they were away (not sent yet; your work desk tells them right "
+            "after they come back - you may already say what matters here, the desk sees this conversation):" + _heldtxt + "\n" if _heldtxt else "") + "; ".join("%s%s \"%s\" - %s%s%s" % ("" if m["status"] in OPEN else "ENDED ", m["id"], m["what"][:120], m["status"],
                                             (", last: " + m["log"][-1]["text"][:140]) if m["log"] else
                                             (" - JUST RECEIVED, starts within minutes (nothing found or sent yet - say what comes "
                                              "next and when, never that it is done)" if m["status"] in OPEN else ""),
-                                            _nx(m) + ((" | " + time_block(m)) if m["status"] in OPEN else "")) for m in ([x for x in M if x["status"] in OPEN] + _ended[-3:])[:8])
+                                            _nx(m) + ((" | " + time_block(m) + terms_line(m)) if m["status"] in OPEN else "")) for m in ([x for x in M if x["status"] in OPEN] + _ended[-3:])[:8])

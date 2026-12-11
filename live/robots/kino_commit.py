@@ -618,7 +618,7 @@ def harvest(uid, cid, say, q, pa, W, H, log=None, now=None):
                                 _wi = {}
                                 _jm = KMc.which_job(uid, cid, x["what"], info=_wi)
                             if _jm:
-                                KMc.update(_jm, note="also promised in the chat: %s" % x["what"][:200])
+                                KMc.update(_jm, note="also promised in the chat: %s" % x["what"][:200], keep_time=True)
                                 KMc.wake(_jm)
                                 KMc.promised_by(_jm, _hard_due(x))
                                 _adopt_job_due(x, _jm)
@@ -631,6 +631,7 @@ def harvest(uid, cid, say, q, pa, W, H, log=None, now=None):
                                             judge=lambda _u, _c, _t: None, goodwill=lambda _u: (True, ""), deadline=_hard_due(x))
                             _mid = _ad.get("mid") if _ad.get("ok") else None
                             if _mid:
+                                KMc._mut(lambda d, _i=_mid: [y.__setitem__("opened_by", "promise") for y in d["missions"] if y["id"] == _i])
                                 KMc.promised_by(_mid, _hard_due(x))
                                 _adopt_job_due(x, _mid)
                                 link(x["id"], "job", _mid, now=now)

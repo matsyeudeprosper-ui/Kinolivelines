@@ -90,8 +90,9 @@
    "paid_sandbox": false,
    "mission_opened": true,
    "work_produced": false,
-   "delivered": true,
-   "revision_answered": true
+   "delivered": false,
+   "closed": false,
+   "revision_answered": null
   },
   "deterministic": {
    "ok": false,
@@ -129,7 +130,10 @@
   "price_eur_max_card": 59.0,
   "cost_usd_plan": 1.2184,
   "margin_note": "price 59.00 EUR vs model cost 1.22 USD (plan estimate)",
-  "harness_note": "paid stage NOT Kino's: runner fetched the /pay/ page from the wrong server (404); fixed 12-11 (card button + paid record check); sandbox payment completed afterwards by hand at 17:5x UTC"
+  "harness_note": "paid stage NOT Kino's: runner fetched the /pay/ page from the wrong server (404); fixed 12-11 (card button + paid record check); sandbox payment completed afterwards by hand at 17:5x UTC",
+  "harness_issues": [
+   "payment: runner fetched the pay page from the wrong server, no sandbox money moved (fixed in runner 12-11)"
+  ]
  },
  "transcript_turns": 17
 }

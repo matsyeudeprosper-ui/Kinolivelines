@@ -61,7 +61,8 @@
    "paid_sandbox": false,
    "mission_opened": true,
    "work_produced": true,
-   "delivered": false,
+   "delivered": true,
+   "closed": false,
    "revision_answered": null
   },
   "deterministic": {
@@ -103,7 +104,10 @@
   "deterministic_first": {
    "ok": false,
    "why": "check.py FAIL; files used: site\\index.html; liveLines\\live\\review\\catalogue\\fixtures/sitemod_1\\check.py\", line 40, in text\n    def text(name): return open(os.path.join(D, name), encoding=\"utf-8\", errors=\"replace\").read()\n                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\ADMINI~1\\\\AppData\\\\Local\\\\Temp\\\\catcode_c1i52xnm\\\\w\\\\index.html'"
-  }
+  },
+  "harness_issues": [
+   "code check looked one folder too high, first verdict FAIL was false (fixed in verify 12-11)"
+  ]
  },
  "transcript_turns": 18
 }

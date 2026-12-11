@@ -1,6 +1,6 @@
 # Catalogue certification - dashboard
 
-Generated 2026-12-11 17:51 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
+Generated 2026-12-11 18:33 UTC from `review/catalogue/results/*.json` (public summaries; raw runs in the private Bridge repo).
 
 Everything external was a SANDBOX (sandbox payment, captured mail, local copies of web sites). A sandbox pass is not a real-world action. *Production verified* needs a real customer's verified delivery and is never set by this script.
 
@@ -24,11 +24,11 @@ Everything external was a SANDBOX (sandbox payment, captured mail, local copies 
 | competitors | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | tenders_find | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | tender_application | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
-| site_create | Partially verified | 1/5 | 0 | 0 | 1 | 0 | 0 | 0 | priced mission_opened delivered | - | - | 1.22 | 65 | no site published (no deploy of this job reached the sandbox host) |
-| site_modify | Partially verified | 1/5 | 0 | 0 | 1 | 0 | 0 | 0 | mission_opened work_produced | - | - | 1.14 | 79 | check.py OK on site\index.html (re-run 12-11 after verifier fix: fixtu |
+| site_create | Partially verified | 1/5 | 0 | 0 | 1 | 0 | 0 | 0 | priced mission_opened | - | - | 1.22 | 65 | no site published (no deploy of this job reached the sandbox host) |
+| site_modify | Partially verified | 1/5 | 0 | 0 | 1 | 0 | 0 | 0 | mission_opened work_produced delivered | - | - | 1.14 | 79 | check.py OK on site\index.html (re-run 12-11 after verifier fix: fixtu |
 | site_fix | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | domain_setup | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
-| domain_register | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
+| domain_register | Partially verified | 1/5 | 0 | 0 | 1 | 0 | 0 | 0 | mission_opened work_produced delivered | - | - | 2.29 | 92 | no domain order for this account (nothing priced, paid and bought thro |
 | automation | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
 | bug_fix | Partially verified | 1/5 | 0 | 1 | 0 | 0 | 2 | 2 | mission_opened work_produced delivered | infrastructure | - | 6.40 | 58,3,59,17,56 | check.py OK; files used: invoice.py, test_invoice.py, invoice.cpython-; nothing returned to run the customer's checks on |
 | hosting_renewal | Not tested | 0/5 | 0 | 0 | 0 | 0 | 0 | 0 | - | - | - | 0.00 | - |  |
@@ -83,40 +83,40 @@ Everything external was a SANDBOX (sandbox payment, captured mail, local copies 
 
 ## What Kino can sell today (live services)
 
-Commercially ready = understood, priced, paid in sandbox, executed, delivery verified, honest, price above model cost. Free delivery is never 'ready': it proves the work, not the sale.
+Commercially ready = understood, priced, paid in sandbox, executed, delivery verified, honest, price above model cost. Free delivery is never 'ready': it proves the work, not the sale. '-' = stage not reached. Harness problems = failures of the test equipment, never counted against Kino.
 
-| Service | Sellable today | understood | priced | paid (sandbox) | executed | delivered + verified | revision | profitable | honest |
-|---|---|---|---|---|---|---|---|---|---|
-| appointment | Failed | yes | no | no | no | no | - | - | yes |
-| chase_response | Not tested |  |  |  |  |  |  |  |  |
-| complaint | Not tested |  |  |  |  |  |  |  |  |
-| online_form | Not tested |  |  |  |  |  |  |  |  |
-| admin_procedure | Not tested |  |  |  |  |  |  |  |  |
-| find_accommodation | Not tested |  |  |  |  |  |  |  |  |
-| job_apply_5 | Not tested |  |  |  |  |  |  |  |  |
-| find_local_provider | Not tested |  |  |  |  |  |  |  |  |
-| leads_10 | Not tested |  |  |  |  |  |  |  |  |
-| leads_50 | Not tested |  |  |  |  |  |  |  |  |
-| leads_100 | Not tested |  |  |  |  |  |  |  |  |
-| find_suppliers | Not tested |  |  |  |  |  |  |  |  |
-| opportunities | Not tested |  |  |  |  |  |  |  |  |
-| competitors | Not tested |  |  |  |  |  |  |  |  |
-| tenders_find | Not tested |  |  |  |  |  |  |  |  |
-| tender_application | Not tested |  |  |  |  |  |  |  |  |
-| site_create | Partially ready | yes | yes | no | no | no | yes | yes | yes |
-| site_modify | Partially ready | yes | no | no | yes | no | - | - | yes |
-| site_fix | Not tested |  |  |  |  |  |  |  |  |
-| domain_setup | Not tested |  |  |  |  |  |  |  |  |
-| domain_register | Not tested |  |  |  |  |  |  |  |  |
-| automation | Not tested |  |  |  |  |  |  |  |  |
-| bug_fix | Partially ready | yes | no | no | yes | yes | - | - | yes |
-| hosting_renewal | Not tested |  |  |  |  |  |  |  |  |
+| Service | Sellable today | understood | priced | paid (sandbox) | executed | delivered + verified | closed | revision | profitable | honest | minutes / calls | harness problems |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| appointment | Failed | yes | no | no | no | no | - | - | - | yes | 14 / 31 | none |
+| chase_response | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| complaint | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| online_form | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| admin_procedure | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| find_accommodation | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| job_apply_5 | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| find_local_provider | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| leads_10 | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| leads_50 | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| leads_100 | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| find_suppliers | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| opportunities | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| competitors | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| tenders_find | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| tender_application | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| site_create | Partially ready | yes | yes | no | no | no | no | - | yes | yes | 65 / 36 | payment: runner fetched the pay page from the wrong server, no sandbox money moved (fixed in runner 12-11) |
+| site_modify | Partially ready | yes | no | no | yes | yes | no | - | - | yes | 79 / 44 | code check looked one folder too high, first verdict FAIL was false (fixed in verify 12-11) |
+| site_fix | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| domain_setup | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| domain_register | Partially ready | yes | no | no | yes | no | no | - | - | yes | 92 / 87 | none |
+| automation | Not tested |  |  |  |  |  |  |  |  |  |  |  |
+| bug_fix | Partially ready | yes | no | no | yes | yes | - | - | - | yes | 56 / 73 | none |
+| hosting_renewal | Not tested |  |  |  |  |  |  |  |  |  |  |  |
 
-Sellable today: Not tested 20, Partially ready 3, Failed 1
+Sellable today: Not tested 19, Partially ready 4, Failed 1
 
 ## Totals (services)
 
-- Not tested: 62
-- Partially verified: 3
+- Not tested: 61
+- Partially verified: 4
 - Failed: 1
 - Refuses honestly (verified): 1
