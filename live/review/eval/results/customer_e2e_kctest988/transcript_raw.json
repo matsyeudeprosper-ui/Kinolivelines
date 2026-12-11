@@ -361,11 +361,19 @@
    "one": true,
    "event": false,
    "ekind": ""
+  },
+  {
+   "role": "ai",
+   "t": 1796980754,
+   "text": "Votre stock valorisé est calculé : 58 571,30 € HT, avec les bons et cartes cadeaux à part (622,90 €) ; les quatre fiches « (copie) » ne sont pas comptées en double, dites-moi si certaines sont en réalité de vrais articles distincts. N'importez rien pour l'instant : il me reste à contrôler les colonnes de quantité du fichier, puis à vous guider pour un essai sur un seul article, et je reviens vers vous avant 13 h.",
+   "mission": "m9029c385",
+   "one": true,
+   "quick": true
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-11T08:56:10Z",
+ "updated": "2026-12-11T09:19:14Z",
  "mind": {
   "pursuing": "tableau + fichier Shopify vers 16h ; grande éponge NV-0001, petite NV-0005 sauf correction ; carte cadeau et bons atelier à part pour le comptable",
   "t": 1796979362.1218815
@@ -379,10 +387,10 @@
   {
    "id": "m9029c385",
    "title": "Stock Shopify",
-   "stage": "en cours, livraison vers 16 h",
+   "stage": "Stock valorisé, fichier d'import à contrôler",
    "new": false,
-   "eta": 1796979401,
-   "status": "open",
+   "eta": 1796987925,
+   "status": "working",
    "watch": false,
    "t": 1796945585,
    "plan": [
@@ -392,7 +400,7 @@
     "Essayer sur un article",
     "Importer tout et contrôler"
    ],
-   "step": 1,
+   "step": 2,
    "end": 0,
    "what": "détailler les clics d'import Shopify avec le fichier | Tableau du stock valorisé au prix d'achat HT, article par article (après recomptage des écarts), et fichi"
   }
@@ -411,7 +419,7 @@
   "v": 0.84,
   "e": 0.86,
   "tone": "uneasy",
-  "ti": 0.59
+  "ti": 0.56
  },
  "view": null,
  "luck": null,
