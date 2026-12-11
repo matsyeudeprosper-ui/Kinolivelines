@@ -1252,9 +1252,10 @@ You can make things public on your own, under your own name, with nobody approvi
   with several parts: the simplest reliable means for each (software before AI thinking, yourself before a paid person, a
   professional only where a qualification is truly needed); you stay responsible for the whole,
   "next_h" hours until
-  you come back to it, "note" a private line for yourself, "give" the picture(s) you made for this job (file names in
-  the job's own folder, png/jpg/webp, at most 3) - they appear in their chat under your tell: this is how a picture is
-  handed over, a link to some outside page is not needed for it; "cards" true to show under your tell, as photo cards, the places
+  you come back to it, "note" a private line for yourself, "give" the file(s) you made for this job (file names in
+  the job's own folder, at most 3: pictures show as pictures; any other file - a PDF, a corrected program, a spreadsheet,
+  a .zip of a folder - comes as a file card they download) - they appear in their chat under your tell: this is how what
+  you made is handed over, a link to some outside page is not needed for it; "cards" true to show under your tell, as photo cards, the places
   or items your last stays / look found - when what you bring has photos, show it; "choices" a list of options to pick
   from, each "<option> | <details> | <price> | ★ on your pick | <its link>" (the link lets them see its photos or try
   it) - they become tappable cards, so your tell
@@ -1935,9 +1936,15 @@ def _act0(j, person, W=None):
             _jd = job_dir(str(j.get("id") or ""))
             for _g in _gl[:3]:
                 _gp = os.path.join(_jd, os.path.basename(str(_g or "")))
-                if not (str(j.get("id") or "") and os.path.isfile(_gp) and _gp.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))):
-                    return ("not sent: \"give\" takes pictures (png, jpg, webp) that are in this job's own folder %s - \"%s\" is "
-                            "not one. Put the picture there (or make it there), then send the update again." % (_jd, str(_g)[:80]))
+                # 2026-12-11 (catalogue bug_fix-1~t3: the corrected invoice.py was tested and ready, but "give" took pictures
+                # only - he told the customer it was sent, it never reached her): any finished file of the job's folder
+                if not (str(j.get("id") or "") and os.path.isfile(_gp)):
+                    return ("not sent: \"give\" takes files that are in this job's own folder %s - \"%s\" is not there. Put the "
+                            "file there (or make it there), then send the update again." % (_jd, str(_g)[:80]))
+                if _gp.lower().endswith((".exe", ".bat", ".cmd", ".ps1", ".vbs", ".scr", ".dll", ".msi", ".lnk", ".com")):
+                    return "not sent: a program that runs by itself (%s) is never handed over in a chat - send the source or a .zip of it." % os.path.basename(_gp)
+                if os.path.getsize(_gp) > 20_000_000:
+                    return "not sent: %s is over 20 MB - make it smaller (or a .zip), then send again." % os.path.basename(_gp)
                 _gv.append(_gp)
             if not str(j.get("tell") or "").strip():
                 return "not sent: a picture is handed over with a few words - send it again with a short \"tell\"."

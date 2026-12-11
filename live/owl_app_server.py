@@ -18118,8 +18118,25 @@ def _reminder_tick():
                 except Exception:
                     pass
 
-                _gm = []                                # 2026-12-08: the pictures he hands over (kino_work mission "give")
+                _gm, _gf = [], []                       # 2026-12-08: the pictures he hands over (kino_work mission "give")
                 for _gp in (q.get("give") or [])[:3]:
+                    if not str(_gp).lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                        try:                            # 2026-12-11: any other file -> a file card to download
+                            import shutil as _GSh
+                            _gb = re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(str(_gp)))[-80:] or "file"
+                            _gn = "%s_give_%d_%s" % (q["cid"], int(time.time() * 1000) + len(_gf), _gb)
+                            os.makedirs(CHAT_IMG, exist_ok=True)
+                            _GSh.copyfile(_gp, os.path.join(CHAT_IMG, _gn))
+                            _gf.append({"role": "file", "file": _gn, "name": os.path.basename(str(_gp))[:80],
+                                        "kind": "give", "ref": "", "size": os.path.getsize(os.path.join(CHAT_IMG, _gn)),
+                                        "for_mission": q.get("mid")})
+                        except Exception as _ge:
+                            try:
+                                import kino_one as _KOg
+                                _KOg._log(q.get("cid"), "GIVE_FAILED", "%s %s" % (q.get("mid"), str(_ge)[:120]))
+                            except Exception:
+                                pass
+                        continue
                     try:
                         from PIL import Image as _GIm
                         _gi = _GIm.open(_gp).convert("RGB")
@@ -18135,7 +18152,7 @@ def _reminder_tick():
                         except Exception:
                             pass
 
-                def _put(cc, q=q, _gm=_gm):
+                def _put(cc, q=q, _gm=_gm, _gf=_gf):
                     _prev = next((m for m in reversed(cc.get("msgs") or []) if m.get("mission") == q["mid"]), None)
                     # 2026-11-22 (watch: the same two machine cards every 2 h): the same options already showing are not shown again
                     _lo = next((m for m in reversed(cc.get("msgs") or []) if m.get("role") == "opts"), None)
@@ -18158,6 +18175,10 @@ def _reminder_tick():
                         if q.get("cards"):                 # 2026-11-15 (owner): the desk shows what it found as cards too
                             cc.setdefault("msgs", []).append({"role": "opts", "t": int(time.time()), "kind": q.get("cards_kind"),
                                                               "dates": q.get("cards_dates"), "items": q["cards"]})
+                    for _f1 in _gf:                    # 2026-12-11: his files, as cards, right after his words
+                        if not any(m.get("file") == _f1["file"] for m in cc.get("msgs") or []):
+                            cc.setdefault("msgs", []).append(dict(_f1, t=int(time.time())))
+                            q["_quiet"] = False
                     if q.get("status") == "done" and q.get("ref"):
                         for m in cc.get("msgs") or []:
                             if m.get("role") == "pay" and (m.get("pay") or {}).get("ref") == q["ref"] and m["pay"].get("status") in ("paid", "trust"):
@@ -44159,7 +44180,13 @@ class H(BaseHTTPRequestHandler):
                     for m in _c.get("msgs") or []):
                 self._not_found()
             else:
-                self._send_file_fresh(os.path.join(CHAT_IMG, _f), "application/pdf" if _f.endswith(".pdf") else ("image/png" if _f.endswith(".png") else "image/jpeg"))
+                _fl = _f.lower()
+                if _fl.endswith((".pdf", ".png", ".jpg", ".jpeg", ".webp")):
+                    self._send_file_fresh(os.path.join(CHAT_IMG, _f), "application/pdf" if _fl.endswith(".pdf") else ("image/png" if _fl.endswith(".png") else "image/webp" if _fl.endswith(".webp") else "image/jpeg"))
+                else:                                  # 2026-12-11: a handed-over file (code, zip, sheet) is downloaded, never rendered
+                    _dn = next((m.get("name") for m in _c.get("msgs") or [] if m.get("file") == _f), "") or _f
+                    self._send_file_fresh(os.path.join(CHAT_IMG, _f), "application/octet-stream",
+                                          disposition='attachment; filename="%s"' % re.sub(r'[^A-Za-z0-9._-]+', "_", _dn)[:100])
         elif sub in ("atelier", "kinochat", "chat_get", "chat_list", "chat_ping"):
             # 2026-10-19 (owner): L'atelier - build a robot by chatting with the AI (Strategie members + admin, from disk)
             _ok = kino_ok(user)

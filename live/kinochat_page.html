@@ -1219,11 +1219,11 @@ document.addEventListener('click',function(e){var b=e.target.closest('[data-np]'
   else{if(w)w.close();toast(T('Paiement crypto indisponible pour l’instant.','Crypto payment unavailable right now.'))}}).catch(function(){b.disabled=false;if(w)w.close()})});
 // ---- 2026-11-08 (owner: "stand out from ChatGPT and Claude"): a paid job ends with a real file; "Mes missions" follows each job
 function fileUrl(f){return B+'chat_img?id='+encodeURIComponent(CID)+'&f='+encodeURIComponent(f)}
-function fileCard(m,i){var kb=Math.max(1,Math.round((m.size||0)/1024));
- return '<div class="m gap" data-i="'+i+'"><div class="filec"><div class="fi">PDF</div><div class="fn"><b>'+esc(m.name||'document.pdf')+'</b><small>'+kb+' Ko · '+T('prêt à envoyer','ready to send')+'</small></div>'+
+function fileCard(m,i){var kb=Math.max(1,Math.round((m.size||0)/1024)),xt=((m.name||'').match(/\.([A-Za-z0-9]{1,5})$/)||[0,'pdf'])[1].toUpperCase();
+ return '<div class="m gap" data-i="'+i+'"><div class="filec"><div class="fi">'+esc(xt)+'</div><div class="fn"><b>'+esc(m.name||'document.pdf')+'</b><small>'+kb+' Ko · '+T('prêt à envoyer','ready to send')+'</small></div>'+
   '<div class="fb"><a href="'+fileUrl(m.file)+'" target="_blank" rel="noopener">⬇️ '+T('Ouvrir','Open')+'</a><button data-fsh="'+esc(m.file)+'" data-fnm="'+esc(m.name||'document.pdf')+'">📤 '+T('Partager','Share')+'</button></div></div></div>'}
 document.addEventListener('click',function(e){var b=e.target.closest('[data-fsh]');if(!b)return;var f=b.dataset.fsh,nm=b.dataset.fnm;
- fetch(fileUrl(f)).then(function(r){return r.blob()}).then(function(bl){var fl=new File([bl],nm,{type:'application/pdf'});
+ fetch(fileUrl(f)).then(function(r){return r.blob()}).then(function(bl){var fl=new File([bl],nm,{type:/\.pdf$/i.test(nm)?'application/pdf':(bl.type||'application/octet-stream')});
   if(navigator.canShare&&navigator.canShare({files:[fl]}))return navigator.share({files:[fl],title:nm});window.open(fileUrl(f),'_blank')}).catch(function(){})});
 // 2026-12-10 (commercial model point 14): each order shows where its job is - stage and steps done
 function misProg(p){var j=(C.jobs||[]).filter(function(x){return x.id===p.mid||(x.order&&x.order.ref===p.ref)})[0];if(!j)return '';var P=j.plan||[],st=Math.min(j.step||0,P.length);if(j.status==='done')return '<div class="mr" style="opacity:.75">✔ '+T('Terminé','Done')+'</div>';return '<div class="mr" style="opacity:.75"><span>'+esc(j.stage||T('En cours','In progress'))+'</span>'+(P.length?'<span>'+st+'/'+P.length+' '+T('étapes','steps')+'</span>':'')+'</div>'}
