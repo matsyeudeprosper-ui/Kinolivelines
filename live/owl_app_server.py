@@ -25483,6 +25483,17 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 else:
                     def _wrun(task=v, uid=uid, _cid=cid, _user=user, _say=(say or "")):
                         r_ = _KWt.session(_rc().W, "kino", uid, log=os.path.join(DIR, "robots", "kino_work.log"), task=task)
+                        _tries = 0                     # 12-12 (watch): the lane was taken -> it was never run; wait for it
+                        while r_ is None and getattr(_KWt, "NOSTART", {}).get("on") == "busy" and _tries < 30:
+                            _tries += 1                # (up to 15 min) instead of "came back without a result" -> relaunch
+                            time.sleep(30)
+                            r_ = _KWt.session(_rc().W, "kino", uid, log=os.path.join(DIR, "robots", "kino_work.log"), task=task)
+                        if r_ is None:
+                            _ns = getattr(_KWt, "NOSTART", {}).get("on")
+                            r_ = {"summary": ("IT NEVER STARTED - nothing ran, it is not a failed run: %s. Relaunching now would "
+                                              "not start either." % ("no work room right now (the day's ceiling); it can run when "
+                                              "room reopens" if _ns == "room" else "your computer stayed busy with other work "
+                                              "for 15 min"))}
                         # 2026-12-05 (watch: owner asked "did you check the mails / socials?", Kino said "I'll tell you what's
                         # waiting", the job finished in 4 min - and the result only became a private urge; he never came back):
                         # the person who asked is waiting - the result comes back into THAT chat, like a look that came back

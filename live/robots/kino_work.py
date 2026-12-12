@@ -924,6 +924,10 @@ def _held_jobs():
 # answered "I'm dropping that" - but nothing could stop a running sitting, it went on). call_off(lane) is read at the top of
 # every step: the sitting ends there, says so in its summary, and does nothing more.
 CALL_OFF = {}
+# 12-12 (watch: a #travail export "came back" as "stopped without a result" 3 times in 2 min - it had never started, the lane
+# was taken; he relaunched it twice and wrote twice). Why a session did not start, per lane: "busy" (another sitting has the
+# lane - it frees soon) or "room" (the day's work room / paused thinking - it does not free in minutes).
+NOSTART = {}
 
 
 def call_off(lane="on", why=""):
@@ -3132,7 +3136,9 @@ def owed_words():
 def session(W, person, uid, log=None, task=None, project="", lane="on", care=None, why=None):
     """one work session -> summary dict or None (lane "on" = the main one, "lab" = the trading lab, side by side)"""
     _asked = bool(task)                        # given by a person (the chat's #travail), not chosen by him
+    NOSTART.pop(lane, None)
     if _BUSY[lane]:
+        NOSTART[lane] = "busy"
         return None
     try:                                       # 12-11 (owner point 4): actions a crashed worker left half-done become "uncertain"
         import kino_ops as _KOs                # and are reconciled where an automatic check exists, before any new step
@@ -3142,17 +3148,20 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
     try:                                       # 2026-12-04 (owner: faster replies): while his background thinking is paused the
         import robot_warm as _RWp              # session's brain call would be refused anyway - its world view (disk walks,
         if _RWp.bg_paused():                   # files, the day) was still built first, stealing time from real replies
+            NOSTART[lane] = "room"
             return None
         if _RWp.desk_resting():                # 2026-12-08: the same when the day's ceiling is reached and no off-plan brain
             import kino_spend_guard as _SGp    # can take the desk (29 sessions in a day started, built everything, did 0 steps)
             _rid, _why = _SGp.reserve("jobs", "sonnet", api=False)     # the widest lane: refused = nothing at the desk can run
             if _rid is None:
+                NOSTART[lane] = "room"
                 return None
             _SGp.release(_rid)
     except Exception:
         pass
     _ls =__import__("kino_state").lease("work_" + lane)    # 2026-12-05 (worker split): one session per lane across ALL processes
     if not _ls.take(wait=0):                                # (the lane can move between the app and a worker mid-session)
+        NOSTART[lane] = "busy"
         return None
     _BUSY[lane] = True
     CALL_OFF.pop(lane, None)                   # 12-12: a stop meant for an earlier sitting never ends this one
