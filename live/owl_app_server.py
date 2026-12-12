@@ -18095,14 +18095,15 @@ def _reminder_tick():
                     if len(_mine) >= 2 and _q.get("status") != "done" and not _q.get("give"):   # 12-11 (file test): a
                         _KMs.requeue(_q)                # handover is the deliverable itself - it never waits on pacing
                         continue
-                    # 2026-12-12 (owner: a member away 40 h had 10 unread messages, 7 of them job updates): while they have
-                    # not opened the chat since his last message, a progress update waits - the outbox keeps only the newest
-                    # one per job, so when they come back they find one update per job, not a pile. What needs them or IS
-                    # the work (finished job, files, payment, choices) still goes.
+                    # 2026-12-12 (owner: a member away 40 h had 10 unread messages, 7 of them job updates; then the
+                    # communication programme: judgement, one coherent message on return, nothing important withheld): while
+                    # they have not opened the chat since his last message, ORDINARY progress becomes owed words on its job
+                    # (kino_missions.hold_at_delivery) - his chat and desk see them and tell them together when they are
+                    # back, the job's next word supersedes them. His "now", files, choices, a price, an end, a question to
+                    # them, a time near or passed - those still go.
                     _sn = float(_cp.get("seen_t") or 0)
                     _unseen = [m for m in _M if m.get("role") == "ai" and float(m.get("t") or 0) > max(_sn, _lu)]
-                    if _unseen and _q.get("status") != "done" and not (_q.get("give") or _q.get("ref") or _q.get("cards")):
-                        _KMs.requeue(_q)
+                    if _unseen and _KMs.hold_at_delivery(_q):
                         continue
                 except Exception:
                     pass

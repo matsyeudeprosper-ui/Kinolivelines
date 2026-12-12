@@ -2229,7 +2229,7 @@ def understanding_block(m):
 
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
            choices_=None, verified="", objective="", done_when=None, road="", failed="", root_cause="", strategies=None,
-           experiment="", understanding=None, change=None, route=None, give=None, later=False, held_said=False, terms="", keep_time=False):
+           experiment="", understanding=None, change=None, route=None, give=None, later=False, held_said=False, terms="", keep_time=False, now_=False):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
@@ -2718,7 +2718,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 "cards": _shown if choices_ else ((_cards or {}).get("items")[:6] if _cards else None),
                 "cards_kind": "choice" if choices_ else (_cards or {}).get("kind"),
                 "cards_dates": (_cards or {}).get("dates"),
-                "give": [str(x) for x in (give or [])][:3]}     # 2026-12-08: pictures/files of the job's folder, under his words
+                "give": [str(x) for x in (give or [])][:3],     # 2026-12-08: pictures/files of the job's folder, under his words
+                "now": bool(now_)}                     # 12-12: his judgement - this must reach them now, even while away
         with _LK:
             try:
                 Q = json.load(open(OUTBOX, encoding="utf-8"))
@@ -3266,6 +3267,46 @@ def _back_t(cid):
     return max(lu, float(c.get("seen_t") or 0))
 
 
+def hold_at_delivery(q):
+    """2026-12-12 (owner, communication programme point 1/4/6: judgement, not a timer; holding a word never stops the work):
+    called by the app when a job report is about to land while the person has not opened the chat since his last message.
+    Ordinary progress becomes OWED words on the job (held_tells) - the same store his own "later" uses - so his chat sees
+    them, his desk folds them into ONE message when they come back (person_now / held_said), and the job's next word
+    supersedes them. What goes anyway (returns ""): his own "now" mark, files, a price/ref, choices, a finished / stuck /
+    cancelled job, a job waiting on THEM, or a time told to them within 3 h or passed. Facts only, no model call."""
+    if q.get("now") or q.get("give") or q.get("ref") or q.get("cards") or \
+            q.get("status") in ("done", "stuck", "cancelled", "waiting"):
+        return ""
+    now = time.time()
+    with _LK:
+        D0 = _load()
+        for m in D0["missions"]:
+            if m["id"] != q.get("mid"):
+                continue
+            if m["status"] not in OPEN or m["status"] == "waiting":
+                return ""
+            _by = float(m.get("by") or 0)
+            if _by and _by - now < 3 * 3600:
+                return ""
+            txt = str(q.get("text") or "")[:1500]
+            m.setdefault("held_tells", []).append({"t": now, "text": txt, "at": "delivery"})
+            m["held_tells"] = m["held_tells"][-10:]
+            qt = float(q.get("t") or now)
+            for x in reversed(m["log"]):       # the person was not told: the log says so (truth for "no news yet" checks)
+                if x.get("kind") == "tell" and 0 <= qt - float(x.get("t") or 0) < 900:
+                    x["kind"] = "held"
+                    x["held_at"] = "delivery"
+                    break
+            else:
+                m["log"].append({"t": now, "kind": "held", "text": txt[:300]})
+            m["log"].append({"t": now, "kind": "note", "text": "progress words kept for their return - they had not opened "
+                             "the chat since my last message; the job card keeps showing the work"})
+            m["log"] = m["log"][-60:]
+            _save(D0)
+            return "held"
+    return ""
+
+
 def held_back_due(now=None):
     """jobs whose person came back after words were held for them: due now, once per return"""
     out, cache = [], {}
@@ -3319,7 +3360,9 @@ def person_now(cid, name=""):
     head += ("\n  Whatever you send now lands on top of this, in their chat and as a push on their phone. While they are away, "
              "a word that can wait may be kept for their return: \"later\": true with the tell. What never waits for them: "
              "a finished deliverable, a change to a time you gave them, a real problem, a payment, a decision that has a "
-             "deadline - those go now, even if they are away.")
+             "deadline - those go now, even if they are away. Ordinary progress sent while they have not opened the chat "
+             "since your last message is kept for their return by itself; when YOU judge a word must reach them now (a "
+             "discovery that changes things, a problem, something they would want to know at once), add \"now\": true.")
     return "THE PERSON NOW (all their jobs together, not just this one): " + head
 
 
