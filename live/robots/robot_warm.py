@@ -1132,7 +1132,10 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
             if _od is not None:
                 return _od
     _wait_focus(log)
-    if getattr(_TL, "brain", None) == "openai" and time.time() > _OA_DOWN["until"] and _cash_ok():   # 2026-10-24 (Kino-O): through OpenAI
+    # 12-12 (owner point 5: "no repeated failed calls"; measured 182 failed OpenAI calls in 48 h, all "no credit", ~4 an hour):
+    # this path retried every 10 min while the shared set-aside list (hard_down, 6 h, all processes) said OpenAI cannot answer
+    if getattr(_TL, "brain", None) == "openai" and time.time() > _OA_DOWN["until"] and _cash_ok() and not hard_down("openai"):
+        _t0o = time.time()
         try:
             import robot_openai as _RO
             _r = _RO.ask_text(system, user, model, timeout, log, on_text)
@@ -1145,6 +1148,10 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
         # reply became "je n'ai pas reussi a l'assembler". A failed OpenAI call now falls through to the Claude brain;
         # after two failures in a row OpenAI is skipped for 10 minutes, then tried again.
         _OA_DOWN["n"] += 1
+        try:
+            _note_fail("openai", _t0o)         # a lasting cause (no credit, bad key) sets it aside for every process
+        except Exception:
+            pass
         if _OA_DOWN["n"] >= 2:
             _OA_DOWN["until"], _OA_DOWN["n"] = time.time() + 600, 0
     if getattr(_TL, "api", False) and time.time() > _RA_DOWN["until"] and not hard_down("claude_api") and _cash_ok():
