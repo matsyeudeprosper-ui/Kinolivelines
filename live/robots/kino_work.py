@@ -955,8 +955,9 @@ def mission2_now(now=None):
     try:
         import kino_missions as KMIS
         held = set(_held_jobs())
-        claimed = set((KMIS._load().get("sit_claims") or {}).keys())
-        D = [m for m in KMIS.due(now) if m["id"] not in held and KMIS._who(m) not in claimed]
+        _d = KMIS._load()
+        claimed = set(KMIS._live_claims(_d, now))      # 12-12 (owner point 4): claims are per job - the same person's
+        D = [m for m in KMIS.due(now) if m["id"] not in held and m["id"] not in claimed and not KMIS._waits_on(m, _d)]
         if not D:
             return False
     except Exception:
@@ -1019,6 +1020,113 @@ def quick_now(now=None):
         return Q[0]["id"] if Q else False
     except Exception:
         return False
+
+
+# 12-12 (owner point 4: "the scheduler explains why each idle worker is idle"): every pass, each client-work lane gets ONE
+# reason - working / no eligible assignment / ownership conflict / waiting on another job / capacity / provider / pacing /
+# switched off - with the time it started. robots/work_lanes.json (read by the watch and the status page); a reason that
+# lasts is visible as such (its "since").
+LANES_FILE = os.path.join(HERE, "work_lanes.json")
+_LANES_T = [0.0]
+
+
+def _lane_reasons(now):
+    import kino_missions as KMIS
+    out = {}
+    brains_down = False
+    if _fallback():
+        try:
+            import robot_warm as RWm
+            brains_down = not RWm.any_backup_ok()
+        except Exception:
+            brains_down = True
+    try:
+        _d = KMIS._load()
+        C = KMIS._live_claims(_d, now)
+        D = KMIS.due(now)
+    except Exception as e:
+        return {k: "other: the jobs store could not be read (%s)" % str(e)[:60] for k in ("mis", "mis2", "quick")}
+    held = set(_held_jobs())
+    free = [m for m in D if m["id"] not in C and m["id"] not in held and not KMIS._waits_on(m, _d)]
+    waiting = [m for m in D if KMIS._waits_on(m, _d)]
+
+    def jobs_reason():
+        if not D:
+            return "no eligible assignment: no job is due now"
+        if free:
+            return ""
+        if waiting and len(waiting) == len([m for m in D if m["id"] not in C and m["id"] not in held]):
+            return "waiting on another job: the due job(s) wait for one of the same person's unfinished jobs"
+        return "ownership conflict: every due job is held by another sitting (%d due)" % len(D)
+    # the first missions lane
+    if _BUSY.get("mis"):
+        out["mis"] = "working"
+    elif brains_down:
+        out["mis"] = "provider: every brain is down - work is kept and resumes by itself"
+    else:
+        r = jobs_reason()
+        if not r:
+            try:
+                _S = [x for x in _load().get("sessions") or [] if x.get("care") == "missions"]
+                r = "" if _spacing_ok(KMIS, free, _S, now) else "pacing: the next person's own spacing after their last sitting"
+            except Exception:
+                r = ""
+        out["mis"] = r or "starting"
+    # the second missions lane
+    if _BUSY.get("mis2"):
+        out["mis2"] = "working"
+    elif mis_slots() < 2:
+        out["mis2"] = "capacity: one missions slot configured (mis_slots)"
+    elif brains_down or _fallback():
+        out["mis2"] = "provider: no second sitting on a backup brain"
+    elif not _BUSY.get("mis") and not os.path.exists(os.path.join(HERE, "work_inflight_mis.json")):
+        out["mis2"] = "no eligible assignment: the first lane is free and takes the next job itself"
+    else:
+        r = jobs_reason()
+        if not r:
+            _S = [x for x in _load().get("sessions") or [] if x.get("care") == "missions" and x.get("slot") == "mis2"]
+            if _S and now - max(float(x["t"]) for x in _S) < MIS2_GAP:
+                r = "pacing: %d s between second sittings" % MIS2_GAP
+            elif not _plan_room_ok():
+                r = "capacity: plan usage at the brake (%d%%) or the work room is low" % int(MIS2_BRAKE * 100)
+        out["mis2"] = r or "starting"
+    # the quick lane
+    if _BUSY.get("quick"):
+        out["quick"] = "working"
+    elif not KMIS.quick_on():
+        out["quick"] = "switched off (quick_lane)"
+    elif brains_down:
+        out["quick"] = "provider: every brain is down"
+    else:
+        try:
+            out["quick"] = "starting" if KMIS.quick_due(now, skip=held) else "no eligible assignment: no quick job is ready"
+        except Exception as e:
+            out["quick"] = "other: %s" % str(e)[:60]
+    return out
+
+
+def lanes_note(now=None):
+    """-> {lane: {"why", "since"}}; written at most once a minute (called on every operations pass)"""
+    now = now or time.time()
+    if now - _LANES_T[0] < 60:
+        return None
+    _LANES_T[0] = now
+    try:
+        old = (json.load(open(LANES_FILE, encoding="utf-8")).get("lanes") or {})
+    except Exception:
+        old = {}
+    try:
+        cur = _lane_reasons(now)
+    except Exception as e:
+        cur = {"mis": "other: %s" % str(e)[:80]}
+    L = {k: {"why": v, "since": (old.get(k) or {}).get("since") if (old.get(k) or {}).get("why") == v else now} for k, v in cur.items()}
+    try:
+        tmp = LANES_FILE + ".tmp"
+        json.dump({"t": now, "lanes": L}, open(tmp, "w", encoding="utf-8"), indent=1)
+        os.replace(tmp, LANES_FILE)
+    except Exception:
+        pass
+    return L
 
 
 def quick_task(mid):
@@ -1544,7 +1652,9 @@ You can make things public on your own, under your own name, with nobody approvi
   hear from you anyway, short and true (where it stands, what you are doing about it, the new time), or - when THE PERSON NOW shows them away - held for their return with "later": true ("now": true when it must reach them at once even while they are away - a discovery, a problem) - silence after a promised
   time is what makes a person feel dropped (22/11: a member waited past 14:30 and 17:00). Terms of an unpaid job are yours
   to settle - free when you mean it, a price when it is fair - "terms": "free - <why>" or "quoted <price>" records what you
-  decided and told them. And say the TRUE state: if the next
+  decided and told them. "after": "<their other job id>" when this job can only go on once that one is finished (the same
+  site or file, a revision of it): two of your sittings can work one person's jobs side by side, and this keeps them apart.
+  And say the TRUE state: if the next
   step waits on something only Matsy can unblock (an email waiting for his approval, a call he must make), say you are stuck
   on it and give a realistic time - not "waiting on the shop" when nothing reached the shop; no new "still waiting" every two
   hours with nothing new, and never a time in their night (22h-8h their time), "status" working|waiting|watching|done|stuck (a PAID
@@ -2346,6 +2456,7 @@ def _act0(j, person, W=None):
                                now_=str(j.get("now")).lower() in ("true", "1", "yes"),
                                lang_ok=bool(j.get("_lang_ok")),
                                terms=str(j.get("terms") or "")[:200],
+                               after=(j.get("after") if isinstance(j.get("after"), (list, str)) else None),
                                choices_=j.get("choices") if isinstance(j.get("choices"), list) else None,
                                verified=str(j.get("verified") or ""),
                                objective=str(j.get("objective") or ""),
@@ -3350,7 +3461,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         try:                                   # 2026-12-07 MONETISATION V2: what a missions session costs is booked to the jobs it
             import robot_warm as _RWj, kino_missions as _KMj      # serves ("job" on each cost line; kino_economy splits it)
             if rec.get("care") == "missions":      # 2026-12-08 (owner review, point 5): one session = one person's jobs
-                if not _KMj.session_open():
+                # 12-12 (owner point 4): the first sitting leaves half of one person's jobs when a second one can run
+                if not _KMj.session_open(split=(lane == "mis" and mis_slots() >= 2 and _plan_room_ok())):
                     _no2 = True                # 12-11: no person claimed (all held, or the store failed) - it ends at once
             elif _qmid:                            # 2026-12-09 quick lane: one job, its person, its reservation
                 if not _KMj.session_open_for(_qmid):

@@ -2005,13 +2005,13 @@ def quick_claim(mid, now=None):
         if m is None or not m.get("quick") or m["status"] not in ("open", "working") or quick_running(m, now) \
                 or int(m["quick"].get("tries") or 0) >= QUICK_MAX_TRIES:
             return False
-        # 12-11 review point 2: ONE ownership rule for both lanes - the quick sitting claims the job's PERSON too; a person
-        # another live sitting holds is not taken (the quick job waits for the next pass)
+        # 12-11 review point 2: ONE ownership rule for both lanes. 12-12 (owner point 4): the rule is per JOB - the quick
+        # sitting claims this job; another sitting may work on the same person's OTHER jobs at the same time
         o = _who(m)
-        C = {k: c for k, c in (d.get("sit_claims") or {}).items() if _claim_live(c, now)}
-        if not o or (o in C and C[o].get("tok") != tok):
+        C = _live_claims(d, now)
+        if not o or (mid in C and C[mid].get("tok") != tok) or _waits_on(m, d):
             return False
-        C[o] = {"t": now, "tok": tok, "quick": mid}
+        C[mid] = {"t": now, "tok": tok, "o": o, "quick": mid}
         d["sit_claims"] = C
         m["quick_run"] = {"t": now}
         m["quick"]["tries"] = int(m["quick"].get("tries") or 0) + 1
@@ -2034,10 +2034,10 @@ def quick_renew(mid):
             return False
         o = _who(m)
         C = d.setdefault("sit_claims", {})
-        c = C.get(o)
+        c = C.get(mid)
         if not o or (c and c.get("tok") != tok and _claim_live(c)):
             return False
-        C[o] = {"t": time.time(), "tok": tok, "quick": mid}
+        C[mid] = {"t": time.time(), "tok": tok, "o": o, "quick": mid}
         m["quick_run"] = {"t": time.time()}
         return True
     try:
@@ -2254,7 +2254,7 @@ def understanding_block(m):
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
            choices_=None, verified="", objective="", done_when=None, road="", failed="", root_cause="", strategies=None,
            experiment="", understanding=None, change=None, route=None, give=None, later=False, held_said=False, terms="", keep_time=False, now_=False,
-           lang_ok=False):
+           lang_ok=False, after=None):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
@@ -2262,6 +2262,18 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
         _o, _m = getattr(_SES, "owner", None), get(str(mid or ""))   # person's job is never changed from a sitting that does
         if _m and (not _o or _who(_m) != _o):                 # not hold them
             return "not done: %s is another person's job - it has its own session" % mid
+        if _m and _held_other(_m["id"]):
+            return "not done: another sitting of yours is working on %s right now - leave it to that sitting" % mid
+    if after is not None:                      # 12-12 (owner point 4): this job waits until those of theirs are finished
+        _A = [str(a).strip() for a in (after if isinstance(after, list) else [after]) if str(a or "").strip()]
+
+        def _af(d):
+            M = {x["id"]: x for x in d["missions"]}
+            me = M.get(mid)
+            if not me:
+                return
+            me["after"] = [a for a in _A if a in M and a != mid and _who(M[a]) == _who(me)][:4]
+        _mut(_af)
     if str(terms or "").strip():               # 12-11 (owner: free must be a choice, not what happens when nobody decided)
         _tw = str(terms).strip()
         _mut(lambda d: [x.__setitem__("terms", {"said": _tw[:200], "t": time.time()}) for x in d["missions"] if x["id"] == mid])
@@ -2937,29 +2949,65 @@ def _sit_token():
     return "%d:%d" % (os.getpid(), threading.get_ident())
 
 
-def session_open():
+def _live_claims(d, now=None):
+    """the live JOB claims (job id -> {t, tok, o person, quick?}). Claims of the old per-person form (no "o") are dropped."""
+    return {k: c for k, c in (d.get("sit_claims") or {}).items() if isinstance(c, dict) and c.get("o") and _claim_live(c, now)}
+
+
+def _waits_on(m, d=None):
+    """12-12 (owner point 4, dependency awareness): -> the open job this one waits for ("after": set by him when this job can
+    only start once another of the same person's jobs is finished - the same site, the same file, a revision), else "" """
+    A = [a for a in (m.get("after") or []) if a and a != m.get("id")]
+    if not A:
+        return ""
+    M = {x["id"]: x for x in ((d or _load())["missions"])}
+    return next((a for a in A if a in M and M[a]["status"] in OPEN), "")
+
+
+def _held_other(mid, C=None):
+    """-> True when ANOTHER live sitting (another thread or process) holds this job"""
+    try:
+        C = _live_claims(_load()) if C is None else C
+    except Exception:
+        return True                            # the store cannot be read: assume held (fail closed)
+    c = C.get(mid)
+    return bool(c) and c.get("tok") != _sit_token()
+
+
+def session_open(split=False):
     """called by the work session itself, in its own thread, before its first step -> the person it works for.
-    12-11 (scheduler step 6, owner point 9): the person is CLAIMED under the store lock - a second sitting running at the
-    same time never takes the same person (it takes the next one, or nobody)."""
+    12-11 (scheduler step 6, owner point 9): claims are made under the store lock - two sittings never work the same job.
+    12-12 (owner point 4: "mission-level ownership, not person-level"): the claim is per JOB. The sitting takes one person's
+    free jobs (not held by another sitting, not waiting on an unfinished job of theirs); split=True (a second sitting can run)
+    -> it takes the first half, so the second sitting can work the same person's other jobs side by side.
+    The person stays the sitting's privacy screen: it never sees or touches anyone else's jobs."""
     D = _order(due())
     now = time.time()
     tok = _sit_token()
 
     def f(d):
-        C = {o: c for o, c in (d.get("sit_claims") or {}).items() if _claim_live(c, now) and c.get("tok") != tok}
-        o = _pick([m for m in D if _who(m) not in C])
-        if o:
-            C[o] = {"t": now, "tok": tok}
+        C = _live_claims(d, now)
+        mine = [k for k, c in C.items() if c.get("tok") == tok]
+        for k in mine:                         # a sitting holds only what it takes now
+            C.pop(k, None)
+        free = [m for m in D if m["id"] not in C and not _waits_on(m, d)]
+        o = _pick(free)
+        J = [m["id"] for m in free if _who(m) == o]
+        if split and len(J) >= 2:
+            J = J[:(len(J) + 1) // 2]
+        for j in J:
+            C[j] = {"t": now, "tok": tok, "o": o}
         d["sit_claims"] = C
-        return o
+        return o, J
     _SES.kind = "missions"                     # 12-11 production review: a missions sitting with NO claim sees no job at all
     _SES.quick = None
     try:
-        o = _mut(f)
+        o, J = _mut(f)
     except Exception:
-        o = None                               # fail safe: never an unprotected pick (was _pick(D) on a store error)
+        o, J = None, []                        # fail safe: never an unprotected pick (was _pick(D) on a store error)
     _TURN.update(o=o, n=(_TURN["n"] + 1) if _TURN["o"] == o else 1)
-    _SES.owner = o
+    _SES.owner = o or None
+    _SES.jobs = set(J) if o else set()
     return o
 
 
@@ -2999,12 +3047,16 @@ def sit_renew():
     if not o:
         return False                           # a sitting with no person holds nothing - it stops
 
+    J = set(getattr(_SES, "jobs", None) or ())
+
     def f(d):
         C = d.setdefault("sit_claims", {})
-        c = C.get(o)
-        if c and c.get("tok") != tok and _claim_live(c):
-            return False                       # someone else holds this person now
-        C[o] = {"t": time.time(), "tok": tok}
+        for j in J:
+            c = C.get(j)
+            if c and c.get("tok") != tok and _claim_live(c):
+                return False                   # another sitting holds one of this sitting's jobs now: it stops
+        for j in J:
+            C[j] = {"t": time.time(), "tok": tok, "o": o}
         return True
     try:
         return bool(_mut(f))
@@ -3015,12 +3067,16 @@ def sit_renew():
 
 def sit_release():
     """the sitting ended: its person is free for the next sitting at once"""
-    o, tok = getattr(_SES, "owner", None), _sit_token()
-    if o:
-        try:
-            _mut(lambda d: (d.get("sit_claims") or {}).pop(o, None) if ((d.get("sit_claims") or {}).get(o) or {}).get("tok") == tok else None)
-        except Exception:
-            pass
+    tok = _sit_token()
+
+    def f(d):
+        C = d.get("sit_claims") or {}
+        for k in [k for k, c in C.items() if isinstance(c, dict) and c.get("tok") == tok]:
+            C.pop(k, None)
+    try:
+        _mut(f)
+    except Exception:
+        pass
 
 
 def session_open_for(mid):
@@ -3030,12 +3086,13 @@ def session_open_for(mid):
     _SES.kind = "quick"
     o = _who(m) if m else None
     try:
-        c = (_load().get("sit_claims") or {}).get(o) or {}
+        c = (_load().get("sit_claims") or {}).get(mid) or {}
     except Exception:
         c = {}
     held = bool(o) and c.get("tok") == _sit_token() and _claim_live(c)
     _SES.owner = o if held else None
     _SES.quick = mid if held else None
+    _SES.jobs = {mid} if held else set()
     return _SES.owner
 
 
@@ -3043,6 +3100,7 @@ def session_close():
     _SES.kind = None
     _SES.owner = None
     _SES.quick = None
+    _SES.jobs = set()
 
 
 def _held_nobody():
@@ -3181,6 +3239,9 @@ def foreign_why(mid):
         return "another person's job - it has its own session, and nothing of it belongs in this one"
     if q and m["id"] != q:
         return "this quick sitting is for job %s only - the other job stays with the missions lane" % q
+    if getattr(_SES, "kind", None) in ("missions", "quick") and _held_other(m["id"]):
+        return ("another sitting of yours is working on this job right now (12-12: their jobs can run side by side) - leave it "
+                "to that sitting; nothing of it belongs in this one")
     if not q and quick_running(m):
         return "the quick lane is doing this job right now - leave it to that sitting"
     # 12-11 (owner scheduler review: "goodwill restrictions govern admission; accepted responsibilities stay protected"):
@@ -3220,7 +3281,14 @@ def session_ids():
     if _held_nobody():
         return []
     o = getattr(_SES, "owner", None)
-    return [m["id"] for m in due() if o is None or _who(m) == o]
+    try:
+        C = _live_claims(_load())
+    except Exception:
+        C = None
+    J = getattr(_SES, "jobs", None)
+    if getattr(_SES, "kind", None) == "missions" and J is not None:
+        return [m["id"] for m in due() if m["id"] in J]          # 12-12: the jobs this sitting claimed, nothing more
+    return [m["id"] for m in due() if o is None or (_who(m) == o and not _held_other(m["id"], C))]
 
 
 def _tz_for(uid):
@@ -3569,7 +3637,13 @@ def block(limit=6, only=None):
         if o is None:
             o = _pick(D)
         _rest = len([m for m in D if _who(m) != o])
-        D = [m for m in D if _who(m) == o][:limit]
+        try:
+            _C = _live_claims(_load())
+        except Exception:
+            _C = None
+        _J = getattr(_SES, "jobs", None)
+        D = [m for m in D if _who(m) == o and not _held_other(m["id"], _C)
+             and (_J is None or getattr(_SES, "kind", None) != "missions" or m["id"] in _J)][:limit]   # 12-12: its own jobs
     if not D:
         return ""
     L = []

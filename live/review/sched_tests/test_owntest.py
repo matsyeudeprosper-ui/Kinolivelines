@@ -37,11 +37,11 @@ print("store-fail", r)
 K._mut = orig
 
 # dead process claim is dropped; lost hold detected
-d = K._load(); d["sit_claims"] = {"u1": {"t": time.time(), "tok": "999999:1"}}; K._save(d)
+d = K._load(); d["sit_claims"] = {"a": {"t": time.time(), "tok": "999999:1", "o": "u1"}}; K._save(d)
 r = {}
 def dead():
     r['o'] = K.session_open()
-    d = K._load(); d["sit_claims"][r['o']] = {"t": time.time(), "tok": "%d:7" % os.getpid()}; K._save(d)
+    d = K._load(); d["sit_claims"]["a"] = {"t": time.time(), "tok": "%d:7" % os.getpid(), "o": r['o']}; K._save(d)
     r['renew_lost'] = K.sit_renew()
 t = threading.Thread(target=dead); t.start(); t.join()
 print("dead-claim", r)

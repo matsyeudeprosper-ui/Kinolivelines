@@ -76,7 +76,7 @@ for m in d["missions"]:
 K._save(d)
 def lost():
     R['l'] = K.quick_claim('a'); K.session_open_for('a')
-    d = K._load(); d["sit_claims"]["u1"] = {"t": time.time(), "tok": "%d:7" % os.getpid()}; K._save(d)
+    d = K._load(); d["sit_claims"]["a"] = {"t": time.time(), "tok": "%d:7" % os.getpid(), "o": "u1"}; K._save(d)
     R['l_renew'] = K.sit_renew(); K.session_close()
 th = threading.Thread(target=lost); th.start(); th.join()
 chk("lost quick hold -> renew False (stops)", R['l'] and R['l_renew'] is False)

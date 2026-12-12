@@ -29210,6 +29210,8 @@ def _ops_kino(pm, uid, ctx, now):
                              kwargs={"log": os.path.join(DIR, "robots", "kino_work.log"), "task": _KWk.quick_task(_qm),
                                      "project": "", "lane": "quick", "care": "quick",
                                      "why": "a small job someone is waiting for"}, daemon=True).start()
+        if pm == "kino" and hasattr(_KWk, "lanes_note"):   # 12-12 (owner point 4): why each idle lane is idle
+            threading.Thread(target=_KWk.lanes_note, args=(now,), daemon=True).start()
     except Exception:
         pass
     if pm == "kino" and now - _MAIL_T.get("t", 0) > 300:   # 2026-11-01 (kino_mail): his mailbox, every 5 min
