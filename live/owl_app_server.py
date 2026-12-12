@@ -18194,7 +18194,8 @@ def _reminder_tick():
                                                               "dates": q.get("cards_dates"), "items": q["cards"]})
                             q["_quiet"] = False            # report used to drop its cards - they come, and the phone rings
                     else:
-                        _chat_msg(cc, "ai", text=q["text"], mission=q["mid"], one=True, quick=True, **({"media": _gm} if _gm else {}))   # his own words from his work session: never re-judged
+                        _sv = _chat_msg(cc, "ai", text=q["text"], mission=q["mid"], one=True, quick=True, **({"media": _gm} if _gm else {}))
+                        q["_saved_text"] = (_sv or {}).get("text")  # 12-12: what the chat really keeps (bullets/bold cleaned); his own words, never re-judged
                         if q.get("cards"):                 # 2026-11-15 (owner): the desk shows what it found as cards too
                             cc.setdefault("msgs", []).append({"role": "opts", "t": int(time.time()), "kind": q.get("cards_kind"),
                                                               "dates": q.get("cards_dates"), "items": q["cards"]})
@@ -18248,7 +18249,11 @@ def _reminder_tick():
                     # 2026-11-22 (watch: a member's 11:51 report was drained and never appeared, no error anywhere): it is
                     # checked in the saved chat itself, and a report that is not there goes back to the outbox
                     _ck = json.load(open(_chat_path(q["cid"]), encoding="utf-8"))
-                    _landed = any(m.get("mission") == q["mid"] and str(m.get("text") or "")[:60] == str(q["text"])[:60]
+                    # 2026-12-12 (watch: one status report reached a member 4 times, 02:27-02:57 UTC): _chat_msg cleans the
+                    # text ("• " bullets, **bold**), so the raw text never matched the saved one -> "NOT LANDED", requeued,
+                    # sent again. Compare with what was really saved.
+                    _st = q.get("_saved_text") if q.get("_saved_text") is not None else q["text"]
+                    _landed = any(m.get("mission") == q["mid"] and str(m.get("text") or "")[:60] in (str(_st)[:60], str(q["text"])[:60])
                                   for m in (_ck.get("msgs") or [])[-30:])
                 except Exception as _ed:
                     _landed = False
