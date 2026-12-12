@@ -406,6 +406,60 @@ def _inside(path):
     return rp if (rp + "\\").lower().startswith(WORLD.lower() + "\\") else None
 
 
+FILES_MAX_S = 6.0           # 2026-12-12 (owner point 4, "faster file-search tools"; measured: quick sittings ran PowerShell
+FILES_MAX_HITS = 40         # greps over his world that hit the 120 s command limit): "files" looks in-process, with a time cap
+FILES_SKIP_DIRS = {"node_modules", ".git", "__pycache__", ".venv", "venv", "site-packages"}
+
+
+def files_search(root, name="", has="", other_job=None, now=None):
+    """-> text: the files under root (inside his world) whose name fits the pattern and/or that contain the literal text,
+    with the line numbers where it appears. A plain search tool (a literal string, like Ctrl+F), never a reading of meaning."""
+    import fnmatch
+    t0 = time.time()
+    pat = str(name or "").strip() or "*"
+    if not any(ch in pat for ch in "*?["):
+        pat = "*" + pat + "*"
+    needle = str(has or "")[:200]
+    nl = needle.lower()
+    hits, seen, cut = [], 0, False
+    for dp, dn, fn in os.walk(root):
+        dn[:] = [x for x in dn if x not in FILES_SKIP_DIRS and not (other_job and other_job(os.path.join(dp, x)))]
+        for f in fn:
+            if time.time() - t0 > FILES_MAX_S or len(hits) >= FILES_MAX_HITS:
+                cut = True
+                break
+            if not fnmatch.fnmatch(f.lower(), pat.lower()):
+                continue
+            p = os.path.join(dp, f)
+            seen += 1
+            if not needle:
+                try:
+                    hits.append("%s (%d KB)" % (p, os.path.getsize(p) // 1024))
+                except Exception:
+                    hits.append(p)
+                continue
+            try:
+                if os.path.getsize(p) > 3 * 1024 * 1024:
+                    continue
+                L = []
+                with open(p, encoding="utf-8", errors="ignore") as fh:
+                    for i, ln in enumerate(fh, 1):
+                        if nl in ln.lower():
+                            L.append("  %d: %s" % (i, ln.strip()[:160]))
+                            if len(L) >= 5:
+                                break
+                if L:
+                    hits.append(p + "\n" + "\n".join(L))
+            except Exception:
+                continue
+        if cut:
+            break
+    head = "%d match(es) for name %s%s under %s (%d files looked at, %.1f s)%s" % (
+        len(hits), pat, (" containing \"%s\"" % needle) if needle else "", root, seen, time.time() - t0,
+        " - STOPPED EARLY: narrow the folder or the name" if cut else "")
+    return head + ("\n" + "\n".join(hits) if hits else "")
+
+
 JOBS = os.path.join(WORLD, "jobs")           # 2026-12-08 (owner, privacy round 3: "separate mission workspaces"): one folder a job
 
 
@@ -1599,8 +1653,10 @@ can get), tidying and looking after your world, answering mail, writing. Small a
 result you did not see.
 
 Answer ONE JSON object per step and nothing else:
-{"thought": "one short sentence", "action": "run|write|read|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|touch|hear|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
- "cmd": "PowerShell command (run)", "path": "file path in your world (write/read/download)",
+{"thought": "one short sentence", "action": "run|write|read|files|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|touch|hear|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
+ "cmd": "PowerShell command (run)", "path": "file path in your world (write/read/download) / the folder to look in (files)",
+ "name": "files: a file-name pattern like *.html or invoice*", "has": "files: exact text to find inside the files (like Ctrl+F) -
+         much faster than a PowerShell search; it answers in seconds with the file and line numbers",
  "content": "short file content (write) - for a longer file (code, a report) leave it out and put the content BELOW the JSON,
             between a line ===FILE=== and a line ===END===",
  "text": "diary line (note) / what you did and what is next (done)",
@@ -2114,7 +2170,7 @@ VOICED = {"email": ("body", "an email"), "xhand": ("text", "a reply Matsy will p
 # 2026-12-05 (watch, 2nd time today): a mission opened in a TEST chat (kctest...) was worked like a real one - a helper task
 # to phone a real shop (H5, cancelled by hand) and a question to Matsy about a fake order. Owner: "ensure tests cannot contact
 # real people". For a test mission he may think, look things up and keep his notes; nothing leaves the machine and no one is asked.
-TEST_SAFE = ("run", "read", "write", "note", "search", "fetch", "download", "browse", "mission", "done", "find", "qa", "xsearch",
+TEST_SAFE = ("run", "read", "files", "write", "note", "search", "fetch", "download", "browse", "mission", "done", "find", "qa", "xsearch",
              "domain_check", "bench_find", "bench_status", "lab_idea", "lab_board", "audit", "scan", "images", "photos", "see", "touch", "hear")
 
 
@@ -2403,6 +2459,13 @@ def _act0(j, person, W=None):
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "w", encoding="utf-8").write(str(j.get("content") or ""))
         return "written: %s (%d characters)" % (p, len(str(j.get("content") or "")))
+    if a == "files":                       # 2026-12-12 (owner point 4): find files by name and/or the text inside, fast
+        root = _inside(j.get("path") or os.path.join(WORLD, "home"))
+        if not root or not os.path.isdir(root):
+            return "refused: give a folder inside your world (path)"
+        if _other_job(root):
+            return "refused: that folder is another person's job - it is opened only in a session for them"
+        return files_search(root, j.get("name"), j.get("has"), other_job=_other_job)
     if a == "read":
         p = _inside(j.get("path")) or _net_out(j.get("path"))
         if not p:
