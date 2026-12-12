@@ -154,6 +154,24 @@ def _xlog(line):
         pass
 
 
+HOLD_LOG_S = 3.0
+
+
+def _callers(n=4):
+    """the few functions that took the lock (outside the lock plumbing) - names only, for the hold log"""
+    try:
+        import sys as _s
+        f, out = _s._getframe(2), []
+        while f is not None and len(out) < n:
+            nm = f.f_code.co_name
+            if nm not in ("__enter__", "acquire", "_mut", "f", "_f", "<lambda>", "wrapper"):
+                out.append("%s:%s" % (os.path.basename(f.f_code.co_filename)[:-3], nm))
+            f = f.f_back
+        return " < ".join(out)
+    except Exception:
+        return "?"
+
+
 class XLock(object):
     def __init__(self, name, timeout=XLOCK_WAIT):
         self.name, self.timeout = str(name), timeout
@@ -208,20 +226,28 @@ class XLock(object):
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
     def acquire(self, blocking=True, timeout=-1):
+        _w0 = time.time()
         if not self._rl.acquire(blocking, timeout):
             return False
         if self._depth == 0:
+            _w = time.time() - _w0
+            if _w > 5:                         # 12-12 (speed audit): a wait behind another THREAD of this process was invisible
+                _xlog("WAIT_THREAD %s %.1fs (held by %s)" % (self.name, _w, getattr(self, "_by", "?")))
             try:
                 self._flock()
             except BaseException:
                 self._rl.release()
                 raise
+            self._t_hold, self._by = time.time(), _callers()
         self._depth += 1
         return True
 
     def release(self):
         self._depth -= 1
         if self._depth == 0:
+            _h = time.time() - getattr(self, "_t_hold", time.time())
+            if _h > HOLD_LOG_S:                # 12-12 (speed audit): who holds a shared store long - measured, not guessed
+                _xlog("HELD %s %.1fs by %s" % (self.name, _h, getattr(self, "_by", "?")))
             try:
                 self._funlock()
             except Exception as e:
