@@ -5,7 +5,9 @@ import { spawn } from "node:child_process"; import { writeFileSync, rmSync } fro
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", PORT = 9378;
 const [OUT, URL_, PRE, MODE = "look", EMAIL = "theo.test@example.com"] = process.argv.slice(2);
 if (!/^https:\/\/sandbox\.whop\.com\//.test(URL_)) { console.log("REFUSED: not a sandbox.whop.com URL"); process.exit(2); }
-const prof = `${OUT}/../whopprof_${Date.now()}`;
+// 12-12: the throwaway browser profile lives in the system temp folder, never next to the evidence (a leftover one was swept
+// into the private archive with the run folder when Edge still held its files at the cleanup)
+const prof = `${(await import("node:os")).tmpdir()}/whopprof_${Date.now()}`;
 const edge = spawn(EDGE, ["--headless=new", "--disable-gpu", "--no-first-run", `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, "--lang=fr-FR", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let u = null; for (let i = 0; i < 40 && !u; i++) { try { u = (await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()).webSocketDebuggerUrl } catch { await sleep(250) } }
@@ -61,4 +63,4 @@ if (MODE === "pay") {
   console.log("pay button", JSON.stringify(pay));
   if (pay && process.argv[7] !== "nosubmit") { await clickAt(pay.x, pay.y); for (let k = 0; k < 10; k++) { await sleep(3000); const h = await ev("location.href"); if (!/checkout\//.test(h) || k === 9) break } await shot("after_pay"); console.log("AFTER:", (await ev("location.href+' | '+document.body.innerText.slice(0,600)") || "").replace(/\s+/g, " ")) }
 }
-ws.close(); edge.kill(); await sleep(800); try { rmSync(prof, { recursive: true, force: true }) } catch { }; process.exit(0);
+ws.close(); edge.kill(); for (let i = 0; i < 10; i++) { await sleep(800); try { rmSync(prof, { recursive: true, force: true }); break } catch { } }; process.exit(0);
