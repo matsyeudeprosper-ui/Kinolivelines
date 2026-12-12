@@ -33,4 +33,13 @@ chk("same person, a request woke their job after the sitting -> goes", W._spacin
 chk("anyone, 10 s after the last sitting -> waits (30 s floor)",
     W._spacing_ok(fake("p2"), D, [{"t": now - 20, "s": 10, "src": "p1"}], now) is False)
 chk("same person after 600 s -> goes", W._spacing_ok(fake("p1"), D, [{"t": now - 800, "s": 100, "src": "p1"}], now) is True)
+# 12-12 young job: its first sittings in its first hour are spaced like a moving job
+Dy = [{"id": "a", "uid": "p1", "t": now - 900}, D[1]]
+Sy = [{"t": now - 300, "s": 150, "src": "p1"}]                    # its 1st sitting ended 150 s ago
+chk("young job, 2nd sitting 150 s after the 1st -> goes", W._spacing_ok(fake("p1"), Dy, Sy, now) is True)
+chk("young job, 100 s after -> waits (120)", W._spacing_ok(fake("p1"), Dy, [{"t": now - 200, "s": 100, "src": "p1"}], now) is False)
+S3 = [{"t": now - 800, "s": 100, "src": "p1"}, {"t": now - 600, "s": 100, "src": "p1"}, {"t": now - 300, "s": 150, "src": "p1"}]
+chk("young job after 3 sittings -> the 600 s guard is back", W._spacing_ok(fake("p1"), Dy, S3, now) is False)
+Do = [{"id": "a", "uid": "p1", "t": now - 4000}, D[1]]
+chk("job older than an hour -> 600 s guard", W._spacing_ok(fake("p1"), Do, Sy, now) is False)
 print("ALL OK" if ok else "SOME FAILED")

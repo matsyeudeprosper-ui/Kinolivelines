@@ -488,7 +488,9 @@ def acts_check(j, gives):
                        ", ".join(os.path.basename(g) for g in gives))
         if j.get("choices"):
             ext.append("OPTIONS SHOWN WITH THIS MESSAGE AS CARDS: %d" % len(j.get("choices") or []))
-        r = _KVa.action_claims(tell, _KVa.record(ext))
+        r = _KVa.action_claims(tell, _KVa.record(ext), lang=_KMa.their_lang(m) or "")
+        if r.get("lang_ok"):
+            j["_lang_ok"] = True                 # 12-12 speed: one model call checks claims AND language
         if r.get("ok"):
             return ""
         try:
@@ -838,6 +840,11 @@ def mission_now(now=None):
 MIN_GAP_S = 30
 SAME_PERSON_S = 600
 SAME_PERSON_MOVING_S = 120
+# 12-12 (owner: speed; measured on the last 3 days: a new job's first sitting set its objective at ~8 min, the next came at
+# ~20-26 min - the 600 s runaway guard held it because planning and research are not "moved"). A job in its first hour, for
+# its first YOUNG_SITTINGS sittings, cannot be a runaway yet: it is spaced like a moving job. After that the guard is back.
+YOUNG_S = 3600
+YOUNG_SITTINGS = 3
 
 
 def _spacing_ok(KMIS, D, S, now):
@@ -852,7 +859,9 @@ def _spacing_ok(KMIS, D, S, now):
         end = float(mine[-1]["t"]) + float(mine[-1].get("s") or 0)
         if any(KMIS._who(m) == P and (float(m.get("woke_t") or 0) > end or float(m.get("t") or 0) > end) for m in D):
             return True                        # something new for them since their last sitting: work ready = execute
-        gap = SAME_PERSON_MOVING_S if KMIS.last_sitting_moved() else SAME_PERSON_S
+        _young = any(KMIS._who(m) == P and now - float(m.get("t") or 0) < YOUNG_S
+                     and sum(1 for x in mine if float(x["t"]) >= float(m.get("t") or 0)) < YOUNG_SITTINGS for m in D)
+        gap = SAME_PERSON_MOVING_S if (_young or KMIS.last_sitting_moved()) else SAME_PERSON_S
         return now - end >= gap                # 13/11: 90 s let the lane run 56 sessions in 2 h - the guard stays per person
     except Exception:
         last = max([float(x["t"]) for x in S] or [0])
@@ -2313,6 +2322,7 @@ def _act0(j, person, W=None):
                                later=str(j.get("later")).lower() in ("true", "1", "yes"),
                                held_said=str(j.get("held_said")).lower() in ("true", "1", "yes"),
                                now_=str(j.get("now")).lower() in ("true", "1", "yes"),
+                               lang_ok=bool(j.get("_lang_ok")),
                                terms=str(j.get("terms") or "")[:200],
                                choices_=j.get("choices") if isinstance(j.get("choices"), list) else None,
                                verified=str(j.get("verified") or ""),

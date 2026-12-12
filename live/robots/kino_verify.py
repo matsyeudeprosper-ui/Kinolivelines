@@ -250,10 +250,11 @@ report", "I'll book it once you say yes", "it should be ready tomorrow"), a ques
 fact about the world that is not his action. Only a PAST or PRESENT-PERFECT success ("sent", "it's booked", "you now have
 it", "done") can be unsupported. When unsure whether a sentence claims completion, it does not.
 Answer ONE JSON object: {"unsupported": [{"claim": "<as written, short>", "missing": "<what the record lacks, a few words>"}],
-"ok": true | false} - ok false when any claim is unsupported."""
+"ok": true | false, "lang_ok": true | false} - ok false when any claim is unsupported. lang_ok: true when the message is
+written in THEIR LANGUAGE given below (names, links and quoted words in other languages do not count), false otherwise."""
 
 
-def action_claims(text, evidence, ask_json=None, models=("haiku", "sonnet")):
+def action_claims(text, evidence, ask_json=None, models=("haiku", "sonnet"), lang=""):
     """2026-12-11 (owner: "never tell a customer something has been sent, booked, purchased, completed or delivered without
     actual evidence of that action succeeding" - catalogue: a fixed program 'sent' that never reached her, a slot 'booked'
     that was only seen). Before his words reach a customer: each completed-action claim in them, checked by another mind
@@ -264,14 +265,17 @@ def action_claims(text, evidence, ask_json=None, models=("haiku", "sonnet")):
         if ask_json is None:
             import robot_warm as W
             ask_json = lambda s, u: W.ask_json(s, u, models=models, timeout=60, log=LOG, warm=False)
-        j = ask_json(ACTS_SYSTEM, "THE MESSAGE HE IS ABOUT TO SEND:\n<<<\n%s\n>>>\n\nTHE RECORD (oldest first):\n%s\n\nJSON only." % (
-            str(text)[:2000], str(evidence)[-12000:] or "(the record is empty)"))
+        j = ask_json(ACTS_SYSTEM, "THEIR LANGUAGE (ISO code): %s\n\nTHE MESSAGE HE IS ABOUT TO SEND:\n<<<\n%s\n>>>\n\nTHE RECORD "
+                     "(oldest first):\n%s\n\nJSON only." % (str(lang or "unknown"), str(text)[:2000],
+                                                             str(evidence)[-12000:] or "(the record is empty)"))
         if not isinstance(j, dict) or "ok" not in j:
             _log("acts did not run")
             return out
         un = [{"claim": str(x.get("claim") or "")[:200], "missing": str(x.get("missing") or "")[:200]}
               for x in (j.get("unsupported") or []) if isinstance(x, dict) and str(x.get("claim") or "").strip()][:5]
         out.update(ran=True, ok=not un, unsupported=un)
+        if lang and j.get("lang_ok") is True:   # 12-12 speed: the words are already theirs - no separate translation call
+            out["lang_ok"] = True
         _log("acts ok=%s unsupported=%s | %s" % (out["ok"], un, " ".join(str(text).split())[:160]))
     except Exception as e:
         _log("acts error %s" % str(e)[:200])

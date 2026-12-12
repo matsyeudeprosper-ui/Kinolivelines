@@ -563,6 +563,26 @@ def remember_options(mid, items):
     _mut(f)
 
 
+def their_lang(m, chat=None):
+    """12-12: the language their words reach them in - the model's reading of their last message (any ISO code). The app's
+    member_lang folds everything into en/fr for its templates: a Spanish speaker's job news was translated into French."""
+    try:
+        import kino_ear as _KEt
+        _cd = _KEt.member_code(m.get("uid"), m.get("cid"))
+        if _cd:
+            return _cd
+    except Exception:
+        pass
+    _lg = m.get("lang")
+    try:
+        import robot_chat as RCl
+        chat = chat if chat is not None else json.load(open(os.path.join(HERE, "chats", m["cid"] + ".json"), encoding="utf-8"))
+        _lg = RCl.member_lang(chat, _lg or "fr")
+    except Exception:
+        pass
+    return _lg
+
+
 def _in_their_lang(text, lang):
     """2026-11-21 (watch: a member writes English, his washing-machine update went out in French - the desk ran on a backup brain
     that ignored 'their language'): an update in the wrong language is translated before it lands; on any doubt, as written"""
@@ -2233,7 +2253,8 @@ def understanding_block(m):
 
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
            choices_=None, verified="", objective="", done_when=None, road="", failed="", root_cause="", strategies=None,
-           experiment="", understanding=None, change=None, route=None, give=None, later=False, held_said=False, terms="", keep_time=False, now_=False):
+           experiment="", understanding=None, change=None, route=None, give=None, later=False, held_said=False, terms="", keep_time=False, now_=False,
+           lang_ok=False):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
@@ -2742,13 +2763,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             except Exception:
                 _cards = None
         _shown = (choices(choices_) if choices_ else ((_cards or {}).get("items")[:6] if _cards else None))
-        _lg = out.get("lang")
-        try:                                   # 06/12 (watch): the language they write in NOW wins
-            import robot_chat as RCl
-            _lg = RCl.member_lang(json.load(open(os.path.join(HERE, "chats", out["cid"] + ".json"), encoding="utf-8")), _lg or "fr")
-        except Exception:
-            pass
-        tell = _in_their_lang(tell, _lg)
+        if not lang_ok:                        # 12-12 speed: the claim check already saw these words are in their language
+            tell = _in_their_lang(tell, their_lang(out))     # 06/12 (watch): the language they write in NOW wins
         try:
             import kino_one as _KOt
             tell = _KOt.local_times(tell, out.get("uid"))
