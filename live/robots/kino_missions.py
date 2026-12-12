@@ -3505,6 +3505,12 @@ def person_now(cid, name=""):
         head += "\n  " + _KVGr.reach_text(c.get("uid") or "")
     except Exception:
         pass
+    try:                                       # 2026-12-12 (one voice, point 5): the same book of promised work his chat sees
+        _ow = __import__("kino_commit").owed_line(c.get("uid"))
+        if _ow:
+            head += "\n  " + _ow.replace("\n", "\n  ")
+    except Exception:
+        pass
     if held:
         _bk = max(lu, seen) > min(float(h["t"]) for h in held)
         head += ("\n  WORDS YOU HELD FOR THEM, STILL OWED (%s): " % (
@@ -3519,6 +3525,19 @@ def person_now(cid, name=""):
              "since your last message is kept for their return by itself; when YOU judge a word must reach them now (a "
              "discovery that changes things, a problem, something they would want to know at once), add \"now\": true.")
     return "THE PERSON NOW (all their jobs together, not just this one): " + head
+
+
+def owed_brief(cid):
+    """2026-12-12 (one voice, point 5): one short line for his unprompted moments (inner voice): the words about their jobs
+    he still owes them, so a quiet moment can be the right time to bring them - or clearly not. Facts only."""
+    H = []
+    for m in _load()["missions"]:
+        if m.get("cid") == cid and m["status"] in OPEN:
+            H += [(m.get("what") or m["id"], h) for h in _held_open(m) if h.get("state", "pending") == "pending"]
+    if not H:
+        return ""
+    return ("WORDS YOU STILL OWE THEM about their jobs (%d, oldest %s; your work desk tells them together when they are back): %s"
+            % (len(H), _ago(min(float(h["t"]) for _, h in H)), " ; ".join("[%s] %s" % (str(w)[:40], str(h["text"])[:140]) for w, h in H[-4:])))
 
 
 def block(limit=6, only=None):

@@ -229,6 +229,8 @@ check("important not superseded by progress", any("landlord" in h["text"] for h 
       "%d owed: %s" % (len(w.owed()), [h["text"][:20] for h in w.owed()]))
 pn = K.person_now(w.cid)
 check("desk sees the owed warning", "landlord" in pn, "person_now has it" if "landlord" in pn else "missing")
+ob = K.owed_brief(w.cid)
+check("inner voice sees the owed warning (one voice)", "landlord" in ob, ob[:90])
 
 # 5. completed job: the final report lands, its owed words are told, the done report always goes (even when busy)
 w = World("done")

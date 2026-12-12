@@ -28365,6 +28365,12 @@ def _inner_clock_once():
                            _eng_t,
                            c.get("thread") or "-", json.dumps(c.get("later") or [], ensure_ascii=False)[:400],
                            json.dumps((_KM.load().get("mood") or {}), ensure_ascii=False)[:160], _inner_block(uid)))
+                try:                                     # 2026-12-12 (one voice): what he still owes them about their jobs + how
+                    import kino_missions as _KMo         # they like to hear from him - the same record his desk and chat read
+                    import kino_voice_gate as _KVGi
+                    ctx += "\n" + "\n".join(x for x in (_KMo.owed_brief(cid), _KVGi.reach_text(uid)) if x)
+                except Exception:
+                    pass
                 d = _KM.inner_decide(ctx)
             except Exception:
                 d = None
