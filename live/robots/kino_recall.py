@@ -77,7 +77,31 @@ def _unpack(b, dim):
     return list(struct.unpack("%df" % dim, b))
 
 
+_CALM = [0.0]
+
+
+def _calm():
+    """12-12 (speed audit, measured): during an embedding burst the local model took ~5 of the 8 cores and every work
+    sitting, reply and store lock of the app waited behind it (locks held 20-50 s, released in the same second across
+    processes). The model runs below normal priority: it uses the free CPU, never the CPU a sitting or a reply needs.
+    Set again every 10 min (Ollama restarts its runner by itself)."""
+    if time.time() - _CALM[0] < 600:
+        return
+    _CALM[0] = time.time()
+
+    def run():
+        try:
+            import subprocess
+            subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Process ollama*,llama-server -ErrorAction SilentlyContinue"
+                            " | ForEach-Object { if ($_.PriorityClass -ne 'BelowNormal') { $_.PriorityClass = 'BelowNormal' } }"],
+                           capture_output=True, timeout=60, creationflags=0x08000000)
+        except Exception:
+            pass
+    threading.Thread(target=run, daemon=True).start()
+
+
 def _ollama(texts, timeout):
+    _calm()
     # keep_alive -1: the model stays loaded (~1.2 GB RAM, owner OK 21/11) - a cold load is 9 s, longer than a reply can wait
     body = json.dumps({"model": OLLAMA_MODEL, "input": [_norm(t) for t in texts], "keep_alive": -1}).encode("utf-8")
     rq = urllib.request.Request(OLLAMA, data=body, headers={"Content-Type": "application/json"})

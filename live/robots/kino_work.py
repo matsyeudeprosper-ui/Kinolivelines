@@ -579,6 +579,9 @@ def diary(text):
         pass
 
 
+_WSIZE = [0.0, 0.0]
+
+
 def _world_view():
     """what is in his world, briefly"""
     L = []
@@ -589,9 +592,10 @@ def _world_view():
         except Exception:
             items = []
         L.append("%s: %s" % (sub, ", ".join(items) or "(empty)"))
-    try:
-        size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(WORLD) for f in fs) / 1e6
-        L.append("size of your world: %.0f MB" % size)
+    try:                                       # 12-12 (speed audit, py-spy: a 2.2 s walk of every file at each sitting's
+        if time.time() - _WSIZE[0] > 3600:     # start): the size is measured once an hour - it moves slowly
+            _WSIZE[:] = [time.time(), sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(WORLD) for f in fs) / 1e6]
+        L.append("size of your world: %.0f MB" % _WSIZE[1])
     except Exception:
         pass
     try:                                       # 2026-11-03: fields people brought you that you do not understand well yet

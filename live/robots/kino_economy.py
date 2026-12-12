@@ -91,15 +91,74 @@ def member_of(tag):
 _LC = {}
 
 
+_LC_LK = threading.Lock()
+
+
+def _row(j):
+    return {"t": float(j.get("t") or 0), "usd": j.get("usd"), "tag": j.get("tag"), "job": j.get("job"), "m": j.get("m"),
+            "api": j.get("api")}
+
+
+def _tail_from(path, off):
+    """-> (parsed lines written after byte `off`, the offset after the last COMPLETE line) - a line still being written
+    is left for the next read"""
+    with open(path, "rb") as f:
+        f.seek(off)
+        buf = f.read()
+    end = buf.rfind(b"\n")
+    if end < 0:
+        return [], off
+    out = []
+    for l in buf[:end].split(b"\n"):
+        try:
+            out.append(json.loads(l))
+        except Exception:
+            continue
+    return out, off + end + 1
+
+
 def _lines(path, since):
-    """cost lines newer than `since` - parsed once (only t/usd/tag/job kept), reused 2 min for every narrower window"""
-    now = time.time()
-    hit = _LC.get(path)
-    if hit and hit[1] <= since and now - hit[0] < 120:
-        return [j for j in hit[2] if j["t"] >= since]
-    rows = [{"t": float(j.get("t") or 0), "usd": j.get("usd"), "tag": j.get("tag"), "job": j.get("job"), "m": j.get("m"), "api": j.get("api")} for j in _raw_lines(path, since)]
-    _LC[path] = (now, since, rows)
-    return rows
+    """cost lines newer than `since` (only t/usd/tag/job/m/api kept).
+    12-12 (speed audit, py-spy on the live app: a quarter of its CPU was re-parsing this 35 MB log - 4.7-6 s a window, for
+    1/7/14/30/60 days, every 2-10 min, some inside replies): parsed ONCE, then only the bytes written since are read.
+    The figures are the same lines as before - nothing is estimated, nothing skipped."""
+    with _LC_LK:
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            return []
+        st = _LC.get(path)
+        if st is None or since < st["since"] or size < st["off"]:      # first read, a wider window, or a new file
+            with open(path, "rb") as f:
+                f.seek(0, 2)
+                size = f.tell()
+            rows = [_row(j) for j in _raw_lines(path, since)]
+            # the backward read stops at `size`; a last line still being written (no newline yet) is read next time
+            try:
+                with open(path, "rb") as f:
+                    f.seek(max(0, size - 65536))
+                    tail = f.read(size - max(0, size - 65536))
+                cut = tail.rfind(b"\n")
+                off = size - (len(tail) - cut - 1) if cut >= 0 else size
+            except Exception:
+                off = size
+            if off < size:                     # the unfinished last line was parsed only if it is already whole JSON:
+                try:                           # then it is read again from `off` - not counted twice
+                    json.loads(tail[cut + 1:])
+                    rows = rows[:-1]
+                except Exception:
+                    pass
+            st = {"since": since, "off": off, "rows": rows}
+            _LC[path] = st
+        elif size > st["off"]:
+            new, st["off"] = _tail_from(path, st["off"])
+            st["rows"].extend(_row(j) for j in new)
+        floor = time.time() - 61 * 86400       # what no window reads any more is let go
+        if st["since"] < floor and st["rows"] and st["rows"][0]["t"] < floor:
+            st["rows"] = [j for j in st["rows"] if j["t"] >= floor]
+            st["since"] = floor
+        R = st["rows"]
+    return [j for j in R if j["t"] >= since]
 
 
 def _raw_lines(path, since):
