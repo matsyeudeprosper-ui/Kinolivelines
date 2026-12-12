@@ -425,14 +425,32 @@
    "size": 1897,
    "for_mission": "m9029c385",
    "t": 1797004473
+  },
+  {
+   "role": "ai",
+   "t": 1797060304,
+   "text": "Correction sur le stock valorisé : 7 références manquaient dans la version précédente (EM-0012, EM-0023, FO-0002, FO-0012, PN-0011, PN-0012, TB-0002). Elles sont maintenant dans le fichier ci-joint. J'ai revérifié : chaque valeur = quantité × prix d'achat HT, et le total en bas (60 944,31 € HT, 1 826 pièces) est bien égal à la somme des lignes. Quatre copies en doublon (FO-0014, FO-0007, FO-0008, EM-0018) ne sont pas comptées. Le fichier d'import n'a pas changé : vous pouvez toujours faire le test sur un article, puis m'écrire ce que vous voyez dans Shopify.",
+   "mission": "m9029c385",
+   "one": true,
+   "quick": true
+  },
+  {
+   "role": "file",
+   "file": "kctest988_1796944031563_give_1797060304001_stock_valorise_complet.csv",
+   "name": "stock_valorise_complet.csv",
+   "kind": "give",
+   "ref": "",
+   "size": 5036,
+   "for_mission": "m9029c385",
+   "t": 1797060304
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-11T15:54:33Z",
+ "updated": "2026-12-12T07:25:04Z",
  "mind": {
-  "pursuing": "Odile prévenue clairement : essai et fichiers vers 19 h, remboursement possible si elle le demande ; ne pas réécrire avant livraison sauf si elle répond.",
-  "t": 1796988926.343233
+  "pursuing": "Odile : fichiers livrés, elle doit faire l'essai sur un article. Il est 1h chez elle, j'attends son réveil. À vérifier avant : les 7 références de la caisse (EM-0012, EM-0023, FO-0002, FO-0012, PN-001",
+  "t": 1797033876.1176548
  },
  "held": [
   {
@@ -451,9 +469,9 @@
   {
    "id": "m9029c385",
    "title": "Stock Shopify",
-   "stage": "Fichiers prêts, test sur un article à faire",
+   "stage": "Stock valorisé complet remis, test d'import à faire",
    "new": false,
-   "eta": 1797047648,
+   "eta": 1797103470,
    "status": "waiting",
    "watch": false,
    "t": 1796945585,
@@ -478,12 +496,12 @@
   "en": "in a good mood ☀️"
  },
  "km": "happy",
- "kwhy": "your replies are coming slowly {\"reply_s\": 39.1}",
+ "kwhy": "the disk of the machine you live on is nearly full {\"free_gb\": 9.1}",
  "kf": {
-  "v": 0.8,
-  "e": 0.4,
-  "tone": "warm",
-  "ti": 0.49
+  "v": 0.86,
+  "e": 0.99,
+  "tone": "uneasy",
+  "ti": 0.27
  },
  "view": null,
  "luck": null,
@@ -574,7 +592,7 @@
  },
  "can_undo": false,
  "kc_clear_t": 0,
- "tour_done": true,
+ "tour_done": false,
  "acct": {
   "market": "BTCUSD",
   "can": false,

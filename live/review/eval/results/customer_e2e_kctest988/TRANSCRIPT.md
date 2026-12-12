@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-11 15:55:49 UTC. Chat status: ready. Messages: 40.
+Written at 2026-12-12 07:26:01 UTC. Chat status: ready. Messages: 42.
 
 ---
 **1. KINO** - 2026-12-10 23:08:04 UTC / 17:08 app
@@ -1125,6 +1125,33 @@ Written at 2026-12-11 15:55:49 UTC. Chat status: ready. Messages: 40.
  "kind": "give",
  "ref": "",
  "size": 1897,
+ "for_mission": "m9029c385"
+}
+```
+
+---
+**41. KINO** - 2026-12-12 07:25:04 UTC / 01:25 app (+55831 s)
+
+> Correction sur le stock valorisé : 7 références manquaient dans la version précédente (EM-0012, EM-0023, FO-0002, FO-0012, PN-0011, PN-0012, TB-0002). Elles sont maintenant dans le fichier ci-joint. J'ai revérifié : chaque valeur = quantité × prix d'achat HT, et le total en bas (60 944,31 € HT, 1 826 pièces) est bien égal à la somme des lignes. Quatre copies en doublon (FO-0014, FO-0007, FO-0008, EM-0018) ne sont pas comptées. Le fichier d'import n'a pas changé : vous pouvez toujours faire le test sur un article, puis m'écrire ce que vous voyez dans Shopify.
+
+```json
+{
+ "mission": "m9029c385",
+ "one": true,
+ "quick": true
+}
+```
+
+---
+**42. FILE** - 2026-12-12 07:25:04 UTC / 01:25 app (+0 s)
+
+```json
+{
+ "file": "kctest988_1796944031563_give_1797060304001_stock_valorise_complet.csv",
+ "name": "stock_valorise_complet.csv",
+ "kind": "give",
+ "ref": "",
+ "size": 5036,
  "for_mission": "m9029c385"
 }
 ```
