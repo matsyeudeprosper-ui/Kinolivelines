@@ -3352,7 +3352,13 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         if desk_paused() and lane != "owner":
             # 2026-11-29 (owner: "pause all heavy desk work while we complete development projects, then switch it back on"):
             # only his development, members' jobs (missions) and friends run; an order from Matsy (#travail) always runs
-            _keep = (nt or {}).get("care") in ("friends", "missions", "bounty", "owed", "agenda") or care in ("friends", "missions", "bounty", "owed", "quick") or \
+            # 2026-12-12 (owner: "Unlock Kino's commercial life immediately - allow MARKET TIME through the desk pause"; review
+            # every rule that blocks his professional life): making himself known (market), his own posts (wall), answering
+            # people who wrote to him (replies - was picked, marked seen, then skipped) and his weekly look back (he learns
+            # from what won and lost) all run through the pause. Still paused: the trading lab and heavy development.
+            _keep = (nt or {}).get("care") in ("friends", "missions", "bounty", "owed", "agenda", "market", "wall") or \
+                care in ("friends", "missions", "bounty", "owed", "quick", "replies", "market", "wall") or \
+                "weekly look back" in str((nt or {}).get("why") or "") or \
                 bool((nt or {}).get("agenda_key")) or \
                 str(project or "").strip().lower() == "my development" or (task and not care and lane == "on") or \
                 (not hunt_paused() and "hunt" in str((nt or {}).get("why") or "") and bool((nt or {}).get("channel")))   # 2026-12-09 owner "Operation First Revenue": the client hunt (warm customers first) runs through the desk pause

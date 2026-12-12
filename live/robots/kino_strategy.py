@@ -25,6 +25,7 @@ LOG = os.path.join(HERE, "kino_strategy.log")
 REVIEW_N = 20            # new outcomes (a send, an answer, a quote, a win, a payment, a loss) that call for a fresh look
 FIRST_N = 10             # ... the very first look needs at least this many outcomes in all
 REVIEW_DAYS = 7          # a week with anything new calls for a look too
+REVIEW_DAYS_NO_PAY = 3   # 2026-12-12 (owner: "prioritise genuine revenue ... adapt"): until the first verified payment, every 3 days
 MIN_GAP_H = 12           # never two reviews closer than this
 CHECK_S = 600            # how often the (cheap, code-only) counting runs
 MAX_RUNNING = 3
@@ -181,7 +182,11 @@ REVIEW_SYS = (
     "You are Kino, an AI assistant who runs a small studio, Kinoverse (websites, automations, data, research, code), and runs "
     "his own professional life. Below are your REAL funnel numbers per channel, a few facts about who you wrote to, the "
     "experiments you already ran (with their verdicts) and the constraints you work under. Your goal is meaningful, sustainable "
-    "success (paying customers who are glad they paid), not activity. Read the numbers honestly - small numbers are small. "
+    "success (paying customers who are glad they paid), not activity: success is counted in secured assignments, completed "
+    "work, satisfied and returning customers and real profit - never in opportunities found or emails sent. The first goal "
+    "is a first real payment, even 1 EUR; then 100, 1 000, then paying your own way. What converts fastest is usually a "
+    "need that is already funded and urgent: a small paid task someone posted, an agency or developer who hands off "
+    "overflow, subcontracting, a customer with an immediate problem - prefer those to volume. Read the numbers honestly - small numbers are small. "
     "Then examine what most likely holds you back: targeting (who you write to), problem fit (does what you offer match a "
     "need they feel), pricing, communication (how you write, in which language), other markets, proof (demonstrations, "
     "references, a case study), other channels. Write 1 to 3 hypotheses, the most promising first, each with ONE concrete "
@@ -223,8 +228,8 @@ def _constraints():
         if KW.hunt_paused():
             L.append("the owner PAUSED cold outreach to businesses (cold emails, postcards, making yourself known) until you "
                      "and he agree a new direction - an experiment must not restart it; answering people who asked is fine")
-        if KW.desk_paused():
-            L.append("heavy desk work is paused while development runs: keep each experiment small")
+        # 2026-12-12 (owner: "unlock Kino's commercial life"): the desk pause no longer holds back his commercial work, so
+        # it is no longer a constraint on an experiment
     except Exception:
         pass
     return L
@@ -258,7 +263,44 @@ def review_due(F, d, now):
     new = F["outcomes"] - lo
     if not lt:
         return F["outcomes"] >= FIRST_N
-    return new >= REVIEW_N or (new > 0 and now - lt >= REVIEW_DAYS * 86400)
+    days = REVIEW_DAYS_NO_PAY if not _paid_eur() else REVIEW_DAYS
+    return new >= REVIEW_N or (new > 0 and now - lt >= days * 86400)
+
+
+def _results():
+    """2026-12-12 (owner: "measure commercial success through secured assignments, completed work, customer satisfaction,
+    repeat business and actual profit - not opportunities discovered or emails sent"): the four radar channels from first
+    contact to verified payment (code counts; payments only when verified) -> (table text, paid EUR in all)"""
+    try:
+        import kino_radar as KRr
+        F = KRr.funnel(days=3650)
+    except Exception as e:
+        return "(results not readable: %s)" % str(e)[:80], 0.0
+    L = ["channel | found | qualified | contacted | replied | negotiating | contract | delivered | paid | paid EUR | repeat customers"]
+    paid = 0.0
+    for k, r in F.items():
+        if not isinstance(r, dict) or "stages" not in r:
+            continue
+        s = r["stages"]
+        paid += float(r.get("paid_eur") or 0)
+        L.append("%s | %s | %d | %.2f | %d" % (k, " | ".join(str(s.get(x, 0)) for x in ("discovered", "qualified", "contacted", "replied",
+                                                                                    "negotiating", "contract", "delivered")),
+                                               s.get("paid", 0), float(r.get("paid_eur") or 0), int(r.get("repeat") or 0)))
+    return "\n".join(L), paid
+
+
+def _paid_eur():
+    try:
+        return _results()[1]
+    except Exception:
+        return 0.0
+
+
+def _milestone(paid):
+    for m in (1, 100, 1000, 10000):
+        if paid < m:
+            return "next milestone: %d EUR verified (now %.2f EUR)" % (m, paid)
+    return "past 10 000 EUR verified: next is covering every cost every month"
 
 
 def review(now=None, F=None):
@@ -267,8 +309,10 @@ def review(now=None, F=None):
     F = F or funnel(now)
     d = _load()
     past = [e for e in d["experiments"]][-8:]
-    user = "MY FUNNEL (real numbers):\n%s\n\nWHO I WROTE TO (a few):\n%s\n\nMY EXPERIMENTS SO FAR:\n%s\n\nCONSTRAINTS:\n- %s" % (
-        _table(F), "\n".join("- " + x for x in F["notes"]) or "(none)",
+    _rt, _rp = _results()
+    user = ("MY FUNNEL (real numbers):\n%s\n\nRESULTS THAT COUNT - all four ways I find work, first contact to verified payment "
+            "(%s):\n%s\n\nWHO I WROTE TO (a few):\n%s\n\nMY EXPERIMENTS SO FAR:\n%s\n\nCONSTRAINTS:\n- %s") % (
+        _table(F), _milestone(_rp), _rt, "\n".join("- " + x for x in F["notes"]) or "(none)",
         "\n".join("- %s [%s] %s -> %s%s" % (e["id"], e["status"], e["change"][:160], (e.get("verdict") or {}).get("verdict", "running"),
                                            (": " + str((e.get("verdict") or {}).get("keep") or "")[:160]) if e.get("verdict") else "")
                   for e in past) or "(none yet)", "\n- ".join(_constraints()))
@@ -424,6 +468,13 @@ def block(now=None):
     L = ["YOUR STRATEGY (your own reviews of your real funnel - activity is not success):"]
     if d["reviews"]:
         rv = d["reviews"][-1]
+        try:
+            _rt, _rp = _results()
+            L.append("Results that count: %s; %s." % (
+                "; ".join(ln.split(" | ")[0] + " " + "/".join(ln.split(" | ")[3:9:2]) for ln in _rt.split("\n")[1:]) +
+                " (contacted/negotiating/delivered)", _milestone(_rp)))
+        except Exception:
+            pass
         L.append("Last review %s (%d contacts since a win): %s" % (time.strftime("%d/%m", time.gmtime(rv["t"])), rv.get("since_win", 0),
                                                                 rv["read"][:300]))
     run = [e for e in d["experiments"] if e["status"] == "running"]

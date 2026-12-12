@@ -118,6 +118,11 @@ def feed_income():
         if st not in ("eligible", "evaluated", "ready_to_apply", "blocked_account", "needs_rules", "declined", "gone"):
             continue
         acc = I.account(o.get("src", ""))
+        if acc.get("status") in ("dropped", "excluded"):
+            # 2026-12-12 (owner: "review the opportunities blocked by account requirements"): a platform the 12-11 audit
+            # dropped (rewards only promised, wallet signatures, deposits, Stripe-only payout) is not an opportunity
+            # waiting on the owner - its items close here instead of showing as "best now" with "wait: account"
+            st = "declined"
         ex = (o.get("extra") or {})
         fee = float(ex.get("entry_fee") or 0)
         ev = o.get("eval") or {}
@@ -472,7 +477,7 @@ def blocks():
     """what stands in the way right now, read from the live switches and the register - not from words"""
     B = []
     for f, why in (("BUSINESS_HUNT_PAUSED.flag", "business hunting is paused by the owner"),
-                   ("DESK_PAUSED.flag", "the desk pause is on (client hunts and owed work still run through it)"),
+                   ("DESK_PAUSED.flag", "the desk pause is on for development and the trading lab (client hunts, making myself known, my own posts, replies and owed work all run through it)"),
                    ("PREVIEWS_PAUSED.flag", "website previews are off (offers go without a preview)")):
         if os.path.exists(os.path.join(HERE, f)):
             B.append(why)

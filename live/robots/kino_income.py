@@ -735,7 +735,9 @@ def evaluate(n=EVAL_PER_RUN, brain=None):
         worth = nt is not None and (nt > 0 or (ce or {}).get("ev_usd", 0) > 0)
         good = bool(ev.get("can_do")) and ev.get("looks_real") is True and ai_ok and worth
         acc = account(o["src"]).get("status")
-        if good:
+        if acc in ("dropped", "excluded"):
+            st = "declined"                    # 2026-12-12: a dropped platform's task never waits on an owner account
+        elif good:
             st = "ready_to_apply" if acc == "ready" else "blocked_account"
         elif bool(ev.get("can_do")) and ev.get("looks_real") is not False and str(ev.get("ai_allowed") or "unknown").lower() != "no"                 and worth:
             st = "needs_rules"
@@ -1060,7 +1062,7 @@ def blockers():
     d = _j()
     by = {}
     for o in d["opps"].values():
-        if o.get("status") == "blocked_account":
+        if o.get("status") == "blocked_account" and account(o["src"], d).get("status") not in ("dropped", "excluded"):
             b = by.setdefault(o["src"], {"n": 0, "usd": 0.0, "need": account(o["src"]).get("need", "")})
             b["n"] += 1
             b["usd"] += o.get("net") or 0
@@ -1069,7 +1071,9 @@ def blockers():
 
 def best(n=5, status=("ready_to_apply", "blocked_account")):
     d = _j()
-    return sorted((o for o in d["opps"].values() if o.get("status") in status), key=lambda o: -(o.get("net") or 0))[:n]
+    return sorted((o for o in d["opps"].values() if o.get("status") in status
+                   and account(o.get("src", ""), d).get("status") not in ("dropped", "excluded")),
+                  key=lambda o: -(o.get("net") or 0))[:n]
 
 
 def block(lang="en"):
