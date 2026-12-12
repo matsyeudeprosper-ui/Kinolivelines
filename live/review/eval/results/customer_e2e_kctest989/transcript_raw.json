@@ -262,14 +262,24 @@
    "mission": "m342badd8",
    "one": true,
    "quick": true
+  },
+  {
+   "role": "ai",
+   "t": 1797033832,
+   "text": "Théo, je suis en retard sur ta liste : je t'avais promis hier midi et c'est passé. Je ne l'ai pas, et je ne vais pas t'envoyer un truc bourré de suppositions pour faire le compte.\n\nLà, j'ai 3 employeurs avec une preuve publique (dont Onepoint à Nantes) et je regarde maintenant les boîtes labellisées Pro-Vélo de la métropole. Peu d'entreprises affichent leurs vélos de fonction, c'est ce qui m'a ralenti. Du coup je change de méthode : au lieu d'attendre 25 preuves parfaites, tu auras demain avant midi tout ce qui est vérifié, avec le contact et l'accroche, plus quelques pistes sérieuses marquées « à confirmer ».\n\nS'il en manque, je te rends la différence sur tes 15 €.",
+   "chips": [],
+   "quick": true,
+   "one": true,
+   "event": true,
+   "ekind": "YOUR WORD IS AT RISK (the app's count, not a feeling): \"25 entreprises vélo à Nantes\" - yo"
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-11T16:08:23Z",
+ "updated": "2026-12-12T00:03:52Z",
  "mind": {
-  "pursuing": "Nuit chez lui (4h) : ne rien envoyer. Mission payée en cours ; point avant 11h et liste avant midi, avec le nombre réel de boîtes vérifiées et le prix ajusté si moins de 25.",
-  "t": 1796958478.9447834
+  "pursuing": "Théo est réveillé à 1h, je lui ai dit le retard et la nouvelle méthode ; livrer la liste avant midi samedi avec le vrai nombre, ajuster le prix si moins de 25.",
+  "t": 1797033832.8968692
  },
  "seen_t": 1796939099,
  "draft": "",
@@ -280,9 +290,9 @@
   {
    "id": "m342badd8",
    "title": "25 entreprises vélo à Nantes",
-   "stage": "2 employeurs confirmés sur 25, 1 piste sérieuse à confirmer",
+   "stage": "3 employeurs prouvés sur 25, recherche Pro-Vélo",
    "new": false,
-   "eta": 1797014285,
+   "eta": 1797059697,
    "status": "working",
    "watch": false,
    "t": 1796938529,
@@ -292,7 +302,7 @@
     "Trouver la bonne personne à contacter",
     "Livrer la liste avec les accroches"
    ],
-   "step": 0,
+   "step": 1,
    "end": 0,
    "what": "25 entreprises de la métropole nantaise (Nantes, Saint-Herblain, Rezé, Carquefou, Orvault...) avec vélos de fonction ou forfait mobilités affiché, pour chacune"
   }
@@ -306,12 +316,12 @@
   "en": "in a good mood ☀️"
  },
  "km": "happy",
- "kwhy": "your replies are coming slowly {\"reply_s\": 39.1}",
+ "kwhy": "",
  "kf": {
-  "v": 0.9,
+  "v": 0.81,
   "e": 0.4,
-  "tone": "warm",
-  "ti": 0.47
+  "tone": "low",
+  "ti": 0.79
  },
  "view": null,
  "luck": null,

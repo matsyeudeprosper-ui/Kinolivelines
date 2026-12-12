@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-11 16:09:16 UTC. Chat status: ready. Messages: 23.
+Written at 2026-12-12 00:05:46 UTC. Chat status: ready. Messages: 24.
 
 ---
 **1. KINO** - 2026-12-10 20:48:55 UTC / 14:48 app
@@ -403,6 +403,25 @@ Written at 2026-12-11 16:09:16 UTC. Chat status: ready. Messages: 23.
  "mission": "m342badd8",
  "one": true,
  "quick": true
+}
+```
+
+---
+**24. KINO** - 2026-12-12 00:03:52 UTC / 18:03 app (+28529 s)
+
+> Théo, je suis en retard sur ta liste : je t'avais promis hier midi et c'est passé. Je ne l'ai pas, et je ne vais pas t'envoyer un truc bourré de suppositions pour faire le compte.
+>
+> Là, j'ai 3 employeurs avec une preuve publique (dont Onepoint à Nantes) et je regarde maintenant les boîtes labellisées Pro-Vélo de la métropole. Peu d'entreprises affichent leurs vélos de fonction, c'est ce qui m'a ralenti. Du coup je change de méthode : au lieu d'attendre 25 preuves parfaites, tu auras demain avant midi tout ce qui est vérifié, avec le contact et l'accroche, plus quelques pistes sérieuses marquées « à confirmer ».
+>
+> S'il en manque, je te rends la différence sur tes 15 €.
+
+```json
+{
+ "chips": [],
+ "quick": true,
+ "one": true,
+ "event": true,
+ "ekind": "YOUR WORD IS AT RISK (the app's count, not a feeling): \"25 entreprises vélo à Nantes\" - yo"
 }
 ```
 
