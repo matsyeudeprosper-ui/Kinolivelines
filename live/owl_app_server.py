@@ -19911,7 +19911,9 @@ def _outbox_hold(cid, event):
     lu = max([float(x.get("t") or 0) for x in M if x.get("role") in ("user", "show", "image", "doc")] or [0])
     said = [x for x in M if x.get("role") == "ai" and str(x.get("text") or "").strip()]
     own = [x for x in said if x.get("event") and float(x.get("t") or 0) > lu]
-    if len(own) >= 2:
+    # 12-12 (watch: the owner asked "send me a preview", two muddled own messages followed, and the finished preview was then
+    # HELD as "streak 2" - the one message he was waiting for). Work they asked for is spaced (300 s below), never streak-held.
+    if len(own) >= 2 and not _owed(event):
         return "streak %d since their last message" % len(own)
     la = max([float(x.get("t") or 0) for x in said] or [0])
     if _owed(event):                         # a look they wait for may follow his reply - but not right on another own one
