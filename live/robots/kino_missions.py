@@ -1634,6 +1634,10 @@ def due(now=None):
         word_back_check(now)
     except Exception:
         pass
+    try:                                       # 12-12: words queued under a report that never landed are owed again
+        reconcile_held(now)
+    except Exception:
+        pass
     try:                                       # 12-11: they came back while words were held for them -> due now, once
         _hb = held_back_due(now)
         if _hb:
@@ -2335,26 +2339,62 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             D0 = _load()
             for m in D0["missions"]:
                 if m["id"] == mid:
-                    m.setdefault("held_tells", []).append({"t": time.time(), "text": str(tell)[:1500]})
-                    m["held_tells"] = m["held_tells"][-10:]
+                    m.setdefault("held_tells", []).append({"t": time.time(), "text": str(tell)[:1500], "hid": _hid(),
+                                                           "kind": "his", "state": "pending"})
+                    m["held_tells"] = _held_trim(m["held_tells"])
                     m["log"].append({"t": time.time(), "kind": "held", "text": str(tell)[:300]})
                     _save(D0)
                     _held_msg = " - your words are HELD for their return (not sent); your chat sees them when they come back"
                     tell = ""
                     break
     _owed = bool((get(mid) or {}).get("held_tells")) or bool(held_said)
-    if held_said or (tell and not later):      # 12-11: owed words end only when told - his word on this job supersedes its
-        with _LK:                              # held ones; held_said = his message covered the person's held words
+    # 2026-12-12 (review of 81b69d26: "held information can be marked as communicated before the message has reached the
+    # customer"): owed words are never cleared on intent. A report that carries them gets an id (rid); they become "queued"
+    # under it, and end only when that report LANDS in their chat (report_landed). A report that never lands gives them back
+    # (report_failed / reconcile_held). What carries them: held_said (his message covers the person's owed words, all jobs),
+    # the job's end (its final report), and - for ORDINARY progress kept by the app - a later word of the same job. His own
+    # "later" words (a warning, a decision, a question) are never replaced by mere progress: they wait for held_said.
+    _rid = __import__("uuid").uuid4().hex[:12]
+    _covers = []
+    if held_said and not tell:                 # his word: the conversation itself already told them
+        with _LK:
             D0 = _load()
             _m0 = next((x for x in D0["missions"] if x["id"] == mid), None)
             if _m0 is not None:
                 _ch = False
                 for x in D0["missions"]:
-                    if x.get("held_tells") and (x["id"] == mid or (held_said and x.get("cid") == _m0.get("cid"))):
-                        x["log"].append({"t": time.time(), "kind": "note", "text": "held words told: " + " | ".join(
-                            str(h.get("text"))[:120] for h in x["held_tells"])[:400]})
-                        x["held_tells"] = []
+                    if x.get("cid") != _m0.get("cid"):
+                        continue
+                    _pend = [h for h in x.get("held_tells") or [] if h.get("state", "pending") == "pending"]
+                    if _pend:
+                        x["log"].append({"t": time.time(), "kind": "note", "text": "owed words covered in the conversation "
+                                         "(his word): " + " | ".join(str(h.get("text"))[:120] for h in _pend)[:400]})
+                        x["held_past"] = (x.get("held_past") or [])[-5:] + [{"t": time.time(), "text": str(h.get("text"))[:300],
+                                                                             "how": "conversation"} for h in _pend][-6:]
+                        x["held_tells"] = [h for h in x.get("held_tells") or [] if h not in _pend]
                         _ch = True
+                if _ch:
+                    _save(D0)
+    elif tell and not later:
+        with _LK:
+            D0 = _load()
+            _m0 = next((x for x in D0["missions"] if x["id"] == mid), None)
+            if _m0 is not None:
+                _end = status in ("done", "stuck", "cancelled")
+                _ch = False
+                for x in D0["missions"]:
+                    if x.get("cid") != _m0.get("cid"):
+                        continue
+                    for h in x.get("held_tells") or []:
+                        if h.get("state", "pending") != "pending":
+                            continue
+                        if held_said or (x["id"] == mid and (_end or h.get("kind") == "progress")):
+                            h.update(state="queued", rid=_rid, qt=time.time(),
+                                     how="told" if (held_said or _end) else "superseded")
+                            h.setdefault("hid", _hid())
+                            if held_said or _end:      # only words it TELLS make it a "brings owed words" report; replaced
+                                _covers.append([x["id"], h["hid"]])     # progress rides on its rid (landed/held/failed)
+                            _ch = True
                 if _ch:
                     _save(D0)
     out = {}
@@ -2595,7 +2635,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
         if note:
             m["log"].append({"t": now, "kind": "note", "text": str(note)[:800]})
         if tell:
-            m["log"].append({"t": now, "kind": "tell", "text": str(tell)[:2000], "step": m.get("step"), "stage": m.get("stage")})
+            m["log"].append({"t": now, "kind": "tell", "text": str(tell)[:2000], "step": m.get("step"), "stage": m.get("stage"),
+                             **({"now": True} if now_ else {})})
         if status and status in OPEN + ("done", "stuck", "cancelled"):
             if status != m["status"]:
                 # 2026-12-06 (agency audit: 19 member jobs ended "cancelled" with no trace of who or why - 5 of them after the
@@ -2719,7 +2760,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 "cards_kind": "choice" if choices_ else (_cards or {}).get("kind"),
                 "cards_dates": (_cards or {}).get("dates"),
                 "give": [str(x) for x in (give or [])][:3],     # 2026-12-08: pictures/files of the job's folder, under his words
-                "now": bool(now_)}                     # 12-12: his judgement - this must reach them now, even while away
+                "now": bool(now_),                     # 12-12: his judgement - this must reach them now, even while away
+                "rid": _rid, "covers": _covers}        # 12-12: delivery id + the owed words this report carries
         with _LK:
             try:
                 Q = json.load(open(OUTBOX, encoding="utf-8"))
@@ -3254,7 +3296,7 @@ def _held_open(m, msgs=None):
     """12-11 (owner: "held messages remain outstanding responsibilities until their information has actually been
     communicated - an unrelated conversation must not count"): held words stay owed until a word of his to them about that
     job goes out (it supersedes them) or he says, in a mission action, that his message covered them (held_said)"""
-    return list(m.get("held_tells") or [])
+    return [h for h in m.get("held_tells") or [] if h.get("state", "pending") in ("pending", "queued")]
 
 
 def _back_t(cid):
@@ -3267,6 +3309,103 @@ def _back_t(cid):
     return max(lu, float(c.get("seen_t") or 0))
 
 
+def _hid():
+    return __import__("uuid").uuid4().hex[:10]
+
+
+def _held_trim(H):
+    """at most 10 owed words per job - his own ("his") are kept before app-kept progress"""
+    H = list(H or [])
+    while len(H) > 10:
+        _pg = [h for h in H if h.get("kind") == "progress" and h.get("state", "pending") == "pending"]
+        H.remove(_pg[0] if _pg else H[0])
+    return H
+
+
+def report_landed(q, folded=()):
+    """2026-12-12: a report is in their chat (checked by its rid) - the owed words it carried are told (or, for app-kept
+    progress replaced by a later word of the job, superseded). Kept in held_past + the log: history is never erased."""
+    rids = {x.get("rid") for x in [q] + list(folded or []) if x.get("rid")}
+    if not rids:
+        return 0
+    n = 0
+    with _LK:
+        D0 = _load()
+        for m in D0["missions"]:
+            H = m.get("held_tells") or []
+            done_ = [h for h in H if h.get("state") == "queued" and h.get("rid") in rids]
+            if not done_:
+                continue
+            m["held_tells"] = [h for h in H if h not in done_]
+            m["held_past"] = ((m.get("held_past") or []) + [{"t": time.time(), "text": str(h.get("text"))[:300],
+                                                            "how": h.get("how") or "told", "rid": h.get("rid")} for h in done_])[-6:]
+            m["log"].append({"t": time.time(), "kind": "note", "text": "owed words %s (report %s landed): %s" % (
+                "told" if any(h.get("how") != "superseded" for h in done_) else "replaced by a later word",
+                ",".join(sorted(rids)), " | ".join(str(h.get("text"))[:100] for h in done_))[:500]})
+            n += len(done_)
+        if n:
+            _save(D0)
+    return n
+
+
+def report_failed(q):
+    """a report that will not land (given up / dropped): the owed words it carried are owed again"""
+    rid = q.get("rid")
+    if not rid:
+        return 0
+    n = 0
+    with _LK:
+        D0 = _load()
+        for m in D0["missions"]:
+            for h in m.get("held_tells") or []:
+                if h.get("state") == "queued" and h.get("rid") == rid:
+                    h["state"] = "pending"
+                    h.pop("rid", None)
+                    n += 1
+        if n:
+            _save(D0)
+    return n
+
+
+def reconcile_held(now=None):
+    """restart / lost-report recovery: words queued under a report for 15+ min - landed (its rid is in their chat) -> told;
+    still in the outbox -> wait; nowhere (process died, the report was diverted to the card, a repeat) -> owed again"""
+    now = now or time.time()
+    try:
+        D = _load()
+    except Exception:
+        return
+    Q = []
+    for f in (OUTBOX, INFLIGHT):
+        try:
+            Q += json.load(open(f, encoding="utf-8")) or []
+        except Exception:
+            pass
+    inq = {x.get("rid") for x in Q if x.get("rid")}
+    chats = {}
+    for m in D["missions"]:
+        for h in m.get("held_tells") or []:
+            if h.get("state") != "queued" or now - float(h.get("qt") or 0) < 900 or h.get("rid") in inq:
+                continue
+            if m["cid"] not in chats:
+                try:
+                    chats[m["cid"]] = {x.get("rid") for x in json.load(open(os.path.join(HERE, "chats", m["cid"] + ".json"),
+                                                                            encoding="utf-8")).get("msgs") or [] if x.get("rid")}
+                except Exception:
+                    chats[m["cid"]] = set()
+            if h.get("rid") in chats[m["cid"]]:
+                report_landed({"rid": h["rid"]})
+            else:
+                report_failed({"rid": h["rid"]})
+
+
+def now_count(uid, span=86400):
+    """how many of his reports to this person carried "now" in the last span seconds"""
+    t0 = time.time() - span
+    return sum(1 for m in _load()["missions"] if m.get("uid") == uid
+               for x in m.get("log") or [] if x.get("kind") == "tell" and x.get("now") and float(x.get("t") or 0) > t0)
+
+
 def hold_at_delivery(q):
     """2026-12-12 (owner, communication programme point 1/4/6: judgement, not a timer; holding a word never stops the work):
     called by the app when a job report is about to land while the person has not opened the chat since his last message.
@@ -3274,7 +3413,7 @@ def hold_at_delivery(q):
     them, his desk folds them into ONE message when they come back (person_now / held_said), and the job's next word
     supersedes them. What goes anyway (returns ""): his own "now" mark, files, a price/ref, choices, a finished / stuck /
     cancelled job, a job waiting on THEM, or a time told to them within 3 h or passed. Facts only, no model call."""
-    if q.get("now") or q.get("give") or q.get("ref") or q.get("cards") or \
+    if q.get("now") or q.get("give") or q.get("ref") or q.get("cards") or q.get("covers") or \
             q.get("status") in ("done", "stuck", "cancelled", "waiting"):
         return ""
     now = time.time()
@@ -3289,8 +3428,9 @@ def hold_at_delivery(q):
             if _by and _by - now < 3 * 3600:
                 return ""
             txt = str(q.get("text") or "")[:1500]
-            m.setdefault("held_tells", []).append({"t": now, "text": txt, "at": "delivery"})
-            m["held_tells"] = m["held_tells"][-10:]
+            m.setdefault("held_tells", []).append({"t": now, "text": txt, "at": "delivery", "hid": _hid(), "kind": "progress",
+                                                   "state": "pending", "from_rid": q.get("rid")})
+            m["held_tells"] = _held_trim(m["held_tells"])
             qt = float(q.get("t") or now)
             for x in reversed(m["log"]):       # the person was not told: the log says so (truth for "no news yet" checks)
                 if x.get("kind") == "tell" and 0 <= qt - float(x.get("t") or 0) < 900:
@@ -3303,19 +3443,23 @@ def hold_at_delivery(q):
                              "the chat since my last message; the job card keeps showing the work"})
             m["log"] = m["log"][-60:]
             _save(D0)
-            return "held"
-    return ""
+            break
+        else:
+            return ""
+    report_landed(q)                           # the progress this one replaced is superseded (it is now the owed word)
+    return "held"
 
 
 def held_back_due(now=None):
     """jobs whose person came back after words were held for them: due now, once per return"""
     out, cache = [], {}
     for m in _load()["missions"]:
-        if m["status"] in OPEN and m.get("held_tells"):
+        _pd = [h for h in m.get("held_tells") or [] if h.get("state", "pending") == "pending"]
+        if m["status"] in OPEN and _pd:
             if m["cid"] not in cache:
                 cache[m["cid"]] = _back_t(m["cid"])
             bt = cache[m["cid"]]
-            if bt > min(float(h.get("t") or 0) for h in m["held_tells"]) and bt > float(m.get("held_woke_t") or 0):
+            if bt > min(float(h.get("t") or 0) for h in _pd) and bt > float(m.get("held_woke_t") or 0):
                 out.append(m)
     return out
 
@@ -3346,10 +3490,21 @@ def person_now(cid, name=""):
             if unseen else ", they have opened the chat since")
         for x in mine[-5:]:
             head += "\n    [%s] %s" % (_ago(float(x["t"])), str(x.get("text") or x.get("name") or "")[:160].replace("\n", " "))
-    held = []
+    held, past = [], []
     for m in _load()["missions"]:
         if m.get("cid") == cid and m["status"] in OPEN:
-            held += [dict(h, _mid=m["id"]) for h in _held_open(m)]
+            held += [dict(h, _mid=m["id"]) for h in _held_open(m) if h.get("state", "pending") == "pending"]
+            past += [dict(h, _mid=m["id"]) for h in m.get("held_past") or []
+                     if h.get("how") == "superseded" and time.time() - float(h.get("t") or 0) < 48 * 3600]
+    if past:
+        head += ("\n  EARLIER WORDS OF YOURS REPLACED BY A LATER UPDATE (they never saw these; if one held something that still "
+                 "matters - a warning, a discovery, a question, a commitment - it belongs in your next message): " + " ; ".join(
+                     "[%s %s] %s" % (h["_mid"], _ago(float(h["t"])), str(h["text"])[:160]) for h in past[-4:]))
+    try:
+        import kino_voice_gate as _KVGr
+        head += "\n  " + _KVGr.reach_text(c.get("uid") or "")
+    except Exception:
+        pass
     if held:
         _bk = max(lu, seen) > min(float(h["t"]) for h in held)
         head += ("\n  WORDS YOU HELD FOR THEM, STILL OWED (%s): " % (
@@ -3546,11 +3701,13 @@ def chat_line(uid):
                 if _cc is None:
                     _cc = (json.load(open(os.path.join(HERE, "chats", m["cid"] + ".json"), encoding="utf-8")).get("msgs") or [])
                 for h in _held_open(m):
-                    _heldtxt += " [%s, %s] %s;" % (m["id"], _ago(float(h["t"])), str(h["text"])[:300])
+                    _heldtxt += " [%s, %s%s] %s;" % (m["id"], _ago(float(h["t"])), ", on its way to them now"
+                                                     if h.get("state") == "queued" else "", str(h["text"])[:300])
     except Exception:
         _heldtxt = ""
-    return ("WORDS YOUR WORK DESK HELD FOR THEIR RETURN, while they were away (not sent yet; your work desk tells them right "
-            "after they come back - you may already say what matters here, the desk sees this conversation):" + _heldtxt + "\n" if _heldtxt else "") + "; ".join("%s%s \"%s\" - %s%s%s" % ("" if m["status"] in OPEN else "ENDED ", m["id"], m["what"][:120], m["status"],
+    return ("WORDS STILL OWED TO THEM about their jobs (kept while they were away, not told yet; your work desk brings them "
+            "together in ONE message after they come back, and sees this conversation). If they came for something else, "
+            "answer that first - weave one in only when it fits or truly matters now; never recite the list:" + _heldtxt + "\n" if _heldtxt else "") + "; ".join("%s%s \"%s\" - %s%s%s" % ("" if m["status"] in OPEN else "ENDED ", m["id"], m["what"][:120], m["status"],
                                             (", last: " + m["log"][-1]["text"][:140]) if m["log"] else
                                             (" - JUST RECEIVED, starts within minutes (nothing found or sent yet - say what comes "
                                              "next and when, never that it is done)" if m["status"] in OPEN else ""),

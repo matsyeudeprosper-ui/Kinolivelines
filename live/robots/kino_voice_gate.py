@@ -845,3 +845,129 @@ def _shadow_report(W, uid, cid, key, draft, why, composed_at, chat, critical, pe
     except Exception as e:
         _log({"t": int(_now()), "mode": "shadow", "cid": _h(cid), "origin": "MISSION REPORT", "action": "send",
               "fallback": True, "err": type(e).__name__})
+
+
+# ------------------------------------------------------------------ 2026-12-12 COMMUNICATION PROGRAMME (owner + review of 81b69d26)
+# One place decides HOW a job report reaches a person; the words and the judgement ("now", "later", what to say on their
+# return) stay his. Software here only coordinates: what kind of report it is (facts), their hours and their own wishes
+# (confirmed = they set it or told him; inferred = measured from when they use the app), and a safeguard against his "now"
+# becoming a habit. No model call.
+_JOB_OPEN = ("open", "working", "waiting", "watching")
+NOW_PUSH_PER_DAY = 3               # his "now" rings their phone at most this often in 24 h; past it, it still lands, silently
+REACH_KEYS = {"updates": ("all", "milestones", "finished"), "night_urgent": ("yes", "no")}
+
+
+def report_class(q, m, now=None):
+    """what a job report is, from facts only"""
+    now = now or time.time()
+    if q.get("give") or q.get("ref") or q.get("status") in ("done", "stuck", "cancelled"):
+        return "deliverable"           # the work itself, its end, money - never withheld
+    if q.get("now"):
+        return "urgent"                # his judgement: it must reach them now
+    _by = float((m or {}).get("by") or 0)
+    if _by and _by - now < 3 * 3600 and (m or {}).get("status") in _JOB_OPEN:
+        return "time"                  # a time he gave them is near or passed
+    if q.get("status") == "waiting" or q.get("cards"):
+        return "needs_them"            # a question, a choice - it waits on them
+    if q.get("covers"):
+        return "owed"                  # his message bringing owed words together
+    return "ordinary"
+
+
+def delivery_plan(q, m, quiet=False, busy=False, unseen=False, updates="all", night_urgent=None, morning_in_s=0,
+                  now_count=0, now=None):
+    """-> {"act": "go" | "wait" | "owe", "push": bool, "cls", "why"}
+    go = lands in their chat now; wait = stays in the outbox (a question waits for their morning);
+    owe = ordinary progress becomes words owed on the job, told together when they are back (kino_missions.hold_at_delivery).
+    Unrelated pacing never blocks what is consequential: busy (2+ of his unanswered in 30 min) only paces ordinary words."""
+    now = now or time.time()
+    cls = report_class(q, m, now)
+    if cls == "ordinary":
+        if updates == "finished":
+            return {"act": "owe", "push": False, "cls": cls, "why": "they want to hear when work is finished"}
+        if quiet:
+            return {"act": "owe", "push": False, "cls": cls, "why": "their quiet hours - kept for their return"}
+        if unseen:
+            return {"act": "owe", "push": False, "cls": cls, "why": "they have not opened the chat since his last message"}
+        if busy:
+            return {"act": "wait", "push": False, "cls": cls, "why": "2+ of his messages unanswered in 30 min"}
+        return {"act": "go", "push": updates != "milestones", "cls": cls, "why": ""}
+    if cls == "owed":
+        if quiet or busy:
+            return {"act": "wait", "push": False, "cls": cls, "why": "their quiet hours" if quiet else "paced"}
+        return {"act": "go", "push": True, "cls": cls, "why": ""}
+    if cls == "needs_them":
+        if quiet:
+            return {"act": "wait", "push": False, "cls": cls, "why": "a question waits for their morning"}
+        return {"act": "go", "push": True, "cls": cls, "why": ""}
+    if cls in ("deliverable", "time"):
+        return {"act": "go", "push": not quiet, "cls": cls, "why": "lands silently in their quiet hours" if quiet else ""}
+    # urgent - his own "now"
+    _by = float((m or {}).get("by") or 0)
+    _before_morning = bool(_by) and _by - now < max(0, morning_in_s)
+    if now_count >= NOW_PUSH_PER_DAY:
+        return {"act": "go", "push": False, "cls": cls, "why": "his 'now' was used %d times in 24 h - lands without ringing" % now_count}
+    if not quiet:
+        return {"act": "go", "push": True, "cls": cls, "why": ""}
+    if night_urgent == "yes" or (_before_morning and night_urgent != "no"):
+        return {"act": "go", "push": True, "cls": cls, "why": "urgent in their quiet hours (%s)" % (
+            "they said urgent news may wake them" if night_urgent == "yes" else "it cannot wait for their morning")}
+    return {"act": "go", "push": False, "cls": cls, "why": "urgent, lands silently in their quiet hours"}
+
+
+def _mem_path(uid):
+    return os.path.join(HERE, "chat_memory", re.sub(r"[^A-Za-z0-9_]", "", uid or "u") + ".json")
+
+
+def reach_prefs(uid):
+    """how they want to hear from him: {"updates", "night_urgent", "quiet", "src": {key: "set in the app" | "told you" ...}}"""
+    try:
+        P = (json.load(open(_mem_path(uid), encoding="utf-8")).get("prefs") or {})
+    except Exception:
+        P = {}
+    src = dict(P.get("reach_src") or {})
+    if P.get("quiet") and "quiet" not in src:
+        src["quiet"] = "set in the app"
+    return {"updates": P.get("updates") or "all", "night_urgent": P.get("night_urgent"), "quiet": P.get("quiet"), "src": src}
+
+
+def parse_reach(spec):
+    """his own record, written as key=value (his structured words, not a reading of theirs): updates=all|milestones|finished,
+    night_urgent=yes|no, quiet=22-8 | quiet=off"""
+    out = {}
+    for tok in str(spec or "").replace(",", " ").replace(";", " ").split():
+        if "=" not in tok:
+            continue
+        k, v = tok.split("=", 1)
+        k, v = k.strip().lower(), v.strip().lower()
+        if k in REACH_KEYS and v in REACH_KEYS[k]:
+            out[k] = v
+        elif k == "quiet":
+            if v in ("off", "none", "no"):
+                out["quiet"] = None
+            elif "-" in v:
+                try:
+                    a, b = v.split("-", 1)
+                    out["quiet"] = [int(a.split(":")[0]) % 24, int(b.split(":")[0]) % 24]
+                except Exception:
+                    pass
+    return out
+
+
+def reach_text(uid, hours_line=""):
+    """one line for his prompts: what is CONFIRMED (they set it / told him) and what is only assumed"""
+    R = reach_prefs(uid)
+    src = R["src"]
+
+    def _k(k, val):
+        return "%s (%s)" % (val, ("CONFIRMED - " + src[k]) if src.get(k) else "assumed - nobody said")
+    L = ["updates: " + _k("updates", {"all": "progress news welcome", "milestones": "milestones only, no ringing for small news",
+                                      "finished": "only when work is finished, a question or a problem"}.get(R["updates"], R["updates"])),
+         "quiet hours: " + (_k("quiet", "%02dh-%02dh" % tuple(R["quiet"])) if R["quiet"] else "none set (their hours below are measured, "
+                                                                                              "not told)"),
+         "urgent news at night: " + _k("night_urgent", {"yes": "may wake them", "no": "never wake them"}.get(
+             R["night_urgent"] or "", "only what cannot wait for their morning"))]
+    return ("HOW THEY LIKE TO HEAR FROM YOU: " + "; ".join(L) + ". Opening the app is not reading everything; being quiet is "
+            "not being unavailable. When they tell you how they want to hear from you, record it on its own line: #joindre "
+            "updates=all|milestones|finished night_urgent=yes|no quiet=22-8|off (only what they said)." + (
+                (" " + hours_line) if hours_line else ""))

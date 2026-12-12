@@ -102,6 +102,8 @@ def maybe_health():
     """2026-09-27: tell the owner when a feed goes stale (> 5 min), once per
     half hour per feed. The chart feed and every trading account's worker."""
     now = time.time()
+    if os.path.exists(os.path.join(DIR, "MT5_PAUSED.flag")):
+        return                                 # 2026-12-12: every feed here is MT5's - paused on purpose, not late (~800 pushes/day)
     try:
         st = json.load(open(HEALTH_MARK, encoding="utf-8"))
     except Exception:

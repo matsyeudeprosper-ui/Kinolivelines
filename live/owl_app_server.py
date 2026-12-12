@@ -18091,9 +18091,17 @@ def _reminder_tick():
                     _cp = json.load(open(_chat_path(_q["cid"]), encoding="utf-8"))
                     _M = [m for m in (_cp.get("msgs") or []) if m.get("role") in ("user", "ai")]
                     _lu = max([float(m.get("t") or 0) for m in _M if m.get("role") == "user"] or [0])
-                    _mine = [m for m in _M if m.get("role") == "ai" and float(m.get("t") or 0) > max(_lu, time.time() - 1800)]
-                    if len(_mine) >= 2 and _q.get("status") != "done" and not _q.get("give"):   # 12-11 (file test): a
-                        _KMs.requeue(_q)                # handover is the deliverable itself - it never waits on pacing
+                    # 2026-12-12 (owner + review of 81b69d26: "pacing and the night rule can still override his urgency
+                    # judgement"): ONE plan per report (kino_voice_gate.delivery_plan) - what kind of report it is, their
+                    # quiet hours (set by them / measured), their wishes, his "now". Pacing (2+ unanswered in 30 min) and
+                    # their night only hold ORDINARY words; what is consequential lands (silently in their quiet hours).
+                    _pl = _report_plan(_q, _cp, _M, _lu)
+                    _q["_plan"] = _pl
+                    if _pl["act"] == "owe" and _KMs.hold_at_delivery(_q):
+                        continue
+                    if _pl["act"] == "wait":
+                        _q["tries"] = 0
+                        _KMs.requeue(_q)
                         continue
                     # 2026-12-12 (owner: a member away 40 h had 10 unread messages, 7 of them job updates; then the
                     # communication programme: judgement, one coherent message on return, nothing important withheld): while
@@ -18101,10 +18109,6 @@ def _reminder_tick():
                     # (kino_missions.hold_at_delivery) - his chat and desk see them and tell them together when they are
                     # back, the job's next word supersedes them. His "now", files, choices, a price, an end, a question to
                     # them, a time near or passed - those still go.
-                    _sn = float(_cp.get("seen_t") or 0)
-                    _unseen = [m for m in _M if m.get("role") == "ai" and float(m.get("t") or 0) > max(_sn, _lu)]
-                    if _unseen and _KMs.hold_at_delivery(_q):
-                        continue
                 except Exception:
                     pass
                 _Qgo.append(_q)
@@ -18130,15 +18134,8 @@ def _reminder_tick():
                 except Exception:
                     pass
 
-                try:                                    # 2026-11-22 (watch: "back around 23:30" to a member): a client's night is
-                    if str(q.get("uid") or "") not in OWNER_UIDS and q.get("status") != "done":   # theirs - the report waits
-                        _lh = _local_hour(q["uid"])                                          # for their morning
-                        if _lh >= 22 or _lh < 8:
-                            q["tries"] = 0
-                            _KMs.requeue(q)
-                            continue
-                except Exception:
-                    pass
+                # 2026-11-22 night rule ("back around 23:30" to a member) -> 12-12 part of _report_plan: their quiet hours keep
+                # ordinary words and questions for their morning; deliverables and his urgent words land without ringing
 
                 _gm, _gf = [], []                       # 2026-12-08: the pictures he hands over (kino_work mission "give")
                 for _gp in (q.get("give") or [])[:6]:
@@ -18196,6 +18193,8 @@ def _reminder_tick():
                     if q.get("replace") and _prev is not None and time.time() - float(_prev.get("t") or 0) < 1200:
                         _prev["text"] = q["text"]                  # the newer report replaces the one from minutes ago
                         _prev["t"] = int(time.time())
+                        if q.get("rid"):
+                            _prev["rid"] = q["rid"]
                         q["_quiet"] = True
                         if _gm:
                             _prev["media"] = _gm
@@ -18205,7 +18204,8 @@ def _reminder_tick():
                                                               "dates": q.get("cards_dates"), "items": q["cards"]})
                             q["_quiet"] = False            # report used to drop its cards - they come, and the phone rings
                     else:
-                        _sv = _chat_msg(cc, "ai", text=q["text"], mission=q["mid"], one=True, quick=True, **({"media": _gm} if _gm else {}))
+                        _sv = _chat_msg(cc, "ai", text=q["text"], mission=q["mid"], one=True, quick=True, **({"media": _gm} if _gm else {}),
+                                        **({"rid": q["rid"]} if q.get("rid") else {}))
                         q["_saved_text"] = (_sv or {}).get("text")  # 12-12: what the chat really keeps (bullets/bold cleaned); his own words, never re-judged
                         if q.get("cards"):                 # 2026-11-15 (owner): the desk shows what it found as cards too
                             cc.setdefault("msgs", []).append({"role": "opts", "t": int(time.time()), "kind": q.get("cards_kind"),
@@ -18231,7 +18231,8 @@ def _reminder_tick():
                     _vgdm = _KVGd.mode()
                     if _vgdm:
                         _vk = "%s:%d" % (q.get("mid"), int(float(q.get("t") or 0)))
-                        _vcrit = q.get("status") == "done" or bool(q.get("ref") or q.get("cards") or q.get("give") or q.get("replace"))
+                        _vcrit = q.get("status") == "done" or bool(q.get("ref") or q.get("cards") or q.get("give") or q.get("replace")
+                                                                   or q.get("now") or q.get("covers"))
                         if _vgdm == "on" and not _vcrit and _KVGd.held_until(q["cid"], _vk):
                             _KMs.requeue(q)                # held: back to the outbox, not judged again before its re-check
                             continue
@@ -18244,10 +18245,12 @@ def _reminder_tick():
                             _KMs.requeue(q)
                             continue
                         if _vg["action"] == "drop":
+                            _KMs.report_failed(q)           # 12-12: words it carried are owed again, never lost with it
                             continue                        # obsolete or already said (never a finished job: critical)
                         if _vg["action"] in ("rewrite", "merge") and _vg.get("text"):
                             q["text"] = _vg["text"]
                             _vg_skip |= {id(x) for x in _vp if str(id(x)) in (_vg.get("fold") or [])}
+                            q["_folded"] = [x for x in _vp if str(id(x)) in (_vg.get("fold") or [])]
                 except Exception as _evg:
                     try:
                         import kino_one as _KOv
@@ -18264,8 +18267,11 @@ def _reminder_tick():
                     # text ("• " bullets, **bold**), so the raw text never matched the saved one -> "NOT LANDED", requeued,
                     # sent again. Compare with what was really saved.
                     _st = q.get("_saved_text") if q.get("_saved_text") is not None else q["text"]
-                    _landed = any(m.get("mission") == q["mid"] and str(m.get("text") or "")[:60] in (str(_st)[:60], str(q["text"])[:60])
-                                  for m in (_ck.get("msgs") or [])[-30:])
+                    if q.get("rid"):                # 12-12: a persistent delivery id, not a text comparison
+                        _landed = any(m.get("rid") == q["rid"] for m in (_ck.get("msgs") or [])[-40:])
+                    else:
+                        _landed = any(m.get("mission") == q["mid"] and str(m.get("text") or "")[:60] in (str(_st)[:60], str(q["text"])[:60])
+                                      for m in (_ck.get("msgs") or [])[-30:])
                 except Exception as _ed:
                     _landed = False
                 try:
@@ -18287,9 +18293,23 @@ def _reminder_tick():
                             _KMs.requeue(q)
                         except Exception:
                             pass
+                    else:
+                        try:                               # 12-12: given up - the owed words it carried are owed again
+                            _KMs.report_failed(q)
+                        except Exception:
+                            pass
                     continue
+                try:                                       # 12-12: owed words it (and what it folded in) carried are told
+                    _KMs.report_landed(q, q.pop("_folded", None) or [])
+                except Exception:
+                    pass
                 if q.get("_quiet"):
                     continue
+                if (q.get("_plan") or {}).get("push") is False:   # 12-12: in the chat, no ring (quiet hours / their wish)
+                    continue
+                _sn1 = _CHAT_SEEN.get(q["uid"])
+                if _sn1 and time.time() - _sn1[0] < 45 and _sn1[1] == q["cid"]:
+                    continue                               # they are looking at this chat right now
                 _cq = _chat_load(_user_by_id(q["uid"]) or {}, q["cid"]) or {}
                 queue_push(q["uid"], "Kino", q["text"][:170], path=("kinochat" if _cq.get("app") == "kinochat" else "atelier?c=" + q["cid"]),
                            tag="mission-" + q["mid"])
@@ -25212,6 +25232,11 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 _KO._log(cid, "EMAIL_REFUSED", "no open job: %s" % v[:150])
             elif k == "rappel" and v:
                 _reminder_add(user, cid, v)
+            elif k == "joindre" and v:                 # 2026-12-12: how they said they want to hear from him
+                try:
+                    _KO._log(cid, "REACH", "%s <- %s" % (_reach_record(user, v), v[:120]))
+                except Exception:
+                    pass
             elif k == "travail" and v and _person(uid) != "kino":
                 # 2026-11-08 (owner's a member test): for anyone but the owner, "#travail" was dropped in silence - Kino believed
                 # the work was running and promised it twice. It becomes a real one-off mission for his work sessions.
@@ -26404,6 +26429,52 @@ def _companion_push(user, n):
     queue_push(uid, "📞 Kino t'appelle" if _ring else "Kino", n["text"][:160],
                path="atelier?c=" + n["cid"] + (("&call=" + (_rk[1] if _rk else "1")) if _ring else ""), sticky=bool(n.get("important")), urgent=bool(n.get("important")), tag="atelier")
     n["pushed"] = int(time.time())
+
+
+def _report_plan(q, cp, M, lu):
+    """2026-12-12 communication programme: the facts one job report is weighed with (kino_voice_gate.delivery_plan decides)"""
+    import kino_voice_gate as _KVGp
+    import kino_missions as _KMp
+    uid = str(q.get("uid") or "")
+    now = time.time()
+    h = _local_hour(uid)
+    R = _KVGp.reach_prefs(uid)
+    _qh = R.get("quiet")
+    if _qh:
+        quiet = (_qh[0] <= h < _qh[1]) if _qh[0] < _qh[1] else (h >= _qh[0] or h < _qh[1])
+        _end = _qh[1]
+    elif uid in OWNER_UIDS:
+        quiet, _end = False, 8
+    else:
+        quiet, _end = (h >= 22 or h < 8) and not _active_hour(uid, h), 8
+    _sn = float(cp.get("seen_t") or 0)
+    busy = len([m for m in M if m.get("role") == "ai" and float(m.get("t") or 0) > max(lu, now - 1800)]) >= 2
+    unseen = any(m.get("role") == "ai" and float(m.get("t") or 0) > max(_sn, lu) for m in M)
+    try:
+        _nc = _KMp.now_count(uid) if q.get("now") else 0
+    except Exception:
+        _nc = 0
+    return _KVGp.delivery_plan(q, _KMp.get(q.get("mid")) or {}, quiet=quiet, busy=busy, unseen=unseen, updates=R.get("updates") or "all",
+                               night_urgent=R.get("night_urgent"), morning_in_s=((_end - h) % 24) * 3600, now_count=max(0, _nc - 1))
+
+
+def _reach_record(user, spec):
+    """2026-12-12: #joindre - he records how THEY said they want to hear from him (confirmed, 'told you')"""
+    import kino_voice_gate as _KVGr
+    kv = _KVGr.parse_reach(spec)
+    if not kv:
+        return {}
+
+    def put(m):
+        P = dict(m.get("prefs") or {})
+        src = dict(P.get("reach_src") or {})
+        for k, v in kv.items():
+            P[k] = v
+            src[k] = "told you %s" % time.strftime("%Y-%m-%d")
+        P["reach_src"] = src
+        m["prefs"] = P
+        return kv
+    return _mem_note_safe(user.get("id"), put)
 
 
 def _kino_msg_push(user, cid, text, urgent=False):
@@ -34844,6 +34915,7 @@ def kino_pref(user, body):
         if "quiet" in body:                          # 2026-10-21 item 7: their own quiet hours, e.g. [22, 8]; null = off
             q_ = body.get("quiet")
             P["quiet"] = [int(q_[0]) % 24, int(q_[1]) % 24] if isinstance(q_, list) and len(q_) == 2 else None
+            P["reach_src"] = dict(P.get("reach_src") or {}, quiet="set in the app")
         m["prefs"] = P
         return P
     P = _mem_note_safe(uid, put)
