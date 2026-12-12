@@ -853,7 +853,7 @@ _DESK_FAILS = {"codex": 0, "openai": 0, "until_codex": 0.0, "until_openai": 0.0}
 def _desk_offload(system, user, model, timeout, log, src):
     """background desk work off the Claude plan -> text or None (then Claude answers as before)"""
     now = time.time()
-    if now >= _DESK_FAILS["until_codex"] and not _limited("codex"):
+    if now >= _DESK_FAILS["until_codex"] and not _limited("codex") and not hard_down("codex"):   # 12-12: a dead backup is skipped
         r = _codex(system, user, max(int(timeout or 150), 180), log, "desk:" + src)
         if r:
             _DESK_FAILS["codex"] = 0
@@ -861,7 +861,7 @@ def _desk_offload(system, user, model, timeout, log, src):
         _DESK_FAILS["codex"] += 1
         if _DESK_FAILS["codex"] >= 3:                  # Codex down or its plan limit reached: rest it 30 min
             _DESK_FAILS["until_codex"], _DESK_FAILS["codex"] = now + 1800, 0
-    if now >= _DESK_FAILS["until_openai"] and _cash_ok() and not _limited("openai"):
+    if now >= _DESK_FAILS["until_openai"] and _cash_ok() and not _limited("openai") and not hard_down("openai"):
         try:
             import robot_openai as _ROd
             r = _ROd.ask_text(system, user, model, timeout, log, None)
@@ -876,7 +876,7 @@ def _desk_offload(system, user, model, timeout, log, src):
     # 2026-11-27 (owner, option 3: the desk was 53 % of the Claude plan, Codex mostly empty): low-stakes desk work (his lab,
     # his look back, his own wall, cards) goes to the free brain before Claude; anything that touches people (business
     # emails, client jobs, friends, market) stays on Claude - kino_work.session sets the flag from its own task tags
-    if getattr(_TL, "desk_free", False) and now >= _DESK_FAILS.get("until_free", 0) and not _limited("free"):
+    if getattr(_TL, "desk_free", False) and now >= _DESK_FAILS.get("until_free", 0) and not _limited("free") and not hard_down("free"):
         r = _freellm(system, user, timeout, log, "desk:" + src)
         if r:
             _DESK_FAILS["free"] = 0
