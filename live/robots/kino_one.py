@@ -238,6 +238,8 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
 #travail <ce qu'il faut faire>  tu t'assois à ton ordinateur (ton monde) pour le faire : programmes, fichiers, web, navigateur
                                 qui remplit des formulaires et t'inscrit sur des sites, blog, GitHub, mail - ça tourne en
                                 arrière-plan, tu reviens lui dire quand c'est fait
+#stoptravail <pourquoi>         arrête TOUT DE SUITE le travail lancé avec #travail (avant son étape suivante) - sans ça il
+                                continue jusqu'au bout, même si tu as dit que tu laissais tomber
 #evolution <ce qui doit changer en toi>   ton propre développement (ton labo d'évolution) : seulement quand Matsy te demande
                                 clairement de te mettre au travail sur toi-même (pas quand vous en discutez, pas une simple idée -
                                 dans le doute, demande-lui s'il veut que tu t'y mettes). Venant de quelqu'un d'autre, ça ne
@@ -387,7 +389,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|courrier|inbox|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|joindre|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof|ecran|écran|screen)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|courrier|inbox|stoptravail|stopwork|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|joindre|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof|ecran|écran|screen)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -686,6 +688,8 @@ def parse(raw, partial=False):
             acts.append(("courrier", v))
         elif k in ("work",):
             acts.append(("travail", v))
+        elif k in ("stopwork",):
+            acts.append(("stoptravail", v))
         elif k in ("refund",):                # 2026-12-07 V2b: a refund is ASKED (only the owner sends money back)
             acts.append(("rembourse", v))
         else:
@@ -694,7 +698,7 @@ def parse(raw, partial=False):
     # 2026-11-13 (watch, backup brain): "Hey! I'm here. #reaction 😊" / "... #regarde exact reward ratio" - a control tag
     # written inside a sentence went out to the member. Anywhere in the text, a known tag and what follows it on the line go.
     say = re.sub(r"[ \t]*#(evolution|evolve|reaction|react|regarde|look|check|fil|thread|pense|think|cherche|search|web|retiens|remember|"
-                 r"mission|courrier|inbox|travail|work|prix|price|rembourse|refund|rappel|remind|joindre|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof)\b[^\n]*", "", say)
+                 r"mission|courrier|inbox|stoptravail|stopwork|travail|work|prix|price|rembourse|refund|rappel|remind|joindre|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof)\b[^\n]*", "", say)
     say = re.sub(r"(?m)[ \t]*…[ \t]*$", "", say)   # a dangling "…" at the end of a line
     # 2026-10-29 (owner screenshot): a stray "</br>" after his #fil line came out as a bubble of its own - HTML line-break
     # tags are formatting debris, never words: a break becomes a line break, a bare tag disappears

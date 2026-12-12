@@ -920,6 +920,20 @@ def _held_jobs():
     return out
 
 
+# 12-12 (watch: the owner said "don't build me any webpage" two minutes after a #travail sitting started building one; Kino
+# answered "I'm dropping that" - but nothing could stop a running sitting, it went on). call_off(lane) is read at the top of
+# every step: the sitting ends there, says so in its summary, and does nothing more.
+CALL_OFF = {}
+
+
+def call_off(lane="on", why=""):
+    """-> True when a sitting was running in that lane (it stops before its next step), False when nothing was running"""
+    if not _BUSY.get(lane):
+        return False
+    CALL_OFF[lane] = str(why or "")[:200] or "asked to stop"
+    return True
+
+
 def mission2_now(now=None):
     """-> True when a second missions sitting should start now (see above)"""
     now = now or time.time()
@@ -3141,6 +3155,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
     if not _ls.take(wait=0):                                # (the lane can move between the app and a worker mid-session)
         return None
     _BUSY[lane] = True
+    CALL_OFF.pop(lane, None)                   # 12-12: a stop meant for an earlier sitting never ends this one
     t0 = time.time()
     _WIF = os.path.join(HERE, "work_inflight.json" if lane == "on" else "work_inflight_%s.json" % lane)   # restart.ps1 waits
     try:
@@ -3366,6 +3381,12 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             if rec["steps"] and _tm.get("a1") and isinstance(rec["steps"][-1].get("ms"), dict):
                 rec["steps"][-1]["ms"]["after"] = int((_tm_now - _tm["a1"]) * 1000)
             _tm = {"loop": _tm_now}
+            _co = CALL_OFF.pop(lane, None)
+            if _co is not None:                    # 12-12: the person who asked called it off
+                _log("%s CALLED OFF at step %d: %s" % (person, i + 1, _co))
+                rec["summary"] = ("CALLED OFF at step %d (%s) - nothing more was done after that. What had been done before: "
+                                  "see the steps. Task was: %s" % (i + 1, _co, str(task)[:300]))
+                break
             if i and _fallback():                  # 13/11: Claude's limit hit mid-session - stop, the backup brain does no desk work
                 _log("%s PAUSED at step %d - backup brain (Claude limit)" % (person, i + 1))
                 break

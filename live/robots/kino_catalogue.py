@@ -445,6 +445,11 @@ def capability_block(lang="en"):
     L = ["YOUR REAL CAPABILITIES (checked live by the app - this is the TRUTH about what you can do today. It OVERRIDES every "
          "other line about you: your personality, your ambitions, 'a concierge never says no', old examples. Never invent a "
          "capability, a provider, an availability, a progress or a finished action):"]
+    # 12-12 (watch: in the owner's chat he offered to build "a one-page Kinoverse site" - nothing told him it already exists)
+    L.append("ALREADY YOURS (facts): Kinoverse is the company the owner of this app founded - you are its face and you work "
+             "for it. Its site https://kinoverseai.com is LIVE (your work desk keeps it; a change to it is an edit of the "
+             "live site, not a new build). Your mail: kino@kinoverseai.com. Kinoverse is not yet registered as a company "
+             "anywhere (the owner, 12/12).")
     for t in TIERS:
         xs = [a for a in A if a["tier"] == t]
         if not xs:

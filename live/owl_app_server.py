@@ -25470,6 +25470,12 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                             _tx = (("Mail envoyé à %s." % _pm[0]) if _fr2 else ("Email sent to %s." % _pm[0]))
                         _chat_mut(cid, lambda cc, _tx=_tx: _chat_msg(cc, "sys", text=_tx))
                     # (an email to someone new becomes an approve card through kino_hands.ON_REQUEST)
+            elif k == "stoptravail" and _person(uid) == "kino":   # 2026-12-12 (watch): a #travail sitting can be called off
+                _co = __import__("kino_work").call_off("on", v or "the owner called it off")
+                _KO._log(cid, "WORK", ("called off: %s" % (v or "-")[:150]) if _co else "stop asked - nothing was running")
+                if not _co:
+                    threading.Timer(2, lambda: _chat_quick(cid, user, "NOTE FOR YOU: nothing was running at your computer, so "
+                                    "there was nothing to stop. Do not mention this note unless it changes what you told them.")).start()
             elif k == "travail" and v and _person(uid) == "kino":   # 2026-11-01: from the chat, a session at his own computer
                 import kino_work as _KWt
                 if _KWt._BUSY["on"]:
