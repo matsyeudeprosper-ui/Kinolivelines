@@ -39,12 +39,12 @@ def _save(d):
     tmp = STORE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as _f:    # closed before the rename (an open handle = "Access is denied")
         json.dump(d, _f, ensure_ascii=False, indent=1)
-    for _i in range(8):                  # 2026-12-07: Windows can hold the file a moment (scanner, a reader) - retry, never lose a write
-        try:
+    for _i in range(24):                 # 2026-12-07: Windows can hold the file a moment (scanner, a reader) - retry, never lose a write
+        try:                             # 12-11: 8 tries (1.8 s) were not enough once (catalogue run, a reader held it) - now ~9 s
             os.replace(tmp, STORE)
             return
         except PermissionError:
-            time.sleep(0.05 * (_i + 1))
+            time.sleep(min(0.05 * (_i + 1), 0.5))
     os.replace(tmp, STORE)
 
 
@@ -588,8 +588,10 @@ def wake(mid):
     promise about a job brings it forward, never back"""
     def f(d):
         for m in d["missions"]:
-            if m["id"] == mid and m["status"] in OPEN and float(m.get("next_t") or 0) > time.time():
-                m["next_t"] = time.time()
+            if m["id"] == mid and m["status"] in OPEN:
+                m["woke_t"] = time.time()      # 12-11 event scheduler: the desk serves a woken job without the person spacing
+                if float(m.get("next_t") or 0) > time.time():
+                    m["next_t"] = time.time()
     _mut(f)
 
 
@@ -604,6 +606,7 @@ def event_wake(uid, why=""):
         for m in d["missions"]:
             if m["uid"] == uid and m["status"] in OPEN and not m.get("pending_verify"):
                 ids.append(m["id"])
+                m["woke_t"] = now
                 if m["status"] == "waiting":
                     W.append(m["id"])
                 elif float(m.get("next_t") or 0) > now:
@@ -1423,7 +1426,10 @@ def which_job(uid, cid, text, delivered_paid=False, info=None):
                           "and booking that restaurant are one job; new colours for the logo being made is that logo job)? "
                           "A DIFFERENT deliverable is a separate project even for the same person, the same brand, the same town "
                           "or the same day (a logo and a bottle design are two jobs; a website and its social posts are two jobs) "
-                          "- its scope and price are its own. When unsure, it is separate. "
+                          "- its scope and price are its own. But the steps of ONE outcome are one job: sending the result, "
+                          "answering a question about it, a fix after it was delivered, a check it works, the next piece of the "
+                          "same result (fixing her site's files, telling her what to rename, sending her the corrected files and "
+                          "checking the site works = one job). Separate only for a genuinely different result. "
                           "If it is the same job, also say whether the new item WIDENS what was agreed - more work, a higher "
                           "cost, a shorter deadline or a new permission (a detail or a correction inside the agreed work does "
                           "not widen it). "
@@ -1448,6 +1454,26 @@ def which_job(uid, cid, text, delivered_paid=False, info=None):
 
 
 _TIDY = {}
+# the notes this module itself writes when a request JOINS a job (our own markers, not a reading of anyone's words)
+_JOIN_MARKS = ("New request in the chat, same project:", "also asked in the chat:", "asked in the chat:", "REVISION ",
+               "SCOPE CHANGE AGREED")
+
+
+def _last_join(m):
+    """-> (t, text) of the newest request joined to this job, or (0, "")"""
+    for x in reversed(m.get("log") or []):
+        if x.get("kind") == "note" and str(x.get("text") or "").startswith(_JOIN_MARKS):
+            return float(x.get("t") or 0), str(x.get("text") or "")
+    return 0.0, ""
+
+
+def _join_unanswered(m):
+    """a request joined this job AFTER its last report or check: the job is not finished (12-11 review point 4)"""
+    tj, _ = _last_join(m)
+    if not tj:
+        return False
+    tl = max([float(x.get("t") or 0) for x in m.get("log") or [] if x.get("kind") in ("tell", "verify")] or [0])
+    return tj > tl
 
 
 def tidy(uid, cid, convo):
@@ -1462,8 +1488,12 @@ def tidy(uid, cid, convo):
         return []
     try:
         import robot_warm as RW
-        lines = "\n".join("%s: %s | %s | opened %s | %s" % (m["id"], m.get("title") or "", m.get("stage") or "", _ago(m["t"]),
-                                                          m["what"][:200]) for m in J)
+        # 12-11 review point 4: the judge saw only each job's FIRST request - a job whose newer request (joined minutes before)
+        # was still undone read as finished and was closed; the promise then opened a duplicate job. It now sees the latest
+        # request joined to each job, and code keeps open any job with a joined request newer than its last report.
+        lines = "\n".join("%s: %s | %s | opened %s | %s%s" % (m["id"], m.get("title") or "", m.get("stage") or "", _ago(m["t"]),
+                                                            m["what"][:200], (" | LATEST REQUEST JOINED: " + _last_join(m)[1][:200])
+                                                            if _last_join(m)[1] else "") for m in J)
         raw = RW.ask_text("You keep a client's to-do list honest. Given the open jobs and the latest conversation, which jobs are "
                           "clearly no longer needed: REPLACED by a newer request for the same need, DONE, GIVEN UP by the "
                           "client, or their DATE HAS PASSED? Only clear cases; when unsure, keep it. Today is %s. Reply ONLY "
@@ -1478,6 +1508,9 @@ def tidy(uid, cid, convo):
     ids = {m["id"] for m in J}
     for x in j.get("close") or []:
         if x.get("id") in ids and x.get("status") in ("done", "cancelled"):
+            if x["status"] == "done" and _join_unanswered(get(x["id"]) or {}):
+                _cap_log("TIDY kept %s open: a request joined it after its last report" % x["id"])
+                continue
             update(x["id"], status=x["status"], note="closed on review: %s" % str(x.get("why") or "")[:160])
             out.append((x["id"], x["status"], str(x.get("why") or "")[:160]))
     return out
@@ -1868,16 +1901,18 @@ def word_back_check(now=None):
                 cache[m["cid"]] = 0.0
         wt = cache[m["cid"]]
         moved = max([float(e.get("t") or 0) for e in m.get("log") or [] if e.get("kind") in ("tell", "status")] or [0])
-        if wt > moved and wt > float(m.get("word_seen_t") or 0):
+        if wt > moved and wt > float(m.get("word_seen_t") or 0) and now - float(m.get("word_try_t") or 0) >= WORD_RETRY_S:
             cand.append((m["id"], wt))
     if not cand:
         return []
     W = dict(cand)
-    _mut(lambda d: [x.__setitem__("word_seen_t", W[x["id"]]) for x in d["missions"] if x["id"] in W])
+    # 12-11 (owner point 5): the word counts as SEEN only once its reading succeeded (recheck_waits sets word_seen_t); a reading
+    # that failed (provider down, bad answer) is tried again for THAT job after WORD_RETRY_S - other people are not held back
+    _mut(lambda d: [x.__setitem__("word_try_t", now) for x in d["missions"] if x["id"] in W])
 
     def run():
         try:
-            recheck_waits(only=set(W), again=True)
+            recheck_waits(only=set(W), again=True, seen=W)
         except Exception:
             pass
         finally:
@@ -1888,7 +1923,10 @@ def word_back_check(now=None):
     return list(W)
 
 
-def recheck_waits(only=None, again=False):
+WORD_RETRY_S = 600
+
+
+def recheck_waits(only=None, again=False, seen=None):
     """2026-12-09: jobs put in "waiting" BEFORE the answered() reading existed (or before its own-thing rule) are read once
     the same way - a wait for a go they already gave is lifted (status open, their words in a note). Each job read once
     ("wait_rechecked" mark). -> [(mid, lifted, quote)]"""
@@ -1900,11 +1938,16 @@ def recheck_waits(only=None, again=False):
         why = next((str(e.get("text") or "") for e in reversed(m.get("log") or []) if e.get("kind") == "tell"), "") or next(
             (str(e.get("why") or "") for e in reversed(m.get("log") or []) if e.get("kind") == "status"), "")
         aw = answered(m["id"], why)
+        if not aw:                             # 12-11 (owner point 5): the reading failed - nothing is marked, it is read again
+            out.append((m["id"], None, ""))    # later (word_back_check's retry for this job only)
+            continue
 
         def mark(d, mid=m["id"]):
             for x in d["missions"]:
                 if x["id"] == mid:
                     x["wait_rechecked"] = time.time()
+                    if seen and mid in seen:
+                        x["word_seen_t"] = max(float(x.get("word_seen_t") or 0), float(seen[mid]))
         _mut(mark)
         lift = bool(aw.get("answered") or aw.get("go"))
         if lift:
@@ -1931,11 +1974,21 @@ def quick_claim(mid, now=None):
     """the quick sitting takes its one job (under the lock: never two sittings on it). -> True if taken"""
     now = now or time.time()
 
+    tok = _sit_token()
+
     def f(d):
         m = next((x for x in d["missions"] if x["id"] == mid), None)
         if m is None or not m.get("quick") or m["status"] not in ("open", "working") or quick_running(m, now) \
                 or int(m["quick"].get("tries") or 0) >= QUICK_MAX_TRIES:
             return False
+        # 12-11 review point 2: ONE ownership rule for both lanes - the quick sitting claims the job's PERSON too; a person
+        # another live sitting holds is not taken (the quick job waits for the next pass)
+        o = _who(m)
+        C = {k: c for k, c in (d.get("sit_claims") or {}).items() if _claim_live(c, now)}
+        if not o or (o in C and C[o].get("tok") != tok):
+            return False
+        C[o] = {"t": now, "tok": tok, "quick": mid}
+        d["sit_claims"] = C
         m["quick_run"] = {"t": now}
         m["quick"]["tries"] = int(m["quick"].get("tries") or 0) + 1
         return True
@@ -1947,11 +2000,26 @@ def quick_claim(mid, now=None):
 
 def quick_renew(mid):
     """12-11 (concurrency audit): the quick hold (20 min) was never renewed - a long sitting lost it and the missions lane
-    could take the job while it was still being worked. Each step renews it; a crash still frees it 20 min after the last step."""
+    could take the job while it was still being worked. Each step renews it; a crash still frees it 20 min after the last step.
+    12-11 review point 2: renews the PERSON claim too -> False when either hold was lost (the sitting stops at once)"""
+    tok = _sit_token()
+
+    def f(d):
+        m = next((x for x in d["missions"] if x["id"] == mid), None)
+        if m is None or not m.get("quick_run"):
+            return False
+        o = _who(m)
+        C = d.setdefault("sit_claims", {})
+        c = C.get(o)
+        if not o or (c and c.get("tok") != tok and _claim_live(c)):
+            return False
+        C[o] = {"t": time.time(), "tok": tok, "quick": mid}
+        m["quick_run"] = {"t": time.time()}
+        return True
     try:
-        _mut(lambda d: [x.__setitem__("quick_run", {"t": time.time()}) for x in d["missions"] if x["id"] == mid and x.get("quick_run")])
+        return bool(_mut(f))
     except Exception:
-        pass
+        return False                           # fail closed: a hold that cannot be renewed is not assumed
 
 
 def quick_end(mid, steps=None, why=""):
@@ -2022,6 +2090,27 @@ def success(m):
     return (m or {}).get("status") == "done" and level_of(m) in ("verified", "fulfilled", "delivered")
 
 
+def _chat_files_line(m):
+    """12-11 review point 4 (a site fix delivered as a zip in the chat; the second look kept asking for 'proof the zip is
+    attached' it could not see): the files the APP put in this person's chat since the job opened - a fact from the chat
+    store, not his words - go into the record the second look reads"""
+    try:
+        c = json.load(open(os.path.join(HERE, "chats", m["cid"] + ".json"), encoding="utf-8"))
+        t0 = float(m.get("t") or 0)
+        fs = []
+        for x in c.get("msgs") or []:
+            if x.get("role") != "file":
+                continue
+            fm = str(x.get("for_mission") or "")
+            tx = float(x.get("t") or x.get("ts") or 0)
+            tx = tx / 1000.0 if tx > 1e11 else tx
+            if fm == m.get("id") or (tx and tx >= t0):
+                fs.append("%s%s" % (x.get("name") or "?", "" if fm in ("", m.get("id")) else " (sent for job %s)" % fm))
+        return ["FILES IN THEIR CHAT since this job opened (the app put them there): " + ", ".join(fs[-10:])] if fs else []
+    except Exception:
+        return []
+
+
 def retry_pending(now=None):
     """the jobs whose finished work waits for its independent look (it could not run): the look is tried again, WITHOUT redoing
     the work. -> [(mission id, answer)]"""
@@ -2031,8 +2120,26 @@ def retry_pending(now=None):
         pv = m.get("pending_verify")
         if not pv or m.get("status") not in OPEN or float(pv.get("next") or 0) > now:
             continue
-        out.append((m["id"], update(m["id"], status="done", tell=pv.get("tell") or "",
-                                    note="independent look tried again (try %d)" % (int(pv.get("tries") or 0) + 1))))
+        n = int(pv.get("tries") or 0) + 1
+        r = update(m["id"], status="done", tell=pv.get("tell") or "", note="independent look tried again (try %d)" % n)
+        out.append((m["id"], r))
+        # 12-11 review point 4 (a job's close was refused - its checks were logged on a sibling record - and retried every
+        # minute for an hour): still open after the try -> the next try waits longer; after 3 the job goes back to his desk
+        m2 = get(m["id"]) or {}
+        if m2.get("status") in OPEN and (m2.get("pending_verify") or {}).get("t") == pv.get("t"):
+            def f(d, mid=m["id"], n=n):
+                for x in d["missions"]:
+                    if x["id"] == mid and x.get("pending_verify"):
+                        if n >= 3:
+                            x.pop("pending_verify", None)
+                            x["next_t"] = now
+                        else:
+                            x["pending_verify"]["tries"] = n
+                            x["pending_verify"]["next"] = now + (600, 1800)[min(n, 2) - 1]
+            _mut(f)
+            if n >= 3:
+                update(m["id"], note="its close was refused 3 times (%s) - back on the desk: check it yourself and close it "
+                                     "with what you saw, or say what is missing" % str(r)[:160], keep_time=True)
     return out
 
 
@@ -2126,6 +2233,10 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
+    if getattr(_SES, "kind", None) in ("missions", "quick"):   # 12-11 isolation audit: a second line of defence - another
+        _o, _m = getattr(_SES, "owner", None), get(str(mid or ""))   # person's job is never changed from a sitting that does
+        if _m and (not _o or _who(_m) != _o):                 # not hold them
+            return "not done: %s is another person's job - it has its own session" % mid
     if str(terms or "").strip():               # 12-11 (owner: free must be a choice, not what happens when nobody decided)
         _tw = str(terms).strip()
         _mut(lambda d: [x.__setitem__("terms", {"said": _tw[:200], "t": time.time()}) for x in d["missions"] if x["id"] == mid])
@@ -2399,7 +2510,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 _nb = sum(1 for x in _mv.get("log") or [] if x.get("kind") == "review" and x.get("closing") == _cl
                           and not x.get("ok") and float(x.get("t") or 0) > float(_mv.get("reopened_t") or 0))
                 _ev = _KV.record(_evl + ["%s: %s" % (x.get("kind"), x.get("text")) for x in (_mv.get("log") or [])[-12:]
-                                         if x.get("kind") in ("note", "tell", "verify")])
+                                         if x.get("kind") in ("note", "tell", "verify")] + _chat_files_line(_mv))
                 if _old.get("record") and getattr(_KV._TL, "hist", None) is None:
                     _ev = _old["record"] + "\n" + _ev        # the look is tried again later: what came back then was kept
                 _rv = _KV.review(_mv.get("what") or "", _acc,
@@ -2776,32 +2887,71 @@ def session_open():
     tok = _sit_token()
 
     def f(d):
-        C = {o: c for o, c in (d.get("sit_claims") or {}).items() if now - float(c.get("t") or 0) < SIT_TTL and c.get("tok") != tok}
+        C = {o: c for o, c in (d.get("sit_claims") or {}).items() if _claim_live(c, now) and c.get("tok") != tok}
         o = _pick([m for m in D if _who(m) not in C])
         if o:
             C[o] = {"t": now, "tok": tok}
         d["sit_claims"] = C
         return o
+    _SES.kind = "missions"                     # 12-11 production review: a missions sitting with NO claim sees no job at all
+    _SES.quick = None
     try:
         o = _mut(f)
     except Exception:
-        o = _pick(D)
+        o = None                               # fail safe: never an unprotected pick (was _pick(D) on a store error)
     _TURN.update(o=o, n=(_TURN["n"] + 1) if _TURN["o"] == o else 1)
     _SES.owner = o
-    _SES.quick = None
     return o
 
 
-def sit_renew():
-    """each step of a missions sitting: its hold on its person lasts while it works"""
-    o, tok = getattr(_SES, "owner", None), _sit_token()
-    if not o or getattr(_SES, "quick", None):
-        return
+def _pid_alive(pid):
+    """Windows-safe (os.kill(pid, 0) TERMINATES a process on Windows): OpenProcess + exit code"""
     try:
-        _mut(lambda d: [c.__setitem__("t", time.time()) for k, c in (d.get("sit_claims") or {}).items()
-                        if k == o and c.get("tok") == tok])
+        pid = int(pid)
+        if pid == os.getpid():
+            return True
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)      # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259     # STILL_ACTIVE
     except Exception:
-        pass
+        return True                                # unknown -> keep the claim (the TTL still ends it)
+
+
+def _claim_live(c, now=None):
+    """a person claim holds while it is fresh AND its process lives (a crashed worker frees its person at once)"""
+    now = now or time.time()
+    if now - float(c.get("t") or 0) >= SIT_TTL:
+        return False
+    return _pid_alive(str(c.get("tok") or "0:").split(":")[0] or 0)
+
+
+def sit_renew():
+    """each step of a missions sitting: its hold on its person lasts while it works -> False when the hold was LOST (expired
+    and taken by another sitting after a long step or a recovery): the sitting must stop, never work beside the new holder"""
+    o, tok = getattr(_SES, "owner", None), _sit_token()
+    if getattr(_SES, "quick", None):
+        return quick_renew(_SES.quick)         # 12-11 review: the quick lane obeys the same rule
+    if not o:
+        return False                           # a sitting with no person holds nothing - it stops
+
+    def f(d):
+        C = d.setdefault("sit_claims", {})
+        c = C.get(o)
+        if c and c.get("tok") != tok and _claim_live(c):
+            return False                       # someone else holds this person now
+        C[o] = {"t": time.time(), "tok": tok}
+        return True
+    try:
+        return bool(_mut(f))
+    except Exception:
+        return False                           # 12-11 review point 2: fail closed - an unconfirmed hold is no hold (it stops;
+                                               # _save already retries ~9 s, so only a real store failure lands here)
 
 
 def sit_release():
@@ -2815,16 +2965,30 @@ def sit_release():
 
 
 def session_open_for(mid):
-    """2026-12-09 quick lane: a sitting for ONE job - its person is the owner (privacy screen), the job is the only one"""
+    """2026-12-09 quick lane: a sitting for ONE job - its person is the owner (privacy screen), the job is the only one.
+    12-11 review point 2: only when THIS thread holds that person's claim (taken in quick_claim) - else nobody (it ends)"""
     m = get(mid) or {}
-    _SES.owner = _who(m) if m else None
-    _SES.quick = mid if m else None
+    _SES.kind = "quick"
+    o = _who(m) if m else None
+    try:
+        c = (_load().get("sit_claims") or {}).get(o) or {}
+    except Exception:
+        c = {}
+    held = bool(o) and c.get("tok") == _sit_token() and _claim_live(c)
+    _SES.owner = o if held else None
+    _SES.quick = mid if held else None
     return _SES.owner
 
 
 def session_close():
+    _SES.kind = None
     _SES.owner = None
     _SES.quick = None
+
+
+def _held_nobody():
+    """inside a missions/quick sitting that holds no person: fail safe - no job is visible or touchable"""
+    return getattr(_SES, "kind", None) in ("missions", "quick") and not getattr(_SES, "owner", None)
 
 
 # ------------------------------------------------------------------ 2026-12-11 PROGRESS-AWARE SCHEDULING (owner: "an accepted
@@ -2947,6 +3111,8 @@ def foreign_why(mid):
     sitting any other job; in a missions sitting a job the quick lane is doing right now."""
     o = getattr(_SES, "owner", None)
     q = getattr(_SES, "quick", None)
+    if _held_nobody():
+        return "this sitting holds no person - it may not touch any job"
     if o is None and q is None:
         return ""
     m = get(str(mid or ""))
@@ -2977,10 +3143,23 @@ def foreign(mid):
     return bool(foreign_why(mid))
 
 
+def foreign_strict(mid):
+    """12-11 isolation audit: like foreign_why, but inside a missions/quick sitting a job id that is not a live mission (a
+    made-up id, an old folder) is closed too - only the held person's real jobs are open"""
+    w = foreign_why(mid)
+    if w:
+        return w
+    if getattr(_SES, "kind", None) in ("missions", "quick") and str(mid or "").strip() and not get(str(mid).strip()):
+        return "not a job of this sitting (no such live job)"
+    return ""
+
+
 def session_ids():
     q = getattr(_SES, "quick", None)
     if q:
         return [q]
+    if _held_nobody():
+        return []
     o = getattr(_SES, "owner", None)
     return [m["id"] for m in due() if o is None or _who(m) == o]
 
@@ -3150,6 +3329,8 @@ def block(limit=6, only=None):
         _m1 = get(only)
         D, _rest = ([_m1] if _m1 and _m1["status"] in OPEN else []), 0
     else:
+        if _held_nobody():
+            return ""
         D = _order(due())
         o = getattr(_SES, "owner", None)
         if o is None:

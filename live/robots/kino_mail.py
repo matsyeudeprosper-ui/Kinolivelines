@@ -284,6 +284,10 @@ def _sent_copy(c, raw):
         _log("SENT COPY FAILED (%s)" % str(e)[:120])
 
 
+class MailUncertain(Exception):
+    """the letter was being handed over when the connection broke: it may or may not have gone"""
+
+
 def send_now(to, subject, body, image=None, link=None, files=None):
     """2026-11-07 (owner: "include an image preview of their new site in the email - some people are afraid of links"): with
     image (a file) the email is text + HTML, the picture inline next to the link, clickable"""
@@ -319,23 +323,47 @@ def send_now(to, subject, body, image=None, link=None, files=None):
     m["Subject"] = str(subject)[:200]
     m["Reply-To"] = PUBLIC
     rcpt = [email.utils.parseaddr(to)[1]]
+    # 12-11 (owner point 4, external-action accounting): a failure BEFORE the letter is handed over (connect, login) may try
+    # Gmail; a failure WHILE it is handed over (a timeout after DATA) is UNCERTAIN - it may have gone, so no second copy is
+    # sent and the caller's ledger records "uncertain"; an explicit refusal by the server is a confirmed failure
+    _refused = (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError)
+    stage = ["connect"]
     try:
         rk = json.load(open(RESEND, encoding="utf-8"))
         rk = rk.get("send_key") or rk.get("api_key")
         m["From"] = "Kino <%s>" % PUBLIC
         S = smtplib.SMTP_SSL("smtp.resend.com", 465, timeout=40)
         S.login("resend", rk)
+        stage[0] = "sending"
         S.sendmail(PUBLIC, rcpt, m.as_string())
-        S.quit()
+        stage[0] = "sent"
+        try:
+            S.quit()
+        except Exception:
+            pass
         threading.Thread(target=_sent_copy, args=(c, m.as_bytes()), daemon=True).start()
     except Exception as e:
+        if stage[0] == "sending" and not isinstance(e, _refused):
+            _log("RESEND BROKE OFF WHILE SENDING (%s) - not resent through Gmail (it may have gone)" % str(e)[:120])
+            raise MailUncertain("the mail service broke off while taking the letter (%s) - it may have gone" % str(e)[:120])
         _log("RESEND FAILED (%s) - via Gmail" % str(e)[:120])
         del m["From"]
         m["From"] = "Kino <%s>" % c["address"]
-        S = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=40)
-        S.login(c["address"], c["app_password"])
-        S.sendmail(c["address"], rcpt, m.as_string())
-        S.quit()
+        stage[0] = "connect"
+        try:
+            S = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=40)
+            S.login(c["address"], c["app_password"])
+            stage[0] = "sending"
+            S.sendmail(c["address"], rcpt, m.as_string())
+            stage[0] = "sent"
+            try:
+                S.quit()
+            except Exception:
+                pass
+        except Exception as e2:
+            if stage[0] == "sending" and not isinstance(e2, _refused):
+                raise MailUncertain("Gmail broke off while taking the letter (%s) - it may have gone" % str(e2)[:120])
+            raise
     item = {"t": time.time(), "to": to, "subject": str(subject)[:200], "text": str(body)[:4000],
             "files": [(f[1] if isinstance(f, (list, tuple)) else os.path.basename(f)) for f in files]}
     try:                                            # 2026-12-09 (review #5): which process sent it (Kino's own, or a person)
@@ -443,7 +471,7 @@ def unclaim_send(k):
         pass
 
 
-def send(to, subject, body, why="", files=None):
+def send(to, subject, body, why="", files=None, checked=""):
     """he writes: to an allowed contact it goes now; to someone new it waits for the owner's yes"""
     a = email.utils.parseaddr(to)[1].lower()
     if not a or "@" not in a:
@@ -464,18 +492,28 @@ def send(to, subject, body, why="", files=None):
                     return {"ok": False, "why": "not sent - the check said: %s" % why2}
             except Exception:
                 pass
-        _k = sent_key(a, subject, body)            # 12-11 (scheduler point 9): the same letter never leaves twice (a crash and a
-        _dup = claim_send(_k)                      # re-run, two sittings, a retried step) - at most once a day
-        if _dup:
-            return {"ok": True, "sent": True, "duplicate": True,
-                    "why": "this same email already went to %s at %s UTC - not sent twice" % (a, time.strftime("%H:%M", time.gmtime(_dup)))}
-        if a != OWNER_EMAIL and "/kinochat" not in str(body):
-            body = str(body).rstrip() + "\n\n" + chat_invite(a, body)
-        try:
-            send_now(a, subject, body, files=files)
-        except Exception:
-            unclaim_send(_k)                       # it did not leave: a later try may send it
-            raise
+        # 12-11 (owner point 4): one operation in the action ledger (kino_ops) - recipient, subject, words and attachments by
+        # content; a letter that went is never sent twice, one that may have gone is checked before any new try
+        import kino_ops as KO
+        _fl = [str(f[0] if isinstance(f, (list, tuple)) else f) for f in (files or [])]
+        _params = {"to": a, "subject": str(subject or ""), "body": str(body or ""), "files": [KO.file_sig(f) for f in _fl]}
+        with KO.Op("email", _params, checked=checked) as op:
+            if op.refused:
+                if (KO.get(op.oid) or {}).get("state") == "succeeded":
+                    return {"ok": True, "sent": True, "duplicate": True, "why": "not sent twice: this same email to %s was %s" % (a, op.refused)}
+                return {"ok": False, "why": "not sent: " + op.refused}
+            if a != OWNER_EMAIL and "/kinochat" not in str(body):
+                body = str(body).rstrip() + "\n\n" + chat_invite(a, body)
+            op.started()
+            try:
+                send_now(a, subject, body, files=files)
+            except MailUncertain as e:
+                op.unsure(str(e))
+                return {"ok": False, "why": "UNCERTAIN: %s. Do not send it again before you look in your sent mail" % e}
+            except Exception as e:
+                op.fail(str(e)[:200])          # refused or never connected: confirmed not sent
+                raise
+            op.ok("handed to the mail service for %s" % a)
         try:                                       # 2026-11-05: a mail to a client with a running job is news for them
             import kino_sales as KSL
             KSL.client_wrote(a)

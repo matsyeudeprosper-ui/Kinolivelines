@@ -492,7 +492,10 @@ def acts_check(j, gives):
         if r.get("ok"):
             return ""
         try:
-            _KMa.update(m["id"], note="words held (no evidence yet): " + "; ".join(x["claim"] for x in r["unsupported"])[:300])
+            # 12-11 (a client's list job: this note, written when his evening report was held, counted as a step and pushed the job
+            # to +24 h - the 10 h he asked for was lost with the held step): a system note never moves the schedule
+            _KMa.update(m["id"], note="words held (no evidence yet): " + "; ".join(x["claim"] for x in r["unsupported"])[:300],
+                        keep_time=True)
         except Exception:
             pass
         return "mission %s: %s" % (m["id"], _KVa.acts_back_text(r))
@@ -515,6 +518,49 @@ def _other_job(rp):
         return mid if _KMd.foreign(mid) else ""
     except Exception:
         return "?"                             # could not be decided: closed
+
+
+_MISSION_ID_ACTIONS = ("mission", "authority", "buy_request", "capability", "give", "tell")
+
+
+def _jobs_in_cmd(cmd):
+    """12-11 isolation audit: the job folders a shell command names (C:\\KinoWorld\\jobs\\<id>, ..\\jobs\\<id>, jobs/<id>) -> ids;
+    "*" when it names the jobs folder itself (a listing of every job)"""
+    low = str(cmd or "").replace("/", "\\").lower()
+    out, i = [], 0
+    while True:
+        i = low.find("jobs\\", i)
+        if i < 0:
+            break
+        tail = low[i + 5:]
+        name = ""
+        for ch in tail:
+            if ch.isalnum() or ch in "-_":
+                name += ch
+            else:
+                break
+        out.append(name or "*")
+        i += 5
+    if low.rstrip(" '\"").endswith("\\jobs") or "\\jobs " in low or "\\jobs'" in low or '\\jobs"' in low:
+        out.append("*")
+    return out
+
+
+def _cmd_other_job(cmd):
+    """inside a missions/quick sitting: a shell command that reaches a job folder that is not this sitting's -> why, else empty"""
+    try:
+        import kino_missions as KMc
+        if getattr(KMc._SES, "kind", None) not in ("missions", "quick"):
+            return ""
+        for mid in _jobs_in_cmd(cmd):
+            if mid == "*":
+                return "the jobs folder holds every person's work - name this job's own folder (jobs\\<its id>) instead"
+            w = KMc.foreign_strict(mid)
+            if w:
+                return "jobs\\%s is %s" % (mid, w)
+        return ""
+    except Exception:
+        return "the check could not be made"
 
 
 def _net_out(path):
@@ -781,32 +827,36 @@ def mission_now(now=None):
             return False
     except Exception:
         return False
-    # 12-11 (owner: "skip artificial waiting periods between mission execution sessions where this does not change the
-    # authenticity of Kino's decisions"): when EVERY due job is a test account's, the next sitting may follow after 120 s;
-    # any real job due keeps the production spacing (and its runaway protection) untouched
-    _gap = 600
-    try:
-        import kino_state as _KSg
-        if all(_KSg.is_test_uid(m.get("uid")) for m in _D):
-            _gap = 120
-    except Exception:
-        pass
-    try:                                       # 12-11: the last sitting moved a job -> work is flowing, no long spacing
-        if KMIS.last_sitting_moved():
-            _gap = 120
-    except Exception:
-        pass
     _S = [x for x in _load().get("sessions") or [] if x.get("care") == "missions"]
-    last = max([float(x["t"]) for x in _S] or [0])
-    # 12-11 (efficiency audit + catalogue: 6 people due, one served per sitting then 600 s - a new job waited over an hour,
-    # automation-1 never got a sitting): the long spacing guards ONE person's job from looping; the next sitting for a
-    # DIFFERENT person who is waiting follows after 120 s
+    return _spacing_ok(KMIS, _D, _S, now)
+
+
+# 12-11 GPT review point 3 (event-driven scheduler, "no arbitrary global waits"): the old desk waited 600 s after ANY missions
+# sitting (120 s for test accounts or a moving job) - one person's runaway guard slowed everyone. Now the spacing is PER
+# PERSON: the person served next waits SAME_PERSON_S after their own last sitting, unless something new arrived for them after
+# it ended (a request joined, a helper's proof, a payment, a new job: woke_t / t). Anyone else waiting starts after MIN_GAP_S.
+MIN_GAP_S = 30
+SAME_PERSON_S = 600
+SAME_PERSON_MOVING_S = 120
+
+
+def _spacing_ok(KMIS, D, S, now):
     try:
-        if _S and str(_S[-1].get("src") or "") and str(KMIS._pick(KMIS._order(_D, now)) or "") != str(_S[-1].get("src")):
-            _gap = min(_gap, 120)
+        ends = [float(x["t"]) + float(x.get("s") or 0) for x in S]
+        if ends and now - max(ends) < MIN_GAP_S:
+            return False
+        P = str(KMIS._pick(KMIS._order(D, now)) or "")
+        mine = [x for x in S if str(x.get("src") or "") == P]
+        if not P or not mine:
+            return True
+        end = float(mine[-1]["t"]) + float(mine[-1].get("s") or 0)
+        if any(KMIS._who(m) == P and (float(m.get("woke_t") or 0) > end or float(m.get("t") or 0) > end) for m in D):
+            return True                        # something new for them since their last sitting: work ready = execute
+        gap = SAME_PERSON_MOVING_S if KMIS.last_sitting_moved() else SAME_PERSON_S
+        return now - end >= gap                # 13/11: 90 s let the lane run 56 sessions in 2 h - the guard stays per person
     except Exception:
-        pass
-    return now - last >= _gap                # 13/11: 90 s let the lane run 56 sessions in 2 h
+        last = max([float(x["t"]) for x in S] or [0])
+        return now - last >= SAME_PERSON_S     # cannot read the order: the old safe spacing
 
 
 # 12-11 (owner: "Yes I want it" - a second missions sitting at once): lane "mis2", its own lease and inflight file. It starts
@@ -825,17 +875,28 @@ def mis_slots():
         return 1
 
 
-def _plan_room_ok():
+def _plan_room_ok(st=None, room=None):
+    """12-11 review: the capacity numbers live under status()["capacity"] (the old read took the top level, found nothing,
+    and the 80% brake never fired). Unknown capacity = NO second sitting (fail closed): missing numbers, no jobs line,
+    a guard that cannot be read, or a provider limit in force."""
     try:
         import kino_spend_guard as SG
-        st = SG.status()
-        use, line = st.get("use") or {}, (st.get("lines") or {}).get("jobs") or {}
-        for k in ("5h", "7d"):
-            if line.get(k) and float(use.get(k) or 0) >= MIS2_BRAKE * float(line[k]):
-                return False
-        if st.get("limit_now"):
+        st = SG.status() if st is None else st
+        cap = (st or {}).get("capacity")
+        if not isinstance(cap, dict):
             return False
-        return int((SG.work_room() or {}).get("steps") or 0) >= 40
+        use, line = cap.get("use"), (cap.get("lines") or {}).get("jobs")
+        if not isinstance(use, dict) or not isinstance(line, dict):
+            return False
+        for k in ("5h", "7d"):
+            if use.get(k) is None or not line.get(k):
+                return False
+            if float(use[k]) >= MIS2_BRAKE * float(line[k]):
+                return False
+        if cap.get("limit_now"):
+            return False
+        room = SG.work_room() if room is None else room
+        return int((room or {}).get("steps") or 0) >= 40
     except Exception:
         return False
 
@@ -873,8 +934,9 @@ def mission2_now(now=None):
 
 
 def mission_task():
-    import kino_missions as KMIS
-    return MISSION_TIME + "\n\nMISSIONS DUE NOW:\n" + KMIS.block()
+    # 12-11 production review: the list is filled INSIDE the sitting, after it claims its person (built here, before the
+    # claim, it showed whoever came first - possibly the person the other sitting holds)
+    return MISSION_TIME + "\n\nMISSIONS DUE NOW:\n(read at the first step, for the person this sitting holds)"
 
 
 # ------------------------------------------------------------------ 2026-12-09 QUICK LANE (owner: small client requests - a
@@ -2108,21 +2170,22 @@ def _act(j, person, W=None):
                     j = dict(j, **{_f: _KPv.in_voice(W, j[_f], _k, max_len=280 if _a == "xhand" else None)})
             except Exception:
                 pass
-    if _a in ONCE_ACTIONS and not (j.get("about") and _a in ("skeet", "toot")):
-        # 12-11 (scheduler point 9: no duplicate external actions): the same post / message to the same place goes out at most
-        # once a day - a crash and re-run, a retried step or two sittings never publish it twice. A refusal or an error frees it.
-        _ok = once_claim(_a, j)
-        if _ok is not True:
-            return "NOT SENT AGAIN - this same %s already went out at %s UTC (one time is enough)" % (_a, _ok)
-        try:
+    if _a in LEDGER_ACTIONS and not (j.get("about") and _a in ("skeet", "toot")):
+        # 12-11 (owner point 4, external-action accounting): one operation in the action ledger (kino_ops), tied to the job the
+        # sitting holds and to what makes it this action (place, words, image by content). Done once = never again; broken off
+        # = uncertain, checked before any new try; succeeded only on the outside's own success answer, never on the attempt.
+        import kino_ops as _KO
+        with _KO.Op(_a, _ledger_params(_a, j), checked=str(j.get("checked") or "")) as _op:
+            if _op.refused:
+                return "NOT DONE AGAIN - " + _op.refused if (_KO.get(_op.oid) or {}).get("state") == "succeeded" else "not done: " + _op.refused
+            _op.started()
             import robot_warm as _RW
             with _RW.api_scope():
-                _r = _act0(j, person, W)
-        except Exception:
-            once_free(_a, j)
-            raise
-        if not str(_r).lower().startswith(("posted", "sent", "published")):
-            once_free(_a, j)
+                _r = _act0(j, person, W)        # an exception here leaves the op UNCERTAIN (see kino_ops.Op)
+            if str(_r).lower().startswith(LEDGER_OK):
+                _op.ok(str(_r)[:200])
+            else:
+                _op.fail(str(_r)[:200])         # the action's own refusal / the service's error answer: it did not happen
         return _r
     if _a in COMM_ACTIONS:
         import robot_warm as _RW
@@ -2131,57 +2194,36 @@ def _act(j, person, W=None):
     return _act0(j, person, W)
 
 
-ONCE_ACTIONS = ("xpost", "skeet", "toot", "post", "telegram")
-ONCE_S = 86400
-ONCE_STORE = os.path.join(HERE, "kino_once_keys.json")
+# 12-11 (owner point 4): the consequential actions recorded in the action ledger (kino_ops.py) - replaces the day keys
+# (kino_once_keys.json) of 695be03c. Email goes through the same ledger inside kino_mail.send.
+LEDGER_ACTIONS = ("xpost", "skeet", "toot", "post", "telegram", "social_reply", "help_ask", "help_pay", "deploy", "publish")
+LEDGER_OK = ("posted", "sent", "published", "answered", "live at", "uploaded", "your kinoverse site is live", "asked ",
+             "matsy has the payment request")
+_LEDGER_SKIP = ("thought", "doing", "checked", "why", "note", "action", "for", "mission", "eur", "budget_eur", "ftp_password")
 
 
-def _once_key(a, j):
-    import hashlib
-    t = " ".join(str(j.get("text") or j.get("content") or "").split())
-    where = "|".join(str(j.get(k) or "") for k in ("url", "who", "title", "image"))
-    return hashlib.sha1(("%s|%s|%s" % (a, where, t)).encode("utf-8")).hexdigest()[:20]
-
-
-def _once_mut(fn):
-    import kino_state as _KSo
-    with _KSo.xlock("kino_once_keys", 20):
-        try:
-            d = json.load(open(ONCE_STORE, encoding="utf-8"))
-        except Exception:
-            d = {}
-        r = fn(d)
-        tmp = ONCE_STORE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(d, f)
-        os.replace(tmp, ONCE_STORE)
-        return r
-
-
-def once_claim(a, j, now=None):
-    """-> True when it may go (now marked), else the HH:MM it already went"""
-    now = now or time.time()
-    k = _once_key(a, j)
-
-    def f(d):
-        for x in [x for x, t in d.items() if now - float(t) >= ONCE_S]:
-            d.pop(x, None)
-        if k in d:
-            return time.strftime("%H:%M", time.gmtime(float(d[k])))
-        d[k] = now
-        return True
-    try:
-        return _once_mut(f)
-    except Exception:
-        return True
-
-
-def once_free(a, j):
-    try:
-        k = _once_key(a, j)
-        _once_mut(lambda d: d.pop(k, None))
-    except Exception:
-        pass
+def _ledger_params(a, j):
+    """what makes this action THIS action (not the step's thoughts): place, words, image by content"""
+    import kino_ops as _KO
+    p = {k: v for k, v in j.items() if k not in _LEDGER_SKIP and v not in (None, "", [], {})}
+    if p.get("image"):
+        _ip = _inside(p["image"]) or _net_out(p["image"])
+        p["image"] = _KO.file_sig(_ip) if _ip else str(p["image"])
+    if a in ("deploy", "publish"):
+        _fp = _inside(p.get("path")) if p.get("path") else None   # a changed folder is a new deploy; the same one, the same op
+        if _fp and os.path.isdir(_fp):
+            _h = __import__("hashlib").sha1()
+            for _r, _ds, _fs in os.walk(_fp):
+                for _f in sorted(_fs):
+                    try:
+                        _st = os.stat(os.path.join(_r, _f))
+                        _h.update(("%s|%d|%d;" % (os.path.relpath(os.path.join(_r, _f), _fp), _st.st_size, int(_st.st_mtime))).encode("utf-8"))
+                    except Exception:
+                        pass
+            p["content"] = _h.hexdigest()[:16]
+        else:
+            p["t"] = int(time.time())          # no folder to fingerprint: never refused as a repeat (a deploy is idempotent)
+    return p
 
 
 def _act0(j, person, W=None):
@@ -2189,6 +2231,9 @@ def _act0(j, person, W=None):
     import kino_hands as KH
     a = str(j.get("action") or "").lower()
     if a == "run":
+        _oj = _cmd_other_job(j.get("cmd"))
+        if _oj:
+            return "refused: %s - another person's work is opened only in a session for them" % _oj
         r = KH.run(j.get("cmd") or "", timeout=120, max_out=6000)
         return "exit code %s (%ss)\n%s" % (r.get("code"), r.get("s"), r.get("out") or "(no output)")
     if a == "write":
@@ -2284,7 +2329,10 @@ def _act0(j, person, W=None):
     if a == "email":
         try:
             import kino_mail as KM
-            r = KM.send(j.get("to") or "", j.get("subject") or "", j.get("body") or "", why="from his work session")
+            r = KM.send(j.get("to") or "", j.get("subject") or "", j.get("body") or "", why="from his work session",
+                        checked=str(j.get("checked") or ""))
+            if r.get("duplicate") or (not r.get("ok") and r.get("why")):
+                return str(r.get("why"))
             return "sent" if r.get("sent") else ("waiting for the owner's OK (request %s)" % r.get("request") if r.get("request") else str(r))
         except Exception as e:
             return "mail failed: %s" % e
@@ -2363,6 +2411,8 @@ def _act0(j, person, W=None):
             fp = _inside(j.get("path"))
             if not fp:
                 return "the site folder must be in your world"
+            if _other_job(fp):
+                return "refused: that folder is another person's job - it is opened only in a session for them"
             r = KCF.deploy("kinoverse", fp)
             return ("your Kinoverse site is live at %s - run qa on it%s" % (r["url"], _sensed(r["url"], W))) if r.get("ok") else "not deployed: %s" % r.get("err")
         p = KSL.find(who)
@@ -2372,6 +2422,8 @@ def _act0(j, person, W=None):
             fp = _inside(j.get("path"))
             if not fp:
                 return "the site folder must be in your world"
+            if _other_job(fp):
+                return "refused: that folder is another person's job - it is opened only in a session for them"
             r = KCF.deploy_ftp(fp, j.get("ftp_host"), j.get("ftp_user"), j.get("ftp_password"), j.get("ftp_dir") or "/public_html",
                                j.get("ftp_port") or 21)
             if not r.get("ok"):
@@ -2383,6 +2435,8 @@ def _act0(j, person, W=None):
             fp = _inside(j.get("path"))
             if not fp:
                 return "the site folder must be in your world"
+            if _other_job(fp):
+                return "refused: that folder is another person's job - it is opened only in a session for them"
             r = KCF.deploy(p["name"], fp)
             if not r.get("ok"):
                 return "not deployed: %s" % r.get("err")
@@ -2701,6 +2755,15 @@ def _act0(j, person, W=None):
     if a in ("help_task", "help_ask", "help_accept", "help_done", "help_pay", "help_paid", "help_offer", "help_cancel"):   # 2026-11-07 (owner): his human helpers
         import kino_helpers as KHP
         tid = j.get("task") or j.get("id")
+        if a != "help_task" and tid:           # 12-11 isolation audit: a helper task of another person's job is theirs
+            try:
+                import kino_missions as KMh
+                _ht = KHP._t(KHP._j(), tid) or {}
+                _hm = str(_ht.get("mission") or _ht.get("for_mission") or "")
+                if _hm and KMh.foreign(_hm):
+                    return "not done: helper task %s belongs to job %s - %s" % (tid, _hm, KMh.foreign_why(_hm))
+            except Exception:
+                return "not done: the helper task could not be checked against this sitting - try again"
         if a == "help_offer":              # 2026-11-13: a gig card in the Kino Chat of someone who opted in
             return KHP.offer(tid, str(j.get("uid") or j.get("who") or "").strip())
         if a == "help_task":
@@ -2739,6 +2802,8 @@ def _act0(j, person, W=None):
         inside = [x for x in (_inside(q) for q in ps) if x]
         if ps and not inside:
             return "the image must be a file in your world"
+        if any(_other_job(x) for x in inside):
+            return "refused: that folder is another person's job - it is opened only in a session for them"
         q = str(j.get("question") or j.get("text") or j.get("what") or "")
         if inside and inside[0].lower().endswith((".html", ".htm")):
             return KEY.look(page=inside[0], question=q, W=W)
@@ -2748,12 +2813,16 @@ def _act0(j, person, W=None):
         fp = _inside(j.get("path")) if j.get("path") else None
         if j.get("path") and not fp:
             return "the page must be a file in your world"
+        if fp and _other_job(fp):
+            return "refused: that folder is another person's job - it is opened only in a session for them"
         return KTC.touch(url=str(j.get("url") or "").strip(), path=fp or "", W=W, expect=j.get("expect"))
     if a == "hear":                        # 2026-12-08: his ears - the words of a sound or video file
         import kino_ears as KEA
         fp = _inside(j.get("path"))
         if not fp:
             return "the sound must be a file in your world"
+        if _other_job(fp):
+            return "refused: that folder is another person's job - it is opened only in a session for them"
         return KEA.hear(fp, W=W)
     if a == "shot":                        # 2026-11-06 (owner: posts with media): a page on a phone, as an image to post
         import kino_media as KMD
@@ -2972,6 +3041,8 @@ def _act0(j, person, W=None):
         p = _inside(j.get("path"))
         if not p:
             return "refused: that path is outside your world"
+        if _other_job(p):
+            return "refused: that folder is another person's job - it is opened only in a session for them"
         try:
             import kino_web as KW
             n = KW.download(j.get("url") or "", p)
@@ -3038,6 +3109,11 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
     _asked = bool(task)                        # given by a person (the chat's #travail), not chosen by him
     if _BUSY[lane]:
         return None
+    try:                                       # 12-11 (owner point 4): actions a crashed worker left half-done become "uncertain"
+        import kino_ops as _KOs                # and are reconciled where an automatic check exists, before any new step
+        _KOs.sweep()
+    except Exception:
+        pass
     try:                                       # 2026-12-04 (owner: faster replies): while his background thinking is paused the
         import robot_warm as _RWp              # session's brain call would be refused anyway - its world view (disk walks,
         if _RWp.bg_paused():                   # files, the day) was still built first, stealing time from real replies
@@ -3235,10 +3311,11 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         try:                                   # 2026-12-07 MONETISATION V2: what a missions session costs is booked to the jobs it
             import robot_warm as _RWj, kino_missions as _KMj      # serves ("job" on each cost line; kino_economy splits it)
             if rec.get("care") == "missions":      # 2026-12-08 (owner review, point 5): one session = one person's jobs
-                if not _KMj.session_open() and lane == "mis2":
-                    _no2 = True                # 12-11: the second sitting found nobody free - it ends at once
+                if not _KMj.session_open():
+                    _no2 = True                # 12-11: no person claimed (all held, or the store failed) - it ends at once
             elif _qmid:                            # 2026-12-09 quick lane: one job, its person, its reservation
-                _KMj.session_open_for(_qmid)
+                if not _KMj.session_open_for(_qmid):
+                    _no2 = True                # 12-11 review: the quick sitting holds no valid claim - it ends at once
             else:
                 _KMj.session_close()
             _RWj._TL.job = ",".join(_KMj.session_ids())[:200] if rec.get("care") in ("missions", "quick") else agenda_job(rec) or (
@@ -3253,8 +3330,10 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 except Exception:
                     pass
         except Exception:
-            pass
+            if rec.get("care") in ("missions", "quick"):
+                _no2 = True                    # 12-11 review point 2: the claim could not be made or checked - fail closed
         if locals().get("_no2"):
+            _log("%s NO CLAIM - the %s sitting holds no person, nothing done" % (person, rec.get("care")))
             return None
         care_set(rec.get("care") or "own")         # 2026-12-08: the session's kind, for the authority gate (code-set)
         _tk, _tk_h, _tk_d, _tk_m, _tk_x = None, 0, 0, None, 0    # 2026-12-08: the session's one conversation, what it has seen
@@ -3270,7 +3349,12 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             _LC, _NS = None, STEPS
         if _qmid:                                  # 2026-12-09 quick lane: a few steps, then done or handed back
             _NS = min(_NS, QUICK_STEPS)
+        _tm = {}                                   # 12-11 (owner point 6): where a step's time goes - measured, not guessed
         for i in range(_NS):
+            _tm_now = time.time()
+            if rec["steps"] and _tm.get("a1") and isinstance(rec["steps"][-1].get("ms"), dict):
+                rec["steps"][-1]["ms"]["after"] = int((_tm_now - _tm["a1"]) * 1000)
+            _tm = {"loop": _tm_now}
             if i and _fallback():                  # 13/11: Claude's limit hit mid-session - stop, the backup brain does no desk work
                 _log("%s PAUSED at step %d - backup brain (Claude limit)" % (person, i + 1))
                 break
@@ -3278,7 +3362,13 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             if rec.get("care") == "missions" and "MISSIONS DUE NOW:" in task:
                 try:
                     import kino_missions as KMr
-                    KMr.sit_renew()                # 12-11 (scheduler step 6): the hold on this sitting's person lasts while it works
+                    _rn = KMr.sit_renew()
+                except Exception:
+                    _rn = False
+                if not _rn:                        # 12-11: the hold on this sitting's person lasts while it works; LOST -> stop
+                    _log("%s STOP at step %d - this sitting's hold on its person was lost or could not be renewed" % (person, i + 1))
+                    break
+                try:
                     _task = task.split("MISSIONS DUE NOW:")[0] + "MISSIONS DUE NOW (re-read this step):\n" + (
                         KMr.block() or "none left - every mission is handled for now")
                 except Exception:
@@ -3286,7 +3376,14 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             elif _qmid and "THE JOB NOW:" in task:     # 2026-12-09 quick lane: the one job as it stands now, every step
                 try:
                     import kino_missions as KMr
-                    KMr.quick_renew(_qmid)         # 12-11 (concurrency audit): the hold lasts while the sitting works
+                    _qrn = KMr.quick_renew(_qmid)  # 12-11 (concurrency audit): the hold lasts while the sitting works
+                except Exception:
+                    _qrn = False
+                if not _qrn:                       # 12-11 review point 2: lost -> stop now, same rule as the missions lane
+                    _log("%s STOP at step %d - the quick sitting's hold was lost or could not be renewed" % (person, i + 1))
+                    break
+                try:
+                    import kino_missions as KMr
                     _task = task.split("THE JOB NOW:")[0] + "THE JOB NOW (re-read this step):\n" + (
                         KMr.block(only=_qmid) or "it is no longer open (closed, or given back) - finish with done")
                 except Exception:
@@ -3347,6 +3444,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 j = _step(W, _lcu, log, None, None, system=_lcs, xml=True)
             else:                                  # (12-09 quick lane: an '<invoke ...>' answer is read, not lost as empty)
                 j = _step(W, ctx, log, _tk, _new, xml=bool(_qmid))
+            _tm["think"] = time.time()
+            _tm["t0"] = _t_step
             if _tk is not None and _tk.turns > _n0:
                 _tk_h, _tk_d = len(hist), len(done_w)
             if not isinstance(j, dict) or not j.get("action"):
@@ -3376,7 +3475,20 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             if a == "done":
                 rec["summary"] = str(j.get("text") or "")[:600]
                 break
-            if rec.get("care") in ("missions", "quick") and j.get("doing"):      # 2026-11-12: the person's live line
+            _fo, _qg = "", ""
+            if _qmid:                          # 2026-12-09 quick lane: this one job only; progress words wait for the finish
+                j, _qg = quick_guard(j, _qmid)
+            try:                               # 2026-12-08: a step that names another person's job is not run (by code)
+                import kino_missions as _KMf   # 12-11 isolation audit: checked BEFORE the live line; "mission"/"for"/"mid" (and
+                _ks = ["mission", "for", "mid"] + (["id"] if a in _MISSION_ID_ACTIONS else [])   # "id" on job actions) must
+                _fo = next((str(j.get(k)) for k in _ks if j.get(k) and _KMf.foreign_strict(j.get(k))), "")   # be a held job;
+                if not _fo:                    # other "id"s (a post, a bounty) keep the old check
+                    _fo = str(j.get("id")) if (a not in _MISSION_ID_ACTIONS and j.get("id") and _KMf.foreign(j.get("id"))) else ""
+                if _fo:
+                    _fo = "%s is %s" % (_fo, _KMf.foreign_strict(_fo) or "not this session's job")
+            except Exception:
+                _fo = "this step could not be checked against the sitting's person"    # closed, never open, on an error
+            if rec.get("care") in ("missions", "quick") and j.get("doing") and not _fo and not _qg:      # 2026-11-12: the person's live line
                 try:
                     import kino_missions as KMd
                     _mm = KMd.get(_qmid) if _qmid else KMd.get(str(j.get("for") or j.get("id") or "").strip())
@@ -3388,17 +3500,9 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                         _doing_cids.add(_mm["cid"])
                 except Exception:
                     pass
-            _fo, _qg = "", ""
-            if _qmid:                          # 2026-12-09 quick lane: this one job only; progress words wait for the finish
-                j, _qg = quick_guard(j, _qmid)
-            try:                               # 2026-12-08: a step that names another person's job is not run (by code)
-                import kino_missions as _KMf
-                _fo = next((str(j.get(k)) for k in ("id", "mission", "for") if j.get(k) and _KMf.foreign(j.get(k))), "")
-                if _fo:
-                    _fo = "%s is %s" % (_fo, _KMf.foreign_why(_fo) or "not this session's job")
-            except Exception:
-                _fo = ""
+            _tm["a0"] = time.time()
             seen = _qg if _qg else ("not done: %s" % _fo) if _fo else _act(j, person, W)
+            _tm["a1"] = time.time()
             try:                               # 2026-12-08 privacy round 3, at the tool itself: whatever an action brought back
                 import kino_missions as _KMt, kino_own as _KOt      # (a file, a command's output, a page), the lines that carry
                 _to = getattr(_KMt._SES, "owner", None)             # another person's sure mark do not enter this person's session
@@ -3414,6 +3518,11 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             st = {"thought": str(j.get("thought") or "")[:200], "action": a,
                   "detail": str(j.get("cmd") or j.get("path") or j.get("q") or j.get("url") or j.get("text") or j.get("to") or j.get("what") or "")[:300],
                   "seen": seen[:400]}
+            try:
+                st["ms"] = {"pre": int((_tm["t0"] - _tm["loop"]) * 1000), "think": int((_tm["think"] - _tm["t0"]) * 1000),
+                            "gate": int((_tm["a0"] - _tm["think"]) * 1000), "act": int((_tm["a1"] - _tm["a0"]) * 1000)}
+            except Exception:
+                pass
             rec["steps"].append(st)
             _lp = loop_seen(rec["steps"])
             if _lp:                            # 2026-12-09 (owner #2: "detect repeated failures and loops early")
@@ -3552,7 +3661,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         return rec
     finally:
         _BUSY[lane] = False
-        if (locals().get("rec") or {}).get("care") == "missions":      # 12-11 (scheduler step 6): the person this sitting held is free at once
+        if (locals().get("rec") or {}).get("care") in ("missions", "quick"):   # 12-11 (scheduler step 6): the person this sitting held is free at once
             try:
                 __import__("kino_missions").sit_release()
             except Exception:

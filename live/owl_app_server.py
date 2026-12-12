@@ -18207,6 +18207,13 @@ def _reminder_tick():
                             if m.get("role") == "pay" and (m.get("pay") or {}).get("ref") == q["ref"] and m["pay"].get("status") in ("paid", "trust"):
                                 m["pay"]["status"] = "delivered" if m["pay"]["status"] == "paid" else "owed"
                     return True
+                try:                                    # 12-11 (watch: a report landed 21 s before the chat's own answer to the same
+                    _rb = (_rc().W._REPLYING or {}).get(q["cid"])   # question - two answers that disagreed): while a reply for this
+                    if _rb and time.time() - float(_rb) < 300:      # chat is being written, the report waits; next pass the voice
+                        _KMs.requeue(q)                              # gate weighs it against that reply
+                        continue
+                except Exception:
+                    pass
                 try:                                    # 2026-12-09: one voice - the report is weighed against the chat as it is now
                     import kino_voice_gate as _KVGd
                     _vgdm = _KVGd.mode()
@@ -21089,6 +21096,100 @@ def _kino_loose_end(uid, chat, q):
     threading.Thread(target=_go, daemon=True).start()
 
 
+_WHO_C = {"t": 0, "v": ""}
+
+
+def _who_is_who_cached(ttl=300):
+    if time.time() - _WHO_C["t"] > ttl:
+        _WHO_C["v"] = _who_is_who()
+        _WHO_C["t"] = time.time()
+    return _WHO_C["v"]
+
+
+def _member_deep(uid_):
+    """12-11 (owner: "with the owner he is like Claude Code - he knows everything"): one member's full record for the OWNER's
+    look only - what they said and what he said (all their chats, newest last), their jobs with the last steps, the life
+    situations he keeps for them, his notes. Never shown in any other member's chat."""
+    D = []
+    try:
+        fs = sorted([f for f in os.listdir(CHAT_DIR) if f.startswith(uid_ + "_") and f.endswith(".json")],
+                    key=lambda f: os.path.getmtime(os.path.join(CHAT_DIR, f)))
+        M = []
+        for f in fs:
+            for x in json.load(open(os.path.join(CHAT_DIR, f), encoding="utf-8")).get("msgs") or []:
+                if x.get("role") in ("ai", "user", "file", "image") and (x.get("text") or x.get("name")):
+                    t_ = float(x.get("t") or x.get("ts") or 0)
+                    t_ = t_ / 1000.0 if t_ > 1e11 else t_
+                    M.append((t_, "%s %s: %s" % (time.strftime("%m-%d %H:%M", time.gmtime(t_)) if t_ else "?",
+                                                 {"ai": "YOU", "user": "THEM"}.get(x.get("role"), x.get("role").upper()),
+                                                 " ".join(str(x.get("text") or x.get("name") or "").split())[:400])))
+        M.sort(key=lambda z: z[0])
+        D.append("THEIR CHATS WITH YOU (utc, last 80 lines):\n" + "\n".join(z[1] for z in M[-80:]))
+    except Exception:
+        pass
+    try:
+        import kino_missions as _KMd
+        J = []
+        for m in _KMd._load()["missions"]:
+            if m.get("uid") == uid_:
+                J.append("[%s] %s (%s) - last steps: %s" % (m["id"], m.get("title") or m.get("what") or "", m["status"], " | ".join(
+                    str(x.get("text") or "")[:200] for x in (m.get("log") or [])[-4:])))
+        D.append("THEIR JOBS:\n" + "\n".join(J[-25:]))
+    except Exception:
+        pass
+    try:
+        import kino_lifemem as _KLd
+        D.append("THEIR LIFE AS YOU KEEP IT:\n" + "\n".join("%s [%s]" % (_KLd._mtext(x)[:300], x.get("status"))
+                                                              for x in _KLd.all_for(_person(uid_) or uid_)[-40:]))
+    except Exception:
+        pass
+    try:
+        h3 = json.load(open(os.path.join(DIR, "robots", "kino_human3.json"), encoding="utf-8")).get(uid_) or {}
+        D.append("YOUR NOTES ON THEM: " + json.dumps({k: h3.get(k) for k in ("questions", "names", "upcoming", "misreads", "terms")},
+                                                     ensure_ascii=False, default=str)[:4000])
+    except Exception:
+        pass
+    return "\n".join(D)[:20000]
+
+
+def _who_is_who():
+    """the roster the owner's look needs to recognise a member by the name Kino calls them (not test accounts): no private
+    content - the account, its name, the first words of his last two messages to them, their open job titles"""
+    import kino_state as _KSw
+    import kino_missions as _KMw
+    J = {}
+    for m in _KMw._load()["missions"]:
+        if m["status"] in _KMw.OPEN:
+            J.setdefault(m["uid"], []).append(str(m.get("title") or m.get("what") or "")[:50])
+    L = []
+    try:
+        H3 = json.load(open(os.path.join(DIR, "robots", "kino_human3.json"), encoding="utf-8"))
+    except Exception:
+        H3 = {}
+    for u in (users() or []):
+        uid_ = u.get("id")
+        if not uid_ or _KSw.is_test_uid(uid_) or is_admin(u):
+            continue
+        op = []
+        try:
+            fs = sorted([f for f in os.listdir(CHAT_DIR) if f.startswith(uid_ + "_") and f.endswith(".json")],
+                        key=lambda f: os.path.getmtime(os.path.join(CHAT_DIR, f)))[-1:]
+            for f in fs:
+                ms = json.load(open(os.path.join(CHAT_DIR, f), encoding="utf-8")).get("msgs") or []
+                op = [" ".join(str(x.get("text") or "").split()[:5]) for x in ms if x.get("role") == "ai" and x.get("text")][-6:]
+        except Exception:
+            pass
+        nt = []
+        try:                                          # his own notes on them (what he asked / how they are called)
+            h3 = H3.get(uid_) or {}
+            nt = [str(x.get("q") or "")[:90] for x in (h3.get("questions") or [])[-3:]]
+        except Exception:
+            pass
+        L.append("%s | account name: %s | your last openings: %s | your notes: %s | open jobs: %s" % (
+            uid_, u.get("name") or "-", " / ".join(op) or "-", " / ".join(nt) or "-", "; ".join(J.get(uid_, [])[:6]) or "-"))
+    return "\n".join(L)[:9000]
+
+
 def _kino_lookup(user, c, q):
     """2026-10-31 (owner: "do all", item 5 - real tools): his '#regarde <question>' - everything the app knows about this
     member, unfiltered (his reply sees a focused, trimmed view), searched for the answer; he then writes his message with it"""
@@ -21108,6 +21209,18 @@ def _kino_lookup(user, c, q):
                  "\n".join(_KFl.watch_lines(time.time() - 7 * 86400)[-60:]))
     except Exception:
         pass
+    if is_admin(user):                                # 12-11 (watch: the owner asked about a member by the name he calls her
+        try:                                          # but whose account says another name - the look searched only the
+            _ww = _who_is_who()                       # owner's own data and said "nobody")
+            D.insert(0, "WHO IS WHO (owner only - the real members: account, the name on it, how YOU last opened your messages "
+                     "to them, your notes, their open jobs):\n" + _ww)
+            _wl = [x for x in _ww.splitlines() if x.strip()]
+            import kino_recall as _KRw                # the members this question is about - by MEANING (embeddings), any language
+            _sim = _KRw.similar(q, _wl) or []
+            for _sc, _ln in sorted(zip(_sim, _wl), reverse=True)[:2]:
+                D.insert(1, "EVERYTHING ABOUT %s (owner only):\n" % _ln.split(" | ")[0] + _member_deep(_ln.split(" | ")[0]))
+        except Exception:
+            pass
     for u_ in [uid] + [x for x in (_person_uids(_person(uid)) or []) if x != uid]:
         try:
             nd = json.load(open(os.path.join(DIR, "nest_data", "%s.json" % u_), encoding="utf-8"))
@@ -21406,6 +21519,14 @@ def _one_memory(user, c):
             _mb = __import__("kino_mail").block("en" if c.get("lang") == "en" else "fr")
             if _mb:
                 L.append(_mb)
+    except Exception:
+        pass
+    try:                                               # 12-11 (owner: "the same Kino talks to everyone; with me he knows
+        if _person(uid) == "kino":                     # everything, like Claude Code"): who is who, in every owner turn.
+            _wb2 = _who_is_who_cached()                # Members never see each other - this is in the owner's chats only.
+            if _wb2:
+                L.append("THE PEOPLE YOU TALK TO (only Matsy sees this; you know them all - what you said, heard and saw with each "
+                         "is yours; '#regarde <question>' brings the full record of the ones a question is about):\n" + _wb2)
     except Exception:
         pass
     try:                                               # 2026-10-31 (kino_affect): what he notices in his own behaviour

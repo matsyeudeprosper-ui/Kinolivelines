@@ -37,6 +37,9 @@ Judge only from the RECORD. A plan, an intention, "I will check", a script that 
 the record, a claim found only on the claimant's own page, a file said to exist that nothing shows: none of these is evidence.
 A result that came back and shows the point is evidence. Be fair: do not ask for proof that is impossible at this stage (a
 reply that depends on someone else's time is "waiting", not a failure) and do not invent requirements the person did not have.
+A point only the PERSON can do on their side (they confirm, they upload it to their own host, they test it at home) is
+"waiting" once what he owed them for it is in their hands - never "not_seen", and it never alone keeps the job from closing.
+Files listed under FILES IN THEIR CHAT were put in the person's chat by the app itself: they are delivered (that is evidence).
 
 Four different things - name which one this is:
   attempted  = he tried, nothing usable came out
