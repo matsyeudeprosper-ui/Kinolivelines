@@ -1,0 +1,21 @@
+{
+ "id": "leads_100-1",
+ "run": "leads_100-1",
+ "uid": "kctestcleads1001",
+ "ended": 1797088795.7574146,
+ "state": "runner_died",
+ "invalid": "the test runner stopped before the end (batch of 12-12 00:19 UTC died at about 00:36 UTC; leads_100-1 crashed on 12-11 on a jobs-store save race since fixed) - no verdict was written. Counts for nothing: neither a pass nor a fail. Rerun needed.",
+ "verdict": {
+  "status": "incomplete",
+  "rerun_needed": true,
+  "jobs_at_stop": [
+   {
+    "id": "mc95b5105",
+    "status": "working",
+    "stage": "100 librairies côte Ouest listées, 10 emails vérifiés, autres régions à ajouter",
+    "title": "Librairies indépendantes US"
+   }
+  ]
+ },
+ "closed_by": "claude 12-12 (owner point 6: preserve, archive honestly, never success)"
+}
