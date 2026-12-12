@@ -18083,7 +18083,8 @@ def _reminder_tick():
                     _k = _nw.get(_q.get("mid"))
                     if _k is not None:
                         _k["give"] = list(dict.fromkeys(list(_q.get("give") or []) + list(_k.get("give") or [])))[:6]
-            _Qd = list(_nw.values())
+            _dn = {x.get("mid") for x in _nw.values() if x.get("status") == "done"}   # 12-12: a finished job's held progress
+            _Qd = [x for x in _nw.values() if x.get("status") == "done" or x.get("mid") not in _dn or x.get("give")]   # update is old news
             _Qgo = []
             for _q in _Qd:
                 try:
@@ -18093,6 +18094,15 @@ def _reminder_tick():
                     _mine = [m for m in _M if m.get("role") == "ai" and float(m.get("t") or 0) > max(_lu, time.time() - 1800)]
                     if len(_mine) >= 2 and _q.get("status") != "done" and not _q.get("give"):   # 12-11 (file test): a
                         _KMs.requeue(_q)                # handover is the deliverable itself - it never waits on pacing
+                        continue
+                    # 2026-12-12 (owner: a member away 40 h had 10 unread messages, 7 of them job updates): while they have
+                    # not opened the chat since his last message, a progress update waits - the outbox keeps only the newest
+                    # one per job, so when they come back they find one update per job, not a pile. What needs them or IS
+                    # the work (finished job, files, payment, choices) still goes.
+                    _sn = float(_cp.get("seen_t") or 0)
+                    _unseen = [m for m in _M if m.get("role") == "ai" and float(m.get("t") or 0) > max(_sn, _lu)]
+                    if _unseen and _q.get("status") != "done" and not (_q.get("give") or _q.get("ref") or _q.get("cards")):
+                        _KMs.requeue(_q)
                         continue
                 except Exception:
                     pass
