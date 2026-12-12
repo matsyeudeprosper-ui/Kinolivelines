@@ -1376,6 +1376,9 @@ def routine_line(now=None):
         h, em, fr, met, ("%.0f h ago" % wl) if wl < 999 else "not yet", pc, ((" | last card round %.0f h ago" % cd) if cd < 999 else "") + _lb, (" | " + ", ".join(warn)) if warn else "")
 
 
+_DESK_SKIP = {"do": "", "t": 0.0}
+
+
 def due(person, ctx, now=None):
     """does he feel like sitting down at his computer now? (his needs and his body decide; a few times a day at most)"""
     if _fallback():
@@ -1399,6 +1402,11 @@ def due(person, ctx, now=None):
         return True
     if agenda_pick(now, d):                    # 2026-12-09 (owner): a customer, owed work, money, a deadline... before his rhythm
         return True
+    # 12-12 (measured: 404 sittings in one day started only to skip the same queued "MARKET TIME" under Matsy's desk pause,
+    # each building his whole mind first): the same queued task, skipped by the pause less than an hour ago, is not picked up
+    # again - it waits in the queue as before, and is looked at again every hour (or at once when the pause is lifted)
+    if _DESK_SKIP.get("do") and now - _DESK_SKIP.get("t", 0) < 3600 and desk_paused() and str((d.get("next_task") or {}).get("do") or "")[:200] == _DESK_SKIP["do"]:
+        return False
     # 2026-11-12: client missions have their own lane now (mission_now / mission_task) - they never queue behind his rhythm
     try:                                       # 2026-11-07 (final review): someone answered him online - he answers first, at any
         import kino_online as KONf             # hour (their day may be our night), in a friend time (it starts with the waiting)
@@ -3363,6 +3371,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                     if nt:                         # a queued lab/wall/... session waits for the switch back on
                         _mut(lambda d, _n=nt: d.__setitem__("next_task", _n))
                     _log("%s DESK PAUSED (Matsy 29/11) - skipped %s" % (person, str((nt or {}).get("do") or task or "free choice")[:80]))
+                    if nt and not task:
+                        _DESK_SKIP.update(do=str(nt.get("do") or "")[:200], t=time.time())
                     return {"t": t0, "summary": "desk paused by Matsy", "steps": []}
         ch = {"do": task, "project": project, "why": why or "the owner asked me to work on it", "care": care} if task else nt or \
             W.ask_json(CHOOSE, mind[:12000] + "\nJSON only.", models=("sonnet",), timeout=120, log=log, warm=False)
