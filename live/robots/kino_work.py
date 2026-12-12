@@ -2266,8 +2266,17 @@ def _not_delegated(a, j):
     return ("NOT SENT - %s" % why) if why else ""
 
 
+# 12-12 (owner point 3, fewer model calls; measured: a quick sitting sent "done" 5 times for a test site that could not be
+# reached - each try cost the evidence read and the second look, two model calls, 60-194 s - with nothing changed between
+# them). Per sitting (its own thread): the steps it took, and for each job the step count when its "done" was last refused.
+# The same "done" with no other step in between is refused at once, naming the earlier reason - no model is asked again.
+_RETRY = threading.local()
+
+
 def _act(j, person, W=None):
     _a = str(j.get("action") or "").lower()
+    if _a != "mission":
+        _RETRY.n = getattr(_RETRY, "n", 0) + 1
     _tm = _test_mission(j) if (_a not in TEST_SAFE or _a == "touch") else False
     if _tm:
         # 2026-12-11 (owner, catalogue certification: tests use his real work tools, but "never trigger actual external
@@ -2440,12 +2449,21 @@ def _act0(j, person, W=None):
                 _gv.append(_gp)
             if not str(j.get("tell") or "").strip():
                 return "not sent: a picture is handed over with a few words - send it again with a short \"tell\"."
+        _mid_r = str(j.get("id") or "")
+        _done_try = str(j.get("status") or "").strip().lower() == "done"
+        _ref = (getattr(_RETRY, "refused", None) or {}).get(_mid_r)
+        if _done_try and _ref and _ref[0] == getattr(_RETRY, "n", 0):
+            return ("NOT TRIED AGAIN - your \"done\" for %s was refused %d s ago and you have done nothing since (no step "
+                    "between). The reason was: %s. Do what it names first (or, if it cannot be done, say so with status stuck "
+                    "and why) - the same done again cannot pass." % (_mid_r, int(time.time() - _ref[2]), _ref[1][:400]))
         _held = acts_check(j, _gv)               # 2026-12-11 (owner point 1): evidence before "sent / booked / done"
         if _held:
+            if _done_try:
+                _RETRY.refused = dict(getattr(_RETRY, "refused", None) or {}, **{_mid_r: (getattr(_RETRY, "n", 0), str(_held), time.time())})
             return _held
         try:
             import kino_missions as KMIS
-            return KMIS.update(str(j.get("id") or ""), give=_gv or None, tell=str(j.get("tell") or ""), status=j.get("status") or None,
+            _ur = KMIS.update(str(j.get("id") or ""), give=_gv or None, tell=str(j.get("tell") or ""), status=j.get("status") or None,
                                note=str(j.get("note") or ""), next_h=j.get("next_h"),
                                title=str(j.get("title") or ""), stage=str(j.get("stage") or ""),
                                plan=j.get("plan") if isinstance(j.get("plan"), list) else None,
@@ -2468,6 +2486,9 @@ def _act0(j, person, W=None):
                                understanding=j.get("understanding") if isinstance(j.get("understanding"), dict) else None,
                                change=j.get("change") if isinstance(j.get("change"), dict) else None,
                                route=j.get("route") if isinstance(j.get("route"), list) else None)
+            if _done_try and (KMIS.get(_mid_r) or {}).get("status") not in ("done", "stuck", "cancelled"):
+                _RETRY.refused = dict(getattr(_RETRY, "refused", None) or {}, **{_mid_r: (getattr(_RETRY, "n", 0), str(_ur), time.time())})
+            return _ur
         except Exception as e:
             return "mission update failed: %s" % e
     if a == "email":

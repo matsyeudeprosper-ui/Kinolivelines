@@ -29,10 +29,18 @@ REVISION_DAYS = 30               # ... asked within 30 days of delivery
 
 
 def _load():
-    try:
-        return json.load(open(STORE, encoding="utf-8"))
-    except Exception:
-        return {"missions": []}
+    # 12-12: a read at the instant another process swaps the file in (os.replace) can fail on Windows ("Permission denied",
+    # or a half-seen file). It answered "no jobs" - one reader then marked a word "its job is gone". Now a failed read is
+    # retried (~1 s); only a missing file, or a store still unreadable after that, reads as empty.
+    for _i in range(12):
+        try:
+            with open(STORE, encoding="utf-8") as f:
+                return json.load(f)
+        except FileNotFoundError:
+            return {"missions": []}
+        except Exception:
+            time.sleep(0.02 * (_i + 1))
+    return {"missions": []}
 
 
 def _save(d):

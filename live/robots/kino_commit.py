@@ -865,6 +865,15 @@ def sync_exec(now=None, readers=None):
     """each minute: every linked word takes the state of its executor (a job's report landed -> kept; stuck -> blocked)"""
     now = now or time.time()
     todo = [dict(x) for x in _load()["items"] if x["status"] == "open" and (x.get("exec") or {}).get("type") in ("job", "docjob", "reminder", "step")]
+    # 12-12 (speed audit, py-spy: a third of the cognition process re-parsed the 600 KB jobs store once PER promise, every
+    # minute): the jobs are read once per pass - the same states, one read
+    if not (readers or {}).get("job") and any((x.get("exec") or {}).get("type") == "job" for x in todo):
+        try:
+            import kino_missions as _KMs
+            _M = {m["id"]: m for m in _KMs._load()["missions"]}
+            readers = dict(readers or {}, job=_M.get)
+        except Exception:
+            pass
     ch = {}
     for x in todo:
         try:
