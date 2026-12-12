@@ -324,7 +324,8 @@ ALWAYS_D = ALWAYS + ("SUR LA SCÈNE DE TA TÊTE", "ON THE STAGE OF YOUR MIND", "
 # The model still decides whether to say any of it; this only makes sure he can see it.
 MUST = ("Ta lecture de lui", "Your read of him", "Ce qu'il t'a demandé une fois pour toutes", "Ce que tu lui as dit que tu ferais",
         "Ce que tu avais promis et laissé filer", "Il ne peut plus t'écrire", "TU ES EN MODE SEUL", "Ce qu'il t'a déjà dit sur ta façon",
-        "WHAT REALLY HAPPENED INSIDE YOU", "TON APPARENCE ET TON ÉCRAN", "Ne plaisante plus sur", "Tu t'inquiètes")
+        "WHAT REALLY HAPPENED INSIDE YOU", "TON APPARENCE ET TON ÉCRAN", "Ne plaisante plus sur", "Tu t'inquiètes",
+        "THE PEOPLE YOU TALK TO")              # 12-11 owner: in his own chats Kino always knows who everyone is
 CORE = tuple(p for p in ALWAYS_D if not p.startswith(MUST))
 CORE_LEAN = 6.0
 PERSON_LIFE = ("THEIR LIFE, WHAT YOU CARRY FOR THEM", "In his life, something he told you", "Coming up for him soon",

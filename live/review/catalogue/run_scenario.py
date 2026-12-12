@@ -150,7 +150,9 @@ def sim_turn(sc, transcript, phase="talk"):
                                materials=mats, surprise=sur, revision=rev)
     conv = "\n".join("%s: %s" % ("YOU" if r["who"] == "customer" else "KINO", r["text"]) for r in transcript[-40:])
     user = "The conversation so far:\n%s\n\nPhase: %s. Your next move as JSON:" % (conv or "(nothing yet)", phase)
-    for _ in range(2):
+    for _k in range(4):                       # 12-12: 2 quick tries lost 3 runs to a passing refusal/limit - back off between
+        if _k:
+            time.sleep(45 * _k)
         out = W.ask_text(system, user, model="sonnet", timeout=120, warm=False) or ""
         m = re.search(r"\{.*\}", out, re.S)
         if m:

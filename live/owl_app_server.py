@@ -20213,6 +20213,7 @@ def _chat_quick(cid, user, event=None, notify=False, important=False):
             _KDJ.on_member_turn(cid)
     except Exception:
         pass
+    _t_read = time.time()                             # 12-12: when this turn read the chat
     try:
         _chat_quick0(cid, user, event, notify, important)
     finally:
@@ -20223,6 +20224,14 @@ def _chat_quick(cid, user, event=None, notify=False, important=False):
                 iu = max([i for i, m in enumerate(M) if m.get("role") in ("user", "show", "image", "doc")] or [-1])
                 # 2026-10-23: after an event reply the LAST message is Kino's own, and the member's question stayed unanswered
                 answered = iu < 0 or M[iu].get("answered") or any(m.get("role") == "ai" and not m.get("event") for m in M[iu + 1:])
+                # 2026-12-12 (owner, 02:17 his time: "Yes its her" then a question about his 3-year-old's breathing 39 s later,
+                # while the first turn was running; its reply landed AFTER the question, so by position the question looked
+                # answered and was never read): a member message that arrived after this turn read the chat was not seen by
+                # it - whatever came out after it. Listen again.
+                _tu = float(M[iu].get("t") or M[iu].get("ts") or 0) if iu >= 0 else 0
+                _tu = _tu / 1000.0 if _tu > 1e11 else _tu
+                if iu >= 0 and _tu > _t_read + 1 and not M[iu].get("answered"):
+                    answered = False
                 if not answered:
                     threading.Thread(target=_chat_listen, args=(cid, user), daemon=True).start()
             except Exception:
@@ -21526,7 +21535,8 @@ def _one_memory(user, c):
             _wb2 = _who_is_who_cached()                # Members never see each other - this is in the owner's chats only.
             if _wb2:
                 L.append("THE PEOPLE YOU TALK TO (only Matsy sees this; you know them all - what you said, heard and saw with each "
-                         "is yours; '#regarde <question>' brings the full record of the ones a question is about):\n" + _wb2)
+                         "is yours; '#regarde <question>' brings the full record of the ones a question is about):\n" +
+                         "\n".join("- " + x for x in _wb2.splitlines() if x.strip()))   # "- " = one block for memfocus
     except Exception:
         pass
     try:                                               # 2026-10-31 (kino_affect): what he notices in his own behaviour
@@ -24184,10 +24194,20 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             # conversation, and its answer comes back to him as YOUR LOOK CAME BACK
             import concurrent.futures as _cf
             _ex = _cf.ThreadPoolExecutor(max_workers=2)
-            _futs = [(q_, _ex.submit(lambda k_=k_, q_=q_: _kino_websearch(q_) if k_ == "cherche" else
-                                     _kino_domain(q_, str(user.get("id") or "")) if k_ == "domaine" else
-                                     _kino_mailbox(q_, user) if k_ == "courrier" else _kino_lookup(user, c, q_)))
-                     for k_, q_ in _lk if q_ not in _asked]
+            # 2026-12-12 (owner's 2am look about a member came back empty twice: brain_costs "skip: budget"): the pool thread
+            # lost this turn's member flag (thread-local), so the spend guard priced his look as background work and refused
+            # it. A look is part of the reply - it carries the turn's flag.
+            _mt_ = bool(getattr(_rc().W._TL, "member", False))
+
+            def _look1(k_, q_, _mt_=_mt_):
+                _rc().W.member_turn(_mt_)
+                try:
+                    return (_kino_websearch(q_) if k_ == "cherche" else
+                            _kino_domain(q_, str(user.get("id") or "")) if k_ == "domaine" else
+                            _kino_mailbox(q_, user) if k_ == "courrier" else _kino_lookup(user, c, q_))
+                finally:
+                    _rc().W.member_turn(False)
+            _futs = [(q_, _ex.submit(_look1, k_, q_)) for k_, q_ in _lk if q_ not in _asked]
             # 15/11 (watch: 4 flip-flopping messages in 2 min - each follow-up launched another background look): a turn that
             # IS a look coming back waits for its looks here, it never starts another one in the background
             _back_turn = str(event or "").startswith(("YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER", "YOUR WORK CAME BACK"))
