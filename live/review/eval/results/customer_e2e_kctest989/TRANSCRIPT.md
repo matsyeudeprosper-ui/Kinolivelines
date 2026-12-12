@@ -4,7 +4,7 @@ Written by customer_e2e_transcript.py straight from the app's chat_get (the same
 Texts are verbatim. Nothing removed or rewritten. Times: UTC, then the app's local clock (UTC-6) as shown in the bubbles.
 Fields other than the text (links, cards, flags) are shown under each message as raw JSON.
 
-Written at 2026-12-12 00:05:46 UTC. Chat status: ready. Messages: 24.
+Written at 2026-12-12 07:00:57 UTC. Chat status: ready. Messages: 26.
 
 ---
 **1. KINO** - 2026-12-10 20:48:55 UTC / 14:48 app
@@ -422,6 +422,33 @@ Written at 2026-12-12 00:05:46 UTC. Chat status: ready. Messages: 24.
  "one": true,
  "event": true,
  "ekind": "YOUR WORD IS AT RISK (the app's count, not a feeling): \"25 entreprises vélo à Nantes\" - yo"
+}
+```
+
+---
+**25. KINO** - 2026-12-12 07:00:29 UTC / 01:00 app (+24997 s)
+
+> Voici une première liste : 3 employeurs de la métropole nantaise pour lesquels j'ai lu moi-même la preuve publique d'un forfait mobilités ou d'une aide vélo (le CHU de Nantes en fait partie, avec 100 à 300 € pour le vélo ou le covoiturage). Chaque entreprise a sa source et son poste. Je n'ai pas complété avec des noms que je ne peux pas prouver, donc on est à 3 sur les 25 visés. Deux options : je poursuis la recherche pour en trouver d'autres, ou on en reste là avec un prix ajusté en proportion. Dis-moi ce que tu préfères ; sinon je continue à chercher et je te préviens dès que j'en ai de nouveaux.
+
+```json
+{
+ "mission": "m342badd8",
+ "one": true,
+ "quick": true
+}
+```
+
+---
+**26. FILE** - 2026-12-12 07:00:29 UTC / 01:00 app (+0 s)
+
+```json
+{
+ "file": "kctest989_1796935699167_give_1797058829769_livraison.md",
+ "name": "livraison.md",
+ "kind": "give",
+ "ref": "",
+ "size": 2072,
+ "for_mission": "m342badd8"
 }
 ```
 

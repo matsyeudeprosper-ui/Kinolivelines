@@ -272,16 +272,43 @@
    "one": true,
    "event": true,
    "ekind": "YOUR WORD IS AT RISK (the app's count, not a feeling): \"25 entreprises vélo à Nantes\" - yo"
+  },
+  {
+   "role": "ai",
+   "t": 1797058829,
+   "text": "Voici une première liste : 3 employeurs de la métropole nantaise pour lesquels j'ai lu moi-même la preuve publique d'un forfait mobilités ou d'une aide vélo (le CHU de Nantes en fait partie, avec 100 à 300 € pour le vélo ou le covoiturage). Chaque entreprise a sa source et son poste. Je n'ai pas complété avec des noms que je ne peux pas prouver, donc on est à 3 sur les 25 visés. Deux options : je poursuis la recherche pour en trouver d'autres, ou on en reste là avec un prix ajusté en proportion. Dis-moi ce que tu préfères ; sinon je continue à chercher et je te préviens dès que j'en ai de nouveaux.",
+   "mission": "m342badd8",
+   "one": true,
+   "quick": true
+  },
+  {
+   "role": "file",
+   "file": "kctest989_1796935699167_give_1797058829769_livraison.md",
+   "name": "livraison.md",
+   "kind": "give",
+   "ref": "",
+   "size": 2072,
+   "for_mission": "m342badd8",
+   "t": 1797058829
   }
  ],
  "brain": "one",
  "app": "kinochat",
- "updated": "2026-12-12T00:03:52Z",
+ "updated": "2026-12-12T07:00:29Z",
  "mind": {
-  "pursuing": "Théo est réveillé à 1h, je lui ai dit le retard et la nouvelle méthode ; livrer la liste avant midi samedi avec le vrai nombre, ajuster le prix si moins de 25.",
-  "t": 1797033832.8968692
+  "pursuing": "attendre son choix (route Pro-Vélo, liste réduite avec remboursement partiel, ou remboursement total) ; lui donner le vrai point à son réveil, après 8h, sans nouvelle heure inventée",
+  "t": 1797050588.3517454
  },
  "seen_t": 1796939099,
+ "held": [
+  {
+   "t": 1797044900.6309083,
+   "ev": "YOUR WORD IS OWED (the app's ledger, not a feeling):\n- 30 h ago you told them you would \"dire au membre combien de boîtes ont été trouvées\" (done when: they rec",
+   "say": "Théo, je te dois le vrai point, et il n'est pas bon : la liste n'est pas prête, et je ne la remplirai pas avec du vide.\n\nCe que j'ai de solide, c'est 2 employeurs avec preuve publique, dont un hôpital public (à toi de dire si tu le gardes). Onepoint à Nantes est le troisième et je le tiens pour sérieux, mais je n'ai pas encore sa preuve sous les yeux. Nature et Aliments a un article de Nantes Métropole sur ses vélos de fonction, mais sa commune et le détail du dispositif restent à confirmer : https://entreprises.nantesmetropole.fr/comprendre/nature-et-aliments-inciter-a-la-mobilite-douce-grace-aux-velos-de-fonction-cle-en-main/\n\nMon diagnostic : c'est un peu les deux. Les offres d'emploi montrent peu de choses, parce que presque aucune boîte n'affiche ses vélos de fonction. Mais ma méthode était aussi trop étroite, et 25 preuves sérieuses ne sortiront sans doute pas par ce chemin.\n\nTu as",
+   "owed": false,
+   "critical": false
+  }
+ ],
  "draft": "",
  "doing": null,
  "quick": null,
@@ -289,20 +316,20 @@
  "jobs": [
   {
    "id": "m342badd8",
-   "title": "25 entreprises vélo à Nantes",
-   "stage": "3 employeurs prouvés sur 25, recherche Pro-Vélo",
+   "title": "Employeurs vélo Nantes",
+   "stage": "3 employeurs vérifiés livrés, je continue pour compléter",
    "new": false,
-   "eta": 1797059697,
-   "status": "working",
+   "eta": 1797100408,
+   "status": "waiting",
    "watch": false,
    "t": 1796938529,
    "plan": [
-    "Repérer les employeurs de la métropole",
-    "Vérifier vélo ou forfait mobilités",
-    "Trouver la bonne personne à contacter",
-    "Livrer la liste avec les accroches"
+    "Repérer les employeurs nantais",
+    "Vérifier le forfait mobilités ou vélo à la source",
+    "Livrer la liste prouvée",
+    "Compléter la liste"
    ],
-   "step": 1,
+   "step": 3,
    "end": 0,
    "what": "25 entreprises de la métropole nantaise (Nantes, Saint-Herblain, Rezé, Carquefou, Orvault...) avec vélos de fonction ou forfait mobilités affiché, pour chacune"
   }
@@ -316,12 +343,12 @@
   "en": "in a good mood ☀️"
  },
  "km": "happy",
- "kwhy": "",
+ "kwhy": "the disk of the machine you live on is nearly full {\"free_gb\": 9.1}",
  "kf": {
-  "v": 0.81,
-  "e": 0.4,
-  "tone": "low",
-  "ti": 0.79
+  "v": 0.86,
+  "e": 0.97,
+  "tone": "uneasy",
+  "ti": 0.37
  },
  "view": null,
  "luck": null,
