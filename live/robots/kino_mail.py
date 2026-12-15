@@ -486,7 +486,8 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
         if th:
             return {"ok": False, "why": "NOT SENT YET - you have written to %s before. Read your thread first:\n%s\n\nIf what you "
                                         "say now (a price, a date, what is included, a promise) differs from what you told them, "
-                                        "say so openly and why. Then send it again with \"seen\": true." % (a, th[:9000])}
+                                        "say so openly and why; if nothing differs, say nothing about it (no 'this changes "
+                                        "nothing' line). Then send it again with \"seen\": true." % (a, th[:9000])}
     try:                                           # 2026-12-11 (catalogue certification): the sandbox's own addresses
         import kino_state as _KSs
         if _KSs.is_sink_address(a):
@@ -513,7 +514,7 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
                 if (KO.get(op.oid) or {}).get("state") == "succeeded":
                     return {"ok": True, "sent": True, "duplicate": True, "why": "not sent twice: this same email to %s was %s" % (a, op.refused)}
                 return {"ok": False, "why": "not sent: " + op.refused}
-            if a != OWNER_EMAIL and "/kinochat" not in str(body):
+            if a != OWNER_EMAIL and "/kinochat" not in str(body) and not known_person(a):   # 12-15: never to a member
                 body = str(body).rstrip() + "\n\n" + chat_invite(a, body)
             op.started()
             try:
@@ -760,6 +761,38 @@ def _copies(folder):
     return [x for x in (_parse_copy(os.path.join(p, f)) for f in os.listdir(p) if f.endswith(".txt")) if x]
 
 
+def known_person(addr, n=8):
+    """2026-12-15 (owner: "feels like a different Kino on email" - a member he talks with every day got a stranger's letter:
+    introduced himself, 'vous', a Kino Chat invite): when the address IS a member's account (by the address itself, never by
+    meaning), who they are and the last words of his own conversation with them -> text, or ''."""
+    a = email.utils.parseaddr(str(addr or ""))[1].lower() or str(addr or "").strip().lower()
+    if "@" not in a:
+        return ""
+    uid = re.sub(r"[^a-z0-9]", "", a)
+    try:
+        U = json.load(open(os.path.join(os.path.dirname(HERE), "owl_nest_users.json"), encoding="utf-8"))
+        U = U.values() if isinstance(U, dict) else U
+        u = next((x for x in U if isinstance(x, dict) and x.get("id") == uid), None)
+    except Exception:
+        u = None
+    if not u:
+        return ""
+    try:
+        cd = os.path.join(HERE, "chats")
+        fs = sorted((f for f in os.listdir(cd) if f.startswith(uid + "_") and f.endswith(".json")),
+                    key=lambda f: os.path.getmtime(os.path.join(cd, f)))
+        c = json.load(open(os.path.join(cd, fs[-1]), encoding="utf-8")) if fs else {}
+    except Exception:
+        c = {}
+    L = [m for m in (c.get("msgs") or []) if m.get("role") in ("user", "ai") and m.get("text")][-n:]
+    lines = "\n".join("%s %s: %s" % (time.strftime("%d/%m %H:%M", time.gmtime(float(m.get("t") or 0))),
+                                      "THEM" if m["role"] == "user" else "YOU", str(m["text"])[:300]) for m in L)
+    return ("THIS IS SOMEONE YOU KNOW: %s, a member you talk with in Kino Chat (%d messages between you). Write as the same "
+            "Kino they know there - the way you two talk (tu or vous as in your chat), no introducing yourself, no 'I am an AI "
+            "from Kinoverse' line they have heard a hundred times, no invitation to a chat they already use. Your last words "
+            "together:\n%s" % (u.get("name") or uid, len(c.get("msgs") or []), lines or "(none kept)"))
+
+
 def thread_with(addr, n=8, chars=1500):
     """2026-12-15 (owner: "he doesn't know what was previously sent out as emails"; ChatGPT found two quotes to the same
     restaurant, 59 EUR then 250 EUR): everything he and this address wrote to each other, oldest first -> text ("" if none).
@@ -769,15 +802,16 @@ def thread_with(addr, n=8, chars=1500):
         return ""
     M = [("YOU WROTE", x) for x in _copies("outbox") if a in x["to"].lower()] + \
         [("THEY WROTE", x) for x in _copies("inbox") if a in x["from"].lower()]
+    kp = known_person(a)
     if not M:
-        return ""
+        return kp
     M.sort(key=lambda m: _when(m[1]))
     out = ["YOUR EMAILS WITH %s (%d in all, oldest first%s):" % (a, len(M), ", the last %d shown" % n if len(M) > n else "")]
     for who, x in M[-n:]:
         w = _when(x)
         out.append("--- %s %s | %s\n%s" % (time.strftime("%d/%m/%Y %H:%M", time.gmtime(w)) if w else "(date unknown)", who,
                                            x["subject"][:120], x["text"][:chars]))
-    return "\n".join(out)
+    return (kp + "\n\n" if kp else "") + "\n".join(out)
 
 
 def _refetch_atts(x):
