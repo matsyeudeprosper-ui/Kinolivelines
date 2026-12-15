@@ -29629,7 +29629,7 @@ def _urge_tick():
                     # chose to bring goes into his intentions (same ripening, fading and restraint as every intention)
                     _INTENT_BUSY[pm] = True
 
-                    def _tk(p=pm, M=M, uid=uid, ow=ow, c=c):
+                    def _tk(p=pm, M=M, uid=uid, ow=ow, c=c, _cid=cid):
                         try:
                             import kino_one as _KOt, kino_board as _KBt
                             _ab = ""
@@ -29640,7 +29640,8 @@ def _urge_tick():
                                 pass
                             _lg = os.path.join(DIR, "robots", "kino_intent.log")
                             _say = _KBt.think(_rc().W, uid, about=_ab, last_talk=_KOt.transcript(M, n=20, lang=c.get("lang") or "fr"),
-                                              intends=_KIt.intends_text(p), log=_lg)
+                                              intends=_KIt.intends_text(p), log=_lg, cid=str(_cid),
+                                              lang=c.get("lang") or "fr")
                             if _say:
                                 _tx = str(_say.get("text") or "")
                                 if str(_say.get("look_up") or "").strip():

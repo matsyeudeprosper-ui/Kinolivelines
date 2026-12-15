@@ -570,7 +570,14 @@ Never invent a provider, a price, an availability or progress. Never mark a step
 {"items": [{"id": "b..", "scale": "chat|topic|mission|project", "name": "", "area": "", "deadline": null, "goal": "...", "plan": [...],
    "ahead": ["..."], "drop": false}],
  "new": {"key": "...", "need": "...", "goal": "...", "could": "...", "road": "now_free|ask_first|paid|not_kino", "scale": "..."} or null,
- "say": {"about": "b..", "kind": "show|propose|offer|follow_up|ask", "text": "...", "why": "...", "after_h": 0, "look_up": ""} or null}"""
+ "say": {"about": "b..", "kind": "show|propose|offer|follow_up|ask", "text": "...", "why": "...", "after_h": 0, "look_up": ""} or null,
+ "start": {"about": "b..", "step": 0, "what": "..."} or null}
+
+"start" (owner 12-15: "Kino should not wait for clients - be ahead of them, do things in the background and surprise them with
+good results and next steps already done"): when a step of an agreed plan is Kino's, can move now and is free to do (research,
+writing, a draft, a design, a domain check, preparing a change to their own site), START it now as background work instead of
+waiting to be asked: "what" = the job in one clear line. It is prepared, never published, sent or paid without their yes; the
+result is brought to them when done. Only one at a time; null when nothing is ready or worth doing yet."""
 
 
 def think_due(uid, now=None):
@@ -623,7 +630,73 @@ def view(uid, n=8):
     return "\n".join(out)
 
 
-def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models=("sonnet", "haiku")):
+AHEAD_USES = ("write", "search", "create", "domain_check", "website")   # free work he can prepare without their yes
+AHEAD_PER_DAY = 2
+
+
+def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
+    """2026-12-15 (owner: "Kino should not wait for clients ... run and do things for them in the background while they chat
+    and surprise them with good results and next steps already done"): the planner's "start" -> one background job on a step
+    of an AGREED plan that is Kino's, free, ready now (its dependencies done) and not already a job. Walls: no priced step
+    (unless the person is the owner's guest), nothing needing their yes (the step's own state says so), one ahead-job open per
+    person, AHEAD_PER_DAY a day. The job prepares; publishing / sending / paying keep their own consent walls.
+    -> mission id or "" (with the reason logged by the caller)"""
+    now = now or time.time()
+    s = j.get("start") if isinstance(j, dict) else None
+    if not isinstance(s, dict) or not uid or not cid:
+        return ""
+    it = next((x for x in items(uid) if x.get("id") == str(s.get("about") or "")), None)
+    if it is None or it.get("status") not in ("accepted", "doing") or it.get("paused") or it.get("archived"):
+        return ""
+    try:
+        n = int(s.get("step"))
+    except Exception:
+        return ""
+    st = next((x for x in next_steps(it) if x.get("n") == n), None)
+    if st is None or st.get("by") != "kino" or st.get("status") != "todo" or st.get("mission") \
+            or st.get("uses") not in AHEAD_USES:
+        return ""
+    if st.get("offer"):
+        try:
+            import kino_economy as _KE
+            if not _KE.guest(uid):
+                return ""
+        except Exception:
+            return ""
+    u = (kino_state.read(BOARD, default=dict) or {}).get(uid) or {}
+    T = [float(x) for x in u.get("ahead_t") or [] if now - float(x) < 86400]
+    if len(T) >= AHEAD_PER_DAY:
+        return ""
+    import kino_missions as _KM
+    for x in it.get("plan") or []:
+        m = _KM.get(x.get("mission")) if x.get("mission") else None
+        if m and m.get("ahead") and m.get("status") in _KM.OPEN:
+            return ""                                 # one ahead-job at a time per person
+    what = _clean(s.get("what"), 300) or st["step"]
+    what = ("%s - started on my own, ahead of them, from our agreed plan (%s, step: %s). Prepare it fully; publish, send or "
+            "pay nothing without their yes; bring them the result and the next step." % (what, it.get("name") or it.get("need") or "", st["step"]))
+    mid = (create or _KM.create)(uid, cid, what, lang=lang)
+    if not mid:
+        return ""
+    try:
+        _KM._mut(lambda d: [m.__setitem__("ahead", int(now)) for m in d["missions"] if m["id"] == mid])
+    except Exception:
+        pass
+
+    def f(d):
+        uu = d.setdefault(uid, {})
+        uu["ahead_t"] = (T + [now])[-6:]
+        for x in uu.get("items") or []:
+            if x.get("id") == it["id"]:
+                _link_step(x, n, mid)
+                for y in x.get("plan") or []:
+                    if y.get("n") == n and y.get("status") == "todo":
+                        y["status"] = "doing"
+    kino_state.update(BOARD, f, default=dict)
+    return mid
+
+
+def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models=("sonnet", "haiku"), cid="", lang="fr"):
     """his quiet thinking about one person's board -> plans updated; returns the 'say' he chose, None when he chose silence,
     False when no answer came (retried in about an hour). Never raises."""
     now = now or time.time()
@@ -651,6 +724,15 @@ def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models
         kino_state.update(BOARD, lambda d: d.setdefault(uid, {}).__setitem__("retry_t", now + 3600), default=dict)
         return False
     apply_think(uid, j, now)
+    if cid and j.get("start"):
+        try:
+            _mid = start_ahead(uid, cid, j, lang=lang, now=now)
+            if log:
+                with open(log, "a", encoding="utf-8") as _f:
+                    _f.write(time.strftime("%m-%d %H:%M:%S ") + "%s AHEAD %s %s\n" % (
+                        uid, ("started " + _mid) if _mid else "not started (walls)", _clean(j["start"].get("what"), 160)))
+        except Exception:
+            pass
     say = j.get("say")
     if isinstance(say, dict) and len(_clean(say.get("text"))) >= 12:
         ab = next((x for x in items(uid) if x.get("id") == str(say.get("about") or "")), None)
