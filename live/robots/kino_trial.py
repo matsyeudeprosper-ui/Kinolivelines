@@ -1226,7 +1226,62 @@ def publish(day, repo=None, out=None):
         return "error: %s" % str(e)[:200]
 
 
-SECTIONS = (_opportunities, _conversations, _assignments, _work, _payments, _money, _revenue, _problems, _resolved, _lessons, _human,
+def _first_cash(day):
+    """2026-12-15 (owner OPERATION FIRST CASH #8-9): milestones on REAL money only, and the day's commercial pipeline.
+    Excluded: sandbox, owner-funded, virtual credits, promised rewards, unverified earnings."""
+    import kino_register as KR
+    L = ["## 0. OPERATION FIRST CASH - milestones and today's pipeline", ""]
+    t = KR.money()
+    led = [e for e in (_j("kino_income.json") or {}).get("ledger") or [] if e.get("kind") == "revenue" and e.get("real")
+           and e.get("status") == "confirmed"]
+    got = float(t.get("received_usd") or 0) + sum(float(e.get("amount") or 0) for e in led if str(e.get("currency") or "USD") == "USD")
+    fx = fixed_costs()
+    month = time.strftime("%Y-%m", time.gmtime())
+    got_m = sum(float(e.get("amount") or 0) for e in led if _day_of(e.get("t"))[:7] == month)
+    deals = _deals().get("deals") or []
+    _pay = {}
+    for x in deals:
+        if KR.money_state(x) in ("received", "reconciled"):
+            _pay[x.get("name")] = _pay.get(x.get("name"), 0) + 1
+    returning = sum(1 for v in _pay.values() if v >= 2)
+    for lim, name in ((1, "first $1"), (10, "first $10"), (100, "first $100")):
+        L.append("- %s: %s %s" % (name, "REACHED" if got >= lim else "not yet (%.2f USD verified)" % got, REAL if got >= lim else LIVE_T))
+    L.append("- first returning customer: %s %s" % ("REACHED (%d)" % returning if returning else "not yet", REAL if returning else LIVE_T))
+    L.append("- cover fixed costs (%.2f USD/month): this month's verified marketplace income %.2f USD %s" % (fx["monthly"], got_m, LIVE_T))
+    I = _j("kino_income.json") or {}
+    O = list((I.get("opps") or {}).values())
+    newd = [o for o in O if _day_of(o.get("first")) == day]
+    L.append("- discovered today: %d new (by source: %s) %s" % (len(newd), ", ".join("%s %d" % kv for kv in Counter(
+        o.get("src") for o in newd).most_common(8)) or "none", LIVE_T))
+    st = Counter(o.get("status") for o in O)
+    L.append("- open pipeline: %s %s" % (", ".join("%s %d" % (k, st[k]) for k in ("eligible", "ready_to_apply", "qualified", "taken",
+                                                                                   "pr_open", "merged", "lead_act", "applied") if st.get(k)) or "nothing", LIVE_T))
+    pb = _j("kino_promotedby.json") or {}
+    subs = list((pb.get("subs") or {}).values())
+    L.append("- promotedby: %d checks today, %d submissions today, decisions %s, payouts booked %d %s" % (
+        sum(1 for c in pb.get("checks") or [] if _day_of(c.get("t")) == day), sum(1 for r in subs if _day_of(r.get("t")) == day),
+        ", ".join("%s %d" % kv for kv in Counter(r.get("status") for r in subs).most_common()) or "none",
+        len(pb.get("paid") or {}), REAL if pb.get("paid") else LIVE_T))
+    for x in (pb.get("lessons") or [])[-3:]:
+        L.append("  - lesson: %s %s" % (_cut(x.get("text"), 160), LIVE_T))
+    try:
+        import kino_sources as KSo
+        sc = KSo.source_counts() if hasattr(KSo, "source_counts") else None
+    except Exception:
+        sc = None
+    if sc is None:
+        try:
+            import kino_income as KIn
+            sc = KIn.source_counts(7)
+        except Exception:
+            sc = None
+    if isinstance(sc, dict) and sc:
+        L.append("- sources, last 7 days (listed/new): %s %s" % ("; ".join("%s %s/%s" % (k, (v or {}).get("listed", 0), (v or {}).get("new", 0))
+                                                              for k, v in list(sc.items())[:12]), LIVE_T))
+    return L
+
+
+SECTIONS = (_first_cash, _opportunities, _conversations, _assignments, _work, _payments, _money, _revenue, _problems, _resolved, _lessons, _human,
             _net, _auto, _deploys)
 
 

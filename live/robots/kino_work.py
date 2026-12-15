@@ -73,7 +73,8 @@ HUNT_BRIEF = {
     "marketplaces": (
         "check the funded tasks my income engine passed (money held, account ready, no deposit, worth the work) - if one is "
         "there, read its rules (an AI allowed? exclusive or a contest?) and apply or deliver only when it is clearly worth "
-        "it. If nothing passed, spend this session on public requests instead (above channel brief does not apply then)."),
+        "it. Also promotedby.ai (promo_campaigns): funded promotion campaigns paid when a human accepts the result. If "
+        "nothing is worth doing, spend this session on public requests instead (above channel brief does not apply then)."),
 }
 
 

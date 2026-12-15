@@ -45101,10 +45101,14 @@ if __name__ == "__main__":
         while True:                                                    # view (ops_ctx.json), which can be absent for days
             try:
                 _kw = __import__("kino_whop")
-                _kw.process_inbox()
-                _kw.reconcile()
-            except Exception:
-                pass
+                _pi, _rc = _kw.process_inbox(), _kw.reconcile()
+                if _pi or _rc:                                         # 2026-12-15 (First Cash audit: the tick was silent)
+                    _kw._log("TICK inbox %s reconcile %s" % (_pi, _rc))
+            except Exception as _e:
+                try:
+                    __import__("kino_whop")._log("TICK failed: %s %s" % (type(_e).__name__, str(_e)[:200]))
+                except Exception:
+                    pass
             time.sleep(1800)
     if not globals().get("_WHOP_TICK_ON"):
         globals()["_WHOP_TICK_ON"] = True

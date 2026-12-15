@@ -217,7 +217,10 @@ DEMAND_SYS = (
     "what it really is. Answer ONLY JSON: {\"items\": [{\"i\": <index>, \"intent\": \"asked|inferred|noise|fraud\", "
     "\"division\": \"asked_help|business_problem|partnership|product_demand|emerging\", \"need\": \"one sentence: who "
     "needs what\", \"budget_usd\": <number or null, only if stated>, \"can_do\": true/false, \"minutes\": <realistic>, "
-    "\"contact\": \"where a reply is allowed (the thread, a form, a platform) or none\"}]}. 'asked' only when a person or "
+    "\"contact\": \"where a reply is allowed (the thread, a form, a platform) or none\", \"pays\": \"yes|maybe|no\"}]}. "
+    "'pays' (2026-12-15, owner First Cash: identifiable customer, realistic budget): yes = they offer or clearly expect to "
+    "pay a provider (a job post, a request for quotes, a budget); maybe = a business need where hiring is plausible; no = "
+    "someone wanting a free answer (a Q&A or help forum question, homework, a how-to) - helpful, but not paid work. 'asked' only when a person or "
     "business explicitly asks for help or a provider; 'inferred' when you only guess a need; 'noise' for articles, ads, "
     "listings of providers, old posts; 'fraud' for upfront fees, deposits, crypto 'activation', fake jobs. A site that "
     "blocks robots, uses free hosting, has an old copyright line or old HTML is NOT a business need.")
@@ -273,7 +276,8 @@ def feed_demand(queries, brain=None, search=None):
             "budget": float(b) if isinstance(b, (int, float)) else None, "funding": "stated" if b else "",
             "payout": "", "net": float(b) if isinstance(b, (int, float)) else None, "minutes": it.get("minutes"),
             "feasible": it.get("can_do"), "expires": time.time() + 14 * 86400, "posted": time.time(),
-            "eligible": intent == "asked" and it.get("can_do") is not False, "src_status": "found",
+            "eligible": intent == "asked" and it.get("can_do") is not False and it.get("pays") != "no", "src_status": "found",
+            "pays": it.get("pays") if it.get("pays") in ("yes", "maybe", "no") else None,
             "contact": it.get("contact") or "none", "may": None, "may_why": "", "ref": "", "test": False,
             "suspicious": "fraud signs" if intent == "fraud" else "",
         })
@@ -792,7 +796,8 @@ QUERY_SYS = (
     "You choose where Kino looks for people who openly ASK for help he can give (digital work done by himself; physical "
     "tasks through approved helpers). Kino is international. Given what past searches yielded, propose 3 short web search "
     "queries, each in a different language or country, aimed at fresh public requests (forums, request boards, local "
-    "groups), not at lists of providers. Answer ONLY JSON: {\"queries\": [\"...\", \"...\", \"...\"]}")
+    "groups), not at lists of providers. Aim at people who will PAY (hiring, quotes wanted, a budget named, a business "
+    "looking for a provider) - not at free how-to questions, which cost his time and never pay (owner 15/12). Answer ONLY JSON: {\"queries\": [\"...\", \"...\", \"...\"]}")
 
 
 def hunt(queries=None, brain=None, search=None):
