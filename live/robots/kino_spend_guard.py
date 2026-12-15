@@ -1176,6 +1176,12 @@ def _learn_from(rows, now, C=None, U=None):
     L["u7_at"] = round(U.win(now, _W["7d"]), 4)
     L["last_limit"] = [int(hits[-1][0]), hits[-1][1]] if hits else None
     L["providers"] = _per_provider(ph, okt, now)
+    # 12-15: the plan's week restarts at its reset - use from before a passed 7 d reset no longer counts against the week
+    # (it kept every lane but talk shut for 7 more days after the real reset: capacity 7d 247/136 the morning of the reset)
+    ll = ((L["providers"].get("claude_plan") or {}).get("last_limit")) or None
+    if ll and ll[1] == "7d" and ll[2] <= now < ll[2] + _W["7d"]:
+        L["u7_at"] = round(U.win(now, max(0.0, now - ll[2])), 4)
+        L["u7_since"] = int(ll[2])
     return L
 
 

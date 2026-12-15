@@ -1041,6 +1041,11 @@ def _restart_app():
 
 
 def _restart_now():
+    try:                                       # 2026-12-15: the workers run his modules too (and this tick) - they restart with
+        for w in ("cognition", "operations", "trading"):     # the app, or they keep the old code and the health check never runs
+            open(os.path.join(HERE, "workers", w + ".stop"), "w").close()
+    except Exception as e:
+        _log("restart: worker stop files: %s" % e)
     try:
         ps = os.path.join(REPO, "restart.ps1")
         subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps, "-What", "app"], cwd=REPO,
