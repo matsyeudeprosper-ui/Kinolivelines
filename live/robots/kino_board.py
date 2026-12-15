@@ -823,6 +823,12 @@ def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models
                         uid, ("started " + _mid) if _mid else "not started (%s)" % (WHY.get(uid) or "walls"), _clean(j["start"].get("what"), 160)))
         except Exception:
             pass
+    elif log:                                         # his decision to start nothing is evidence too (proactive runs)
+        try:
+            with open(log, "a", encoding="utf-8") as _f:
+                _f.write(time.strftime("%m-%d %H:%M:%S ") + "%s AHEAD none (his choice: nothing to start now)\n" % uid)
+        except Exception:
+            pass
     say = j.get("say")
     if isinstance(say, dict) and len(_clean(say.get("text"))) >= 12:
         ab = next((x for x in items(uid) if x.get("id") == str(say.get("about") or "")), None)
