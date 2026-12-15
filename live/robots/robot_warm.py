@@ -43,6 +43,7 @@ try:                             # today's background spend so far (an app resta
 except Exception:
     pass
 BG_MAX_PER_HOUR = 150            # 2026-10-23: four night research processes made 360 calls ($19) in ONE hour, the usage
+BG_TEST_SHARE = 0.5             # 2026-12-15: test accounts may use at most this share of the hourly background quota
 BG_FAIL_PAUSE = (5, 600)         # limit was hit and 1 266 calls failed for 6 h - the member's chat included. Background
                                  # work stops at 150 calls/hour, and for 10 min after 5 failures in 10 min (API down or capped).
 
@@ -316,7 +317,15 @@ def _budget_ok(log=None):
         # eating the background's hourly quota. Failures still count from every call (they say the API is down).
         n = sum(1 for h in _HIST if not h[2])
         fails = sum(1 for h in _HIST if not h[1] and now - h[0] < BG_FAIL_PAUSE[1])
-    return n < BG_MAX_PER_HOUR and fails < BG_FAIL_PAUSE[0]
+    cap = BG_MAX_PER_HOUR
+    try:                                      # 2026-12-15 (watch): six proactive test accounts filled the hour's background
+        # quota and a real client's own turns (her corrections, his initiatives) were refused - 26 "no answer" in one hour.
+        # A test account's background call now stops at half the quota, so the other half stays for real people.
+        if __import__("kino_state").test_uid_of(os.path.basename(log) if log else "", getattr(_TL, "job", "") or ""):
+            cap = BG_MAX_PER_HOUR * BG_TEST_SHARE
+    except Exception:
+        pass
+    return n < cap and fails < BG_FAIL_PAUSE[0]
 
 
 def budget_state():
