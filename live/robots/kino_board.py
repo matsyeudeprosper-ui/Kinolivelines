@@ -643,6 +643,7 @@ def view(uid, n=8):
 PREP_USES = ("write", "search", "create", "domain_check")   # reversible, private preparation: no yes needed
 AGREED_USES = ("website",)        # preparing a change to their own site: only inside a plan they agreed
 AHEAD_PER_DAY = 3
+WHY = {}                          # uid -> why the last "start" was not started (logged by think)
 
 
 def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
@@ -653,23 +654,47 @@ def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
     passing talk; one ahead-job open per person, AHEAD_PER_DAY a day. The job prepares; publishing / sending / booking / paying
     keep their own consent walls. -> mission id or "" (with the reason logged by the caller)"""
     now = now or time.time()
+    WHY[uid] = ""
+
+    def no(why):
+        WHY[uid] = why
+        return ""
     s = j.get("start") if isinstance(j, dict) else None
     if not isinstance(s, dict) or not uid or not cid:
-        return ""
+        return no("no start / no chat")
     if ((kino_state.read(BOARD, default=dict) or {}).get(uid) or {}).get("ahead_off"):
-        return ""                                     # a reactive-baseline TEST account (review/proactive): plans, never starts
+        return no("baseline account")                 # a reactive-baseline TEST account (review/proactive): plans, never starts
     it = next((x for x in items(uid) if x.get("id") == str(s.get("about") or "")), None)
     if it is None or it.get("status") not in OPEN or it.get("paused") or it.get("archived") or \
             it.get("scale") in ("chat", "topic"):
-        return ""                                     # passing talk / a topic they enjoy: nothing to build
+        return no("need closed, paused or passing talk")   # passing talk / a topic they enjoy: nothing to build
     agreed = it.get("status") in ("accepted", "doing", "attempted")
     try:
         n = int(s.get("step"))
     except Exception:
-        return ""
-    st = next((x for x in next_steps(it) if x.get("n") == n), None)
-    if st is None or st.get("by") != "kino" or st.get("mission"):
-        return ""
+        n = -1
+    P = it.get("plan") or []
+    done = {x["n"] for x in P if x.get("status") in ("done", "skipped")}
+    mine = {x["n"] for x in P if x.get("by") == "kino"}
+    st = next((x for x in P if x.get("n") == n), None)
+    # 12-15 (first real runs: he picked a step still waiting on his own earlier step, or work outside the plan - both refused
+    # in silence): a step that waits only on HIS steps is done with them in one job; otherwise his first ready prep step of
+    # this need. Work outside the plan is not started (free prep must not stand in for paid work)
+    ok_ = lambda x: (x is not None and x.get("by") == "kino" and not x.get("mission") and x.get("status") in ("todo", "needs_yes")
+                     and all(a in done or a in mine for a in x.get("after") or []))
+    chain = []
+    if ok_(st) and st.get("uses") in PREP_USES:
+        chain = [x for x in P if x.get("n") in (st.get("after") or []) and x.get("n") not in done]
+        if any(x.get("uses") not in PREP_USES or x.get("mission") for x in chain):
+            st, chain = None, []
+    else:
+        st = None
+    if st is None:
+        st = next((x for x in next_steps(it) if x.get("by") == "kino" and not x.get("mission") and x.get("uses") in PREP_USES + AGREED_USES), None)
+        if st is None:
+            return no("no step of his ready in that need (step %s)" % s.get("step"))
+        n = st["n"]
+        s = dict(s, what="")                          # his own ready step, in its own words (not the refused one)
     uses = st.get("uses")
     preview = False
     if uses in PREP_USES and st.get("status") == "todo":
@@ -684,17 +709,19 @@ def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
     elif uses in AGREED_USES and agreed and st.get("status") == "todo":
         pass
     else:
-        return ""
+        return no("step %s needs their yes or is not prep (%s, %s)" % (n, uses, st.get("status")))
     u = (kino_state.read(BOARD, default=dict) or {}).get(uid) or {}
     T = [float(x) for x in u.get("ahead_t") or [] if now - float(x) < 86400]
     if len(T) >= AHEAD_PER_DAY:
-        return ""
+        return no("%d started today already" % AHEAD_PER_DAY)
     import kino_missions as _KM
     for x in it.get("plan") or []:
         m = _KM.get(x.get("mission")) if x.get("mission") else None
         if m and m.get("ahead") and m.get("status") in _KM.OPEN:
-            return ""                                 # one ahead-job at a time per person
+            return no("one of his own jobs for them still open")   # one ahead-job at a time per person
     what = _clean(s.get("what"), 300) or st["step"]
+    if chain:
+        what += " (first: %s)" % "; ".join(x["step"] for x in chain)
     what = ("%s - started on my own initiative while we talk, ahead of them (%s; step: %s). %sDo it for real and check it; "
             "publish, send, book or pay nothing without their yes. When done, bring it to them like a friend who got it ready: "
             "show the real thing (link, file, image, sources), say in a line what you checked, and the next step you see."
@@ -703,7 +730,7 @@ def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
                if preview else ""))
     mid = (create or _KM.create)(uid, cid, what, lang=lang)
     if not mid:
-        return ""
+        return no("the job was not opened (create refused)")
     try:
         _KM._mut(lambda d: [m.__setitem__("ahead", int(now)) for m in d["missions"] if m["id"] == mid])
     except Exception:
@@ -718,8 +745,11 @@ def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
         for x in uu.get("items") or []:
             if x.get("id") == it["id"]:
                 _link_step(x, n, mid)
+                for y in x.get("plan") or []:         # his earlier steps folded into this one job
+                    if y.get("n") in [c["n"] for c in chain] and not y.get("mission"):
+                        y["mission"] = mid
                 for y in x.get("plan") or []:
-                    if y.get("n") == n and y.get("status") == "todo":
+                    if y.get("n") in [n] + [c["n"] for c in chain] and y.get("status") == "todo":
                         y["status"] = "doing"
     kino_state.update(BOARD, f, default=dict)
     return mid
@@ -790,7 +820,7 @@ def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models
             if log:
                 with open(log, "a", encoding="utf-8") as _f:
                     _f.write(time.strftime("%m-%d %H:%M:%S ") + "%s AHEAD %s %s\n" % (
-                        uid, ("started " + _mid) if _mid else "not started (walls)", _clean(j["start"].get("what"), 160)))
+                        uid, ("started " + _mid) if _mid else "not started (%s)" % (WHY.get(uid) or "walls"), _clean(j["start"].get("what"), 160)))
         except Exception:
             pass
     say = j.get("say")

@@ -75,6 +75,21 @@ try:
     seed(keep_t=False)
     B.start_ahead(UID, "c1", J, now=now, create=fake_create)
     chk("his initiatives are listed for the planner", "venues" in B.initiatives_view(UID, now))
+    # 12-15 real runs: he picked a step waiting on his own earlier step -> both in one job; a refused pick -> his ready step
+    P2 = [{"n": 1, "step": "compare carrier rates", "by": "kino", "uses": "search", "after": [], "status": "todo"},
+          {"n": 2, "step": "find the shop-side quote", "by": "kino", "uses": "search", "after": [1], "status": "todo"},
+          {"n": 3, "step": "email the carrier", "by": "kino", "uses": "email", "after": [], "status": "todo"}]
+    B.kino_state.write(B.BOARD, {UID: {"items": [{"id": "b1", "need": "shipping", "status": "doing", "scale": "project", "plan": [dict(x) for x in P2]}]}})
+    mid = B.start_ahead(UID, "c1", {"start": {"about": "b1", "step": 2, "what": "find the shop-side quote"}}, now=now, create=fake_create)
+    pl = B.items(UID)[0]["plan"]
+    chk("a step after his own earlier step: both done in one job", mid != "" and "compare carrier rates" in MADE[-1]
+        and pl[0].get("mission") == mid and pl[1].get("mission") == mid)
+    B.kino_state.write(B.BOARD, {UID: {"items": [{"id": "b1", "need": "shipping", "status": "doing", "scale": "project", "plan": [dict(x) for x in P2]}]}})
+    mid = B.start_ahead(UID, "c1", {"start": {"about": "b1", "step": 3, "what": "email the carrier for a quote"}}, now=now, create=fake_create)
+    chk("a refused pick falls back to his own ready prep step, in its own words", mid != "" and "email" not in MADE[-1].split(" - ")[0]
+        and MADE[-1].startswith("compare carrier rates"))
+    chk("a refused start says why", (B.start_ahead(UID, "c1", {"start": {"about": "b9", "step": 1}}, now=now, create=fake_create) == ""
+                                     and B.WHY.get(UID) != ""))
     B.kino_state.write(B.BOARD, {UID: {"think_t": now - 400, "items": [{"id": "b1", "need": "x", "status": "noticed", "tu": now - 60}]}})
     chk("a need noticed in the talk is thought about within minutes", B.think_due(UID, now) is True)
     B.kino_state.write(B.BOARD, {UID: {"think_t": now - 100, "items": [{"id": "b1", "need": "x", "status": "noticed", "tu": now - 60}]}})
