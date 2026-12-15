@@ -21277,6 +21277,11 @@ def _kino_lookup(user, c, q):
                  "\n".join(_KFl.watch_lines(time.time() - 7 * 86400)[-60:]))
     except Exception:
         pass
+    if str(uid or "") in OWNER_UIDS:                  # 2026-12-15 (watch: an empty look - it saw only trading data): his
+        try:                                          # business work - request book with texts, last week's prospects
+            D.insert(1, __import__("kino_hands").lookup_text())
+        except Exception:
+            pass
     if is_admin(user):                                # 12-11 (watch: the owner asked about a member by the name he calls her
         try:                                          # but whose account says another name - the look searched only the
             _ww = _who_is_who()                       # owner's own data and said "nobody")

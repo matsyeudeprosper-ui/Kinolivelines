@@ -184,6 +184,39 @@ def requests(status=None):
     return [r for r in _rload() if status is None or r["status"] == status]
 
 
+def _req_text(r):
+    txt = r.get("command") or r.get("what") or ""
+    try:
+        c = json.loads(txt)
+        txt = "to %s | %s | %s" % (c.get("to", ""), c.get("subject", ""), str(c.get("body", "")).replace("\n", " "))
+    except Exception:
+        pass
+    return txt
+
+
+def lookup_text(now=None, n=25):
+    """2026-12-15 (watch: asked to redo a refused email, his look found nothing under that business - it searched only trading data):
+    his business work for the owner's look - the request book (any status, with text) and the prospects of the last week"""
+    now = now or time.time()
+    D = []
+    try:
+        D.append("YOUR REQUEST BOOK (latest %d, any status, with the text):\n" % n + "\n".join(
+            "%s %s %s %s%s: %s" % (time.strftime("%d/%m %H:%M", time.gmtime(float(r.get("t") or 0))), r.get("id"), r.get("kind"),
+                                   r.get("status"), (" " + str(r.get("result"))) if r.get("result") else "", _req_text(r)[:1200])
+            for r in _rload()[-n:]))
+    except Exception:
+        pass
+    try:
+        P = json.load(open(os.path.join(HERE, "kino_prospects.json"), encoding="utf-8")).get("items") or []
+        P = [p for p in P if now - float(p.get("updated") or p.get("t") or 0) < 7 * 86400][-80:]
+        D.append("YOUR PROSPECTS (last 7 days):\n" + "\n".join(
+            "%s | %s | %s | %s | stage %s | %s" % (p.get("name"), p.get("email") or "-", p.get("country") or "-", p.get("channel") or "-",
+                                                p.get("stage"), str(p.get("need") or "")[:200]) for p in P))
+    except Exception:
+        pass
+    return "\n\n".join(D)
+
+
 def owner_block(now=None, hours=36):
     """2026-12-15 (watch: asked about a held draft, he said he could not see it and missed one sent that day): for the
     owner's chat - what waits for the owner's yes, with the text, and what his requests sent lately. Read-only."""
@@ -193,18 +226,16 @@ def owner_block(now=None, hours=36):
     except Exception:
         return ""
     wait = [r for r in R if r.get("status") == "waiting"][-6:]
+    refused = [r for r in R if r.get("status") not in ("waiting", "approved") and now - float(r.get("decided_t") or 0) < 24 * 3600][-4:]
     sent = [r for r in R if r.get("result") == "sent" and now - float(r.get("done_t") or 0) < hours * 3600][-8:]
-    if not wait and not sent:
+    if not wait and not sent and not refused:
         return ""
     P = ["YOUR REQUESTS TO THE OWNER (from your own request book - this is what really happened, trust it over memory):"]
     for r in wait:
-        txt = r.get("command") or r.get("what") or ""
-        try:
-            c = json.loads(txt)
-            txt = "to %s | %s | %s" % (c.get("to", ""), c.get("subject", ""), str(c.get("body", "")).replace("\n", " "))
-        except Exception:
-            pass
-        P.append("- WAITING for his yes [%s, %s]: %s" % (r.get("id"), r.get("kind"), txt[:900]))
+        P.append("- WAITING for his yes [%s, %s]: %s" % (r.get("id"), r.get("kind"), _req_text(r)[:900]))
+    for r in refused:
+        P.append("- %s by him %s [%s, %s]: %s" % (str(r.get("status")).upper(), time.strftime("%d/%m %H:%M UTC", time.gmtime(
+            float(r["decided_t"]))), r.get("id"), r.get("kind"), _req_text(r)[:900]))
     for r in sent:
         P.append("- SENT %s: %s" % (time.strftime("%d/%m %H:%M UTC", time.gmtime(float(r["done_t"]))), (r.get("what") or "")[:160]))
     P.append("A waiting one is not sent. If it needs changing, write the corrected one as a new request and tell him which "
