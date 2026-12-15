@@ -410,10 +410,15 @@ def _work(day):
         L.append("  - %s: %s | %s | %s | stage: %s %s" % (m.get("name"), _cut(m.get("title") or m.get("what"), 55), m.get("status"),
                                                        "paid" if m.get("paid") else "free", _cut(m.get("stage"), 50),
                                                        REAL if m.get("paid") else LIVE_T))
-    W = _vals((_j("kino_work.json") or {}).get("sessions"))
-    ws = [w for w in W if w.get("day") == day]
-    L.append("- Work sessions today: %d (by care: %s) %s" % (len(ws), ", ".join("%s %d" % kv for kv in Counter(
-        w.get("care") for w in ws).most_common()) or "none", LIVE_T))
+    _dc = ((_j("kino_work.json") or {}).get("day_count") or {}).get(day)
+    if _dc:                                    # 2026-12-15: the day's own counter (care/ran|empty), not the trimmed buffer
+        L.append("- Work sessions today: %d (by care, ran = at least one step done): %s %s" % (sum(_dc.values()), ", ".join(
+            "%s %d" % kv for kv in sorted(_dc.items(), key=lambda kv: -kv[1])), LIVE_T))
+    else:
+        W = _vals((_j("kino_work.json") or {}).get("sessions"))
+        ws = [w for w in W if w.get("day") == day]
+        L.append("- Work sessions today: %d (by care: %s; from the last-60 buffer, may undercount) %s" % (len(ws), ", ".join(
+            "%s %d" % kv for kv in Counter(w.get("care") for w in ws).most_common()) or "none", LIVE_T))
     deals = _deals().get("deals") or []
     if deals:
         import kino_register as KR

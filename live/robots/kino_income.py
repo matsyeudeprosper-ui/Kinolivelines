@@ -89,6 +89,7 @@ for _k, _why in DROPPED.items():
 ECON_FLOOR_USD = 0.25
 KIND_MINUTES = {"code": 120, "website": 180, "automation": 90, "data": 45, "research": 45, "writing": 45, "design": 60,
                 "promotion": 45, "other": 60}            # honest default when the listing states no size
+SMALL_MINUTES = 15                         # 2026-12-15: an unsized task is judged by him if it would pay at this size
 MINUTE_FIELDS = ("minutes", "est_minutes", "estimated_minutes", "duration_minutes")
 ENTRANT_FIELDS = ("entries", "submissions", "submissionCount", "competitors", "applicants", "open_prs")
 RACE_SOURCES = ("bountyhub", "issuehunt", "github")      # open bounties: the first merged pull request wins
@@ -425,6 +426,11 @@ def econ(o, d=None, cd=None, now=None):
     steps = int(max(2, minutes) * 1.6) + 10                  # ~1 step a minute +60 % (self-check, tests, one recovery)
     su, sn = step_cost(now)
     cost = round(steps * su, 2)
+    small_cost = None
+    if not (m and m > 0):                     # 2026-12-15 (owner First Cash #3: "distinguish a five-minute task from a two-hour
+        # assignment intelligently"): with no size stated the code does not decide the size - it passes the task on when it
+        # would pay if it is small; his judgement (evaluate) then gives its real minutes and worth is recomputed from those
+        small_cost = round((int(SMALL_MINUTES * 1.6) + 10) * su, 2)
     parts.append("cost %.2f = %d steps x %.3f (%s)" % (cost, steps, su, "measured, %d steps" % sn if sn >= 50 else "default"))
     pc = _past_cost(kind, cd)
     if pc:
@@ -483,7 +489,12 @@ def econ(o, d=None, cd=None, now=None):
     if repeat:
         parts.append("repeat work stated: +%.2f" % repeat)
     ev = round(p * net + repeat - cost, 2)
-    return {"ok": ev >= ECON_FLOOR_USD, "ev_usd": ev, "floor": ECON_FLOOR_USD, "p": p, "net_payout_usd": net,
+    ok = ev >= ECON_FLOOR_USD
+    if not ok and small_cost is not None and round(p * net + repeat - small_cost, 2) >= ECON_FLOOR_USD:
+        ok = True
+        parts.append("size unknown: pays if it is a %d-min job (EV %.2f) - his judgement sizes it" % (
+            SMALL_MINUTES, round(p * net + repeat - small_cost, 2)))
+    return {"ok": ok, "ev_usd": ev, "floor": ECON_FLOOR_USD, "p": p, "net_payout_usd": net,
             "exec_cost_usd": cost, "minutes": minutes, "steps": steps, "kind": kind, "contest": contest,
             "repeat_usd": repeat, "risk_unpaid_usd": round((1 - p) * cost, 2), "t": round(now), "parts": parts}
 
@@ -614,9 +625,20 @@ def discover():
             else:
                 for k in ("amount", "pay_state", "claims_open", "grade", "title", "text"):
                     old[k] = o.get(k, old.get(k))
-                if old.get("status") in ("eligible", "rejected"):
-                    old["status"], old["why"] = ("eligible", "") if ok else ("rejected", why)
+                if old.get("status") in ("eligible", "rejected", None):   # 2026-12-15 (First Cash audit): rows with NO status
+                    # (the 3 promotedby campaigns since the 12-11 audit) sat outside every step; and an item the source
+                    # prefilter found dead (archived repo) no longer flips back to eligible on every run
+                    if str(old.get("why") or "").startswith("dead repository") and old.get("status") == "rejected":
+                        pass
+                    else:
+                        old["status"], old["why"] = ("eligible", "") if ok else ("rejected", why)
+                elif old.get("status") in ("parked", "needs_rules", "blocked_account") and \
+                        (old.get("src") in DROPPED or (old.get("platform") or "") in DROPPED):
+                    old["status"], old["why"] = "declined", "source dropped %s" % DROPPED_ON
             d["opps"][o["id"]]["seen"] = now
+        for k, o in d["opps"].items():                       # 2026-12-15: a dropped source's parked items are closed, not
+            if o.get("status") in ("parked", "needs_rules", "blocked_account") and o.get("src") in DROPPED:   # re-gated
+                o["status"], o["why"] = "declined", "source dropped %s" % DROPPED_ON
         for k, o in d["opps"].items():                       # gone from every feed = closed (unless we work on it)
             if k not in live and o.get("status") in ("eligible", "evaluated") and now - o.get("seen", now) > 86400:
                 o["status"], o["why"] = "gone", "no longer listed"

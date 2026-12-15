@@ -1565,9 +1565,9 @@ def due(person, ctx, now=None):
     if hunt_paused():
         pass
     elif _pv_wait and now - _lasthunt > 7200 and not d.get("next_task"):
-        _mut(lambda dd: dd.__setitem__("next_task", {"do": DAY_HUNT, "project": "Kinoverse", "why": "my daily client hunt"}))
+        _mut(lambda dd: dd.__setitem__("next_task", {"do": DAY_HUNT, "project": "Kinoverse", "why": "my daily client hunt", "care": "hunt"}))
     elif len(_last2) == 2 and not any("kinoverse" in str(s.get("project") or "").lower() for s in _last2) and not d.get("next_task"):
-        _mut(lambda dd: dd.__setitem__("next_task", {"do": DAY_HUNT, "project": "Kinoverse", "why": "my daily client hunt"}))
+        _mut(lambda dd: dd.__setitem__("next_task", {"do": DAY_HUNT, "project": "Kinoverse", "why": "my daily client hunt", "care": "hunt"}))
     # 2026-11-07 (owner: "don't let the budget block his making friends and hunting - I take care of that spending until he
     # can afford it"): a friend session or a client hunt is never held back by his day budget; the rest of his work still is
     _nt = _load().get("next_task") or {}
@@ -3336,6 +3336,10 @@ def _step(W, ctx, log, talk=None, new=None, system=None, xml=False):
     return j
 
 
+_OWED_TRY = {"t": 0.0}
+OWED_RETRY_S = 5400
+
+
 def owed_words():
     """spoken promises of work still open, due within a day, that NO job carries (the owner's own, or ones the job system
     could not take / could not read) -> [what], soonest first. A member's promise is first read and turned into a job by
@@ -3343,8 +3347,12 @@ def owed_words():
     try:
         import kino_commit as _KCo
         _end = time.time() + 86400
+        # 2026-12-15 (First Cash audit): a test account's promise is not his owed work, and one more than a week overdue is
+        # not "today" - on 12-14 one stale list restarted 104 empty owed sessions
+        _st = __import__("kino_state")
         L = [x for x in _KCo.open_for() if x.get("kind") in ("check", "other") and float(x.get("due") or 0) < _end and (
-             x.get("uid") == "kino" or x.get("link") == "refused" or int(x.get("link_tries") or 0) >= 3)]
+             x.get("uid") == "kino" or x.get("link") == "refused" or int(x.get("link_tries") or 0) >= 3)
+             and not _st.is_test_uid(x.get("uid") or "") and float(x.get("due") or 0) > time.time() - 7 * 86400]
         return [x["what"][:100] for x in sorted(L, key=lambda x: float(x["due"]))][:5]
     except Exception:
         return []
@@ -3438,8 +3446,9 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             if not _keep and not task and not nt:
                 # 2026-12-09 (owner: "Do not allow development ... to unnecessarily delay real professional
                 # responsibilities"): work he OWES someone today goes before the pause and before his lab
-                _ow = owed_words()
+                _ow = owed_words() if time.time() - _OWED_TRY["t"] > OWED_RETRY_S else []
                 if _ow:
+                    _OWED_TRY["t"] = time.time()   # 2026-12-15: an owed sitting at most every 90 min (no restart loop)
                     nt, _keep = {"do": "the work I promised and still owe today: " + " ; ".join(_ow), "care": "owed",
                                  "why": "owed work comes before development (Matsy 09/12)"}, True
             if not _keep:
@@ -3882,6 +3891,14 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
 
         def f(d):
             d.setdefault("sessions", []).append(rec)
+            try:                               # 2026-12-15 (First Cash audit): the day's count by care survives the trim below
+                _dc = d.setdefault("day_count", {}).setdefault(rec.get("day") or "?", {})   # (the trial report read the
+                _ck = "%s/%s" % (rec.get("care") or "free", "ran" if rec.get("steps") else "empty")   # last-60 buffer)
+                _dc[_ck] = _dc.get(_ck, 0) + 1
+                for _k in sorted(d["day_count"])[:-30]:
+                    del d["day_count"][_k]
+            except Exception:
+                pass
             # 2026-11-13 (watch): 56 missions sessions pushed every friend and market session out of the last 60 - his
             # routine thought he had not seen a friend for 999 h. The missions lane keeps its own 20, the rest 60.
             _ms = [s for s in d["sessions"] if s.get("care") == "missions"][-20:]
