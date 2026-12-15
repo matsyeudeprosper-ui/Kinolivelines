@@ -319,6 +319,8 @@ def price(names, years=1, uid="", kind=KIND, domain_inside=False):
                         x.update(ok=False, why="pricing check failed: %s" % (b or {}).get("error"))
                     else:
                         sug = max(float(floor), c + SERVICE_FEE_EUR * years)
+                        if (b or {}).get("guest_pass"):      # 12-15 owner: a guest's domain = cost + fees + a small profit
+                            sug = float(floor) + max(0.0, KE.guest_domain_profit() - 1.0)   # (-1: the .99 stays inside the cap)
                         x.update(cost_eur=c, floor_eur=round(float(floor), 2), suggest_eur=_x99(sug), years=int(years))
         out.append(x)
     return out
@@ -374,7 +376,10 @@ def card_renewal(name, uid=""):
     _ok, floor, _b = KE.check_quote_full(c + SERVICE_FEE_EUR, c, uid=uid, kind=KIND)
     if floor is None:
         return {"ok": False, "why": "pricing check failed: %s" % (_b or {}).get("error")}
-    return {"ok": True, "third_eur": c, "floor_eur": round(float(floor), 2), "suggest_eur": _x99(max(float(floor), c + SERVICE_FEE_EUR)),
+    sug = max(float(floor), c + SERVICE_FEE_EUR)
+    if (_b or {}).get("guest_pass"):          # 12-15 owner: a guest's renewal = cost + fees + a small profit
+        sug = float(floor) + max(0.0, KE.guest_domain_profit() - 1.0)
+    return {"ok": True, "third_eur": c, "floor_eur": round(float(floor), 2), "suggest_eur": _x99(sug),
             "domain": {"name": o["domain"], "years": 1, "usd": ren, "renew_usd": ren, "cost_eur": c,
                                                     "checked_t": time.time(), "renewal": True}}
 

@@ -67,6 +67,15 @@ def _test(uid):
         return str(uid or "").startswith("kctest")
 
 
+def guest_domain_profit():
+    """2026-12-15 (owner): a guest's domain (yearly registration/renewal) carries a small profit - the most over cost + fees, EUR.
+    Data: config key "guest_domain_profit_eur" (default 5)."""
+    try:
+        return max(0.0, float(cfg().get("guest_domain_profit_eur", 5.0)))
+    except Exception:
+        return 5.0
+
+
 def guest(uid):
     """the owner's guests (owner 2026-12-08: "special case for now, all free for her"): the people named in the config key
     "all_free_for" (data, not code - the owner adds or removes a name there). For a guest nothing is counted, quoted or
@@ -709,7 +718,9 @@ def quote_breakdown(eur, third_eur=0.0, cost_usd=None, monthly=False, cmap=None,
     ok = eur + 1e-9 >= floor and profit > 0
     if guest_pass:
         import math
-        ok = third > 0 and floor - 0.01 <= eur <= math.ceil(floor) + 1e-9
+        # 2026-12-15 owner: "only we charge her the yearly domain name such that we may have a little profit on top"
+        room = guest_domain_profit() if kind in ("domain_register",) else 0.0
+        ok = third > 0 and floor - 0.01 <= eur <= math.ceil(floor + room) + 1e-9
     return {"price_eur": round(eur, 2), "floor_eur": round(floor, 2), "ok": ok, "guest_pass": bool(guest_pass),
             "execution_eur": round(exec_eur, 2), "revisions_eur": round(rev_eur, 2), "external_eur": round(third, 2),
             "payment_fee_eur": round(fee_at_price, 2), "tax_eur": round(tax_at_price, 2), "margin_pct": 0,
@@ -937,14 +948,17 @@ def block(uid=""):
         C = cfg()
         if guest(uid):
             return ("THIS PERSON IS YOUR GUEST (the owner's decision, for now - private, never explained as a rule): talking with you "
-                    "and your own work for them (missions, research, writing, their site, any job you do yourself) are free, with no "
-                    "limit - do it with the same care and checks as a paid job and never bring up a price for it. ONE exception, as "
-                    "for everyone: anything that needs real money paid to someone else (a domain, a helper, a purchase, printing, "
-                    "delivery, ads, a paid service) is theirs to pay. For that part only, before anything is ordered: tell them what "
-                    "it is and what it really costs, and put a price card with exactly that money for others (#prix <total> | <what> "
-                    "| tiers <cost>) - the card adds only the payment fee, nothing for you. Nothing is bought before their payment "
-                    "is confirmed, and the owner's yes still applies to the purchase itself. Never present the free part as a favour "
-                    "they owe you.")
+                    "and your own work for them (missions, research, writing, their site, its hosting on your server and every "
+                    "change to it, any job you do yourself) are free, with no limit - do it with the same care and checks as a paid "
+                    "job and never bring up a price for it. ONE exception, as for everyone: anything that needs real money paid to "
+                    "someone else (a domain, a helper, a purchase, printing, delivery, ads, a paid service) is theirs to pay. For "
+                    "that part only, before anything is ordered: tell them what it is and what it really costs, and put a price "
+                    "card with that money for others (#prix <total> | <what> | tiers <cost>) - the card adds the payment fee, and "
+                    "nothing for you EXCEPT a domain name (its yearly registration or renewal): there the owner wants a small "
+                    "profit on top (up to %.0f EUR over cost and fees - the domain price check gives the suggested price). Nothing "
+                    "is bought before their payment is confirmed; a paid domain is then registered and set up on their site by "
+                    "your domain flow, while any other purchase still needs the owner's yes. Never present the free part as a "
+                    "favour they owe you." % guest_domain_profit())
         if uid and uid not in OWNER_UIDS:
             ok, why = goodwill_ok(uid)
             # 2026-12-10 commercial model (owner-approved): catalogue + adaptive pricing + negotiation + free-vs-paid by judgement
