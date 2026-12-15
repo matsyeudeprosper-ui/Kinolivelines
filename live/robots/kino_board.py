@@ -648,14 +648,16 @@ AHEAD_PER_DAY = 3
 def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
     """2026-12-15 (owner: "Kino should not wait for clients ... run and do things for them in the background while they chat
     and surprise them with good results and next steps already done"): the planner's "start" -> one background job on a step
-    of an AGREED plan that is Kino's, free, ready now (its dependencies done) and not already a job. Walls: no priced step
-    (unless the person is the owner's guest), nothing needing their yes (the step's own state says so), one ahead-job open per
-    person, AHEAD_PER_DAY a day. The job prepares; publishing / sending / paying keep their own consent walls.
-    -> mission id or "" (with the reason logged by the caller)"""
+    that is Kino's and not already a job. Reversible private preparation (PREP_USES) on any open need; work on their own site
+    only inside a plan they agreed; priced work only as a private PREVIEW (unless the person is the owner's guest); nothing for
+    passing talk; one ahead-job open per person, AHEAD_PER_DAY a day. The job prepares; publishing / sending / booking / paying
+    keep their own consent walls. -> mission id or "" (with the reason logged by the caller)"""
     now = now or time.time()
     s = j.get("start") if isinstance(j, dict) else None
     if not isinstance(s, dict) or not uid or not cid:
         return ""
+    if ((kino_state.read(BOARD, default=dict) or {}).get(uid) or {}).get("ahead_off"):
+        return ""                                     # a reactive-baseline TEST account (review/proactive): plans, never starts
     it = next((x for x in items(uid) if x.get("id") == str(s.get("about") or "")), None)
     if it is None or it.get("status") not in OPEN or it.get("paused") or it.get("archived") or \
             it.get("scale") in ("chat", "topic"):
