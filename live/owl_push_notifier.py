@@ -292,7 +292,8 @@ def maybe_launch_report():
         return
     midnight = _dt.datetime(now.year, now.month, now.day).timestamp()
     name = lambda u: u.get("name") or u.get("id")
-    members = [u for u in users if u.get("id") not in ("kino", "std", "expenses") and not u.get("public")]
+    members = [u for u in users if u.get("id") not in ("kino", "std", "expenses") and not u.get("public")
+               and not str(u.get("id") or "").startswith("kctest")]   # 2026-12-15 (owner): test personas are not new members
     new = [name(u) for u in members if float(u.get("created") or 0) >= midnight and not u.get("pending_code")]
     opened = [name(u) for u in members if float(seen.get(u.get("id")) or 0) >= midnight]
     pend = [f"{name(u)} ({ {'family': 'Automatique', 'manual': 'Signal', 'strategy': 'Strategie'}.get(u.get('pending_code'), '?') }, {max(0, int((time.time() - float(u.get('asked_at') or time.time())) // 3600))} h)"
