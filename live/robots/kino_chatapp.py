@@ -120,6 +120,12 @@ def elsewhere(uid, n=14):
                     pass
         except Exception:
             pass
+    try:                                         # 2026-12-15 (owner: "same Kino everywhere"): emails with this member, found
+        _em = __import__("kino_mail").emails_for_uid(uid)   # by their address even without a personal link opened
+        if _em and "YOUR EMAILS WITH THEM" not in " ".join(out):
+            out.append(_em)
+    except Exception:
+        pass
     return "\n\n".join(out)
 
 _KC_HEAD = """<script>window.KC=1;

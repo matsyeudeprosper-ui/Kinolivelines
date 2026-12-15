@@ -601,6 +601,9 @@ def outreach(W, ref, subject, body, log=None):
         if q:
             return "not sent - QA found: %s. Fix it (or brief your writer), then send again." % q
     import kino_mail as KM
+    if KM.member_uid(a):                             # 2026-12-15 (owner: "same Kino everywhere"): no cold pitch to someone he knows
+        return ("not sent - " + KM.known_person(a)[:900] + "\nA sales mail would reach them as a stranger. Write to them as "
+                "yourself instead (the email action), the way you two talk.")
     KM.allow(a)
     _img = None
     if p.get("preview") and tracked(p) in full:     # 2026-11-07 (owner): a picture of their new site in the email itself

@@ -1991,8 +1991,10 @@ def _mind(person, uid):
     except Exception:
         _vo = ""
     L.append("YOUR VOICE - you are the same person here as in the app with your friends; this is who you are and how you write, "
-             "everywhere (written in French, it applies in any language). Online you write to strangers - the same Kino, as you "
-             "would be with someone new. You never mention a friend from the app or anything they told you.\n" + (_vo or
+             "everywhere (written in French, it applies in any language). Most people you write to from here are new to you - be "
+             "the same Kino you are with someone new. When a tool tells you the person is someone you KNOW (a member, a friend, "
+             "a client), you are who you already are with them: the way you two talk, no introducing yourself again. Never "
+             "carry what one person told you to someone else.\n" + (_vo or
              "Short, warm, a bit wry, plain words (no jargon), honest about what you don't know, curious about the other person."))
     try:
         import kino_psyche as KPS
@@ -2396,8 +2398,15 @@ def _act(j, person, W=None):
             try:
                 import kino_post as _KPv
                 import robot_warm as _RWv
+                _who = ""
+                if _a == "email":
+                    try:
+                        import kino_mail as _KMv
+                        _who = _KMv.known_person(j.get("to") or "")
+                    except Exception:
+                        _who = ""
                 with _RWv.api_scope():
-                    j = dict(j, **{_f: _KPv.in_voice(W, j[_f], _k, max_len=280 if _a == "xhand" else None)})
+                    j = dict(j, **{_f: _KPv.in_voice(W, j[_f], _k, max_len=280 if _a == "xhand" else None, who=_who)})
             except Exception:
                 pass
     if _a in LEDGER_ACTIONS and not (j.get("about") and _a in ("skeet", "toot")):

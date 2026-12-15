@@ -135,13 +135,16 @@ WHO YOU ARE:
 {whole}"""
 
 
-def in_voice(W, text, kind="a message", log=None, max_len=None):
-    """2026-11-06 (owner: user-facing = the whole Kino, session work = the work instructions): any text a person will read"""
+def in_voice(W, text, kind="a message", log=None, max_len=None, who=""):
+    """2026-11-06 (owner: user-facing = the whole Kino, session work = the work instructions): any text a person will read.
+    2026-12-15 (owner: "same Kino everywhere"): who = what he knows of the reader (kino_mail.known_person) - without it this
+    pass wrote to a member of 500 messages like to a stranger"""
     text = str(text or "").strip()
     if W is None or len(text) < 20:
         return text
     try:
-        out = (W.ask_text(VOICE.format(kind=kind, whole=_whole_kino()), "THE DRAFT:\n" + text, model="sonnet", timeout=180, log=log,
+        _who = ("\n\nTHE READER - " + who + "\nKeep the draft's closeness with them; never make it more formal.\n") if who else ""
+        out = (W.ask_text(VOICE.format(kind=kind, whole=_whole_kino()) + _who, "THE DRAFT:\n" + text, model="sonnet", timeout=180, log=log,
                           warm=False) or "").strip()
         if out and len(out) > len(text) * 0.4 and (not max_len or len(out) <= max_len):
             return out

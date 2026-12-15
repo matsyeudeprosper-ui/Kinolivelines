@@ -1247,6 +1247,19 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                 P.append("THE SAME PERSON ELSEWHERE (one person, one memory - continue from there, never re-introduce yourself):\n" + _el)
         except Exception:
             pass
+    else:                                      # 2026-12-15 (owner: "same Kino everywhere"): the other chats know the same book
+        try:                                   # and the same person elsewhere (these two lived only in Kino Chat)
+            _ow = __import__("kino_commit").owed_line(chat.get("uid"))
+            if _ow:
+                P.append(_ow)
+        except Exception:
+            pass
+        try:
+            _el = __import__("kino_chatapp").elsewhere(chat.get("uid"))
+            if _el:
+                P.append("THE SAME PERSON ELSEWHERE (one person, one memory - continue from there, never re-introduce yourself):\n" + _el)
+        except Exception:
+            pass
     try:                                       # 2026-12-06 (owner: helper gateway): his hands in the world + their missions
         import kino_gateway as _KGp
         P.append(_KGp.capabilities_line("en" if en else "fr", lab=_KGp.is_test(chat.get("uid") or "")))

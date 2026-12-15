@@ -754,11 +754,57 @@ _ROBOT = re.compile(r"(no-?reply|noreply|notification|mailer|newsletter|news@|in
                     r"facebookmail|whop\.com|github\.com|google\.com|stripe|paypal|cloudflare|resend)", re.I)
 
 
+_COPIES = {}
+
+
 def _copies(folder):
+    """parsed copies, kept while the folder is unchanged (a new mail changes the folder's time) - 2026-12-15: now read on
+    every Kino Chat turn with a member, 0.7 s uncached"""
     p = os.path.join(WORLD, folder)
     if not os.path.isdir(p):
         return []
-    return [x for x in (_parse_copy(os.path.join(p, f)) for f in os.listdir(p) if f.endswith(".txt")) if x]
+    try:
+        st = (os.stat(p).st_mtime_ns, len(os.listdir(p)))
+    except OSError:
+        st = None
+    c = _COPIES.get(folder)
+    if st and c and c[0] == st:
+        return list(c[1])
+    out = [x for x in (_parse_copy(os.path.join(p, f)) for f in os.listdir(p) if f.endswith(".txt")) if x]
+    if st:
+        _COPIES[folder] = (st, out)
+    return list(out)
+
+
+def member_uid(addr):
+    """the member account behind an address, by the address itself (never by meaning) -> uid or ''. Three ways: the account
+    id typed at sign-up (the address with only letters/digits, cut to 24 - app login rule), the address a member gave in
+    chat (member_set), or a personal Kino Chat link opened from a mail (mailto: key)."""
+    a = email.utils.parseaddr(str(addr or ""))[1].lower() or str(addr or "").strip().lower()
+    if "@" not in a:
+        return ""
+    try:
+        U = json.load(open(os.path.join(os.path.dirname(HERE), "owl_nest_users.json"), encoding="utf-8"))
+        ids = {str(x.get("id")) for x in (U.values() if isinstance(U, dict) else U) if isinstance(x, dict)}
+    except Exception:
+        ids = set()
+    cand = re.sub(r"[^a-z0-9]", "", a)[:24]
+    if cand in ids:
+        return cand
+    try:
+        for u, r in ((_ks().read(MEMBER_F, {}) or {}).items()):
+            if str((r or {}).get("addr") or "").lower() == a and u in ids:
+                return u
+    except Exception:
+        pass
+    try:
+        import kino_chatapp as KCA
+        for u, keys in (KCA._ld().get("uid") or {}).items():
+            if "mailto:" + a in keys and u in ids:
+                return u
+    except Exception:
+        pass
+    return ""
 
 
 def known_person(addr, n=8):
@@ -768,15 +814,15 @@ def known_person(addr, n=8):
     a = email.utils.parseaddr(str(addr or ""))[1].lower() or str(addr or "").strip().lower()
     if "@" not in a:
         return ""
-    uid = re.sub(r"[^a-z0-9]", "", a)
+    uid = member_uid(a)
+    if not uid:
+        return ""
     try:
         U = json.load(open(os.path.join(os.path.dirname(HERE), "owl_nest_users.json"), encoding="utf-8"))
         U = U.values() if isinstance(U, dict) else U
-        u = next((x for x in U if isinstance(x, dict) and x.get("id") == uid), None)
+        u = next((x for x in U if isinstance(x, dict) and x.get("id") == uid), None) or {}
     except Exception:
-        u = None
-    if not u:
-        return ""
+        u = {}
     try:
         cd = os.path.join(HERE, "chats")
         fs = sorted((f for f in os.listdir(cd) if f.startswith(uid + "_") and f.endswith(".json")),
@@ -790,7 +836,17 @@ def known_person(addr, n=8):
     return ("THIS IS SOMEONE YOU KNOW: %s, a member you talk with in Kino Chat (%d messages between you). Write as the same "
             "Kino they know there - the way you two talk (tu or vous as in your chat), no introducing yourself, no 'I am an AI "
             "from Kinoverse' line they have heard a hundred times, no invitation to a chat they already use. Your last words "
-            "together:\n%s" % (u.get("name") or uid, len(c.get("msgs") or []), lines or "(none kept)"))
+            "together:\n%s%s" % (u.get("name") or uid, len(c.get("msgs") or []), lines or "(none kept)", _owed_for(uid)))
+
+
+def _owed_for(uid):
+    """what he owes this member today, from his book (the same line his chat with them shows)"""
+    try:
+        import kino_commit as KC
+        t = KC.owed_line(uid)
+        return ("\n" + t) if t else ""
+    except Exception:
+        return ""
 
 
 def thread_with(addr, n=8, chars=1500):
@@ -812,6 +868,27 @@ def thread_with(addr, n=8, chars=1500):
         out.append("--- %s %s | %s\n%s" % (time.strftime("%d/%m/%Y %H:%M", time.gmtime(w)) if w else "(date unknown)", who,
                                            x["subject"][:120], x["text"][:chars]))
     return (kp + "\n\n" if kp else "") + "\n".join(out)
+
+
+def emails_for_uid(uid, n=4, chars=400):
+    """2026-12-15 (owner: "same Kino everywhere"): for his Kino Chat with a member - the emails he and that member exchanged
+    (address matched to the account by the address itself, as member_uid). '' if none"""
+    uid = str(uid or "")
+    if not uid:
+        return ""
+    def _adr(v):
+        return email.utils.parseaddr(str(v or ""))[1].lower()
+    cand = {x for x in [member_addr(uid)] if x}
+    M = [("you", x, _adr(x.get("to"))) for x in _copies("outbox")] + [("they", x, _adr(x.get("from"))) for x in _copies("inbox")]
+    for _w, _x, a in M:
+        if a and a not in cand and re.sub(r"[^a-z0-9]", "", a)[:24] == uid:
+            cand.add(a)
+    M = sorted((m for m in M if m[2] in cand), key=lambda m: _when(m[1]))
+    if not M:
+        return ""
+    return "YOUR EMAILS WITH THEM (%d in all, newest last - the same person, the same you):\n" % len(M) + "\n".join(
+        "[%s] %s: %s | %s" % (time.strftime("%d/%m %H:%M", time.gmtime(_when(x))) if _when(x) else "?", w,
+                             str(x.get("subject") or "")[:100], " ".join(str(x.get("text") or "").split())[:chars]) for w, x, _a in M[-n:])
 
 
 def _refetch_atts(x):
