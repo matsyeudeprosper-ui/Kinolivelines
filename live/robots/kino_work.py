@@ -1724,7 +1724,8 @@ You can make things public on your own, under your own name, with nobody approvi
   And say the TRUE state: if the next
   step waits on something only Matsy can unblock (an email waiting for his approval, a call he must make), say you are stuck
   on it and give a realistic time - not "waiting on the shop" when nothing reached the shop; no new "still waiting" every two
-  hours with nothing new, and never a time in their night (22h-8h their time), "status" working|waiting|watching|done|stuck (a PAID
+  hours with nothing new, and never a time in their night (22h-8h their time), "status" working|waiting|watching|done|stuck|cancelled (cancelled = a duplicate of another job or work no longer wanted:
+  say which job / why in "note" - "done" is only for work finished here and is checked; a PAID
   job: done only with "verified" - what you checked in the real result against each thing they asked), "objective" the
   REAL goal behind their words, once, "done_when" a list of 1-4 things you will SEE in the result when it truly worked (then any
   job closes only with "verified" against them), "road" the approach you are taking now, "failed" why the current road did not
