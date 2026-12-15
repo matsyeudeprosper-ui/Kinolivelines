@@ -53,6 +53,9 @@ def _mut(fn):
         return r
 
 
+EMPTY_WAIT_H = 6
+
+
 def used_today():
     return int((_j().get("days") or {}).get(time.strftime("%Y-%m-%d"), 0))
 
@@ -66,6 +69,12 @@ def get(path, **q):
         return None, "a path like /airbnb/search or /reddit/search"
     if used_today() >= DAY_CAP:
         return None, "the day's look-around budget is used (%d credits); tomorrow" % DAY_CAP
+    _em = float(_j().get("empty_t") or 0)
+    if time.time() - _em < EMPTY_WAIT_H * 3600:
+        # 12-15 (watch: 4 more calls refused after the pack ran dry - the site wrote to him about it): an empty pack is not
+        # asked again for a while; the reader falls back to the web search meanwhile
+        return None, "the site answered 402: no credits left in the pack (checked %s ago; asked again after %d h)" % (
+            "%d min" % ((time.time() - _em) // 60), EMPTY_WAIT_H)
     try:
         c = json.load(open(SECRET, encoding="utf-8"))
     except Exception:
@@ -95,6 +104,8 @@ def get(path, **q):
             _log("RETRY %s %s->%s" % (path, _fx.group(1), _fx.group(2)))
             return get(path, _retried=1, **q2)
         _log("ERR %s %s %s" % (path, e.code, body[:160]))
+        if e.code == 402:                             # the pack is empty: remembered, not asked again for EMPTY_WAIT_H
+            _mut(lambda dd: dd.__setitem__("empty_t", time.time()))
         return None, "the site answered %s: %s" % (e.code, body[:200])
     except Exception as e:
         _log("ERR %s %s" % (path, str(e)[:160]))
@@ -103,6 +114,7 @@ def get(path, **q):
     def f(dd):
         day = time.strftime("%Y-%m-%d")
         dd.setdefault("days", {})[day] = int(dd["days"].get(day, 0)) + n
+        dd.pop("empty_t", None)
         if left is not None:
             dd["left"] = int(left)
     _mut(f)
