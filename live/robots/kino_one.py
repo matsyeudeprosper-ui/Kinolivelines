@@ -626,6 +626,61 @@ def _join_mail_lines(raw):
 
 
 
+
+WEAK_BRAINS = ("codex", "openai", "ollama", "free")   # every backup that is not Claude itself (claude_api is Claude)
+
+
+def plan_rest(now=None):
+    """2026-12-15 (owner: "whenever the Claude subscription is not there, the fallback APIs can still take on, but it should
+    just not do any work, and be open about it ... come back in X"): None while his Claude plan answers; else the epoch it
+    is expected back (0 = not known)."""
+    now = now or time.time()
+    try:                                     # the paid Claude API is Claude too: while it answers, he works as usual
+        if ((__import__("robot_warm")._HEALTH.get("claude_api") or {}).get("ok")):
+            return None
+    except Exception:
+        pass
+    try:
+        r = __import__("kino_spend_guard").provider_limited("claude_plan", now)
+        if r:
+            return float(r.get("until") or 0)
+    except Exception:
+        pass
+    try:
+        W = __import__("robot_warm")
+        if float(W._LIMIT.get("until") or 0) > now:
+            return float(W._LIMIT["until"])
+    except Exception:
+        pass
+    return None
+
+
+def rest_note(until, lang="fr", now=None):
+    """what he is told while a small backup brain speaks for him: chat lightly, no work, say when he is back"""
+    now = now or time.time()
+    if until and until > now:
+        d = until - now
+        rel = ("%d min" % max(5, round(d / 300) * 5)) if d < 3600 else ("%d h" % round(d / 3600)) if d < 2 * 86400 else \
+            ("%d %s" % (round(d / 86400), "days" if lang == "en" else "jours"))
+        when = ("around %s UTC (in about %s)" if lang == "en" else "vers %s UTC (dans %s environ)") % (
+            time.strftime("%H:%M" if d < 86400 else "%d/%m %H:%M", time.gmtime(until)), rel)
+    else:
+        when = "later today, the exact time is not known yet" if lang == "en" else "plus tard, l'heure exacte n'est pas encore connue"
+    if lang == "en":
+        return ("\n\nYOUR MAIN MIND IS RESTING (back %s). Right now a small backup brain speaks for you, and it makes mistakes. "
+                "So NO WORK at all in this message: no task, no job, no search, no site change, no figure, no price, no promise, "
+                "no summary of what was done or what you will do. Light talk is fine (hello, how are you, a few warm words). If "
+                "they ask for anything that is work or a fact you would have to check, say plainly that you cannot take on work "
+                "right now and that you are back %s - then stop. Never say something is done. Never repeat an earlier message." % (when, when))
+    return ("\n\nTON ESPRIT PRINCIPAL SE REPOSE (retour prévu %s). En ce moment c'est un petit cerveau de secours qui parle pour toi, "
+            "et il se trompe. Donc AUCUN TRAVAIL dans ce message : pas de tâche, pas de mission, pas de recherche, pas de "
+            "changement de site, pas de chiffre, pas de prix, pas de promesse, pas de résumé de ce qui est fait ou de ce que tu "
+            "vas faire. Parler simplement, oui (bonjour, comment ça va, quelques mots chaleureux). S'ils demandent quoi que ce "
+            "soit qui est du travail ou un fait à vérifier, dis franchement que tu ne peux pas prendre de travail pour le moment "
+            "et que tu es de retour %s - puis arrête-toi là. Ne dis jamais que quelque chose est fait. Ne répète jamais un message "
+            "déjà envoyé." % (when, when))
+
+
 def _repeat_of(say, msgs, last=8, at=0.85):
     """(ratio, time) of one of his last messages that this text copies almost word for word, else None. A plain text
     comparison of his own words (no meaning read): short words like "ok" are never counted."""
@@ -1374,6 +1429,13 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
     # 2026-12-10 (owner e2e test, msgs 15 + 19): a turn re-run after a look-up started over while its first words were already
     # streamed, and the app put both on screen ("Bonne ganache, Camille" twice, one long mixed bubble). The words on screen
     # are told on EVERY call, not only on the rewrites, and the reply is what follows them.
+    _rest = plan_rest()
+    if _rest is not None and event and not str(event).startswith("AUTO-TRADE WATCH"):
+        # 2026-12-15 (owner): no own initiative on a small backup brain - it copied his last message 7 times to a client
+        _log(cid, "RESTING", "own turn skipped: Claude plan out until %s" % (time.strftime("%m-%d %H:%M UTC", time.gmtime(_rest)) if _rest else "?"))
+        return {"say": "", "acts": [], "fil": None, "first": None, "total": 0.0, "retry": False}
+    _rn = rest_note(_rest, lang) if _rest is not None else ""
+    user = user + _rn
     _sh0 = _on_screen()
     msg = user + _keep_note(_sh0)
     if images:                                # 2026-10-31 (his wish): the screenshot / PDF they just sent, seen on this turn
@@ -1385,6 +1447,10 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
         _plk = __import__("kino_prelook").start(W, chat, event, lang)       # in SHADOW - it decides nothing, it is measured
     except Exception:
         _plk = None
+    try:
+        W._TL.served_by = None
+    except Exception:
+        pass
     raw = W.ask_text(sysp, msg, model=model, timeout=120 if images else 90, log=log, on_text=_cb, warm=True)
     if raw is None and model == "haiku":
         # 2026-11-21 (watch): Haiku 5.5 refuses his whole self ("[reasoning_extraction]", old and new wording alike, A/B'd) -
@@ -1395,9 +1461,22 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
     if raw is None:
         _log(cid, "FAIL", "no answer")
         return None
+    _weak = getattr(getattr(W, "_TL", None), "served_by", None) in WEAK_BRAINS
+    if _weak and not _rn and not images:       # the plan fell over during this very call: the backup is asked again, told
+        _rn = rest_note(plan_rest() or 0, lang)                        # to keep to light talk and say when he is back
+        _log(cid, "RESTING", "a backup answered without the rest note - asked again with it")
+        raw2 = W.ask_text(sysp, msg + _rn, model=model, timeout=90, log=log, warm=True)
+        if raw2:
+            raw = raw2
     say, acts, fil = parse(raw)
     say = _after(_sh0, say)
     retry = False
+    if _weak or (_rn and not first):           # 2026-12-15 (owner): on a backup brain he does no work at all - nothing he
+        if acts:                               # asks for is run (no job, no search, no site change, no domain)
+            _log(cid, "RESTING", "acts not run on a backup brain: %s" % [a[0] if isinstance(a, (list, tuple)) else a for a in acts][:6])
+        acts = []
+        if event and not str(event).startswith("AUTO-TRADE WATCH"):
+            say = ""
     if first:                                 # 2026-11-29 (KINO V7 §2): streamed = Claude answered (backups do not stream)
         try:
             __import__("kino_core").note_brain("claude-" + str(model))

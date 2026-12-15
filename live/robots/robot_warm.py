@@ -1020,6 +1020,11 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
         # backups - no free / Ollama / other model writes or judges his code; none available = the lab waits
         chain = [(n, f) for n, f in chain if n in ("claude_api", "codex")] or \
                 [(n, _fn[n]) for n in ("claude_api", "codex")]
+    if not getattr(_TL, "code_only", False) and not getattr(_TL, "member", False):
+        # 2026-12-15 (owner: "whenever the Claude subscription is not there, the fallback APIs can still take on, but it should
+        # just not do any work"): background thinking, missions, hunts and posts wait for Claude itself; only the words to a
+        # member who just wrote may go to a small backup (kino_one keeps those to light talk, no work)
+        chain = [(n, f) for n, f in chain if n == "claude_api"]
     for name, fn in chain:
         if time.time() < _BK_DOWN.get(name, 0) or hard_down(name) or _limited(name):
             continue
@@ -1030,6 +1035,10 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
             r = None
         if r is not None:
             _BK_FAILS[name] = 0
+            try:                             # 2026-12-15: kino_one knows a backup spoke (no work on a weak brain)
+                _TL.served_by = name
+            except Exception:
+                pass
             if _full:                        # 29/11: a brain switch is a moment of his continuity (kino_core thread)
                 try:
                     _KCo.note_brain(name)
