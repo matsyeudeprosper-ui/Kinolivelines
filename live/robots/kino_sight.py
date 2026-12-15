@@ -362,14 +362,16 @@ def job(spec):
     """2026-12-15: what REALLY happened to one job - its record and every log line that names it, newest last. A diagnosis
     comes from this evidence, never from one line of code."""
     mid = str(spec or "").strip().split()[0] if str(spec or "").strip() else ""
-    if not mid:
-        return "which job? job <id> (e.g. job m289f0498)"
     out = []
     try:
         import kino_missions as _KMj
-        m = _KMj.get(mid)
+        m = _KMj.get(mid) if mid else None
     except Exception:
-        m = None
+        _KMj, m = None, None
+    if not m and _KMj is not None:
+        # 2026-12-15 (he could not close a duplicate: "the records only gave me titles"): no id, or a person -> the list of
+        # jobs WITH their ids. A person = their account id or the name on their account (an identifier, not a meaning)
+        return _mask(_job_list(_KMj, str(spec or "").strip()))[:MAX]
     if m:
         out.append("job %s: status %s, opened %s, next look %s%s" % (
             mid, m.get("status"), _utc(m.get("t")), _utc(m.get("next_t")),
@@ -389,13 +391,42 @@ def job(spec):
     return _mask("\n".join(out))[:MAX]
 
 
+def _job_list(KM, who=""):
+    try:
+        d = json.load(open(os.path.join(HERE, "kino_missions.json"), encoding="utf-8"))
+        ms = list(d.get("missions") or [])
+    except Exception as e:
+        return "the jobs could not be read (%s)" % str(e)[:120]
+    names = {}
+    try:
+        for u in json.load(open(os.path.join(os.path.dirname(HERE), "owl_nest_users.json"), encoding="utf-8")):
+            names[str(u.get("id"))] = str(u.get("name") or "")
+    except Exception:
+        pass
+    w = who.lower()
+    if w:
+        ms = [m for m in ms if w in str(m.get("uid") or "").lower() or w in names.get(str(m.get("uid")), "").lower()]
+        if not ms:
+            return "no job for '%s' (try their account id, or 'job' alone for all open jobs)" % who
+    else:
+        ms = [m for m in ms if m.get("status") not in ("done", "cancelled", "stuck")]
+    ms.sort(key=lambda m: float(m.get("t") or 0))
+    L = ["%s jobs%s (id | person | status | opened | what) - 'job <id>' for one in full:" % (
+        len(ms), (" of " + who) if w else " open")]
+    for m in ms[-40:]:
+        u = str(m.get("uid") or "")
+        L.append("%s | %s | %s | %s | %s" % (m.get("id"), names.get(u) or u, m.get("status"), _utc(m.get("t")),
+                                             str(m.get("title") or m.get("what") or "")[:110]))
+    return "\n".join(L)
+
+
 HOW_TO_CHECK = ("HOW TO CHECK (before you conclude anything): 1) start from what HAPPENED - 'job <id>' or 'log <name> <id>' - "
                 "the refusal or wait written there is the real cause; 2) then read the code that wrote it: 'find <its words>', "
                 "then 'code <file>:<line>' (shows the whole function - read the exceptions under a rule, not just its first "
                 "line); 3) check it against a second fact (another log line, the person's chat) before you say it; "
                 "4) say what you saw and where, and what you did not check.")
 HELP = ("#systeme alone = your state now. Then: changes | map | code <file>[:line|from-to] or code <file> <function> | "
-        "find <text> | log [name [text]] | job <id> | brains. " + HOW_TO_CHECK)
+        "find <text> | log [name [text]] | job (open jobs with ids) | job <person> | job <id> | brains. " + HOW_TO_CHECK)
 _CMDS = {"status": status, "etat": status, "état": status, "changes": changes, "changements": changes, "deploys": changes,
          "map": map_, "carte": map_, "code": code, "lire": code, "read": code, "find": find, "cherche": find, "search": find,
          "log": logs, "logs": logs, "job": job, "mission": job, "travail": job, "journal": logs, "brains": brains, "cerveaux": brains, "cerveau": brains, "help": None, "aide": None}

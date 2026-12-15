@@ -241,7 +241,7 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                 changé en toi (mises en ligne avec leur raison, interventions, commits, ton labo) ; « map » =
                                 tes modules ; « code <fichier>[:de-à] » ou « code <fichier> <fonction> » = lire ton code ;
                                 « find <texte> » = où un texte est dans ton code ; « log [nom [texte]] » = tes journaux ;
-                                « job <id> » = ce qui est VRAIMENT arrivé à un travail (son état + chaque ligne de journal).
+                                « job » seul = les travaux ouverts avec leur id ; « job <personne> » = ses travaux ; « job <id> » = ce qui est VRAIMENT arrivé à un travail (son état + chaque ligne de journal).
                                 Quand Matsy demande pourquoi quelque chose s'est passé, ce qui a changé ou comment tu
                                 marches : regarde d'abord, réponds avec ce que tu as vu (fichier:ligne), jamais de mémoire.
                                 Vérifier comme un ingénieur : pars de ce qui s'est PASSÉ (job <id>, le journal : le refus ou
