@@ -75,6 +75,13 @@ def _log(t):
         pass
 
 
+def _known_member(key):
+    try:
+        return __import__("kino_chatapp").uid_of(key)
+    except Exception:
+        return ""
+
+
 def _kc_line(tg):
     """2026-11-08 (owner): their own Kino Chat link - the app where the same conversation goes on (only when it fits)"""
     try:
@@ -122,11 +129,18 @@ def reply(W, tg, name, username, lang, text):
     sysp = ROLE + "\n\nWHO YOU ARE AND HOW YOU TALK (the same Kino everywhere; written in French, it applies in any language):\n" + vo
     user = (("CHANNEL: WhatsApp (business use only: talk about their project and your work; small talk is fine, but for long "
              "chats about anything else, point them kindly to Telegram @Kino_owl_bot or the Kino Chat app)\n\n" if wa else
-             "CHANNEL: Telegram\n\n") + _kc_line(tg) + "THE OFFER AND ITS RULES: %s\n\nTHIS PERSON'S FILE: %s\n\nTHE CONVERSATION (UTC, newest last):\n%s\n\nNow: %s UTC. "
+             "CHANNEL: Telegram\n\n") + ("" if _known_member(key) else _kc_line(tg)) + "THE OFFER AND ITS RULES: %s\n\nTHIS PERSON'S FILE: %s\n\nTHE CONVERSATION (UTC, newest last):\n%s\n\nNow: %s UTC. "
             "Your reply to their last message:" % (
                 json.dumps({k: o.get(k) for k in ("services", "rules", "currency_note")}, ensure_ascii=False)[:5000],
                 json.dumps({k: rec.get(k) for k in ("name", "stage", "need", "notes", "job", "country")}, ensure_ascii=False)[:2000],
                 hist, time.strftime("%d/%m %H:%M", time.gmtime())))
+    try:                                       # 2026-12-15 (owner: "same Kino everywhere"): a Kino Chat member writing here
+        import kino_chatapp as _KCAm
+        _mh = _KCAm.member_here(_KCAm.uid_of(key))
+        if _mh:
+            user += "\n\n" + _mh
+    except Exception:
+        pass
     try:                                       # 2026-11-07 (owner: "will he remember the friend who writes on Telegram?")
         import kino_friends as KFC
         _fo = KFC.friend_of(key)

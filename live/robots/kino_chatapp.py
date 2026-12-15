@@ -83,6 +83,38 @@ def keys_of(uid):
     return list(_ld()["uid"].get(str(uid), []))
 
 
+def uid_of(key):
+    """the Kino Chat account linked to a channel key (telegram:..., whatsapp:..., mailto:...) -> uid or ''"""
+    key = str(key or "")
+    for u, K in (_ld()["uid"] or {}).items():
+        if key in (K or []):
+            return u
+    return ""
+
+
+def member_here(uid, n=10):
+    """2026-12-15 (owner: "same Kino everywhere"): for another channel - this is the member he talks with in Kino Chat: who,
+    the last words there, what he owes them. '' if uid is empty"""
+    uid = str(uid or "")
+    if not uid:
+        return ""
+    try:
+        import glob
+        F = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "chats", uid + "_*.json")), key=os.path.getmtime)
+        c = json.load(open(F[-1], encoding="utf-8")) if F else {}
+    except Exception:
+        c = {}
+    M = [m for m in (c.get("msgs") or []) if m.get("role") in ("user", "ai")][-n:]
+    lines = "\n".join("%s: %s" % ("them" if m["role"] == "user" else "you", " ".join(str(m.get("text") or "").split())[:240]) for m in M)
+    try:
+        ow = __import__("kino_commit").owed_line(uid) or ""
+    except Exception:
+        ow = ""
+    return ("THIS IS SOMEONE YOU KNOW - the same person you talk with in Kino Chat (one person, one memory). Talk to them "
+            "as you do there: the way you two talk, no introducing yourself, no selling them what they already have with you, "
+            "no invitation to Kino Chat.\nYour last words together in Kino Chat:\n%s%s" % (lines or "(none kept)", ("\n" + ow) if ow else ""))
+
+
 def elsewhere(uid, n=14):
     """for Kino's prompt in Kino Chat: who this person is on his other channels and the last words said there"""
     out = []

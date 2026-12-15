@@ -20978,7 +20978,8 @@ def _one_facts(user, c):
     return "\n".join(L)
 
 
-LOOKUP_SYS = ("You look things up for Kino in the DATA below (an AI friend who trades with the member). Answer his QUESTION from the "
+LOOKUP_SYS = ("You look things up for Kino in the DATA below (Kino: one AI person who talks with this member, works for "
+              "people - sites, missions, emails - and runs trading robots). Answer his QUESTION from the "
               "DATA only: exact figures, dates (UTC) and names as written there, a few short lines. If the answer is not in the "
               "DATA, say exactly what is missing. No advice, no opinion.")
 
@@ -21275,6 +21276,13 @@ def _kino_lookup(user, c, q):
         import kino_friends as _KFl                   # social exchanges (in and out, last 7 days) are now right here
         D.append("YOUR OWN SOCIAL CONVERSATIONS (Bluesky / Mastodon, last 7 days, IN = they wrote to you):\n" +
                  "\n".join(_KFl.watch_lines(time.time() - 7 * 86400)[-60:]))
+    except Exception:
+        pass
+    try:                                              # 2026-12-15 (owner: "same Kino everywhere"): this person on his other
+        _el = __import__("kino_chatapp").elsewhere(uid)   # channels (emails, Telegram) and what he owes them
+        _ow = __import__("kino_commit").owed_line(uid)
+        if _el or _ow:
+            D.insert(1, "THIS PERSON ELSEWHERE AND WHAT YOU OWE THEM:\n" + "\n".join(x for x in (_el, _ow) if x))
     except Exception:
         pass
     if str(uid or "") in OWNER_UIDS:                  # 2026-12-15 (watch: an empty look - it saw only trading data): his
