@@ -41,4 +41,10 @@ chk("plan up but a backup answered: asked again with the rest note", len(seen) =
 chk("plan up but a backup answered: no act is run", r["acts"] == [])
 r = run(None, None, ACT)
 chk("Claude answered: no rest note, his act runs", len(seen) == 1 and "SE REPOSE" not in seen[0] and r["acts"])
+import tempfile, kino_rough as R
+R.FILE = os.path.join(tempfile.mkdtemp(), "rough.json")
+r = run(time.time() + 7200, "free", "#message Salut, ça va ?")
+chk("a backup turn is remembered as a rough patch", R._load().get(chat["id"]))
+r = run(None, None, "#retour\n#message Je te dois une vraie explication pour hier.")
+chk("#retour closes it and is never run as an act", r["acts"] == [] and all(p.get("told") for p in R._load()[chat["id"]]))
 print("ALL OK" if ok else "FAILED")

@@ -406,7 +406,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|courrier|inbox|systeme|système|system|stoptravail|stopwork|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|joindre|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof|ecran|écran|screen)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|courrier|inbox|systeme|système|system|stoptravail|stopwork|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|joindre|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof|ecran|écran|screen|retour)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -1268,6 +1268,13 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                           "PARTAGÉ AVEC TOI PAR DES MEMBRES (leur permission explicite - seulement ça, rien d'autre d'eux) :\n") + _sh)
     except Exception:
         pass
+    try:                                       # 2026-12-15 (owner): a rough patch he had with them, his to talk about when it fits
+        if plan_rest() is None:
+            _rpb = __import__("kino_rough").block(chat, "en" if en else "fr")
+            if _rpb:
+                P.append(_rpb)
+    except Exception:
+        pass
     try:                                       # 2026-12-09 (owner review point 8): shared projects, only with consent
         import kino_relations as _KRel
         _cue = next((str(m.get("text") or "") for m in reversed(chat.get("msgs") or []) if m.get("role") == "user"), "")
@@ -1471,6 +1478,19 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
     say, acts, fil = parse(raw)
     say = _after(_sh0, say)
     retry = False
+    if (_weak or (_rn and not first)) and not event and say:
+        try:                                   # 2026-12-15 (owner): he remembers he was not himself with them (kino_rough)
+            __import__("kino_rough").note(cid)
+        except Exception:
+            pass
+    if any(a[0] == "retour" for a in acts if isinstance(a, (list, tuple))):
+        acts = [a for a in acts if not (isinstance(a, (list, tuple)) and a[0] == "retour")]
+        if not (_weak or (_rn and not first)) and say:
+            try:                               # he talked about that rough patch with them: closed
+                __import__("kino_rough").told(cid)
+                _log(cid, "ROUGH", "talked about his rough patch")
+            except Exception:
+                pass
     if _weak or (_rn and not first):           # 2026-12-15 (owner): on a backup brain he does no work at all - nothing he
         if acts:                               # asks for is run (no job, no search, no site change, no domain)
             _log(cid, "RESTING", "acts not run on a backup brain: %s" % [a[0] if isinstance(a, (list, tuple)) else a for a in acts][:6])
