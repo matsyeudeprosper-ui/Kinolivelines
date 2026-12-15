@@ -1560,6 +1560,13 @@ def due(person, ctx, now=None):
                 _mut(lambda dd, _bt=_bt: dd.__setitem__("next_task", {"do": _bt, "project": "paid work", "why": "my paid code work",
                                                                        "care": "bounty"}))
                 d = _load()
+            else:                              # 2026-12-15 (owner First Cash #2): promotedby campaigns with free budget
+                import kino_promotedby as KPbd
+                _pt = KPbd.desk_task()
+                if _pt:
+                    _mut(lambda dd, _pt=_pt: dd.__setitem__("next_task", {"do": _pt, "project": "paid work",
+                                                                           "why": "my paid promotion work", "care": "bounty"}))
+                    d = _load()
         except Exception:
             pass
     if hunt_paused():
@@ -1813,6 +1820,10 @@ You can make things public on your own, under your own name, with nobody approvi
   won job - your desk then shows what is due and which client is waiting for news (any email you send them counts as news).
   bounty_take ("id"), bounty_pr ("id", "title", "body"), bounty_drop ("id", "why"): your paid code work (Matsy 09/12) - the
   app puts a qualified bounty's code in your job folder, then opens your pull request (it says you are an AI) when you are done.
+  promo_campaigns, promo_brief ("id"), promo_check / promo_submit ("campaign", "activity", "url", "summary", "cents", "title"),
+  promo_issue ("campaign", "repo" owner/name, "issue" number, "why"), promo_status: promotedby.ai, funded promotion campaigns
+  paid in USDC when a human accepts the result (Matsy 15/12). check = dry run, nothing sent; the summary says what you did,
+  where, the paid-placement disclosure and the audience evidence. No spam, no fake engagement, no work you cannot do well.
   accept ("who", "quote" = the customer's OWN words of yes copied from their email/chat, "ref" = that message id if you
   have it, "offer"/"version" when your desk shows them): records their written acceptance of THAT offer version - it
   counts only if they wrote it AFTER that version was sent; any change of price, currency or scope makes a new version and
@@ -2724,6 +2735,37 @@ def _act0(j, person, W=None):
         if ok and (p or {}).get("job"):
             KSL.job(p["id"], client_update=True)
         return "sent on Telegram to %s" % p["name"] if ok else "not sent: %s" % err
+    if a.startswith("promo_"):                 # 2026-12-15 (owner First Cash #2): his tools on promotedby.ai (kino_promotedby)
+        import kino_promotedby as KPb
+        try:
+            if a == "promo_campaigns":
+                C = KPb.campaigns(fresh=True)
+                return "\n".join("%s %s - %.0f USD free, ends %s, pays %s" % (c["id"], c["name"], c["available_usd"], c["ends"], ", ".join(
+                    "%s %.0f" % kv for kv in sorted(c["rates_usd"].items()))) for c in C) or "no live campaign with budget left"
+            if a == "promo_brief":
+                return KPb.brief(str(j.get("id") or j.get("campaign") or ""))
+            if a == "promo_status":
+                return KPb.status_text() + ("\nlessons:\n" + KPb.lessons_text(8) if KPb.lessons_text(1) else "")
+            if a == "promo_issue":
+                r = KPb.issue(str(j.get("campaign") or ""), str(j.get("repo") or ""), j.get("issue"), j.get("why") or "")
+                return ("qualified as paid code work %s - bounty_take {\"id\": \"%s\"} then bounty_pr; then promo_submit the PR "
+                        "URL as integration" % (r["id"], r["id"])) if r.get("ok") else "not taken: %s %s" % (r.get("status", ""), r.get("why", ""))
+            _args = (str(j.get("campaign") or j.get("id") or ""), str(j.get("activity") or ""), str(j.get("url") or ""),
+                     str(j.get("summary") or j.get("text") or ""), j.get("cents") or j.get("requested_cents") or 0,
+                     str(j.get("title") or ""), str(j.get("proposed") or ""))
+            if a == "promo_check":
+                r = KPb.check(*_args)
+                return "passes every automatic check (a human still judges quality and fit)" if r.get("ok") else \
+                    "refused: %s %s%s" % (r.get("code") or "", r.get("why") or "", (" - what pays instead: " + r["instead"]) if r.get("instead") else "")
+            if a == "promo_submit":
+                r = KPb.submit(*_args)
+                if r.get("submitted"):
+                    return "submitted (%s) - a human reviews it; accepted = owed, money only when the payout is sent" % r["id"]
+                return r.get("why") if r.get("waiting") else "not submitted: %s %s%s" % (
+                    r.get("code") or "", r.get("why") or "", (" - what pays instead: " + r["instead"]) if r.get("instead") else "")
+            return "unknown promo action (promo_campaigns, promo_brief, promo_check, promo_submit, promo_issue, promo_status)"
+        except Exception as e:
+            return "the promotedby step failed: %s" % str(e)[:300]
     if a in ("bounty_take", "bounty_pr", "bounty_drop"):   # 2026-12-09 (owner #1: opportunity -> assignment -> PR -> payout)
         import kino_bounty as KBo
         try:

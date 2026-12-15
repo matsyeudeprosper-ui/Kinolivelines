@@ -1139,6 +1139,11 @@ def run_once(brain=None):
         r["bounty"] = KB.run(brain=brain, n=3)   # 2026-12-11: the only BountyHub/GitHub step now (every 6 h)
     except Exception as e:
         _log("BOUNTY run failed: %s" % str(e)[:200])
+    try:                                   # 2026-12-15 (owner First Cash #2): promotedby decisions, lessons, sent payouts
+        import kino_promotedby as KPb
+        r["promotedby"] = KPb.poll()
+    except Exception as e:
+        _log("PROMOTEDBY poll failed: %s" % str(e)[:200])
     _mut(lambda d: (d["runs"].append({"t": time.time(), "listed": r["listed"], "new": r["new"], "judged": n}),
                     d.__setitem__("runs", d["runs"][-200:])))
     return dict(r, judged=n)

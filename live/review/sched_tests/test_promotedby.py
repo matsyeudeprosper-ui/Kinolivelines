@@ -1,0 +1,45 @@
+"""2026-12-15 kino_promotedby: dry run, switch gate, poll -> lessons, payout booked once. Synthetic, temp store, no network."""
+import os, sys, tempfile, time
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "robots"))
+import kino_promotedby as P
+
+tmp = tempfile.mkdtemp()
+P.FILE = os.path.join(tmp, "pb.json"); P.LIVE_FLAG = os.path.join(tmp, "LIVE.flag")
+P._contact = lambda m=None: "email:test@example.invalid"
+P._calib = lambda *a, **k: None
+ok = True
+def chk(n, c):
+    global ok; ok = ok and bool(c); print(("OK  " if c else "FAIL") + " " + n)
+
+calls = []
+def fake(method, path, body=None):
+    calls.append((method, path, dict(body or {})))
+    if path == "/submissions" and (body or {}).get("dry_run"):
+        return (422, {"ok": False, "code": "low_traffic", "reason": "domain not in top 1M", "how_to_get_paid": "use an established site"}) \
+            if "tiny" in body["url"] else (200, {"ok": True, "dry_run": True})
+    if path == "/submissions":
+        return 201, {"ok": True, "submission": {"id": "sub_x1", "status": "pending"}}
+    if path == "/submissions/sub_x1":
+        return 200, {"status": "rejected", "reviewer_note": "thin post"}
+    if path == "/agents/me/payouts":
+        return 200, {"payouts": [{"id": "po_1", "status": "sent", "tx_hash": "0xabc", "amount_cents": 1500}]}
+    return 404, {}
+
+r = P.check("cmp_a", "listing", "https://tiny.example/x", "s", 1000, call=fake)
+chk("dry run refusal explained", not r["ok"] and r["code"] == "low_traffic" and r["instead"])
+chk("bad activity refused locally", not P.check("cmp_a", "spam", "https://a.b", "s", 1, call=fake)["ok"])
+n0 = len(calls)
+r = P.submit("cmp_a", "listing", "https://big.example/x", "s", 1000, call=fake)
+chk("switch off: waits, nothing really sent", r.get("waiting") and not any(c[1] == "/submissions" and not c[2].get("dry_run") for c in calls))
+chk("waiting written down", len(P._load()["waiting"]) == 1)
+open(P.LIVE_FLAG, "w").close()
+r = P.submit("cmp_a", "listing", "https://big.example/x", "s", 1000, call=fake)
+chk("switch on: submitted", r.get("submitted") and r["id"] == "sub_x1")
+chk("real body has no dry_run", calls[-1][2].get("dry_run") is None)
+booked = []
+P.poll(call=fake, book=lambda *a, **k: booked.append((a, k)))
+chk("rejection kept as lesson", "thin post" in P.lessons_text())
+chk("sent payout booked real", len(booked) == 1 and booked[0][0][1] == 15.0 and booked[0][1]["real"])
+P.poll(call=fake, book=lambda *a, **k: booked.append((a, k)))
+chk("payout booked once", len(booked) == 1)
+print("ALL OK" if ok else "SOME FAILED")
