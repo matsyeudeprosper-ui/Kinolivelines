@@ -471,11 +471,22 @@ def unclaim_send(k):
         pass
 
 
-def send(to, subject, body, why="", files=None, checked=""):
+def send(to, subject, body, why="", files=None, checked="", seen_thread=True):
     """he writes: to an allowed contact it goes now; to someone new it waits for the owner's yes"""
     a = email.utils.parseaddr(to)[1].lower()
     if not a or "@" not in a:
         return {"ok": False, "why": "no valid address"}
+    if not seen_thread and a != OWNER_EMAIL:
+        # 2026-12-15 (owner: "he doesn't know what was previously sent out as emails"): a person he has written to before
+        # gets nothing new until he has read what he already told them - a human rereads the thread before answering
+        try:
+            th = thread_with(a)
+        except Exception:
+            th = ""
+        if th:
+            return {"ok": False, "why": "NOT SENT YET - you have written to %s before. Read your thread first:\n%s\n\nIf what you "
+                                        "say now (a price, a date, what is included, a promise) differs from what you told them, "
+                                        "say so openly and why. Then send it again with \"seen\": true." % (a, th[:9000])}
     try:                                           # 2026-12-11 (catalogue certification): the sandbox's own addresses
         import kino_state as _KSs
         if _KSs.is_sink_address(a):
@@ -737,6 +748,33 @@ _ROBOT = re.compile(r"(no-?reply|noreply|notification|mailer|newsletter|news@|in
                     r"facebookmail|whop\.com|github\.com|google\.com|stripe|paypal|cloudflare|resend)", re.I)
 
 
+def _copies(folder):
+    p = os.path.join(WORLD, folder)
+    if not os.path.isdir(p):
+        return []
+    return [x for x in (_parse_copy(os.path.join(p, f)) for f in os.listdir(p) if f.endswith(".txt")) if x]
+
+
+def thread_with(addr, n=8, chars=1500):
+    """2026-12-15 (owner: "he doesn't know what was previously sent out as emails"; ChatGPT found two quotes to the same
+    restaurant, 59 EUR then 250 EUR): everything he and this address wrote to each other, oldest first -> text ("" if none).
+    Matched by the address itself, never by meaning."""
+    a = email.utils.parseaddr(str(addr or ""))[1].lower() or str(addr or "").strip().lower()
+    if not a or "@" not in a:
+        return ""
+    M = [("YOU WROTE", x) for x in _copies("outbox") if a in x["to"].lower()] + \
+        [("THEY WROTE", x) for x in _copies("inbox") if a in x["from"].lower()]
+    if not M:
+        return ""
+    M.sort(key=lambda m: _when(m[1]))
+    out = ["YOUR EMAILS WITH %s (%d in all, oldest first%s):" % (a, len(M), ", the last %d shown" % n if len(M) > n else "")]
+    for who, x in M[-n:]:
+        w = _when(x)
+        out.append("--- %s %s | %s\n%s" % (time.strftime("%d/%m/%Y %H:%M", time.gmtime(w)) if w else "(date unknown)", who,
+                                           x["subject"][:120], x["text"][:chars]))
+    return "\n".join(out)
+
+
 def _refetch_atts(x):
     """a mail kept before attachments were saved: fetch it again (read only) by sender + subject and keep its attachments"""
     c = _cred()
@@ -790,6 +828,17 @@ def look(query="", n=12, fresh=True):
     if q:
         hits = [x for x in inb if q in (x["from"] + " " + x["subject"]).lower()][:3] or \
                [x for x in inb if q in x["text"].lower()][:3]
+        # 2026-12-15 (owner: he could not see what he had sent): the letters HE wrote that match, newest first, in full
+        mine = sorted([x for x in sent if q in (x["to"] + " " + x["subject"]).lower()] or
+                      [x for x in sent if q in x["text"].lower()], key=_when, reverse=True)[:4]
+        if mine:
+            L0 = ["YOUR OWN SENT MAIL matching \"%s\" (%d, newest first):" % (query, len(mine))]
+            for x in mine:
+                w = _when(x)
+                L0.append("\nYOU WROTE TO %s | %s | %s\n%s" % (x["to"], time.strftime("%d/%m/%Y %H:%M", time.gmtime(w)) if w else "?",
+                                                              x["subject"], x["text"][:2500]))
+            if not hits:
+                return ("YOUR MAILBOX %s: nothing received matches \"%s\".\n" % (note, query)) + "\n".join(L0)[:16000]
         if not hits:
             return "YOUR MAILBOX %s: nothing matches \"%s\" (%d mails kept)." % (note, query, len(inb))
         L = ["YOUR MAILBOX %s - %d mail(s) matching \"%s\":" % (note, len(hits), query)]
@@ -812,6 +861,8 @@ def look(query="", n=12, fresh=True):
                     pass
                 L.append("ATTACHMENT %s: %s" % (os.path.basename(fp).split("__", 1)[-1],
                                                 (t[:6000] + (" [...]" if len(t) > 6000 else "")) if t.strip() else "(kept, but not readable as text)"))
+        if mine:
+            L.append("\n" + "\n".join(L0))
         return "\n".join(L)[:16000]
     people = [x for x in inb if not _ROBOT.search(x["from"])]
     robots = len(inb) - len(people)

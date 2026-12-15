@@ -2566,7 +2566,8 @@ def _act0(j, person, W=None):
         try:
             import kino_mail as KM
             r = KM.send(j.get("to") or "", j.get("subject") or "", j.get("body") or "", why="from his work session",
-                        checked=str(j.get("checked") or ""))
+                        checked=str(j.get("checked") or ""),
+                        seen_thread=str(j.get("seen")).lower() in ("true", "1", "yes"))   # 12-15: rereads the thread first
             if r.get("duplicate") or (not r.get("ok") and r.get("why")):
                 return str(r.get("why"))
             return "sent" if r.get("sent") else ("waiting for the owner's OK (request %s)" % r.get("request") if r.get("request") else str(r))
