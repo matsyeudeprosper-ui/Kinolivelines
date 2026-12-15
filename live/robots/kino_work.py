@@ -837,15 +837,18 @@ def _circle_bg(now):
         except Exception:
             pass
         try:
-            import kino_strategy as KSr
-            KSr.tick_bg(now)
-        except Exception:
-            pass
-        try:                                            # 2026-12-09 (review #2): jobs waiting for a confirmed time
-            import kino_missions as KMr
-            KMr.recheck_pending(now)
-        except Exception:
-            pass
+            if _fallback():                             # 2026-12-15 (rest mode A/B/C): the agenda above reads stores only
+                return                                  # and runs in rest; the two below think - they wait for Claude
+            try:
+                import kino_strategy as KSr
+                KSr.tick_bg(now)
+            except Exception:
+                pass
+            try:                                        # 2026-12-09 (review #2): jobs waiting for a confirmed time
+                import kino_missions as KMr
+                KMr.recheck_pending(now)
+            except Exception:
+                pass
         finally:
             _CIRC["busy"] = False
     threading.Thread(target=go, daemon=True, name="kino-circle").start()
@@ -1436,10 +1439,10 @@ _DESK_SKIP = {"do": "", "t": 0.0}
 
 def due(person, ctx, now=None):
     """does he feel like sitting down at his computer now? (his needs and his body decide; a few times a day at most)"""
+    now = now or time.time()
+    _circle_bg(now)                            # 2026-12-09: every desk tick, busy or not (its own daemon thread); 12-15: in rest too
     if _fallback():
         return False
-    now = now or time.time()
-    _circle_bg(now)                            # 2026-12-09: every desk tick, busy or not (its own daemon thread)
     if _BUSY["on"]:
         return False
     d = _load()

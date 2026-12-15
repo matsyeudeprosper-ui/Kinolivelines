@@ -442,6 +442,16 @@ def handle(n):
 
 def process(limit=3):
     """reads the new notices (a few per call: the mail check must stay quick)"""
+    # 2026-12-15 (owner, rest mode A/B/C): while Claude is out the reader cannot answer - each try used to count, and after
+    # 4 tries (~20 min) a real payment notice became "unreadable" and was never read again. Now the notices simply wait
+    # as "new" (stored, untouched, no backup money spent) and are read when Claude is back.
+    if READ is None:
+        try:
+            import robot_warm as _RWp
+            if _RWp.in_fallback():
+                return []
+        except Exception:
+            pass
     todo = [n for n in _load()["notices"] if n.get("state") == "new"][:limit]
     out = []
     for n in todo:

@@ -24,8 +24,9 @@ STORE = os.path.join(HERE, "kino_strategy.json")
 LOG = os.path.join(HERE, "kino_strategy.log")
 REVIEW_N = 20            # new outcomes (a send, an answer, a quote, a win, a payment, a loss) that call for a fresh look
 FIRST_N = 10             # ... the very first look needs at least this many outcomes in all
-REVIEW_DAYS = 7          # a week with anything new calls for a look too
-REVIEW_DAYS_NO_PAY = 3   # 2026-12-12 (owner: "prioritise genuine revenue ... adapt"): until the first verified payment, every 3 days
+REVIEW_DAYS = 1          # 2026-12-15 (owner activation #5: "daily commercial strategy review, not every three days,
+REVIEW_DAYS_NO_PAY = 1   # avoiding expensive calls when nothing has changed"): a day with anything new calls for a look
+FAIL_WAIT_S = 3600       # 2026-12-15 (measured: a failed review was retried every 10 min all afternoon): after a failed ask
 MIN_GAP_H = 12           # never two reviews closer than this
 CHECK_S = 600            # how often the (cheap, code-only) counting runs
 MAX_RUNNING = 3
@@ -33,6 +34,7 @@ AREAS = ("targeting", "problem_fit", "pricing", "communication", "market", "proo
 ASK = None               # tests: ASK = lambda system, user: dict  (never a real model call in a test)
 _LK = __import__("kino_state").xlock("kino_strategy")
 _BG = {"busy": False, "t": 0.0}
+_FAIL = {"t": 0.0}       # the last review that got no usable answer (in memory: a restart may try once more)
 
 
 def _log(line):
@@ -410,8 +412,10 @@ def tick(now=None, force=False):
         if eval_due(e, F, now):
             if evaluate(e["id"], now, F):
                 did.append("eval " + e["id"])
-    if review_due(F, _load(), now):
+    if review_due(F, _load(), now) and now - _FAIL["t"] >= FAIL_WAIT_S:
         rv = review(now, F)
+        if not rv:
+            _FAIL["t"] = now
         if rv:
             did.append("review")
     return did

@@ -927,7 +927,9 @@ def _freellm(system, user, timeout=150, log=None, was=""):
 _HEALTH = {}                    # name -> {"ok": bool, "t": probe time, "ms": latency}
 _HEALTH_ON = {"started": False}
 PREFER = ("codex", "free", "claude_api", "openai", "ollama")     # quality order among the HEALTHY ones
-PROBE_EVERY = {"codex": 900, "free": 300, "claude_api": 1800, "openai": 1800, "ollama": 1800}
+# 2026-12-15 (measured): the free proxy's main model allows 100 requests a day; a probe every 5 min (288/day) used the
+# whole quota on probes alone. Every 30 min = 48/day, the rest stays for real answers.
+PROBE_EVERY = {"codex": 900, "free": 1800, "claude_api": 1800, "openai": 1800, "ollama": 1800}
 
 
 def _probe(name):
