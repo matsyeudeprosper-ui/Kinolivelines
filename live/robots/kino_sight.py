@@ -425,11 +425,45 @@ HOW_TO_CHECK = ("HOW TO CHECK (before you conclude anything): 1) start from what
                 "then 'code <file>:<line>' (shows the whole function - read the exceptions under a rule, not just its first "
                 "line); 3) check it against a second fact (another log line, the person's chat) before you say it; "
                 "4) say what you saw and where, and what you did not check.")
+def asks(spec=""):
+    """12-15 (watch: the owner asked about a held email; Kino could not read it and told him both were still held - one had
+    gone out 17 min earlier): what he asked the owner to approve, with its state and its full text. "asks" = the last ones;
+    "asks <text>" = those whose words contain it (an id, an address, a business name)"""
+    import kino_hands as KH
+    R = KH.requests()
+    spec = str(spec or "").strip().lower()
+    if spec:
+        R = [r for r in R if spec in json.dumps(r, ensure_ascii=False).lower()]
+    R = R[-12:] if not spec else R[-6:]
+    if not R:
+        return "no request matches %r" % spec if spec else "no request yet"
+    out = []
+    for r in reversed(R):
+        st = str(r.get("status") or "?")
+        if r.get("result"):
+            st += " -> " + str(r["result"])
+        when = [("asked " + _ago(float(r["t"]))) if r.get("t") else ""]
+        if r.get("decided_t"):
+            when.append("decided %s by %s" % (_ago(float(r["decided_t"])), r.get("by") or "?"))
+        if r.get("done_t"):
+            when.append("done " + _ago(float(r["done_t"])))
+        cmd = r.get("command") or ""
+        try:
+            c = json.loads(cmd) if isinstance(cmd, str) and cmd.strip().startswith("{") else cmd
+            if isinstance(c, dict):
+                cmd = "\n".join("  %s: %s" % (k, v) for k, v in c.items())
+        except Exception:
+            pass
+        out.append("%s | %s | %s | %s\n%s" % (r.get("id"), r.get("kind"), st, ", ".join(w for w in when if w),
+                                              _mask(str(r.get("what") or "")[:200]) + ("\n" + _mask(str(cmd)[:3000]) if spec else "")))
+    return "\n\n".join(out) + ("" if spec else "\n\n(asks <id or words> = the full text)")
+
+
 HELP = ("#systeme alone = your state now. Then: changes | map | code <file>[:line|from-to] or code <file> <function> | "
-        "find <text> | log [name [text]] | job (open jobs with ids) | job <person> | job <id> | brains. " + HOW_TO_CHECK)
+        "find <text> | log [name [text]] | job (open jobs with ids) | job <person> | job <id> | asks (what you asked Matsy to approve: held / sent / refused) | asks <id or words> | brains. " + HOW_TO_CHECK)
 _CMDS = {"status": status, "etat": status, "état": status, "changes": changes, "changements": changes, "deploys": changes,
          "map": map_, "carte": map_, "code": code, "lire": code, "read": code, "find": find, "cherche": find, "search": find,
-         "log": logs, "logs": logs, "job": job, "mission": job, "travail": job, "journal": logs, "brains": brains, "cerveaux": brains, "cerveau": brains, "help": None, "aide": None}
+         "log": logs, "logs": logs, "job": job, "mission": job, "travail": job, "journal": logs, "asks": asks, "demandes": asks, "approvals": asks, "brains": brains, "cerveaux": brains, "cerveau": brains, "help": None, "aide": None}
 
 
 def look(q):
