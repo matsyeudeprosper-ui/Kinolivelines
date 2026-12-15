@@ -25487,7 +25487,15 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         threading.Timer(2, lambda _w=_nd: _chat_quick(cid, user, "YOUR EMAIL WAS NOT SENT: %s. Do not mention "
                                         "this note; just ask them, in your own words, whether they want it sent." % _w)).start()
                 if len(_pm) == 3 and "@" in _pm[0] and not _nd:
-                    _rm = __import__("kino_mail").send(_pm[0], _pm[1], _pm[2], why="asked in the conversation", files=_fa or None)
+                    _oat = 0.0                                 # 2026-12-15: the owner's last word here (a refused address may be asked again after it)
+                    if _person(uid) == "kino":
+                        try:
+                            _oat = max([float(m.get("t") or 0) for m in (_chat_load(user, cid) or {}).get("msgs") or []
+                                        if m.get("role") == "user"] or [0.0])
+                        except Exception:
+                            _oat = 0.0
+                    _rm = __import__("kino_mail").send(_pm[0], _pm[1], _pm[2], why="asked in the conversation", files=_fa or None,
+                                                       owner_asked_t=_oat)
                     _KO._log(cid, "EMAIL", "%s -> %s" % (_pm[0], _rm))
                     if isinstance(_rm, dict) and (c.get("app") == "kinochat" or not _rm.get("ok")):   # 12-10 watch: a failed mail is told in every chat
                         _fr2 = _rc().member_lang(c, "fr") != "en"

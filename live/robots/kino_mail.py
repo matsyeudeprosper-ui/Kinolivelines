@@ -471,7 +471,7 @@ def unclaim_send(k):
         pass
 
 
-def send(to, subject, body, why="", files=None, checked="", seen_thread=True):
+def send(to, subject, body, why="", files=None, checked="", seen_thread=True, owner_asked_t=0.0):
     """he writes: to an allowed contact it goes now; to someone new it waits for the owner's yes"""
     a = email.utils.parseaddr(to)[1].lower()
     if not a or "@" not in a:
@@ -541,6 +541,11 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True):
     try:                                           # 2026-11-08 (owner refused 2 mails; Kino asked again 90 min later): a refused
         for x in KH._rload():                      # address is not asked again for 14 days
             if x.get("kind") == "email" and x.get("status") in ("refused", "waiting") and time.time() - float(x.get("t") or 0) < 14 * 86400:
+                # 2026-12-15 (watch: the owner refused a draft for its wording, then asked twice in his chat for a new one -
+                # both blocked as "declined, do not ask again"): when the owner has spoken in his own chat SINCE he refused,
+                # a new request to that address may go to him (it still waits for his yes)
+                if x["status"] == "refused" and owner_asked_t and float(x.get("decided_t") or 0) < owner_asked_t:
+                    continue
                 if json.loads(x.get("command") or "{}").get("to", "").lower() == a:
                     return {"ok": False, "why": ("the owner declined an email to %s - do not ask again" % a) if x["status"] == "refused"
                             else "an email to %s already waits for the owner's OK" % a}
