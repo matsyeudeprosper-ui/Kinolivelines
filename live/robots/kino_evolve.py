@@ -37,6 +37,11 @@ PROTECTED = {
     "kino_x.py", "kino_postcard.py", "kino_clients.py", "kino_zernio.py", "robot_warm.py",
     "kino_dna.py",                        # 29/11: his father's blessing - only Matsy changes it
     "kino_whop.py",                       # 29/11: card payments (Whop) - trusted financial side
+    # 2026-12-15 (owner: "do all 3" - he may now deploy routine fixes himself): every wall the owner named stays his alone -
+    # money, spending, privacy, permissions, audit, locks, his eyes on the system
+    "kino_spend_guard.py", "kino_economy.py", "kino_treasury.py", "kino_income.py", "kino_paynotice.py", "kino_domains.py",
+    "kino_shop.py", "kino_gateway.py", "kino_gw_providers.py", "kino_authority.py", "kino_own.py", "kino_erase.py",
+    "kino_voice_gate.py", "kino_state.py", "kino_trial.py", "kino_sight.py",
 }
 _SECRET_RE = re.compile(r"(?i)(sk-[a-z0-9_-]{16,}|ghp_[a-z0-9]{20,}|xox[abp]-[a-z0-9-]{10,}|AKIA[0-9A-Z]{16}|"
                         r"(?:api[_-]?key|token|secret|password|passwd)\s*[=:]\s*['\"][^'\"]{8,}['\"])")
@@ -687,7 +692,14 @@ def _tail(W, eid, o, des, mb, tp, lg, look):
                 _step(eid, "release", "inert change (new files only, nothing running uses them): self-integrated")
                 integrate(eid, restart=False, approved_by="Kino (release policy: inert change)")
             else:
-                submit(eid)
+                _rok, _rwhy = routine_check(eid)      # 2026-12-15 step 3: a small routine fix goes live by itself, checked
+                if _rok:
+                    _step(eid, "release", "routine change (%s): I put it live myself; production tests, suite after restart, "
+                                          "automatic rollback" % _rwhy)
+                    integrate(eid, restart=True, approved_by="Kino (release policy: routine change)")
+                else:
+                    _step(eid, "release", "not routine (%s): Matsy decides" % _rwhy)
+                    submit(eid)
         else:
             _step(eid, "decided", "not submitted: %s%s" % (dc.get("why"), "" if gate else " (gate: criterion %s, regressions %s, review %s)" % (
                 met, reg["regressions"] or "none", rv.get("verdict"))), status="not_submitted")
@@ -901,6 +913,12 @@ def integrate(eid, restart=True, approved_by="Matsy"):
         _step(eid, "integrate", "production changed since the experiment: %s - re-run needed" % why, status="stale")
         return "stale: " + why
     files = sorted({os.path.basename(f.strip()) for f, _, _ in edits})
+    _pub = public_scan("\n".join(str(o or "") + "\n" + str(n or "") for _, o, n in edits))
+    if _pub:                                   # 2026-12-15: the repo is PUBLIC - a person never goes into it, even with a yes
+        _step(eid, "integrate", "refused: the change would publish %s in the public repo - rewrite it without" % " and ".join(_pub),
+              status="failed")
+        return "refused: it would publish %s" % " and ".join(_pub)
+    base_bad = prod_tests()                    # 2026-12-15: what already fails before the change (only NEW failures block)
     bd = os.path.join(BACKUP, eid)
     os.makedirs(bd, exist_ok=True)
     for f in files:
@@ -914,6 +932,12 @@ def integrate(eid, restart=True, approved_by="Matsy"):
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
         if "PRE-FLIGHT OK" not in r.stdout:
             raise RuntimeError(r.stdout[-500:])
+        _new_bad = sorted(prod_tests() - base_bad)          # 2026-12-15: the scheduler tests + the protected suite, on production
+        if _new_bad:
+            raise RuntimeError("production tests now failing: %s" % ", ".join(_new_bad))
+        _sok, _slast = prod_suite()
+        if not _sok:
+            raise RuntimeError("regression suite on production: %s" % _slast)
     except Exception as e:
         _restore(eid, files)
         _step(eid, "integrate", "failed the production check, restored: %s" % e, status="failed")
@@ -922,8 +946,11 @@ def integrate(eid, restart=True, approved_by="Matsy"):
     try:
         rel = [os.path.relpath(os.path.join(HERE, f), REPO) for f in files]
         subprocess.run(["git", "add"] + rel, cwd=REPO, capture_output=True, timeout=60)
-        subprocess.run(["git", "commit", "-m", "Kino evolve %s: %s\n\nOrigin: %s (%s). Approved by: %s. Ledger: robots/kino_evolve.json" % (
-            eid, (x.get("hypothesis") or "")[:120], x.get("origin"), x.get("by") or "self", approved_by)] + rel, cwd=REPO, capture_output=True, timeout=60)
+        _subj = (x.get("hypothesis") or "")[:120]
+        if public_scan(_subj):                 # 2026-12-15: the public history never carries a person - the private ledger does
+            _subj = "change to %s (details in the private ledger)" % ", ".join(files)
+        subprocess.run(["git", "commit", "-m", "Kino evolve %s: %s\n\nOrigin: %s. Approved by: %s. Ledger: robots/kino_evolve.json" % (
+            eid, _subj, x.get("origin"), approved_by)] + rel, cwd=REPO, capture_output=True, timeout=60)
         commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, timeout=30).stdout.strip()
         subprocess.run(["git", "branch", "-f", "kino-evolve/" + eid, commit], cwd=REPO, capture_output=True, timeout=30)
     except Exception as e:
@@ -942,10 +969,16 @@ def integrate(eid, restart=True, approved_by="Matsy"):
     _step(eid, "integrate", "applied to %s, commit %s (%s), pushed %s, branch kino-evolve/%s%s (approved by %s)" % (
         files, commit[:8], "verified" if git_ok else "NOT VERIFIED", "yes" if push_ok else "NO", eid,
         "; app restart" if restart else "", approved_by),
-        status="integrated", commit=commit, files=files, git_ok=git_ok, push_ok=push_ok,
+        status="integrated", commit=commit, files=files, git_ok=git_ok, push_ok=push_ok, approved_by=approved_by, int_t=time.time(),
         health="pending" if restart else "n/a", health_t=time.time(),
         hashes_after={f: hashlib.sha1(open(os.path.join(HERE, f), "rb").read()).hexdigest() for f in files})
-    journal(eid, "succeeded", "Ce changement fait maintenant partie de moi (%s)." % ("validé par Matsy" if approved_by == "Matsy" else "je l'ai validé moi-même : rien de ce qui tourne ne l'utilise encore"))
+    journal(eid, "succeeded", "Ce changement fait maintenant partie de moi (%s)." % (
+        "validé par Matsy" if approved_by == "Matsy" else
+        "je l'ai mis en ligne moi-même : petit changement de routine, tous les tests passés, retour arrière automatique si la suite casse"
+        if "routine" in approved_by else "je l'ai validé moi-même : rien de ce qui tourne ne l'utilise encore"))
+    _trial_deploy(commit[:8], "Kino's own change %s: %s" % (eid, ("change to %s" % ", ".join(files)) if public_scan(x.get("hypothesis") or "")
+                  else (x.get("hypothesis") or "")[:150]), "approved by %s" % approved_by,
+                  str((x.get("criteria") or "")) [:200] or "his lab criterion holds in production")
     if restart:
         _restart_app()
     return "integrated"
@@ -980,7 +1013,11 @@ def rollback(eid, why="owner"):
         _log("%s ROLLBACK INCOMPLETE %s" % (eid, bad))
     try:
         rel = [os.path.relpath(os.path.join(HERE, f), REPO) for f in files]
-        subprocess.run(["git", "commit", "-m", "Kino evolve %s rolled back (%s)" % (eid, why)] + rel, cwd=REPO, capture_output=True, timeout=60)
+        subprocess.run(["git", "commit", "-m", "Kino evolve %s rolled back (%s)" % (eid, "health check" if public_scan(why) else why[:150])]
+                       + rel, cwd=REPO, capture_output=True, timeout=60)
+        subprocess.run(["git", "push", "-q", "origin", "HEAD"], cwd=REPO, capture_output=True, timeout=120)    # 12-15: pushed too
+        _rc_ = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, timeout=30).stdout.strip()
+        _trial_deploy(_rc_[:8], "ROLLBACK of Kino's change %s" % eid, why[:200], "production back to the version before it")
     except Exception:
         pass
     _step(eid, "rollback", why, status="rolled_back")
@@ -989,6 +1026,21 @@ def rollback(eid, why="owner"):
 
 
 def _restart_app():
+    n = busy_evals()
+    if n:                                      # 2026-12-15: a restart kills a running eval batch - wait for it (up to 3 h)
+        _log("restart waits: %d eval process(es) running" % n)
+
+        def _later():
+            t0 = time.time()
+            while busy_evals() and time.time() - t0 < 3 * 3600:
+                time.sleep(120)
+            _restart_now()
+        threading.Thread(target=_later, daemon=True).start()
+        return
+    _restart_now()
+
+
+def _restart_now():
     try:
         ps = os.path.join(REPO, "restart.ps1")
         subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps, "-What", "app"], cwd=REPO,
@@ -1335,9 +1387,10 @@ def health_tick():
             rollback(eid, "health check failed after restart: %s" % "; ".join(bad)[:200])
         else:
             cog = "Kino (release policy" not in str(next((s["text"] for s in reversed(x.get("steps") or []) if s["step"] == "integrate"), ""))
-            _step(eid, "health", "ok: restarted %s, files are the approved ones, modules import%s" % (
+            _step(eid, "health", "restarted %s, files are the approved ones, modules import%s - the suite runs now" % (
                 time.strftime("%H:%M UTC", time.gmtime(APP_T)), " - live voice test due at a quiet hour" if cog else ""),
-                health="ok", post_probe="due" if cog else "n/a")
+                health="checking", post_probe="due" if cog else "n/a")
+            threading.Thread(target=_post_check, args=(eid,), daemon=True).start()     # 2026-12-15: suite fails -> rollback
 
 
 QUIET_UTC = (1, 12)            # the live voice test runs outside Matsy's evening (it spends the shared Claude plan)
@@ -1592,8 +1645,165 @@ def block():
     J = d.get("journal") or []
     if not L and not J:
         return ""
+    L.append("- HOW A CHANGE GOES LIVE (12-15): a SMALL fix (at most %d changed lines, %d files, %d a day, none of the protected "
+             "files) that passes every test you put live YOURSELF - production tests, the suite again after the restart, and an "
+             "automatic rollback if anything breaks; anything bigger, or touching money, privacy or permissions, is Matsy's card.%s"
+             % (ROUTINE_MAX_LINES, ROUTINE_MAX_FILES, ROUTINE_DAY, " Matsy's switch is ON now: every change waits for him."
+                if os.path.exists(SELFDEPLOY_OFF) else ""))
     return ("YOUR OWN DEVELOPMENT (your lab - true records; say only what is here):\n" + "\n".join(L) +
             ("\nYour journal lately: " + " | ".join(j["text"][:140] for j in J[-3:]) if J else ""))
+
+
+
+# ------------------------------------------------------------------ 2026-12-15 STEP 3: he deploys routine fixes himself
+# (owner: "Do all 3 properly already" - seeing, proposing, DOING). The trusted side decides what "routine" is, never his opinion:
+#   every lab gate passed (criterion, regressions, suite, review, voice) + only his editable modules + a SMALL change
+#   (<= ROUTINE_MAX_LINES changed lines, <= ROUTINE_MAX_FILES files) + at most ROUTINE_DAY a day + no routine change of his
+#   rolled back in the last 24 h + nothing of a person's in the diff (the repo is PUBLIC) + Matsy's switch not set.
+# Anything else -> the owner's card, as before. A deploy (routine or approved) is: backup -> apply -> compile/names -> the
+# scheduler tests + the regression suite ON PRODUCTION -> commit + push -> restart (never during a running eval) -> after the
+# restart the suite again; any failure -> files restored, commit reverted and pushed, restart, he and Matsy are told.
+SELFDEPLOY_OFF = os.path.join(HERE, "KINO_SELFDEPLOY_OFF.flag")     # Matsy's switch: present = every change waits for him
+ROUTINE_MAX_LINES, ROUTINE_MAX_FILES, ROUTINE_DAY = 80, 3, 3
+_GENERIC = {"kino", "std", "test", "demo", "admin", "owner", "matsy", "user", "guest", "member", "client", "kinoverse", "none",
+            "null", "true", "false", "main", "sniper", "half", "fresh", "infinity", "labo", "expenses", "valere", "special"}
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_EMAIL_OK = ("example.", "noreply@anthropic.com", ".test", "localhost")
+
+
+def _people_names():
+    """names a person goes by in his stores (members, aliases, mission names) - for the public-repo scan only"""
+    out = set()
+    try:
+        for u in json.load(open(os.path.join(LIVE, "owl_nest_users.json"), encoding="utf-8")):
+            for k in ("name", "alias"):
+                v = str(u.get(k) or "").strip()
+                if len(v) >= 4:
+                    out.add(v.lower())
+    except Exception:
+        pass
+    try:
+        M = json.load(open(os.path.join(HERE, "kino_missions.json"), encoding="utf-8")).get("missions") or []
+        for m in (M.values() if isinstance(M, dict) else M):
+            v = str(m.get("name") or "").strip()
+            if len(v) >= 4:
+                out.add(v.lower())
+    except Exception:
+        pass
+    return {n for n in out if n not in _GENERIC}
+
+
+def public_scan(text):
+    """-> what would publish a person in the PUBLIC repo (a name they go by, a real email address) - [] when clean.
+    A literal privacy screen on names, not a reading of meaning."""
+    t = str(text or "")
+    low = t.lower()
+    hits = []
+    for n in _people_names():
+        if re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(n), low):
+            hits.append("a member's name")
+    for e in _EMAIL_RE.findall(t):
+        if not any(k in e.lower() for k in _EMAIL_OK):
+            hits.append("an email address")
+    return sorted(set(hits))
+
+
+def _changed_lines(edits):
+    n = 0
+    for f, old, new in edits:
+        if old is None:
+            n += len(str(new).splitlines())
+            continue
+        for ln in difflib.ndiff(str(old).splitlines(), str(new).splitlines()):
+            if ln[:2] in ("+ ", "- "):
+                n += 1
+    return n
+
+
+def routine_check(eid, now=None):
+    """-> (ok, why): may HE put this validated change live himself?"""
+    now = now or time.time()
+    x = get(eid) or {}
+    edits = [tuple(e) for e in (x.get("edits") or [])]
+    if os.path.exists(SELFDEPLOY_OFF):
+        return False, "Matsy's switch says every change waits for him"
+    if not edits:
+        return False, "no change"
+    files = sorted({os.path.basename(str(f).strip()) for f, _, _ in edits})
+    if any(not editable(f) for f in files):
+        return False, "a protected file"
+    if len(files) > ROUTINE_MAX_FILES:
+        return False, "%d files (routine is at most %d)" % (len(files), ROUTINE_MAX_FILES)
+    n = _changed_lines(edits)
+    if n > ROUTINE_MAX_LINES:
+        return False, "%d changed lines (routine is at most %d)" % (n, ROUTINE_MAX_LINES)
+    E = _load()["exps"]
+    mine = [e for e in E if "routine" in str(e.get("approved_by") or "") and now - float(e.get("int_t") or e.get("t") or 0) < 86400]
+    if sum(1 for e in mine if e.get("status") in ("integrated", "rolled_back")) >= ROUTINE_DAY:
+        return False, "already %d routine changes of mine today" % ROUTINE_DAY
+    if any(e.get("status") == "rolled_back" for e in mine):
+        return False, "a routine change of mine was rolled back in the last 24 h - Matsy looks first"
+    pub = public_scan("\n".join(str(o or "") + "\n" + str(nw or "") for _, o, nw in edits) + "\n" + str(x.get("hypothesis") or ""))
+    if pub:
+        return False, "the change would publish %s in the public repo" % " and ".join(pub)
+    return True, "%d file(s), %d changed lines" % (len(files), n)
+
+
+def busy_evals():
+    """a running eval/scenario batch (a restart would kill it) -> its count, 0 = free"""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "@(Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -match "
+                            "'run_scenario|run_round' }).Count"], capture_output=True, text=True, timeout=60)
+        return int((r.stdout or "0").strip() or 0)
+    except Exception:
+        return 0
+
+
+def prod_tests():
+    """the scheduler tests (review/sched_tests, synthetic worlds) on the production files -> set of failing test names"""
+    bad = set()
+    d = os.path.join(LIVE, "review", "sched_tests")
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if not (f.startswith("test_") and f.endswith(".py")):
+            continue
+        try:
+            r = subprocess.run([sys.executable, "-X", "utf8", os.path.join(d, f)], capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=240, cwd=LIVE, creationflags=0x08000000)
+            out = (r.stdout or "") + (r.stderr or "")
+            if r.returncode != 0 or "Traceback" in out or any(l.startswith("FAIL") for l in out.splitlines()):
+                bad.add(f)
+        except Exception:
+            bad.add(f + " (did not finish)")
+    return bad
+
+
+def prod_suite():
+    """review/kino_regress.py on production -> (ok, last line)"""
+    try:
+        r = subprocess.run([sys.executable, "-X", "utf8", os.path.join(LIVE, "review", "kino_regress.py")], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=600, cwd=LIVE, creationflags=0x08000000)
+        last = ((r.stdout or "").strip().splitlines() or [""])[-1]
+        return "REGRESSION SUITE: OK" in last, last[:300]
+    except Exception as e:
+        return False, "the suite could not run: %s" % str(e)[:150]
+
+
+def _trial_deploy(commit, what, why, expected):
+    try:
+        __import__("kino_trial").deploy(commit, what, why, expected)
+    except Exception as e:
+        _log("trial deploy log: %s" % e)
+
+
+def _post_check(eid):
+    """after the restart: the protected suite on production; a failure rolls the change back by itself"""
+    ok, last = prod_suite()
+    if ok:
+        _step(eid, "health", "suite on production after the restart: %s" % last, health="ok")
+        return
+    _step(eid, "health", "SUITE FAILED after the restart (%s) - rolling back" % last, health="failed")
+    rollback(eid, "the regression suite failed after the restart: %s" % last[:160])
 
 
 if __name__ == "__main__":
@@ -1613,4 +1823,9 @@ if __name__ == "__main__":
         raise SystemExit("FAIL: a user opened an experiment")
     except ValueError:
         pass
+    # 12-15 step 3 walls
+    assert not editable("kino_spend_guard.py") and not editable("kino_own.py") and not editable("kino_sight.py")
+    assert _changed_lines([("kino_a.py", "a\nb\nc", "a\nB\nc")]) == 2
+    assert public_scan("print('x')") == [] and public_scan("mail someone@gmail.com") == ["an email address"]
+    assert public_scan("a@example.test") == []
     print("kino_evolve self-test OK")

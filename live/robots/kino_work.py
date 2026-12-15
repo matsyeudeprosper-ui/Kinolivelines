@@ -1653,10 +1653,13 @@ can get), tidying and looking after your world, answering mail, writing. Small a
 result you did not see.
 
 Answer ONE JSON object per step and nothing else:
-{"thought": "one short sentence", "action": "run|write|read|files|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|touch|hear|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
+{"thought": "one short sentence", "action": "run|write|read|files|system|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|touch|hear|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
  "cmd": "PowerShell command (run)", "path": "file path in your world (write/read/download) / the folder to look in (files)",
  "name": "files: a file-name pattern like *.html or invoice*", "has": "files: exact text to find inside the files (like Ctrl+F) -
          much faster than a PowerShell search; it answers in seconds with the file and line numbers",
+ "q": "system: YOUR OWN SYSTEM read-only, only in a sitting that is not a member's job - empty = your state now (brains up or
+       down and why, pause switches, processes, last errors); \"changes\" = deploys/commits/interventions/your lab; \"map\";
+       \"code <file>[:from-to]\" or \"code <file> <function>\"; \"find <text>\" in your code; \"log [name [text]]\"",
  "content": "short file content (write) - for a longer file (code, a report) leave it out and put the content BELOW the JSON,
             between a line ===FILE=== and a line ===END===",
  "text": "diary line (note) / what you did and what is next (done)",
@@ -2170,7 +2173,7 @@ VOICED = {"email": ("body", "an email"), "xhand": ("text", "a reply Matsy will p
 # 2026-12-05 (watch, 2nd time today): a mission opened in a TEST chat (kctest...) was worked like a real one - a helper task
 # to phone a real shop (H5, cancelled by hand) and a question to Matsy about a fake order. Owner: "ensure tests cannot contact
 # real people". For a test mission he may think, look things up and keep his notes; nothing leaves the machine and no one is asked.
-TEST_SAFE = ("run", "read", "files", "write", "note", "search", "fetch", "download", "browse", "mission", "done", "find", "qa", "xsearch",
+TEST_SAFE = ("run", "read", "files", "system", "write", "note", "search", "fetch", "download", "browse", "mission", "done", "find", "qa", "xsearch",
              "domain_check", "bench_find", "bench_status", "lab_idea", "lab_board", "audit", "scan", "images", "photos", "see", "touch", "hear")
 
 
@@ -2459,6 +2462,11 @@ def _act0(j, person, W=None):
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "w", encoding="utf-8").write(str(j.get("content") or ""))
         return "written: %s (%d characters)" % (p, len(str(j.get("content") or "")))
+    if a == "system":                      # 2026-12-15 (owner: "Kino understands the system the way you do"): read-only
+        import kino_missions as _KMy
+        if getattr(_KMy._SES, "owner", None):
+            return "refused: your own system is looked at in your own sittings or Matsy's, not in a member's job"
+        return __import__("kino_sight").look(j.get("q") or j.get("text") or "")
     if a == "files":                       # 2026-12-12 (owner point 4): find files by name and/or the text inside, fast
         root = _inside(j.get("path") or os.path.join(WORLD, "home"))
         if not root or not os.path.isdir(root):

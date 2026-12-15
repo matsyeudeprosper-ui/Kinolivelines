@@ -20989,6 +20989,18 @@ def _kino_mailbox(q, user):
         return "the mailbox could not be read just now (%s)" % str(e)[:120]
 
 
+def _kino_system(q, user):
+    """2026-12-15 (owner: "make sure Kino understands the system the way you do"): #systeme - his own system read-only
+    (kino_sight: brains, switches, processes, errors, what changed, his code, his logs), only in the owner's chat"""
+    if _person(str((user or {}).get("id") or "")) != "kino":
+        return "(your own system is looked at only with Matsy)"
+    try:
+        import kino_sight as _KSg
+        return _KSg.look(q)
+    except Exception as e:
+        return "your system could not be read just now (%s)" % str(e)[:120]
+
+
 def _kino_domain(q, who=""):
     """2026-11-12 (owner: "give him all abilities"): #domaine in the chat. 2026-12-10: kino_domains.command - live check and
     honest price, ideas, the owner's details (titulaire), linking a site (relier), their domains (suivi); buying = a paid card"""
@@ -24217,7 +24229,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         # 2026-11-03 (owner: "think before speaking on hard questions"): he works it out the way a person does - look, see what
         # that tells him, look again where it points - up to 3 rounds, each round seeing everything found so far; the
         # message is written once he stops looking (or after the third round)
-        _lk = [(k, v) for k, v in acts if k in ("regarde", "cherche", "domaine", "courrier") and v][:2]
+        _lk = [(k, v) for k, v in acts if k in ("regarde", "cherche", "domaine", "courrier", "systeme") and v][:2]
         _found, _asked = [], set()
         _rounds = 0
         while _lk and _rounds < 3:
@@ -24242,7 +24254,8 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 try:
                     return (_kino_websearch(q_) if k_ == "cherche" else
                             _kino_domain(q_, str(user.get("id") or "")) if k_ == "domaine" else
-                            _kino_mailbox(q_, user) if k_ == "courrier" else _kino_lookup(user, c, q_))
+                            _kino_mailbox(q_, user) if k_ == "courrier" else
+                            _kino_system(q_, user) if k_ == "systeme" else _kino_lookup(user, c, q_))
                 finally:
                     _rc().W.member_turn(False)
             _futs = [(q_, _ex.submit(_look1, k_, q_)) for k_, q_ in _lk if q_ not in _asked]
@@ -24288,7 +24301,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     except Exception as _e5:
                         _KO._log(cid, "LOOKUP_BACK_ERROR", str(_e5)[:200])
                 threading.Thread(target=_later, daemon=True).start()
-                acts = [x for x in acts if x[0] not in ("regarde", "cherche", "domaine", "courrier")]
+                acts = [x for x in acts if x[0] not in ("regarde", "cherche", "domaine", "courrier", "systeme")]
                 break
             _new = [(q_, f_.result()) for q_, f_ in _futs]
             _asked.update(q_ for _, q_ in _lk)
@@ -24307,9 +24320,9 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             if not (r3 and (r3.get("say") or r3.get("acts"))):
                 break
             say, fil = r3["say"], r3["fil"] or fil
-            _more = [(k, v) for k, v in r3["acts"] if k in ("regarde", "cherche") and v and v not in _asked]
+            _more = [(k, v) for k, v in r3["acts"] if k in ("regarde", "cherche", "systeme") and v and v not in _asked]
             _lk = _more[:2] if not _last else []
-            acts = [x for x in r3["acts"] if x[0] not in ("regarde", "cherche", "domaine", "courrier")]
+            acts = [x for x in r3["acts"] if x[0] not in ("regarde", "cherche", "domaine", "courrier", "systeme")]
             if _last and _more and c.get("app") == "kinochat":
                 # 2026-11-13 (a member's TV: three empty looks, then "je te cherche ça maintenant" - and the 4th look was dropped,
                 # a promise with nothing behind it): what he still wants to look for becomes a real job, with its card
@@ -24616,7 +24629,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         if r5 and r5.get("say"):
                             say, fil = r5["say"], r5["fil"] or fil
                             _more5 = [(k_, v_) for k_, v_ in r5["acts"] if k_ in ("regarde", "cherche") and v_]
-                            acts = [x for x in r5["acts"] if x[0] not in ("regarde", "cherche", "domaine", "courrier")]
+                            acts = [x for x in r5["acts"] if x[0] not in ("regarde", "cherche", "domaine", "courrier", "systeme")]
                             if _more5 and c.get("app") == "kinochat":
                                 try:
                                     import kino_missions as _KMs5
@@ -24625,7 +24638,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                                 except Exception:
                                     pass
                         else:
-                            acts = [x for x in acts if x[0] not in ("regarde", "cherche", "domaine", "courrier")]
+                            acts = [x for x in acts if x[0] not in ("regarde", "cherche", "domaine", "courrier", "systeme")]
         except Exception as e:
             try:
                 _KO._log(cid, "IMAGINE_ERROR", "%s %s" % (type(e).__name__, e))

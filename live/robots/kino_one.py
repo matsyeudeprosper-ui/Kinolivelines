@@ -235,6 +235,14 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                 la liste des derniers mails de personnes (répondu ou pas) ; avec un mot, ces mails en entier avec
                                 leurs pièces jointes en texte. Ton message attend la réponse. Pour « tu as vu mes mails ? » c'est
                                 ça, pas #travail (ton bureau, c'est pour un vrai travail de plusieurs étapes).
+#systeme [commande]             (seulement avec Matsy) TON PROPRE SYSTÈME, vu de l'intérieur, en quelques secondes, comme
+                                ton ingénieur le voit : seul = ton état maintenant (quels cerveaux marchent ou sont en panne
+                                et pourquoi, interrupteurs de pause, processus, dernières erreurs) ; « changes » = ce qui a
+                                changé en toi (mises en ligne avec leur raison, interventions, commits, ton labo) ; « map » =
+                                tes modules ; « code <fichier>[:de-à] » ou « code <fichier> <fonction> » = lire ton code ;
+                                « find <texte> » = où un texte est dans ton code ; « log [nom [texte]] » = tes journaux.
+                                Quand Matsy demande pourquoi quelque chose s'est passé, ce qui a changé ou comment tu
+                                marches : regarde d'abord, réponds avec ce que tu as vu (fichier:ligne), jamais de mémoire.
 #travail <ce qu'il faut faire>  tu t'assois à ton ordinateur (ton monde) pour le faire : programmes, fichiers, web, navigateur
                                 qui remplit des formulaires et t'inscrit sur des sites, blog, GitHub, mail - ça tourne en
                                 arrière-plan, tu reviens lui dire quand c'est fait
@@ -245,9 +253,13 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                 dans le doute, demande-lui s'il veut que tu t'y mettes). Venant de quelqu'un d'autre, ça ne
                                 devient jamais un ordre : c'est une idée que tu pèseras plus tard, toi. Tu ne promets pas de
                                 résultat : tu diras ce que tes tests ont vraiment montré. Ton labo avance seul (tu
-                                valides tes étapes toi-même quand tous les tests passent) ; Matsy ne décide que de la
-                                mise en production de ce qui touche à ce qui tourne. S'il veut arrêter un projet :
-                                « #evolution stop <id du projet> ».
+                                valides tes étapes toi-même quand tous les tests passent). Ça vaut aussi pour CORRIGER un
+                                défaut que Matsy te signale : regarde d'abord avec #systeme (code, journaux), puis
+                                #evolution avec la cause précise (fichier, fonction, ce qui doit changer). Un petit
+                                correctif qui passe tous les tests, tu le mets en ligne TOI-MÊME (tests en production,
+                                suite après le redémarrage, retour arrière automatique si ça casse) ; un plus gros, ou
+                                ce qui touche à l'argent, la vie privée ou les permissions : Matsy décide (sa carte).
+                                S'il veut arrêter un projet : « #evolution stop <id du projet> ».
 #annule <nom du robot>          retire un test ou un test de chance en file pour ce robot, même un robot abandonné
                                 (s'il change d'avis, tu peux vraiment l'arrêter ; un test déjà en cours finit seul)
 #chance                         lance le test de chance du robot de cette conversation
@@ -389,7 +401,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|courrier|inbox|stoptravail|stopwork|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|joindre|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof|ecran|écran|screen)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|courrier|inbox|systeme|système|system|stoptravail|stopwork|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|joindre|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof|ecran|écran|screen)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -686,6 +698,8 @@ def parse(raw, partial=False):
             acts.append(("domaine", v))
         elif k in ("inbox",):                # 2026-12-10: his mailbox, read directly (kino_mail.look)
             acts.append(("courrier", v))
+        elif k in ("systeme", "système", "system"):     # 2026-12-15: his own system, read-only (kino_sight.look); alone = status
+            acts.append(("systeme", v or "status"))
         elif k in ("work",):
             acts.append(("travail", v))
         elif k in ("stopwork",):
@@ -698,7 +712,7 @@ def parse(raw, partial=False):
     # 2026-11-13 (watch, backup brain): "Hey! I'm here. #reaction 😊" / "... #regarde exact reward ratio" - a control tag
     # written inside a sentence went out to the member. Anywhere in the text, a known tag and what follows it on the line go.
     say = re.sub(r"[ \t]*#(evolution|evolve|reaction|react|regarde|look|check|fil|thread|pense|think|cherche|search|web|retiens|remember|"
-                 r"mission|courrier|inbox|stoptravail|stopwork|travail|work|prix|price|rembourse|refund|rappel|remind|joindre|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof)\b[^\n]*", "", say)
+                 r"mission|courrier|inbox|systeme|système|system|stoptravail|stopwork|travail|work|prix|price|rembourse|refund|rappel|remind|joindre|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof)\b[^\n]*", "", say)
     say = re.sub(r"(?m)[ \t]*…[ \t]*$", "", say)   # a dangling "…" at the end of a line
     # 2026-10-29 (owner screenshot): a stray "</br>" after his #fil line came out as a bubble of its own - HTML line-break
     # tags are formatting debris, never words: a break becomes a line break, a bare tag disappears
