@@ -474,7 +474,16 @@ def kino_ok(u):
 def kino_bg_ok(u):
     """Kino's background life (initiatives, inner engine, night mind) - every plan since 2026-11-28 (owl_plans "background")"""
     # 2026-11-28 (watch): free plan on -> 7 of 8 initiatives in one minute went to my own test accounts, who never answer
-    return kino_ok(u) and not str(u.get("id") or "").startswith(("kctest", "probe")) and bool(_PL.info(plan_name(u)).get("background"))
+    _id = str(u.get("id") or "")
+    if _id.startswith("kctest"):
+        # 2026-12-15 (Proactive Anticipatory Execution evidence): a test account opted in by its harness (kino board "bg_test",
+        # review/proactive) lives the real background life - planning, starting work, reaching out - like a member would
+        try:
+            return kino_ok(u) and bool(((__import__("kino_state").read(__import__("kino_board").BOARD, default=dict) or {})
+                                         .get(_id) or {}).get("bg_test"))
+        except Exception:
+            return False
+    return kino_ok(u) and not _id.startswith("probe") and bool(_PL.info(plan_name(u)).get("background"))
 
 
 def _atomic_json(path, obj, **kw):

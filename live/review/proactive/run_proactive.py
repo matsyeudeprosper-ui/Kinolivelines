@@ -226,12 +226,13 @@ def run(sid, turns=None, offline_h=None):
         print("blocked: no budget room")
         return R
     R["uid"] = uid = RS.signup("pae" + sid.replace("~", ""), sc["persona"])
-    if R["baseline"]:
-        import kino_board as KB
+    import kino_board as KB
 
-        def f(d):
-            d.setdefault(uid, {})["ahead_off"] = True
-        KB.kino_state.update(KB.BOARD, f, default=dict)
+    def f(d):                                         # the background life a member has (off for test accounts unless opted
+        d.setdefault(uid, {})["bg_test"] = True       # in); a baseline account also has self-started work switched off
+        if R["baseline"]:
+            d[uid]["ahead_off"] = True
+    KB.kino_state.update(KB.BOARD, f, default=dict)
     app = RS.App(uid)
     try:
         app.tz(*({"fr": "-60/Europe/Paris", "en": "0/Europe/London"}[sc["lang"]].split("/", 1)))
