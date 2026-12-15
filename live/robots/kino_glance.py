@@ -1,5 +1,4 @@
 """kino_glance.py (2026-11-04, owner: "start cutting the cost without destroying Kino's progress").
-(2026-12-15: deploy-path test line - removed again by the rollback test.)
 
 Measured: of $79 a day, $62 went to full turns of his mind - 767 of them, most of them his watch over a chart that answered
 "nothing to do". A person who watches something for someone does not think hard about every tick: they GLANCE, and only
