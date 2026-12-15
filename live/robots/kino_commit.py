@@ -68,6 +68,9 @@ or side interest (2026-12-05: Kino's own "I want to see if the gold spread widen
 SEPARATELY, "standing": a lasting promise about HOW HE WILL BEHAVE with this person from now on, in any language ("from now
 on I only give you numbers I measured", "je ne te relance plus le soir", "nunca más te doy un precio sin comprobarlo") - the
 sentence as he wrote it. Not a one-off task (that is an item), not an offer, not a wish. None = empty list.
+what names ONLY things written in Kino's message or the member's words above - never an object neither of them named
+(2026-12-15 test: "Rough it is" became "robot vs salary", "around 4:30" became "a meeting point"). A message that only
+confirms or restates a promise listed under ALREADY PROMISED ("still on for 4:30", "keeping it simple") is NOT a new item.
 Reply with JSON only: {"items": [{"what": "...", "kind": "...", "at": "YYYY-MM-DD HH:MM or null", "minutes": null, "asked": true, "done_when": "...", "notify": false}],
 "standing": ["..."]}"""
 
@@ -478,7 +481,7 @@ def _at_epoch(at, off, now):
         return None
 
 
-def extract_read(say, W, log=None, their="", tz=None):
+def extract_read(say, W, log=None, their="", tz=None, owed=None):
     """ONE reading of a message he sent -> {"items": his commitments, "standing": lasting promises about how he will behave}
     (2026-12-08: the standing promises were found by a French/English phrase list in kino_promises - the same reading names
     them now, in any language). Never raises."""
@@ -493,6 +496,8 @@ def extract_read(say, W, log=None, their="", tz=None):
         _th = ("WHAT THE MEMBER WROTE JUST BEFORE:\n<<<\n%s\n>>>\n" % str(their)[:800]) if their else ""
         _clk, _off = _local_clock(tz)
         _th = _clk + _th
+        if owed:                                          # 2026-12-15: so a restated promise is not read as a new one
+            _th += "ALREADY PROMISED IN THIS CHAT (still open):\n" + "\n".join("- " + str(w)[:120] for w in owed[:8]) + "\n"
         j = W.ask_json(EXTRACT_SYSTEM, _th + "KINO'S MESSAGE:\n<<<\n%s\n>>>\nJSON only." % say[:1500], models=("haiku", "sonnet"), timeout=60, log=log, warm=False)
         items = (j or {}).get("items") if isinstance(j, dict) else None
         out = []
@@ -536,7 +541,11 @@ def harvest(uid, cid, say, q, pa, W, H, log=None, now=None):
             _tz = (H.get("tz") or (lambda _u: {}))(uid)
         except Exception:
             _tz = {}
-        _rd = extract_read(say, W, log, their=_their, tz=_tz)
+        try:
+            _owed = [x["what"] for x in open_for(uid) if x.get("cid") == cid and not x.get("dup_of")][-8:]
+        except Exception:
+            _owed = []
+        _rd = extract_read(say, W, log, their=_their, tz=_tz, owed=_owed)
         T = _rd["items"]
         if _rd["standing"]:                               # a promise about how he will be, kept on the person's record
             try:
