@@ -583,6 +583,14 @@ def block(lang="fr"):
                  " | ".join("%s from %s, «%s»: %s" % (time.strftime("%d/%m %H:%M", time.gmtime(x["t"])), x["from"][:60], x["subject"][:90],
                                                       re.split(r"\s(?:On|Le) .{5,80}?(?:wrote|a écrit)\s?:", x.get("text") or "")[0][:600])
                             for x in R[-3:]))
+    # 2026-12-15 night (owner #1: "a durable mail attention mechanism"): his wish-to-speak queue keeps only the latest mail, so
+    # the older ones of these 3 days are named here from the store itself - none drops out of his attention unseen
+    R2 = [x for x in d.get("received") or [] if time.time() - x["t"] < 3 * 86400][:-3]
+    if R2:
+        L.append(("Earlier mail of these 3 days (%d, open with your mailbox look if one matters): " if en else
+                  "Courriers plus anciens de ces 3 jours (%d, ouvre ta boîte si l'un compte) : ") % len(R2) +
+                 " | ".join("%s %s «%s»" % (time.strftime("%d/%m %H:%M", time.gmtime(x["t"])), x["from"][:40], x["subject"][:60])
+                            for x in R2[-12:]))
     if S:
         L.append(("Mail you sent: " if en else "Courriers que tu as envoyés : ") +
                  " | ".join("to %s: %s" % (x["to"], x["subject"][:80]) for x in S))

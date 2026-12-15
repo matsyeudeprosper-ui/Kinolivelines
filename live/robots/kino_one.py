@@ -1281,6 +1281,13 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                           "PARTAGÉ AVEC TOI PAR DES MEMBRES (leur permission explicite - seulement ça, rien d'autre d'eux) :\n") + _sh)
     except Exception:
         pass
+    if (chat.get("uid") or "") in OWNER_UIDS:  # 2026-12-15 night (owner #1): back from an absence, he knows what happened (once)
+        try:
+            _awb = __import__("kino_away").pending_brief("owner_chat")
+            if _awb:
+                P.append(_awb + "\n(Facts from your stores, for you - mention what matters to Matsy only if it fits the talk.)")
+        except Exception:
+            pass
     try:                                       # 2026-12-15 (owner): a rough patch he had with them, his to talk about when it fits
         if plan_rest() is None:
             _rpb = __import__("kino_rough").block(chat, "en" if en else "fr")

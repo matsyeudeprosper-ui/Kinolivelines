@@ -2808,7 +2808,10 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             json.dump(Q, open(OUTBOX, "w", encoding="utf-8"), ensure_ascii=False)
         if _shown:                             # 15/11: the options he showed stay with the job (links, prices) - when they pick,
             remember_options(mid, _shown)      # the job knows WHICH listing (outside the outbox lock: 22/11 deadlock)
-    return "mission %s: %s%s%s" % (mid, out["status"], (" - %s has your message in their chat" % (out.get("name") or "they")) if tell else _dupmsg,
+    # 2026-12-15 night (owner #4 "verify delivery before claiming completion"; 12-15 07:27 a queued word the app then held was
+    # read as "already in your chat"): queued is not delivered - the landing check (rid in their chat) says when it is
+    return "mission %s: %s%s%s" % (mid, out["status"], (" - queued for %s's chat (NOT yet seen landing there; it may be held "
+                                                         "until they come back)" % (out.get("name") or "their")) if tell else _dupmsg,
                                    out.get("_qc") or "")
 
 
@@ -3414,7 +3417,7 @@ def _held_trim(H):
     return H
 
 
-def report_landed(q, folded=()):
+def report_landed(q, folded=(), held=False):
     """2026-12-12: a report is in their chat (checked by its rid) - the owed words it carried are told (or, for app-kept
     progress replaced by a later word of the job, superseded). Kept in held_past + the log: history is never erased."""
     rids = {x.get("rid") for x in [q] + list(folded or []) if x.get("rid")}
@@ -3431,9 +3434,10 @@ def report_landed(q, folded=()):
             m["held_tells"] = [h for h in H if h not in done_]
             m["held_past"] = ((m.get("held_past") or []) + [{"t": time.time(), "text": str(h.get("text"))[:300],
                                                             "how": h.get("how") or "told", "rid": h.get("rid")} for h in done_])[-6:]
-            m["log"].append({"t": time.time(), "kind": "note", "text": "owed words %s (report %s landed): %s" % (
+            m["log"].append({"t": time.time(), "kind": "note", "text": "owed words %s (report %s %s): %s" % (
                 "told" if any(h.get("how") != "superseded" for h in done_) else "replaced by a later word",
-                ",".join(sorted(rids)), " | ".join(str(h.get("text"))[:100] for h in done_))[:500]})
+                ",".join(sorted(rids)), "HELD at delivery, not delivered" if held else "landed",
+                " | ".join(str(h.get("text"))[:100] for h in done_))[:500]})
             n += len(done_)
         if n:
             _save(D0)
@@ -3538,7 +3542,7 @@ def hold_at_delivery(q):
             break
         else:
             return ""
-    report_landed(q)                           # the progress this one replaced is superseded (it is now the owed word)
+    report_landed(q, held=True)                # the progress this one replaced is superseded (it is now the owed word)
     return "held"
 
 

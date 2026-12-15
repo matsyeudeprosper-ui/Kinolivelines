@@ -596,6 +596,7 @@ def in_fallback():
     # 2026-11-15 (watch: Haiku's limit errors every few minutes kept the whole desk paused 3 h while Sonnet - the desk's
     # brain - answered fine, and the backup it was "waiting for" had no credit): Sonnet's own limit, and only while the
     # backup can actually answer
+    _shared_out("sonnet")                              # 2026-12-15 night: the absence another process saw counts here too
     if time.time() < _LIMIT.get("dead", 0):
         return False
     return time.time() < float((_LIMIT.get("by") or {}).get("sonnet", 0))
@@ -958,12 +959,45 @@ def _probe(name):
         _note_fail(name, t0)
 
 
+HEALTH_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_health.json")
+PROBE_IDLE_S = 6 * 3600      # while his own mind answers, a backup's state is only refreshed this often
+
+
+def _health_share(name=None):
+    """2026-12-15 night (owner #2: "adaptive health checks, real request outcomes"; waste audit: 1,658 probes in 72 h - each of
+    ~6 processes probed on its own, 851 free-proxy timeouts). One shared record of every backup's last probe OR real call:
+    name given -> write this process's record of it; always -> adopt the newer records of the other processes."""
+    try:
+        try:
+            d = json.load(open(HEALTH_FILE, encoding="utf-8"))
+        except Exception:
+            d = {}
+        if name is not None and name in _HEALTH:
+            d[name] = _HEALTH[name]
+            import kino_state as _KSh
+            _KSh.write(HEALTH_FILE, d)
+        for k, v in d.items():
+            if k in PREFER and float(v.get("t") or 0) > float((_HEALTH.get(k) or {}).get("t") or 0):
+                _HEALTH[k] = v
+    except Exception:
+        pass
+
+
 def _health_loop():
     while True:
+        _health_share()
+        try:
+            _o = bool(__import__("kino_away").away_now())
+        except Exception:
+            _o = True
         for n in PREFER:
             try:
-                if time.time() - float((_HEALTH.get(n) or {}).get("t") or 0) >= PROBE_EVERY.get(n, 1800):
+                _every = PROBE_EVERY.get(n, 1800) if _o else max(PROBE_EVERY.get(n, 1800), PROBE_IDLE_S)
+                if time.time() - float((_HEALTH.get(n) or {}).get("t") or 0) >= _every:
+                    _HEALTH[n] = dict(_HEALTH.get(n) or {"ok": False, "ms": 0}, t=time.time())   # claimed: the others wait
+                    _health_share(n)
                     _probe(n)
+                    _health_share(n)
             except Exception:
                 pass
         time.sleep(30)
@@ -1026,11 +1060,18 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
         # 2026-12-15 (owner: "whenever the Claude subscription is not there, the fallback APIs can still take on, but it should
         # just not do any work"): background thinking, missions, hunts and posts wait for Claude itself; only the words to a
         # member who just wrote may go to a small backup (kino_one keeps those to light talk, no work)
-        chain = [(n, f) for n, f in chain if n == "claude_api"]
+        # 2026-12-15 night (owner #1: "prevent unnecessary paid Claude API attempts during Rest Mode"): not even the paid
+        # API - background work keeps its place (its own queues, eligible states, clocks) and resumes when Claude is back
+        chain = []
+        # and a background call that tried nothing proves nothing about the backups: before, it fell through to
+        # "dead" below, which then sent a member's next reply past the backup chain for 10 min
+        return None
+    _tried = False
     for name, fn in chain:
         if time.time() < _BK_DOWN.get(name, 0) or hard_down(name) or _limited(name):
             continue
         _t0b = time.time()
+        _tried = True
         try:
             r = fn()
         except Exception:
@@ -1047,13 +1088,16 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
                 except Exception:
                     pass
             _HEALTH[name] = {"ok": True, "t": time.time(), "ms": (_HEALTH.get(name) or {}).get("ms", 0)}
+            _health_share(name)                  # 12-15 night: a real answer is a probe the other processes need not make
             return r
         _HEALTH[name] = {"ok": False, "t": time.time(), "ms": 0}          # a real failure counts as a failed probe
+        _health_share(name)
         _note_fail(name, _t0b)
         _BK_FAILS[name] = _BK_FAILS.get(name, 0) + 1
         if _BK_FAILS[name] >= 2:
             _BK_DOWN[name], _BK_FAILS[name] = time.time() + 900, 0
-    _LIMIT["dead"] = time.time() + 600          # nobody can answer: the desk does not sit "waiting for the backup"
+    if _tried:                                  # 12-15 night: only a real failed try says the backups are dead
+        _LIMIT["dead"] = time.time() + 600      # nobody can answer: the desk does not sit "waiting for the backup"
     return None
 
 
@@ -1106,7 +1150,7 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
                 return _ask_text_core(system, user, model, timeout, log, on_text, warm)
             finally:
                 _TL.no_cash = False
-                _SG.release(rid)
+                _SG.release(rid, wait=False)
         why = why2 or why
     if rid is None:
         try:
@@ -1128,7 +1172,32 @@ def ask_text(system, user, model="sonnet", timeout=150, log=None, on_text=None, 
     try:
         return _ask_text_core(system, user, model, timeout, log, on_text, warm)
     finally:
-        _SG.release(rid)
+        _SG.release(rid, wait=False)
+
+
+_SHO = {"t": 0.0}
+SHARED_OUT_S = 300            # one try per this long across ALL processes while his mind is out (kino_away.last moves on each)
+
+
+def _shared_out(model):
+    """2026-12-15 night (owner #2): the limit seen by ONE process was invisible to the others (each re-learned it with its own
+    failed call). kino_away's shared record of the absence: failed less than SHARED_OUT_S ago anywhere -> this process
+    treats the plan as out too, until then. Read at most every 10 s. Never raises."""
+    try:
+        if str(model or "sonnet") != "sonnet":           # the record is Sonnet's (his main mind); Opus/Haiku keep their own
+            return
+        now = time.time()
+        if now - _SHO["t"] < 10:
+            return
+        _SHO["t"] = now
+        import kino_away as _KAWs
+        o = _KAWs.away_now()
+        if o and now - float(o.get("last") or 0) < SHARED_OUT_S:
+            _u = float(o["last"]) + SHARED_OUT_S
+            if float((_LIMIT.get("by") or {}).get("sonnet", 0)) < _u:
+                _LIMIT.setdefault("by", {})["sonnet"] = _u
+    except Exception:
+        pass
 
 
 def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=None, warm=True):
@@ -1139,11 +1208,21 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
         except Exception:
             pass
         return None
+    _shared_out(model)
     if time.time() < float((_LIMIT.get("by") or {}).get(str(model or "sonnet"), 0)) and time.time() >= _LIMIT.get("dead", 0):
         # 2026-11-13: THIS model's limit (or, 20/11, the login) failed a moment ago - straight down the backup chain
         _ot = _backup(system, user, timeout, log, model, on_text)
         if _ot is not None:
             return _ot
+        if not getattr(_TL, "member", False):
+            # 2026-12-15 night (owner #2, waste audit: 1,757 plan calls in 57 h made after the limit was known - kino_prelook
+            # 402 in a row, kino_stream 345, kino_work 188): background work does not knock on a closed door. A member's turn
+            # still tries the plan once (their answer matters more than a wasted call).
+            try:
+                _cost_write(json.dumps({"t": int(time.time()), "m": model, "usd": 0, "src": _caller(), "skip": "plan_out"}) + "\n")
+            except Exception:
+                pass
+            return None
     """the model's whole answer as text (None on failure), from a warm process when one is ready"""
     if not getattr(_TL, "member", False) and getattr(_TL, "brain", None) is None:
         _src = _caller().split(":")[0]
@@ -1303,6 +1382,12 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
     # same call once more on the other model instead of silence.
     # 2026-11-03 18:09-18:10 UTC: flagged on OPUS (the owner's model) twice - no retry existed that way, he "tripped twice".
     # A flag on one model is retried once on the other, whichever it was.
+    if str(model or "sonnet") == "sonnet" and (txt is not None or tm.get("limit") or tm.get("auth")):   # his main mind
+        try:                                  # 2026-12-15 night (owner #1): his absences, shared by every process (kino_away)
+            import kino_away as _KAWm
+            _KAWm.mark(txt is None)
+        except Exception:
+            pass
     if txt is None and (tm.get("limit") or tm.get("auth")):
         # 2026-11-13 (owner: "until I upgrade to Max, callbacks to the Ollama cloud API - I have keys"): the plan's limit
         # silenced Kino 3 times in 2 days - the same call goes down the backup chain, and the next 15 min go there directly.
@@ -1423,7 +1508,7 @@ class Talk(object):
             except Exception:
                 pass
             if _SG is not None and rid is not None:
-                _SG.release(rid)
+                _SG.release(rid, wait=False)
             self.close()
             return None
         txt, res, first, t0 = None, None, None, time.time()
@@ -1447,7 +1532,7 @@ class Talk(object):
             res = None
         finally:
             if _SG is not None:
-                _SG.release(rid)
+                _SG.release(rid, wait=False)
         if isinstance(res, dict):
             tot = float(res.get("total_cost_usd") or 0)
             usd = max(0.0, tot - self.total) if (TALK_TOTAL_IS_SESSION and tot >= self.total) else tot

@@ -29137,6 +29137,18 @@ def _followups_due(pm, now):
 _MAIL_T = {}
 
 
+def _mail_look(pm="kino"):
+    """2026-11-01 (kino_mail): his mailbox. 2026-12-15 night: one caller only (_mail_tick), with or without an owner view"""
+    try:
+        import kino_urge as _KUm
+        for _em in __import__("kino_mail").check():
+            _KUm.add(pm, "AN EMAIL ARRIVED - in your own mailbox, from %s, subject «%s»: %s" % (
+                _em["from"][:80], _em["subject"][:120], _em["text"][:500]))
+    except Exception as _e:
+        open(os.path.join(DIR, "robots", "kino_mail.log"), "a", encoding="utf-8").write(
+            "%s ERR check %s\n" % (time.strftime("%m-%d %H:%M:%S"), _e))
+
+
 _RUM_BUSY = {}
 
 
@@ -29257,18 +29269,8 @@ def _ops_kino(pm, uid, ctx, now):
             threading.Thread(target=_KWk.lanes_note, args=(now,), daemon=True).start()
     except Exception:
         pass
-    if pm == "kino" and now - _MAIL_T.get("t", 0) > 300:   # 2026-11-01 (kino_mail): his mailbox, every 5 min
-        _MAIL_T["t"] = now
-
-        def _mail_look(pm=pm):
-            try:
-                for _em in __import__("kino_mail").check():
-                    _KU.add(pm, "AN EMAIL ARRIVED - in your own mailbox, from %s, subject «%s»: %s" % (
-                        _em["from"][:80], _em["subject"][:120], _em["text"][:500]))
-            except Exception as _e:
-                open(os.path.join(DIR, "robots", "kino_mail.log"), "a", encoding="utf-8").write(
-                    "%s ERR check %s\n" % (time.strftime("%m-%d %H:%M:%S"), _e))
-        threading.Thread(target=_mail_look, daemon=True).start()
+    # 2026-12-15 night (owner #1: "mail monitoring independent of owner-context freshness"): his mailbox is looked at by its
+    # own thread in the web process (_mail_tick, next to the Whop tick) - it used to wait for a fresh owner view here
 
 
 def _ops_loop():
@@ -45131,6 +45133,15 @@ if __name__ == "__main__":
                 except Exception:
                     pass
             time.sleep(1800)
+    def _mail_tick():                                                  # 2026-12-15 night (owner #1): his mailbox every 5 min, whether
+        time.sleep(45)                                                 # or not an owner view is fresh (ops_ctx) - no model call here
+        while True:
+            _MAIL_T["t"] = time.time()
+            _mail_look("kino")
+            time.sleep(300)
+    if not globals().get("_MAIL_TICK_ON"):
+        globals()["_MAIL_TICK_ON"] = True
+        threading.Thread(target=_mail_tick, daemon=True, name="mail").start()
     if not globals().get("_WHOP_TICK_ON"):
         globals()["_WHOP_TICK_ON"] = True
         threading.Thread(target=_whop_tick, daemon=True, name="whop").start()

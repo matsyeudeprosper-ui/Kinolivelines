@@ -869,14 +869,12 @@ def mission_now(now=None):
     """2026-11-12 (owner: "it feels slow, the client feels it is not moving"): the missions lane - a person's job starts
     within a minute or two of being due, side by side with whatever else he is doing"""
     if _fallback():
-        # 2026-11-27 (review: a member's washing machine froze 4 days while Claude was out): a client's job goes on when a
-        # backup brain is answering - slower is better than a client left without news
-        try:
-            import robot_warm as RWm
-            if not RWm.any_backup_ok():
-                return False
-        except Exception:
-            return False
+        # 2026-11-27 a client's job went on when a backup answered. 2026-12-15 night (owner #1: "prevent intellectual missions
+        # from starting when the required intelligence is unavailable and then being interrupted halfway"; "do not allow weak
+        # models to perform complex professional assignments"): the background brain chain is empty in rest mode, so a
+        # sitting started here died at its first step (kino_work step loop). The job keeps its place and starts when Claude
+        # is back; the member hears it in chat (rest mode words) and the return brief lists it first.
+        return False
     now = now or time.time()
     if _BUSY["mis"]:
         return False
@@ -1058,11 +1056,8 @@ _QID = re.compile(r"QUICK JOB ID: (m[0-9a-f]{4,16})")
 def quick_now(now=None):
     """-> the id of the one quick job to do now, else False. Same brain checks as the missions lane (no desk work on the
     backup brain); a job a missions sitting holds right now is left to it."""
-    if _fallback():
-        try:
-            import robot_warm as RWm
-            if not RWm.any_backup_ok(): return False
-        except Exception: return False
+    if _fallback():                            # 12-15 night: same as mission_now - no job starts without Claude
+        return False
     now = now or time.time()
     if _BUSY["quick"]:
         return False
@@ -1942,6 +1937,12 @@ def _mind(person, uid):
          "time - never use it for dates or times you tell anyone." % (
              time.strftime("%A %d %B %Y, %H:%M", time.gmtime()),
              time.strftime("%A %d %B, %H:%M", time.gmtime(time.time() + 3600)))]
+    try:                                       # 2026-12-15 night (owner #1): the first sitting after an absence opens on what happened
+        _awb = __import__("kino_away").pending_brief("desk")
+        if _awb:
+            L.append(_awb)
+    except Exception:
+        pass
     try:                                       # 2026-12-09 (owner #3): his professional life, ordered by where his time is worth most
         import kino_agenda as KAG
         L.append(KAG.block())

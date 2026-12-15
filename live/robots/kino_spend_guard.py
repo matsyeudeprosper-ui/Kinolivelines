@@ -356,7 +356,44 @@ def estimate(lane, model):
     return float((E["talk"] if lane == "talk" else E["other"]).get(str(model), 0.03))
 
 
+TALK_WAIT_S = 3.0      # 2026-12-15 night (owner #3): a member's turn on the PLAN never waits longer than this on the guard
+
+
+def _log_unguarded(line):
+    try:
+        with open(os.path.join(HERE, "kino_spend_guard.log"), "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), line))
+    except Exception:
+        pass
+
+
 def reserve(lane, model, api=False, usd=None, job=None, provider=None, purpose=None):
+    """2026-12-15 night (owner #3: "Fix the 13-15 min reply delays"): on 12-15 12:03-12:15 UTC the disk froze and one
+    release held this guard's lock 682 s - every member's turn queued behind it. A talk turn on the plan (no real money)
+    now waits at most TALK_WAIT_S: past that it goes ahead, logged UNGUARDED (the plan's own limit still holds it; real money
+    and background lanes keep the fail-closed wait-or-skip). The late reservation, when it lands, is released at once."""
+    if lane != "talk" or payer_of(model, api) != "plan":
+        return _reserve(lane, model, api, usd, job, provider, purpose)
+    import threading as _th
+    box = {}
+
+    def _go():
+        box["r"] = _reserve(lane, model, api, usd, job, provider, purpose)
+        if box.get("late") and box["r"][0] not in (None, "free", "off", "error"):
+            release(box["r"][0], wait=False)
+    t = _th.Thread(target=_go, daemon=True, name="sg_reserve")
+    t.start()
+    t.join(TALK_WAIT_S)
+    if "r" in box:
+        return box["r"]
+    box["late"] = True
+    if "r" in box:                         # it landed between the join and the flag: the normal answer
+        return box["r"]
+    _log_unguarded("UNGUARDED talk %s - the guard did not answer in %.0fs, the turn goes ahead on the plan" % (model, TALK_WAIT_S))
+    return "unguarded", None
+
+
+def _reserve(lane, model, api=False, usd=None, job=None, provider=None, purpose=None):
     """-> (reservation id, None) when the call may run, (None, reason) when a ceiling would be passed.
     Free payers always pass (0 per call). Never raises. 2026-12-09 (owner): FAIL-CLOSED - a broken guard refuses
     (robot_warm then answers a waiting member through the zero-cost chain; a background engine skips its turn).
@@ -449,8 +486,14 @@ def _reserve_old(lane, payer, est):
         return None, "guard error (%s)" % str(e)[:80]
 
 
-def release(rid):
-    if not rid or rid in ("free", "off", "error"):
+def release(rid, wait=True):
+    """2026-12-15 night (owner #3): off the turn's path - the reply is not held while the guard writes its file (a stuck
+    disk held one release 682 s) - robot_warm passes wait=False. A late clear is safe: a reservation expires by itself after RES_TTL."""
+    if not rid or rid in ("free", "off", "error", "unguarded", "build"):
+        return
+    if not wait:
+        import threading as _th
+        _th.Thread(target=release, args=(rid, True), daemon=True, name="sg_release").start()
         return
     try:
         with _lock():
