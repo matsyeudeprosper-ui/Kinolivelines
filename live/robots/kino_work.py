@@ -1471,6 +1471,20 @@ def due(person, ctx, now=None):
             return True
     except Exception:
         pass
+    # 2026-12-15 (owner, activation #1: "Kino must independently identify suitable work, execute it, submit it"): funded
+    # promotion campaigns are paid work at any hour (worldwide). The old place of this check sat after a dozen earlier
+    # returns (night, agenda, friends) and was never reached: 0 sittings since the switch went on this morning. At most one
+    # sitting per 12 h (desk_task's own clock), only when campaigns have money and he has room to submit.
+    if not d.get("next_task") and (not d.get("sessions") or now - float(_last_main(d)) >= 900):
+        try:
+            import kino_promotedby as KPbe
+            _pte = KPbe.desk_task(now) if KPbe.live() else None
+            if _pte:
+                _mut(lambda dd, _pte=_pte: dd.__setitem__("next_task", {"do": _pte, "project": "paid work",
+                                                                       "why": "my paid promotion work", "care": "bounty"}))
+                return True
+        except Exception:
+            pass
     # 2026-11-02 (watch): 'a body out of balance' used to call him in at 02:32 and 03:41 France - he emailed the owner and
     # read his inbox while calling himself drained. At night resting IS the care: nothing calls him, not even his body.
     if 1 <= _fr.tm_hour < 7:
