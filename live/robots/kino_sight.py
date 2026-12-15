@@ -255,8 +255,10 @@ def code(spec):
         return "which file? e.g. code kino_mail.py:100-180, or code kino_mail.py send (one function)"
     rng = re.match(r"^(.+?):(\d+)(?:-(\d+))?$", s)
     func = ""
+    one = False
     if rng:
         name, a, b = rng.group(1), int(rng.group(2)), int(rng.group(3) or int(rng.group(2)) + 120)
+        one = rng.group(3) is None
     else:
         parts = s.split()
         name, func = parts[0], (parts[1] if len(parts) > 1 else "")
@@ -275,6 +277,21 @@ def code(spec):
         while j < len(L) and (not L[j].strip() or len(L[j]) - len(L[j].lstrip()) > ind or L[j].lstrip().startswith(("#", ")"))):
             j += 1
         a, b = i + 1, j
+    if one and 1 <= a <= len(L):
+        # 2026-12-15 (he read ONE line of a pause block - "skips any desk job unless owner" - and missed the exceptions
+        # right under it): one line asked -> the whole function (or block) around it, so the rule is read with its exceptions
+        ind = len(L[a - 1]) - len(L[a - 1].lstrip())
+        i = next((k for k in range(a - 1, -1, -1) if re.match(r"^\s*(?:async\s+)?(?:def|class)\s", L[k])
+                  and len(L[k]) - len(L[k].lstrip()) < max(ind, 1)), None)
+        if i is not None:
+            fi = len(L[i]) - len(L[i].lstrip())
+            j = i + 1
+            while j < len(L) and (not L[j].strip() or len(L[j]) - len(L[j].lstrip()) > fi or L[j].lstrip().startswith(("#", ")"))):
+                j += 1
+            if j - i <= 220:
+                a, b = i + 1, j
+            else:
+                a, b = max(i + 1, a - 60), min(j, a + 100)
     a, b = max(1, a), min(len(L), b)
     body = "\n".join("%d: %s" % (k, L[k - 1]) for k in range(a, b + 1))
     rel = os.path.relpath(p, REPO)
@@ -341,11 +358,47 @@ def logs(spec):
 
 
 # ------------------------------------------------------------------ one entry
-HELP = ("#systeme alone = your state now. Then: changes | map | code <file>[:from-to] or code <file> <function> | "
-        "find <text> | log [name [text]] | brains")
+def job(spec):
+    """2026-12-15: what REALLY happened to one job - its record and every log line that names it, newest last. A diagnosis
+    comes from this evidence, never from one line of code."""
+    mid = str(spec or "").strip().split()[0] if str(spec or "").strip() else ""
+    if not mid:
+        return "which job? job <id> (e.g. job m289f0498)"
+    out = []
+    try:
+        import kino_missions as _KMj
+        m = _KMj.get(mid)
+    except Exception:
+        m = None
+    if m:
+        out.append("job %s: status %s, opened %s, next look %s%s" % (
+            mid, m.get("status"), _utc(m.get("t")), _utc(m.get("next_t")),
+            (", stage: " + str(m.get("stage"))[:160]) if m.get("stage") else ""))
+        out.append("asked: " + str(m.get("what") or "")[:300])
+        for h in (m.get("hist") or m.get("log") or [])[-8:]:
+            out.append("  " + str(h)[:220])
+    else:
+        out.append("no job record %s (closed long ago or a wrong id)" % mid)
+    for name in ("kino_work.log", "kino_missions.log", "kino_one.log", "kino_authority_audit.jsonl", "kino_lifecycle.log"):
+        p = os.path.join(HERE, name)
+        if os.path.exists(p):
+            L = [ln for ln in _tail_lines(p, 4000, has=mid, max_bytes=6000000) if not ln.lstrip().startswith("{")][-8:]
+            if L:
+                out.append("-- %s:" % name)
+                out += ["  " + ln[:300] for ln in L]
+    return _mask("\n".join(out))[:MAX]
+
+
+HOW_TO_CHECK = ("HOW TO CHECK (before you conclude anything): 1) start from what HAPPENED - 'job <id>' or 'log <name> <id>' - "
+                "the refusal or wait written there is the real cause; 2) then read the code that wrote it: 'find <its words>', "
+                "then 'code <file>:<line>' (shows the whole function - read the exceptions under a rule, not just its first "
+                "line); 3) check it against a second fact (another log line, the person's chat) before you say it; "
+                "4) say what you saw and where, and what you did not check.")
+HELP = ("#systeme alone = your state now. Then: changes | map | code <file>[:line|from-to] or code <file> <function> | "
+        "find <text> | log [name [text]] | job <id> | brains. " + HOW_TO_CHECK)
 _CMDS = {"status": status, "etat": status, "état": status, "changes": changes, "changements": changes, "deploys": changes,
          "map": map_, "carte": map_, "code": code, "lire": code, "read": code, "find": find, "cherche": find, "search": find,
-         "log": logs, "logs": logs, "journal": logs, "brains": brains, "cerveaux": brains, "cerveau": brains, "help": None, "aide": None}
+         "log": logs, "logs": logs, "job": job, "mission": job, "travail": job, "journal": logs, "brains": brains, "cerveaux": brains, "cerveau": brains, "help": None, "aide": None}
 
 
 def look(q):
