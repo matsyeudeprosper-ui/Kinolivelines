@@ -57,6 +57,11 @@ IMPLIES = {"negotiate": ("contact",)}             # negotiating means talking to
 QUOTE_DAYS = 30
 DEFAULT_H = 14 * 24                               # a grant with no stated duration
 BEFORE_S = 3600                                   # their yes may come up to an hour before the mission record was opened
+# 2026-12-15 (a client's price change waited: she asked at 01:42, Kino was down all night and opened the mission at 08:01 -
+# her own ask was refused as "a yes for something else"): for PUBLISH only (a change to their own thing, nothing to pay), the
+# ask the mission was opened FROM may be older - up to 48 h; the reader is told how old it is and must see that this mission
+# is that very ask. Money, contact, sharing and commitments keep the 1 h rule.
+ORIGIN_S = 48 * 3600
 CHAT_HAS = None                                   # tests may set (uid, cid, quote) -> bool | {"t", "text", "before"}
 JUDGE = None                                      # tests may set (ask: dict) -> {"acts": [...], "amount_eur", ...}
 MISSION = None                                    # tests may set (scope) -> mission dict | None
@@ -154,6 +159,8 @@ A person who asks for a change to THEIR OWN thing (their site, page, document, i
 put it in place there, the way a client's request is a freelancer's go: that ask is a yes to publish it on that place of theirs.
 It is not a yes to anything that binds them or reaches other people - spending, a commitment, contacting someone in their
 name, sharing their details each need their own clear yes.
+If their message was written hours before the mission was opened, it counts only when this mission is exactly what that
+message asked for (the mission was opened from it); a yes they gave for an earlier, different thing does not carry over.
 A general yes, a yes to something else, politeness, or a question is NOT an authorisation. Never fill a gap in their favour.
 JSON only: {"about_this_mission": true|false, "acts": [the kinds they clearly said yes to - maybe none],
 "amount_eur": the highest amount they agreed to spend or commit, or null if they named / accepted none,
@@ -217,8 +224,12 @@ def grant(scope, uid, cid, acts, quote, max_eur=None, fields=(), counterpart="",
                     "never what you think they meant")
         t0 = float(m.get("t") or m.get("created") or ((m.get("hist") or [[0]])[0][0]) or 0)
         t0 = t0 / (1000 if t0 > 1e11 else 1)
+        early_h = None
         if t0 and float(msg["t"]) < t0 - BEFORE_S:
-            return "refused: they wrote that before this mission existed - a yes given for something else is not reused"
+            if set(acts) <= {"publish"} and float(msg["t"]) >= t0 - ORIGIN_S:
+                early_h = round((t0 - float(msg["t"])) / 3600.0, 1)
+            else:
+                return "refused: they wrote that before this mission existed - a yes given for something else is not reused"
         with _LK:
             for sc, G in _j()["grants"].items():
                 if sc != str(scope) and any(g.get("msg") == msg["key"] for g in G):
@@ -227,7 +238,8 @@ def grant(scope, uid, cid, acts, quote, max_eur=None, fields=(), counterpart="",
                           "assistant_proposed_just_before": msg.get("before") or "",
                           "their_message": msg["text"],
                           "claimed": {"acts": acts, "max_eur": max_eur, "counterpart": str(counterpart or ""), "share": fields,
-                                      "hours": until_h}}, scope)
+                                      "hours": until_h},
+                          **({"their_message_written_hours_before_the_mission_was_opened": early_h} if early_h else {})}, scope)
         if not isinstance(verdict, dict):
             return "refused: their yes could not be read right now - nothing is granted on a guess; try again in a moment"
         if verdict.get("about_this_mission") is False:
