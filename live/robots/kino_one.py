@@ -625,6 +625,26 @@ def _join_mail_lines(raw):
     return "\n".join(out)
 
 
+
+def _repeat_of(say, msgs, last=8, at=0.85):
+    """(ratio, time) of one of his last messages that this text copies almost word for word, else None. A plain text
+    comparison of his own words (no meaning read): short words like "ok" are never counted."""
+    import difflib
+    a = " ".join(str(say or "").split()).lower()
+    if len(a) < 40:
+        return None
+    mine = [m for m in (msgs or []) if m.get("role") == "ai" and m.get("text")][-last:]
+    for m in reversed(mine):
+        b = " ".join(str(m.get("text")).split()).lower()
+        if len(b) < 40:
+            continue
+        if len(a) >= 200 and len(b) >= 200 and a[:200] == b[:200]:      # same opening paragraph, word for word
+            return 1.0, time.strftime("%m-%d %H:%M UTC", time.gmtime(float(m.get("t") or 0)))
+        sm = difflib.SequenceMatcher(None, a[:1500], b[:1500], autojunk=False)
+        if sm.quick_ratio() >= at and sm.ratio() >= at:
+            return sm.ratio(), time.strftime("%m-%d %H:%M UTC", time.gmtime(float(m.get("t") or 0)))
+    return None
+
 def parse(raw, partial=False):
     """-> (say, actions, thread): the message he wrote, the actions he asked for, his thread of mind.
     2026-10-26 21:16 (watch): one #pense line, then his thinking went on in plain lines and was SENT ("Also builder pending,
@@ -1452,6 +1472,29 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
                 _log(cid, "OWNCUT", "%d sentence(s) carried another person's mark" % _nc)
         except Exception as e:
             _log(cid, "OWNFAIL", "reply check did not run: %s" % str(e)[:120])
+    if say:                                    # 2026-12-15 (owner, a client chat): with the plan at its weekly limit a small
+        # backup model answered by copying his last message - the client got the same apology + summary 7 times
+        # in 15 hours. A message that is (almost) word for word one he already sent in the last ones does not go out again:
+        # his own idea is dropped; an answer to them is asked again once, then dropped (a copy answers nothing).
+        _dup = _repeat_of(say, chat.get("msgs"))
+        if _dup and not event:
+            _log(cid, "REPEAT", "%.2f same as his message of %s - asked again | %s" % (_dup[0], _dup[1], say[:120]))
+            _n4 = ("Before you send it: this message is word for word one you already sent them. Answer what they just "
+                   "wrote, in new words, with only what is new." if lang == "en" else
+                   "Avant d'envoyer : ce message est mot pour mot un message que tu leur as déjà envoyé. Réponds à ce qu'ils "
+                   "viennent d'écrire, avec des mots neufs et seulement ce qui est nouveau.")
+            _sh4 = _on_screen()
+            raw4 = W.ask_text(sysp, user + "\n\n" + ("YOUR DRAFT: " if lang == "en" else "TON BROUILLON : ") + say + "\n\n" + _n4
+                              + _keep_note(_sh4), model="sonnet", timeout=60, log=log, warm=True)
+            s4, a4, f4 = parse(raw4) if raw4 else ("", [], None)
+            s4 = _after(_sh4, s4)
+            retry = True
+            if s4 and not _repeat_of(s4, chat.get("msgs")):
+                say, acts, fil = s4, a4 or acts, f4 or fil
+                _dup = None
+        if _dup:
+            _log(cid, "REPEAT", "%.2f same as his message of %s - not sent | %s" % (_dup[0], _dup[1], say[:120]))
+            say = ""
     total = time.time() - t0
     try:
         __import__("kino_prelook").done(_plk, say, acts, len(sysp) + len(user))
