@@ -348,6 +348,8 @@ STEP_ST = ("todo", "doing", "done", "blocked", "needs_yes", "skipped", "waiting"
 BY = ("kino", "them", "provider")
 THINK_GAP_H = 12          # a friend turns someone's matter over a couple of times a day at most
 THINK_AFTER_CHANGE_H = 1  # ...or soon after something on it moved
+THINK_IN_TALK_MIN = 5     # 2026-12-15 (Proactive Anticipatory Execution): a need noticed DURING a talk is thought about minutes
+                          # later, so preparation can start while they are still chatting
 MAX_STEPS = 7
 MAX_STEPS_PROJECT = 14
 
@@ -571,13 +573,20 @@ Never invent a provider, a price, an availability or progress. Never mark a step
    "ahead": ["..."], "drop": false}],
  "new": {"key": "...", "need": "...", "goal": "...", "could": "...", "road": "now_free|ask_first|paid|not_kino", "scale": "..."} or null,
  "say": {"about": "b..", "kind": "show|propose|offer|follow_up|ask", "text": "...", "why": "...", "after_h": 0, "look_up": ""} or null,
- "start": {"about": "b..", "step": 0, "what": "..."} or null}
+ "start": {"about": "b..", "step": 0, "what": "..."} or null, "lesson": null}
 
-"start" (owner 12-15: "Kino should not wait for clients - be ahead of them, do things in the background and surprise them with
-good results and next steps already done"): when a step of an agreed plan is Kino's, can move now and is free to do (research,
-writing, a draft, a design, a domain check, preparing a change to their own site), START it now as background work instead of
-waiting to be asked: "what" = the job in one clear line. It is prepared, never published, sent or paid without their yes; the
-result is brought to them when done. Only one at a time; null when nothing is ready or worth doing yet."""
+"start" - ACT, don't only suggest (owner 12-15, Proactive Anticipatory Execution: "Kino is not passive"). A capable friend
+who takes care of things does not wait to be asked for each step: while you talk, you already check, compare, draft, design.
+When a need is real and a step of it is Kino's and can move now, START it as background work: "what" = the job in one clear
+line, "step" = its number in the plan. Good: checking a business name's domains, a private site preview or logo draft, a
+comparison of suppliers or trains with real prices and sources, verified job leads that fit them, a checklist with what depends
+on what. It may be prepared without asking when it is reversible and private (research, comparison, draft, design, preview,
+check); it never publishes, sends in their name, books, buys or commits - those wait for their yes inside the job. Priced work
+becomes a private preview only, never the full paid job before their yes and the price. Doing nothing is also a decision: in
+grief, a hard moment, a confidence, or when they just enjoy talking, being present IS the initiative - start nothing. Don't
+start what they declined or what an earlier initiative showed they did not want; one at a time; null when nothing is ready.
+"lesson": one line, only when YOUR INITIATIVES LATELY and their reaction teach you something about what this person welcomes
+(else null)."""
 
 
 def think_due(uid, now=None):
@@ -592,7 +601,8 @@ def think_due(uid, now=None):
         return now >= float(u["retry_t"])
     last = float(u.get("think_t") or 0)
     moved = max(float(x.get("tu") or 0) for x in op)
-    return now - last >= THINK_GAP_H * 3600 or (moved > last and now - last >= THINK_AFTER_CHANGE_H * 3600)
+    return now - last >= THINK_GAP_H * 3600 or (moved > last and now - last >= THINK_AFTER_CHANGE_H * 3600) or \
+        (moved > last and now - moved < 3600 and now - last >= THINK_IN_TALK_MIN * 60)
 
 
 def _thinkable(x):
@@ -630,8 +640,9 @@ def view(uid, n=8):
     return "\n".join(out)
 
 
-AHEAD_USES = ("write", "search", "create", "domain_check", "website")   # free work he can prepare without their yes
-AHEAD_PER_DAY = 2
+PREP_USES = ("write", "search", "create", "domain_check")   # reversible, private preparation: no yes needed
+AGREED_USES = ("website",)        # preparing a change to their own site: only inside a plan they agreed
+AHEAD_PER_DAY = 3
 
 
 def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
@@ -646,23 +657,32 @@ def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
     if not isinstance(s, dict) or not uid or not cid:
         return ""
     it = next((x for x in items(uid) if x.get("id") == str(s.get("about") or "")), None)
-    if it is None or it.get("status") not in ("accepted", "doing") or it.get("paused") or it.get("archived"):
-        return ""
+    if it is None or it.get("status") not in OPEN or it.get("paused") or it.get("archived") or \
+            it.get("scale") in ("chat", "topic"):
+        return ""                                     # passing talk / a topic they enjoy: nothing to build
+    agreed = it.get("status") in ("accepted", "doing", "attempted")
     try:
         n = int(s.get("step"))
     except Exception:
         return ""
     st = next((x for x in next_steps(it) if x.get("n") == n), None)
-    if st is None or st.get("by") != "kino" or st.get("status") != "todo" or st.get("mission") \
-            or st.get("uses") not in AHEAD_USES:
+    if st is None or st.get("by") != "kino" or st.get("mission"):
         return ""
-    if st.get("offer"):
-        try:
+    uses = st.get("uses")
+    preview = False
+    if uses in PREP_USES and st.get("status") == "todo":
+        pass
+    elif uses in PREP_USES and st.get("status") == "needs_yes" and st.get("offer"):
+        preview = True                                # priced work: a private preview / draft only, the full job waits for
+        try:                                          # their yes and the price (no surprise charge, no free full job)
             import kino_economy as _KE
-            if not _KE.guest(uid):
-                return ""
+            preview = not _KE.guest(uid)
         except Exception:
-            return ""
+            pass
+    elif uses in AGREED_USES and agreed and st.get("status") == "todo":
+        pass
+    else:
+        return ""
     u = (kino_state.read(BOARD, default=dict) or {}).get(uid) or {}
     T = [float(x) for x in u.get("ahead_t") or [] if now - float(x) < 86400]
     if len(T) >= AHEAD_PER_DAY:
@@ -673,8 +693,12 @@ def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
         if m and m.get("ahead") and m.get("status") in _KM.OPEN:
             return ""                                 # one ahead-job at a time per person
     what = _clean(s.get("what"), 300) or st["step"]
-    what = ("%s - started on my own, ahead of them, from our agreed plan (%s, step: %s). Prepare it fully; publish, send or "
-            "pay nothing without their yes; bring them the result and the next step." % (what, it.get("name") or it.get("need") or "", st["step"]))
+    what = ("%s - started on my own initiative while we talk, ahead of them (%s; step: %s). %sDo it for real and check it; "
+            "publish, send, book or pay nothing without their yes. When done, bring it to them like a friend who got it ready: "
+            "show the real thing (link, file, image, sources), say in a line what you checked, and the next step you see."
+            % (what, it.get("name") or it.get("need") or "", st["step"],
+               "PREVIEW ONLY - a private draft to show them; the full work is paid and waits for their yes and the price. "
+               if preview else ""))
     mid = (create or _KM.create)(uid, cid, what, lang=lang)
     if not mid:
         return ""
@@ -686,6 +710,9 @@ def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
     def f(d):
         uu = d.setdefault(uid, {})
         uu["ahead_t"] = (T + [now])[-6:]
+        uu["ahead_hist"] = ((uu.get("ahead_hist") or []) + [{"t": int(now), "mid": mid, "bid": it["id"], "n": n,
+                                                             "what": _clean(s.get("what") or st["step"], 160),
+                                                             "preview": preview}])[-12:]
         for x in uu.get("items") or []:
             if x.get("id") == it["id"]:
                 _link_step(x, n, mid)
@@ -694,6 +721,29 @@ def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
                         y["status"] = "doing"
     kino_state.update(BOARD, f, default=dict)
     return mid
+
+
+def initiatives_view(uid, now=None):
+    """2026-12-15: his recent initiatives with what really became of them (job state from the job itself) and the lessons
+    he drew - read by the planner so he learns which initiatives were welcome, ignored or unwanted"""
+    now = now or time.time()
+    u = (kino_state.read(BOARD, default=dict) or {}).get(uid) or {}
+    out = []
+    try:
+        import kino_missions as _KM
+    except Exception:
+        _KM = None
+    for h in (u.get("ahead_hist") or [])[-6:]:
+        m = _KM.get(h.get("mid")) if _KM else None
+        st = (m or {}).get("status") or "gone"
+        out.append("- %s ago: %s -> job %s" % (_ago_h(now - float(h.get("t") or now)), h.get("what"), st))
+    for l_ in (u.get("ahead_lessons") or [])[-6:]:
+        out.append("- lesson: " + str(l_.get("text") if isinstance(l_, dict) else l_))
+    return "\n".join(out)
+
+
+def _ago_h(s):
+    return ("%d min" % (s / 60)) if s < 5400 else ("%.0f h" % (s / 3600)) if s < 172800 else ("%.0f days" % (s / 86400))
 
 
 def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models=("sonnet", "haiku"), cid="", lang="fr"):
@@ -711,10 +761,12 @@ def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models
         cap = "(capabilities unreadable - plan only talking, writing and searching)"
     pw = "; ".join("%s=%s EUR (%s)" % (k, v["eur"], (v.get("en") or "")[:40]) for k, v in list(_offers().items())[:40])
     msg = ("WHAT KINO KNOWS ABOUT THEM:\n%s\n\nTHEIR LAST TALK (latest last):\n%s\n\nTHEIR LIFE BOARD:\n%s\n\n"
-           "WHAT KINO ALREADY INTENDS TO TELL THEM:\n%s\n\nWHAT KINO REALLY CAN DO:\n%s\n\nKINO'S PRICED WORK (catalogue):\n%s\n\n"
+           "WHAT KINO ALREADY INTENDS TO TELL THEM:\n%s\n\nYOUR INITIATIVES LATELY (what became of them - read their reaction in "
+           "the talk):\n%s\n\nWHAT KINO REALLY CAN DO:\n%s\n\nKINO'S PRICED WORK (catalogue):\n%s\n\n"
            "Now: %s UTC. JSON only." % (
                str(about or "(little)")[:2500], str(last_talk or "(none)")[-3000:], view(uid) or "(empty)",
-               str(intends or "(nothing)")[:800], cap, pw or "(none)", time.strftime("%a %d/%m %H:%M", time.gmtime(now))))
+               str(intends or "(nothing)")[:800], initiatives_view(uid, now) or "(none yet)", cap, pw or "(none)",
+               time.strftime("%a %d/%m %H:%M", time.gmtime(now))))
     try:
         j = W.ask_json(THINK_SYSTEM, msg, models=models, timeout=90, log=log, warm=False)
     except Exception:
@@ -724,6 +776,12 @@ def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models
         kino_state.update(BOARD, lambda d: d.setdefault(uid, {}).__setitem__("retry_t", now + 3600), default=dict)
         return False
     apply_think(uid, j, now)
+    _ls = _clean(j.get("lesson"), 200) if isinstance(j.get("lesson"), str) else ""
+    if len(_ls) >= 12:
+        def _lf(d):
+            uu = d.setdefault(uid, {})
+            uu["ahead_lessons"] = ((uu.get("ahead_lessons") or []) + [{"t": int(now), "text": _ls}])[-8:]
+        kino_state.update(BOARD, _lf, default=dict)
     if cid and j.get("start"):
         try:
             _mid = start_ahead(uid, cid, j, lang=lang, now=now)

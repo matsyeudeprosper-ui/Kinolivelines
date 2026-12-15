@@ -29621,13 +29621,16 @@ def _urge_tick():
                         finally:
                             _INTENT_BUSY.pop(p, None)
                     threading.Thread(target=_lv, daemon=True).start()
-                elif not _INTENT_BUSY.get(pm) and lu and time.time() - lu < _KIt.LIFE_KNOWN_D * 86400 \
+                # 2026-12-15 (owner: Proactive Anticipatory Execution - "Kino must not wait for instructions"): his planning
+                # is no longer last in the chain above (a due harvest starved it for hours) - it has its own turn, and a need
+                # noticed DURING a talk is thought about minutes later (kino_board.think_due), so work can start while they chat
+                if not _INTENT_BUSY.get(pm + "#plan") and lu and time.time() - lu < _KIt.LIFE_KNOWN_D * 86400 \
                         and __import__("kino_board").think_due(uid, now):
                     # 2026-12-10 (owner: "keep thinking about users' objectives outside conversations ... let his intelligence
                     # decide what deserves attention, when to investigate, when to speak and when to remain silent"): his quiet
                     # thinking about their board - goals, plans with dependencies, what lies ahead; at most one thing he
                     # chose to bring goes into his intentions (same ripening, fading and restraint as every intention)
-                    _INTENT_BUSY[pm] = True
+                    _INTENT_BUSY[pm + "#plan"] = True
 
                     def _tk(p=pm, M=M, uid=uid, ow=ow, c=c, _cid=cid):
                         try:
@@ -29653,7 +29656,7 @@ def _urge_tick():
                             else:
                                 _KIt._log("%s PLAN thought, nothing to bring" % p)
                         finally:
-                            _INTENT_BUSY.pop(p, None)
+                            _INTENT_BUSY.pop(p + "#plan", None)
                     threading.Thread(target=_tk, daemon=True).start()
             except Exception:
                 pass
