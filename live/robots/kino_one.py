@@ -1304,6 +1304,13 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
             P.append(_KIn.block())
         except Exception:
             pass
+        try:                                   # 2026-12-15: what waits for the owner's yes (with its text) and what really went out
+            import kino_hands as _KHo
+            _ob = _KHo.owner_block()
+            if _ob:
+                P.append(_ob)
+        except Exception:
+            pass
         try:                                   # 2026-12-07 (roadmap 2.3): one ranked list over everything his engines found
             import kino_radar as _KRd
             _rb = _KRd.block()

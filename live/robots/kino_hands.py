@@ -184,6 +184,34 @@ def requests(status=None):
     return [r for r in _rload() if status is None or r["status"] == status]
 
 
+def owner_block(now=None, hours=36):
+    """2026-12-15 (watch: asked about a held draft, he said he could not see it and missed one sent that day): for the
+    owner's chat - what waits for the owner's yes, with the text, and what his requests sent lately. Read-only."""
+    now = now or time.time()
+    try:
+        R = _rload()
+    except Exception:
+        return ""
+    wait = [r for r in R if r.get("status") == "waiting"][-6:]
+    sent = [r for r in R if r.get("result") == "sent" and now - float(r.get("done_t") or 0) < hours * 3600][-8:]
+    if not wait and not sent:
+        return ""
+    P = ["YOUR REQUESTS TO THE OWNER (from your own request book - this is what really happened, trust it over memory):"]
+    for r in wait:
+        txt = r.get("command") or r.get("what") or ""
+        try:
+            c = json.loads(txt)
+            txt = "to %s | %s | %s" % (c.get("to", ""), c.get("subject", ""), str(c.get("body", "")).replace("\n", " "))
+        except Exception:
+            pass
+        P.append("- WAITING for his yes [%s, %s]: %s" % (r.get("id"), r.get("kind"), txt[:900]))
+    for r in sent:
+        P.append("- SENT %s: %s" % (time.strftime("%d/%m %H:%M UTC", time.gmtime(float(r["done_t"]))), (r.get("what") or "")[:160]))
+    P.append("A waiting one is not sent. If it needs changing, write the corrected one as a new request and tell him which "
+             "old one to refuse.")
+    return "\n".join(P)
+
+
 def decide(rid, yes, by="owner", note=""):
     """the owner's answer; an approved admin command is run by the app (as administrator) and the result kept"""
     with _LK:

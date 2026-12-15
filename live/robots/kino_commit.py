@@ -1600,7 +1600,15 @@ def owed_steps():
             # reasonable recovery capacity ... commitments extending across several days"): every piece due in the next
             # 36 h is held back whole (its verification is in its steps), plus a recovery margin for a failed sitting
             _h = time.time() + COMMIT_HORIZON_S
-            n = int(sum(r["steps"] for r in book() if (r["by"] or r["when"]) < _h) * RECOVERY + 0.999)
+            # 2026-12-15 (First Cash audit): a piece more than a week late, or a test account's piece more than a day late,
+            # no longer holds today's room back (it stays in his book and his prompt - only the reserve skips it)
+            import kino_state as _kst
+            _now = time.time()
+
+            def _holds(r):
+                late = _now - (r["by"] or r["when"])
+                return late < (86400 if _kst.is_test_uid(r.get("uid") or "") else 7 * 86400)
+            n = int(sum(r["steps"] for r in book() if (r["by"] or r["when"]) < _h and _holds(r)) * RECOVERY + 0.999)
             if BLIND["ledger"] or BLIND["jobs"]:
                 n = max(n, _OWED.get("good", 10 ** 4))
             else:
