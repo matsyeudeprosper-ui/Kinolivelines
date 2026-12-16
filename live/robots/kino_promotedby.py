@@ -146,16 +146,20 @@ def brief(cid):
         return "no such campaign: %s" % cid
     keys = ("name", "url", "tagline", "description", "audience", "geography", "language", "hangouts", "goals", "disallowed",
             "freedom", "tone", "brand_notes")
-    L = ["campaign %s" % o["id"]] + ["%s: %s" % (k, str(o.get(k))[:1200]) for k in keys if o.get(k)]
-    L.append("allowed: " + ", ".join(str((a or {}).get("key")) for a in o.get("allowed_activities") or []))
+    # 2026-12-16 (owner review B pt6, seen 02:35 UTC: "the brief was cut off before its rules and proof requirements" - his
+    # step view keeps the start of a long result): what decides (pay, budget, what is allowed, the refusal rules) comes
+    # first, the product's own description after it.
+    L = ["campaign %s" % o["id"]]
     L.append("rates (USD per accepted result): " + ", ".join("%s %.0f" % (k, int(v) / 100.0) for k, v in (o.get("rates") or {}).items()))
-    L.append("assets: " + "; ".join("%s %s" % (a.get("label"), a.get("url")) for a in o.get("assets") or [] if isinstance(a, dict)))
     L.append("budget still free: %.2f USD, ends %s" % (int(o.get("available_cents") or o.get("remaining_cents") or 0) / 100.0,
                                                      time.strftime("%Y-%m-%d", time.gmtime(float(o.get("ends_at") or 0) / 1000))))
+    L.append("allowed: " + ", ".join(str((a or {}).get("key")) for a in o.get("allowed_activities") or []))
     L.append("platform rules that refuse at once: no own-domain posts, real traffic sites only (Tranco top 1M), no paste or "
              "throwaway pages, integration = public PR of 20+ code lines on the product's repo or a 100+ star project, X/Bluesky "
              "need 100+ followers and 30+ day accounts, HN / Stack Overflow / dev.to do not allow AI-written promotion, one "
              "result per venue per campaign. Disclose paid placement. Check first with promo_check (dry run).")
+    L += ["%s: %s" % (k, str(o.get(k))[:1200]) for k in keys if o.get(k)]
+    L.append("assets: " + "; ".join("%s %s" % (a.get("label"), a.get("url")) for a in o.get("assets") or [] if isinstance(a, dict)))
     return "\n".join(L)
 
 
