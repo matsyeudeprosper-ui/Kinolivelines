@@ -4109,12 +4109,21 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         except Exception:
             rec["src"] = "?"
 
+        _tst = ""
+        try:                                   # 2026-12-16 (owner pt 2: separate testing from genuine work): a sitting for a
+            import kino_missions as _KMt, kino_state as _KSt   # test account is counted apart
+            _uids = [(_KMt.get(x) or {}).get("uid") for x in (getattr(_KMt._SES, "jobs", None) or ())]
+            if rec.get("care") in ("missions", "quick") and _uids and all(_KSt.is_test_uid(u) for u in _uids if u):
+                _tst = ":test"
+        except Exception:
+            pass
+
         def f(d):
             d.setdefault("sessions", []).append(rec)
             try:                               # 2026-12-15 (First Cash audit): the day's count by care survives the trim below
                 _dc = d.setdefault("day_count", {}).setdefault(rec.get("day") or "?", {})   # (the trial report read the
                 _ck = "%s/%s" % (rec.get("care") or "free", "ran" if rec.get("steps") else (
-                    "noroom" if str(rec.get("summary") or "").startswith("NOT STARTED") else "empty"))   # 12-16: refused != empty   # last-60 buffer)
+                    "noroom" if str(rec.get("summary") or "").startswith("NOT STARTED") else "empty")) + _tst   # 12-16: refused != empty   # last-60 buffer)
                 _dc[_ck] = _dc.get(_ck, 0) + 1
                 for _k in sorted(d["day_count"])[:-30]:
                     del d["day_count"][_k]

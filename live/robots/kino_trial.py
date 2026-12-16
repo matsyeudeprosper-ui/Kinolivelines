@@ -412,7 +412,7 @@ def _work(day):
                                                        REAL if m.get("paid") else LIVE_T))
     _dc = ((_j("kino_work.json") or {}).get("day_count") or {}).get(day)
     if _dc:                                    # 2026-12-15: the day's own counter (care/ran|empty), not the trimmed buffer
-        L.append("- Work sessions today: %d (by care, ran = at least one step done): %s %s" % (sum(_dc.values()), ", ".join(
+        L.append("- Work sessions today: %d (by care; ran = at least one step done, noroom = refused by the hourly call quota before any step, :test = for test accounts only): %s %s" % (sum(_dc.values()), ", ".join(
             "%s %d" % kv for kv in sorted(_dc.items(), key=lambda kv: -kv[1])), LIVE_T))
     else:
         W = _vals((_j("kino_work.json") or {}).get("sessions"))
