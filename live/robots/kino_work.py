@@ -4016,7 +4016,8 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             d.setdefault("sessions", []).append(rec)
             try:                               # 2026-12-15 (First Cash audit): the day's count by care survives the trim below
                 _dc = d.setdefault("day_count", {}).setdefault(rec.get("day") or "?", {})   # (the trial report read the
-                _ck = "%s/%s" % (rec.get("care") or "free", "ran" if rec.get("steps") else "empty")   # last-60 buffer)
+                _ck = "%s/%s" % (rec.get("care") or "free", "ran" if rec.get("steps") else (
+                    "noroom" if str(rec.get("summary") or "").startswith("NOT STARTED") else "empty"))   # 12-16: refused != empty   # last-60 buffer)
                 _dc[_ck] = _dc.get(_ck, 0) + 1
                 for _k in sorted(d["day_count"])[:-30]:
                     del d["day_count"][_k]

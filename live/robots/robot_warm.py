@@ -328,6 +328,17 @@ def _budget_ok(log=None):
     return n < cap and fails < BG_FAIL_PAUSE[0]
 
 
+def bg_room(test=False):
+    """2026-12-16 (owner: 83 empty mission sittings - 'Kino should know whether a job is actionable before allocating
+    resources'): is there room in the hourly background quota right now - for a test account's work (test=True, its share)
+    or for anyone. Read before a sitting claims its jobs, so a sitting never opens only to have its first call refused."""
+    now = time.time()
+    with _LOCK:
+        n = sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2])
+        fails = sum(1 for h in _HIST if not h[1] and now - h[0] < BG_FAIL_PAUSE[1])
+    return n < BG_MAX_PER_HOUR * (BG_TEST_SHARE if test else 1) and fails < BG_FAIL_PAUSE[0]
+
+
 def budget_state():
     ok = _budget_ok()                        # takes the lock itself - never inside it (a plain Lock is not re-entrant)
     now = time.time()
@@ -1276,6 +1287,7 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
                 {"t": int(time.time()), "m": model, "usd": 0, "tag": os.path.basename(log) if log else "", "skip": "budget"}) + "\n")
         except Exception:
             pass
+        _TL.last_skip = (time.time(), "the hourly background quota is full (its own refusal, not an empty answer)")   # 12-16
         return None
     sp, h = _sysfile(system)
     key = h + model

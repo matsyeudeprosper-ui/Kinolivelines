@@ -3099,6 +3099,15 @@ def session_open(split=False):
     -> it takes the first half, so the second sitting can work the same person's other jobs side by side.
     The person stays the sitting's privacy screen: it never sees or touches anyone else's jobs."""
     D = _order(due())
+    try:                                       # 2026-12-16 (owner: 69% of mission sittings were empty - their first call was
+        import robot_warm as _RWq              # refused by the hourly background quota): a job no call could serve now is
+        import kino_state as _KSq              # not claimed; it stays due and is taken when room comes back
+        if not _RWq.bg_room(test=False):
+            D = []
+        elif not _RWq.bg_room(test=True):
+            D = [m for m in D if not _KSq.is_test_uid(m.get("uid") or "")]
+    except Exception:
+        pass
     now = time.time()
     tok = _sit_token()
 
