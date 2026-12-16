@@ -538,6 +538,12 @@ def acts_check(j, gives):
                 ext.append("FILES ALREADY IN THEIR CHAT FOR THIS JOB (the app put them there): " + ", ".join(fs[-8:]))
         except Exception:
             pass
+        try:                                     # 2026-12-16 (owner #7): every job of this person, not only this one - a
+            _evl = _KMa.evidence_line(m.get("uid"))  # claim about a sibling job was judged without its record (12-15)
+            if _evl:
+                ext.append(_evl)
+        except Exception:
+            pass
         if gives:
             ext.append("FILES HANDED OVER WITH THIS MESSAGE (checked, they reach the chat with it): " +
                        ", ".join(os.path.basename(g) for g in gives))

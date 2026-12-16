@@ -2116,6 +2116,74 @@ def level_of(m):
     return lv
 
 
+RUNGS = ("nothing yet", "prepared", "completed", "verified", "queued for their chat", "held for their return", "reported in their chat",
+         "delivered in their chat", "seen by them")
+
+
+def evidence_rung(m, msgs=None):
+    """2026-12-16 (owner #7 "his words must reflect verified operational reality"; 12-15 a queued word the app then held was
+    read as "already in your chat"): ONE answer, read only from structured records, to "how far did this job's result really
+    get?" - shared by the chat prompt (chat_line), the claim check (kino_work.acts_check) and the desk. -> (rung, proof).
+    prepared = something exists (a file, a log step) | completed = he closed it | verified = an independent look saw it |
+    queued / held = words on their way or kept back | delivered = a report or a file of the job proven in their chat (rid
+    landed / file message) | seen = they opened the chat after it landed. Never raises."""
+    m = m or {}
+    mid = m.get("id") or ""
+    rung, proof = "nothing yet", "no step logged"
+    try:
+        L = m.get("log") or []
+        if L or os.path.isdir(os.path.join(HERE, "jobs", mid)):
+            rung, proof = "prepared", "work logged (%d steps)" % len(L)
+        if m.get("status") == "done":
+            rung, proof = "completed", "closed by him"
+        if (m.get("level") or "") in ("verified", "fulfilled", "delivered"):
+            rung, proof = "verified", "independent look: %s" % m.get("level")
+        _H = [h for h in m.get("held_tells") or [] if h.get("state") in ("pending", "queued", "held")]
+        if _H:
+            rung, proof = ("held for their return", "%d word(s) kept back, not told yet" % len(_H))
+        if msgs is None:
+            try:
+                msgs = json.load(open(os.path.join(HERE, "chats", m.get("cid", "") + ".json"), encoding="utf-8")).get("msgs") or []
+            except Exception:
+                msgs = []
+        fs = [x for x in msgs if x.get("role") == "file" and x.get("for_mission") == mid]
+        land = delivered(mid)
+        t_user = max([float(x.get("t") or 0) for x in msgs if x.get("role") == "user"] or [0.0])
+        extra = []
+        if land:
+            extra.append("a report of this job landed in their chat (a report is the result only if it carried it)")
+        if fs:
+            t_in = max(float(x.get("t") or 0) for x in fs)
+            rung, proof = "delivered in their chat", "%d file(s) of this job in their chat: %s" % (
+                len(fs), ", ".join(str(x.get("name") or "?")[:40] for x in fs[-3:]))
+            if t_user > t_in:
+                rung, proof = "seen by them", proof + " - they wrote after it"
+        elif land and not _H and rung != "verified":
+            rung = "reported in their chat"
+            proof = "progress/report words landed, no file"
+        elif not _H and not land and any(x.get("kind") == "tell" for x in L[-6:]):
+            rung, proof = "queued for their chat", "sent to the app, not yet proven in their chat"
+        if _H and rung not in ("held for their return",):
+            extra.append("%d later word(s) kept back, not told yet" % len(_H))
+        if rung == "reported in their chat":
+            extra = [x for x in extra if not x.startswith("a report of this job landed")]
+        if extra:
+            proof += "; " + "; ".join(extra)
+    except Exception as e:
+        proof = "evidence not read (%s)" % str(e)[:40]
+    return rung, proof
+
+
+def evidence_line(uid):
+    """every job of this person with its evidence rung - for any faculty about to speak of their work"""
+    out = []
+    for m in (for_uid(uid) or [])[-8:]:
+        r, p = evidence_rung(m)
+        out.append("%s \"%s\": %s (%s)" % (m.get("id"), str(m.get("what") or "")[:70], r, p))
+    return ("WHAT REALLY REACHED THEM, per job (from the app's records - speak of a result only up to its rung; prepared is "
+            "not sent, queued is not received): " + " | ".join(out)) if out else ""
+
+
 def success(m):
     """a job counts as a success ONLY when an independent look saw it (verified / fulfilled / delivered) and it is closed done.
     'done' on his own word is not a success."""
@@ -3832,4 +3900,5 @@ def chat_line(uid):
                                             (", last: " + m["log"][-1]["text"][:140]) if m["log"] else
                                             (" - JUST RECEIVED, starts within minutes (nothing found or sent yet - say what comes "
                                              "next and when, never that it is done)" if m["status"] in OPEN else ""),
-                                            _nx(m) + ((" | " + time_block(m) + terms_line(m)) if m["status"] in OPEN else "")) for m in ([x for x in M if x["status"] in OPEN] + _ended[-3:])[:8])
+                                            _nx(m) + ((" | " + time_block(m) + terms_line(m)) if m["status"] in OPEN else "")
+                                            + " | EVIDENCE: %s (%s)" % evidence_rung(m)) for m in ([x for x in M if x["status"] in OPEN] + _ended[-3:])[:8])
