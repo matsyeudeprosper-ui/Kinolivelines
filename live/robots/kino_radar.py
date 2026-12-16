@@ -797,6 +797,41 @@ def summary():
     return by
 
 
+def journey(o, now=None):
+    """2026-12-16 (owner review C pt3: an interesting platform, a historical, an active, a funded, an eligible, a completable
+    and a payable opportunity "are not equivalent" - judge the whole way to the money before spending on it): each step from
+    the facts already recorded -> (steps [(name, True/False/None, why)], the first step not proven yes)"""
+    now = now or time.time()
+    age = (now - float(o.get("posted") or o.get("first") or now)) / 86400
+    st, fund = str(o.get("src_status") or ""), str(o.get("funding") or "")
+    active = (False, "closed: " + o.get("status", "")) if o.get("status") != "open" else \
+        (False, "posted %d days ago" % age) if age > 180 else (True, "")
+    if fund.startswith("lapsed"):
+        funded = (False, fund)
+    elif fund in ("escrowed", "funded"):
+        funded = (True, fund)
+    elif o.get("budget"):
+        funded = (None, "a budget is named, not held")
+    else:
+        funded = (None, "no budget known: ask it")
+    elig = (False, o.get("may_why") or "not eligible") if (o.get("eligible") is False or o.get("may") is False) else \
+        (True, "") if o.get("may") is True else (None, o.get("may_why") or "where you may answer is not confirmed")
+    doable = {True: (True, ""), False: (False, "judged beyond you")}.get(o.get("feasible"), (None, "not judged yet"))
+    if o.get("division") == "funded_work":
+        payable = (True, "platform account ready") if o.get("may") is True else (False, o.get("may_why") or "no payout account")
+    else:
+        payable = (True, "your own payment link")
+    steps = [("active", ) + active, ("funded", ) + funded, ("eligible", ) + elig, ("doable", ) + doable, ("payable", ) + payable]
+    gap = next((x for x in steps if x[1] is not True), None)
+    return steps, gap
+
+
+def _journey_txt(o):
+    steps, gap = journey(o)
+    return " ".join("%s %s" % (n, {True: "yes", False: "NO", None: "?"}[v]) for n, v, _ in steps) + \
+        (" - first gap: %s (%s)" % (gap[0], gap[2]) if gap else " - the whole way to the money is clear")
+
+
 def block():
     """for the owner's chat (next to his income block): where real work could come from, ranked by expected net"""
     by = summary()
@@ -806,8 +841,8 @@ def block():
     line = "YOUR OPPORTUNITY RADAR (one list over everything your engines found; ranked by expected net, never by count): " + \
         "; ".join("%s %d open (%d asked for)" % (k, v["open"], v["asked"]) for k, v in by.items()) + "."
     if q:
-        line += " Best now: " + " | ".join("%s ~%.2f USD expected - %s - next: %s" % (
-            o["source"], o.get("ev", 0), o["title"][:60], o.get("next", "")) for o in q)
+        line += " Best now: " + " | ".join("%s ~%.2f USD expected - %s - next: %s - way to the money: %s" % (
+            o["source"], o.get("ev", 0), o["title"][:60], o.get("next", ""), _journey_txt(o)) for o in q)
     if os.path.exists(HUNT_PAUSE):
         line += " Business hunting is paused by the owner: you only look, you do not reach out."
     return line
