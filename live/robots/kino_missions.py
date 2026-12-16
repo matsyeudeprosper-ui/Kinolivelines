@@ -3902,6 +3902,14 @@ def block(limit=6, only=None):
                     "%s (%s)" % (f.get("road") or "?", f.get("why")) for f in m["failed"][-5:])
             if not m.get("objective"):
                 _adp += "\n  (no objective written yet: in your mission action give \"objective\" and \"done_when\")"
+            try:                               # 2026-12-16 (owner programme pt 6, completion instinct): where THIS job really
+                _rr, _rp = evidence_rung(m, (_c.get("msgs") or []) if isinstance(_c, dict) else None)   # stands, on one
+                _adp += ("\n  WHERE IT REALLY STANDS: %s (%s)%s. Thinking, researching, progress, finished, delivered, opened "
+                         "and paid are different rungs - before this sitting ends, know what done means here, what remains, "
+                         "the next action, whether it can happen now, and whether it is still wanted." % (
+                             _rr, _rp[:200], "; paid" if m.get("paid") else ""))
+            except Exception:
+                pass
             try:                               # 12-11 (owner point 5): rows of the tables they sent missing from his result
                 _rc = __import__("kino_deliverable").job_rows_check(m)
                 if _rc and not _rc["ok"]:
