@@ -952,6 +952,22 @@ def stock_photos(q, n=12):
     return out[:n]
 
 
+def _open_offer(ids):
+    """12-16 (programme pt 3, completion): the written price offer still open for this customer, with its date - so a
+    quiet week after a price is visible as such"""
+    try:
+        D = _j(os.path.join(HERE, "kino_deals.json"), {}) or {}
+        ids = set(ids or [])
+        o = [x for x in D.get("offers") or [] if x.get("key") in ids and not x.get("deal")]
+        if not o:
+            return ""
+        o = max(o, key=lambda x: float(x.get("sent_t") or 0))
+        return ", open offer %s %s sent %s, no written yes" % (o.get("price"), o.get("currency") or "",
+                                                              time.strftime("%d/%m", time.gmtime(float(o.get("sent_t") or 0))))
+    except Exception:
+        return ""
+
+
 # ------------------------------------------------------------------ what he sees at his desk
 def block():
     d = _j(STORE, {"items": []})["items"]
@@ -970,7 +986,9 @@ def block():
         if _wm:
             L.append("WARM CUSTOMERS FIRST (they wrote to you; answer and move each one forward before any new cold email - read "
                      "their last mail, agree scope and price in writing, never assume a yes is a price): " + " | ".join(
-                         "%s <%s> [%s] %s" % (r["name"], r["email"], r["bucket"], r["notes"][-220:]) for r in _wm))
+                         "%s <%s> [%s, last move %s, %.0f days ago%s] %s" % (
+                             r["name"], r["email"], r["bucket"], time.strftime("%d/%m", time.gmtime(r["last"])),
+                             (time.time() - r["last"]) / 86400, _open_offer(r.get("ids")), r["notes"][-220:]) for r in _wm))
     except Exception:
         pass
     if act:
