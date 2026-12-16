@@ -16124,6 +16124,7 @@ def _one_fresh(user, c, slim=False):
             _eb = _KEb.block(_person(uid), max(float((c.get("auto_trade") or {}).get("t") or 0), time.time() - 12 * 3600))
             if _eb:
                 L.append(_eb)
+        _mk("7ent")                                    # 12-16 latency audit: mark 7 (median 7 s) split - entries vs wisdom
         import kino_wisdom as _KWs                     # what many people taught him, nobody in it
         _ws = _KWs.block(str((next((m for m in reversed(c.get("msgs") or []) if m.get("role") == "user"), None) or {}).get("text") or "") + " ",
                          "en" if c.get("lang") == "en" else "fr")     # 12-07: by meaning, on the primed cue (their last message)
