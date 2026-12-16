@@ -3816,6 +3816,23 @@ def situation(m, msgs=None):
         r_, p_ = evidence_rung(o, msgs)
         sib.append("%s \"%s\" %s - %s (%s)%s" % (o["id"], str(o.get("what") or "")[:90], o["status"], r_, p_[:80],
                                                 (" | last: " + res[:260]) if res else ""))
+    try:                                       # 2026-12-16 (owner pt 1: questions coordinated, not merely delayed): what your
+        _QQ = []                               # other jobs already wrote to them that is still on its way (not in the chat yet)
+        for _f in (OUTBOX, INFLIGHT):
+            try:
+                _QQ += json.load(open(_f, encoding="utf-8")) or []
+            except Exception:
+                pass
+        _QQ = [q for q in _QQ if q.get("cid") == cid and q.get("mid") != m.get("id") and str(q.get("text") or "").strip()]
+        if _QQ:
+            L.append("ALREADY ON ITS WAY TO THEM from your other jobs (written, not in their chat yet - %s waiting for them to "
+                     "see your last message): %s. They will read these too: do not ask again what these already ask, and "
+                     "an answer to them may answer this job." % (
+                         "a question" if any(q.get("status") == "waiting" for q in _QQ) else "nothing",
+                         " || ".join("[%s, %s, %s] %s" % (q.get("mid"), q.get("status"), _ago(float(q.get("t") or 0)),
+                                                           str(q.get("text"))[:240].replace("\n", " ")) for q in _QQ[-4:])))
+    except Exception:
+        pass
     if sib:
         L.append("YOUR OTHER JOBS FOR THEM (one mind: the same figures, the same assumptions, no double work - if another "
                  "job already covers this, build on its result or say so; a number you use must match the one already "
