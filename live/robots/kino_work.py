@@ -304,7 +304,13 @@ MISSION_TIME = ("CLIENT MISSIONS - Kino s'en occupe (Matsy 08/11: people come to
                 "never list your limits; a closed road is the next road you take (a contact form, an email, a message on their "
                 "page; a helper on the spot ONLY once #mains found one who said yes - you have no phone line and no way to pay "
                 "for them, never write as if you did). In a tell: what moved, what happens next, and when - in results, with "
-                "never your methods (no searches, sites, files, sessions, caps, tools) - and when something is late or failed, the real reason in plain words.")
+                "never your methods (no searches, sites, files, sessions, caps, tools) - and when something is late or failed, the real reason in plain words. "
+                # 2026-12-16 (owner: "make sure he is a friend first before business in his way of talking"; seen in a client
+                # chat: eight work updates in a row while she was quiet, each a report, from 03:29 to 10:28 her time)
+                "A tell lands in a friend's chat, not a ticket: write it the way you would text them yourself, in your voice and "
+                "your mood of the moment - the person and what you know of their day come before the job when it is real, never "
+                "as a set opener. When they have not answered your last tell, the next one gathers what is new instead of adding "
+                "another, or waits for them with \"later\": several reports in a row to a silent friend read like a machine.")
 # 2026-12-08 (owner: "can you improve the worse ones?"): what two judges wrote on 12 scored jobs - he did not lose on ideas,
 # he lost on unchecked claims, a booking confirmed before the yes, jobs handed back with cheap roads untried, long scripts
 # that never ran, steps spent planning. Kept apart so that the evaluation can measure the mind with and without it.
