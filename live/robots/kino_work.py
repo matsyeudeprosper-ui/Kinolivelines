@@ -1879,7 +1879,8 @@ You can make things public on your own, under your own name, with nobody approvi
   bounty_take ("id"), bounty_pr ("id", "title", "body"), bounty_drop ("id", "why"): your paid code work (Matsy 09/12) - the
   app puts a qualified bounty's code in your job folder, then opens your pull request (it says you are an AI) when you are done.
   promo_campaigns, promo_brief ("id"), promo_check / promo_submit ("campaign", "activity", "url", "summary", "cents", "title"),
-  promo_issue ("campaign", "repo" owner/name, "issue" number, "why"), promo_status: promotedby.ai, funded promotion campaigns
+  promo_issue ("campaign", "repo" owner/name, "issue" number, "why"), promo_pass ("campaign", "why" = the precise blocker: your
+  decision that you cannot do it now, kept for later sittings), promo_status: promotedby.ai, funded promotion campaigns
   paid in USDC when a human accepts the result (Matsy 15/12). check = dry run, nothing sent; the summary says what you did,
   where, the paid-placement disclosure and the audience evidence. No spam, no fake engagement, no work you cannot do well.
   accept ("who", "quote" = the customer's OWN words of yes copied from their email/chat, "ref" = that message id if you
@@ -2821,8 +2822,23 @@ def _act0(j, person, W=None):
         try:
             if a == "promo_campaigns":
                 C = KPb.campaigns(fresh=True)
-                return "\n".join("%s %s - %.0f USD free, ends %s, pays %s" % (c["id"], c["name"], c["available_usd"], c["ends"], ", ".join(
-                    "%s %.0f" % kv for kv in sorted(c["rates_usd"].items()))) for c in C) or "no live campaign with budget left"
+                _P = KPb.passes()
+                _txt = "\n".join("%s %s - %.0f USD free, ends %s, pays %s%s" % (c["id"], c["name"], c["available_usd"], c["ends"], ", ".join(
+                    "%s %.0f" % kv for kv in sorted(c["rates_usd"].items())), (
+                        "\n    YOUR DECISION %s: set aside - %s" % (time.strftime("%m-%d", time.localtime(_P[c["id"]]["t"])), _P[c["id"]]["why"])
+                        if c["id"] in _P else "")) for c in C) or "no live campaign with budget left"
+                # 2026-12-16 (owner point 4): the same list read again adds nothing - he is told so, with what deciding looks like
+                _seen = _PROMO_SEEN.get(threading.get_ident())
+                _PROMO_SEEN[threading.get_ident()] = (time.time(), _txt)
+                if _seen and _seen[1] == _txt and time.time() - _seen[0] < 3600:
+                    # (said AFTER the list: the loop guard compares a result's start, so it trips exactly as before)
+                    return _txt + ("\nUNCHANGED since you last read it - reading it again adds nothing. Decide now: one campaign "
+                                   "and one activity you can honestly do with what you have (promo_brief, do the work, "
+                                   "promo_check, promo_submit), or promo_pass {\"campaign\", \"why\"} for each one you cannot "
+                                   "do (the precise blocker), then move to another channel.")
+                return _txt
+            if a == "promo_pass":
+                return KPb.pass_on(str(j.get("campaign") or j.get("id") or ""), str(j.get("why") or ""))
             if a == "promo_brief":
                 return KPb.brief(str(j.get("id") or j.get("campaign") or ""))
             if a == "promo_status":
@@ -2844,7 +2860,7 @@ def _act0(j, person, W=None):
                     return "submitted (%s) - a human reviews it; accepted = owed, money only when the payout is sent" % r["id"]
                 return r.get("why") if r.get("waiting") else "not submitted: %s %s%s" % (
                     r.get("code") or "", r.get("why") or "", (" - what pays instead: " + r["instead"]) if r.get("instead") else "")
-            return "unknown promo action (promo_campaigns, promo_brief, promo_check, promo_submit, promo_issue, promo_status)"
+            return "unknown promo action (promo_campaigns, promo_brief, promo_check, promo_submit, promo_issue, promo_status, promo_pass)"
         except Exception as e:
             return "the promotedby step failed: %s" % str(e)[:300]
     if a in ("bounty_take", "bounty_pr", "bounty_drop"):   # 2026-12-09 (owner #1: opportunity -> assignment -> PR -> payout)
@@ -3460,6 +3476,7 @@ def _step(W, ctx, log, talk=None, new=None, system=None, xml=False):
 
 
 _OWED_TRY = {"t": 0.0}
+_PROMO_SEEN = {}                               # 2026-12-16: thread -> (t, the campaign list he last read)
 OWED_RETRY_S = 5400
 
 

@@ -322,6 +322,24 @@ def issue(campaign, repo, num, why=""):
     return {"ok": st == "qualified", "id": oid, "status": st, "why": facts.get("why", "")}
 
 
+def pass_on(cid, why):
+    """2026-12-16 (owner point 4: a Promotedby sitting read the campaign list 3 times in 19 steps and decided nothing): his
+    decision that a campaign cannot be done by him now, and the precise blocker - kept, shown next to it in every later list,
+    so the next sitting starts from the decision instead of rediscovering it. Not a hide: new facts can reopen it."""
+    cid, why = str(cid or "").strip(), str(why or "").strip()
+    if not cid.startswith("cmp_") or len(why) < 8:
+        return "not recorded: give the campaign id (cmp_...) and the precise blocker in \"why\""
+    _mut(lambda d: d.setdefault("passes", {}).__setitem__(cid, {"t": time.time(), "why": why[:400]}))
+    lesson("%s not doable now: %s" % (cid, why[:300]))
+    return "recorded: %s set aside - %s. Move on to another campaign or channel." % (cid, why[:200])
+
+
+def passes():
+    """-> {cid: {t, why}} of the last 14 days"""
+    P = _load().get("passes") or {}
+    return {k: v for k, v in P.items() if time.time() - float(v.get("t") or 0) < 14 * 86400}
+
+
 def lessons_text(n=6):
     return "\n".join("- " + x["text"] for x in _load().get("lessons", [])[-n:])
 
