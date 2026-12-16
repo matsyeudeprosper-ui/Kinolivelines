@@ -1219,6 +1219,10 @@ def link_words(now=None, ask=None, admit=None, limit=2, board_step=None):
         if not j["work"]:
             resolve(x["cid"], x["id"], "released", "not a commitment: %s" % why, now=now)
             _mut(lambda d, i=x["id"]: [y.update(link="not work") for y in d["items"] if y["id"] == i])
+            try:                               # 12-16: one verdict - the capacity queue drops the same words
+                __import__("kino_missions").pend_withdraw(x.get("uid"), x.get("cid"), x.get("what"), "not a commitment")
+            except Exception:
+                pass
             _klog("LINK %s NOT WORK (%s): %s" % (x["id"], why, x["what"][:100]))
             out.append((x["id"], "not work"))
             continue

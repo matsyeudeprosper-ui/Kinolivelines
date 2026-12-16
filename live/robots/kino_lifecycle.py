@@ -110,7 +110,25 @@ def brief_key(m):
 def brief_needed(m, now=None):
     b = (m or {}).get("brief") or {}
     now = now or time.time()
-    return not b or b.get("key") != brief_key(m) or now - float(b.get("t") or 0) > BRIEF_MAX_AGE
+    if not b or b.get("key") != brief_key(m) or now - float(b.get("t") or 0) > BRIEF_MAX_AGE:
+        return True
+    return wrote_since(m, float(b.get("t") or 0)) and now - float(b.get("t") or 0) > BRIEF_FRESH_S
+
+
+BRIEF_FRESH_S = 600
+
+
+def wrote_since(m, t):
+    """2026-12-16 (owner ONE KINO #4 revalidation; 12-15: a person asked for "just a few ideas" and the job, briefed earlier,
+    delivered its full list): the person wrote in the job's chat after the brief was read - the brief is read again, with the
+    conversation as it is now, before the next step (at most once per BRIEF_FRESH_S)"""
+    try:
+        import os as _os
+        c = json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "chats", str(m.get("cid") or "") + ".json"),
+                           encoding="utf-8"))
+        return any(x.get("role") == "user" and float(x.get("t") or 0) > t for x in c.get("msgs") or [])
+    except Exception:
+        return False
 
 
 def data_brief(m):

@@ -507,7 +507,12 @@ def _step_move(it, n, status, note_, chat, by, now):
         s["yes"] = int(now)                           # their yes opens the consent point
     if by == "them" and st == "done" and not note_:
         note_ = "they said it is done"
-    if by == "kino" and st == "done":
+    # 12-16 (12-15 florist: "she has no Google listing" - a fact she said - was put back to doing for lack of a link, and every
+    # step after it stayed blocked): proof in the chat is asked only of what he PRODUCES; a talk step / a fact they told
+    # him is proven by the conversation itself
+    if by == "kino" and st == "done" and s.get("uses") in ("talk", ""):
+        note_ = note_ or "settled in the conversation"
+    elif by == "kino" and st == "done":
         ev = _evidence_in_chat(chat, float(it.get("tu") or it.get("t") or 0) - 3600) if chat else []
         if not ev and not re.search(r"https?://", note_):
             st, note_ = "doing", ("(no proof in the chat yet) " + note_).strip()
@@ -680,17 +685,25 @@ def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
     # 12-15 (first real runs: he picked a step still waiting on his own earlier step, or work outside the plan - both refused
     # in silence): a step that waits only on HIS steps is done with them in one job; otherwise his first ready prep step of
     # this need. Work outside the plan is not started (free prep must not stand in for paid work)
+    # 12-16 (owner #6 "close the gap between thinking and doing"; the 12-15 florist run: a private draft refused 3 times
+    # because an earlier step was a talk/their-side step not closed; the nurse run: the same for a lookup): PRIVATE prep may
+    # go ahead of talk steps and of steps on their side - it drafts with what is known and leaves the open points visible.
+    # Steps of his that are not prep (a send, a site change, a booking) still gate it.
+    soft = {x["n"] for x in P if x.get("n") not in done and (x.get("by") != "kino" or x.get("uses") in ("talk", ""))}
     ok_ = lambda x: (x is not None and x.get("by") == "kino" and not x.get("mission") and x.get("status") in ("todo", "needs_yes")
-                     and all(a in done or a in mine for a in x.get("after") or []))
+                     and all(a in done or a in mine or (a in soft and x.get("uses") in PREP_USES)
+                             for a in x.get("after") or []))
     chain = []
     if ok_(st) and st.get("uses") in PREP_USES:
-        chain = [x for x in P if x.get("n") in (st.get("after") or []) and x.get("n") not in done]
+        chain = [x for x in P if x.get("n") in (st.get("after") or []) and x.get("n") not in done and x.get("n") not in soft]
         if any(x.get("uses") not in PREP_USES or x.get("mission") for x in chain):
             st, chain = None, []
     else:
         st = None
     if st is None:
         st = next((x for x in next_steps(it) if x.get("by") == "kino" and not x.get("mission") and x.get("uses") in PREP_USES + AGREED_USES), None)
+        if st is None:                                # 12-16: else his first prep step whose only open waits are soft
+            st = next((x for x in P if x.get("uses") in PREP_USES and ok_(x)), None)
         if st is None:
             return no("no step of his ready in that need (step %s)" % s.get("step"))
         n = st["n"]

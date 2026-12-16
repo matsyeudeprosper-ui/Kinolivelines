@@ -1045,6 +1045,23 @@ def _pend_drop(key):
     _mut(lambda d: d.__setitem__("pending", [p for p in d.get("pending") or [] if p.get("key") != key]))
 
 
+def pend_withdraw(uid, cid, what, why=""):
+    """2026-12-16 (ONE KINO #7; 12-15 test: the promise reader judged a sentence "not a commitment", but the same words were
+    already waiting in the capacity queue and became a job 16 min later - a meeting nobody asked for): one verdict per promise.
+    The ledger's "not work" withdraws the waiting entry made from the same words. -> number withdrawn"""
+    n = []
+
+    def f(d):
+        P = d.get("pending") or []
+        keep = [p for p in P if not (p.get("uid") == uid and p.get("cid") == cid and p.get("what") == what)]
+        n.append(len(P) - len(keep))
+        d["pending"] = keep
+    _mut(f)
+    if n and n[0]:
+        _cap_log("PENDING withdrawn (%s): %s" % (str(why)[:80], str(what)[:100]))
+    return n[0] if n else 0
+
+
 def recheck_pending(now=None, only=None, ask=None, est=None):
     """re-check the jobs waiting for a confirmed time (cheap when none wait: one read of the store) -> [(key, outcome)]"""
     now = now or time.time()
@@ -3691,6 +3708,79 @@ def person_now(cid, name=""):
     return "THE PERSON NOW (all their jobs together, not just this one): " + head
 
 
+def situation(m, msgs=None):
+    """2026-12-16 (owner "ONE KINO - one authoritative shared understanding"; 12-15 tests: a job asked a child's age the chat
+    already knew, kept a goal the person had changed, two jobs on one sum used 2300 and 1500 of costs, and a job's words
+    switched from tu to vous). What the chat side already knows, read LIVE from the same stores the chat prompt reads - never
+    a copy made when the job began: their memory (portrait, goal, asked-once-for-all, decisions, life), their life threads,
+    EVERY word they wrote since this job began, the other jobs for them with their results and how far each got, and the
+    voice of the chat. Facts only; what to do with them is his."""
+    m = m or {}
+    cid, uid = m.get("cid") or "", m.get("uid") or ""
+    L = []
+    if msgs is None:
+        try:
+            msgs = json.load(open(os.path.join(HERE, "chats", cid + ".json"), encoding="utf-8")).get("msgs") or []
+        except Exception:
+            msgs = []
+    try:
+        P = json.load(open(os.path.join(HERE, "persons.json"), encoding="utf-8")) or {}
+    except Exception:
+        P = {}
+    person = P.get(uid) or uid
+    try:
+        mm = json.load(open(os.path.join(HERE, "chat_memory", "".join(ch for ch in person if ch.isalnum() or ch == "_")
+                                         + ".json"), encoding="utf-8")) or {}
+    except Exception:
+        mm = {}
+    if (mm.get("portrait") or {}).get("text"):
+        L.append("WHO THEY ARE (your portrait): " + str(mm["portrait"]["text"])[:500])
+    if (mm.get("their_goal") or {}).get("text"):
+        L.append("THEIR AIM: " + str(mm["their_goal"]["text"])[:200])
+    st_ = [str(x.get("text") or "") for x in mm.get("standing") or [] if isinstance(x, dict)][-5:]
+    if st_:
+        L.append("WHAT THEY ASKED OF YOU ONCE FOR ALL (holds for this job too): " + " | ".join(x[:160] for x in st_))
+    dc = [x for x in mm.get("decisions") or [] if isinstance(x, dict)][-4:]
+    if dc:
+        L.append("DECIDED TOGETHER: " + " | ".join(str(x.get("what"))[:140] for x in dc))
+    lf = [str(x.get("fact") or "") for x in mm.get("life") or [] if isinstance(x, dict)][-4:]
+    if lf:
+        L.append("THEIR LIFE (facts they told you): " + " | ".join(x[:160] for x in lf))
+    try:
+        import kino_lifemem as _KLMs
+        if _KLMs.mode() == "on":
+            _lb = _KLMs.block(person, str(m.get("what") or "")[:300])
+            if _lb:
+                L.append(_lb[:1600])
+    except Exception:
+        pass
+    t0 = float(m.get("t") or 0)
+    said = [x for x in msgs if x.get("role") == "user" and float(x.get("t") or 0) >= t0 - 1800]
+    if said:
+        L.append("EVERY WORD THEY WROTE SINCE THIS JOB BEGAN (oldest first - the newest wins; what they already told you is "
+                 "known: never ask it again; if they changed what they want, the job follows the change): " + " | ".join(
+                     "[%s] %s" % (_ago(float(x.get("t") or 0)), str(x.get("text") or "")[:220].replace("\n", " "))
+                     for x in said[-14:]))
+    sib = []
+    for o in _load()["missions"]:
+        if o.get("cid") != cid or o.get("id") == m.get("id"):
+            continue
+        if o["status"] not in OPEN and time.time() - max([float(o.get("t") or 0)] + [float(x.get("t") or 0)
+                                                           for x in o.get("log") or [] if isinstance(x, dict)]) > 48 * 3600:
+            continue
+        res = next((str(x.get("text") or "") for x in reversed(o.get("log") or []) if x.get("kind") in ("verify", "tell", "step")), "")
+        r_, p_ = evidence_rung(o, msgs)
+        sib.append("%s \"%s\" %s - %s (%s)%s" % (o["id"], str(o.get("what") or "")[:90], o["status"], r_, p_[:80],
+                                                (" | last: " + res[:260]) if res else ""))
+    if sib:
+        L.append("YOUR OTHER JOBS FOR THEM (one mind: the same figures, the same assumptions, no double work - if another "
+                 "job already covers this, build on its result or say so; a number you use must match the one already "
+                 "given unless you say why it changed): " + " || ".join(sib[-6:]))
+    L.append("YOUR VOICE: you are the same Kino who talks with them in the chat above - the same way of addressing them "
+             "(tu or vous exactly as the chat does), the same warmth and length. A job update is you talking, not a report.")
+    return "WHAT YOU ALREADY KNOW (live, shared with your chat):\n  " + "\n  ".join(L)
+
+
 def owed_brief(cid):
     """2026-12-12 (one voice, point 5): one short line for his unprompted moments (inner voice): the words about their jobs
     he still owes them, so a quiet moment can be the right time to bring them - or clearly not. Facts only."""
@@ -3783,6 +3873,10 @@ def block(limit=6, only=None):
                     _adp += ("\n  ROOM: this job came back from waiting, but its room did not fit next to the jobs already "
                              "running (%s). Jobs already promised keep their room. Agree a later time with them before you "
                              "work on it, and tell them the time (a paid job may also be refunded if they cannot wait)." % _sq)
+            except Exception:
+                pass
+            try:                               # 12-16 ONE KINO: the shared situation, read live
+                _adp += "\n  " + situation(m, _c.get("msgs") or []).replace("\n", "\n  ")
             except Exception:
                 pass
             _ub = understanding_block(m)       # 12-08 deep understanding: the job as he understands it now
