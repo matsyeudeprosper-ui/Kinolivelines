@@ -21986,6 +21986,10 @@ def _one_memory(user, c):
 
 
 _ONE_PRE = {}
+# 2026-12-16 (owner: "replies feel very slow lately" - measured: ten test chats of an evaluation built their context at the
+# same time, a real person's memory read went from ~20 s to 230-440 s): test chats (kctest/probe) build their context two at a
+# time; a real person never waits for this gate
+_TEST_BUILD = threading.BoundedSemaphore(2)
 _PRE_CHAIN = {}
 
 _CHART_SEEN = {}        # uid -> {t, v, panel}: what the member's chart page shows right now (2026-10-26)
@@ -24056,6 +24060,9 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         except Exception:
             pass
         _stg("turn setup")
+        _tbh = [False]
+        if str(uid or "").startswith(("kctest", "probe")):
+            _tbh[0] = _TEST_BUILD.acquire(timeout=600)
         _tc0 = time.time()
         _pre = _ONE_PRE.get(cid)
         _split = "pre"
@@ -24127,6 +24134,9 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             except Exception:
                 pass
         _tctx1 = time.time() - _tc0
+        if _tbh[0]:
+            _tbh[0] = False
+            _TEST_BUILD.release()
         _stg("now+fresh")
         # 2026-10-27 (owner: profitable plans): small talk ("ok", "merci", a thumb) after a message that asked nothing is
         # answered by the small model with the light facts (no chart levels, news, inner life) - about 10x cheaper
@@ -24233,6 +24243,12 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 pass
     except BaseException:
         _release()
+        try:
+            if _tbh[0]:
+                _tbh[0] = False
+                _TEST_BUILD.release()
+        except Exception:
+            pass
         raise
     en = lang == "en"
     if r is None:
