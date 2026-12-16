@@ -44,6 +44,9 @@ except Exception:
     pass
 BG_MAX_PER_HOUR = 150            # 2026-10-23: four night research processes made 360 calls ($19) in ONE hour, the usage
 BG_TEST_SHARE = 0.5             # 2026-12-15: test accounts may use at most this share of the hourly background quota
+BG_INNER_SHARE = 0.7            # 2026-12-16 (owner review B pt3, measured: in 24 h 312 work-sitting calls and 32 calls for a
+                                # real client were refused as "quota full" while psyche/beliefs/witness/debate kept running):
+                                # his inner-life engines stop at this share, the rest of the hour is kept for work and people
 BG_FAIL_PAUSE = (5, 600)         # limit was hit and 1 266 calls failed for 6 h - the member's chat included. Background
                                  # work stops at 150 calls/hour, and for 10 min after 5 failures in 10 min (API down or capped).
 
@@ -317,15 +320,30 @@ def _budget_ok(log=None):
         # eating the background's hourly quota. Failures still count from every call (they say the API is down).
         n = sum(1 for h in _HIST if not h[2])
         fails = sum(1 for h in _HIST if not h[1] and now - h[0] < BG_FAIL_PAUSE[1])
-    cap = BG_MAX_PER_HOUR
-    try:                                      # 2026-12-15 (watch): six proactive test accounts filled the hour's background
-        # quota and a real client's own turns (her corrections, his initiatives) were refused - 26 "no answer" in one hour.
-        # A test account's background call now stops at half the quota, so the other half stays for real people.
-        if __import__("kino_state").test_uid_of(os.path.basename(log) if log else "", getattr(_TL, "job", "") or ""):
-            cap = BG_MAX_PER_HOUR * BG_TEST_SHARE
+    # 2026-12-15 (watch): six proactive test accounts filled the hour's background quota and a real client's own turns
+    # were refused - a test account's background call stops at half the quota. 2026-12-16 (owner B pt3): his inner life
+    # stops at BG_INNER_SHARE; work (a desk sitting, a job, a real person's chat) may use the whole hour.
+    cap = BG_MAX_PER_HOUR * {"test": BG_TEST_SHARE, "inner": BG_INNER_SHARE}.get(call_class(log), 1)
+    return n < cap and fails < BG_FAIL_PAUSE[0]
+
+
+def call_class(log=None):
+    """2026-12-16 (owner B pt3: separate tests, genuine work and his own development): who a background call works for -
+    "test" (a test account's chat or job), "work" (a desk sitting, a job, a real person's chat) or "inner" (his own
+    engines). Read from the log tag and the thread's job, never from the text."""
+    try:
+        tag = os.path.basename(log) if log else ""
+        job = getattr(_TL, "job", "") or ""
+        if __import__("kino_state").test_uid_of(tag, job):
+            return "test"
+        if job in ("build", "eval", "edu"):    # the engineer's builds/evals and his own study are development, not work
+            return "inner"
+        t = tag[:-4] if tag.endswith(".log") else tag
+        if job or tag in ("kino_work.log", "kino_read.log", "kino_missions.log") or ("_" in t and t.rsplit("_", 1)[1].isdigit() and len(t.rsplit("_", 1)[1]) >= 10):
+            return "work"
     except Exception:
         pass
-    return n < cap and fails < BG_FAIL_PAUSE[0]
+    return "inner"
 
 
 def bg_room(test=False):
@@ -1284,7 +1302,8 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
     if not getattr(_TL, "member", False) and not _budget_ok(log):
         try:                                      # refused, and said so in the cost log
             _cost_write(json.dumps(
-                {"t": int(time.time()), "m": model, "usd": 0, "tag": os.path.basename(log) if log else "", "skip": "budget"}) + "\n")
+                {"t": int(time.time()), "m": model, "usd": 0, "tag": os.path.basename(log) if log else "", "skip": "budget",
+                 "cls": call_class(log)}) + "\n")
         except Exception:
             pass
         _TL.last_skip = (time.time(), "the hourly background quota is full (its own refusal, not an empty answer)")   # 12-16
