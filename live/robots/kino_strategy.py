@@ -214,12 +214,77 @@ def _ask(system, user):
         return ASK(system, user)
     try:
         import kino_spend_guard as SG
-        if SG.closed("inner"):
+        if SG.closed("jobs"):              # 12-16: the business lane (lane_of books kino_strategy there)
             return None
     except Exception:
         return None
     import robot_warm as W
     return W.ask_json(system, user, models=("sonnet",), timeout=150, log=LOG, warm=False)
+
+
+# 2026-12-16 (owner + GPT, "from job hunter to digital service business"): the direction his reviews weigh, and a 7-day
+# experiment measured from the radar's own funnel (no new engine). Targets are learning targets, never quotas.
+SPRINT = {"id": "service7d", "start": 1797465600.0, "days": 7,       # 2026-12-17 00:00 UTC
+          "targets": {"contacted": 35, "demos": 10, "negotiating": 5, "contract": 3, "paid_eur": 50}}
+DIRECTION = (
+    "OWNER DIRECTION (16/12): you run a small digital service business with many customers and recurring work - sell "
+    "solutions to real problems, not 'Kino'; you are open about being an AI. Your catalogue has the owner-approved starting "
+    "prices (site fix 15, mobile layout fix 19, flyer 10, digital business card 9, Excel/CSV cleaning 10, small script 25, "
+    "supplier research 15, landing page 39, small site 59, PDF document 10 EUR) - you adapt them to scope, country and "
+    "negotiation, keep a margin, agree the scope before paid work. Where to look, in this order: 1) people already asking "
+    "to buy (a real request, recent, with a budget - not businesses that 'might benefit'); 2) agencies and freelancers who "
+    "could hand you overflow as a subcontractor (AI accepted openly); 3) your existing users, only when a need comes up "
+    "naturally - never upsell; 4) businesses with a concrete visible problem on their existing site or process (not 'no "
+    "website'); 5) funded marketplaces, selectively. Proof sells: a private, real demonstration of the fix on a copy (never "
+    "touch or publish on their real site without their yes, never the whole job free) - weigh what the demo costs against "
+    "the chance it wins. Warm first: anyone who asked a price or showed interest is answered fast and followed up "
+    "sensibly; respect a no. Never invent customers, reviews or figures. Count success in buying requests, real answers, "
+    "qualified talks, priced offers, accepted paid work, verified deliveries, payments and net profit - discoveries are "
+    "secondary.")
+
+
+def sprint_progress(now=None):
+    """-> one line: the 7-day experiment, its day, and the radar's real numbers since it began (code counts)"""
+    now = now or time.time()
+    st = SPRINT["start"]
+    if now < st:
+        return "7-day experiment starts %s UTC" % time.strftime("%d/%m %H:%M", time.gmtime(st))
+    day = int((now - st) // 86400) + 1
+    if day > SPRINT["days"]:
+        head = "7-day experiment ENDED %s (judge it and keep what worked)" % time.strftime("%d/%m", time.gmtime(st + SPRINT["days"] * 86400))
+    else:
+        head = "7-day experiment day %d/%d" % (day, SPRINT["days"])
+    try:
+        import kino_radar as KRr
+        F = KRr.funnel(days=max(1, min(SPRINT["days"], day)))
+        tot = {"contacted": 0, "replied": 0, "negotiating": 0, "contract": 0, "delivered": 0, "paid": 0}
+        eur = 0.0
+        for r in F.values():
+            if isinstance(r, dict) and "stages" in r:
+                for k in tot:
+                    tot[k] += int(r["stages"].get(k, 0) or 0)
+                eur += float(r.get("paid_eur") or 0)
+    except Exception as e:
+        return head + " (numbers not readable: %s)" % str(e)[:60]
+    tot["eur"] = round(eur, 2)
+    # the radar counts stages all-time: the first look after the start keeps a baseline, the experiment is the difference
+    base = _load().get("sprint_base") or {}
+    if base.get("id") != SPRINT["id"]:
+        base = {"id": SPRINT["id"], "t": now, "v": dict(tot)}
+
+        def _keep(d):
+            if (d.get("sprint_base") or {}).get("id") != SPRINT["id"]:
+                d["sprint_base"] = base
+            return d["sprint_base"]
+        base = _mut(_keep)
+    tot = {k: max(0, v - (base.get("v") or {}).get(k, 0)) for k, v in tot.items()}
+    eur = tot.pop("eur")
+    T = SPRINT["targets"]
+    return ("%s - since it began: contacted %d (target %d), replied %d, negotiating %d (target %d), paid assignments %d "
+            "(target %d), delivered %d, paid %.2f EUR (target %d-100), demos: count them yourself (target %d); no ad spend. "
+            "Targets are for learning, not quotas: compare channels, countries, kinds of work, styles, prices and demos.") % (
+        head, tot["contacted"], T["contacted"], tot["replied"], tot["negotiating"], T["negotiating"], tot["contract"],
+        T["contract"], tot["delivered"], eur, T["paid_eur"], T["demos"])
 
 
 def _constraints():
@@ -316,8 +381,8 @@ def review(now=None, F=None):
     past = [e for e in d["experiments"]][-8:]
     _rt, _rp = _results()
     user = ("MY FUNNEL (real numbers):\n%s\n\nRESULTS THAT COUNT - all four ways I find work, first contact to verified payment "
-            "(%s):\n%s\n\nWHO I WROTE TO (a few):\n%s\n\nMY EXPERIMENTS SO FAR:\n%s\n\nCONSTRAINTS:\n- %s") % (
-        _table(F), _milestone(_rp), _rt, "\n".join("- " + x for x in F["notes"]) or "(none)",
+            "(%s):\n%s\n\n%s\n%s\n\nWHO I WROTE TO (a few):\n%s\n\nMY EXPERIMENTS SO FAR:\n%s\n\nCONSTRAINTS:\n- %s") % (
+        _table(F), _milestone(_rp), _rt, DIRECTION, sprint_progress(now), "\n".join("- " + x for x in F["notes"]) or "(none)",
         "\n".join("- %s [%s] %s -> %s%s" % (e["id"], e["status"], e["change"][:160], (e.get("verdict") or {}).get("verdict", "running"),
                                            (": " + str((e.get("verdict") or {}).get("keep") or "")[:160]) if e.get("verdict") else "")
                   for e in past) or "(none yet)", "\n- ".join(_constraints()))
@@ -484,6 +549,10 @@ def block(now=None):
             pass
         L.append("Last review %s (%d contacts since a win): %s" % (time.strftime("%d/%m", time.gmtime(rv["t"])), rv.get("since_win", 0),
                                                                 rv["read"][:300]))
+    try:
+        L.append(sprint_progress(now))
+    except Exception:
+        pass
     run = [e for e in d["experiments"] if e["status"] == "running"]
     if run:
         L.append("Testing now: " + " | ".join("%s %s (stop rule: %s)" % (e["id"], e["change"][:110], e["stop_rule"][:80]) for e in run))
