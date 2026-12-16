@@ -480,6 +480,7 @@ def _money(day):
         len(exp), sum(float(e.get("amount") or 0) for e in exp), ", ".join(sorted({str(e.get("currency")) for e in exp})) or "-",
         REAL if exp else LIVE_T))
     cash = plan = 0.0
+    refused = Counter()                        # 2026-12-16 (owner B pt3): calls refused by the hourly quota, by who they were for
     try:
         with open(os.path.join(HERE, "brain_costs.jsonl"), "rb") as f:
             size = os.path.getsize(f.name)
@@ -493,6 +494,8 @@ def _money(day):
                     continue
                 if _day_of(j.get("t")) != day:
                     continue
+                if j.get("skip") == "budget":
+                    refused[j.get("cls") or "unclassified"] += 1
                 u = float(j.get("usd") or 0)
                 if j.get("api") or str(j.get("m") or "").startswith("openai:"):
                     cash += u
@@ -500,6 +503,8 @@ def _money(day):
                     plan += u
     except Exception:
         pass
+    L.append("- Calls refused by the hourly quota today (work = a desk sitting, a job or a real person; inner = his own engines "
+             "and the engineer's builds; test = test accounts): %s %s" % (", ".join("%s %d" % kv for kv in refused.most_common()) or "none", LIVE_T))
     L.append("- Model API cash today (paid per call): %.2f USD %s" % (cash, LIVE_T))
     L.append("- PLAN-EQUIVALENT compute today (subscription estimate, NOT cash, never subtracted): %.2f USD %s" % (plan, LIVE_T))
     t = KR.money()
