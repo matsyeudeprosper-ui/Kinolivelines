@@ -719,7 +719,8 @@ def preview(W, ref, folder, log=None):
     return "preview published (a minute or two to appear): %s" % url
 
 
-TRACK_BASE = "https://owltrader.duckdns.org/v/"      # 2026-11-06 (owner): did they open what we made? - an honest click counter
+TRACK_BASE = "https://chat.kinoverseai.com/v/"      # 2026-11-06 (owner): did they open what we made? - an honest click counter
+# 2026-12-16 (journey audit: a trading-app name on a free DNS host in a sales email reads as spam): same server, own domain
 
 
 def tracked(p):

@@ -496,6 +496,13 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
             return {"ok": True, "sent": True}
     except Exception:
         pass
+    if a != OWNER_EMAIL and not files and not owner_asked_t:   # 12-16: a delivery (files) or an owner ask is never held
+        try:
+            _ts = too_soon(a)
+        except Exception:
+            _ts = ""
+        if _ts:
+            return {"ok": False, "why": _ts}
     if a in contacts():
         if a != OWNER_EMAIL:                       # 2026-11-01: a mail to a client goes through the same second mind as his posts
             try:
@@ -855,6 +862,33 @@ def _owed_for(uid):
         return ("\n" + t) if t else ""
     except Exception:
         return ""
+
+
+UNANSWERED_GAP_H = 72     # 2026-12-16 (owner: "no repetitive solicitation"; audit: one "Oui" got 5 more mails in 7 days, two on
+UNANSWERED_MAX = 4        # one day, each re-thanking it): after 2 unanswered mails, the next waits 3 days; after 4, until they write
+
+
+def unanswered(addr, now=None):
+    """-> (how many of his mails since their last one, time of his last) - by the address itself, never by meaning"""
+    a = email.utils.parseaddr(str(addr or ""))[1].lower()
+    if not a:
+        return 0, 0.0
+    last_in = max([_when(x) for x in _copies("inbox") if a in str(x.get("from") or "").lower()] or [0.0])
+    outs = [_when(x) for x in _copies("outbox") if a in str(x.get("to") or "").lower() and _when(x) > last_in]
+    return len(outs), max(outs or [0.0])
+
+
+def too_soon(addr, now=None):
+    """-> '' or why a new mail to them should wait (they have not answered his last ones)"""
+    now = now or time.time()
+    n, last = unanswered(addr, now)
+    if n >= UNANSWERED_MAX:
+        return ("NOT SENT - you already wrote to them %d times since their last message, without an answer. Do not write again "
+                "until they do: silence is an answer too, and more mail becomes pressure." % n)
+    if n >= 2 and now - last < UNANSWERED_GAP_H * 3600:
+        return ("NOT SENT - they have not answered your last %d mails (the last %s ago). Give them time: write again only after "
+                "%d hours, and only with something new for them." % (n, "%.0f h" % ((now - last) / 3600), UNANSWERED_GAP_H))
+    return ""
 
 
 def thread_with(addr, n=8, chars=1500):
