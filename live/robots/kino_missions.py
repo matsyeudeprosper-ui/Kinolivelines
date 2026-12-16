@@ -73,6 +73,23 @@ def _alike(a, b, bar):
         return False
 
 
+def join_or_create(uid, cid, what, **kw):
+    """2026-12-16 (owner pt 1: "job creation coordinated at every entry point"): an entry point that opened a job straight
+    (a search still wanted after the chat's last look) now asks the same project judge admit() asks first: the same open,
+    unpaid job of this chat takes the request as a note (one job, one result); otherwise a new job, as before. Paid jobs and
+    widened scope keep their own path (admit / their yes). A refused judge call -> create() (it still merges near-copies)."""
+    info = {}
+    try:
+        same = which_job(uid, cid, what, info=info)
+    except Exception:
+        same = None
+    m0 = get(same) if same else None
+    if m0 and m0.get("status") in OPEN and not m0.get("paid") and not m0.get("ref") and not str(info.get("widens") or "").strip():
+        update(same, note="New request in the chat, same project: " + " ".join(str(what).split())[:900], status="open", next_h=0)
+        wake(same)
+        return same
+    return create(uid, cid, what, **kw)
+
 def create(uid, cid, what, name="", lang="fr", ref="", eur=0.0, paid=False, repeat_h=None, budget=0.0, est=None, pre=None, quick=False):
     """budget (12/11) = the part of a paid job the client prepaid for others (provider, helper, item) - Kino may spend up to it
     quick (2026-12-09 quick lane): a small, clear job read as ready now - marked for the quick lane at birth; it does not wait

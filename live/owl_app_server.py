@@ -24355,9 +24355,14 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                 # a promise with nothing behind it): what he still wants to look for becomes a real job, with its card
                 try:
                     import kino_missions as _KMs4
-                    _mid4 = _KMs4.create(uid, cid, "Chercher pour %s : %s - puis lui envoyer le résultat (liens vérifiés)" % (
-                        user.get("name") or uid, _more[0][1][:300]), name=user.get("name") or "", lang=lang)
-                    _KO._log(cid, "MISSION", "%s <- search still wanted after the last look: %s" % (_mid4, _more[0][1][:120]))
+
+                    def _j4(_w4=_more[0][1][:300], _n4=user.get("name") or ""):
+                        # 2026-12-16 (owner pt 1): the project judge first - the same open job takes it (no duplicate);
+                        # in its own thread, so the judge's call never delays this reply
+                        _mid4 = _KMs4.join_or_create(uid, cid, "Chercher pour %s : %s - puis lui envoyer le résultat (liens vérifiés)"
+                                                     % (_n4 or uid, _w4), name=_n4, lang=lang)
+                        _KO._log(cid, "MISSION", "%s <- search still wanted after the last look: %s" % (_mid4, _w4[:120]))
+                    threading.Thread(target=_j4, daemon=True).start()
                 except Exception:
                     pass
         _CHAT_ACT.pop(cid, None)
@@ -24660,8 +24665,10 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                             if _more5 and c.get("app") == "kinochat":
                                 try:
                                     import kino_missions as _KMs5
-                                    _KMs5.create(uid, cid, "Chercher pour %s : %s - puis lui envoyer le résultat (liens vérifiés)" % (
-                                        user.get("name") or uid, _more5[0][1][:300]), name=user.get("name") or "", lang=lang)
+                                    threading.Thread(target=_KMs5.join_or_create, daemon=True, args=(   # 12-16 pt 1: judge first
+                                        uid, cid, "Chercher pour %s : %s - puis lui envoyer le résultat (liens vérifiés)" % (
+                                            user.get("name") or uid, _more5[0][1][:300])), kwargs={
+                                        "name": user.get("name") or "", "lang": lang}).start()
                                 except Exception:
                                     pass
                         else:
