@@ -227,7 +227,13 @@ class XLock(object):
 
     def acquire(self, blocking=True, timeout=-1):
         _w0 = time.time()
-        if not self._rl.acquire(blocking, timeout):
+        # 2026-12-16 (12-15 06:15: a thread waited 714 s behind another thread of the same process on spend_guard - the
+        # cross-process wait had a ceiling, the in-process one did not): the same ceiling inside a process
+        _tw = self.timeout if (blocking and (timeout is None or timeout < 0)) else timeout
+        if not self._rl.acquire(blocking, _tw if blocking else -1):
+            if blocking and (timeout is None or timeout < 0):
+                _xlog("TIMEOUT_THREAD %s %ss (held by %s)" % (self.name, self.timeout, getattr(self, "_by", "?")))
+                raise TimeoutError("kino_state: %s held by another thread %ss" % (self.name, self.timeout))
             return False
         if self._depth == 0:
             _w = time.time() - _w0

@@ -133,10 +133,13 @@ def _mem_detail():
 
 def sense():
     """read the body now -> {signal: gap 0..1} plus the raw values (cached 60 s)"""
+    # 2026-12-16 (lock log 12-15: kino_body held 10-31 s while it read the cost files and the wallet): read and measure with
+    # no lock held, take the lock only to write - two readers at once only measure twice
     with _LK:
         d = _load()
-        if time.time() - float(d.get("t") or 0) < 55 and d.get("gap"):
-            return d
+    if time.time() - float(d.get("t") or 0) < 55 and d.get("gap"):
+        return d
+    if True:
         now = time.time()
         raw, gap = {}, {}
         typ = _typical_spend(d)
@@ -191,9 +194,11 @@ def sense():
             raw["wallet"] = {k: v for k, v in KWL.status().items() if k in ("balance", "per_day", "runway_days")}
         except Exception:
             pass
-        old = d.get("gap") or {}
-        d.update(t=now, gap=gap, raw=raw)
-        _save(d)
+        with _LK:
+            d = _load()
+            old = d.get("gap") or {}
+            d.update(t=now, gap=gap, raw=raw)
+            _save(d)
     for k, v in gap.items():                                   # a gap that grows past half is felt, with its real cause
         if v >= 0.5 and float(old.get(k) or 0) < 0.5:
             _log("FELT %s %.2f %s" % (k, v, json.dumps(raw.get(k))))

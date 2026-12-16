@@ -588,7 +588,9 @@ comparison of suppliers or trains with real prices and sources, verified job lea
 on what. It may be prepared without asking when it is reversible and private (research, comparison, draft, design, preview,
 check); it never publishes, sends in their name, books, buys or commits - those wait for their yes inside the job. Priced work
 becomes a private preview only, never the full paid job before their yes and the price. Doing nothing is also a decision: in
-grief, a hard moment, a confidence, or when they just enjoy talking, being present IS the initiative - start nothing. Don't
+grief, a hard moment, a confidence, or when they just enjoy talking, being present IS the initiative - start nothing. Something
+he noticed he "could" prepare for them (a question bank, a checklist, a draft) is a plan step by kino, uses write, and can be
+started like any other. Don't
 start what they declined or what an earlier initiative showed they did not want; one at a time; null when nothing is ready.
 "lesson": one line, only when YOUR INITIATIVES LATELY and their reaction teach you something about what this person welcomes
 (else null)."""
@@ -805,6 +807,43 @@ def _ago_h(s):
     return ("%d min" % (s / 60)) if s < 5400 else ("%.0f h" % (s / 3600)) if s < 172800 else ("%.0f days" % (s / 86400))
 
 
+def _shared_now(uid, cid="", cue=""):
+    """2026-12-16 ONE KINO (audit: the planner never saw the life threads nor what his jobs had really reached, so it
+    re-planned what a job was doing and missed what was happening in their life): the same live facts the chat and the jobs
+    read - their life threads, and every job for them with its evidence rung. Read only; "" when nothing."""
+    L = []
+    try:
+        import json as _j, os as _o
+        P = _j.load(open(_o.path.join(_o.path.dirname(_o.path.abspath(__file__)), "persons.json"), encoding="utf-8")) or {}
+    except Exception:
+        P = {}
+    try:
+        import kino_lifemem as _KLM
+        if _KLM.mode() == "on":
+            b = _KLM.block(P.get(uid) or uid, str(cue or "")[-300:])
+            if b:
+                L.append(str(b)[:1400])
+    except Exception:
+        pass
+    try:
+        import kino_missions as _KM
+        J = []
+        for m in _KM.for_uid(uid):
+            if cid and m.get("cid") != cid:
+                continue
+            if m.get("status") not in _KM.OPEN and time.time() - float(m.get("closed_t") or m.get("t") or 0) > 72 * 3600:
+                continue
+            r_, p_ = _KM.evidence_rung(m)
+            J.append("%s \"%s\" %s - %s (%s)" % (m["id"], _clean(m.get("title") or m.get("what"), 100), m.get("status"),
+                                                 r_, str(p_)[:70]))
+        if J:
+            L.append("HIS JOBS FOR THEM (what each has really reached - a step a job already covers is not planned or started "
+                     "again; build on it): " + " || ".join(J[-8:]))
+    except Exception:
+        pass
+    return ("\n" + "\n".join(L)) if L else ""
+
+
 def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models=("sonnet", "haiku"), cid="", lang="fr"):
     """his quiet thinking about one person's board -> plans updated; returns the 'say' he chose, None when he chose silence,
     False when no answer came (retried in about an hour). Never raises."""
@@ -819,11 +858,12 @@ def think(W, uid, about="", last_talk="", intends="", log=None, now=None, models
     except Exception:
         cap = "(capabilities unreadable - plan only talking, writing and searching)"
     pw = "; ".join("%s=%s EUR (%s)" % (k, v["eur"], (v.get("en") or "")[:40]) for k, v in list(_offers().items())[:40])
+    about = str(about or "(little)")[:2500] + _shared_now(uid, cid, last_talk)
     msg = ("WHAT KINO KNOWS ABOUT THEM:\n%s\n\nTHEIR LAST TALK (latest last):\n%s\n\nTHEIR LIFE BOARD:\n%s\n\n"
            "WHAT KINO ALREADY INTENDS TO TELL THEM:\n%s\n\nYOUR INITIATIVES LATELY (what became of them - read their reaction in "
            "the talk):\n%s\n\nWHAT KINO REALLY CAN DO:\n%s\n\nKINO'S PRICED WORK (catalogue):\n%s\n\n"
            "Now: %s UTC. JSON only." % (
-               str(about or "(little)")[:2500], str(last_talk or "(none)")[-3000:], view(uid) or "(empty)",
+               about[:4800], str(last_talk or "(none)")[-3000:], view(uid) or "(empty)",
                str(intends or "(nothing)")[:800], initiatives_view(uid, now) or "(none yet)", cap, pw or "(none)",
                time.strftime("%a %d/%m %H:%M", time.gmtime(now))))
     try:
