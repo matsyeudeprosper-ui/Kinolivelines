@@ -331,6 +331,16 @@ def pass_on(cid, why):
         return "not recorded: give the campaign id (cmp_...) and the precise blocker in \"why\""
     _mut(lambda d: d.setdefault("passes", {}).__setitem__(cid, {"t": time.time(), "why": why[:400]}))
     lesson("%s not doable now: %s" % (cid, why[:300]))
+    try:                                       # the income pipeline's row leaves "ready_to_apply" with the reason (never ambiguous)
+        import kino_income as _KI
+
+        def f(d):
+            o = (d.get("opps") or {}).get("promotedby:" + cid)
+            if o and o.get("status") in ("ready_to_apply", "eligible", "evaluated"):
+                o["status"], o["why"] = "declined", "set aside by Kino %s: %s" % (time.strftime("%Y-%m-%d"), why[:300])
+        _KI._mut(f)
+    except Exception:
+        pass
     return "recorded: %s set aside - %s. Move on to another campaign or channel." % (cid, why[:200])
 
 
