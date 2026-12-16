@@ -300,6 +300,16 @@ def run(sid, turns=None, offline_h=None):
         elif now() - last_save > 900:
             collect(R, app, outdir)
             last_save = now()
+    # 2026-12-16 (12-15 florist: the PDF landed 27 min after the evidence was written): work still running when the window
+    # closes is waited for, up to 45 min more, so a late delivery is counted as late - not as missing
+    try:
+        import kino_missions as _KMh
+        t_grace = now() + 2700
+        while now() < t_grace and any(m.get("status") in _KMh.OPEN for m in _KMh.for_uid(R["uid"])):
+            time.sleep(60)
+        R["grace_end"] = now()
+    except Exception as e:
+        R["failures"].append({"t": now(), "what": "grace wait failed: %s" % e})
     collect(R, app, outdir)
     return R
 
