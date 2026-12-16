@@ -239,7 +239,25 @@ def _from_jobbi():
             "accept": str(j.get("acceptance_type") or ""), "claims_open": bool(j.get("claims_open")),
             "posted": str(x.get("date_published") or ""), "expires": j.get("expires"),
             "extra": j.get("extra") or {}})
+        _lapse = DEPOSIT_LAPSE_DAYS.get(out[-1]["src"])
+        _pt = _iso_t(out[-1]["posted"])
+        if _lapse and _pt and time.time() - _pt > _lapse * 86400:
+            out[-1]["pay_state"] = "lapsed (deposit older than %d days, platform terms)" % _lapse
     return out
+
+
+# 2026-12-16 (owner review C pt1: "do not confuse historical opportunities with available paid work"; checked that day: the
+# IssueHunt OSS terms, Art. 4.3/4.9, end a deposit after 180 days - every listed issue was funded before 2026-05-17, most in
+# 2018-2019, and the feed still calls them escrowed): a platform whose own terms end a deposit is not payable after that
+DEPOSIT_LAPSE_DAYS = {"issuehunt": 180}
+
+
+def _iso_t(x):
+    try:
+        import datetime
+        return datetime.datetime.fromisoformat(str(x).replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return 0.0
 
 
 def _from_promotedby():

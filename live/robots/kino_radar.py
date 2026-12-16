@@ -188,7 +188,19 @@ def feed_sales():
             "ref": "kino_sales:" + str(p.get("id")), "test": False, "suspicious": "",
             "channel": p.get("channel") or ("public_requests" if p.get("asked") else "direct"),
         })
-    return out
+    # 2026-12-16 (owner review C pt4, measured: 57 businesses have two prospect records with no web address and the same
+    # name - one contacted, one a later preview - so they share one key here and the LAST row won: 53 contacted businesses
+    # showed as never contacted, 76 contacted here against 130 in the trial report): one row per key, the furthest stage
+    def _rank(r):
+        st = str(r.get("src_status") or "")
+        return (STAGES.index(_ST_STAGE[st]) if st in _ST_STAGE else STAGES.index("contacted") if st == "lost" else -1,
+                st != "lost")
+    best = {}
+    for r in out:
+        k = key(r["source"], r.get("url", ""), r.get("title", ""))
+        if k not in best or _rank(r) > _rank(best[k]):
+            best[k] = r
+    return list(best.values())
 
 
 def feed_100k():

@@ -230,18 +230,37 @@ def funnel(day=None):
 
 
 def _funnel_lines(day):
-    F = funnel(day)
-    lab = {"discovered": "Discovered", "evaluated": "Evaluated", "qualified": "Qualified", "contacted": "Contacted",
-           "negotiating": "Negotiating", "secured": "Secured", "in_execution": "In execution", "submitted": "Submitted",
-           "completed": "Completed", "paid": "Paid"}
-    L = ["- Commercial funnel (each opportunity counted at every stage it reached; today in brackets) %s:" % LIVE_T]
-    for k in FUNNEL:
-        L.append("  - %-13s %5d  (+%d)  %s" % (lab[k], F["total"][k], F["today"][k],
-                                             "  ".join("%s %d" % (s, b[k]) for s, b in F["by_source"].items() if b[k])))
-        if k == "evaluated":
-            L.append("  - %-13s %5d  (+%d)  (judged no, or the prospect said no / opted out)" % ("Rejected", F["rejected"], F["rejected_today"]))
-    L.append("- ACTIVELY PURSUED (Kino acted to secure it: contacted or further): %d %s" % (F["pursued"], LIVE_T))
-    L.append("- Not pursued, held apart: %s %s" % (", ".join("%s %d" % kv for kv in F["other"].items()), LIVE_T))
+    """2026-12-16 (owner review C pt4: "the sales radar and the trial report contain different totals ... one coherent
+    understanding"): the commercial funnel is the radar's - the same numbers his strategy review and channel mix use - with
+    free work, test work, priced offers, contracts, deliveries and money held apart. funnel() above stays for the old
+    per-store view only."""
+    try:
+        import kino_radar as _R
+        F = _R.funnel()
+        RS = _R.STAGES
+        dd = (_deals() or {}).get("deals") or []
+        dd = list(dd.values()) if isinstance(dd, dict) else dd
+        live = [x for x in dd if not (x.get("test") or x.get("sandbox"))]
+        n_test = sum(1 for o in _R._j()["opps"].values() if o.get("test"))
+    except Exception as e:
+        return ["- Commercial funnel unavailable (%s)" % str(e)[:120]]
+    lab = {"discovered": "Discovered", "qualified": "Qualified", "contacted": "Contacted", "replied": "Replied",
+           "negotiating": "Negotiating", "contract": "Contract", "delivered": "Delivered", "paid": "Paid"}
+    L = ["- Commercial funnel, one count for him and for this report (the sales radar; each opportunity counted at every stage "
+         "it reached, all time) %s:" % LIVE_T]
+    for k in RS:
+        L.append("  - %-12s %5d   %s" % (lab[k], sum(b["stages"][k] for b in F.values()),
+                                       "  ".join("%s %d" % (c, b["stages"][k]) for c, b in F.items() if b["stages"][k])))
+    pq = sum(1 for x in live if x.get("status") in ("proposed",))
+    acc = sum(1 for x in live if x.get("status") in ("accepted", "active", "delivered", "verified", "invoiced", "completed", "paid"))
+    done = sum(1 for x in live if x.get("status") in ("delivered", "verified", "invoiced", "completed", "paid"))
+    L.append("- Kept apart %s: free work won (no price) %d; test opportunities (not counted above) %d; speculative leads "
+             "(found, never qualified) %d; priced offers waiting %d; accepted contracts %d; delivered %d; money received "
+             "%.2f EUR from %d payer(s)" % (
+                 LIVE_T, sum(b.get("free_work", 0) for b in F.values()), n_test,
+                 sum(b["stages"]["discovered"] - b["stages"]["qualified"] for b in F.values()), pq, acc, done,
+                 sum(b["paid_eur"] for b in F.values()), sum(b["payers"] for b in F.values())))
+    L.append("- ACTIVELY PURSUED (contacted or further): %d %s" % (sum(b["stages"]["contacted"] for b in F.values()), LIVE_T))
     return L
 
 
