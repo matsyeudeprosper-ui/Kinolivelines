@@ -411,12 +411,21 @@ def funnel(days=7, now=None):
                  "paid_eur": round(money[ch]["paid_eur"], 2), "contracts_register": money[ch]["contracts"],
                  "payers": sum(1 for v in money[ch]["customers"].values() if v >= 1),
                  "repeat": sum(1 for v in money[ch]["customers"].values() if v >= 2)}
+    try:                                         # 2026-12-16 (owner review B pt4, seen: his own strategy review read two FREE
+        dl = json.load(open(os.path.join(HERE, "kino_deals.json"), encoding="utf-8")).get("deals") or []   # jobs as won
+        priced = {str(x.get("ref") or x.get("key") or "").split(":")[-1] for x in dl     # contracts - "the nearest euro is in
+                  if not (x.get("test") or x.get("sandbox"))}                        # work already won"): a contract is a
+    except Exception:                                                                # deal in the register; free work won
+        priced = set()                                                               # is counted apart
     for o in d["opps"].values():
         if o.get("test"):
             continue
         ch = channel_of(o)
         b = F[ch]
         i = STAGES.index(o.get("stage_max") or stage_of(o) or "discovered")
+        if i >= STAGES.index("contract") and str(o.get("ref") or "").split(":")[-1] not in priced:
+            i = STAGES.index("negotiating")
+            b["free_work"] = b.get("free_work", 0) + 1
         for s in STAGES[:i + 1]:
             b["stages"][s] += 1
         b["new"] += float(o.get("first") or 0) >= now - days * 86400

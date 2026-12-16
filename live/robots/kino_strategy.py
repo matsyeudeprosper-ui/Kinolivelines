@@ -278,7 +278,8 @@ def _results():
         F = KRr.funnel(days=3650)
     except Exception as e:
         return "(results not readable: %s)" % str(e)[:80], 0.0
-    L = ["channel | found | qualified | contacted | replied | negotiating | contract | delivered | paid | paid EUR | repeat customers"]
+    L = ["channel | found | qualified | contacted | replied | negotiating | contract | delivered | paid | paid EUR | repeat customers"
+         " | compute USD since the log keeps it (plan estimate, not cash)"]   # 12-16 (owner B pt4: what each way costs too)
     paid = 0.0
     for k, r in F.items():
         if not isinstance(r, dict) or "stages" not in r:
@@ -287,7 +288,9 @@ def _results():
         paid += float(r.get("paid_eur") or 0)
         L.append("%s | %s | %d | %.2f | %d" % (k, " | ".join(str(s.get(x, 0)) for x in ("discovered", "qualified", "contacted", "replied",
                                                                                     "negotiating", "contract", "delivered")),
-                                               s.get("paid", 0), float(r.get("paid_eur") or 0), int(r.get("repeat") or 0)))
+                                               s.get("paid", 0), float(r.get("paid_eur") or 0), int(r.get("repeat") or 0))
+                 + " | %.2f" % float(r.get("cost_usd") or 0)
+                 + (" | free work won (no price, not a contract): %d" % r["free_work"] if r.get("free_work") else ""))
     return "\n".join(L), paid
 
 
