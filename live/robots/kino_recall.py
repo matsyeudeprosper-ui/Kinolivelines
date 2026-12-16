@@ -357,6 +357,26 @@ def prime(cue):
     threading.Thread(target=_p, daemon=True).start()
 
 
+def known(texts, model=None):
+    """2026-12-16: which of these texts already have a vector (no model call); the missing ones are learned in the background,
+    so a caller in a hurry can compare against what is known now and the rest is ready next time"""
+    texts = [str(t or "") for t in texts]
+    model = model or backend()
+    if not model or not texts:
+        return [False] * len(texts)
+    with _LK:
+        c = _db()
+        out = [bool(c.execute("SELECT 1 FROM v WHERE k=?", (_key(model, t),)).fetchone()) for t in texts]
+        c.close()
+    miss = [t for t, k in zip(texts, out) if not k and t.strip()]
+    if miss:
+        try:
+            _fill_bg(miss, model)
+        except Exception:
+            pass
+    return out
+
+
 def similar(a, B, timeout=8.0):
     """2026-11-22 (owner: "no word matching search or regular expression - not trustworthy in a multi-language app"): how
     close in MEANING text a is to each text of B (0..1), any language - the multilingual embedding, cached. None when no

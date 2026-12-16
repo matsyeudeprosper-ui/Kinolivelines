@@ -21180,7 +21180,7 @@ def _who_is_who_cached(ttl=300):
     return _WHO_C["v"]
 
 
-def _member_deep(uid_):
+def _member_deep(uid_, q=None):
     """12-11 (owner: "with the owner he is like Claude Code - he knows everything"): one member's full record for the OWNER's
     look only - what they said and what he said (all their chats, newest last), their jobs with the last steps, the life
     situations he keeps for them, his notes. Never shown in any other member's chat."""
@@ -21196,9 +21196,26 @@ def _member_deep(uid_):
                     t_ = t_ / 1000.0 if t_ > 1e11 else t_
                     M.append((t_, "%s %s: %s" % (time.strftime("%m-%d %H:%M", time.gmtime(t_)) if t_ else "?",
                                                  {"ai": "YOU", "user": "THEM"}.get(x.get("role"), x.get("role").upper()),
-                                                 " ".join(str(x.get("text") or x.get("name") or "").split())[:400])))
+                                                 " ".join(str(x.get("text") or x.get("name") or "").split())[:400]),
+                              str(x.get("text") or "") if x.get("role") == "user" else ""))
         M.sort(key=lambda z: z[0])
         D.append("THEIR CHATS WITH YOU (utc, last 80 lines):\n" + "\n".join(z[1] for z in M[-80:]))
+        # 2026-12-16 (owner: "he chats with her but doesn't remember what they were discussing" - her clear request two days
+        # earlier was past the last 80 lines, so he told the owner he could not find it): their older words closest in MEANING
+        # to what the owner asks now (multilingual embedding, no word matching), in time order
+        _old = [z for z in M[:-80][-400:] if z[2]]   # their own words, as sent: already in the recall index
+        if q and _old:
+            try:
+                import kino_recall as _KRmd
+                _kn = _KRmd.known([z[2] for z in _old])     # only words already learned: no wait on the model
+                _old = [z for z, k in zip(_old, _kn) if k]
+                _so = _KRmd.similar(q, [z[2] for z in _old], timeout=6.0) if _old else None
+                if _so:
+                    _top = sorted(sorted(zip(_so, range(len(_old))), reverse=True)[:10], key=lambda z: z[1])
+                    D.insert(0, "THEIR OLDER WORDS CLOSEST TO WHAT YOU ARE ASKED NOW (utc; first, the whole record is cut at "
+                             "20 000 chars):\n" + "\n".join(_old[i][1] for _, i in _top))
+            except Exception:
+                pass
     except Exception:
         pass
     try:
@@ -21304,7 +21321,7 @@ def _kino_lookup(user, c, q):
             import kino_recall as _KRw                # the members this question is about - by MEANING (embeddings), any language
             _sim = _KRw.similar(q, _wl) or []
             for _sc, _ln in sorted(zip(_sim, _wl), reverse=True)[:2]:
-                D.insert(1, "EVERYTHING ABOUT %s (owner only):\n" % _ln.split(" | ")[0] + _member_deep(_ln.split(" | ")[0]))
+                D.insert(1, "EVERYTHING ABOUT %s (owner only):\n" % _ln.split(" | ")[0] + _member_deep(_ln.split(" | ")[0], q))
         except Exception:
             pass
     for u_ in [uid] + [x for x in (_person_uids(_person(uid)) or []) if x != uid]:

@@ -216,7 +216,9 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
 #test <nom exact du robot>      lance le test de ce robot sur les prix passés
 #test <nom> sans vérifier       le lance même sans la vérification des moments - seulement si vous êtes d'accord tous les deux
 #regarde <ta question>          tu vas voir toi-même dans toutes les données (son compte, ses trades, les tests, les tests
-                                de chance, les robots) avant d'envoyer : ton message attend la réponse, puis tu l'écris avec
+                                de chance, les robots ; avec Matsy aussi tout ton fil avec un membre : ses mots exacts, ce
+                                que vous avez conclu ensemble, ses missions - #systeme, lui, ne montre pas les conversations)
+                                avant d'envoyer : ton message attend la réponse, puis tu l'écris avec
 #cherche <ta recherche>         tu cherches toi-même sur le web (un moteur de recherche, puis tu lis les pages) : ton message
                                 attend ce que tu trouves, puis tu l'écris avec - pour ce qu'on ne trouve que dehors (un site,
                                 une école, une info du jour). Tu lis seulement, tu ne remplis rien en ligne.
