@@ -2155,7 +2155,7 @@ def level_of(m):
 
 
 RUNGS = ("nothing yet", "prepared", "completed", "verified", "queued for their chat", "held for their return", "reported in their chat",
-         "delivered in their chat", "seen by them")
+         "delivered in their chat", "opened by them")
 
 
 def evidence_rung(m, msgs=None):
@@ -2194,8 +2194,12 @@ def evidence_rung(m, msgs=None):
             t_in = max(float(x.get("t") or 0) for x in fs)
             rung, proof = "delivered in their chat", "%d file(s) of this job in their chat: %s" % (
                 len(fs), ", ".join(str(x.get("name") or "?")[:40] for x in fs[-3:]))
-            if t_user > t_in:
-                rung, proof = "seen by them", proof + " - they wrote after it"
+            _op = [x for x in fs if x.get("opened_t")]   # 12-16 (owner): a later message is NOT proof the file was opened
+            if _op:
+                rung, proof = "opened by them", proof + " - their app fetched it (%s %s)" % (
+                    _op[-1].get("opened_how") or "opened", _ago(float(_op[-1]["opened_t"])))
+            elif t_user > t_in:
+                proof += " - they wrote after it, but no record shows they opened it"
         elif land and not _H and rung != "verified":
             rung = "reported in their chat"
             proof = "progress/report words landed, no file"

@@ -44525,6 +44525,15 @@ class H(BaseHTTPRequestHandler):
                     _dn = next((m.get("name") for m in _c.get("msgs") or [] if m.get("file") == _f), "") or _f
                     self._send_file_fresh(os.path.join(CHAT_IMG, _f), "application/octet-stream",
                                           disposition='attachment; filename="%s"' % re.sub(r'[^A-Za-z0-9._-]+', "_", _dn)[:100])
+                # 2026-12-16 (owner: "another message is not proof they opened a delivered file"): the first time the chat's
+                # OWN member fetches a file, the message records it - downloaded (a file card is fetched only on a click) or
+                # shown (a picture or PDF the chat page drew on their screen). The admin's look never counts.
+                if _c.get("uid") == user.get("id") and any(m.get("file") == _f and not m.get("opened_t") for m in _c.get("msgs") or []):
+                    def _fo(cc, _f=_f, _how="shown" if _fl.endswith((".pdf", ".png", ".jpg", ".jpeg", ".webp")) else "downloaded"):
+                        for m in cc.get("msgs") or []:
+                            if m.get("file") == _f and not m.get("opened_t"):
+                                m["opened_t"], m["opened_how"] = time.time(), _how
+                    threading.Thread(target=lambda: _chat_mut(_c["id"], _fo), daemon=True).start()
         elif sub in ("atelier", "kinochat", "chat_get", "chat_list", "chat_ping"):
             # 2026-10-19 (owner): L'atelier - build a robot by chatting with the AI (Strategie members + admin, from disk)
             _ok = kino_ok(user)
