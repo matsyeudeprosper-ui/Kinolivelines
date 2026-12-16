@@ -705,7 +705,7 @@ var JOBQ='';function quickDock(){var el=$('jobq');if(!el)return;var q=!GID&&C&&C
  var h=q?'<span class="qi">⚡</span><span class="ql"><b>'+T('Je cherche','Looking up')+'</b> · '+esc(q.text)+'</span><span class="dots"><span></span><span></span><span></span></span>':'';
  if(h!==JOBQ){el.innerHTML=h;JOBQ=h;el.className=h?'on':''}}
 function jobDock(){var el=$('jobd');if(!el)return;var JA=GID?[]:jobList(),dg=C&&C.doing&&C.doing.text?C.doing:null,now=Date.now()/1000;
- var J=JA.filter(function(j){return j.status!=='done'}),D=JA.filter(function(j){return j.status==='done'&&now-(j.end||0)<7200});
+ var J=JA.filter(function(j){return j.status!=='done'}),D=JA.filter(function(j){return j.status==='done'&&now-(j.end||0)<900});   // 2026-12-16 (owner: close it when nothing is left): a finished job shows 15 min, then the bar goes
  if(!J.length&&D.length){var hd='<span class="ic">✔</span><span class="jl"><b>'+esc(D[0].title||T('Ta demande','Your request'))+'</b> · '+T('Terminé','Done')+'</span><span class="jc">⌃</span>';
   if(hd!==JOBDL){el.innerHTML=hd;JOBDL=hd}el.className='on';if(!el.onclick)el.onclick=jobOpen;jobPanel();return}
 

@@ -529,38 +529,59 @@ function jday(t){var d=new Date(t*1000),n=new Date(),m=new Date(n.getFullYear(),
  return d.toDateString()===n.toDateString()?T('aujourd’hui','today'):(d.toDateString()===m.toDateString()?T('demain','tomorrow'):d.toLocaleDateString(EN?'en-GB':'fr-FR',{weekday:'long'}))}
 function ring(p){var r=26,c=2*Math.PI*r;return '<div class="jring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="'+r+'"/>'+(p>0?'<circle class="v" cx="32" cy="32" r="'+r+'" stroke-dasharray="'+(c*p/100).toFixed(1)+' '+c.toFixed(1)+'"/>':'')+'</svg><b>'+p+' %</b></div>'}
 var _jobCards=jobCards;
+// 2026-12-16 (owner: "more professional, modern, premium - line crossing on done items and green ticks, some moving light
+// along the current task, such that the user is fully informed and doesn't even need to ask Kino"): every line is still a
+// real field of the job - the steps he wrote (done = ticked and crossed, the current one lit), what he is doing this minute,
+// the last thing he told them about it (words already in their chat), when he began, the time he promised, the next point.
+function jdur(s){s=Math.max(0,s|0);var h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?(h+' h'+(m?' '+('0'+m).slice(-2):'')):(Math.max(1,m)+' min')}
+function jwhen(t){return jday(t)+' · '+jhm(t)}
 jobCards=function(){try{
  var dg=C.doing&&C.doing.text?C.doing:null,out='',now=Date.now()/1000;
  var J=(C.jobs||[]).slice().sort(function(a,b){var ra=(a.status==='done'?2:0)-(dg&&dg.mid===a.id?1:0),rb=(b.status==='done'?2:0)-(dg&&dg.mid===b.id?1:0);return ra-rb||b.t-a.t});
  if(dg&&!J.some(function(j){return j.id===dg.mid}))J=J.concat([{id:dg.mid,title:'',stage:'',eta:0,t:dg.since||dg.t}]);
  J.forEach(function(j){
-  var live=dg&&dg.mid===j.id,done=j.status==='done',fresh=!live&&!done&&(j.new||j.started===false),soon=j.eta&&j.eta>now+120;
+  var live=dg&&dg.mid===j.id,done=j.status==='done',wait=!done&&!live&&j.status==='waiting',fresh=!live&&!done&&!wait&&(j.new||j.started===false),soon=j.eta&&j.eta>now+120;
   var P=j.plan||[],st=done?P.length:Math.min(j.step||0,P.length),title=j.title||j.what||T('Ta demande','Your request');
   var pill=done?['ok',ic('check'),T('Terminée','Finished')]:live?['live','<i class="dot"></i>',T('En direct','Live')]:
+   wait?['wt',ic('chat'),T('J’attends ta réponse','Waiting for you')]:
    j.watch?['',ic('bell'),T('Je veille','Keeping watch')]:fresh&&soon?['',ic('clock'),T('Planifiée','Planned')]:['',ic('pulse'),T('En cours','In progress')];
-  var h='<div class="dg kjc'+(live?' on':'')+(done?' dn':'')+'"><div class="jh"><span class="jt2">'+ic(done?'check':(live?'spark':'work'))+'</span><div class="jhx"><b>'+esc(title)+'</b>'+
+  var h='<div class="dg kjc'+(live?' on':'')+(done?' dn':'')+(wait?' wt':'')+'"><div class="jh"><span class="jt2">'+ic(done?'check':(live?'spark':(wait?'chat':'work')))+'</span><div class="jhx"><b>'+esc(title)+'</b>'+
    '<span class="jp '+pill[0]+'">'+pill[1]+pill[2]+'</span></div></div>';
-  var when='';
-  if(done&&j.end)when=T('Terminée ','Finished ')+jday(j.end)+' · '+jhm(j.end);
-  else if(live){var mn=Math.max(0,Math.floor((now-(dg.since||dg.t))/60));when=T('Je travaille dessus','Working on it')+(mn?' · '+mn+' min':'')}
-  else if(soon)when=(fresh?T('Débute ','Starts '):T('Prochain point ','Next update '))+jday(j.eta)+' · '+jhm(j.eta);
-  if(when)h+='<div class="jw">'+ic(live?'pulse':'clock')+'<span>'+when+'</span></div>';
-  if(!done){
-   var pct=P.length?Math.round(100*st/P.length):(fresh?0:null);
-   var stg=j.stage||(fresh?T('Pas encore commencée','Not started yet'):T('En cours','In progress'));
-   h+='<div class="jg">'+(pct!==null?ring(pct):'')+'<div class="jgx"><span>'+esc(stg)+'</span>'+(pct!==null?'<div class="jb"><s style="width:'+pct+'%"></s></div>':'')+'</div></div>';
-   if(P.length>1)h+='<div class="cl">'+P.map(function(p,i){var k=i<st?'d':(i===st?'n':'w');return '<div class="ci '+k+'"><b>'+(k==='d'?'✓':(k==='n'?'●':'○'))+'</b>'+esc(p)+'</div>'}).join('')+'</div>';
-   var nx=live?dg.text:(P[st]||'');
-   if(nx||(soon&&!fresh))h+='<div class="jn">'+ic(live?'spark':'pulse')+'<div class="jnx"><b>'+(live?T('En ce moment','Right now'):T('Prochaine étape','Next step'))+'</b>'+(nx?'<span>'+esc(nx)+'</span>':'')+'</div>'+
-    (soon&&!fresh&&!live?'<span class="jq">'+T('Mise à jour vers ','Update around ')+jhm(j.eta)+'</span>':'')+'</div>';
+  // the facts line: when it began, how long, the time he promised, the next point
+  var F=[];
+  if(done&&j.end){F.push([ic('check'),T('Terminée ','Finished ')+jwhen(j.end)]);if(j.start&&j.end>j.start)F.push([ic('clock'),T('en ','in ')+jdur(j.end-j.start)])}
+  else{
+   if(live){var mn=Math.max(0,Math.floor((now-(dg.since||dg.t))/60));F.push([ic('pulse'),T('Je travaille dessus','Working on it')+(mn?' · '+mn+' min':'')])}
+   else if(soon)F.push([ic('clock'),(fresh?T('Débute ','Starts '):T('Prochain point ','Next update '))+jwhen(j.eta)]);
+   if(j.start)F.push([ic('spark'),T('Commencée ','Started ')+jwhen(j.start)]);
+   if(j.by&&j.by>now-86400)F.push([ic('bell'),(j.by<now?T('Promis pour ','Promised for '):T('Promis pour ','Promised by '))+jwhen(j.by),j.by<now?'late':'']);
   }
+  if(F.length)h+='<div class="jw">'+F.map(function(f){return '<span class="jf2'+(f[2]?' '+f[2]:'')+'">'+f[0]+'<span>'+f[1]+'</span></span>'}).join('')+'</div>';
+  if(!done){
+   var pct=P.length?Math.round(100*st/P.length):(fresh?0:null),run=!wait&&!fresh;
+   var stg=j.stage||(fresh?T('Pas encore commencée','Not started yet'):(wait?T('En pause, j’attends ta réponse','Paused, waiting for your answer'):T('En cours','In progress')));
+   h+='<div class="jg">'+(pct!==null?ring(pct):'')+'<div class="jgx"><span class="jst">'+esc(stg)+'</span>'+
+    (P.length?'<span class="jsn">'+T('Étape ','Step ')+Math.min(st+1,P.length)+T(' sur ',' of ')+P.length+'</span>':'')+
+    '<div class="jb'+(run?' run':'')+'"><s style="width:'+(pct!==null?Math.max(pct,run?6:0):(run?100:0))+'%"></s></div></div></div>';
+  }
+  // the steps: done = green tick + crossed out, the current one lit with a moving light, the rest waiting
+  if(P.length>1||(done&&P.length)){
+   h+='<ol class="jtl">'+P.map(function(p,i){var k=i<st?'d':(i===st&&!done?'n':'w');
+    return '<li class="'+k+(k==='n'&&run?' run':'')+'"><i class="jnd">'+(k==='d'?'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>':'')+'</i><div class="jtx"><span>'+esc(p)+'</span>'+
+     (k==='n'&&live&&dg.text?'<em><b>'+esc(dg.icon||'✨')+'</b>'+esc(dg.text)+'<i class="cur"></i></em>':'')+'</div></li>'}).join('')+'</ol>';
+  }
+  // no written plan: the minute's work in its own lit line
+  if(!done&&P.length<=1&&live)h+='<div class="jn run">'+ic('spark')+'<div class="jnx"><b>'+T('En ce moment','Right now')+'</b><span>'+esc(dg.text)+'</span></div></div>';
+  else if(!done&&!live&&!wait&&P[st]&&P.length<=1)h+='<div class="jn">'+ic('pulse')+'<div class="jnx"><b>'+T('Prochaine étape','Next step')+'</b><span>'+esc(P[st])+'</span></div></div>';
+  // the last thing he told them about this job, word for word, with its time
+  if(j.news&&j.news.text)h+='<div class="jnews'+(wait?' wt':'')+'"><div class="jnh">'+ic('chat')+'<b>'+(wait?T('Ma question','My question'):T('Mon dernier mot','My last update'))+'</b><span>'+jwhen(j.news.t)+'</span></div><p>'+esc(j.news.text)+'</p></div>';
   out+=h+jobOrder(j)+'</div>'});
  var _on={};J.forEach(function(j){if(j.order)_on[j.order.ref]=1});
  (C.orders||[]).forEach(function(o){if(o.status!=='waiting'||_on[o.ref])return;out+='<div class="dg kjc"><div class="jh"><div class="jhx"><b>'+esc(o.what||'')+'</b></div></div>'+jobOrder({order:o})+'</div>'});
  return out}catch(e){return _jobCards()}};
 var _jobOpen=jobOpen;
 jobOpen=function(){_jobOpen();try{var h=document.querySelector('#shc h3');if(h&&!h.nextElementSibling.classList.contains('jsub')){var n=(C.jobs||[]).filter(function(j){return j.status!=='done'}).length;
- h.insertAdjacentHTML('afterend','<div class="jsub">'+(n>1?T('Détail de tes '+n+' missions en cours','Your '+n+' jobs in progress'):T('Détail de ta mission en cours','Your job in progress'))+'</div>')}}catch(e){}};
+ h.insertAdjacentHTML('afterend','<div class="jsub">'+(n>1?T('Détail de tes '+n+' missions en cours','Your '+n+' jobs in progress'):n===1?T('Détail de ta mission en cours','Your job in progress'):T('Terminé récemment','Finished recently'))+'</div>')}}catch(e){}};
 // 2026-12-09 (owner: "a version for iPhones... download, install, boom"): Apple allows no install file outside the store, so
 // the honest path is Safari's "Add to Home Screen". The guide shows only on an iPhone/iPad that has not done it yet. The home
 // screen app keeps its own storage apart from Safari, so its icon must open this person's own chat link, not the sign-in page.

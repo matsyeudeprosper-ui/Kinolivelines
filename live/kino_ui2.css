@@ -335,6 +335,53 @@ html.ui2 .kjc .jnx span{color:var(--mut);font-size:.9em}
 html.ui2 .kjc .jq{padding:4px 11px;border-radius:999px;border:1px solid #2fe38a66;color:var(--ink);font-size:.82em;white-space:nowrap}
 html.ui2 .kjc .cl{display:flex;flex-direction:column;gap:5px;font-size:.9em}html.ui2 .kjc .ci b{display:inline-block;width:20px;color:var(--acc)}html.ui2 .kjc .ci.w{opacity:.6}
 html.ui2 .kjc.dn .jt2{background:#ffffff0a}
+/* 2026-12-16 (owner: premium job panel - ticked and crossed steps, a moving light on the current one, fully informed) */
+html.ui2 .kjc{position:relative;overflow:hidden;display:flex;flex-direction:column}
+html.ui2 #shc .kjc.wt,html.ui2 .kjc.wt{border-color:#f5b94a66;background:linear-gradient(160deg,#2c2614,#1a1810 55%,#0f1312)}
+html.ui2 .kjc.wt .jt2{background:#f5b94a1a;border-color:#f5b94a44}html.ui2 .kjc.wt .jt2 svg{stroke:#f5b94a}
+html.ui2 .kjc .jp.wt{border-color:#f5b94a77;background:#f5b94a14;color:#f5c66a}
+html.ui2 .kjc .jp.ok{background:#2fe38a22}
+html.ui2 .kjc .jw{flex-wrap:wrap;gap:8px;padding-bottom:0;border-bottom:0}
+html.ui2 .kjc .jf2{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:10px;background:#ffffff0a;border:1px solid #ffffff10;font-size:.84em;color:var(--ink)}
+html.ui2 .kjc .jf2 svg{width:15px;height:15px;stroke:var(--mut)}html.ui2 .kjc .jf2.late{border-color:#f5b94a55;color:#f5c66a}html.ui2 .kjc .jf2.late svg{stroke:#f5c66a}
+html.ui2 .kjc .jg{padding:12px;border-radius:16px;background:#00000026;border:1px solid #ffffff0d}
+html.ui2 .kjc .jst{font-weight:600;line-height:1.3}html.ui2 .kjc .jsn{color:var(--mut);font-size:.82em;letter-spacing:.02em;text-transform:uppercase}
+html.ui2 .kjc .jb{position:relative}html.ui2 .kjc .jb s{transition:width .6s cubic-bezier(.2,.8,.2,1)}
+html.ui2 .kjc .jb.run s{position:relative;overflow:hidden}
+html.ui2 .kjc .jb.run s:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffffffcc,transparent);width:40%;animation:kjsweep 1.8s ease-in-out infinite}
+@keyframes kjsweep{from{transform:translateX(-120%)}to{transform:translateX(320%)}}
+html.ui2 .kjc .jtl{list-style:none;margin:0;padding:4px 0 0;display:flex;flex-direction:column}
+html.ui2 .kjc .jtl li{position:relative;display:flex;gap:12px;align-items:flex-start;padding:0 0 12px;min-height:26px}
+html.ui2 .kjc .jtl li:last-child{padding-bottom:0}
+html.ui2 .kjc .jtl li:not(:last-child):after{content:"";position:absolute;left:10px;top:24px;bottom:2px;width:2px;border-radius:2px;background:#ffffff14}
+html.ui2 .kjc .jtl li.d:not(:last-child):after{background:linear-gradient(#2fe38a,#2fe38a88)}
+html.ui2 .kjc .jnd{flex:0 0 22px;height:22px;border-radius:50%;display:grid;place-items:center;border:2px solid #ffffff30;box-sizing:border-box;position:relative;z-index:1;background:var(--bg)}
+html.ui2 .kjc .jnd svg{width:14px;height:14px;fill:none;stroke:#04130c;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+html.ui2 .kjc .d .jnd{background:var(--acc);border-color:var(--acc);box-shadow:0 0 10px #2fe38a55}
+html.ui2 .kjc .n .jnd{border-color:var(--acc);box-shadow:0 0 0 4px #2fe38a22}
+html.ui2 .kjc .n .jnd:after{content:"";width:8px;height:8px;border-radius:50%;background:var(--acc)}
+html.ui2 .kjc .n.run .jnd:after{animation:kjdot 1.4s ease-in-out infinite}
+html.ui2 .kjc .n.run .jnd{animation:kjhalo 1.8s ease-out infinite}
+@keyframes kjhalo{0%{box-shadow:0 0 0 0 #2fe38a66}100%{box-shadow:0 0 0 10px #2fe38a00}}
+html.ui2 .kjc .jtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding-top:1px;line-height:1.35}
+html.ui2 .kjc .d .jtx>span{color:var(--mut);text-decoration:line-through;text-decoration-color:#2fe38a99;text-decoration-thickness:1.5px}
+html.ui2 .kjc .w .jtx>span{color:var(--mut);opacity:.75}
+html.ui2 .kjc .n .jtx>span{font-weight:650;color:var(--ink)}
+html.ui2 .kjc .n.run .jtx{position:relative;overflow:hidden;margin:-6px -8px 0 -6px;padding:6px 8px 8px 6px;border-radius:12px;background:#2fe38a0d}
+html.ui2 .kjc .n.run .jtx:before{content:"";position:absolute;top:0;bottom:0;left:0;width:45%;background:linear-gradient(90deg,transparent,#2fe38a2e,transparent);animation:kjsweep 2.4s ease-in-out infinite;pointer-events:none}
+html.ui2 .kjc .jtx em{font-style:normal;font-size:.88em;color:var(--ink);opacity:.92;display:block}
+html.ui2 .kjc .jtx em b{margin-right:6px}
+html.ui2 .kjc .jtx em .cur{display:inline-block;width:2px;height:1em;margin-left:3px;vertical-align:-2px;background:var(--acc);animation:kjdot 1s steps(1) infinite}
+html.ui2 .kjc .jn.run{position:relative;overflow:hidden;border-color:#2fe38a44}
+html.ui2 .kjc .jn.run:before{content:"";position:absolute;top:0;bottom:0;left:0;width:45%;background:linear-gradient(90deg,transparent,#2fe38a26,transparent);animation:kjsweep 2.4s ease-in-out infinite;pointer-events:none}
+html.ui2 .kjc .jnews{padding:12px 14px;border-radius:16px;background:#ffffff08;border:1px solid #ffffff12;display:flex;flex-direction:column;gap:6px}
+html.ui2 .kjc .jnews.wt{background:#f5b94a10;border-color:#f5b94a40}
+html.ui2 .kjc .jnh{display:flex;align-items:center;gap:8px;font-size:.84em}html.ui2 .kjc .jnh svg{width:16px;height:16px;stroke:var(--acc)}
+html.ui2 .kjc .jnews.wt .jnh svg{stroke:#f5c66a}
+html.ui2 .kjc .jnh span{margin-left:auto;color:var(--mut)}
+html.ui2 .kjc .jnews p{margin:0;font-size:.9em;line-height:1.4;color:var(--ink);opacity:.9;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+html.ui2 #shc .kjc.dn,html.ui2 .kjc.dn{background:linear-gradient(160deg,#10261f,#0b1a18 60%,#0a1415);border-color:#2fe38a33}
+@media (prefers-reduced-motion:reduce){html.ui2 .kjc .jb.run s:after,html.ui2 .kjc .n.run .jtx:before,html.ui2 .kjc .jn.run:before,html.ui2 .kjc .n.run .jnd,html.ui2 .kjc .n.run .jnd:after,html.ui2 .kjc .jtx em .cur{animation:none}}
 /* 2026-12-09: iPhone install guide */
 html.ui2 .kios{list-style:none;margin:14px 0;padding:0;display:flex;flex-direction:column;gap:10px}
 html.ui2 .kios li{display:flex;gap:14px;align-items:center;padding:12px 14px;border-radius:16px;background:#ffffff08;border:1px solid #ffffff12}

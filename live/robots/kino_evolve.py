@@ -1628,10 +1628,15 @@ def jobs_for_chat(cid, main=False, lang="fr"):
         done = sum(1 for s in S if s.get("status") == "done")
         closed = p.get("status") in ("done", "refused", "failed", "integrated", "stopped", "release_refused", "stuck", "release_blocked")
         cur = next((s for s in S if s.get("status") not in ("done", "planned")), None)
+        # 2026-12-16 (owner's screenshot: "Finished today 14:23" moved with every refresh): a closed project ends at its
+        # last real step - the newest step of the experiments its stages ran - never at "now"
+        _ex = {x["id"]: x for x in d["exps"]}
+        _ts = [float(st.get("t") or 0) for s in S for st in (_ex.get(s.get("exp")) or {}).get("steps") or []]
+        p_end = max(_ts) if _ts else float(p.get("t") or now)
         out.append({"id": p["id"], "title": "🧬 " + str(p.get("title") or "")[:70],
                     "stage": "%s%s" % (p.get("status"), (" - " + cur["title"][:60] + " (" + str(cur.get("status")) + ")") if cur else ""),
                     "new": False, "eta": 0, "status": "done" if closed else "working", "watch": False, "t": int(p["t"]),
-                    "plan": [s["title"][:60] for s in S] or ["Design"], "step": done, "end": int(now) if closed else 0})
+                    "plan": [s["title"][:60] for s in S] or ["Design"], "step": done, "end": int(p_end) if closed else 0})
     return out[-6:]
 
 

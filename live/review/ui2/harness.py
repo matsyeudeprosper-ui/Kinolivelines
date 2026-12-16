@@ -41,15 +41,22 @@ def data(empty=False):
     plan = ["Lire ton ancien CV", "Réécrire l’expérience", "Mettre en page", "Relire et t’envoyer"]
     jobs = [{"id": "m1", "cid": "c1", "title": "Refaire ton CV", "stage": "Je réécris la partie expérience.", "status": "working", "plan": plan,
              "step": 2, "started": True, "eta": t + 3600, "end": 0, "t": t - 4000, "eur": 0, "paid": False, "watch": False},
-            {"id": "m2", "cid": "c1", "title": "Lettre de motivation", "stage": "", "status": "waiting", "plan": [], "step": 0,
+            {"id": "m2", "cid": "c1", "title": "Lettre de motivation", "stage": "", "status": "open", "plan": [], "step": 0,
              "started": False, "eta": t + 7200, "end": 0, "t": t - 3000, "eur": 15.0, "paid": True, "watch": False},
             {"id": "m3", "cid": "c1", "title": "Affiche pour le salon", "stage": "Remise et vérifiée.", "status": "done", "plan": ["a", "b"],
-             "step": 2, "started": True, "eta": 0, "end": t - 86400, "t": t - 190000, "eur": 20.0, "paid": True, "watch": False}]
+             "step": 2, "started": True, "eta": 0, "end": t - 86400, "t": t - 190000, "eur": 20.0, "paid": True, "watch": False},
+            {"id": "m4", "cid": "c1", "title": "Trouver un photographe", "stage": "J’ai deux noms, il me manque ton budget.", "status": "waiting",
+             "plan": ["Chercher près de chez toi", "Comparer les avis", "Réserver"], "step": 1, "started": True, "eta": 0, "end": 0,
+             "t": t - 5000, "eur": 0, "paid": False, "watch": False}]
+    extra = {"m1": {"start": t - 3900, "by": t + 5400, "news": {"t": t - 1200, "text": "Ton ancien CV est lu. J’ai gardé tes deux derniers postes en tête, je réécris l’expérience maintenant."}},
+             "m3": {"start": t - 95000},
+             "m4": {"start": t - 4800, "news": {"t": t - 600, "text": "Deux photographes libres samedi : 120 € et 180 €. Tu veux mettre combien ?"}}}
     msgs.insert(0, {"role": "file", "file": "affiche.pdf", "name": "Affiche salon.pdf", "t": t - 86400})
     msgs.insert(1, {"role": "ai", "text": "Regarde aussi https://example.org/modele-cv pour l’inspiration.", "t": t - 86000})
     chat = {"id": "c1", "msgs": msgs, "km": "happy", "kf": {"v": 0.5, "e": 0.75, "tone": "warm", "ti": 0.6}, "status": "", "orders": [],
             "jobs": [{"id": j["id"], "title": j["title"], "stage": j["stage"], "status": j["status"], "plan": j["plan"], "step": j["step"],
-                      "eta": j["eta"], "t": j["t"], "end": j["end"], "new": not j["started"]} for j in jobs]}
+                      "eta": j["eta"], "t": j["t"], "end": j["end"], "new": not j["started"], **extra.get(j["id"], {})} for j in jobs],
+            "doing": {"mid": "m1", "text": "je réécris ton poste chez Dupont en mettant les chiffres devant", "icon": "✍️", "since": t - 420, "t": t - 420}}
     panels = {"ok": True, "admin": True, "now": {"act": "study"}, "jobs": jobs, "jobs_ok": True,
               "learn": {"ok": True, "lived": 12, "goal": 100, "proposed": 2, "validated": 0, "integrated": 0, "applied": 0, "confirmed": 0,
                         "areas": {"professional competence": 3, "emotional intelligence": 2, "wisdom": 2, "creativity": 1, "understanding": 2,
@@ -99,6 +106,7 @@ def run(empty=False):
             cx.add_init_script("try{localStorage.setItem('kcTour','1')}catch(e){}")
             pg = cx.new_page()
             pg.on("pageerror", lambda e, nm=nm: errs.append("%s: %s" % (nm, e)))
+            pg.on("crash", lambda _p, nm=nm: print("RENDERER CRASH on", nm, flush=True))
             pg.on("console", lambda m, nm=nm: errs.append("%s console: %s" % (nm, m.text)) if m.type == "error" and "favicon" not in m.text and "ERR_" not in m.text else None)
             pg.route("**/*", route)
             pg.goto(BASE + "kinochat")
@@ -114,7 +122,7 @@ def run(empty=False):
                 ok(pg.evaluate("getComputedStyle(document.getElementById('menu')).display") == "none", "the old menu is gone")
                 ok(pg.evaluate("(function(){var p=document.createElement('div');p.className='kp';document.body.appendChild(p);var z=+getComputedStyle(p).zIndex;p.remove();var L=['mv','toast','rdv','call'].map(function(i){return document.getElementById(i)}).filter(Boolean);return z>0&&L.length>=2&&L.every(function(e){return +getComputedStyle(e).zIndex>z})})()"), "moments, toasts, appointments and calls open in front of a panel, never behind it")
                 ok(pg.evaluate("['att','cam','tx','go','callb'].every(function(i){return !!document.getElementById(i)})"), "microphone, camera, attach, call kept")
-                ok(pg.evaluate("document.querySelector('header>.av').getAttribute('data-s')") == ("avail" if empty else "study"), "the sphere shows the state the server gave")
+                ok(pg.evaluate("document.querySelector('header>.av').getAttribute('data-s')") in (("avail",) if empty else ("study", "work", "working")), "the sphere shows the state the server gave (a live job = working)")
                 pg.fill("#tx", "un message à moitié écrit")
                 pg.evaluate("document.getElementById('chat').scrollTop=40")
             pg.click("#att2"); shot("1b_attach")
@@ -204,10 +212,17 @@ def run(empty=False):
                 if nm == "android" and not empty:   # sheets last: they move the back-history the back-key check relies on
                     pg.evaluate("KUI.close()"); pg.wait_for_timeout(450)
                     pg.evaluate("document.getElementById('jobd').click()"); pg.wait_for_timeout(500); shot("4d_job_sheet")
+                    for _k in (1, 2, 3):           # 2026-12-16: every card of the sheet looked at, not only the first
+                        pg.evaluate("(function(){var b=document.getElementById('jobsb');b.scrollLeft=b.clientWidth*%d})()" % _k); pg.wait_for_timeout(400); shot("4d%d_job_sheet" % _k)
+                    pg.evaluate("document.getElementById('jobsb').scrollLeft=0")
                     sh = pg.inner_text("#shc")
-                    ok(pg.evaluate("document.querySelectorAll('#shc .kjc').length") >= 2 and "Détail de tes 2 missions en cours" in sh, "the job sheet: one new-look card per open job, honest subtitle")
+                    ok(pg.evaluate("document.querySelectorAll('#shc .kjc').length") >= 2 and "Détail de tes 3 missions en cours" in sh, "the job sheet: one new-look card per open job, honest subtitle")
                     ok("Planifiée" in sh and "Débute" in sh and "50 %" in sh, "planned job says when it starts; the ring counts real steps (2 of 4)")
-                    ok("Prochaine étape" in sh and "Mettre en page" in sh, "next step = the next planned step, word for word")
+                    ok("Mettre en page" in sh and "étape 3 sur 4" in sh.lower(), "the steps are listed word for word, the current one counted")
+                    ok(pg.evaluate("document.querySelectorAll('#shc .jtl li.d').length") >= 2 and pg.evaluate("getComputedStyle(document.querySelector('#shc .jtl li.d .jtx>span')).textDecorationLine") == "line-through", "done steps: ticked and crossed out")
+                    ok(pg.evaluate("!!document.querySelector('#shc .jtl li.n.run')") and "je réécris ton poste" in sh, "the current step is lit and carries what he does this minute")
+                    ok("J’attends ta réponse" in sh and "Ma question" in sh and "120 €" in sh, "a job waiting on them says so, with his question word for word")
+                    ok("Promis pour" in sh and "Commencée" in sh, "when it began and the time he promised are shown")
                     pg.evaluate("document.getElementById('sh').classList.remove('on')"); pg.wait_for_timeout(300)
                     for sub in ("you", "priv", "voice", "look", "lang", "groups", "orders"):
                         pg.evaluate("KUI.open('set')"); pg.wait_for_timeout(450)

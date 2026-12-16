@@ -30753,6 +30753,21 @@ def chat_get(user, cid, ui=""):
                       "end": int(float(m.get("closed_t") or 0)), "what": str(m.get("what") or "")[:160]}
                      for m in _KMq.for_uid(user.get("id")) if m.get("cid") == c["id"] and (m["status"] in _KMq.OPEN or (
                          m["status"] == "done" and time.time() - float(m.get("closed_t") or 0) < 3 * 3600))][-8:]
+        try:                                         # 2026-12-16 (owner: "the user is fully informed and doesn't even need to ask
+            _byid = {m["id"]: m for m in _KMq.for_uid(user.get("id"))}   # Kino"): what he last told them about this job (words
+            _nw = {}                                  # already in their chat), the time he promised, when he began
+            for _mm in c.get("msgs") or []:
+                if _mm.get("role") == "ai" and _mm.get("mission") and str(_mm.get("text") or "").strip():
+                    _nw[_mm["mission"]] = {"t": int(float(_mm.get("t") or 0)), "text": " ".join(str(_mm["text"]).split())[:240]}
+            for _j in c["jobs"]:
+                _m0 = _byid.get(_j["id"]) or {}
+                if _j["id"] in _nw:
+                    _j["news"] = _nw[_j["id"]]
+                _j["by"] = int(float(_m0.get("by") or 0))
+                _lg = [float(x.get("t") or 0) for x in (_m0.get("log") or []) if x.get("t")]
+                _j["start"] = int(min(_lg)) if _lg else 0
+        except Exception:
+            pass
         if is_admin(user):                           # 2026-11-28 (KINO V7, owner: "a progression indicator like the jobs"):
             try:                                     # his experiments and projects, as job cards, in Matsy's chats only
                 c["jobs"] += __import__("kino_evolve").jobs_for_chat(c["id"], main=(c["id"] == _person_main(user.get("id"))), lang=c.get("lang") or "fr")
