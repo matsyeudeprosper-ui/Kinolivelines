@@ -18095,7 +18095,8 @@ def _reminder_tick():
             _dn = {x.get("mid") for x in _nw.values() if x.get("status") == "done"}   # 12-12: a finished job's held progress
             _Qd = [x for x in _nw.values() if x.get("status") == "done" or x.get("mid") not in _dn or x.get("give")]   # update is old news
             _Qgo = []
-            for _q in _Qd:
+            _ask_cids = set()                           # 2026-12-16: one ask per chat per delivery round (see delivery_plan)
+            for _q in sorted(_Qd, key=lambda x: float(x.get("t") or 0)):
                 try:
                     _cp = json.load(open(_chat_path(_q["cid"]), encoding="utf-8"))
                     _M = [m for m in (_cp.get("msgs") or []) if m.get("role") in ("user", "ai")]
@@ -18108,6 +18109,10 @@ def _reminder_tick():
                     _q["_plan"] = _pl
                     if _pl["act"] == "owe" and _KMs.hold_at_delivery(_q):
                         continue
+                    if _pl["act"] == "go" and _q.get("status") == "waiting" and not _q.get("now") and not _q.get("ref"):
+                        if _q["cid"] in _ask_cids:       # 2026-12-16: a second ask in the same round waits until the first
+                            _pl = dict(_pl, act="wait", why="one ask at a time")   # has been seen
+                        _ask_cids.add(_q["cid"])
                     if _pl["act"] == "wait":
                         _q["tries"] = 0
                         _KMs.requeue(_q)

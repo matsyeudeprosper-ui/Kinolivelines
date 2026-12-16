@@ -882,6 +882,15 @@ def delivery_plan(q, m, quiet=False, busy=False, unseen=False, updates="all", ni
     Unrelated pacing never blocks what is consequential: busy (2+ of his unanswered in 30 min) only paces ordinary words."""
     now = now or time.time()
     cls = report_class(q, m, now)
+    # 2026-12-16 (owner review of a member's night: 4 job messages - 3 asks and a photo awaiting her yes - landed one after
+    # another while she had not opened the chat since the first; each job asked on its own): ONE ASK AT A TIME. While they
+    # have not seen his last message, a job that waits on THEM (a question, a file to approve) waits too, and lands once they
+    # have seen the previous one. Not held: his own "now", a time given to them that is near or passed, a payment card.
+    _by = float((m or {}).get("by") or 0)
+    if unseen and q.get("status") == "waiting" and not q.get("now") and not q.get("ref") \
+            and not (_by and _by - now < 3 * 3600):
+        return {"act": "wait", "push": False, "cls": cls,
+                "why": "they have not seen his last message yet - one ask at a time, this one lands after they have"}
     if cls == "ordinary":
         if updates == "finished":
             return {"act": "owe", "push": False, "cls": cls, "why": "they want to hear when work is finished"}
