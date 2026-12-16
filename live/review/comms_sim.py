@@ -163,7 +163,7 @@ due_back = {m["id"] for m in K.held_back_due()}
 K.update(J[0], tell="While you were away: (all four jobs, together)", held_said=True)
 w.deliver()
 check("absence: no pile while away", away_landed == 0, "%d landed while away, %d words owed" % (away_landed, owed_n))
-check("absence: all jobs wake on return", due_back == set(J), "%d of 4 woke" % len(due_back))
+check("absence: ONE job wakes on return (covers all, 12-16)", len(due_back) == 1 and due_back <= set(J), "%d of 4 woke" % len(due_back))
 check("absence: one message on return carries all", len(w.landed) == 2 and not w.owed(),
       "%d messages total, %d still owed" % (len(w.landed), len(w.owed())))
 check("absence: no duplicates", w.dupes() == 0, "%d dupes" % w.dupes())

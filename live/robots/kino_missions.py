@@ -3654,15 +3654,25 @@ def hold_at_delivery(q):
 
 def held_back_due(now=None):
     """jobs whose person came back after words were held for them: due now, once per return"""
-    out, cache = [], {}
-    for m in _load()["missions"]:
+    # 2026-12-16 (owner: "not 4 messages dumped at once, one consolidated message"): ONE job per person wakes for a return -
+    # the one with the newest held word; its sitting sees every job's held words (person_now) and covers them in one message.
+    # A sibling never wakes for the same return (its words are covered or still listed for the next one).
+    out, cache, pick = [], {}, {}
+    M = _load()["missions"]
+    woke = {}
+    for m in M:
+        woke[m.get("cid")] = max(woke.get(m.get("cid"), 0.0), float(m.get("held_woke_t") or 0))
+    for m in M:
         _pd = [h for h in m.get("held_tells") or [] if h.get("state", "pending") == "pending"]
         if m["status"] in OPEN and _pd:
             if m["cid"] not in cache:
                 cache[m["cid"]] = _back_t(m["cid"])
             bt = cache[m["cid"]]
-            if bt > min(float(h.get("t") or 0) for h in _pd) and bt > float(m.get("held_woke_t") or 0):
-                out.append(m)
+            if bt > min(float(h.get("t") or 0) for h in _pd) and bt > woke.get(m["cid"], 0.0):
+                _nt = max(float(h.get("t") or 0) for h in _pd)
+                if m["cid"] not in pick or _nt > pick[m["cid"]][0]:
+                    pick[m["cid"]] = (_nt, m)
+    out = [v[1] for v in pick.values()]
     return out
 
 
