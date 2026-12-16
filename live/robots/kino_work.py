@@ -3791,6 +3791,13 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         if locals().get("_no2"):
             _log("%s NO CLAIM - the %s sitting holds no person, nothing done" % (person, rec.get("care")))
             return None
+        try:                                   # 2026-12-16 (owner: a client's jobs postponed again and again): his own customer
+            import robot_warm as _RWh          # hunt keeps the end of each hour for work people wait for - a hunt sitting
+            if str(_RWh._TL.job or "").startswith("com:") and not _RWh.bg_room(hunt=True):   # that could not get its calls
+                _log("%s HUNT WAITS - this hour's room is kept for people's work; nothing done" % person)   # does not open
+                return None
+        except Exception:
+            pass
         care_set(rec.get("care") or "own")         # 2026-12-08: the session's kind, for the authority gate (code-set)
         _tk, _tk_h, _tk_d, _tk_m, _tk_x = None, 0, 0, None, 0    # 2026-12-08: the session's one conversation, what it has seen
         _LC, _NS = None, STEPS

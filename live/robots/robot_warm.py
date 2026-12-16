@@ -47,6 +47,10 @@ BG_TEST_SHARE = 0.5             # 2026-12-15: test accounts may use at most this
 BG_INNER_SHARE = 0.7            # 2026-12-16 (owner review B pt3, measured: in 24 h 312 work-sitting calls and 32 calls for a
                                 # real client were refused as "quota full" while psyche/beliefs/witness/debate kept running):
                                 # his inner-life engines stop at this share, the rest of the hour is kept for work and people
+BG_HUNT_SHARE = 0.6             # 2026-12-16 (owner: "her jobs get postponed again and again - other AIs just do it at once";
+                                # measured 24 h: his own customer hunt 15 of the 27 USD of work, a client's jobs 3, and 90
+                                # sittings "quota full"): his self-chosen hunt (com:* sittings) stops at this share of the hour,
+                                # so the last part of every hour is kept for work a person is waiting for. Nothing is raised.
 BG_FAIL_PAUSE = (5, 600)         # limit was hit and 1 266 calls failed for 6 h - the member's chat included. Background
                                  # work stops at 150 calls/hour, and for 10 min after 5 failures in 10 min (API down or capped).
 
@@ -323,7 +327,7 @@ def _budget_ok(log=None):
     # 2026-12-15 (watch): six proactive test accounts filled the hour's background quota and a real client's own turns
     # were refused - a test account's background call stops at half the quota. 2026-12-16 (owner B pt3): his inner life
     # stops at BG_INNER_SHARE; work (a desk sitting, a job, a real person's chat) may use the whole hour.
-    cap = BG_MAX_PER_HOUR * {"test": BG_TEST_SHARE, "inner": BG_INNER_SHARE}.get(call_class(log), 1)
+    cap = BG_MAX_PER_HOUR * {"test": BG_TEST_SHARE, "inner": BG_INNER_SHARE, "hunt": BG_HUNT_SHARE}.get(call_class(log), 1)
     return n < cap and fails < BG_FAIL_PAUSE[0]
 
 
@@ -338,6 +342,8 @@ def call_class(log=None):
             return "test"
         if job in ("build", "eval", "edu"):    # the engineer's builds/evals and his own study are development, not work
             return "inner"
+        if job.startswith("com:"):             # 12-16: his own search for new customers - nobody is waiting on it yet
+            return "hunt"
         t = tag[:-4] if tag.endswith(".log") else tag
         if job or tag in ("kino_work.log", "kino_read.log", "kino_missions.log") or ("_" in t and t.rsplit("_", 1)[1].isdigit() and len(t.rsplit("_", 1)[1]) >= 10):
             return "work"
@@ -346,7 +352,7 @@ def call_class(log=None):
     return "inner"
 
 
-def bg_room(test=False):
+def bg_room(test=False, hunt=False):
     """2026-12-16 (owner: 83 empty mission sittings - 'Kino should know whether a job is actionable before allocating
     resources'): is there room in the hourly background quota right now - for a test account's work (test=True, its share)
     or for anyone. Read before a sitting claims its jobs, so a sitting never opens only to have its first call refused."""
@@ -354,7 +360,7 @@ def bg_room(test=False):
     with _LOCK:
         n = sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2])
         fails = sum(1 for h in _HIST if not h[1] and now - h[0] < BG_FAIL_PAUSE[1])
-    return n < BG_MAX_PER_HOUR * (BG_TEST_SHARE if test else 1) and fails < BG_FAIL_PAUSE[0]
+    return n < BG_MAX_PER_HOUR * (BG_TEST_SHARE if test else BG_HUNT_SHARE if hunt else 1) and fails < BG_FAIL_PAUSE[0]
 
 
 def budget_state():
