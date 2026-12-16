@@ -741,11 +741,25 @@ def start_ahead(uid, cid, j, lang="fr", now=None, create=None):
             % (what, it.get("name") or it.get("need") or "", st["step"],
                "PREVIEW ONLY - a private draft to show them; the full work is paid and waits for their yes and the price. "
                if preview else ""))
-    mid = (create or _KM.create)(uid, cid, what, lang=lang)
+    joined = None
+    if create is None:                                # 12-16 ONE KINO (one door; 12-15 pydev: this planner job and a promise
+        try:                                          # job ran the same sum with two assumptions): an open job for the
+            joined = _KM.which_job(uid, cid, _clean(s.get("what"), 300) or st["step"])   # same result takes this step
+        except Exception:
+            joined = None
+    if joined:
+        _KM.update(joined, note="also asked in the chat: (my own next step on it) %s" % (_clean(s.get("what"), 200) or st["step"]),
+                   keep_time=True)
+        _KM.wake(joined)
+        mid = joined
+        WHY[uid] = "joined open job %s" % joined
+    else:
+        mid = (create or _KM.create)(uid, cid, what, lang=lang)
     if not mid:
         return no("the job was not opened (create refused)")
     try:
-        _KM._mut(lambda d: [m.__setitem__("ahead", int(now)) for m in d["missions"] if m["id"] == mid])
+        if not joined:
+            _KM._mut(lambda d: [m.__setitem__("ahead", int(now)) for m in d["missions"] if m["id"] == mid])
     except Exception:
         pass
 

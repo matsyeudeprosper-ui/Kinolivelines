@@ -493,11 +493,11 @@ def extract_read(say, W, log=None, their="", tz=None, owed=None):
         if len(say) < 20 or time.time() - _LASTX.get(say[:60], 0) < 45:
             return R
         _LASTX[say[:60]] = time.time()
-        _th = ("WHAT THE MEMBER WROTE JUST BEFORE:\n<<<\n%s\n>>>\n" % str(their)[:800]) if their else ""
+        _th = ("WHAT THE MEMBER WROTE JUST BEFORE:\n<<<\n%s\n>>>\n" % str(their)[:1600]) if their else ""
         _clk, _off = _local_clock(tz)
         _th = _clk + _th
         if owed:                                          # 2026-12-15: so a restated promise is not read as a new one
-            _th += "ALREADY PROMISED IN THIS CHAT (still open):\n" + "\n".join("- " + str(w)[:120] for w in owed[:8]) + "\n"
+            _th += "ALREADY PROMISED IN THIS CHAT (still open):\n" + "\n".join("- " + str(w)[:120] for w in owed[:14]) + "\n"
         j = W.ask_json(EXTRACT_SYSTEM, _th + "KINO'S MESSAGE:\n<<<\n%s\n>>>\nJSON only." % say[:1500], models=("haiku", "sonnet"), timeout=60, log=log, warm=False)
         items = (j or {}).get("items") if isinstance(j, dict) else None
         out = []
@@ -532,9 +532,12 @@ def harvest(uid, cid, say, q, pa, W, H, log=None, now=None):
         for x in F:                                       # a "work" field already feeds the promise watcher: only the ledger entry
             if x.get("_work"):
                 add(uid, cid, [x], "field", say, now=now)
-        try:
-            _their = next((str(m.get("text") or "") for m in reversed((H["chat"](cid) or {}).get("msgs") or [])
-                           if m.get("role") == "user"), "")
+        try:                                              # 12-16 ONE KINO (12-15 pydev: one sentence read alone became
+            _cm = [m for m in (H["chat"](cid) or {}).get("msgs") or [] if m.get("role") in ("user", "ai")]   # a robot job):
+            _lu = next((i for i in range(len(_cm) - 1, -1, -1) if _cm[i].get("role") == "user"), None)   # the topic too
+            _their = ("(earlier: " + " / ".join("%s: %s" % ("them" if m["role"] == "user" else "Kino", str(m.get("text") or "")[:160])
+                                                for m in _cm[max(0, (_lu or 0) - 4):_lu or 0]) + ")\n" if _lu else "") + \
+                (str(_cm[_lu].get("text") or "") if _lu is not None else "")
         except Exception:
             _their = ""
         try:
@@ -545,6 +548,12 @@ def harvest(uid, cid, say, q, pa, W, H, log=None, now=None):
             _owed = [x["what"] for x in open_for(uid) if x.get("cid") == cid and not x.get("dup_of")][-8:]
         except Exception:
             _owed = []
+        try:                                              # 12-16: work already running for them is not a new promise
+            import kino_missions as _KMo
+            _owed += ["(a job already running) " + str(m.get("title") or m.get("what") or "")[:110]
+                      for m in _KMo.for_uid(uid) if m.get("cid") == cid and m.get("status") in _KMo.OPEN][-6:]
+        except Exception:
+            pass
         _rd = extract_read(say, W, log, their=_their, tz=_tz, owed=_owed)
         T = _rd["items"]
         if _rd["standing"]:                               # a promise about how he will be, kept on the person's record
