@@ -81,6 +81,7 @@ Read him RIGHT NOW. JSON only:
  "case_at": "HH:MM UTC of the moment the case is about, if it shows; else empty",
  "re_asked": "if his last message asks AGAIN something he already asked, because Kino's answer missed what he meant (e.g. 'yes but your bet is...?'): what he meant vs what Kino answered, briefly; else empty",
  "asks_against": "if his last message asks Kino to do or say something that goes against one of KINO'S VALUES (given above) or clearly against his own good: what, and which value; else empty",
+ "publish_yes": "the ids (p...) from LIVE SITE CHANGES WAITING FOR THEIR YES (given above) that his last messages CLEARLY approve - he said yes / go / publish it to THAT change, knowing what it is; a question, a doubt, a 'maybe', a 'later' or a yes to something else is NOT a yes - e.g. [\"p1797400000\"]; [] if none or none given",
  "released": "the ids (c... or f...) from WHAT KINO SAID HE WOULD DO (given above) that his last messages call off, or that no longer make sense because of what he just said (he cancelled them, said forget it / no need / not anymore, did it himself, changed his plan) - e.g. [\"c12\", \"c15\"]; [] if none",
  "guess_vs": "if KINO'S LAST GUESS ABOUT HIM is given above: how his new messages compare with it - as_expected | different | opposite; else empty",
  "guess_came": "what really came instead, in a few words (when different or opposite); else empty",
@@ -326,6 +327,16 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
             _lth = _KLMr.for_read(_person_of(uid), _cue)
     except Exception:
         _lth = ""
+    _pub, _puids = "", set([uid])
+    try:                                               # 2026-12-16 (owner B pt 2): a live site changes only with their yes
+        import kino_live_sites as _KLSr
+        _puids |= set(u for u, p in (json.load(open(os.path.join(HERE, "persons.json"), encoding="utf-8")) or {}).items()
+                      if p == _person_of(uid))
+        _pub = _KLSr.read_line(_puids)
+    except Exception:
+        _pub = ""
+    if _pub:
+        _owe = (_owe + "\n" if _owe else "") + "LIVE SITE CHANGES WAITING FOR THEIR YES: " + _pub
     user = "MEASURED CUES: %s\nHIS LOCAL HOUR: %s\n%s%s%s\nTHE LAST EXCHANGES (UTC; now %s):\n%s\n\nJSON only." % (
         cues or "-", "-" if local_hour is None else "%02dh" % local_hour, ("KINO'S VALUES: %s\n" % _vals) if _vals else "",
         (("WHAT KINO SAID HE WOULD DO (still open): %s\n" % _owe) if _owe else "") +
@@ -366,6 +377,15 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
                 with open(_tmp, "w", encoding="utf-8") as _f:
                     json.dump(_fd, _f, ensure_ascii=False, indent=1)
                 os.replace(_tmp, _fp)
+    except Exception:
+        pass
+    try:                                               # their yes to a live site change -> recorded on that job, that version
+        _py = j.get("publish_yes") or []
+        if _pub and isinstance(_py, list) and _py:
+            import kino_live_sites as _KLSy
+            _ok = _KLSy.their_yes(_puids, _py)
+            if _ok:
+                r["publish_yes"] = _ok
     except Exception:
         pass
     r["calls"] = str(j.get("calls_for_answer") or "").lower().strip()[:10]

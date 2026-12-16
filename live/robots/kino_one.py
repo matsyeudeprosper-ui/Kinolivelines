@@ -1214,8 +1214,8 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
             if _cb:
                 P.append("FROM MATSY, YOUR CREATOR, ABOUT THIS PERSON (private to this chat; it is yours to own - follow its own "
                          "'when to bring it up'): " + " | ".join(str(b.get("text") or "") for b in _cb[-4:])
-                         + " Her site's files are in your world at sites\\providence (index.html) - a change you make there is live "
-                         "at once, so only after she agreed to it, and keep a copy of the previous version first.")
+                         + " Her site is LIVE (sites\\providence): your changes go to its staging copy, and it goes online only "
+                         "by site_ask -> her yes -> site_publish.")
         except Exception:
             pass
         _files = [m.get("name") for m in chat.get("msgs") or [] if m.get("role") == "file" and m.get("name")]
