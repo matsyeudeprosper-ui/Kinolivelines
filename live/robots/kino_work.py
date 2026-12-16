@@ -396,6 +396,45 @@ def _mut(fn):
         return r
 
 
+CADDYFILE = r"C:\Caddy\Caddyfile"
+_SERVED = {"t": 0.0, "v": []}
+
+
+def _served_list():
+    """[(https url, real folder)] the web server serves straight from his world (read from its config, cached 5 min).
+    2026-12-16: he edited a member's served folder (live at once), then made a copy and tried a Cloudflare deploy of it,
+    was refused on the recipient's name, and told the owner the fix was not online when it already was."""
+    if time.time() - _SERVED["t"] < 300:
+        return _SERVED["v"]
+    out, host = [], None
+    try:
+        for ln in open(CADDYFILE, encoding="utf-8", errors="replace"):
+            t = ln.strip()
+            if t.endswith("{") and not t.startswith(("@", "handle", "route", "root", "file_server")) and "." in t:
+                host = t[:-1].strip().split()[0].split(",")[0]
+            elif t.startswith("root ") and host:
+                d = os.path.realpath(t.split()[-1].replace("/", "\\"))
+                if (d + "\\").lower().startswith(WORLD.lower() + "\\"):
+                    out.append(("https://" + host.replace("https://", "").replace("http://", ""), d))
+            elif t == "}":
+                host = None
+    except Exception:
+        pass
+    _SERVED.update(t=time.time(), v=out)
+    return out
+
+
+def _served_at(path):
+    """(url, folder) when this path is (inside) a folder the web server serves live, else None"""
+    fp = _inside(path)
+    if not fp:
+        return None
+    for u, d in _served_list():
+        if (fp + "\\").lower().startswith(d.lower() + "\\"):
+            return u, d
+    return None
+
+
 def _inside(path):
     """a path inside his world, or None (no '..' tricks, no links out)"""
     p = str(path or "").strip().strip('"')
@@ -2413,8 +2452,16 @@ def _act(j, person, W=None):
             return ("NOT DONE - this job runs in a sandbox: it can reach only its own sandbox contacts and sandbox site, "
                     "nothing outside (no one else is written to, nothing is paid, no helper is asked). Do this part of the "
                     "work inside the job, or tell the person plainly what you cannot do from here.")
+    if _a == "deploy" and not j.get("ftp_host"):     # 2026-12-16: a folder the web server already serves needs no deploy
+        _sv = _served_at(j.get("path"))
+        if _sv:
+            return ("NOTHING TO DEPLOY - %s is served live as it is: every change saved there is already on %s. Open that page "
+                    "and look (it is the evidence) - no copy, no deploy, no permission needed for this step" % (_sv[1], _sv[0]))
     _nb = _not_delegated(_a, j)                       # 2026-12-08 (owner: delegated authority enforced in code)
     if _nb:
+        if _a == "deploy" and _served_list():
+            _nb += (" | Note: these folders are served live as they are (a change saved in them is on the page at once): "
+                    + "; ".join("%s -> %s" % (f, u) for u, f in _served_list()))
         return _nb
     if _a in VOICED and W is not None:                # 2026-11-06 (owner): what a person reads is written by the whole Kino
         _f, _k = VOICED[_a]
