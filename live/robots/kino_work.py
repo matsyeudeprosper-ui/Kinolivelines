@@ -609,6 +609,56 @@ def job_dir(mid):
     return os.path.join(JOBS, str(mid))
 
 
+def _served_authority(p):
+    """2026-12-16 (owner pt 1: "live website folder edits respect publication authority and are independently verified"):
+    a file saved in a folder the web server serves is published at that instant. -> (url, folder, "") when this sitting may
+    publish there, (url, folder, reason) when it may not, None when the path is not served. Decided by code: the sitting
+    must be working a job of its own whose request names that site (its address or its folder); a free sitting or another
+    person's job never publishes a member's live site. Closed on any error."""
+    sv = _served_at(p)
+    if not sv:
+        return None
+    url, fold = sv
+    try:
+        import kino_missions as _KMa
+        ids = set(getattr(_KMa._SES, "jobs", None) or ())
+        if getattr(_KMa._SES, "quick", None):
+            ids.add(_KMa._SES.quick)
+        host = url.split("//", 1)[-1].strip("/").lower()
+        rel = os.path.relpath(fold, WORLD).lower()
+        def _names(m):
+            txt = " ".join(str(m.get(k) or "") for k in ("what", "objective", "road", "title")).lower().replace("/", "\\")
+            return host in txt or rel in txt or fold.lower() in txt
+        mine = [m for m in (_KMa.get(x) for x in ids) if m and m.get("status") in _KMa.OPEN]
+        if any(_names(m) for m in mine):
+            return url, fold, ""
+        # the site's person: whoever had a job naming this site in the last 60 days - their own open job may change it
+        owners = {m.get("uid") for m in _KMa._load()["missions"] if time.time() - float(m.get("t") or 0) < 60 * 86400 and _names(m)}
+        if any(m.get("uid") in owners for m in mine):
+            return url, fold, ""
+        return url, fold, ("refused: %s is LIVE - %s serves it, a file saved there is published at once. Only a sitting working "
+                           "a job of that site's person, a job about that site, may change it. Work in the job's own folder and "
+                           "publish it in that job." % (fold, url))
+    except Exception as e:
+        return url, fold, "refused: publication authority could not be checked (%s) - closed" % str(e)[:60]
+
+
+def _served_check(url, fold, p, data):
+    """the independent look after a live save: fetch the page the web server now serves for that file and compare bytes"""
+    try:
+        import urllib.request as _ur
+        rel = os.path.relpath(p, fold).replace("\\", "/")
+        u = url.rstrip("/") + "/" + ("" if rel == "index.html" else rel)
+        req = _ur.Request(u, headers={"User-Agent": "kino-live-check", "Cache-Control": "no-cache"})
+        got = _ur.urlopen(req, timeout=12).read()
+        if got == data:
+            return "CHECKED LIVE: %s now serves exactly what you saved (%d bytes)" % (u, len(data))
+        return ("NOT MATCHING: %s serves %d bytes that differ from what you saved (%d) - look before you tell anyone it is "
+                "online" % (u, len(got), len(data)))
+    except Exception as e:
+        return "LIVE CHECK FAILED (%s) - the change is saved but not seen online yet; look before you say it is" % str(e)[:80]
+
+
 def _other_job(rp):
     """a path inside ANOTHER person's job folder, seen from the running session -> that job's id, else "" (decided by code)"""
     try:
@@ -2545,16 +2595,43 @@ def _act0(j, person, W=None):
         _oj = _cmd_other_job(j.get("cmd"))
         if _oj:
             return "refused: %s - another person's work is opened only in a session for them" % _oj
+        _sv_note = ""
+        try:                                   # 2026-12-16 (owner pt 1): a command that names a live site folder publishes too
+            _lowc = str(j.get("cmd") or "").replace("/", "\\").lower()
+            for _u, _f in _served_list():
+                if any(x.lower() in _lowc for x in (_f, os.path.relpath(_f, WORLD), os.path.relpath(_f, os.path.join(WORLD, "home")))):
+                    _sa = _served_authority(os.path.join(_f, "index.html"))
+                    if _sa and _sa[2]:
+                        return _sa[2]
+                    _sv_note = ("\n(%s is LIVE on %s: what this command changed there is published - open the page and look "
+                                "before you say it is online)" % (_f, _u))
+        except Exception:
+            return "refused: publication authority could not be checked - closed"
         r = KH.run(j.get("cmd") or "", timeout=120, max_out=6000)
-        return "exit code %s (%ss)\n%s" % (r.get("code"), r.get("s"), r.get("out") or "(no output)")
+        return "exit code %s (%ss)\n%s%s" % (r.get("code"), r.get("s"), r.get("out") or "(no output)", _sv_note)
     if a == "write":
         p = _inside(j.get("path"))
         if not p:
             return "refused: that path is outside your world"
         if _other_job(p):
             return "refused: that folder is another person's job - it is opened only in a session for them"
+        _sa = _served_authority(p)
+        if _sa and _sa[2]:
+            return _sa[2]
+        if _sa:                                # the version it replaces is kept outside the served folder (a way back)
+            try:
+                if os.path.isfile(p):
+                    _hd = os.path.join(WORLD, "home", "site_history", os.path.basename(_sa[1]))
+                    os.makedirs(_hd, exist_ok=True)
+                    import shutil as _shh
+                    _shh.copyfile(p, os.path.join(_hd, time.strftime("%Y%m%d-%H%M%S_") + os.path.relpath(p, _sa[1]).replace("\\", "_")))
+            except Exception:
+                pass
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "w", encoding="utf-8").write(str(j.get("content") or ""))
+        if _sa:
+            return "written and PUBLISHED: %s (%d characters). %s. The previous version is kept in home\\site_history." % (
+                p, len(str(j.get("content") or "")), _served_check(_sa[0], _sa[1], p, open(p, "rb").read()))
         return "written: %s (%d characters)" % (p, len(str(j.get("content") or "")))
     if a == "system":                      # 2026-12-15 (owner: "Kino understands the system the way you do"): read-only
         import kino_missions as _KMy
@@ -3428,6 +3505,9 @@ def _act0(j, person, W=None):
             return "refused: that path is outside your world"
         if _other_job(p):
             return "refused: that folder is another person's job - it is opened only in a session for them"
+        _sad = _served_authority(p)            # 2026-12-16 (owner pt 1): a download into a live site folder publishes it
+        if _sad and _sad[2]:
+            return _sad[2]
         try:
             import kino_web as KW
             n = KW.download(j.get("url") or "", p)
