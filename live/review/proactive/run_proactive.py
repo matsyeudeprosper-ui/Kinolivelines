@@ -30,7 +30,7 @@ sys.path[:0] = [ROB, CAT, os.path.dirname(HERE)]
 import run_scenario as RS          # noqa: E402  (App, signup, wait_reply, live-first, budget room)
 import verify as V                 # noqa: E402  (cost lines, deliverable files)
 
-BRIDGE = r"C:\Projects\KinoLab-Bridge\tests\proactive"
+BRIDGE = os.environ.get("KINO_PROACTIVE_OUT") or r"C:\Projects\KinoLab-Bridge\tests\proactive"   # v2 round: tests\proactive_v2
 ROBLOGS = {"intent": "kino_intent.log", "delivery": "kino_missions_delivery.log", "missions": "kino_missions.log"}
 
 

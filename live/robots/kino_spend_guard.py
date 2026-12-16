@@ -48,7 +48,7 @@ DEFAULT_CEILINGS = {
     # place where he decides to prepare something for a person - were refused because idle rumination had used the inner
     # lane first). The planner's own protected share, TAKEN OUT of the inner lane like education: no ceiling is raised.
     # Measured: 204 planner calls = 1.96 USD in 7 days.
-    "plan_usd_day": 1.0,
+    "planner_usd_day": 1.0,
     # 2026-12-08 (owner, after a member's gallery promised "before 18 h" sat blocked at the ceiling): "A promise must be
     # done, don't let the ceiling break that rule for any user." Work a member is waiting for (the jobs lane) may go this
     # far past the point where the engines stop. Members' replies keep their own reserve ABOVE it (they never pay for it).
@@ -57,7 +57,7 @@ DEFAULT_CEILINGS = {
 # 2026-12-09 (owner: "Prioritise urgent customer requests and existing commitments over optional activities"): these lanes
 # wait while the work owed to people (whole missions incl. verification, + a recovery margin, due in the next 36 h) would
 # no longer fit. talk (a member's reply), analysers (run because a member wrote) and jobs (the owed work itself) never wait.
-OPTIONAL_LANES = ("inner", "edu", "desk", "plan")
+OPTIONAL_LANES = ("inner", "edu", "desk", "planner")
 STEP_USD = 0.05                  # a work step, measured (720 steps, 3 days: median 0.052)
 # a call's ESTIMATE before it runs (median measured cost per call, 7 days, 12-07); the ledger then books the real figure
 DEFAULT_EST = {
@@ -111,7 +111,7 @@ def lane_of(src="", tag="", job="", member=False):
     if job == "edu":
         return "edu"
     if src.startswith("kino_board:think"):
-        return "plan"           # 2026-12-16: his planner for people's needs - its own share (see plan_usd_day)            # 2026-12-08: his education has its own protected share (it was booked as work for people)
+        return "planner"           # 2026-12-16: his planner for people's needs - its own share (see planner_usd_day; "plan" is the payer name)            # 2026-12-08: his education has its own protected share (it was booked as work for people)
     if job and job not in ("fairuse", "media"):
         return "jobs"
     if any(src.startswith(a) for a in MEMORY):
@@ -337,16 +337,16 @@ def _applies(lane, payer):
         tot = float(C.get("total_usd_day") or 0)
         pro = float(C.get("promise_usd_day") or 0)
         eng = max(0.0, tot - float(C.get("talk_reserve_usd") or 0))       # where the engines stop
-        edu = float(C.get("edu_usd_day") or 0) + float(C.get("plan_usd_day", 1.0) or 0)   # both shares come out of inner
+        edu = float(C.get("edu_usd_day") or 0) + float(C.get("planner_usd_day", 1.0) or 0)   # both shares come out of inner
         # education's share is PROTECTED: a busy day of other engines cannot use it up before he has studied - it runs to
         # the same line as work for people; its own small ceiling, and owed work first (reserve), keep it in its place
-        keys.append(("total_usd_day", 0.0 if not tot else tot + pro if lane == "talk" else eng + pro if lane in ("jobs", "edu", "plan") else eng))
+        keys.append(("total_usd_day", 0.0 if not tot else tot + pro if lane == "talk" else eng + pro if lane in ("jobs", "edu", "planner") else eng))
         if lane in ("analysers", "inner", "desk"):
             keys.append((lane + "_usd_day", max(0.0, float(C.get(lane + "_usd_day") or 0) - (edu if lane == "inner" else 0.0))))
         if lane == "edu":
             keys.append(("edu_usd_day", float(C.get("edu_usd_day") or 0)))
-        if lane == "plan":
-            keys.append(("plan_usd_day", float(C.get("plan_usd_day", 1.0) or 0)))
+        if lane == "planner":
+            keys.append(("planner_usd_day", float(C.get("planner_usd_day", 1.0) or 0)))
     return keys
 
 
@@ -679,7 +679,7 @@ CAP_DEFAULTS = {
     "repeat_window_s": 1800,   # ... inside this window: the next ones wait until the oldest ages out
 }
 REPEAT_LANES = ("inner", "edu", "desk", "analysers")
-LANES = ("talk", "analysers", "jobs", "inner", "edu", "desk", "plan")
+LANES = ("talk", "analysers", "jobs", "inner", "edu", "desk", "planner")
 _W = {"5h": 5 * 3600, "24h": 86400, "7d": 7 * 86400}
 _HOLD = {"5h": 1800, "7d": 3 * 3600, "usage": 1800, "rate": 300}     # no readable reset time: look again after this
 # 2026-12-09 (per provider, measured): Codex says "try again at Dec 11th, 2026 8:14 PM." (this machine's local time) - read
@@ -1365,7 +1365,7 @@ def _decide(lane, payer, est, X):
     if X["own"].get("plan", 0.0) >= est > 0:
         return True, None                    # paid for by its own mission's reservation
     m = 1.0 - float(C["margin"])
-    frac = 1.0 / m if lane == "jobs" else float(C["analysers_frac"]) if lane in ("analysers", "edu", "plan") else float(C["optional_frac"])
+    frac = 1.0 / m if lane == "jobs" else float(C["analysers_frac"]) if lane in ("analysers", "edu", "planner") else float(C["optional_frac"])
     for w in ("5h", "24h", "7d"):
         line = float(L[w]) * m * frac
         held = X["other"][w]
