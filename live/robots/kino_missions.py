@@ -3822,6 +3822,15 @@ def situation(m, msgs=None):
                  "known: never ask it again; if they changed what they want, the job follows the change): " + " | ".join(
                      "[%s] %s" % (_ago(float(x.get("t") or 0)), str(x.get("text") or "")[:220].replace("\n", " "))
                      for x in said[-14:]))
+    # 2026-12-16 (owner V2 pt 7, florist: the chat handed over the finished listing, then the job sent its older version
+    # and asked again for the address): what his chat already gave them since this job began - the job builds on it
+    gave = [x for x in msgs if x.get("role") == "ai" and float(x.get("t") or 0) >= t0 and x.get("mission") != m.get("id")
+            and str(x.get("text") or "").strip()]
+    if gave:
+        L.append("WHAT YOU ALREADY GAVE THEM IN THE CHAT SINCE THIS JOB BEGAN (oldest first; it is in their hands - this job "
+                 "builds on it, never sends an older version or asks again for what it used): " + " || ".join(
+                     "[%s%s] %s" % (_ago(float(x.get("t") or 0)), (", job " + str(x.get("mission"))) if x.get("mission") else "",
+                                    str(x.get("text") or "")[:600].replace("\n", " ")) for x in gave[-5:]))
     sib = []
     for o in _load()["missions"]:
         if o.get("cid") != cid or o.get("id") == m.get("id"):
