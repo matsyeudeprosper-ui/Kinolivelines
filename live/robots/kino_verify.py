@@ -200,7 +200,7 @@ def review(ask, done_when, claim, evidence, closing="done", objective="", ask_js
             ask_json = lambda s, u: W.ask_json(s, u, models=models, timeout=120, log=LOG, warm=False)
         u = ("WHAT THE PERSON ASKED: %s\n%s\nHOW HE SAID HE WOULD SEE IT WORKED:\n%s\n\nHE IS NOW: %s\nWHAT HE CLAIMS: %s\n\n"
              "THE RECORD (what actually came back, oldest first):\n%s\n\nJSON only." % (
-                 str(ask)[:1500], ("THE REAL OBJECTIVE AS HE UNDERSTOOD IT: %s\n" % str(objective)[:300]) if objective else "",
+                 str(ask)[:3600], ("THE REAL OBJECTIVE AS HE UNDERSTOOD IT: %s\n" % str(objective)[:300]) if objective else "",
                  "\n".join("- " + str(p)[:160] for p in (done_when or [])) or "- (he set no points: judge against what was asked)",
                  "closing the job as DONE" if closing == "done" else "GIVING THE JOB BACK (he says he cannot go further)",
                  str(claim)[:1500] or "(nothing)", str(evidence)[-14000:] or "(the record is empty)"))

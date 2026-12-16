@@ -2109,6 +2109,27 @@ LEVELS = ("attempted", "produced", "verified", "fulfilled", "delivered")
 VERIFY_RETRY_H = 0.5
 
 
+def _ask_now(m):
+    """2026-12-16 (ONE KINO #4: the independent look judged work against the FIRST ask - a job asked for "just a few ideas"
+    later would pass with the full list): the ask as it stands now - the first words, the agreed changes and understanding,
+    and their words since the job began (newest wins)"""
+    s = str(m.get("what") or "")[:1200]
+    try:
+        _ub = understanding_block(m)
+        if _ub:
+            s += "\nAS IT STANDS NOW (agreed changes, understanding): " + _ub[:1200]
+    except Exception:
+        pass
+    try:
+        c = json.load(open(os.path.join(HERE, "chats", m.get("cid", "") + ".json"), encoding="utf-8")).get("msgs") or []
+        w = [str(x.get("text") or "")[:200] for x in c if x.get("role") == "user" and float(x.get("t") or 0) >= float(m.get("t") or 0) - 1800]
+        if w:
+            s += "\nTHEIR WORDS SINCE THE JOB BEGAN (oldest first; a later wish replaces an earlier one): " + " | ".join(w[-6:])
+    except Exception:
+        pass
+    return s
+
+
 def must_verify(m):
     """2026-12-08 (owner: "for paid, consequential or complex missions, mandatory verification must fail closed"): the jobs
     whose close NEEDS the independent look - money is involved, other hands work on it, or it is a job of several steps /
@@ -2679,7 +2700,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                                          if x.get("kind") in ("note", "tell", "verify")] + _chat_files_line(_mv))
                 if _old.get("record") and getattr(_KV._TL, "hist", None) is None:
                     _ev = _old["record"] + "\n" + _ev        # the look is tried again later: what came back then was kept
-                _rv = _KV.review(_mv.get("what") or "", _acc,
+                _rv = _KV.review(_ask_now(_mv), _acc,
                                  verified or _old.get("verified") or tell or note, _ev,
                                  closing=_cl, objective=_mv.get("objective") or "", required=_must)
                 if _rv["ran"]:

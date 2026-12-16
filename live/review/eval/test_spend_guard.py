@@ -1,6 +1,6 @@
 """test_spend_guard.py - 2026-12-07: the global spending ceiling (kino_spend_guard + robot_warm.ask_text hook), offline.
 Temp state + temp config; no model is called (robot_warm's core and backup are stubbed)."""
-import json, os, sys, tempfile, multiprocessing as mp
+import json, os, sys, tempfile, time, multiprocessing as mp
 
 ROB = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "robots")
 sys.path.insert(0, ROB)
@@ -37,7 +37,7 @@ def worker(tmp, n, q):
 
 def main():
     tmp = tempfile.mkdtemp()
-    C = {"promise_usd_day": 0.0, "edu_usd_day": 0.0, "cash_usd_day": 1.0, "total_usd_day": 30.0, "talk_reserve_usd": 10.0, "analysers_usd_day": 5.0, "inner_usd_day": 8.0,
+    C = {"promise_usd_day": 0.0, "edu_usd_day": 0.0, "plan_usd_day": 0.0, "cash_usd_day": 1.0, "total_usd_day": 30.0, "talk_reserve_usd": 10.0, "analysers_usd_day": 5.0, "inner_usd_day": 8.0,
          "desk_usd_day": 5.0}
     SG = setup(tmp, C)
 
@@ -134,6 +134,10 @@ def main():
     calls.clear()
     r = W.ask_text("s", "u", "sonnet", 10, None)
     check("under the ceiling -> the normal call runs", r == "core answer")
+    for _w in range(40):                  # 12-15: robot_warm releases in the background (wait=False) - give it a moment
+        if json.load(open(SG.STATE))["res"] == {}:
+            break
+        time.sleep(0.05)
     check("reservation released after the call", json.load(open(SG.STATE))["res"] == {})
 
     # engine tiers
