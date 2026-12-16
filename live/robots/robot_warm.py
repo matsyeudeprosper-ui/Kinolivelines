@@ -772,11 +772,15 @@ def hard_down(name):
 def _note_fail(name, since):
     e = _last_err(name, since)
     if e and any(c.lower() in e.lower() for c in _HARD_CODES):
-        _HARD[name] = {"until": time.time() + HARD_DOWN_S, "why": e[:160], "key_mtime": _key_mtime(name)}
+        # 2026-12-16 (owner C pt6: "keep it recorded as unavailable, no repeated calls until the credentials change"): a
+        # rejected key stays aside until its key file changes (hard_down drops it then), capped at 30 days; other lasting
+        # causes (no credit, usage limit) keep HARD_DOWN_S
+        _dur = 30 * 86400 if (_key_mtime(name) is not None and _AUTH_RE.search(e)) else HARD_DOWN_S
+        _HARD[name] = {"until": time.time() + _dur, "why": e[:160], "key_mtime": _key_mtime(name)}
         _hard_save()
         try:
             io.open(os.path.join(os.path.dirname(_COSTS), "brain_hard_down.log"), "a", encoding="utf-8").write(
-                "%s %s down %dh: %s\n" % (time.strftime("%m-%d %H:%M:%S", time.gmtime()), name, HARD_DOWN_S // 3600, e[:160]))
+                "%s %s down %dh: %s\n" % (time.strftime("%m-%d %H:%M:%S", time.gmtime()), name, _dur // 3600, e[:160]))
         except Exception:
             pass
         return True
