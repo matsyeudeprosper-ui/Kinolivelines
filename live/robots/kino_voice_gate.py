@@ -409,6 +409,33 @@ def contained(item, text, timeout=4.0):
         return False
 
 
+SUPERSEDE_BAR = 0.80               # 12-16: same deliverable (old card vs newer full card) 0.83-0.95; other deliverable, same shop 0.73;
+                                   # unrelated 0.49-0.61 - and the model must have said drop too
+
+
+def _superseded(draft, M, composed_at, now, span=6 * 3600):
+    """2026-12-16 (owner ONE KINO V2 point 7, florist test: his chat handed over the finished Google listing with her real
+    address and hours; 10 min later the job's own older version - placeholders, asking for the same facts - went out too.
+    The gate judged it "redundant" but could not let it go: its old facts (a postcode, a link written another way) were
+    not in the newer text, because the newer text had replaced them). Structural test, no words: one of HIS messages
+    written AFTER this draft was composed, as a whole, is the same thing by meaning (multilingual embedding)."""
+    try:
+        t0 = float(composed_at or 0)
+    except Exception:
+        t0 = 0.0
+    if not t0:
+        return False
+    newer = [str(m.get("text") or "") for m in M if m.get("role") == "ai" and str(m.get("text") or "").strip()
+             and t0 < _ts(m) and now - _ts(m) < span][-6:]
+    if not newer:
+        return False
+    try:
+        sim = _similar(str(draft), newer, 6.0)
+        return bool(sim) and max(float(x) for x in sim) >= SUPERSEDE_BAR
+    except Exception:
+        return False
+
+
 def _his_recent(M, said, now, span=6 * 3600, n=10):
     L = [str(m.get("text") or "") for m in M if m.get("role") == "ai" and str(m.get("text") or "").strip()
          and now - _ts(m) < span][-n:]
@@ -604,6 +631,8 @@ def decide(W, uid, cid, draft, origin, composed_at, chat, critical=False, owed=F
             his = _his_recent(M, said, now)
             if _answered_latest(M, said) and his and contained(draft, "\n".join(his)):
                 out["verified"] = "redundant"
+            elif _superseded(draft, M, composed_at, now):
+                out["verified"] = "superseded"
             else:
                 out["refused"] = "drop"
                 a = "send"
