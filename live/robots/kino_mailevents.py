@@ -27,7 +27,17 @@ def _secret():
 def receive(headers, raw, secret=None):
     import kino_whop as W                       # the same Standard Webhooks check the card payments use
     sec = secret if secret is not None else _secret()
-    if not (sec and W.verify(headers, raw, sec)):
+    h = {str(k).lower(): v for k, v in (headers or {}).items()}
+    for n in ("id", "timestamp", "signature"):          # Resend signs through Svix: svix-* headers, same scheme
+        if "svix-" + n in h and "webhook-" + n not in h:
+            h["webhook-" + n] = h["svix-" + n]
+    if not (sec and W.verify(h, raw, sec)):
+        try:
+            with open(os.path.join(HERE, "kino_mailevents.log"), "a", encoding="utf-8") as f:
+                f.write("%s refused: bad or missing signature (headers %s)\n" % (
+                    time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), ",".join(sorted(k for k in h if "-" in k))[:300]))
+        except Exception:
+            pass
         return 401, "bad signature"
     try:
         ev = json.loads(raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw)

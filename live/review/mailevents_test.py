@@ -28,6 +28,8 @@ M.receive(h3, raw3, secret=SEC)
 F += "bounced" not in M.blocked("nobody@example.invalid")
 F += M.blocked("soft@example.invalid") != ""                                                    # a soft bounce: may retry
 F += M.blocked("ok@example.invalid") != ""
+hs, raws = signed({"type": "email.delivered", "data": {"to": ["svix@example.invalid"]}})
+F += M.receive({k.replace("webhook-", "svix-"): v for k, v in hs.items()}, raws, secret=SEC) != (200, "ok")   # Svix names
 s = M.stats(7)
 F += s["sent"] != 1 or s["bounced"] != 2
 print(s)
