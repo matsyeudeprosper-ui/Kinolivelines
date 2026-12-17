@@ -327,8 +327,26 @@ def _budget_ok(log=None):
     # 2026-12-15 (watch): six proactive test accounts filled the hour's background quota and a real client's own turns
     # were refused - a test account's background call stops at half the quota. 2026-12-16 (owner B pt3): his inner life
     # stops at BG_INNER_SHARE; work (a desk sitting, a job, a real person's chat) may use the whole hour.
-    cap = BG_MAX_PER_HOUR * {"test": BG_TEST_SHARE, "inner": BG_INNER_SHARE, "hunt": BG_HUNT_SHARE}.get(call_class(log), 1)
+    _c = call_class(log)
+    cap = BG_MAX_PER_HOUR * {"test": BG_TEST_SHARE, "inner": BG_INNER_SHARE, "hunt": BG_HUNT_SHARE}.get(_c, 1)
+    if _c == "hunt":
+        return n < BG_MAX_PER_HOUR and _n_work(now) < cap and fails < BG_FAIL_PAUSE[0]
     return n < cap and fails < BG_FAIL_PAUSE[0]
+
+
+def _cls_safe(log):
+    try:
+        return call_class(log)
+    except Exception:
+        return "work"
+
+
+def _n_work(now):
+    """2026-12-17 (owner review pt 7 "acquisition must be active"; measured 12-17: 66 of 87 hunt sittings waited, because his
+    inner life - psyche, mind, stream, ~200 calls an hour - filled the same count): the hunt's share is measured against
+    work and hunt calls only, so it gives way to people's work, not to his own inner engines (they have their own cap)"""
+    with _LOCK:
+        return sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2] and (h[3] if len(h) > 3 else "work") in ("work", "hunt"))
 
 
 def call_class(log=None):
@@ -360,7 +378,9 @@ def bg_room(test=False, hunt=False):
     with _LOCK:
         n = sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2])
         fails = sum(1 for h in _HIST if not h[1] and now - h[0] < BG_FAIL_PAUSE[1])
-    return n < BG_MAX_PER_HOUR * (BG_TEST_SHARE if test else BG_HUNT_SHARE if hunt else 1) and fails < BG_FAIL_PAUSE[0]
+    if hunt:                                 # 12-17: the hunt gives way to people's work, not to his inner engines
+        return n < BG_MAX_PER_HOUR and _n_work(now) < BG_MAX_PER_HOUR * BG_HUNT_SHARE and fails < BG_FAIL_PAUSE[0]
+    return n < BG_MAX_PER_HOUR * (BG_TEST_SHARE if test else 1) and fails < BG_FAIL_PAUSE[0]
 
 
 def budget_state():
@@ -1410,7 +1430,7 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
         txt = None
     _kill(p)
     with _LOCK:
-        _HIST.append((time.time(), txt is not None, bool(getattr(_TL, "member", False))))
+        _HIST.append((time.time(), txt is not None, bool(getattr(_TL, "member", False)), _cls_safe(log)))
     if warm:                              # warm=False (2026-10-20): a background call keeps no processes for its prompt
         threading.Thread(target=_fill, args=(key,), daemon=True).start()
     if log:
