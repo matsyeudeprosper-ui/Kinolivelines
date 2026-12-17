@@ -2175,6 +2175,23 @@ RUNGS = ("nothing yet", "prepared", "completed", "verified", "queued for their c
          "delivered in their chat", "opened by them")
 
 
+def job_items(mid, msgs):
+    """2026-12-17 (customer test 4): everything of this job that reached their chat - file messages AND pictures sent as media
+    on his own message (job-tagged, or within 30 s of a file of the job). Seeing only file messages, he apologised three times
+    for a Facebook square she already had and sent it again after her goodnight. Never raises."""
+    try:
+        fs = [x for x in msgs or [] if x.get("role") == "file" and x.get("for_mission") == mid]
+        _ft = [float(x.get("t") or 0) for x in fs]
+        for x in msgs or []:
+            if x.get("role") == "ai" and isinstance(x.get("media"), list) and x["media"] and (
+                    x.get("mission") == mid or any(abs(float(x.get("t") or 0) - t) < 30 for t in _ft)):
+                fs = fs + [{"t": x.get("t"), "name": ("picture: " + str(md["title"])[:30]) if md.get("title") else "picture"}
+                           for md in x["media"] if isinstance(md, dict)]
+        return sorted(fs, key=lambda x: float(x.get("t") or 0))
+    except Exception:
+        return []
+
+
 def evidence_rung(m, msgs=None):
     """2026-12-16 (owner #7 "his words must reflect verified operational reality"; 12-15 a queued word the app then held was
     read as "already in your chat"): ONE answer, read only from structured records, to "how far did this job's result really
@@ -2201,17 +2218,7 @@ def evidence_rung(m, msgs=None):
                 msgs = json.load(open(os.path.join(HERE, "chats", m.get("cid", "") + ".json"), encoding="utf-8")).get("msgs") or []
             except Exception:
                 msgs = []
-        fs = [x for x in msgs if x.get("role") == "file" and x.get("for_mission") == mid]
-        try:                                   # 2026-12-17 (customer test 4): a picture goes as media ON his message, not as a
-            _ft = [float(x.get("t") or 0) for x in fs]   # file message; the evidence missed it, and he apologised for a
-            for x in msgs:                     # Facebook square she already had and sent it twice more
-                if x.get("role") == "ai" and isinstance(x.get("media"), list) and x["media"] and (
-                        x.get("mission") == mid or any(abs(float(x.get("t") or 0) - t) < 30 for t in _ft)):
-                    fs = fs + [{"t": x.get("t"), "name": ("picture: " + str(md["title"])[:30]) if md.get("title") else "picture"}
-                               for md in x["media"] if isinstance(md, dict)]
-            fs.sort(key=lambda x: float(x.get("t") or 0))
-        except Exception:
-            pass
+        fs = job_items(mid, msgs)
         land = delivered(mid)
         t_user = max([float(x.get("t") or 0) for x in msgs if x.get("role") == "user"] or [0.0])
         extra = []

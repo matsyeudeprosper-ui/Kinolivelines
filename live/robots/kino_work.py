@@ -578,7 +578,7 @@ def acts_check(j, gives):
                 if x.get("kind") != "tell"]
         try:
             c = json.load(open(os.path.join(HERE, "chats", m["cid"] + ".json"), encoding="utf-8"))
-            fs = [x.get("name") for x in c.get("msgs") or [] if x.get("role") == "file" and x.get("for_mission") == m["id"]]
+            fs = [x.get("name") for x in _KMa.job_items(m["id"], c.get("msgs") or [])]   # 12-17: pictures too
             if fs:
                 ext.append("FILES ALREADY IN THEIR CHAT FOR THIS JOB (the app put them there): " + ", ".join(fs[-8:]))
         except Exception:
