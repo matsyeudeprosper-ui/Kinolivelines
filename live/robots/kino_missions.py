@@ -2283,6 +2283,9 @@ def _chat_files_line(m):
             tx = tx / 1000.0 if tx > 1e11 else tx
             if fm == m.get("id") or (tx and tx >= t0):
                 fs.append("%s%s" % (x.get("name") or "?", "" if fm in ("", m.get("id")) else " (sent for job %s)" % fm))
+        fs += [x["name"] for x in job_items(m.get("id"), c.get("msgs") or []) if str(x.get("name") or "").startswith("picture")]
+        fs = list(dict.fromkeys(fs))           # 12-17 (customer test 4): pictures he showed too - this look missed the square
+                                               # and sent it back to be given a fifth time
         return ["FILES IN THEIR CHAT since this job opened (the app put them there): " + ", ".join(fs[-10:])] if fs else []
     except Exception:
         return []
