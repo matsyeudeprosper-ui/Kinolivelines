@@ -408,7 +408,7 @@ T = {
   faq_k="Questions", faq_h="Good to know.",
   faq=[("Is talking to Kino really free?", "Yes. No subscription, no commitment. There is a fair-use limit per day so it stays free for everyone (see above). You only pay when you ask Kino to do a piece of work, and you see the price first."),
        ("How do I hire Kino?", "Tell him in Kino Chat what you need. He sends a price card with exactly what it covers. Nothing starts until you accept it. Small jobs are paid once you have seen the result; bigger ones, half to start."),
-       ("How do I pay?", "With the payment link on the price card. Today the methods available are PayPal and crypto. Card payment is not available yet."),
+       ("How do I pay?", "With the payment link on the price card. You can pay by card (secure checkout by Whop), PayPal or crypto."),
        ("What about my conversations?", 'They are kept so Kino can remember you, they are never sold and never used for advertising, and you can ask for them to be deleted. Details in the <a href="privacy.html">privacy policy</a>.'),
        ("Which languages and countries?", "Kino talks in your language, with people all over the world. Some work depends on where you are - he tells you before anything starts.")],
   fin_k="Ready when you are", fin_h='Say hello. <span class="grad">It costs nothing.</span>',
@@ -422,7 +422,7 @@ T = {
   s_desc="Everything you can hire Kino for, with the starting prices: everyday life, personal projects, business and websites. Talking stays free. No subscription.",
   s_k="Services & prices", s_h='Talk for free. <span class="grad">Hire Kino when you need something done.</span>',
   s_l="Starting prices for Kino's work. The exact price is agreed in Kino Chat before anything starts - you can always just ask.",
-  s_jump=[("#life", "Everyday life"), ("#projects", "Personal projects"), ("#business", "Business"), ("#websites", "Websites"), ("#demos", "Demos")],
+  s_jump=[("#fixed", "Small jobs"), ("#life", "Everyday life"), ("#projects", "Personal projects"), ("#business", "Business"), ("#websites", "Websites"), ("#demos", "Demos")],
   ask_btn="Ask Kino", ask_tpl="Hi Kino, I'm interested in: {name}. ",
   g_free=("Companion", "Talking with Kino", "Talk, think out loud, ask for advice or a second opinion, in your language. He remembers you.", "Free"),
   groups=[("life", "Everyday life", [
@@ -456,7 +456,7 @@ T = {
   demo_lbl="Fictional demo", open_site="Open the demo →",
   samples=[("s1", "Maison Belle", "Hair salon", "demo-salon.html"), ("s2", "Chez Marcel", "Restaurant", "demo-restaurant.html"),
            ("s3", "Dupont", "Plumbing & heating", "demo-tradesman.html")],
-  s_note="Prices are for Kino's work, in euros; Kino can quote in your currency. Anything bought for you (an item, a booking, a provider, an ad budget) is paid on top and shown before you agree. Payment today: PayPal or crypto.",
+  s_note="Prices are for Kino's work, in euros; Kino can quote in your currency. Anything bought for you (an item, a booking, a provider, an ad budget) is paid on top and shown before you agree. Payment: card, PayPal or crypto.",
   free_lbl="Free",
  ),
  "fr": dict(
@@ -514,7 +514,7 @@ T = {
   faq_k="Questions", faq_h="Bon à savoir.",
   faq=[("Parler à Kino est-il vraiment gratuit ?", "Oui. Sans abonnement, sans engagement. Il y a une limite d'usage raisonnable par jour pour que ça reste gratuit pour tous (voir plus haut). Vous ne payez que si vous demandez à Kino un travail, et vous voyez le prix d'abord."),
        ("Comment engager Kino ?", "Dites-lui dans Kino Chat ce qu'il vous faut. Il envoie une carte de prix avec exactement ce qu'elle couvre. Rien ne commence avant votre accord. Les petits travaux se paient après avoir vu le résultat ; les plus grands, la moitié pour commencer."),
-       ("Comment je paie ?", "Avec le lien de paiement de la carte de prix. Aujourd'hui, les moyens disponibles sont PayPal et la crypto. Le paiement par carte n'est pas encore disponible."),
+       ("Comment je paie ?", "Avec le lien de paiement de la carte de prix. Vous pouvez payer par carte (paiement sécurisé par Whop), PayPal ou crypto."),
        ("Et mes conversations ?", 'Elles sont gardées pour que Kino se souvienne de vous, elles ne sont jamais vendues ni utilisées pour de la publicité, et vous pouvez demander leur suppression. Détails dans la <a href="privacy.html">politique de confidentialité</a>.'),
        ("Quelles langues et quels pays ?", "Kino parle votre langue, avec des personnes du monde entier. Certains travaux dépendent de l'endroit où vous êtes - il vous le dit avant de commencer.")],
   fin_k="Quand vous voulez", fin_h='Dites bonjour. <span class="grad">Ça ne coûte rien.</span>',
@@ -527,7 +527,7 @@ T = {
   s_desc="Tout ce pour quoi vous pouvez engager Kino, avec les prix de départ : vie quotidienne, projets personnels, entreprise et sites web. Parler reste gratuit. Sans abonnement.",
   s_k="Services & prix", s_h='Parlez gratuitement. <span class="grad">Engagez Kino quand il faut que ce soit fait.</span>',
   s_l="Prix de départ du travail de Kino. Le prix exact se fixe dans Kino Chat avant de commencer - vous pouvez toujours simplement demander.",
-  s_jump=[("#life", "Vie quotidienne"), ("#projects", "Projets personnels"), ("#business", "Entreprise"), ("#websites", "Sites web"), ("#demos", "Démos")],
+  s_jump=[("#fixed", "Petits travaux"), ("#life", "Vie quotidienne"), ("#projects", "Projets personnels"), ("#business", "Entreprise"), ("#websites", "Sites web"), ("#demos", "Démos")],
   ask_btn="Demander à Kino", ask_tpl="Salut Kino, ça m'intéresse : {name}. ",
   g_free=("Compagnon", "Parler avec Kino", "Parler, réfléchir à voix haute, demander un conseil ou un deuxième avis, dans votre langue. Il se souvient de vous.", "Gratuit"),
   groups=[("life", "Vie quotidienne", [
@@ -570,7 +570,7 @@ T = {
   demo_lbl="Démo fictive", open_site="Ouvrir la démo →",
   samples=[("s1", "Maison Belle", "Salon de coiffure", "demo-salon.html"), ("s2", "Chez Marcel", "Restaurant", "demo-restaurant.html"),
            ("s3", "Dupont", "Plomberie & chauffage", "demo-tradesman.html")],
-  s_note="Les prix couvrent le travail de Kino, en euros ; Kino peut donner un prix dans votre monnaie. Ce qui est acheté pour vous (un article, une réservation, un prestataire, un budget pub) s'ajoute, et vous le voyez avant d'accepter. Paiement aujourd'hui : PayPal ou crypto.",
+  s_note="Les prix couvrent le travail de Kino, en euros ; Kino peut donner un prix dans votre monnaie. Ce qui est acheté pour vous (un article, une réservation, un prestataire, un budget pub) s'ajoute, et vous le voyez avant d'accepter. Paiement : carte, PayPal ou crypto.",
   free_lbl="Gratuit",
  ),
 }
@@ -659,8 +659,8 @@ def legal_docs(L):
          ["<p>%s</p>" % ("When you ask for a piece of work, Kino sends a price card in Kino Chat: what it covers, the price and the timing. Nothing starts before you accept it. The prices on this site are starting prices; the price on the accepted card is the one that applies. Money paid to others on your behalf (an item, a booking, a provider, an ad budget) is shown separately and prepaid by you." if E else
                          "Quand vous demandez un travail, Kino envoie une carte de prix dans Kino Chat : ce qu'elle couvre, le prix et le délai. Rien ne commence avant votre accord. Les prix du site sont des prix de départ ; le prix de la carte acceptée est celui qui s'applique. L'argent versé à d'autres pour vous (un article, une réservation, un prestataire, un budget pub) est indiqué à part et payé d'avance par vous.")]),
         (("Payment", "Paiement")[not E],
-         ["<p>%s</p>" % ("Payment uses the link on the price card. Methods available today: PayPal, and crypto through NOWPayments. Card payment is not available yet. Small jobs (under 100 euros) are paid once you have seen the finished work, before it is handed over or goes live; bigger work is paid half to start and half on delivery. Monthly services are paid month by month, with no minimum period." if E else
-                         "Le paiement se fait par le lien de la carte de prix. Moyens disponibles aujourd'hui : PayPal, et la crypto via NOWPayments. Le paiement par carte n'est pas encore disponible. Les petits travaux (moins de 100 euros) se paient après avoir vu le travail fini, avant sa remise ou sa mise en ligne ; les travaux plus importants se paient la moitié au début et la moitié à la livraison. Les services mensuels se paient mois par mois, sans durée minimum.")]),
+         ["<p>%s</p>" % ("Payment uses the link on the price card. Methods available: card (secure checkout by Whop), PayPal, and crypto through NOWPayments. Small jobs (under 100 euros) are paid once you have seen the finished work, before it is handed over or goes live; bigger work is paid half to start and half on delivery. Monthly services are paid month by month, with no minimum period." if E else
+                         "Le paiement se fait par le lien de la carte de prix. Moyens disponibles : carte (paiement sécurisé par Whop), PayPal, et la crypto via NOWPayments. Les petits travaux (moins de 100 euros) se paient après avoir vu le travail fini, avant sa remise ou sa mise en ligne ; les travaux plus importants se paient la moitié au début et la moitié à la livraison. Les services mensuels se paient mois par mois, sans durée minimum.")]),
         (("Delivery and revisions", "Livraison et retouches")[not E],
          ["<p>%s</p>" % ("Before delivery, the result is checked (links and files opened, pages tested). Reasonable changes to match what was agreed are included. New requests beyond the agreed scope are priced separately, with your agreement first." if E else
                          "Avant livraison, le résultat est vérifié (liens et fichiers ouverts, pages testées). Les retouches raisonnables pour correspondre à ce qui était convenu sont incluses. Les nouvelles demandes hors du périmètre convenu sont chiffrées à part, avec votre accord d'abord.")]),
@@ -691,8 +691,8 @@ def legal_docs(L):
          ["<p>%s</p>" % ("If you are a consumer in the European Union, you have 14 days after accepting a price card to withdraw. If you ask Kino to start before the 14 days are over, you pay for the part already done if you withdraw; once the work is fully delivered at your request, the right of withdrawal no longer applies." if E else
                          "Si vous êtes un consommateur de l'Union européenne, vous disposez de 14 jours après l'acceptation d'une carte de prix pour vous rétracter. Si vous demandez à Kino de commencer avant la fin des 14 jours, vous payez la partie déjà faite en cas de rétractation ; une fois le travail entièrement livré à votre demande, le droit de rétractation ne s'applique plus.")]),
         (("How refunds are paid", "Comment le remboursement est versé")[not E],
-         ["<p>%s <a href=\"mailto:%s\">%s</a>.</p>" % (("Refunds go back through the method you paid with (PayPal or crypto), within 14 days of the decision. Ask in Kino Chat or by email:" if E else
-                                                      "Le remboursement est versé par le moyen utilisé pour payer (PayPal ou crypto), dans les 14 jours suivant la décision. Demandez dans Kino Chat ou par e-mail :"), EMAIL, EMAIL)]),
+         ["<p>%s <a href=\"mailto:%s\">%s</a>.</p>" % (("Refunds go back through the method you paid with (card, PayPal or crypto), within 14 days of the decision. Ask in Kino Chat or by email:" if E else
+                                                      "Le remboursement est versé par le moyen utilisé pour payer (carte, PayPal ou crypto), dans les 14 jours suivant la décision. Demandez dans Kino Chat ou par e-mail :"), EMAIL, EMAIL)]),
     ])
     return docs
 
@@ -823,6 +823,34 @@ def home(L):
     return "".join(w)
 
 
+FIXED_KEYS = ("site_fix", "mobile_fix", "landing_page", "site_create", "flyer", "business_card_digital", "pdf_document",
+              "data_cleaning", "automation", "find_suppliers")
+
+
+FIXED_DESC = {
+    "site_fix": ("A broken button, form, link or display problem on your site, fixed and checked.",
+                 "Un bouton, un formulaire, un lien ou un affichage cassé sur votre site, corrigé et vérifié."),
+    "mobile_fix": ("Your site made readable and easy to use on a phone: menu, buttons, text, images.",
+                   "Votre site lisible et facile à utiliser sur téléphone : menu, boutons, textes, images."),
+    "landing_page": ("One clear page: who you are, what you offer, prices, contact or booking, map.",
+                     "Une page claire : qui vous êtes, ce que vous proposez, prix, contact ou réservation, plan."),
+    "site_create": ("A small complete website, published, first year of hosting and domain included.",
+                    "Un petit site complet, en ligne, première année d'hébergement et de domaine incluse."),
+    "flyer": ("A flyer from your text and photos, as PDF and image, one round of changes.",
+              "Un flyer à partir de vos textes et photos, en PDF et image, une série de retouches."),
+    "business_card_digital": ("A card you share by link or QR code: name, job, phone, email, links.",
+                              "Une carte à partager par lien ou QR code : nom, métier, téléphone, e-mail, liens."),
+    "pdf_document": ("A clean PDF: price list, menu, quote, CV or presentation, up to about 5 pages.",
+                     "Un PDF soigné : tarifs, menu, devis, CV ou présentation, environ 5 pages."),
+    "data_cleaning": ("One Excel or CSV file cleaned: duplicates, formats, columns, totals checked.",
+                      "Un fichier Excel ou CSV nettoyé : doublons, formats, colonnes, totaux vérifiés."),
+    "automation": ("A small script that does a repetitive task for you, tested, with how to run it.",
+                   "Un petit script qui fait une tâche répétitive à votre place, testé, avec le mode d'emploi."),
+    "find_suppliers": ("Suppliers found and compared for what you need: prices, terms, contacts.",
+                       "Des fournisseurs trouvés et comparés pour votre besoin : prix, conditions, contacts."),
+}
+
+
 def services(L):
     d = T[L]
     w = [head(L, "services.html", d["s_title"], d["s_desc"], d["s_title"]), header(L, "services.html"), '<main id="main">\n']
@@ -833,6 +861,27 @@ def services(L):
         return ('<div class="s"><h3>%s</h3><p>%s</p><div class="pr"><span>%s</span><a href="%s">%s &rarr;</a></div></div>'
                 % (tname(L, name), p, pr_html, esc(chat("services", ask)), d["ask_btn"]))
 
+    # 2026-12-16 (owner: digital service business - approved starting prices): small jobs at a clear starting price, read
+    # from the catalogue (robots/kino_catalogue.py) - the same numbers Kino quotes from; scope agreed before paying
+    import importlib.util as _iu
+    _sp = _iu.spec_from_file_location("kino_catalogue", os.path.join(HERE, "..", "robots", "kino_catalogue.py"))
+    _KC = _iu.module_from_spec(_sp)
+    _sp.loader.exec_module(_KC)
+    fx = [_KC.get(k) for k in FIXED_KEYS]
+    fx = [x for x in fx if x and x.get("status") == "live"]
+    if fx:
+        fh, fl = (("Small jobs, clear prices", "A fixed starting price for common jobs. Tell Kino what you need: he agrees the exact "
+                   "scope and price with you before you pay, and shows you the result.") if L == "en" else
+                  ("Petits travaux, prix clairs", "Un prix de départ pour les demandes courantes. Dites à Kino ce qu'il vous faut : il "
+                   "fixe avec vous le périmètre et le prix exacts avant que vous payiez, et vous montre le résultat."))
+        w.append('<section class="grp" id="fixed"><div class="wrap"><h2>%s</h2><p class="lead">%s</p><div class="svc">' % (fh, fl))
+        for x in fx:
+            nm = x["en"] if L == "en" else x["fr"]
+            pr = ("from " if L == "en" else "dès ") * bool(x.get("plus")) + "<b>%s</b>" % eur(x["eur"], L)
+            w.append('<div class="s"><h3>%s</h3><p>%s</p><div class="pr"><span>%s</span><a href="%s">%s &rarr;</a></div></div>'
+                     % (esc(nm), FIXED_DESC.get(x["key"], ("", ""))[L != "en"], pr, esc(chat("services", d["ask_tpl"].format(name=nm))),
+                        d["ask_btn"]))
+        w.append('</div></div></section>\n')
     ga, gt, gp, gfree = d["g_free"]
     w.append('<section class="grp" id="companion"><div class="wrap"><span class="kicker">%s</span><div class="svc">' % ga)
     w.append('<div class="s"><h3>%s</h3><p>%s</p><div class="pr"><span><b>%s</b></span><a href="%s">%s &rarr;</a></div></div>'
