@@ -33644,7 +33644,28 @@ def _ui2_preview(user):
         return False
 
 
+def _page_ver():
+    """2026-12-17 (owner saw yesterday's cards after a fix): a short stamp of the chat page files, so an open page can
+    tell it is out of date and reload itself instead of running old code until the app is closed"""
+    v = []
+    for f in ("kinochat_page.html", "kino_ui2.css", "kino_ui2.js"):
+        try:
+            v.append(str(int(os.path.getmtime(os.path.join(DIR, f)))))
+        except Exception:
+            v.append("0")
+    return "-".join(v)
+
+
+def page_ver(user, body):
+    return {"ok": True, "v": _page_ver()}
+
+
 def _kinochat_page(ui2):
+    page = _kinochat_page0(ui2)
+    return page.replace("</head>", "<script>var PGV='" + _page_ver() + "'</script></head>", 1)
+
+
+def _kinochat_page0(ui2):
     """the Kino Chat page; with ui2 the approved interface is laid over it: one stylesheet, one script placed INSIDE the
     page's own script, so every function the page already has keeps working unchanged"""
     page = open(os.path.join(DIR, "kinochat_page.html"), encoding="utf-8").read()
@@ -41835,7 +41856,7 @@ class H(BaseHTTPRequestHandler):
                                               "chat_start", "chat_send", "chat_edit", "chat_test", "chat_check", "chat_fires", "chat_fires_vote",
                                               "chat_chart", "chat_show", "chat_demo", "chat_open", "chat_image", "ai_nudge_seen",
                                               "kino_forget", "chat_react", "kino_directive", "chat_explain", "chat_apply", "chart_seen", "chart_chat", "chat_order", "chat_relation", "chat_auto", "page_seen",
-                                              "chat_ghost", "kino_preflight", "kino_correct", "kino_portrait", "chat_typing", "chat_gig", "gig_optin", "reach_map", "ui_panels", "kino_threads", "kino_projects", "opt_photos", "kino_adopt", "kino_mem", "chat_undo", "chat_doc", "chat_manage", "kino_ways", "chat_why", "chat_luck_cancel", "kino_wish",
+                                              "chat_ghost", "kino_preflight", "kino_correct", "kino_portrait", "chat_typing", "chat_gig", "gig_optin", "reach_map", "ui_panels", "kino_threads", "kino_projects", "opt_photos", "page_ver", "kino_adopt", "kino_mem", "chat_undo", "chat_doc", "chat_manage", "kino_ways", "chat_why", "chat_luck_cancel", "kino_wish",
                                               "replay_get", "replay_bars", "replay_save", "replay_list", "replay_robot", "school", "robot_rules_vis", "live_session", "live_end", "kino_pref", "chat_search", "live_costs", "voice_wallet", "voice_buy", "msg_pack_buy", "chat_msg_edit", "chat_pin", "chat_like", "chat_ghosts", "share_make", "live_facts", "live_act", "chat_audio", "chat_msg_del", "agenda", "robots_tidy", "live_spec", "live_pos", "live_side", "live_spark", "live_ahead", "research_board", "robot_risk", "test_guess"):
             _ru = user_by_token(_parts[0])
             # 2026-10-27: Kino's routes for every member; building / testing robots by hand, markets, research = Pro and up
@@ -41862,7 +41883,7 @@ class H(BaseHTTPRequestHandler):
                        "chat_react": chat_react, "kino_directive": kino_directive,
                        "chat_explain": chat_explain, "chat_apply": chat_apply, "chart_seen": chart_seen, "chart_chat": chart_chat, "chat_order": chat_order, "chat_relation": chat_relation, "chat_auto": chat_auto, "page_seen": page_seen, "chat_ghost": chat_ghost,
                        "kino_preflight": kino_preflight, "kino_correct": kino_correct, "kino_portrait": kino_portrait,
-                       "chat_typing": chat_typing, "chat_gig": chat_gig, "gig_optin": gig_optin, "reach_map": reach_map, "ui_panels": ui_panels, "kino_threads": kino_threads, "kino_projects": kino_projects, "opt_photos": opt_photos, "kino_adopt": kino_adopt, "kino_mem": kino_mem, "chat_undo": chat_undo, "chat_doc": chat_doc, "chat_manage": chat_manage, "kino_ways": kino_ways_api, "chat_why": chat_why, "chat_luck_cancel": chat_luck_cancel, "kino_wish": kino_wish, "kino_req": kino_req, "kino_post_switch": kino_post_switch,
+                       "chat_typing": chat_typing, "chat_gig": chat_gig, "gig_optin": gig_optin, "reach_map": reach_map, "ui_panels": ui_panels, "kino_threads": kino_threads, "kino_projects": kino_projects, "opt_photos": opt_photos, "page_ver": page_ver, "kino_adopt": kino_adopt, "kino_mem": kino_mem, "chat_undo": chat_undo, "chat_doc": chat_doc, "chat_manage": chat_manage, "kino_ways": kino_ways_api, "chat_why": chat_why, "chat_luck_cancel": chat_luck_cancel, "kino_wish": kino_wish, "kino_req": kino_req, "kino_post_switch": kino_post_switch,
                        "replay_get": replay_get, "replay_bars": replay_bars, "school": school, "robot_rules_vis": robot_rules_vis, "replay_save": replay_save, "replay_list": replay_list, "replay_robot": replay_robot, "live_session": live_session, "live_end": live_end, "kino_pref": kino_pref, "chat_search": chat_search, "live_costs": live_costs, "voice_wallet": voice_wallet, "voice_buy": voice_buy, "msg_pack_buy": msg_pack_buy,
                        "chat_msg_edit": chat_msg_edit, "chat_pin": chat_pin, "chat_like": chat_like, "chat_ghosts": chat_ghosts,
                        "share_make": share_make, "live_facts": live_facts, "live_act": live_act, "chat_audio": chat_audio, "chat_msg_del": chat_msg_del, "agenda": agenda, "robots_tidy": robots_tidy, "live_spec": live_spec, "live_pos": live_pos, "live_side": live_side, "live_spark": live_spark, "live_ahead": live_ahead, "research_board": research_board, "robot_risk": robot_risk, "test_guess": test_guess}[_parts[1]]

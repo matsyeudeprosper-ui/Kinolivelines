@@ -1122,9 +1122,10 @@ function capSh(j){var lab=j.label||'';var month=!!j.month;   /* 2026-12-07 V2: n
 // a photo is shown open, as a product card (big photo, name, price, the shop's words, see the listing, choose); the
 // photo is fetched once by the page for cards made before (PHC = this page's cache), sites that refuse stay plain rows
 var PHC={};
+function phRe(){SIG='';paint(false)}            // repaint in place (no jump to the bottom while they read higher up)
 function phFor(o){if(!o||!o.url)return null;var h=PHC[o.url],has=(o.img||[]).length;     // the server's latest reading wins (cached a day there)
- if(h===undefined){PHC[o.url]=0;post('opt_photos',{url:o.url}).then(function(j){PHC[o.url]=(j&&j.ok)?{img:j.img||[],desc:j.desc||'',price:j.price||''}:null;paint(true)}).catch(function(){PHC[o.url]=null})}
- if(h)return h;if(has)return {img:o.img,desc:o.desc||'',price:o.sprice||''};return {img:[],desc:'',wait:h===0}}
+ if(h===undefined){h=PHC[o.url]=0;post('opt_photos',{url:o.url}).then(function(j){PHC[o.url]=(j&&j.ok)?{img:j.img||[],desc:j.desc||'',price:j.price||''}:null;phRe()}).catch(function(){PHC[o.url]=null;phRe()})}
+ if(h)return h;if(h===0)return {img:[],desc:'',wait:true};if(has)return {img:o.img,desc:o.desc||'',price:o.sprice||''};return {img:[],desc:''}}
 function chHost(u){try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return ''}}
 // 2026-12-17 (owner: "every option in the product-card format, with all the necessary info; the product's photo, not the
 // site's logo"): an option with a link is a product card - its photo (or the shop's name while there is none), name,
@@ -1374,6 +1375,9 @@ function callKill(){if(!LV)return;clearInterval(LV.tick);try{LV.pc.close()}catch
 function hang(){var L=callKill();$('call').classList.remove('on');if(!L||!L.t0)return;var mins=(Date.now()-L.t0)/60000;
  post('live_end',{id:L.cid,min:+mins.toFixed(2),why:'hangup',transcript:L.tr.join('\n').slice(-12000)}).then(function(){load(true)}).catch(function(){})}
 $('hang').onclick=hang;
+// 2026-12-17: back on screen after an update -> reload once (only when nothing is being typed)
+function pgCheck(){if(!window.PGV)return;post('page_ver',{}).then(function(j){var t=$('tx');if(j&&j.ok&&j.v&&j.v!==PGV&&!(t&&t.value.trim())&&!document.querySelector('.sh.on,.ov.on'))location.reload()}).catch(function(){})}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')pgCheck()});
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&CID){load();post('chat_open',{id:CID}).catch(function(){})}});
 
 // ---- groups: a few people and Kino (2026-11-08)
