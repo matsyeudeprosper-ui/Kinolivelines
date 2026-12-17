@@ -32891,7 +32891,7 @@ def _openai_key():
 
 def _transcribe(b, ext, lang):
     """item 4: a voice message -> text (OpenAI transcription), None on failure"""
-    import urllib.request, uuid
+    import urllib.request, urllib.error, uuid
     key = _openai_key()
     if not key:
         return None
@@ -32906,9 +32906,48 @@ def _transcribe(b, ext, lang):
     for _t in (30, 60):
         try:
             return (json.loads(urllib.request.urlopen(rq, timeout=_t).read().decode("utf-8")).get("text") or "").strip() or None
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403, 429):              # no credit / no key: the free ears on the server, at once
+                break
         except Exception:
             continue
-    return None
+    return _local_transcribe(b, ext, lang)
+
+
+_WHISPER = []
+_WHISPER_LOCK = threading.Lock()
+
+
+def _local_transcribe(b, ext, lang):
+    """12-17 (owner: 'the voice message is not working' - the OpenAI key had no credit): a free Whisper on the server.
+    'base' model: ~9 s for a short message on this machine (measured; 'small' 33 s). None on failure."""
+    import tempfile
+    try:
+        from faster_whisper import WhisperModel
+        with _WHISPER_LOCK:
+            if not _WHISPER:
+                _WHISPER.append(WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=4,
+                                             download_root=r"C:\ProgramData\kino_whisper"))
+            m = _WHISPER[0]
+            fd, fp = tempfile.mkstemp(suffix="." + str(ext or "webm"))
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(b)
+                seg, _info = m.transcribe(fp, language=None if lang not in ("fr", "en") else lang, beam_size=1,
+                                          without_timestamps=True)
+                return " ".join(x.text for x in seg).strip() or None
+            finally:
+                try:
+                    os.remove(fp)
+                except OSError:
+                    pass
+    except Exception as e:
+        try:
+            with open(os.path.join(DIR, "owl_app_errors.log"), "a", encoding="utf-8") as f:
+                f.write("%s local_transcribe %s: %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), type(e).__name__, str(e)[:200]))
+        except Exception:
+            pass
+        return None
 
 
 def chat_audio(user, body):

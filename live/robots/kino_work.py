@@ -1946,6 +1946,14 @@ You can make things public on your own, under your own name, with nobody approvi
   again / corrected and looked at again): the app keeps that state, and the one who checks your work reads it.
 - hear: YOUR EARS (2026-12-08). "path" of a sound or video file in your world -> the words said in it, any language
   (words only: not the tone, the music or the noises). A few cents of real money a listen.
+- video: YOUR VIDEO HANDS (2026-12-17). Anything a page can show becomes a video: you write an .html page in your world (CSS
+  animations, a person's own photos or screenshots, text, prices, logos they gave you; or a window.kinoFrame(t) function that
+  draws the scene at t seconds) and "video" records it exactly, frame by frame, into an MP4 that plays everywhere. "path" the
+  page, "out" the .mp4 to write, "seconds" (1-90), "format" vertical (TikTok, Reels, Shorts, stories) | square | wide, "sound"
+  an audio file in your world if you have one (music the person owns or gave you, a voice). Several scenes made apart:
+  "op": "join", "clips": [mp4 paths] -> one video. Free (ffmpeg, on your machine also at C:\\KinoWorld\\tools\\ffmpeg). About
+  10-15 s of work per second of video. It gives back its frames side by side: look at them (see) before you show or deliver it.
+  What it cannot do: film real people or make photo-real AI footage - that needs a paid video service, none is connected.
 - manage: you own your channels (owner 05/11: "manage them freely - no limits but budgets"). "op": delete | edit | like |
   unlike | repost | unrepost | follow | unfollow | mentions, "channel": x | bluesky | mastodon | blog, "url": the post (or the
   person for follow), "text" for edit, "why" one line for your own record. Bluesky and X cannot edit a post: delete and post
@@ -2280,7 +2288,7 @@ VOICED = {"email": ("body", "an email"), "xhand": ("text", "a reply Matsy will p
 # to phone a real shop (H5, cancelled by hand) and a question to Matsy about a fake order. Owner: "ensure tests cannot contact
 # real people". For a test mission he may think, look things up and keep his notes; nothing leaves the machine and no one is asked.
 TEST_SAFE = ("run", "read", "files", "system", "write", "note", "search", "fetch", "download", "browse", "mission", "done", "find", "qa", "xsearch",
-             "domain_check", "bench_find", "bench_status", "lab_idea", "lab_board", "audit", "scan", "images", "photos", "see", "touch", "hear", "more")
+             "domain_check", "bench_find", "bench_status", "lab_idea", "lab_board", "audit", "scan", "images", "photos", "see", "touch", "hear", "video", "more")
 
 
 def _test_mission(j):
@@ -3323,6 +3331,23 @@ def _act0(j, person, W=None):
         if _other_job(fp):
             return "refused: that folder is another person's job - it is opened only in a session for them"
         return KEA.hear(fp, W=W)
+    if a == "video":                       # 2026-12-17 (owner): promo shorts - a page of his, recorded frame by frame
+        import kino_video as KVD
+        if str(j.get("op") or "") == "join":
+            cl = [_inside(x) for x in (j.get("clips") or [])][:20]
+            if not all(cl):
+                return "every clip must be an .mp4 file in your world"
+            if any(_other_job(x) for x in cl):
+                return "refused: that folder is another person's job - it is opened only in a session for them"
+            out = _inside(j.get("out") or (os.path.splitext(cl[0])[0] + "_joined.mp4")) if cl else None
+            return KVD.describe(KVD.join(cl, out)) if out else "the video must be written in your world"
+        fp, out = _inside(j.get("path")), _inside(j.get("out") or (os.path.splitext(str(j.get("path") or "v"))[0] + ".mp4"))
+        snd = _inside(j.get("sound")) if j.get("sound") else None
+        if not fp or not out or (j.get("sound") and not snd):
+            return "the page, the sound and the video must all be files in your world"
+        if _other_job(fp) or _other_job(out):
+            return "refused: that folder is another person's job - it is opened only in a session for them"
+        return KVD.describe(KVD.render(fp, out, j.get("seconds") or 10, fmt=j.get("format") or "vertical", sound=snd))
     if a == "shot":                        # 2026-11-06 (owner: posts with media): a page on a phone, as an image to post
         import kino_media as KMD
         r = KMD.shot(j.get("url") or "", j.get("name") or j.get("path") or "shot", j.get("text") or j.get("caption") or "")
@@ -4091,7 +4116,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                     pass
                 break
             _dw0 = len(done_w)
-            _keep = 5000 if a in ("see", "touch", "hear", "deploy", "qa", "more", "promo_brief") else 1500   # senses kept whole
+            _keep = 5000 if a in ("see", "touch", "hear", "video", "deploy", "qa", "more", "promo_brief") else 1500   # senses kept whole
             _sv = str(seen)
             if len(_sv) > _keep:                # 12-17: a cut result says so, and the rest stays readable (action "more")
                 _FULL[i + 1] = (_sv, _keep)
