@@ -57,6 +57,8 @@ Mireille, 44, runs a small bakery (fictional). She wants a one-page A5 flyer for
   square. Fix f7afcd5f: the job evidence counts pictures sent on his messages.
   A third resend came at 03:38: the check before a job message also listed only files. Fix 9feb013a: both share
   one helper (job_items).
+  Pictures now keep his file name (85b72239). A fifth send came at 05:14 from the closing review, which had its own
+  file-only list; fixed 9996bba0. Lesson: one fact (what reached the chat) was rebuilt in three places.
 
 ## Result
 The whole journey works on a test account with a sandbox card and no real money: service from the site, conversation,
