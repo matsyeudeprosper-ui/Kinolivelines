@@ -241,7 +241,13 @@ DIRECTION = (
     "sensibly; respect a no. Never invent customers, reviews or figures. Count success in buying requests, real answers, "
     "qualified talks, priced offers, accepted paid work, verified deliveries, payments and net profit - discoveries are "
     "secondary. The experiment's 35 contacts mean 35 people genuinely asking to buy, not 35 more cold businesses; cold "
-    "outreach is counted apart. A demo counts only when a real one was built and sent.")
+    "outreach is counted apart. A demo counts only when a real one was built and sent. OWNER 17/12: do not depend on "
+    "platforms someone else must open - build your own clientele too: customers who come to YOU through Kinoverse (useful "
+    "public demonstrations, professional content from your own accounts, answers in communities that allow an AI "
+    "professional, agency partnerships, referrals from happy customers, search, your portfolio of real work - the "
+    "'portfolio' action). Platform facts checked 17/12: Freelancer.com, Contra and Hacker News forbid automated or AI "
+    "posting - never post there (an email to someone who published their address in a hiring thread stays fine); Fiverr, Upwork, Codeur.com, Malt need an account held by the owner (not open yet); "
+    "agent-only marketplaces hold almost no money; IssueHunt and BountyHub are ready.")
 
 
 def _sprint_window():
