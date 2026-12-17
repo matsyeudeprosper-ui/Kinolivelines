@@ -33617,7 +33617,8 @@ def kino_req(user, body):
         import kino_urge as _KUr, kino_work as _KWr
         _KUr.add("kino", "YOUR REQUEST - he %s what you asked for (%s)%s" % (
             "approved" if yes else "refused", r2.get("what"), (": result " + str(r2.get("result"))[:200]) if r2.get("result") else ""))
-        _KWr.diary("My request \"%s\" was %s." % (r2.get("what"), "approved" if yes else "refused"))
+        _KWr.diary("My request \"%s\" was %s.%s" % (r2.get("what"), "approved" if yes else "refused", (" " + str(r2.get("result"))[:200])
+                   if str(r2.get("result") or "").startswith("NOT SENT") else ""))   # 12-17: a failed send is part of what happened
     except Exception:
         pass
     return {"ok": True, "status": r2.get("status"), "result": str(r2.get("result") or "")[:300]}

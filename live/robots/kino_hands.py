@@ -229,7 +229,9 @@ def owner_block(now=None, hours=36):
     wait = [r for r in R if r.get("status") == "waiting"][-6:]
     refused = [r for r in R if r.get("status") not in ("waiting", "approved") and now - float(r.get("decided_t") or 0) < 24 * 3600][-4:]
     sent = [r for r in R if r.get("result") == "sent" and now - float(r.get("done_t") or 0) < hours * 3600][-8:]
-    if not wait and not sent and not refused:
+    failed = [r for r in R if r.get("status") == "approved" and r.get("kind") == "email" and r.get("result") not in (None, "", "sent")
+              and now - float(r.get("done_t") or 0) < 7 * 86400][-4:]
+    if not wait and not sent and not refused and not failed:
         return ""
     P = ["YOUR REQUESTS TO THE OWNER (from your own request book - this is what really happened, trust it over memory):"]
     for r in wait:
@@ -237,6 +239,9 @@ def owner_block(now=None, hours=36):
     for r in refused:
         P.append("- %s by him %s [%s, %s]: %s" % (str(r.get("status")).upper(), time.strftime("%d/%m %H:%M UTC", time.gmtime(
             float(r["decided_t"]))), r.get("id"), r.get("kind"), _req_text(r)[:900]))
+    for r in failed:                       # 12-17: approved but it never left - he must know, not believe it went
+        P.append("- APPROVED BUT NEVER SENT %s [%s]: %s - %s" % (time.strftime("%d/%m %H:%M UTC", time.gmtime(float(r.get("done_t") or 0))),
+                                                               r.get("id"), (r.get("what") or "")[:200], str(r.get("result"))[:160]))
     for r in sent:
         P.append("- SENT %s: %s" % (time.strftime("%d/%m %H:%M UTC", time.gmtime(float(r["done_t"]))), (r.get("what") or "")[:160]))
     P.append("A waiting one is not sent. If it needs changing, write the corrected one as a new request and tell him which "
@@ -277,8 +282,8 @@ def decide(rid, yes, by="owner", note=""):
             KM.allow(m["to"])
             KM.send_now(m["to"], m.get("subject") or "", m.get("body") or "", files=m.get("files") or None)
             res, code = "sent", 0
-        except Exception as e:
-            res, code = str(e)[:300], None
+        except Exception as e:                    # 2026-12-17 (owner: "he should always be aware of such things"): a bare
+            res, code = "NOT SENT - nobody received it (%s)" % str(e)[:260], None   # error read as done; say it plainly
         with _LK:
             R = _rload()
             x = next((y for y in R if y["id"] == rid), None)
