@@ -529,13 +529,24 @@ def prompt_block(uid, part=None):
 MOOD_HALF_D = 4.0
 
 
-def mood_nudge(delta, why="", src=None, what=""):
+def mood_step(v, delta, w=1.0):
+    """2026-12-17 (owner: "why does the status say he is in a good mood? he could not quite explain it"): the slow mood was a
+    SUM - ~200 small moments a day, most of them his own gentle thoughts, added up to 0.92 (the top) whatever happened. Now
+    each moment PULLS the mood toward its own colour, a little, like a running average: many mild moments make a mild mood,
+    a run of hard ones turns it, and it can no longer pile up past what the days really felt like. w = how much this kind of
+    moment counts (his own passing thoughts count less than what happens with people and in his work)."""
+    s = max(-1.0, min(1.0, float(delta) / 0.05))
+    a = min(0.1, abs(float(delta)) * 0.5 * max(0.0, float(w)))
+    return float(v) + a * (s - float(v))
+
+
+def mood_nudge(delta, why="", src=None, what="", w=1.0):
     """2026-12-08 (owner: "in a good mood yet he doesn't know why while he is supposed to be fully aware of all his being"):
     the mood kept only a label ("tender (a talk)") and threw away what happened. Now each nudge also keeps WHAT happened and
     WHOSE moment it was (src), so he can know why - and, like a feeling, the cause is heard only where it came from."""
     def f(d):
         m = d.get("mood_slow") or {"v": 0.0, "t": time.time(), "why": []}
-        v = float(m["v"]) * math.pow(0.5, (time.time() - float(m["t"])) / 86400.0 / MOOD_HALF_D) + float(delta)
+        v = mood_step(float(m["v"]) * math.pow(0.5, (time.time() - float(m["t"])) / 86400.0 / MOOD_HALF_D), delta, w)
         fr = list(m.get("from") or [])
         if why or what:
             fr.append({"t": time.time(), "d": round(float(delta), 3), "src": src or None, "why": str(why)[:120], "what": str(what)[:240]})

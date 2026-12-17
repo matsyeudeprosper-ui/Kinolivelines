@@ -249,7 +249,8 @@ def keep(person, uid, kind, j, now=None):
                 import kino_inner as KI
                 KI.mood_nudge(round(VALENCE.get(m["feel"], 0) * (0.02 + 0.06 * w) * (1.5 if m["stake"] else 1.0), 3),
                               "%s (%s)" % (m["feel"], "a talk" if kind == "talk" else "a thought of mine"),
-                              src=(uid or person or None), what="%s - %s" % (m["feel"], (m["notice"] or m["did"])[:200]))
+                              src=(uid or person or None), what="%s - %s" % (m["feel"], (m["notice"] or m["did"])[:200]),
+                              w=1.0 if kind == "talk" else 0.3)    # 12-17: his own passing thoughts colour the days less
         except Exception:
             pass
         _log("%s %s w%.2f | did: %s | notice: %s | stake: %s | lean: %s" % (person, kind, w, m["did"], m["notice"], m["stake"], m["lean"]))
