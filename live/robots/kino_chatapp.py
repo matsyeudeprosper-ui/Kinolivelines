@@ -115,6 +115,63 @@ def member_here(uid, n=10):
             "no invitation to Kino Chat.\nYour last words together in Kino Chat:\n%s%s" % (lines or "(none kept)", ("\n" + ow) if ow else ""))
 
 
+OWNER_UIDS = ("std",)
+
+
+def _member_name(uid):
+    try:
+        for u in json.load(open(os.path.join(os.path.dirname(HERE), "owl_nest_users.json"), encoding="utf-8")):
+            if u.get("id") == uid:
+                return str(u.get("name") or "").strip()
+    except Exception:
+        pass
+    return ""
+
+
+def about_them_with_owner(uid, days=10, n=6, chats_dir=None, name=None):
+    """2026-12-17 (owner: "he should admit having contacted me when they chat with [her] ... he should not act like a
+    different Kino, it's the same Kino"): 12-17 he asked the owner to pass a message to a client; in her chat he knew nothing
+    of it. The passages of the owner's chats that name this person (exact name or account id - identity, not meaning), only
+    the paragraph that names them (other people in the same message stay out), his and the owner's, newest last."""
+    if not uid or uid in OWNER_UIDS:
+        return ""
+    name = _member_name(uid) if name is None else name
+    toks = [t for t in (uid, name) if t and len(t) >= 4]
+    if not toks:
+        return ""
+    rx = re.compile(r"(?i)(?<!\w)(" + "|".join(re.escape(t) for t in toks) + r")(?!\w)")
+    d = chats_dir or os.path.join(HERE, "chats")
+    since = time.time() - days * 86400
+    got = []
+    for f in os.listdir(d):
+        if not f.endswith(".json") or not f.startswith(tuple(o + "_" for o in OWNER_UIDS)):
+            continue
+        try:
+            if os.path.getmtime(os.path.join(d, f)) < since:
+                continue
+            M = json.load(open(os.path.join(d, f), encoding="utf-8")).get("msgs") or []
+        except Exception:
+            continue
+        for m in M:
+            t = float(m.get("t") or 0)
+            if t < since or m.get("role") not in ("ai", "user"):
+                continue
+            paras = [p.strip() for p in re.split(r"\n\s*\n", str(m.get("text") or "")) if p.strip()]
+            hit = [i for i, p in enumerate(paras) if rx.search(p)]
+            if not hit:
+                continue
+            keep = sorted(set(hit) | {j for i in hit for j in (i + 1, i + 2)          # the words he asked the owner to pass on
+                                    if j < len(paras) and paras[j].lstrip().startswith(("«", '"', "\u201c"))})
+            got.append((t, m["role"], " / ".join(paras[i] for i in keep)[:700]))
+    if not got:
+        return ""
+    got.sort()
+    return ("WHAT YOU AND THE OWNER SAID ABOUT THEM IN THE OWNER'S CHAT (you are the same Kino there; UTC, newest last - "
+            "if they bring it up, or something reached them through the owner, own it plainly: you asked him, it was you):\n" +
+            "\n".join("[%s] %s: %s" % (time.strftime("%d/%m %H:%M", time.gmtime(t)), "you" if r == "ai" else "owner", x)
+                      for t, r, x in got[-n:]))
+
+
 def elsewhere(uid, n=14):
     """for Kino's prompt in Kino Chat: who this person is on his other channels and the last words said there"""
     out = []
@@ -152,6 +209,12 @@ def elsewhere(uid, n=14):
                     pass
         except Exception:
             pass
+    try:                                         # 2026-12-17 (owner: "he should admit having contacted me ... it's the same
+        _ab = about_them_with_owner(uid)        # Kino"): what he and the owner said about THIS person in the owner's chat
+        if _ab:
+            out.append(_ab)
+    except Exception:
+        pass
     try:                                         # 2026-12-15 (owner: "same Kino everywhere"): emails with this member, found
         _em = __import__("kino_mail").emails_for_uid(uid)   # by their address even without a personal link opened
         if _em and "YOUR EMAILS WITH THEM" not in " ".join(out):
