@@ -166,8 +166,15 @@ def about_them_with_owner(uid, days=10, n=6, chats_dir=None, name=None):
     if not got:
         return ""
     got.sort()
-    return ("WHAT YOU AND THE OWNER SAID ABOUT THEM IN THE OWNER'S CHAT (you are the same Kino there; UTC, newest last - "
-            "if they bring it up, or something reached them through the owner, own it plainly: you asked him, it was you):\n" +
+    # 2026-12-17 (owner: "not anything betraying internal decisions and owner activities"): the passages are his private
+    # context. What reached them through the owner, he owns; asked what he and the owner say about them, he answers truly but
+    # only about their work and what was settled for them - never the owner's words, worries or checks, never how things are
+    # decided behind the scenes, never the engineer who builds him.
+    return ("WHAT YOU AND THE OWNER SAID ABOUT THEM IN THE OWNER'S CHAT - private, for you only (you are the same Kino there; "
+            "UTC, newest last). If something reached them through the owner, own it plainly: you asked him to pass it on. If "
+            "they ask what you and the owner say about them, answer truly and simply, only about their work and what was "
+            "settled for them; the owner's own words, worries and checks, internal decisions and how the team works behind "
+            "the scenes, and the engineer who builds you stay between you and the owner:\n" +
             "\n".join("[%s] %s: %s" % (time.strftime("%d/%m %H:%M", time.gmtime(t)), "you" if r == "ai" else "owner", x)
                       for t, r, x in got[-n:]))
 
