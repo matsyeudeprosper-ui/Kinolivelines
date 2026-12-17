@@ -1112,10 +1112,20 @@ def recheck_pending(now=None, only=None, ask=None, est=None):
 
 def _recheck_one(p, now, ask=None, est=None):
     uid, cid, what = p["uid"], p["cid"], p["what"]
+    _t_read = time.time()
     e = dict(est) if est else estimate(what, ask=ask, deadline=p.get("deadline"), now=now)
     mode = _mode()
     F = fit(e, now=now) if (mode != "off" and _guard_ok()) else {"ok": True, "offer": None}
-    tries = int(p.get("tries") or 0) + 1
+    # 2026-12-17 (watch): a reading REFUSED by the hourly quota is not "the job cannot be sized" - during a 15-min failure pause
+    # a 10-minute poster used its 3 tries and was pushed to a safe time 3 days later. A refusal does not use a try (3 h at most).
+    _refused = False
+    if not est and ask is None:
+        try:
+            _ls = getattr(__import__("robot_warm")._TL, "last_skip", None)
+            _refused = bool(_ls and _ls[0] >= _t_read - 1)
+        except Exception:
+            pass
+    tries = int(p.get("tries") or 0) + (0 if _refused and now - float(p.get("t") or now) < 3 * 3600 else 1)
     if mode != "on" or (F["ok"] and not F.get("unknown") and not _vague(e)):
         # 12-11 (bug_fix t5: 2 of 3 jobs were born here minutes after the same promise had joined the open job): before a
         # parked ask is opened, is it now part of an open job of this chat? no answer -> it stays parked, asked again later
