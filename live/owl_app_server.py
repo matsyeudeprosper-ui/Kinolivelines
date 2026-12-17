@@ -25090,16 +25090,16 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                             got = {}
                             for o in _ci:
                                 if o.get("url") and not o.get("img"):
-                                    im = (_KCpi.photos(o["url"]) or {}).get("img") or []
-                                    if im:
-                                        got[o["url"]] = im[:6]
+                                    _r = _KCpi.photos(o["url"]) or {}
+                                    if _r.get("img"):
+                                        got[o["url"]] = (_r["img"][:6], str(_r.get("desc") or "")[:300])
                             if got:
                                 def _put(c2):
                                     mm = next((x for x in reversed(c2.get("msgs") or []) if x.get("role") == "opts"
                                                and x.get("kind") == "choice" and abs(int(x.get("t") or 0) - _t) <= 5), None)
                                     for o in (mm or {}).get("items") or []:
                                         if o.get("url") in got and not o.get("img"):
-                                            o["img"] = got[o["url"]]
+                                            o["img"], o["desc"] = got[o["url"]]
                                 _chat_mut(cid, _put)
                         except Exception:
                             pass
