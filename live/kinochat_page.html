@@ -366,6 +366,12 @@ html[data-th="clair"] .py-br{background:rgba(15,23,42,.03);border-color:rgba(15,
 .chno{left:10px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;background:rgba(10,14,20,.62);color:#fff}
 .chpk{right:10px;padding:5px 10px;background:color-mix(in srgb,var(--acc) 85%,#000);color:#04130b}
 .chmore{right:10px;top:auto;bottom:10px;padding:4px 9px;background:rgba(10,14,20,.62);color:#fff}
+.chph0{aspect-ratio:auto;height:118px;background:linear-gradient(135deg,color-mix(in srgb,var(--acc) 16%,#0f1720),#111a24 60%,color-mix(in srgb,var(--vio) 14%,#0f1720))}
+.chph0t{display:none}.chph0 .chph0t{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:26px;opacity:.85}
+.chph0t b{font-size:13px;font-weight:700;letter-spacing:.02em;opacity:.8}
+.chsp{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(255,255,255,.18);border-top-color:var(--acc);animation:chspin .9s linear infinite}
+@keyframes chspin{to{transform:rotate(360deg)}}
+.chho{font-size:12.5px;font-weight:700;opacity:.55;letter-spacing:.02em;margin-top:-2px}
 .chrp .cht{font-size:17px;line-height:1.25}
 .chpi{padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px}
 .chrp .chpr.chpb{font-size:24px;font-weight:800;color:var(--acc)}.chd{font-size:13.5px;opacity:.8;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -1116,21 +1122,27 @@ function capSh(j){var lab=j.label||'';var month=!!j.month;   /* 2026-12-07 V2: n
 // a photo is shown open, as a product card (big photo, name, price, the shop's words, see the listing, choose); the
 // photo is fetched once by the page for cards made before (PHC = this page's cache), sites that refuse stay plain rows
 var PHC={};
-function phFor(o){if(!o||!o.url)return null;if((o.img||[]).length)return {img:o.img,desc:o.desc||''};var h=PHC[o.url];
- if(h===undefined){PHC[o.url]=0;post('opt_photos',{url:o.url}).then(function(j){PHC[o.url]=(j&&(j.img||[]).length)?{img:j.img,desc:j.desc||''}:null;if(PHC[o.url])paint(true)}).catch(function(){PHC[o.url]=null})}
- return h||null}
+function phFor(o){if(!o||!o.url)return null;var h=PHC[o.url],has=(o.img||[]).length;     // the server's latest reading wins (cached a day there)
+ if(h===undefined){PHC[o.url]=0;post('opt_photos',{url:o.url}).then(function(j){PHC[o.url]=(j&&j.ok)?{img:j.img||[],desc:j.desc||'',price:j.price||''}:null;paint(true)}).catch(function(){PHC[o.url]=null})}
+ if(h)return h;if(has)return {img:o.img,desc:o.desc||'',price:o.sprice||''};return {img:[],desc:'',wait:h===0}}
+function chHost(u){try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return ''}}
+// 2026-12-17 (owner: "every option in the product-card format, with all the necessary info; the product's photo, not the
+// site's logo"): an option with a link is a product card - its photo (or the shop's name while there is none), name,
+// shop, details, price, the shop's own words, see the listing, choose. Options with no link (times, slots) stay rows.
 function choiceCard(m,i){var it=m.items||[];return '<div class="m gap" style="display:block;max-width:100%"><div class="chs">'+it.map(function(o,n){
  var ph=phFor(o);
- if(ph)return '<div class="chr chrp'+(o.pick?' pk':'')+'"><div class="chph" data-gal="'+i+':'+n+'"><img class="chbig" loading="lazy" src="'+esc(ph.img[0])+'" alt="" onerror="this.parentNode.remove()">'+
-  '<span class="chno">'+(n+1)+'</span>'+(o.pick?'<span class="chpk">★ '+T('Mon choix','My pick')+'</span>':'')+(ph.img.length>1?'<span class="chmore">📷 '+ph.img.length+'</span>':'')+'</div>'+
-  '<div class="chpi"><div class="cht">'+esc(o.title||'')+'</div>'+
-  (o.sub?'<div class="chs2">'+esc(o.sub)+'</div>':'')+(o.price?'<div class="chpr chpb">'+esc(o.price)+'</div>':'')+
+ if(ph){var im=ph.img||[],pr=o.price||ph.price||'',host=chHost(o.url);
+  return '<div class="chr chrp'+(o.pick?' pk':'')+'"><div class="chph'+(im.length?'':' chph0')+'" data-gal="'+i+':'+n+'">'+
+  (im.length?'<img class="chbig" loading="lazy" src="'+esc(im[0])+'" alt="" onerror="this.parentNode.classList.add(\'chph0\');this.remove()">':'')+
+  '<div class="chph0t">'+(ph.wait?'<span class="chsp"></span>':'🛍️')+'<b>'+esc(host)+'</b></div>'+
+  '<span class="chno">'+(n+1)+'</span>'+(o.pick?'<span class="chpk">★ '+T('Mon choix','My pick')+'</span>':'')+(im.length>1?'<span class="chmore">📷 '+im.length+'</span>':'')+'</div>'+
+  '<div class="chpi"><div class="cht">'+esc(o.title||'')+'</div>'+(host?'<div class="chho">'+esc(host)+'</div>':'')+
+  (o.sub?'<div class="chs2">'+esc(o.sub)+'</div>':'')+(pr?'<div class="chpr chpb">'+esc(pr)+'</div>':'')+
   (ph.desc?'<div class="chd">'+esc(ph.desc)+'</div>':'')+
   '<div class="chk"><a class="chg" href="'+esc(o.url)+'" target="_blank" rel="noopener">'+T('Voir l’annonce','See the listing')+'</a>'+
-  '<button class="chc" data-pick="'+n+'" data-mi="'+i+'">'+T('Choisir','Choose')+'</button></div></div></div>';
+  '<button class="chc" data-pick="'+n+'" data-mi="'+i+'">'+T('Choisir','Choose')+'</button></div></div></div>'}
  return '<div class="chr'+(o.pick?' pk':'')+'"><div class="chn">'+(n+1)+'</div><div class="chb"><div class="cht">'+esc(o.title||'')+(o.pick?'<span class="chp">★ '+T('Mon choix','My pick')+'</span>':'')+'</div>'+
   (o.sub?'<div class="chs2">'+esc(o.sub)+'</div>':'')+'</div><div class="chr2">'+(o.price?'<div class="chpr">'+esc(o.price)+'</div>':'')+
-  (o.url?'<button class="chg" data-gal="'+i+':'+n+'">'+(galKind(o)==='try'?'✨ '+T('Essayer','Try it'):'📷 '+T('Photos','Photos'))+'</button>':'')+
   '<button data-pick="'+n+'" data-mi="'+i+'">'+T('Choisir','Choose')+'</button></div></div>'}).join('')+'</div></div>'}
 // 2026-11-15 (owner: 'anyone ordering wants to see it - or test it if it is an app'): one option, its photos big in a
 // panel, the facts, see it / try it, choose it; photos fetched on tap only

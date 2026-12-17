@@ -10,6 +10,7 @@ cent - a booking's price is always re-read by the person who places it.
 Key: C:\\ProgramData\\kino_secret\\socialcrawl.json (never in code, never in a URL). Every call is GET, capped per day
 (credits cost money), counted from the API's own X-Credits-Used header. Docs per site: https://www.socialcrawl.dev/llms-<site>.txt
 """
+import html as _html
 import json
 import os
 import re
@@ -316,6 +317,106 @@ def _qkey(q):
 _PH = {}
 
 
+def _ld_products(h):
+    """the schema.org Product blocks of a page (also inside @graph / lists)"""
+    out = []
+    for b in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', h, re.S | re.I):
+        try:
+            d = json.loads(b.strip())
+        except Exception:
+            continue
+        st = [d]
+        while st:
+            x = st.pop()
+            if isinstance(x, list):
+                st.extend(x)
+            elif isinstance(x, dict):
+                t = x.get("@type")
+                if t == "Product" or (isinstance(t, list) and "Product" in t):
+                    out.append(x)
+                st.extend(v for v in x.values() if isinstance(v, (list, dict)))
+    return out
+
+
+def _metas(h, *names):
+    alt = "|".join(re.escape(n) for n in names)
+    v = re.findall(r'<meta[^>]+(?:property|name)=["\'](?:%s)["\'][^>]+content=["\']([^"\']+)' % alt, h, re.I)
+    v += re.findall(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\'](?:%s)["\']' % alt, h, re.I)
+    return [_html.unescape(x) for x in dict.fromkeys(v)]
+
+
+_HOME = {}
+
+
+def _home_meta(url):
+    """the site's own front-page picture and words: a product page showing the same ones shows the brand, not the product"""
+    import kino_web as KW
+    pu = urllib.parse.urlparse(url)
+    home = "%s://%s/" % (pu.scheme, pu.netloc)
+    e = _HOME.get(home)
+    if e and time.time() - e[0] < 86400:
+        return e[1]
+    v = (set(), set())
+    try:
+        h, _ = KW._get(home, timeout=10, cap=600000)
+        h = str(h or "")
+        v = (set(_metas(h, "og:image", "og:image:url", "twitter:image")), set(_metas(h, "og:description", "description")))
+    except Exception:
+        pass
+    _HOME[home] = (time.time(), v)
+    return v
+
+
+def _photo_sized(u):
+    """a page's preview picture that is small (under 300 px on its short side) is a logo or an icon, not a product photo;
+    unknown size = kept"""
+    try:
+        from PIL import ImageFile
+        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=8) as f:
+            pr = ImageFile.Parser()
+            for _ in range(16):
+                b = f.read(4096)
+                if not b:
+                    break
+                pr.feed(b)
+                if pr.image:
+                    return min(pr.image.size) >= 300
+    except Exception:
+        pass
+    return True
+
+
+def _page_product(h, url):
+    """2026-12-17 (owner: 'instead of the Alibaba logo, the product image from the page'): the product's own photos,
+    words, name and price - the page's schema.org Product first, then its preview tags unless they are the site's own"""
+    r = {"img": [], "desc": ""}
+    for p in _ld_products(h):
+        im = p.get("image")
+        im = im if isinstance(im, list) else [im]
+        im = [(x.get("url") if isinstance(x, dict) else x) for x in im]
+        r["img"] = [u for u in dict.fromkeys(str(x or "") for x in im) if u.startswith("https://")][:8]
+        r["desc"] = " ".join(_html.unescape(str(p.get("description") or "")).split())[:400]
+        r["name"] = " ".join(str(p.get("name") or "").split())[:140]
+        of = p.get("offers")
+        of = of[0] if isinstance(of, list) and of else of
+        if isinstance(of, dict):
+            lo, hi = of.get("lowPrice") or of.get("price"), of.get("highPrice")
+            cu = of.get("priceCurrency") or ""
+            if lo:
+                r["price"] = ("%s-%s %s" % (lo, hi, cu) if hi and str(hi) != str(lo) else "%s %s" % (lo, cu)).strip()
+        if r["img"]:
+            break
+    if not r["img"] or not r["desc"]:
+        hi_, hd_ = _home_meta(url)
+        if not r["img"]:
+            r["img"] = [u for u in _metas(h, "og:image", "og:image:url", "twitter:image") if u.startswith("https://") and u not in hi_
+                        and _photo_sized(u)][:6]
+        if not r["desc"]:
+            r["desc"] = next((d for d in _metas(h, "og:description", "description") if d not in hd_), "")[:400]
+    return r
+
+
 def photos(url):
     """2026-11-15 (owner: 'anyone ordering wants to see it'): the photos and a few facts of one option, fetched only when
     someone taps 📷 -> {img: [...], desc, facts}; cached a day"""
@@ -342,15 +443,10 @@ def photos(url):
             r = {"img": [u for u in (pl.get("image_urls") or []) if isinstance(u, str) and u.startswith("https://")][:12],
                  "desc": " ".join(str(pl.get("description") or "").split())[:400],
                  "facts": [a.get("name") for a in pl.get("amenities") or [] if isinstance(a, dict) and a.get("available")][:10]}
-        if not r["img"]:                       # any other page: its own preview image(s), free
+        if not r["img"]:                       # any other page: its own pictures, free
             import kino_web as KW
-            h, _ = KW._get(url, timeout=15, cap=600000)
-            ims = re.findall(r'<meta[^>]+(?:property|name)=["\'](?:og:image|twitter:image)(?::url)?["\'][^>]+content=["\']([^"\']+)', str(h or ""), re.I)
-            ims += re.findall(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\'](?:og:image|twitter:image)', str(h or ""), re.I)
-            r["img"] = [u for u in dict.fromkeys(ims) if u.startswith("https://")][:6]
-            if not r.get("desc"):
-                ds = re.findall(r'<meta[^>]+(?:property|name)=["\'](?:og:description|description)["\'][^>]+content=["\']([^"\']+)', str(h or ""), re.I)
-                r["desc"] = (ds[0] if ds else "")[:400]
+            h, _ = KW._get(url, timeout=15, cap=900000)
+            r.update(_page_product(str(h or ""), url))
     except Exception as ex:
         _log("photos %s: %s" % (url[:80], str(ex)[:100]))
     _PH[url] = {"t": time.time(), "r": r}
