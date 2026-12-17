@@ -898,8 +898,8 @@ def services(L):
         for x in pf:
             tag = (x.get("label") or ("Customer work" if en else "Travail client")) if x["kind"] == "customer" else \
                 ("Sample, no customer" if en else "Exemple, sans client")
-            w.append('<div class="s"><h3>%s</h3><p>%s</p><div class="pr"><span>%s</span><a href="%s" rel="noopener">%s &rarr;</a></div></div>'
-                     % (esc(x["title"]), esc(x.get("what") or ""), esc(tag), esc(x["url"]), "See it" if en else "Voir"))
+            w.append('<div class="s" data-pf="%s"><h3>%s</h3><p>%s</p><div class="pr"><span>%s</span><a href="%s" rel="noopener">%s &rarr;</a></div></div>'
+                     % (esc(x["id"]), esc(x["title"]), esc(x.get("what") or ""), esc(tag), esc(x["url"]), "See it" if en else "Voir"))
         w.append('</div></div></section>\n')
     ga, gt, gp, gfree = d["g_free"]
     w.append('<section class="grp" id="companion"><div class="wrap"><span class="kicker">%s</span><div class="svc">' % ga)

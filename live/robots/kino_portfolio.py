@@ -13,7 +13,7 @@ their mind). The site generator reads public().
   withdraw(id, why)
   public() -> [entries shown on the site]
 Store: kino_portfolio.json (private)."""
-import json, os, threading, time, urllib.request
+import json, os, subprocess, sys, threading, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_portfolio.json")
@@ -128,16 +128,174 @@ def add_sample(title, url, what=""):
 
 
 def withdraw(pid, why=""):
+    hosted = ""
     with _LK:
         d = _load()
         n = len(d["items"])
         for y in d["items"]:
             if y.get("id") == pid and not y.get("withdrawn"):
                 y["withdrawn"] = {"t": time.time(), "why": str(why)[:200]}
+                hosted = y.get("hosted") or ""
                 n -= 1
         _save(d)
+    if hosted:                                  # his own demonstration page comes down too
+        import shutil
+        shutil.rmtree(os.path.join(SAMPLES_DIR, hosted), ignore_errors=True)
+        _deploy_samples()
     return {"ok": n < len(d["items"])}
+
+
+# 2026-12-17 (owner: "Kino builds his own portfolio - a website, a before/after correction, a business card, a flyer, a small
+# automation tool, a data-processing example - clearly labelled as demonstrations"): his folder is hosted with the others on
+# one demonstration site, every page carrying a visible demonstration band
+SAMPLES_DIR = r"C:\KinoWorld\samples_site"
+BAND = ('<!--kino-demo-band--><div style="position:sticky;top:0;z-index:99999;background:#1f2937;color:#fff;font:14px/1.4 '
+        'system-ui,sans-serif;padding:8px 12px;text-align:center">Demonstration made by Kino (Kinoverse) - not a real customer. '
+        '<a href="https://kinoverseai.com/" style="color:#93c5fd">kinoverseai.com</a></div>')
+
+
+def _slug(s):
+    import re
+    return re.sub(r"[^a-z0-9]+", "-", str(s or "").lower()).strip("-")[:40] or "sample"
+
+
+def _band(html):
+    if "<!--kino-demo-band-->" in html:
+        return html
+    import re
+    m = re.search(r"<body[^>]*>", html, re.I)
+    return html[:m.end()] + BAND + html[m.end():] if m else BAND + html
+
+
+def _deploy_samples():
+    import kino_cf as KCF
+    os.makedirs(SAMPLES_DIR, exist_ok=True)
+    idx = os.path.join(SAMPLES_DIR, "index.html")
+    names = sorted(n for n in os.listdir(SAMPLES_DIR) if os.path.isdir(os.path.join(SAMPLES_DIR, n)))
+    with open(idx, "w", encoding="utf-8") as f:
+        f.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                '<title>Kino - demonstrations</title><body style="font-family:system-ui;max-width:640px;margin:40px auto;padding:0 16px">'
+                + BAND + '<h1>Demonstrations by Kino</h1><ul>%s</ul></body>' % "".join(
+                    '<li><a href="/%s/">%s</a></li>' % (n, n) for n in names))
+    return KCF.deploy("samples", SAMPLES_DIR)
+
+
+def host_sample(folder, title, what=""):
+    """publish a folder of his world as a labelled demonstration, then list it in the portfolio"""
+    import shutil
+    src = os.path.realpath(str(folder or ""))
+    if not src.startswith(os.path.realpath(r"C:\KinoWorld")) or not os.path.isfile(os.path.join(src, "index.html")):
+        return {"ok": False, "why": "give the folder of your world that holds the demonstration (with an index.html)"}
+    files = [os.path.join(dp, f) for dp, _d, fn in os.walk(src) for f in fn]
+    if len(files) > 60 or sum(os.path.getsize(f) for f in files) > 15_000_000:
+        return {"ok": False, "why": "too big for a demonstration (60 files, 15 MB at most)"}
+    if not str(title or "").strip():
+        return {"ok": False, "why": "give it a title"}
+    slug = _slug(title)
+    dst = os.path.join(SAMPLES_DIR, slug)
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst)
+    for dp, _d, fn in os.walk(dst):
+        for f in fn:
+            if f.lower().endswith((".html", ".htm")):
+                p = os.path.join(dp, f)
+                h = open(p, encoding="utf-8", errors="replace").read()
+                open(p, "w", encoding="utf-8").write(_band(h))
+    r = _deploy_samples()
+    if not r.get("ok"):
+        return {"ok": False, "why": "not hosted: %s" % r.get("err")}
+    url = r["url"].rstrip("/") + "/%s/" % slug
+    for _i in range(8):
+        if _code(url) == 200:
+            break
+        time.sleep(10)
+    a = add_sample(title, url, what)
+    if a.get("ok"):
+        with _LK:
+            d = _load()
+            for y in d["items"]:
+                if y["id"] == a["id"]:
+                    y["hosted"] = slug
+            _save(d)
+        a["url"] = url
+    return a
 
 
 def public():
     return [y for y in _load()["items"] if not y.get("withdrawn")]
+
+
+# 2026-12-17 (owner: "ensure that adding or withdrawing a portfolio entry actually updates the public website"): every change
+# rebuilds kinoverseai.com, deploys it, then reads the live page until the change is really there - the result is kept
+SITE_OUT = r"C:\KinoWorld\projects\kinoverse\site"
+BUILDER = os.path.join(HERE, "..", "review", "build_kinoverse_site.py")
+LIVE = "https://kinoverseai.com/"
+_PUB, _AGAIN = threading.Lock(), [False]
+
+
+def _build():
+    r = subprocess.run([sys.executable, "-X", "utf8", BUILDER, SITE_OUT], capture_output=True, text=True, timeout=240)
+    return r.returncode == 0, (r.stderr or r.stdout or "")[-200:]
+
+
+def _deploy():
+    import kino_cf as KCF
+    r = KCF.deploy("kinoverse", SITE_OUT)
+    return bool(r.get("ok")), str(r.get("err") or "")[:200]
+
+
+def _fetch(url):
+    req = urllib.request.Request(url + "?pf=%d" % time.time(), headers={"User-Agent": "Mozilla/5.0 kino-portfolio-check",
+                                                                        "Cache-Control": "no-cache"})
+    return urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+
+
+def _live_matches(tries=12, gap=15):
+    want = {y["id"] for y in public()}
+    gone = {y["id"] for y in _load()["items"] if y.get("withdrawn")}
+    for i in range(tries):
+        try:
+            h = _fetch(LIVE) + _fetch(LIVE + "fr/")
+            if all(('data-pf="%s"' % w) in h for w in want) and not any(('data-pf="%s"' % g) in h for g in gone):
+                return True, ""
+        except Exception as e:
+            last = str(e)[:120]
+        time.sleep(gap if i < tries - 1 else 0)
+    return False, "the live site does not show the change yet"
+
+
+def _publish_once():
+    ok, why = _build()
+    if ok:
+        ok, why = _deploy()
+    if ok:
+        ok, why = _live_matches()
+    st = {"t": time.time(), "ok": ok, "why": "" if ok else ("not on the site: " + why)}
+    with _LK:
+        d = _load()
+        d["site"] = st
+        _save(d)
+    return st
+
+
+def publish_site():
+    """rebuild + deploy + check; one at a time - a change made meanwhile runs one more pass"""
+    if not _PUB.acquire(blocking=False):
+        _AGAIN[0] = True
+        return {"ok": True, "queued": True}
+    try:
+        while True:
+            _AGAIN[0] = False
+            st = _publish_once()
+            if not _AGAIN[0]:
+                return st
+    finally:
+        _PUB.release()
+
+
+def publish_later():
+    threading.Thread(target=publish_site, daemon=True, name="kino-portfolio-site").start()
+
+
+def site_status():
+    return _load().get("site") or {}

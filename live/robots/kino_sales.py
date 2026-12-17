@@ -548,15 +548,9 @@ def outreach(W, ref, subject, body, log=None):
         return "too short to be a real, personal email"
     # 2026-11-07 (owner: "going forward, always emails with previews"): a first email to a business carries its own preview -
     # except South Africa (consent first: the link comes after their yes) and people who asked (answer them fast)
-    try:                                       # 2026-11-27 (owner): previews only on demand now - no preview needed to write
-        import kino_team as _KTp
-        _pv_off = _KTp.previews_paused()
-    except Exception:
-        _pv_off = False
-    if not sent and not p.get("asked") and cc != "ZA" and not _pv_off:
-        if not p.get("preview"):
-            return ("not sent - Matsy: every first email carries THEIR preview. Brief your designer for %s (or wait for the preview "
-                    "queue), then write with the link." % p["name"])
+    # 2026-12-17 (owner: demonstrations are central, but each one is worth its cost first - no mass production): a first email
+    # no longer NEEDS a preview; when he chose to build one, its link goes in
+    if not sent and not p.get("asked") and cc != "ZA" and p.get("preview"):
         if p["preview"].rstrip("/") not in body and tracked(p) not in body:
             return "not sent - put their preview link in the email (%s)" % p["preview"]
     # clients see the Kinoverse work, not the trading app
@@ -632,11 +626,26 @@ def outreach(W, ref, subject, body, log=None):
 
 
 # ------------------------------------------------------------------ previews (a working page made for them)
-def preview(W, ref, folder, log=None):
-    """publish a folder of his world (index.html + assets) as a preview for one business -> its address"""
+PREVIEW_DAY = 3          # 2026-12-17 (owner): new demonstrations a day - judged one by one, never a queue
+
+
+def preview(W, ref, folder, log=None, why=""):
+    """publish a folder of his world (index.html + assets) as a preview for one business -> its address.
+    2026-12-17 (owner: "assess the commercial value of each demonstration before allocating resources"): a NEW one says why
+    this business is worth it, and at most PREVIEW_DAY new ones a day; improving an existing one is free"""
     p = find(ref)
     if not p:
         return "add the business first (prospect)"
+    why = str(why or "").strip()
+    if not p.get("preview"):
+        if len(why) < 40:
+            return ("not published - say in 'why' what makes this demonstration worth its cost: what they need, what shows they "
+                    "might buy, what it would earn. A demonstration is for a promising customer, not a guess.")
+        _day = time.strftime("%Y-%m-%d", time.gmtime())
+        _n = sum(1 for x in _j(STORE, {"items": []})["items"]
+                 if x.get("preview_t") and time.strftime("%Y-%m-%d", time.gmtime(float(x["preview_t"]))) == _day)
+        if _n >= PREVIEW_DAY:
+            return "not published - %d new demonstrations today already; choose the best tomorrow" % PREVIEW_DAY
     root = os.path.realpath(str(folder or ""))
     world = os.path.realpath(r"C:\KinoWorld")
     if not root.startswith(world) or not os.path.isdir(root):
@@ -713,6 +722,8 @@ def preview(W, ref, folder, log=None):
         d = _j(STORE, {"items": []})
         for x in d["items"]:
             if x["id"] == p["id"]:
+                if not x.get("preview"):
+                    x["preview_t"], x["preview_why"] = time.time(), why[:400]
                 x["preview"] = url
         _w(STORE, d)
     _log("PREVIEW %s %s" % (p["name"], url))

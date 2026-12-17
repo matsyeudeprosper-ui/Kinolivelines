@@ -1879,7 +1879,8 @@ You can make things public on your own, under your own name, with nobody approvi
   prospect ("name", "url" their site, "email" their public professional address, "country", "lang", "need" what you noticed
   and what you could do, "notes", "stage" found|checked|preview|contacted|replied|quoted|won|delivered|lost, "asked": true when
   THEY asked - a wanted ad, a job post, a request: the best leads, answer those first) adds or updates one;
-  preview ("who" the prospect, "path" a folder of your world with index.html) publishes a working page made for them and gives
+  preview ("who" the prospect, "path" a folder of your world with index.html, "why" - for a new one, what makes it worth the
+  cost: their need, signs they might buy; at most 3 new a day, private: unlisted and kept out of search) publishes a working page made for them and gives
   its address - THEIR future site, never a renamed sample: their real name, logo, colours, services, prices, hours, address,
   language, as good as your Kinoverse samples; outreach ("who", "subject", "text" - your personal email, in their language; the footer with the address and
   "reply STOP" is added for you) sends your first email, or your one follow-up 4+ days later. Replies come to your mailbox and
@@ -1904,8 +1905,10 @@ You can make things public on your own, under your own name, with nobody approvi
   "kind" fee/tax/hosting/domain/other, "amount", "currency", "proof"): a real cost of that job, so its profit is true.
   portfolio ("op" add/sample/withdraw): your public portfolio on Kinoverse, only real things. add ("who", "title", "url"
   of the live work, "quote" = the customer's OWN written permission to show it, given after the delivery, "label" e.g.
-  "bakery, Belgium" - never their name): only for COMPLETED work; sample ("title", "url", "what"): something you built
-  yourself as a demonstration, always shown as "sample, no customer"; withdraw ("id", "why") the moment anyone asks. No
+  "bakery, Belgium" - never their name): only for COMPLETED work; sample ("title", "what", and "path" = a folder of your world
+  with index.html, which is hosted for you on your demonstration site with a visible "demonstration" band - or "url" if it
+  already lives somewhere): something you built yourself as a demonstration, always shown as "sample, no customer"; withdraw
+  ("id", "why") the moment anyone asks; status = did the live site take your last change. Each change rebuilds kinoverseai.com. No
   invented testimonials, figures or customers. Ask for permission only when the customer is happy and the moment fits.
   paylink ("who") gives the card payment link (Whop) for the agreed price of their job - only after accept recorded their
   written yes; a job you mark "paid" yourself is never money, only Whop's confirmation is.
@@ -2957,16 +2960,30 @@ def _act0(j, person, W=None):
         import kino_portfolio as KPF
         op = str(j.get("op") or "add").lower()
         try:
+            if op == "status":
+                st = KPF.site_status()
+                return ("site checked %s: %s" % (time.strftime("%d/%m %H:%M UTC", time.gmtime(st["t"])), "the live site matches your portfolio"
+                        if st.get("ok") else st.get("why"))) if st else "no site update yet"
             if op == "withdraw":
                 r = KPF.withdraw(j.get("id") or "", j.get("why") or "")
-                return "withdrawn from the portfolio" if r.get("ok") else "nothing withdrawn (unknown id)"
-            if op == "sample":
+                if r.get("ok"):
+                    KPF.publish_later()
+                return "withdrawn - kinoverseai.com is being rebuilt; it is checked live in a few minutes (portfolio op status)" \
+                    if r.get("ok") else "nothing withdrawn (unknown id)"
+            if op == "sample" and j.get("path"):
+                fp = _inside(j.get("path"))
+                if not fp:
+                    return "the demonstration folder must be in your world"
+                r = KPF.host_sample(fp, j.get("title") or "", j.get("what") or "")
+            elif op == "sample":
                 r = KPF.add_sample(j.get("title") or "", j.get("url") or "", j.get("what") or "")
             else:
                 r = KPF.add_customer(j.get("who") or j.get("name") or "", j.get("title") or "", j.get("url") or "",
                                      j.get("quote") or "", ref=j.get("ref") or "", label=j.get("label") or "")
-            return ("in the portfolio (%s) - it shows on kinoverseai.com at the next site build" % r["id"]) if r.get("ok") \
-                else "not added: " + r.get("why", "?")
+            if r.get("ok"):
+                KPF.publish_later()
+            return ("in the portfolio (%s) - kinoverseai.com is being rebuilt and checked live in a few minutes (portfolio op status)"
+                    % r["id"]) if r.get("ok") else "not added: " + r.get("why", "?")
         except Exception as e:
             return "the portfolio step failed: %s" % str(e)[:200]
     if a == "paylink":                     # 2026-12-09 (owner: "Whop"): the client's card link for the agreed price
@@ -3310,7 +3327,7 @@ def _act0(j, person, W=None):
             return "prospect %s: %s [%s]" % (r["id"], r["name"], r["stage"])
         if a == "preview":
             return KSL.preview(W, j.get("who") or j.get("name"), _inside(j.get("path")) if j.get("path") else None,
-                               log=os.path.join(HERE, "kino_post_calls.log"))
+                               log=os.path.join(HERE, "kino_post_calls.log"), why=j.get("why"))
         _r = str(KSL.outreach(W, j.get("who") or j.get("name"), j.get("subject"), j.get("text") or j.get("content"),
                               log=os.path.join(HERE, "kino_post_calls.log")))
         # 2026-11-07 (watch): "a follow-up comes at least 3 days after..." read as sent - his diary said he wrote to Franck

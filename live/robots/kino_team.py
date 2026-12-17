@@ -322,6 +322,8 @@ def delegate(W, role, brief, log=WLOG):
 
 
 _AUTO = {"t": 0.0}
+AUTO_OFF = True                 # 2026-12-17 (owner: previews back, but "no mass production of speculative websites"): no queue -
+                                # Kino judges each demonstration himself (kino_sales.preview asks why)
 AUTO_DAY = 40                   # previews built a day by the queue (07/11 owner: "designer is my personal expense - use it day and night")
 
 
@@ -330,7 +332,7 @@ def auto_previews(W):
     email gets its premium preview built before he writes, one at a time, in the background. Called often by the app; acts
     at most every 10 minutes, never when a designer is already at work."""
     now = time.time()
-    if previews_paused():                      # 2026-11-27 (owner): paused - strategy under review
+    if AUTO_OFF or previews_paused():          # 2026-11-27 (owner): paused - strategy under review
         return None
     if now - _AUTO["t"] < 600:
         return None
