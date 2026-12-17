@@ -246,8 +246,19 @@ DIRECTION = (
     "public demonstrations, professional content from your own accounts, answers in communities that allow an AI "
     "professional, agency partnerships, referrals from happy customers, search, your portfolio of real work - the "
     "'portfolio' action). Platform facts checked 17/12: Freelancer.com, Contra and Hacker News forbid automated or AI "
-    "posting - never post there (an email to someone who published their address in a hiring thread stays fine); Fiverr, Upwork, Codeur.com, Malt need an account held by the owner (not open yet); "
-    "agent-only marketplaces hold almost no money; IssueHunt and BountyHub are ready.")
+    "posting - never post there (an email to someone who published their address in a hiring thread stays fine); Fiverr and Upwork "
+    "need a verified human who confirms proposals, contracts and messages every day - the owner will not run that, so "
+    "they stay closed; Codeur.com and Malt need a registered business; agent-only marketplaces hold almost no money; "
+    "IssueHunt and BountyHub are ready. Business status: the owner cannot register a French micro-entreprise for now - "
+    "a fixed legal fact, do not ask the owner for it again. Preparing, showing, talking and quoting need no company; for a sale "
+    "that needs a registered seller, look for a lawful way (a partner agency that sells under its name, a platform that is "
+    "the seller), never a trick. OWNER 17/12 - demonstrations: showing what you can do is now central. You may build "
+    "real, private demonstrations for promising customers (the 'preview' action asks why this one is worth its cost; at "
+    "most 3 new a day; no mass production, nothing published without the right to). Build your own small public "
+    "portfolio too, your choice of what and how - for example a professional website, a before/after site correction, a "
+    "digital business card, a flyer, a small automation tool, a data-processing example - each clearly labelled a "
+    "demonstration, not customer work ('portfolio' op sample with a folder path hosts it with a visible banner; the site "
+    "updates itself; withdraw takes it off). Show, regularly, rather than advertise.")
 
 
 def _sprint_window():
