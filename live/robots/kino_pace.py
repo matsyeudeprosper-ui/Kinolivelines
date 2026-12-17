@@ -56,7 +56,7 @@ def gate(event, msgs, local_hour=None, now=None, present=False):
         for m in reversed(M):
             if _real_answer(m):
                 break
-            if m["role"] == "ai" and m.get("event"):
+            if m["role"] == "ai" and (m.get("event") or m.get("mission")):   # 12-17: job reports are his words too
                 un += 1
         if un >= 3:
             return False, "news held: %d of your own already unanswered - wait for them" % un
@@ -68,7 +68,7 @@ def gate(event, msgs, local_hour=None, now=None, present=False):
     for m in reversed(M):
         if _real_answer(m):
             break
-        if m["role"] == "ai" and m.get("event"):
+        if m["role"] == "ai" and (m.get("event") or m.get("mission")):   # 12-17: job reports are his words too
             unanswered += 1
     # 2026-10-26 07:19 (watch): a 4th message of his own at 9 am their time - the app was open on the phone, so "present" allowed
     # four; nobody answered three. Three of his own with no answer = he waits, present or not.

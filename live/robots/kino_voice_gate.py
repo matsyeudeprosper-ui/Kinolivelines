@@ -904,7 +904,7 @@ def report_class(q, m, now=None):
 
 
 def delivery_plan(q, m, quiet=False, busy=False, unseen=False, updates="all", night_urgent=None, morning_in_s=0,
-                  now_count=0, now=None):
+                  now_count=0, now=None, silent=0, repeat_give=False):
     """-> {"act": "go" | "wait" | "owe", "push": bool, "cls", "why"}
     go = lands in their chat now; wait = stays in the outbox (a question waits for their morning);
     owe = ordinary progress becomes words owed on the job, told together when they are back (kino_missions.hold_at_delivery).
@@ -916,6 +916,16 @@ def delivery_plan(q, m, quiet=False, busy=False, unseen=False, updates="all", ni
     # have not seen his last message, a job that waits on THEM (a question, a file to approve) waits too, and lands once they
     # have seen the previous one. Not held: his own "now", a time given to them that is near or passed, a payment card.
     _by = float((m or {}).get("by") or 0)
+    # 2026-12-17 (owner: "lots of messages he is sending even when no replies" - a client read but did not answer for two
+    # days and got 12 messages from three jobs, at 01:13 and 05:37 too, the same photo four times): "unseen" only knew whether
+    # she OPENED the chat. silent = his messages since her last word, every job and the chat together. From 3 on she is not
+    # in the conversation: new work still lands (without ringing); a file she already has, a question, a "done", progress
+    # wait for her to write. Not held: his own "now", a payment, a time told to her that is near or passed.
+    if silent >= 3 and not q.get("now") and not q.get("ref") and cls not in ("time", "urgent"):
+        if cls == "deliverable" and q.get("give") and not repeat_give:
+            return {"act": "go", "push": False, "cls": cls, "why": "new work lands silently - %d of his messages unanswered" % silent}
+        return {"act": "owe" if cls == "ordinary" else "wait", "push": False, "cls": cls,
+                "why": "%d of his messages since their last word - this waits until they write" % silent}
     if unseen and q.get("status") == "waiting" and not q.get("now") and not q.get("ref") \
             and not (_by and _by - now < 3 * 3600):
         return {"act": "wait", "push": False, "cls": cls,

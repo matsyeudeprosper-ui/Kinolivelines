@@ -25117,6 +25117,16 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                             import kino_draw as _KDw
                             _dr = _KDw.make(_g, cid, lang, W=_rc().W, log=os.path.join(DIR, "robots", "kino_one.log"))
                             _KO._log(cid, "DRAWN" if _dr.get("file") else "DRAWN_NONE", "%s -> %s" % (_g[:80], _dr.get("file") or _dr.get("err")))
+                            # 2026-12-17 (owner: "he should have created it in the background first, then said it - he fails to
+                            # deliver 3 times"): 12-15 the flasks failed 3 times and each failure became a message to her. A
+                            # failed drawing is tried again quietly (in 4 and 15 min, the brain behind it often comes back);
+                            # only when all tries failed is he told, once.
+                            for _wait in ((240, 900) if not _dr.get("file") and "cap" not in str(_dr.get("err") or "") else ()):
+                                time.sleep(_wait)
+                                _dr = _KDw.make(_g, cid, lang, W=_rc().W, log=os.path.join(DIR, "robots", "kino_one.log"))
+                                _KO._log(cid, "DRAWN_RETRY" if _dr.get("file") else "DRAWN_NONE", "%s -> %s" % (_g[:80], _dr.get("file") or _dr.get("err")))
+                                if _dr.get("file"):
+                                    break
                             if _dr.get("file"):
                                 _cd.append(_dr)
                             else:
@@ -26563,8 +26573,18 @@ def _report_plan(q, cp, M, lu):
         _nc = _KMp.now_count(uid) if q.get("now") else 0
     except Exception:
         _nc = 0
+    silent = len([m for m in M if m.get("role") == "ai" and float(m.get("t") or 0) > lu])   # 12-17: his words since theirs
+    _have = set()
+    for m in cp.get("msgs") or []:
+        if m.get("role") == "file":
+            _have.add(str(m.get("name") or ""))
+        for _x in m.get("media") or []:
+            if isinstance(_x, dict) and _x.get("src"):
+                _have.add(str(_x["src"]))
+    _gv = [os.path.basename(str(g))[:80] for g in q.get("give") or []]
     return _KVGp.delivery_plan(q, _KMp.get(q.get("mid")) or {}, quiet=quiet, busy=busy, unseen=unseen, updates=R.get("updates") or "all",
-                               night_urgent=R.get("night_urgent"), morning_in_s=((_end - h) % 24) * 3600, now_count=max(0, _nc - 1))
+                               night_urgent=R.get("night_urgent"), morning_in_s=((_end - h) % 24) * 3600, now_count=max(0, _nc - 1),
+                               silent=silent, repeat_give=bool(_gv) and all(g in _have for g in _gv))
 
 
 def _reach_record(user, spec):
