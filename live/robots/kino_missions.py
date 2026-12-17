@@ -2185,7 +2185,8 @@ def job_items(mid, msgs):
         for x in msgs or []:
             if x.get("role") == "ai" and isinstance(x.get("media"), list) and x["media"] and (
                     x.get("mission") == mid or any(abs(float(x.get("t") or 0) - t) < 30 for t in _ft)):
-                fs = fs + [{"t": x.get("t"), "name": ("picture: " + str(md["title"])[:30]) if md.get("title") else "picture"}
+                fs = fs + [{"t": x.get("t"), "name": ("picture %s" % str(md.get("src") or md.get("title"))[:60]) if (
+                    md.get("src") or md.get("title")) else "picture %sx%s shown in your message" % (md.get("w") or "?", md.get("h") or "?")}
                            for md in x["media"] if isinstance(md, dict)]
         return sorted(fs, key=lambda x: float(x.get("t") or 0))
     except Exception:

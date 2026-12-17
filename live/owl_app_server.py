@@ -18179,7 +18179,8 @@ def _reminder_tick():
                         _gn = "%s_give_%d.png" % (q["cid"], int(time.time() * 1000) + len(_gm))
                         os.makedirs(CHAT_IMG, exist_ok=True)
                         _gi.save(os.path.join(CHAT_IMG, _gn), "PNG")
-                        _gm.append({"kind": "drawn", "file": _gn, "title": "", "w": _gi.size[0], "h": _gi.size[1]})
+                        _gm.append({"kind": "drawn", "file": _gn, "title": "", "w": _gi.size[0], "h": _gi.size[1],
+                                    "src": os.path.basename(str(_gp))[:80]})   # 12-17: his own file name, so his job record knows it went
                     except Exception as _ge:
                         try:
                             import kino_one as _KOg
