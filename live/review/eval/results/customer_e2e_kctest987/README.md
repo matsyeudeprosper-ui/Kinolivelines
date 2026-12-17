@@ -30,6 +30,29 @@ Mireille, 44, runs a small bakery (fictional). She wants a one-page A5 flyer for
   - The earlier free mission is cancelled.
   - Kino: "C'est bien reçu... d'ici une heure environ, avant 18h", and he asks for a logo or photo if she has one.
 
+- 01:51 **Delivery** (5 min after payment): a 1-page A5 PDF with 3 mm bleed (154 x 216 mm) and a 1080 x 1080 PNG for
+  Facebook, with drawn log, gingerbread and stollen, the hours and the street. Kino also wrote a post text.
+  - **No date and no town** on either file, and Kino asked "what day is your tasting?", though both were agreed and
+    restated by him before payment (finding B).
+
+- 01:56 she points out she gave the date. 67 s later he admits it ("ça m'a échappé"), says to wait before printing,
+  and gives a post text with the date.
+- 02:02 **Correction delivered** (6 min): PDF 154.2 x 215.9 mm with "samedi 19 décembre" and "12 rue des Lilas,
+  Testville"; the Facebook square shows the same. Checked by me (PDF text + image).
+  - He said honestly he had not re-read the PDF itself, only the image preview, and asked her to check the bleed.
+- 02:04 she accepts; he says goodbye in one warm line. Mission still "open", stage "à relire ensemble" (finding E).
+
 ## Findings
 - A. Kino offered a catalogue service free to someone who came from the price list. This was his gesture (allowed by
   the free-talk model), but it gives away the work the site sells. To watch, not a rule to add.
+- B. Details agreed after the price card were lost. The job's brief was built only from the card text, written
+  before the date was corrected and the town given. Fix 5bae7b1e: the brief now reads the last 12 chat messages.
+- C. In the correction reply he switched from "vous" to "tu" within the same answer (she says "vous").
+- D. He sent the paid PDF without reading it himself. It was right, and he said so honestly, but paid files should be
+  checked before sending.
+- E. After she accepted, the paid mission stayed open (re-check later; it should close as delivered and accepted).
+
+## Result
+The whole journey works on a test account with a sandbox card and no real money: service from the site, conversation,
+agreed scope, price, checkout, payment, mission, delivery in 5 minutes, correction in 6 minutes. One real defect (B)
+was fixed and deployed during the test.
