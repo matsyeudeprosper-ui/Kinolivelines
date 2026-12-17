@@ -168,14 +168,36 @@ def learned_notes(m, missions, k=3, sim=None):
     return [C[i]["learned"]["text"][:300] for s, i in best if s >= NOTE_SIM]
 
 
+def job_talk(m, n=12):
+    """2026-12-17 (customer test 4): the conversation of the job, as the person and Kino said it. The card text is written
+    when the price is shown; what is settled after it (a corrected date, the town) lives only in the talk - a brief without it
+    delivered a flyer with no date although she had confirmed it."""
+    try:
+        with open(os.path.join(HERE, "chats", "%s.json" % m.get("cid")), encoding="utf-8") as f:
+            msgs = [x for x in (json.load(f).get("msgs") or []) if x.get("role") in ("user", "ai") and str(x.get("text") or "").strip()]
+    except Exception:
+        return ""
+    msgs = msgs[-n:]
+    if not msgs:
+        return ""
+    try:
+        import kino_one as K1
+        return K1.transcript(msgs, n=n, lang=m.get("lang") or "fr")[-5000:]
+    except Exception:
+        return "\n".join("%s: %s" % ("THEM" if x["role"] == "user" else "KINO", str(x["text"])[:600]) for x in msgs)[-5000:]
+
+
 def build_brief(m, context="", ask_json=None, notes=None):
     """-> a brief dict (not stored). One model reading; when it cannot run, the job's own data."""
     log = (m.get("log") or [])[-6:]
-    u = ("WHAT WAS ASKED: %s\nJOB NOW: status %s; objective: %s; done when: %s; plan: %s\nUNDERSTANDING: %s\nLAST NOTES:\n%s\n%s%s\nJSON only." % (
+    talk = job_talk(m)
+    u = ("WHAT WAS ASKED: %s\nJOB NOW: status %s; objective: %s; done when: %s; plan: %s\nUNDERSTANDING: %s\nLAST NOTES:\n%s\n%s%s%s\nJSON only." % (
         _s(m.get("what"), 2500), m.get("status"), _s(m.get("objective"), 300) or "-", "; ".join(m.get("done_when") or []) or "-",
         "; ".join(m.get("plan") or []) or "-", _s(json.dumps({k: v for k, v in (m.get("understanding") or {}).items() if k != "t"},
                                                             ensure_ascii=False), 1500) or "-",
         "\n".join("- [%s] %s" % (x.get("kind"), _s(x.get("text"), 220)) for x in log) or "- nothing yet",
+        ("\nTHE CONVERSATION WITH THEM (latest words win over the short job text above: dates, names, places and changes "
+         "agreed here belong in the brief):\n%s\n" % talk) if talk else "",
         ("\nTHE JOB AS THE DESK SEES IT:\n%s\n" % str(context)[:7000]) if context else "",
         ("\nWHAT SIMILAR PAST JOBS TAUGHT:\n" + "\n".join("- " + n for n in notes)) if notes else ""))
     j = None
