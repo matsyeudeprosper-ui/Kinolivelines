@@ -1,0 +1,35 @@
+# Customer test 4 - test account kctest987 (Mireille) - full journey with a catalogue service
+
+Owner request 2026-12-17 (point 1): service selection -> conversation -> agreed scope -> quote -> checkout ->
+payment confirmation -> mission -> verification -> delivery, on a test account, with a SANDBOX payment only
+(Whop sandbox test card, nothing charged). No guidance, no regenerated answers, no work done for him.
+
+## Persona (synthetic)
+Mireille, 44, runs a small bakery (fictional). She wants a one-page A5 flyer for a Saturday Christmas tasting
+(the 'flyer' catalogue service). Direct, a little rushed, uses "vous". Facts she gives are invented for the test.
+
+## Timeline (UTC)
+- 01:26 account made through the real public sign-up (/kinochat/join, test identifier kctest987).
+- 01:27 greeting after 55.6 s (slow first reply, known).
+- 01:28 **Service selection:** she names the 10 EUR flyer from the site. Kino replies in 19 s and offers it **free**,
+  ready to print (finding A).
+- 01:29 she insists on paying and gives the facts.
+- 01:30 **Scope and quote** (49 s): 10 EUR for both the A5 print file and the Facebook version, changes included,
+  card payment, delivery before 18:00.
+  - He caught that "samedi 20 décembre" is a Sunday (true: the 19th is the Saturday) and asked before she printed.
+  - He asked for the town.
+  - Card shown 76 s after her line: 10 EUR, pay first.
+- 01:31 she confirms Saturday the 19th and gives the town; he restates the full scope.
+- 01:44 **Checkout:** real Whop SANDBOX checkout from the card button.
+  - The first tries failed because of my test tool, not Kino: Whop changed its form (country list, separate secure
+    card frames). The tool was fixed to type inside each card frame.
+- 01:45 **Payment:** sandbox test card, 10.00 EUR, receipt pay_JWGv8qq10sIe9F, redirected to "Paiement reçu".
+- 01:46 **Confirmation:**
+  - The card turns green (paid).
+  - Paid mission meb6147dc opens with the ref.
+  - The earlier free mission is cancelled.
+  - Kino: "C'est bien reçu... d'ici une heure environ, avant 18h", and he asks for a logo or photo if she has one.
+
+## Findings
+- A. Kino offered a catalogue service free to someone who came from the price list. This was his gesture (allowed by
+  the free-talk model), but it gives away the work the site sells. To watch, not a rule to add.
