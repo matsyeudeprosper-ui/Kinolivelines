@@ -538,7 +538,8 @@ function jwhen(t){return jday(t)+' · '+jhm(t)}
 jobCards=function(){try{
  var dg=C.doing&&C.doing.text?C.doing:null,out='',now=Date.now()/1000;
  var J=(C.jobs||[]).slice().sort(function(a,b){var ra=(a.status==='done'?2:0)-(dg&&dg.mid===a.id?1:0),rb=(b.status==='done'?2:0)-(dg&&dg.mid===b.id?1:0);return ra-rb||b.t-a.t});
- if(dg&&!J.some(function(j){return j.id===dg.mid}))J=J.concat([{id:dg.mid,title:'',stage:'',eta:0,t:dg.since||dg.t}]);
+ if(dg&&!J.some(function(j){return j.id===dg.mid}))J=[{id:dg.mid,title:'',stage:'',eta:0,t:dg.since||dg.t}].concat(J);
+ J=J.filter(function(j){return j.status!=='done'||now-(j.end||j.t||0)<86400});   // 2026-12-17 (owner tapped a live search and got Sunday's finished job): the live work comes first, finished jobs older than a day leave the panel
  J.forEach(function(j){
   var live=dg&&dg.mid===j.id,done=j.status==='done',wait=!done&&!live&&j.status==='waiting',fresh=!live&&!done&&!wait&&(j.new||j.started===false),soon=j.eta&&j.eta>now+120;
   var P=j.plan||[],st=done?P.length:Math.min(j.step||0,P.length),title=j.title||j.what||T('Ta demande','Your request');
@@ -580,7 +581,7 @@ jobCards=function(){try{
  (C.orders||[]).forEach(function(o){if(o.status!=='waiting'||_on[o.ref])return;out+='<div class="dg kjc"><div class="jh"><div class="jhx"><b>'+esc(o.what||'')+'</b></div></div>'+jobOrder({order:o})+'</div>'});
  return out}catch(e){return _jobCards()}};
 var _jobOpen=jobOpen;
-jobOpen=function(){_jobOpen();try{var h=document.querySelector('#shc h3');if(h&&!h.nextElementSibling.classList.contains('jsub')){var n=(C.jobs||[]).filter(function(j){return j.status!=='done'}).length;
+jobOpen=function(){_jobOpen();try{var h=document.querySelector('#shc h3');if(h&&!h.nextElementSibling.classList.contains('jsub')){var dg0=C.doing&&C.doing.text?C.doing:null,n=(C.jobs||[]).filter(function(j){return j.status!=='done'}).length+(dg0&&!(C.jobs||[]).some(function(j){return j.id===dg0.mid})?1:0);
  h.insertAdjacentHTML('afterend','<div class="jsub">'+(n>1?T('Détail de tes '+n+' missions en cours','Your '+n+' jobs in progress'):n===1?T('Détail de ta mission en cours','Your job in progress'):T('Terminé récemment','Finished recently'))+'</div>')}}catch(e){}};
 // 2026-12-09 (owner: "a version for iPhones... download, install, boom"): Apple allows no install file outside the store, so
 // the honest path is Safari's "Add to Home Screen". The guide shows only on an iPhone/iPad that has not done it yet. The home

@@ -686,7 +686,8 @@ var ORDL='';function ordDock(){var el=$('ordd');if(!el)return;el.className='';re
 function ordOpen(){var O=ordList();shOpen('<h3>'+T('Mes commandes','My orders')+'</h3>'+(O.length?orderCards():'<p style="opacity:.7">'+T('Rien à régler pour le moment.','Nothing to pay right now.')+'</p>'))}
 function jobCards(){var dg=C.doing&&C.doing.text?C.doing:null,out='',now=Date.now()/1000,
  J=(C.jobs||[]).slice().sort(function(a,b){var ra=(a.status==='done'?2:0)-(dg&&dg.mid===a.id?1:0),rb=(b.status==='done'?2:0)-(dg&&dg.mid===b.id?1:0);return ra-rb||b.t-a.t});
- if(dg&&!J.some(function(j){return j.id===dg.mid}))J=J.concat([{id:dg.mid,title:'',stage:'',eta:0,t:dg.since||dg.t}]);
+ if(dg&&!J.some(function(j){return j.id===dg.mid}))J=[{id:dg.mid,title:'',stage:'',eta:0,t:dg.since||dg.t}].concat(J);
+ J=J.filter(function(j){return j.status!=='done'||now-(j.end||j.t||0)<86400});   // 2026-12-17 (owner tapped a live search and got Sunday's finished job): the live work comes first, finished jobs older than a day leave the panel
  J.forEach(function(j){var live=dg&&dg.mid===j.id,mn=live?Math.max(0,Math.floor((now-(dg.since||dg.t))/60)):0,tr=live?(dg.trail||[]).slice(0,2):[];
   var stage=j.stage||(j.new?T('Pas encore commencée','Not started yet'):T('En cours','In progress'));
   if(!j.title&&j.what)j=Object.assign({},j,{title:j.what.length>70?j.what.slice(0,68)+'…':j.what});   // 2026-12-08 (owner): what they asked, not 'Ta demande'
