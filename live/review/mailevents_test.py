@@ -4,6 +4,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import kino_mailevents as M
 
 M.STORE = os.path.join(tempfile.mkdtemp(), "ev.jsonl")
+M.LOG = M.STORE + ".log"
 SEC = "whsec_" + base64.b64encode(b"synthetic-test-key-0123456789").decode()
 
 

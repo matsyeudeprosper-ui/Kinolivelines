@@ -10,6 +10,7 @@ import json, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_mail_events.jsonl")
+LOG = os.path.join(HERE, "kino_mailevents.log")
 SECRET = r"C:\ProgramData\kino_secret\resend.json"
 KINDS = {"email.sent": "sent", "email.delivered": "delivered", "email.bounced": "bounced", "email.complained": "complained",
          "email.delivery_delayed": "delayed", "email.failed": "failed"}
@@ -33,7 +34,7 @@ def receive(headers, raw, secret=None):
             h["webhook-" + n] = h["svix-" + n]
     if not (sec and W.verify(h, raw, sec)):
         try:
-            with open(os.path.join(HERE, "kino_mailevents.log"), "a", encoding="utf-8") as f:
+            with open(LOG, "a", encoding="utf-8") as f:
                 f.write("%s refused: bad or missing signature (headers %s)\n" % (
                     time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), ",".join(sorted(k for k in h if "-" in k))[:300]))
         except Exception:
