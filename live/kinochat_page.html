@@ -359,6 +359,7 @@ html[data-th="clair"] .py-br{background:rgba(15,23,42,.03);border-color:rgba(15,
 .chr.pk{border-color:color-mix(in srgb,var(--acc) 55%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 22px rgba(0,0,0,.22),0 0 22px color-mix(in srgb,var(--acc) 16%,transparent)}
 .chn{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;
  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:var(--mut)}
+.chi{flex:none;width:58px;height:58px;border-radius:12px;object-fit:cover;cursor:pointer;background:rgba(255,255,255,.06)}
 .chr.pk .chn{background:color-mix(in srgb,var(--acc) 22%,transparent);border-color:color-mix(in srgb,var(--acc) 55%,transparent);color:var(--acc)}
 .chb{flex:1;min-width:0}.cht{font-weight:800;font-size:16px;letter-spacing:.01em;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .chp{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent);border:1px solid color-mix(in srgb,var(--acc) 35%,transparent)}
@@ -727,7 +728,7 @@ function jobDots(){var b=$('jobsb'),d=$('jobdots');if(!b||!d)return;var n=b.chil
 function jobPanel(){if(JOBSH&&$('sh').classList.contains('on')){var b=$('jobsb'),nh=jobCards();if(b&&nh!==JOBLAST){var x=b.scrollLeft;b.innerHTML=nh;b.scrollLeft=x;JOBLAST=nh;jobDots()}}else JOBSH=false}
 function jobOpen(){JOBSH=true;JOBLAST=jobCards();shOpen('<h3>'+T('Ce que je fais pour toi','What I am doing for you')+'</h3><div id="jobsb" class="car">'+JOBLAST+'</div><div id="jobdots"></div>');
  var b=$('jobsb');if(b)b.addEventListener('scroll',function(){clearTimeout(b._t);b._t=setTimeout(jobDots,60)},{passive:true});jobDots()}
-function paint(force){try{jobDock();quickDock();ordDock()}catch(e){}if(GID)return paintG(force);var ch=$('chat'),M=(C&&C.msgs||[]).filter(shown).filter(function(m){return !(C.kc_clear_t&&m.t<=C.kc_clear_t)}),sig=M.length+'|'+(C&&C.status)+'|'+(C&&C.draft||'').length+'|'+PEND.length+'|'+QRY+'|'+M.map(function(m){return (m.mreact||'')+(m.edited?'e':'')+(m.pay?m.pay.status:'')+(m.file?'f':'')+(m.media?'M'+m.media.length:'')+(m.greact||'')+(m.charts?'D':'')}).join('')+'|'+JSON.stringify(C&&C.pins||[])+'|'+JSON.stringify(C&&C.doing||'')+JSON.stringify(C&&C.jobs||'')+'|'+Math.floor(Date.now()/60000);
+function paint(force){try{jobDock();quickDock();ordDock()}catch(e){}if(GID)return paintG(force);var ch=$('chat'),M=(C&&C.msgs||[]).filter(shown).filter(function(m){return !(C.kc_clear_t&&m.t<=C.kc_clear_t)}),sig=M.length+'|'+(C&&C.status)+'|'+(C&&C.draft||'').length+'|'+PEND.length+'|'+QRY+'|'+M.map(function(m){return (m.mreact||'')+(m.edited?'e':'')+(m.pay?m.pay.status:'')+(m.file?'f':'')+(m.media?'M'+m.media.length:'')+(m.greact||'')+(m.charts?'D':'')+(m.items&&m.items.some(function(o){return (o.img||[]).length})?'P':'')}).join('')+'|'+JSON.stringify(C&&C.pins||[])+'|'+JSON.stringify(C&&C.doing||'')+JSON.stringify(C&&C.jobs||'')+'|'+Math.floor(Date.now()/60000);
  if(!force&&sig===SIG)return;SIG=sig;LASTAI=0;(C&&C.msgs||[]).forEach(function(m){if(m.role==='ai'&&m.t>LASTAI)LASTAI=m.t});var atEnd=ch.scrollHeight-ch.scrollTop-ch.clientHeight<120,h='',lastDay='',prev=null;
  var list=QRY?M.filter(function(m){return ((m.text||'')+' '+(m.name||'')).toLowerCase().indexOf(QRY.toLowerCase())>=0}):M;
  list.forEach(function(m){var d=dayOf(m.t);if(d!==lastDay){h+='<div class="day"><span>'+d+'</span></div>';lastDay=d;prev=null}h+=bubble(m,C.msgs.indexOf(m),prev);prev=m});
@@ -1101,13 +1102,13 @@ function capSh(j){var lab=j.label||'';var month=!!j.month;   /* 2026-12-07 V2: n
 // 2026-11-15 (owner: 'anything about lists and picking from it: premium, that display hurts the eyes'): options with no
 // photos (train times, slots, plans) as a clean stack of glass rows - Kino's pick marked, one tap to choose
 function choiceCard(m,i){var it=m.items||[];return '<div class="m gap" style="display:block;max-width:100%"><div class="chs">'+it.map(function(o,n){
- return '<div class="chr'+(o.pick?' pk':'')+'"><div class="chn">'+(n+1)+'</div><div class="chb"><div class="cht">'+esc(o.title||'')+(o.pick?'<span class="chp">★ '+T('Mon choix','My pick')+'</span>':'')+'</div>'+
+ return '<div class="chr'+(o.pick?' pk':'')+'">'+((o.img||[]).length?'<img class="chi" data-gal="'+i+':'+n+'" loading="lazy" src="'+esc(o.img[0])+'" alt="" onerror="this.remove()">':'<div class="chn">'+(n+1)+'</div>')+'<div class="chb"><div class="cht">'+esc(o.title||'')+(o.pick?'<span class="chp">★ '+T('Mon choix','My pick')+'</span>':'')+'</div>'+
   (o.sub?'<div class="chs2">'+esc(o.sub)+'</div>':'')+'</div><div class="chr2">'+(o.price?'<div class="chpr">'+esc(o.price)+'</div>':'')+
   (o.url||(o.img||[]).length?'<button class="chg" data-gal="'+i+':'+n+'">'+(galKind(o)==='try'?'✨ '+T('Essayer','Try it'):'📷 '+T('Photos','Photos'))+'</button>':'')+
   '<button data-pick="'+n+'" data-mi="'+i+'">'+T('Choisir','Choose')+'</button></div></div>'}).join('')+'</div></div>'}
 // 2026-11-15 (owner: 'anyone ordering wants to see it - or test it if it is an app'): one option, its photos big in a
 // panel, the facts, see it / try it, choose it; photos fetched on tap only
-function galKind(o){var u=String(o&&o.url||'');return (!u||/airbnb\.|booking\.com|yelp\.|tripadvisor\.|amazon\.|ebay\.|aliexpress\.|google\./.test(u))?'see':'try'}
+function galKind(o){var u=String(o&&o.url||'');return ((o&&o.img||[]).length||!u||/airbnb\.|booking\.com|yelp\.|tripadvisor\.|amazon\.|ebay\.|aliexpress\.|google\./.test(u))?'see':'try'}
 function galOpen(key){var a=String(key).split(':'),m=(C.msgs||[])[+a[0]],o=m&&m.items&&m.items[+a[1]];if(!o)return;
  var draw=function(im,desc,facts){var ph=(im||[]).map(function(u){return '<img loading="lazy" src="'+esc(u)+'" alt="">'}).join('');
   shOpen('<div class="gal"><div class="py-h"><span class="py-l">'+(galKind(o)==='try'?'✨ '+T('À essayer','Try it'):'📷 '+T('Photos','Photos'))+'</span><button class="py-x" data-shx="1" aria-label="Fermer">✕</button></div>'+

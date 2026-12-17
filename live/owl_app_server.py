@@ -25080,6 +25080,30 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         except Exception:
                             pass
                     threading.Thread(target=_keep, daemon=True).start()
+
+                    def _pics(_ci=_ci, _t=int(time.time())):
+                        # 2026-12-17 (owner: "can he show in the chat the real images of the product he is talking about"):
+                        # each option's own page photo (its og:image, free, one fetch, cached a day) goes on its card -
+                        # before, the photo only came after a tap, under a "Try it" label
+                        try:
+                            import kino_crawl as _KCpi
+                            got = {}
+                            for o in _ci:
+                                if o.get("url") and not o.get("img"):
+                                    im = (_KCpi.photos(o["url"]) or {}).get("img") or []
+                                    if im:
+                                        got[o["url"]] = im[:6]
+                            if got:
+                                def _put(c2):
+                                    mm = next((x for x in reversed(c2.get("msgs") or []) if x.get("role") == "opts"
+                                               and x.get("kind") == "choice" and abs(int(x.get("t") or 0) - _t) <= 5), None)
+                                    for o in (mm or {}).get("items") or []:
+                                        if o.get("url") in got and not o.get("img"):
+                                            o["img"] = got[o["url"]]
+                                _chat_mut(cid, _put)
+                        except Exception:
+                            pass
+                    threading.Thread(target=_pics, daemon=True).start()
             except Exception:
                 pass
         if any(k in ("cartes", "cards") for k, _ in acts) and say:
