@@ -55,6 +55,8 @@ Mireille, 44, runs a small bakery (fictional). She wants a one-page A5 flyer for
 - F. Correction of my own reading: the Facebook square did arrive at 02:02, as a picture inside his message. His
   job record saw only the PDF, so at 02:20 and 03:04 (after her goodnight) he resent it and apologised for a "missing"
   square. Fix f7afcd5f: the job evidence counts pictures sent on his messages.
+  A third resend came at 03:38: the check before a job message also listed only files. Fix 9feb013a: both share
+  one helper (job_items).
 
 ## Result
 The whole journey works on a test account with a sandbox card and no real money: service from the site, conversation,
