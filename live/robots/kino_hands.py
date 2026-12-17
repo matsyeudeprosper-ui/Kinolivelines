@@ -157,8 +157,9 @@ def request(what, why, command="", kind="admin", extra=None):
         if sum(1 for r0 in R if time.time() - float(r0.get("t") or 0) < 7200) >= 6 and kind not in ("buy", "paycheck"):
             _log("REQUEST HELD (6 in 2 h already): %s" % str(what)[:150])
             return None
+        # 2026-12-17 (owner card 8f28158d): an email command cut at 2000 chars was broken JSON - approved, never sent
         r = {"id": uuid.uuid4().hex[:8], "t": time.time(), "what": str(what)[:300], "why": str(why)[:500],
-             "command": str(command)[:2000], "kind": kind, "status": "waiting"}
+             "command": str(command)[:2000 if kind not in ("email",) else 60000], "kind": kind, "status": "waiting"}
         r.update(extra or {})
         R.append(r)
         _rsave(R[-200:])

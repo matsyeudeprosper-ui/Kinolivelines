@@ -18,6 +18,7 @@ STORE = os.path.join(HERE, "kino_mail.json")
 LOG = os.path.join(HERE, "kino_mail.log")
 _LK = __import__("kino_state").xlock("kino_mail")
 OWNER_EMAIL = "matsyeudeprosper@gmail.com"     # the owner: always allowed
+_OWNER_NAME_RE = re.compile(r"(?i)\bmatsy\w*")   # 12-17: the owner's own name, never to outsiders
 # 2026-11-12 (owner: "update all places where we have Gmail to point to the @kinoverse one"): Kino's public address is on his
 # own domain. Mail to it (and to any *@kinoverseai.com) is forwarded by Cloudflare Email Routing into the Gmail box, which IMAP
 # still reads. Sending goes through Resend SMTP (domain verified, DKIM/SPF), Gmail SMTP only as a fallback.
@@ -504,6 +505,15 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
             _bl = ""
         if _bl:
             return {"ok": False, "why": _bl}
+    if a != OWNER_EMAIL and _OWNER_NAME_RE.search("%s\n%s" % (subject or "", body or "")):
+        try:                                       # 2026-12-17 (owner, twice - a card refused 12-15, then "he continues to put my
+            _mem = member_uid(a)                   # name on the emails?"): a business or stranger never reads the owner's name.
+        except Exception:                          # A privacy fact (his own name, exact), not a reading of meaning. Members of
+            _mem = ""                              # the app who know him are not concerned.
+        if not _mem:
+            return {"ok": False, "why": "NOT SENT - this email names the owner (Matsy). He is never named to businesses, prospects or "
+                                        "anyone outside the app, not even as 'the human behind me' or for his timezone. Speak for "
+                                        "yourself and Kinoverse (you are Kinoverse's AI; Kinoverse is a small studio) and send it again."}
     if a != OWNER_EMAIL and not files and not owner_asked_t:   # 12-16: a delivery (files) or an owner ask is never held
         try:
             _ts = too_soon(a)
