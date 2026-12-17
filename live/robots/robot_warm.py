@@ -1430,7 +1430,9 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
         txt = None
     _kill(p)
     with _LOCK:
-        _HIST.append((time.time(), txt is not None, bool(getattr(_TL, "member", False)), _cls_safe(log)))
+        # 2026-12-17 (watch): a safety-filter refusal of ONE message is not "the API is down" - 33 of them on one member's chat in
+        # an hour set the failure pause, and every background call (new jobs' sizing included) was refused for an hour
+        _HIST.append((time.time(), txt is not None or bool(tm.get("flagged")), bool(getattr(_TL, "member", False)), _cls_safe(log)))
     if warm:                              # warm=False (2026-10-20): a background call keeps no processes for its prompt
         threading.Thread(target=_fill, args=(key,), daemon=True).start()
     if log:

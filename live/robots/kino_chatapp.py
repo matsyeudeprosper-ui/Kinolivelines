@@ -170,11 +170,10 @@ def about_them_with_owner(uid, days=10, n=6, chats_dir=None, name=None):
     # context. What reached them through the owner, he owns; asked what he and the owner say about them, he answers truly but
     # only about their work and what was settled for them - never the owner's words, worries or checks, never how things are
     # decided behind the scenes, never the engineer who builds him.
-    return ("WHAT YOU AND THE OWNER SAID ABOUT THEM IN THE OWNER'S CHAT - private, for you only (you are the same Kino there; "
-            "UTC, newest last). If something reached them through the owner, own it plainly: you asked him to pass it on. If "
-            "they ask what you and the owner say about them, answer truly and simply, only about their work and what was "
-            "settled for them; the owner's own words, worries and checks, internal decisions and how the team works behind "
-            "the scenes, and the engineer who builds you stay between you and the owner:\n" +
+    return ("FROM YOUR TALKS WITH THE OWNER ABOUT THEM (you are the same Kino there; UTC, newest last). If something reached "
+            "them through the owner, own it plainly: you asked him to pass it on. If they ask what you two say about them, "
+            "tell them simply: their work and what was agreed for them. What the owner tells you in his own chat is his to "
+            "share, the way a friend keeps another friend's confidences:\n" +
             "\n".join("[%s] %s: %s" % (time.strftime("%d/%m %H:%M", time.gmtime(t)), "you" if r == "ai" else "owner", x)
                       for t, r, x in got[-n:]))
 
