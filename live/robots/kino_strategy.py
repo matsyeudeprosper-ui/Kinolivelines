@@ -240,51 +240,116 @@ DIRECTION = (
     "the chance it wins. Warm first: anyone who asked a price or showed interest is answered fast and followed up "
     "sensibly; respect a no. Never invent customers, reviews or figures. Count success in buying requests, real answers, "
     "qualified talks, priced offers, accepted paid work, verified deliveries, payments and net profit - discoveries are "
-    "secondary.")
+    "secondary. The experiment's 35 contacts mean 35 people genuinely asking to buy, not 35 more cold businesses; cold "
+    "outreach is counted apart. A demo counts only when a real one was built and sent.")
+
+
+def _sprint_window():
+    st = SPRINT["start"]
+    return st, st + SPRINT["days"] * 86400
+
+
+def sprint_counts(now=None, here=None):
+    """2026-12-16 (owner point 4): the experiment counted from DATED records only, inside its own window [start, end] - no
+    snapshot, no estimate. Events after the end are ignored, so the result stays fixed once it is over. Test accounts and
+    sandbox records left out. A deal in the register counts as accepted only when its history shows 'accepted', which only
+    the customer's own written yes (kino_register.accept) can set.
+    -> {name: int} and paid_eur"""
+    import json as _js
+    here = here or HERE
+    now = now or time.time()
+    t0, t1 = _sprint_window()
+    t1 = min(t1, now)
+    inw = lambda t: t0 <= float(t or 0) < t1
+
+    def rd(name, d):
+        try:
+            with open(os.path.join(here, name), encoding="utf-8") as f:
+                return _js.load(f)
+        except Exception:
+            return d
+    C = {k: 0 for k in ("active_requests_contacted", "cold_contacted", "agencies_contacted", "users_requesting_work",
+                        "demos_prepared", "demos_delivered", "demos_opened", "responses", "priced_offers", "accepted",
+                        "completed", "payments")}
+    eur = 0.0
+    # who each prospect is, as the radar classified it (intent 'asked' = a person publicly asking for paid help)
+    kind = {}
+    for o in (rd("kino_radar.json", {}).get("opps") or {}).values():
+        r = str(o.get("ref") or "")
+        if r.startswith("kino_sales:"):
+            kind[r.split(":", 1)[1]] = ("agency" if o.get("channel") == "agencies" else
+                                        "active" if o.get("intent") == "asked" else "cold")
+    for p in rd("kino_prospects.json", {}).get("items") or []:
+        if p.get("test"):
+            continue
+        h = [x for x in p.get("history") or [] if isinstance(x, list) and len(x) > 2]
+        k = kind.get(str(p.get("id"))) or ("agency" if p.get("channel") == "agencies" else
+                                          "active" if p.get("asked") else "cold")
+        first_contact = min([x[0] for x in h if x[2] == "contacted"] or [0])
+        if inw(first_contact):                              # a first contact only: follow-ups are not new contacts
+            C[{"active": "active_requests_contacted", "agency": "agencies_contacted"}.get(k, "cold_contacted")] += 1
+        prev = [x[0] for x in h if x[2] == "preview"]
+        if any(inw(t) for t in prev):
+            C["demos_prepared"] += 1
+        if p.get("preview") and any(inw(x[0]) and x[2] in ("contacted", "followed_up") and any(t <= x[0] for t in prev) for x in h):
+            C["demos_delivered"] += 1                       # a contact that carried an already built preview
+        if any(inw(x[0]) and x[2] == "opened" for x in h):
+            C["demos_opened"] += 1
+        if any(inw(x[0]) and x[2] == "replied" for x in h):
+            C["responses"] += 1
+    owners = ("kino", "std", "expenses")
+    real = lambda u: bool(u) and u not in owners and not str(u).startswith(("kctest", "probe"))
+    M = rd("kino_missions.json", {}).get("missions") or {}
+    C["users_requesting_work"] = len({m.get("uid") for m in (M.values() if isinstance(M, dict) else M)
+                                      if real(m.get("uid")) and inw(m.get("t"))})
+    for x in rd("kino_earnings.json", {}).get("invoices") or []:
+        if x.get("kind") == "chatjob" and real(x.get("uid")) and x.get("status") != "test" and inw(x.get("t")):
+            C["priced_offers"] += 1
+    R = rd("kino_deals.json", {})
+    for o in R.get("offers") or []:
+        if inw(o.get("sent_t")) and not o.get("test"):
+            C["priced_offers"] += 1
+    for d in R.get("deals") or []:
+        if d.get("test") or d.get("sandbox"):
+            continue
+        h = [x for x in d.get("history") or [] if isinstance(x, list) and len(x) > 2]
+        if any(inw(x[0]) and x[2] == "accepted" for x in h):
+            C["accepted"] += 1
+        if any(inw(x[0]) and x[2] in ("delivered", "completed") for x in h):
+            C["completed"] += 1
+        for pay in d.get("payments") or []:
+            if pay.get("test") or pay.get("sandbox") or not inw(pay.get("t")):
+                continue
+            v = float(pay.get("net") if pay.get("net") is not None else pay.get("gross") or 0)
+            v = -v if pay.get("kind") == "refund" else v
+            if v > 0:
+                C["payments"] += 1
+            eur += v
+    C["paid_eur"] = round(eur, 2)
+    return C
 
 
 def sprint_progress(now=None):
-    """-> one line: the 7-day experiment, its day, and the radar's real numbers since it began (code counts)"""
+    """-> one line: the 7-day experiment, its day, and its real numbers from dated records (code counts)"""
     now = now or time.time()
-    st = SPRINT["start"]
-    if now < st:
-        return "7-day experiment starts %s UTC" % time.strftime("%d/%m %H:%M", time.gmtime(st))
-    day = int((now - st) // 86400) + 1
-    if day > SPRINT["days"]:
-        head = "7-day experiment ENDED %s (judge it and keep what worked)" % time.strftime("%d/%m", time.gmtime(st + SPRINT["days"] * 86400))
-    else:
-        head = "7-day experiment day %d/%d" % (day, SPRINT["days"])
+    t0, t1 = _sprint_window()
+    if now < t0:
+        return "7-day experiment starts %s UTC" % time.strftime("%d/%m %H:%M", time.gmtime(t0))
+    head = ("7-day experiment ENDED %s, final numbers" % time.strftime("%d/%m", time.gmtime(t1)) if now >= t1 else
+            "7-day experiment day %d/%d" % (int((now - t0) // 86400) + 1, SPRINT["days"]))
     try:
-        import kino_radar as KRr
-        F = KRr.funnel(days=max(1, min(SPRINT["days"], day)))
-        tot = {"contacted": 0, "replied": 0, "negotiating": 0, "contract": 0, "delivered": 0, "paid": 0}
-        eur = 0.0
-        for r in F.values():
-            if isinstance(r, dict) and "stages" in r:
-                for k in tot:
-                    tot[k] += int(r["stages"].get(k, 0) or 0)
-                eur += float(r.get("paid_eur") or 0)
+        c = sprint_counts(now)
     except Exception as e:
         return head + " (numbers not readable: %s)" % str(e)[:60]
-    tot["eur"] = round(eur, 2)
-    # the radar counts stages all-time: the first look after the start keeps a baseline, the experiment is the difference
-    base = _load().get("sprint_base") or {}
-    if base.get("id") != SPRINT["id"]:
-        base = {"id": SPRINT["id"], "t": now, "v": dict(tot)}
-
-        def _keep(d):
-            if (d.get("sprint_base") or {}).get("id") != SPRINT["id"]:
-                d["sprint_base"] = base
-            return d["sprint_base"]
-        base = _mut(_keep)
-    tot = {k: max(0, v - (base.get("v") or {}).get(k, 0)) for k, v in tot.items()}
-    eur = tot.pop("eur")
     T = SPRINT["targets"]
-    return ("%s - since it began: contacted %d (target %d), replied %d, negotiating %d (target %d), paid assignments %d "
-            "(target %d), delivered %d, paid %.2f EUR (target %d-100), demos: count them yourself (target %d); no ad spend. "
-            "Targets are for learning, not quotas: compare channels, countries, kinds of work, styles, prices and demos.") % (
-        head, tot["contacted"], T["contacted"], tot["replied"], tot["negotiating"], T["negotiating"], tot["contract"],
-        T["contract"], tot["delivered"], eur, T["paid_eur"], T["demos"])
+    return ("%s - people publicly asking for paid help contacted %d (target %d), cold businesses %d, agencies %d, "
+            "members asking for work %d, demos built %d / sent %d / opened %d (target %d sent), real replies %d, priced "
+            "offers %d, accepted in writing %d (target %d), work completed %d, payments %d = %.2f EUR (target %d-100); "
+            "no ad spend. Targets are for learning, not quotas: compare channels, countries, kinds of work, prices, demos.") % (
+        head, c["active_requests_contacted"], T["contacted"], c["cold_contacted"], c["agencies_contacted"],
+        c["users_requesting_work"], c["demos_prepared"], c["demos_delivered"], c["demos_opened"], T["demos"],
+        c["responses"], c["priced_offers"], c["accepted"], T["contract"], c["completed"], c["payments"], c["paid_eur"],
+        T["paid_eur"])
 
 
 def _constraints():
