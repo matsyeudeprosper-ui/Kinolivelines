@@ -1902,6 +1902,11 @@ You can make things public on your own, under your own name, with nobody approvi
   live address of the delivered work): the delivered work is COMPLETED (paid is money, completed is the work - both are
   needed; your own word is not proof). expense ("who",
   "kind" fee/tax/hosting/domain/other, "amount", "currency", "proof"): a real cost of that job, so its profit is true.
+  portfolio ("op" add/sample/withdraw): your public portfolio on Kinoverse, only real things. add ("who", "title", "url"
+  of the live work, "quote" = the customer's OWN written permission to show it, given after the delivery, "label" e.g.
+  "bakery, Belgium" - never their name): only for COMPLETED work; sample ("title", "url", "what"): something you built
+  yourself as a demonstration, always shown as "sample, no customer"; withdraw ("id", "why") the moment anyone asks. No
+  invented testimonials, figures or customers. Ask for permission only when the customer is happy and the moment fits.
   paylink ("who") gives the card payment link (Whop) for the agreed price of their job - only after accept recorded their
   written yes; a job you mark "paid" yourself is never money, only Whop's confirmation is.
   deploy ("who", "path" the folder of your world with the finished site) puts the client's site live on Kinoverse hosting
@@ -2948,6 +2953,22 @@ def _act0(j, person, W=None):
             return "cost booked on the deal" if r.get("ok") else "not booked: " + r.get("why", "?")
         except Exception as e:
             return "the %s step failed: %s" % (a, str(e)[:200])
+    if a == "portfolio":                   # 2026-12-16 (owner pt 5): a genuine portfolio - completed work + written permission
+        import kino_portfolio as KPF
+        op = str(j.get("op") or "add").lower()
+        try:
+            if op == "withdraw":
+                r = KPF.withdraw(j.get("id") or "", j.get("why") or "")
+                return "withdrawn from the portfolio" if r.get("ok") else "nothing withdrawn (unknown id)"
+            if op == "sample":
+                r = KPF.add_sample(j.get("title") or "", j.get("url") or "", j.get("what") or "")
+            else:
+                r = KPF.add_customer(j.get("who") or j.get("name") or "", j.get("title") or "", j.get("url") or "",
+                                     j.get("quote") or "", ref=j.get("ref") or "", label=j.get("label") or "")
+            return ("in the portfolio (%s) - it shows on kinoverseai.com at the next site build" % r["id"]) if r.get("ok") \
+                else "not added: " + r.get("why", "?")
+        except Exception as e:
+            return "the portfolio step failed: %s" % str(e)[:200]
     if a == "paylink":                     # 2026-12-09 (owner: "Whop"): the client's card link for the agreed price
         import kino_register as KRp
         r = KRp.pay_link(j.get("who") or j.get("name") or "")

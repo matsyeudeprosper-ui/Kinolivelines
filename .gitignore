@@ -457,3 +457,4 @@ live/review/eval/results/lifemem_embed_cache.pkl
 live/review/eval/results/lifemem_v2_embed_cache.pkl
 live/review/eval_owner_override.json
 live/robots/kino_mail_events.jsonl
+live/robots/kino_portfolio.json

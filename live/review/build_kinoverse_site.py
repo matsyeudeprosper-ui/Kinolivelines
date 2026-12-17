@@ -882,6 +882,25 @@ def services(L):
                      % (esc(nm), FIXED_DESC.get(x["key"], ("", ""))[L != "en"], pr, esc(chat("services", d["ask_tpl"].format(name=nm))),
                         d["ask_btn"]))
         w.append('</div></div></section>\n')
+    try:                                   # 2026-12-16 (owner pt 5): genuine portfolio - completed work shown with permission, samples labelled
+        _sp2 = _iu.spec_from_file_location("kino_portfolio", os.path.join(HERE, "..", "robots", "kino_portfolio.py"))
+        _KPF = _iu.module_from_spec(_sp2)
+        _sp2.loader.exec_module(_KPF)
+        pf = _KPF.public()
+    except Exception:
+        pf = []
+    if pf:
+        en = L == "en"
+        w.append('<section class="grp" id="work"><div class="wrap"><h2>%s</h2><p class="lead">%s</p><div class="svc">' % (
+            "Real work" if en else "Travaux réels",
+            "Finished work shown with the customer's permission, and samples Kino built himself (marked as such)." if en else
+            "Des travaux terminés montrés avec l'accord du client, et des exemples que Kino a faits lui-même (indiqués comme tels)."))
+        for x in pf:
+            tag = (x.get("label") or ("Customer work" if en else "Travail client")) if x["kind"] == "customer" else \
+                ("Sample, no customer" if en else "Exemple, sans client")
+            w.append('<div class="s"><h3>%s</h3><p>%s</p><div class="pr"><span>%s</span><a href="%s" rel="noopener">%s &rarr;</a></div></div>'
+                     % (esc(x["title"]), esc(x.get("what") or ""), esc(tag), esc(x["url"]), "See it" if en else "Voir"))
+        w.append('</div></div></section>\n')
     ga, gt, gp, gfree = d["g_free"]
     w.append('<section class="grp" id="companion"><div class="wrap"><span class="kicker">%s</span><div class="svc">' % ga)
     w.append('<div class="s"><h3>%s</h3><p>%s</p><div class="pr"><span><b>%s</b></span><a href="%s">%s &rarr;</a></div></div>'
