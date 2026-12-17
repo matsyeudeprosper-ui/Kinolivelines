@@ -2202,6 +2202,16 @@ def evidence_rung(m, msgs=None):
             except Exception:
                 msgs = []
         fs = [x for x in msgs if x.get("role") == "file" and x.get("for_mission") == mid]
+        try:                                   # 2026-12-17 (customer test 4): a picture goes as media ON his message, not as a
+            _ft = [float(x.get("t") or 0) for x in fs]   # file message; the evidence missed it, and he apologised for a
+            for x in msgs:                     # Facebook square she already had and sent it twice more
+                if x.get("role") == "ai" and isinstance(x.get("media"), list) and x["media"] and (
+                        x.get("mission") == mid or any(abs(float(x.get("t") or 0) - t) < 30 for t in _ft)):
+                    fs = fs + [{"t": x.get("t"), "name": ("picture: " + str(md["title"])[:30]) if md.get("title") else "picture"}
+                               for md in x["media"] if isinstance(md, dict)]
+            fs.sort(key=lambda x: float(x.get("t") or 0))
+        except Exception:
+            pass
         land = delivered(mid)
         t_user = max([float(x.get("t") or 0) for x in msgs if x.get("role") == "user"] or [0.0])
         extra = []
