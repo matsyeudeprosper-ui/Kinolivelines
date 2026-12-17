@@ -618,8 +618,8 @@ def _in_their_lang(text, lang):
         import robot_warm as _W
         out = _W.ask_text("You receive a short message for a person whose language is '%s' (ISO code). If the message is already "
                           "in that language, answer with it EXACTLY as it is. Otherwise translate it into that language, same tone, "
-                          "names, prices, links and line breaks - and Kino talks to them like a friend: the informal address "
-                          "(tu, tú, du, tu/te...), never the formal one. Answer with the message only." % want, str(text), model="haiku",
+                          "names, prices, links and line breaks, and the same form of address the message uses (formal stays formal, "
+                          "informal stays informal; with none, the informal one). Answer with the message only." % want, str(text), model="haiku",
                           timeout=60, warm=False)
         if out and len(out.strip()) > 0.5 * len(str(text)):
             return out.strip()
@@ -1654,8 +1654,15 @@ def lifecycle_set(mid, brief=None, objective_if_missing="", done_when_if_missing
         if str(objective_if_missing or "").strip() and not m.get("objective"):
             m["objective"] = " ".join(str(objective_if_missing).split())[:300]
             m["log"].append({"t": time.time(), "kind": "note", "text": "objective set from the brief: " + m["objective"][:200]})
-        if done_when_if_missing and not m.get("done_when"):
-            m["done_when"] = [" ".join(str(x).split())[:160] for x in done_when_if_missing if str(x).strip()][:5]
+        _nd = [" ".join(str(x).split())[:160] for x in (done_when_if_missing or []) if str(x).strip()][:5]
+        if _nd and not m.get("done_when"):
+            m["done_when"], m["done_when_src"] = _nd, "brief"
+        elif _nd and m.get("done_when_src") == "brief" and brief is not None and _nd != m.get("done_when"):
+            # 2026-12-17 (audit, owner review pt 2 "agreed information forgotten": the close was judged against the first
+            # criteria, without the date and town agreed later): criteria that came from the brief follow the newer brief
+            m["done_when"] = _nd
+            m["log"].append({"t": time.time(), "kind": "note", "text": "what done means, updated from the newer brief: " +
+                             "; ".join(_nd)[:240]})
         if evidence:
             m["evidence"] = ((m.get("evidence") or []) + list(evidence))[-14:]
         if stall and isinstance(m.get("brief"), dict):
@@ -1908,7 +1915,11 @@ A person who asked for a change to their OWN thing (their site, page, document, 
 make it and put it in place there - asking them again for a yes to publish it is waiting for nothing. What still needs
 their own clear yes: spending money, a commitment to someone else, contacting someone in their name, sharing their details. A wait
 for someone else (a supplier, a helper, a payment not made yet, a reply not received) is answered only if the conversation
-shows it came. When unsure: false. JSON only: {"answered": false, "go": false, "quote": "their own words that settle it, or empty"}"""
+shows it came. When unsure: false.
+"accepted": true only when the job's result has already been put in front of them and their words after it take it as
+finished - satisfied with it as it is, asking for nothing more on it (a thank-you while still asking for a change is not
+acceptance; a yes to a step or a draft is not acceptance of the whole job).
+JSON only: {"answered": false, "go": false, "accepted": false, "quote": "their own words that settle it, or empty"}"""
 _ANSWERED_ASK = None             # tests put a stub here
 
 
@@ -1939,7 +1950,8 @@ def answered(mid, waits_for, ask=None):
         return {}
     if not isinstance(j, dict):
         return {}
-    return {"answered": j.get("answered") is True, "go": j.get("go") is True, "quote": " ".join(str(j.get("quote") or "").split())[:300]}
+    return {"answered": j.get("answered") is True, "go": j.get("go") is True, "accepted": j.get("accepted") is True,
+            "quote": " ".join(str(j.get("quote") or "").split())[:300]}
 
 
 _WB = {"busy": False}
@@ -2015,8 +2027,18 @@ def recheck_waits(only=None, again=False, seen=None):
                     if seen and mid in seen:
                         x["word_seen_t"] = max(float(x.get("word_seen_t") or 0), float(seen[mid]))
         _mut(mark)
-        lift = bool(aw.get("answered") or aw.get("go"))
-        if lift:
+        lift = bool(aw.get("answered") or aw.get("go") or aw.get("accepted"))
+        if aw.get("accepted"):
+            # 2026-12-17 (owner review pt 2: "close the mission after acceptance and stop discussing it"; a sim job got
+            # "parfait, c'est exactement ca", was read as "go on", and the same picture went out 5 more times). One record:
+            # the acceptance sits on the job itself; the next sitting closes it with their words as the evidence.
+            _q = str(aw.get("quote") or "")[:300]
+            _mut(lambda d, mid=m["id"]: [x.__setitem__("accepted", {"t": time.time(), "quote": _q}) for x in d["missions"]
+                                         if x["id"] == mid])
+            update(m["id"], status="open", next_h=0, note="THEY ACCEPTED IT: \"%s\". In their eyes the job is finished. Close "
+                   "it now (done) with their words as the evidence - send nothing more about it, no new copy of what they have "
+                   "already, unless they ask for something new." % _q)
+        elif lift:
             update(m["id"], status="open", next_h=0, note="the wait is lifted - they already said it in the conversation: \"%s\". "
                    "Do not ask them again; go on with the job now." % str(aw.get("quote") or "")[:300])
         out.append((m["id"], lift, aw.get("quote") or ""))
@@ -2185,12 +2207,25 @@ def job_items(mid, msgs):
         for x in msgs or []:
             if x.get("role") == "ai" and isinstance(x.get("media"), list) and x["media"] and (
                     x.get("mission") == mid or any(abs(float(x.get("t") or 0) - t) < 30 for t in _ft)):
-                fs = fs + [{"t": x.get("t"), "name": ("picture %s" % str(md.get("src") or md.get("title"))[:60]) if (
+                fs = fs + [{"t": x.get("t"), "sha": md.get("sha") or "", "name": ("picture %s" % str(md.get("src") or md.get("title"))[:60]) if (
                     md.get("src") or md.get("title")) else "picture %sx%s shown in your message" % (md.get("w") or "?", md.get("h") or "?")}
                            for md in x["media"] if isinstance(md, dict)]
         return sorted(fs, key=lambda x: float(x.get("t") or 0))
     except Exception:
         return []
+
+
+def given_before(mid, sha):
+    """2026-12-17 (owner review pt 2: the same picture went out 5 times): -> the time this exact file (by content) already
+    reached their chat for this job, or 0. Read from the chat itself (job_items), the one record of what was delivered."""
+    if not sha:
+        return 0
+    m = get(mid) or {}
+    try:
+        msgs = json.load(open(os.path.join(HERE, "chats", m.get("cid", "") + ".json"), encoding="utf-8")).get("msgs") or []
+    except Exception:
+        return 0
+    return next((float(x.get("t") or 0) or 1.0 for x in job_items(mid, msgs) if x.get("sha") == sha), 0)
 
 
 def evidence_rung(m, msgs=None):
@@ -2448,6 +2483,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 m["objective"] = " ".join(str(objective).split())[:300]
             if isinstance(done_when, list) and done_when:
                 m["done_when"] = [" ".join(str(p).split())[:140] for p in done_when if str(p).strip()][:6]
+                m["done_when_src"] = "him"
             if failed:
                 m["failed"] = ((m.get("failed") or []) + [{"road": m.get("road") or "", "why": " ".join(str(failed).split())[:200],
                                                            "t": time.time()}])[-8:]
@@ -2714,6 +2750,8 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                 _evl = __import__("kino_lifecycle").evidence_lines(_mv)            # what came back in EARLIER sittings
             except Exception:
                 _evl = []
+        if (_mv.get("accepted") or {}).get("quote"):   # 12-17: their acceptance is evidence the look reads
+            _evl = list(_evl) + ["THEY ACCEPTED THE RESULT, in their own words: \"%s\"" % _mv["accepted"]["quote"]]
         if _cl == "done" and (_quick_live(_mv) or _mv.get("quick_run")):    # 12-09 quick lane: the look checks the destination
             _acc = list(_acc) + [QUICK_ACCEPT]
         _rv, _ev = None, ""

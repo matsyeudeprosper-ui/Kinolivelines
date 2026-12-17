@@ -2670,6 +2670,33 @@ def _act0(j, person, W=None):
                 _why = give_check(_gp)
                 if _why:
                     return "not sent: " + _why + "."
+                # 2026-12-17 (owner review pt 2, completion intelligence: the same Facebook picture went to a customer 5 times,
+                # a PDF went out never opened). Two facts, not judgements: (1) this exact file (by content) already reached
+                # them for this job; (2) something made to be looked at that his eyes have not seen as it is now.
+                try:
+                    import hashlib as _HL
+                    import kino_missions as _KMg
+                    _sh = _HL.sha1(open(_gp, "rb").read()).hexdigest()[:16]
+                    _gt = _KMg.given_before(str(j.get("id") or ""), _sh)
+                except Exception:
+                    _gt = 0
+                if _gt and str(j.get("again")).lower() not in ("true", "1", "yes"):
+                    return ("not sent: %s already reached them for this job (%s) - this exact file, they have it. Only if they "
+                            "asked for it again (they lost it, it did not open), send it again with \"again\": true; otherwise "
+                            "speak to what they said now." % (os.path.basename(_gp), time.strftime("%d/%m %H:%M", time.localtime(_gt))))
+                try:
+                    import kino_verify as _KVg
+                    if _gp.lower().endswith(_KVg.VISUAL) and getattr(_KVg._TL, "hist", None) is not None \
+                            and not getattr(_KVg._TL, "blind", False):
+                        _st = (getattr(_KVg._TL, "sense", None) or {}).get(_KVg._key(_gp)) or {}
+                        if _st.get("state") not in ("seen", "verified", "unknown"):
+                            return ("not sent: %s is made to be looked at and your eyes have not seen it %s in this sitting. "
+                                    "Open it with \"see\" first and check it against what was agreed with them (every detail "
+                                    "they gave, the layout, the spelling) - then hand it over." % (
+                                        os.path.basename(_gp), "since it was changed" if _st.get("state") == "changed" else
+                                        ("with its defects corrected" if _st.get("state") == "defect" else "as it is now")))
+                except Exception:
+                    pass
                 _gv.append(_gp)
             if not str(j.get("tell") or "").strip():
                 return "not sent: a picture is handed over with a few words - send it again with a short \"tell\"."

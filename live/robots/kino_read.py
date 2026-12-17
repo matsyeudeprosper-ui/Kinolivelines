@@ -362,7 +362,8 @@ def read(W, uid, chat, cues="", local_hour=None, log=None):
             import kino_commit as _KCx
             _mine = {x["id"]: x for x in _KCx._load()["items"] if x.get("status") == "open"}
             for _i in [str(i).strip() for i in _rel][:12]:
-                if _i in _mine and ("[%s]" % _i) in _owe:
+                if _i in _mine and ("[%s]" % _i) in _owe and (_mine[_i].get("exec") or {}).get("type") != "job":
+                    # 12-17 (audit): a promise carried by a job follows that job (kino_commit reads it) - one record decides
                     _KCx.resolve(_mine[_i]["cid"], _i, "released", "he called it off")
                     r.setdefault("released", []).append(_mine[_i]["what"])
             _fr = [str(i).strip() for i in _rel if str(i).strip().startswith("f") and ("[%s]" % str(i).strip()) in _owe]

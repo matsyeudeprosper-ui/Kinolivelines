@@ -74,6 +74,19 @@ def from_files(paths):
     from PIL import Image
     out, bad = [], []
     for p in list(paths or [])[:MAX_IMAGES]:
+        if str(p).lower().endswith(".pdf"):    # 2026-12-17 (owner review pt 2: a PDF went to a customer unseen - his eyes could
+            try:                               # not open one): its pages, in order, as the reader will see them
+                import pypdfium2 as _PD
+                _d = _PD.PdfDocument(p)
+                _k = min(len(_d), MAX_IMAGES - len(out))
+                for _i in range(_k):
+                    out.append(_b64(_d[_i].render(scale=1.6).to_pil()))
+                if _k < len(_d):
+                    bad.append("%s: pages %d-%d not in this look (%d pages in all)" % (
+                        os.path.basename(str(p)), _k + 1, len(_d), len(_d)))
+            except Exception as e:
+                bad.append("%s (%s)" % (os.path.basename(str(p)), str(e)[:60]))
+            continue
         try:
             out.append(_b64(Image.open(p)))
         except Exception as e:

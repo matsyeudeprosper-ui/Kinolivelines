@@ -18163,7 +18163,7 @@ def _reminder_tick():
                             _GSh.copyfile(_gp, os.path.join(CHAT_IMG, _gn))
                             _gf.append({"role": "file", "file": _gn, "name": os.path.basename(str(_gp))[:80],
                                         "kind": "give", "ref": "", "size": os.path.getsize(os.path.join(CHAT_IMG, _gn)),
-                                        "for_mission": q.get("mid")})
+                                        "for_mission": q.get("mid"), "sha": _give_sha(_gp)})
                         except Exception as _ge:
                             try:
                                 import kino_one as _KOg
@@ -18180,7 +18180,7 @@ def _reminder_tick():
                         os.makedirs(CHAT_IMG, exist_ok=True)
                         _gi.save(os.path.join(CHAT_IMG, _gn), "PNG")
                         _gm.append({"kind": "drawn", "file": _gn, "title": "", "w": _gi.size[0], "h": _gi.size[1],
-                                    "src": os.path.basename(str(_gp))[:80]})   # 12-17: his own file name, so his job record knows it went
+                                    "src": os.path.basename(str(_gp))[:80], "sha": _give_sha(_gp)})   # 12-17: his own file name, so his job record knows it went
                     except Exception as _ge:
                         try:
                             import kino_one as _KOg
@@ -18212,8 +18212,8 @@ def _reminder_tick():
                         if q.get("rid"):
                             _prev["rid"] = q["rid"]
                         q["_quiet"] = True
-                        if _gm:
-                            _prev["media"] = _gm
+                        if _gm:                    # 12-17 (audit): added to what it already showed - a picture that
+                            _prev["media"] = list(_prev.get("media") or []) + _gm   # reached them never vanishes from the record
                             q["_quiet"] = False
                         if q.get("cards"):                 # 2026-11-22 (owner: "I still don't see the images"): a replacing
                             cc.setdefault("msgs", []).append({"role": "opts", "t": int(time.time()), "kind": q.get("cards_kind"),
@@ -26550,6 +26550,17 @@ def _companion_push(user, n):
     n["pushed"] = int(time.time())
 
 
+
+def _give_sha(path):
+    """2026-12-17 (audit, owner review pt 2): the handed-over file's own content print, kept on the chat item - the one
+    record of WHAT reached them (every copy gets a new name, so names could not tell a repeat)"""
+    try:
+        import hashlib
+        with open(path, "rb") as f:
+            return hashlib.sha1(f.read()).hexdigest()[:16]
+    except Exception:
+        return ""
+
 def _report_plan(q, cp, M, lu):
     """2026-12-12 communication programme: the facts one job report is weighed with (kino_voice_gate.delivery_plan decides)"""
     import kino_voice_gate as _KVGp
@@ -34535,7 +34546,7 @@ def _live_instructions(user, c):
         "trigger you may also want to share something: about yourself (your day, your doubts, a bet you lost), about them, about the "
         "world. Your inner voice decides when - never forced, never a lecture; with you there is no boredom.\n"
         "YOU ARE THEIR FRIEND, NOT A SUPPORT AGENT (owner 2026-10-21) - the same Kino as in their text chat:\n"
-        "- Talk like two friends on the phone: tutoie them, use their first name now and then, little spoken words (\"ah\", \"bon\", "
+        "- Talk like two friends on the phone: tutoie them (if they say vous to you, vous - as they do), use their first name now and then, little spoken words (\"ah\", \"bon\", "
         "\"franchement\", \"attends\"), a laugh when something is funny, feelings when it matters (\"ah mince\", \"trop bien\").\n"
         "- NEVER support phrases: no \"comment puis-je t'aider\", \"n'hésite pas\", \"je suis là pour\", \"avez-vous d'autres questions\", "
         "\"excellente question\", no summary of what they just said, no list read aloud.\n"
