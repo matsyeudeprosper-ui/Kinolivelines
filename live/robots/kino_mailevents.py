@@ -1,0 +1,87 @@
+"""2026-12-16 (owner point 5): what really happened to the emails Kino sent - delivered, bounced, complained - from Resend's
+signed webhook (free, set up once by Claude with the existing key). Measures delivery failures; a hard-bounced or complaining
+address is never written to again (kino_mail.send asks blocked()).
+
+  receive(headers, raw)  the app's /resend_webhook: Standard Webhooks signature checked, event kept -> (code, text)
+  blocked(addr)          '' or why this address must not get another email
+  stats(days)            {"sent", "delivered", "bounced", "complained", "delayed", "bounce_rate"} over the last days
+Store: kino_mail_events.jsonl (one line per event, private)."""
+import json, os, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STORE = os.path.join(HERE, "kino_mail_events.jsonl")
+SECRET = r"C:\ProgramData\kino_secret\resend.json"
+KINDS = {"email.sent": "sent", "email.delivered": "delivered", "email.bounced": "bounced", "email.complained": "complained",
+         "email.delivery_delayed": "delayed", "email.failed": "failed"}
+_LK = threading.Lock()
+_C = {"t": 0.0, "rows": []}
+
+
+def _secret():
+    try:
+        return json.load(open(SECRET, encoding="utf-8")).get("webhook_secret") or ""
+    except Exception:
+        return ""
+
+
+def receive(headers, raw, secret=None):
+    import kino_whop as W                       # the same Standard Webhooks check the card payments use
+    sec = secret if secret is not None else _secret()
+    if not (sec and W.verify(headers, raw, sec)):
+        return 401, "bad signature"
+    try:
+        ev = json.loads(raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw)
+    except Exception:
+        return 400, "bad json"
+    k = KINDS.get(str(ev.get("type")))
+    if not k:
+        return 200, "ignored"
+    d = ev.get("data") or {}
+    b = d.get("bounce") or {}
+    row = {"t": time.time(), "kind": k, "id": d.get("email_id"), "to": [str(x).strip().lower() for x in d.get("to") or []],
+           "subject": str(d.get("subject") or "")[:120], "bounce": str(b.get("type") or "")[:40],
+           "why": str(b.get("message") or b.get("subType") or "")[:200]}
+    with _LK:
+        with open(STORE, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        _C["t"] = 0.0
+    return 200, "ok"
+
+
+def _rows():
+    if time.time() - _C["t"] < 60:
+        return _C["rows"]
+    out = []
+    try:
+        with open(STORE, encoding="utf-8") as f:
+            for ln in f:
+                try:
+                    out.append(json.loads(ln))
+                except Exception:
+                    pass
+    except FileNotFoundError:
+        pass
+    _C["rows"], _C["t"] = out, time.time()
+    return out
+
+
+def blocked(addr):
+    a = str(addr or "").strip().lower()
+    for r in _rows():
+        if a in (r.get("to") or []):
+            if r.get("kind") == "complained":
+                return "NOT SENT - %s marked your earlier email as spam; never write to them again" % a
+            if r.get("kind") == "bounced" and str(r.get("bounce")).lower() != "transient":
+                return "NOT SENT - %s does not exist or refuses mail (bounced: %s); find another way to reach them" % (
+                    a, r.get("why") or r.get("bounce") or "permanent")
+    return ""
+
+
+def stats(days=7, now=None):
+    now = now or time.time()
+    S = {"sent": 0, "delivered": 0, "bounced": 0, "complained": 0, "delayed": 0, "failed": 0}
+    for r in _rows():
+        if r.get("t", 0) >= now - days * 86400 and r.get("kind") in S:
+            S[r["kind"]] += 1
+    S["bounce_rate"] = round(S["bounced"] / S["sent"], 3) if S["sent"] else None
+    return S

@@ -326,6 +326,19 @@ def sprint_counts(now=None, here=None):
                 C["payments"] += 1
             eur += v
     C["paid_eur"] = round(eur, 2)
+    for k in ("delivered", "bounced", "complained"):        # what Resend reported for his emails (kino_mailevents)
+        C["mail_" + k] = 0
+    try:
+        with open(os.path.join(here, "kino_mail_events.jsonl"), encoding="utf-8") as f:
+            for ln in f:
+                try:
+                    r = _js.loads(ln)
+                except Exception:
+                    continue
+                if inw(r.get("t")) and "mail_" + str(r.get("kind")) in C:
+                    C["mail_" + r["kind"]] += 1
+    except Exception:
+        pass
     return C
 
 
@@ -345,11 +358,11 @@ def sprint_progress(now=None):
     return ("%s - people publicly asking for paid help contacted %d (target %d), cold businesses %d, agencies %d, "
             "members asking for work %d, demos built %d / sent %d / opened %d (target %d sent), real replies %d, priced "
             "offers %d, accepted in writing %d (target %d), work completed %d, payments %d = %.2f EUR (target %d-100); "
-            "no ad spend. Targets are for learning, not quotas: compare channels, countries, kinds of work, prices, demos.") % (
+            "emails delivered %d, bounced %d, marked spam %d; no ad spend. Targets are for learning, not quotas: compare channels, countries, kinds of work, prices, demos.") % (
         head, c["active_requests_contacted"], T["contacted"], c["cold_contacted"], c["agencies_contacted"],
         c["users_requesting_work"], c["demos_prepared"], c["demos_delivered"], c["demos_opened"], T["demos"],
         c["responses"], c["priced_offers"], c["accepted"], T["contract"], c["completed"], c["payments"], c["paid_eur"],
-        T["paid_eur"])
+        T["paid_eur"], c["mail_delivered"], c["mail_bounced"], c["mail_complained"])
 
 
 def _constraints():

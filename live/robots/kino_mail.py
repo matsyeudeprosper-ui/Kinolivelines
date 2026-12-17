@@ -496,6 +496,14 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
             return {"ok": True, "sent": True}
     except Exception:
         pass
+    if a != OWNER_EMAIL:                                       # 12-16 (owner pt 5): a bounced or spam-marking address, never again
+        try:
+            import kino_mailevents as _KME
+            _bl = _KME.blocked(a)
+        except Exception:
+            _bl = ""
+        if _bl:
+            return {"ok": False, "why": _bl}
     if a != OWNER_EMAIL and not files and not owner_asked_t:   # 12-16: a delivery (files) or an owner ask is never held
         try:
             _ts = too_soon(a)

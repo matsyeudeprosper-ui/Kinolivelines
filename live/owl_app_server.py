@@ -41510,6 +41510,17 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(_txt.encode())
             return
+        if p == "/resend_webhook":                    # 2026-12-16 (owner pt 5): signed Resend delivery events -> bounces measured
+            _raw = self.rfile.read(int(self.headers.get("Content-Length", 0) or 0))
+            if os.path.join(DIR, "robots") not in sys.path:
+                sys.path.insert(0, os.path.join(DIR, "robots"))
+            import kino_mailevents as _KMEw
+            _code, _txt = _KMEw.receive({k: v for k, v in self.headers.items()}, _raw)
+            self.send_response(_code)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(_txt.encode())
+            return
         if p == "/evolve_decide":                     # 2026-11-28 (KINO V7): the confirm button of an approval email link
             import urllib.parse as _upv
             _fv = _upv.parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)).decode("utf-8", "replace"))
