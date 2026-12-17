@@ -274,7 +274,8 @@ def sprint_counts(now=None, here=None):
                 return _js.load(f)
         except Exception:
             return d
-    C = {k: 0 for k in ("active_requests_contacted", "cold_contacted", "agencies_contacted", "users_requesting_work",
+    C = {k: 0 for k in ("active_requests_contacted", "cold_contacted", "agencies_contacted", "users_requesting_work", "work_kino_started",
+                        "work_origin_unread", "refunds",
                         "demos_prepared", "demos_delivered", "demos_opened", "responses", "priced_offers", "accepted",
                         "completed", "payments")}
     eur = 0.0
@@ -297,8 +298,12 @@ def sprint_counts(now=None, here=None):
         prev = [x[0] for x in h if x[2] == "preview"]
         if any(inw(t) for t in prev):
             C["demos_prepared"] += 1
-        if p.get("preview") and any(inw(x[0]) and x[2] in ("contacted", "followed_up") and any(t <= x[0] for t in prev) for x in h):
-            C["demos_delivered"] += 1                       # a contact that carried an already built preview
+        # 12-17 (owner pt 6): "sent" = a letter really handed to the mail service (kino_sales.outreach keeps it only after
+        # send_now returned) whose own text carries their demonstration link - not inferred from the stage history
+        links = [u for u in (str(p.get("preview") or "").rstrip("/"), "/v/" + str(p.get("id"))) if u and u != "/v/"]
+        if p.get("preview") and any(inw(r.get("t")) and any(u in str(r.get("body") or "") for u in links)
+                                    for r in p.get("sent") or [] if isinstance(r, dict)):
+            C["demos_delivered"] += 1
         if any(inw(x[0]) and x[2] == "opened" for x in h):
             C["demos_opened"] += 1
         if any(inw(x[0]) and x[2] == "replied" for x in h):
@@ -306,8 +311,22 @@ def sprint_counts(now=None, here=None):
     owners = ("kino", "std", "expenses")
     real = lambda u: bool(u) and u not in owners and not str(u).startswith(("kctest", "probe"))
     M = rd("kino_missions.json", {}).get("missions") or {}
-    C["users_requesting_work"] = len({m.get("uid") for m in (M.values() if isinstance(M, dict) else M)
-                                      if real(m.get("uid")) and inw(m.get("t"))})
+    # 12-17 (owner pt 6): work a member ASKED for vs work Kino started himself - read from the member's own messages before
+    # the job opened (work_origin: a priced job they took is theirs; otherwise a model reads their words, once, cached)
+    asked_by, started, todo = set(), 0, []
+    for m in (M.values() if isinstance(M, dict) else M):
+        if not (real(m.get("uid")) and inw(m.get("t"))):
+            continue
+        o = work_origin(m, here, wait=ORIGIN_SYNC, later=todo)
+        if o == "user":
+            asked_by.add(m.get("uid"))
+        elif o == "kino":
+            started += 1
+        else:
+            C["work_origin_unread"] += 1
+    C["users_requesting_work"], C["work_kino_started"] = len(asked_by), started
+    if todo:
+        __import__("threading").Thread(target=_origin_fill, args=(todo, here), daemon=True).start()
     for x in rd("kino_earnings.json", {}).get("invoices") or []:
         if x.get("kind") == "chatjob" and real(x.get("uid")) and x.get("status") != "test" and inw(x.get("t")):
             C["priced_offers"] += 1
@@ -315,6 +334,7 @@ def sprint_counts(now=None, here=None):
     for o in R.get("offers") or []:
         if inw(o.get("sent_t")) and not o.get("test"):
             C["priced_offers"] += 1
+    by_cur = {}
     for d in R.get("deals") or []:
         if d.get("test") or d.get("sandbox"):
             continue
@@ -330,8 +350,41 @@ def sprint_counts(now=None, here=None):
             v = -v if pay.get("kind") == "refund" else v
             if v > 0:
                 C["payments"] += 1
-            eur += v
+            else:
+                C["refunds"] += 1
+            cur = str(pay.get("currency") or d.get("currency") or "EUR").upper()
+            by_cur[cur] = by_cur.get(cur, 0.0) + v
+    # 12-17 (owner pt 6): chat jobs paid by card / PayPal / crypto live in kino_earnings, not in the register - counted too,
+    # in THEIR currency (cur; none = USD, the old default). A Whop sandbox payment never marks an invoice paid.
+    for x in rd("kino_earnings.json", {}).get("invoices") or []:
+        if x.get("status") not in ("paid", "delivered", "refunded") or not real(x.get("uid")) or not inw(x.get("paid_t")):
+            continue
+        if x.get("sandbox") or str(x.get("payment") or "").startswith(("whop-sandbox", "test")):
+            continue
+        cur = str(x.get("cur") or "USD").upper()
+        v = float(x.get("paid_usd") or x.get("usd") or 0)
+        C["payments"] += 1
+        if x.get("status") == "refunded":
+            C["refunds"] += 1
+            v = 0.0
+        by_cur[cur] = by_cur.get(cur, 0.0) + v
+    est = False
+    for cur, v in by_cur.items():
+        r, how = 1.0, "exact"
+        if cur != "EUR":
+            try:
+                import kino_treasury as _KT
+                r, how = _KT.fx(cur)
+            except Exception:
+                r, how = None, "none"
+        if not r:
+            C.setdefault("unconverted", {})[cur] = round(v, 2)
+            continue
+        est = est or how == "estimate"
+        eur += v / float(r)
     C["paid_eur"] = round(eur, 2)
+    C["paid_by_currency"] = {k: round(v, 2) for k, v in by_cur.items()}
+    C["fx_estimate"] = est
     for k in ("delivered", "bounced", "complained"):        # what Resend reported for his emails (kino_mailevents)
         C["mail_" + k] = 0
     try:
@@ -348,6 +401,92 @@ def sprint_counts(now=None, here=None):
     return C
 
 
+ORIGIN_STORE = "kino_work_origin.json"
+ORIGIN_SYNC = False                    # tests: read the origins before counting
+ORIGIN_JUDGE = None                    # tests put a function here (words, what) -> "user" | "kino" | None
+_ORIG_RUN = __import__("threading").Lock()
+
+
+def _origin_read(m, here):
+    """the member's own chat lines in the two hours before the job opened -> did THEY ask for it?"""
+    import json as _js
+    words = []
+    try:
+        with open(os.path.join(here, "chats", "%s.json" % m.get("cid")), encoding="utf-8") as f:
+            msgs = _js.load(f).get("msgs") or []
+        t = float(m.get("t") or 0)
+        words = [str(x.get("text") or "")[:400] for x in msgs
+                 if x.get("role") == "user" and t - 7200 <= float(x.get("t") or 0) <= t + 120][-8:]
+    except Exception:
+        words = []
+    if not words:
+        return None
+    if ORIGIN_JUDGE is not None:
+        return ORIGIN_JUDGE("\n".join(words), m.get("what"))
+    try:
+        import robot_warm as W
+        j = W.ask_json("You read a member's own chat messages to an AI assistant. A job was opened right after them. Did the "
+                       "MEMBER ask for this job (a request, even indirect: 'can you find...', 'I need...', accepting an offer "
+                       "they asked about), or did the assistant start it on his own initiative (his own idea, an offer they "
+                       "never asked for, a promise he volunteered)? "
+                       'Answer only JSON: {"who": "user" or "kino", "why": "a few words"}',
+                       "THE JOB: %s\n\nTHEIR MESSAGES (oldest first):\n%s" % (str(m.get("what"))[:400], "\n".join(words)[:2500]),
+                       models=("haiku", "sonnet"), timeout=60, warm=False)
+        w = str((j or {}).get("who") or "").lower()
+        return w if w in ("user", "kino") else None
+    except Exception:
+        return None
+
+
+def _origin_fill(todo, here):
+    import json as _js
+    if not _ORIG_RUN.acquire(blocking=False):
+        return
+    try:
+        for m in todo[:10]:
+            o = _origin_read(m, here)
+            if o is None:
+                o = "unknown" if not m.get("cid") else None
+            if o is None:
+                continue
+            p = os.path.join(here, ORIGIN_STORE)
+            try:
+                d = _js.load(open(p, encoding="utf-8"))
+            except Exception:
+                d = {}
+            d[m["id"]] = {"who": o, "t": time.time()}
+            tmp = p + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                _js.dump(d, f)
+            os.replace(tmp, p)
+    finally:
+        _ORIG_RUN.release()
+
+
+def work_origin(m, here=None, wait=False, later=None):
+    """-> "user" (they asked: a priced job they took, or their words asked for it) | "kino" (his own initiative) | None (not
+    read yet - read in the background, once)"""
+    import json as _js
+    here = here or HERE
+    if m.get("ref") or m.get("paid"):
+        return "user"
+    try:
+        d = _js.load(open(os.path.join(here, ORIGIN_STORE), encoding="utf-8"))
+    except Exception:
+        d = {}
+    e = d.get(m.get("id"))
+    if e:
+        return e["who"] if e["who"] in ("user", "kino") else None
+    if wait:
+        _origin_fill([m], here)
+        return work_origin(m, here)
+    if later is not None:
+        later.append(m)
+    else:
+        __import__("threading").Thread(target=_origin_fill, args=([m], here), daemon=True).start()
+    return None
+
+
 def sprint_progress(now=None):
     """-> one line: the 7-day experiment, its day, and its real numbers from dated records (code counts)"""
     now = now or time.time()
@@ -362,12 +501,14 @@ def sprint_progress(now=None):
         return head + " (numbers not readable: %s)" % str(e)[:60]
     T = SPRINT["targets"]
     return ("%s - people publicly asking for paid help contacted %d (target %d), cold businesses %d, agencies %d, "
-            "members asking for work %d, demos built %d / sent %d / opened %d (target %d sent), real replies %d, priced "
-            "offers %d, accepted in writing %d (target %d), work completed %d, payments %d = %.2f EUR (target %d-100); "
+            "members asking for work %d (work you started yourself %d), demos built %d / sent %d / opened %d (target %d sent), real replies %d, priced "
+            "offers %d, accepted in writing %d (target %d), work completed %d, payments %d = %.2f EUR%s (target %d-100); "
             "emails delivered %d, bounced %d, marked spam %d; no ad spend. Targets are for learning, not quotas: compare channels, countries, kinds of work, prices, demos.") % (
         head, c["active_requests_contacted"], T["contacted"], c["cold_contacted"], c["agencies_contacted"],
-        c["users_requesting_work"], c["demos_prepared"], c["demos_delivered"], c["demos_opened"], T["demos"],
+        c["users_requesting_work"], c["work_kino_started"], c["demos_prepared"], c["demos_delivered"], c["demos_opened"], T["demos"],
         c["responses"], c["priced_offers"], c["accepted"], T["contract"], c["completed"], c["payments"], c["paid_eur"],
+        (" [%s]" % ", ".join("%.2f %s" % (v, k) for k, v in sorted(c.get("paid_by_currency", {}).items()))
+         if set(c.get("paid_by_currency") or {}) - {"EUR"} else "") + (" (rate estimated)" if c.get("fx_estimate") else ""),
         T["paid_eur"], c["mail_delivered"], c["mail_bounced"], c["mail_complained"])
 
 
