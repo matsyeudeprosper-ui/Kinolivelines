@@ -56,7 +56,27 @@ def receive(headers, raw, secret=None):
         with open(STORE, "a", encoding="utf-8") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
         _C["t"] = 0.0
+    if k in ("bounced", "complained", "failed") and not (k == "bounced" and row["bounce"].lower() == "transient"):
+        _tell(row)
     return 200, "ok"
+
+
+def _tell(row):
+    """2026-12-17 (owner review pt 4: "he must recognize failed execution independently and decide whether a retry or a
+    correction is appropriate"): a mail that bounced, failed or was marked as spam is news for Kino himself - an urge with the
+    facts, so he decides (another address, another channel, a correction, or letting it be). Sent is not delivered."""
+    if any(str(a).lower().startswith("kctest") or "example." in str(a) for a in row.get("to") or []):
+        return
+    what = {"bounced": "BOUNCED - it never reached them (%s)" % (row.get("why") or row.get("bounce") or "permanent"),
+            "failed": "FAILED at the mail service (%s)" % (row.get("why") or "no reason given"),
+            "complained": "was MARKED AS SPAM by the reader - never write to them again"}[row["kind"]]
+    try:
+        import kino_urge as KU
+        KU.add("kino", "YOUR EMAIL to %s, \"%s\", %s. Sent is not delivered: whatever depended on it (an offer, an answer, a "
+                       "delivery) has not reached them - decide what is right now." % (", ".join(row.get("to") or [])[:120],
+                                                                                    row.get("subject") or "", what))
+    except Exception:
+        pass
 
 
 def _rows():

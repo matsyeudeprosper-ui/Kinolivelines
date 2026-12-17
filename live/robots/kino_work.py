@@ -1951,6 +1951,8 @@ You can make things public on your own, under your own name, with nobody approvi
   person for follow), "text" for edit, "why" one line for your own record. Bluesky and X cannot edit a post: delete and post
   the better one. Edit works on mastodon and blog. "mentions" on x = who talked to you there (reads cost ~0.005 $ each).
   Each platform has rules on automation (no mass following, liking or reposting) - break them and the account is closed.
+- more ("step" the step number, optional "start") reads the rest of a step's result: what a step brings back is shown to you
+  only in part when it is long, with a note saying how much is unread - read on before you judge from it.
 - notify (text) reaches Matsy on his phone (a notification in his trading app; an email if that fails). Only when you truly
   cannot go on without him: an ID, a phone number, a CAPTCHA, money in his name, an authorization only he can give.
 - xsearch ("text" an X search: words, "exact phrase", OR, lang:en, -filter:replies...) finds recent conversations on X where you
@@ -2272,7 +2274,7 @@ VOICED = {"email": ("body", "an email"), "xhand": ("text", "a reply Matsy will p
 # to phone a real shop (H5, cancelled by hand) and a question to Matsy about a fake order. Owner: "ensure tests cannot contact
 # real people". For a test mission he may think, look things up and keep his notes; nothing leaves the machine and no one is asked.
 TEST_SAFE = ("run", "read", "files", "system", "write", "note", "search", "fetch", "download", "browse", "mission", "done", "find", "qa", "xsearch",
-             "domain_check", "bench_find", "bench_status", "lab_idea", "lab_board", "audit", "scan", "images", "photos", "see", "touch", "hear")
+             "domain_check", "bench_find", "bench_status", "lab_idea", "lab_board", "audit", "scan", "images", "photos", "see", "touch", "hear", "more")
 
 
 def _test_mission(j):
@@ -3792,6 +3794,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         _log("%s START %s | %s" % (person, task[:150], rec["why"][:100]))
         diary("I sat down at my computer: %s" % task)
         hist = []
+        _FULL = {}                             # 2026-12-17: step -> (whole result, where his reading stopped)
         try:                                  # 2026-12-08: what really comes back in this session is what the second look
             __import__("kino_verify").session(hist)      # (kino_verify) reads when a job leaves his hands
         except Exception:
@@ -4008,7 +4011,19 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 except Exception:
                     pass
             _tm["a0"] = time.time()
-            seen = _qg if _qg else ("not done: %s" % _fo) if _fo else _act(j, person, W)
+            if a == "more" and not _qg and not _fo:     # 2026-12-17 (owner: Battle.training passed on a brief he read 1 500 of
+                try:                                    # 4 588 characters of - the no-followers bot bounty was in the cut part)
+                    _ms = int(j.get("step") or 0)
+                    _full, _at = _FULL.get(_ms, ("", 0))
+                    _st = int(j.get("start") or _at)
+                    seen = _full[_st:_st + 4000] if _full else "no kept result for step %s" % _ms
+                    if _full:
+                        _FULL[_ms] = (_full, _st + 4000)
+                        seen = "step %d, characters %d-%d of %d:\n%s" % (_ms, _st, min(len(_full), _st + 4000), len(_full), seen)
+                except Exception as e:
+                    seen = "more: %s" % str(e)[:120]
+            else:
+                seen = _qg if _qg else ("not done: %s" % _fo) if _fo else _act(j, person, W)
             _tm["a1"] = time.time()
             try:                               # 2026-12-08 privacy round 3, at the tool itself: whatever an action brought back
                 import kino_missions as _KMt, kino_own as _KOt      # (a file, a command's output, a page), the lines that carry
@@ -4043,7 +4058,12 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                     pass
                 break
             _dw0 = len(done_w)
-            hist.append("- %s | %s %s\n  -> %s" % (st["thought"], a, st["detail"][:200], seen[:5000 if a in ("see", "touch", "hear", "deploy", "qa") else 1500]))   # what his senses bring back is kept whole
+            _keep = 5000 if a in ("see", "touch", "hear", "deploy", "qa", "more", "promo_brief") else 1500   # senses kept whole
+            _sv = str(seen)
+            if len(_sv) > _keep:                # 12-17: a cut result says so, and the rest stays readable (action "more")
+                _FULL[i + 1] = (_sv, _keep)
+                _sv = _sv[:_keep] + "\n  [... %d more characters of this result unread - action more, step %d]" % (len(_sv) - _keep, i + 1)
+            hist.append("- %s | %s %s\n  -> %s" % (st["thought"], a, st["detail"][:200], _sv))
             if a in ("toot", "skeet", "xpost", "post", "publish", "email", "mission", "outreach", "social_post", "social_reply",
                      "help_task", "help_ask", "help_pay", "invoice", "card", "telegram", "notify", "deploy", "site", "domain_buy"):
                 done_w.append("- step %d %s %s -> %s" % (i + 1, a, str(j.get("id") or j.get("url") or j.get("to") or "")[:90],

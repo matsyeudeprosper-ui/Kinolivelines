@@ -289,9 +289,42 @@ class MailUncertain(Exception):
     """the letter was being handed over when the connection broke: it may or may not have gone"""
 
 
+def outside_guard(to, subject="", body=""):
+    """2026-12-17 (owner review pt 4: "all paths must respect the same privacy, bounce, spam complaint safeguards"): the
+    checks every email to someone other than the owner passes, wherever it is sent from (approved cards, cold outreach,
+    helper recruiting, help asks, gigs - they all end in send_now). -> "" when it may go, else why not (NOT SENT ...)."""
+    a = email.utils.parseaddr(str(to or ""))[1].lower()
+    if not a or a == OWNER_EMAIL:
+        return ""
+    try:
+        import kino_mailevents as _KME
+        _bl = _KME.blocked(a)
+    except Exception:
+        _bl = ""
+    if _bl:
+        return "NOT SENT - %s" % _bl
+    if _OWNER_NAME_RE.search("%s\n%s" % (subject or "", body or "")):
+        try:
+            _mem = member_uid(a)
+        except Exception:
+            _mem = ""
+        if not _mem:
+            return ("NOT SENT - this email names the owner (Matsy). He is never named to businesses, prospects or anyone outside "
+                    "the app. Speak for yourself and Kinoverse (you are Kinoverse's AI; Kinoverse is a small studio).")
+    return ""
+
+
+class MailBlocked(Exception):
+    """a safeguard stopped it before anything left: confirmed NOT sent"""
+
+
 def send_now(to, subject, body, image=None, link=None, files=None):
     """2026-11-07 (owner: "include an image preview of their new site in the email - some people are afraid of links"): with
     image (a file) the email is text + HTML, the picture inline next to the link, clickable"""
+    _g = outside_guard(to, subject, body)      # 12-17: one gate for every path that sends
+    if _g:
+        _log("BLOCKED %s: %s" % (email.utils.parseaddr(str(to or ""))[1], _g[:160]))
+        raise MailBlocked(_g)
     c = _cred()
     if image and os.path.isfile(image):
         from email.mime.multipart import MIMEMultipart

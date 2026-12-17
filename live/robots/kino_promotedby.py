@@ -144,8 +144,10 @@ def brief(cid):
         o = (j.get("opportunity") or j) if s == 200 else None
     if not o or not o.get("id"):
         return "no such campaign: %s" % cid
-    keys = ("name", "url", "tagline", "description", "audience", "geography", "language", "hangouts", "goals", "disallowed",
-            "freedom", "tone", "brand_notes")
+    # 2026-12-17 (owner: Battle.training passed without the no-followers bot bounty, which sat in brand_notes after the
+    # description): what they want and where their people are come before the product's long description.
+    keys = ("name", "url", "tagline", "goals", "hangouts", "brand_notes", "audience", "geography", "language", "disallowed",
+            "freedom", "tone", "description")
     # 2026-12-16 (owner review B pt6, seen 02:35 UTC: "the brief was cut off before its rules and proof requirements" - his
     # step view keeps the start of a long result): what decides (pay, budget, what is allowed, the refusal rules) comes
     # first, the product's own description after it.
@@ -154,7 +156,7 @@ def brief(cid):
     L.append("budget still free: %.2f USD, ends %s" % (int(o.get("available_cents") or o.get("remaining_cents") or 0) / 100.0,
                                                      time.strftime("%Y-%m-%d", time.gmtime(float(o.get("ends_at") or 0) / 1000))))
     L.append("allowed: " + ", ".join(str((a or {}).get("key")) for a in o.get("allowed_activities") or []))
-    L.append("platform rules that refuse at once: no own-domain posts, real traffic sites only (Tranco top 1M), no paste or "
+    L.append("platform rules (what Promotedby accepts as a result - one road failing leaves the others): no own-domain posts, real traffic sites only (Tranco top 1M), no paste or "
              "throwaway pages, integration = public PR of 20+ code lines on the product's repo or a 100+ star project, X/Bluesky "
              "need 100+ followers and 30+ day accounts, HN / Stack Overflow / dev.to do not allow AI-written promotion, one "
              "result per venue per campaign. Disclose paid placement. Check first with promo_check (dry run).")
@@ -386,7 +388,10 @@ def desk_task(now=None):
             "bounty_take / bounty_pr; a listing in an established directory is another). Check the venue first "
             "(promo_check = dry run, nothing submitted), do the work, then promo_submit the public proof with your summary "
             "(what you did, where, the paid-placement disclosure, audience evidence). Nothing worth doing? Say why in a note "
-            "and stop - no filler work.%s" % (lines, (" Your lessons so far:\n" + les) if les else ""))
+            "and stop - no filler work. Before you pass on one, read its whole brief and the product itself (its site, docs, "
+            "repos, SDK, any challenge or bounty it runs) and weigh every road it offers - code, a directory listing, building "
+            "something of your own with it - the way a resourceful freelancer would; your pass note names the roads you checked "
+            "and the fact that closes each.%s" % (lines, (" Your lessons so far:\n" + les) if les else ""))
 
 
 def status_text():

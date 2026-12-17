@@ -284,6 +284,8 @@ def decide(rid, yes, by="owner", note=""):
             res, code = "sent", 0
         except Exception as e:                    # 2026-12-17 (owner: "he should always be aware of such things"): a bare
             res, code = "NOT SENT - nobody received it (%s)" % str(e)[:260], None   # error read as done; say it plainly
+            if type(e).__name__ == "MailUncertain":   # 12-17: the connection broke mid-hand-over - it may have gone
+                res = "UNCERTAIN - it may or may not have left (%s); look in the sent mail before any new try" % str(e)[:200]
         with _LK:
             R = _rload()
             x = next((y for y in R if y["id"] == rid), None)

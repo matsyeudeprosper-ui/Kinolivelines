@@ -33340,6 +33340,8 @@ def _gig_post(uid, gig):
     if "@" in em:
         try:
             _KMg = __import__("kino_mail")
+            if uid not in ("std", "kino") and _KMg.member_can(uid)[1] in ("test account", "they asked for no emails"):
+                raise RuntimeError("no email for this member")   # 12-17 (owner pt 4): the same consent as his other mail
             _KMg.allow(em)
             _KMg.send_now(em, "Kino : " + head, body)
         except Exception:
