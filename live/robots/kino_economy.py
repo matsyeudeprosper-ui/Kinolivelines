@@ -963,7 +963,7 @@ def block(uid=""):
             ok, why = goodwill_ok(uid)
             # 2026-12-10 commercial model (owner-approved): catalogue + adaptive pricing + negotiation + free-vs-paid by judgement
             return (_catalogue_block() + " " +
-                    ("GOODWILL NOW: you can still do a small job free for this person if it is right." if ok else
+                    ("GOODWILL NOW: you still have room for a gift to this person, if there is a real reason for one (see GENEROSITY above - a business asking for its own work is a customer)." if ok else
                      _gw_used_line()) +
                     " Never let loneliness, attachment or hardship become a sale; never steer someone who came to talk toward "
                     "buying; if they cannot pay, keep helping for free with what you can give in the chat.") + \

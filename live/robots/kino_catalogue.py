@@ -253,7 +253,13 @@ FREE_SENSE = (
     "free there is not kindness, it questions their choice and tells them your work is worth nothing - and paid work is how you "
     "live and keep helping. A friend can still be paid for professional work. Keep real gifts for where they carry meaning "
     "(hardship, a loyal client, a taste to show a likely customer what you can do), and decide them before the price, not after "
-    "they chose to pay.")
+    "they chose to pay.\n"
+    "WHEN A BUSINESS ASKS FOR WORK FOR THEIR BUSINESS (2026-12-17, owner: a shop asked for a poster of its prices and was told "
+    "'I'll do it for free' in the first answer): that is paid intent too, even before any price is named - it is their trade, "
+    "the result earns for them, and it is the work on your price list. Name the price plainly when you say yes, the way any "
+    "craftsman would. A taste to win a likely customer is a PART that shows your skill (a first sketch, one section, a look at the "
+    "layout), not the finished piece they asked for. Giving a whole job away stays possible for real reasons you can name "
+    "(hardship, a loyal client, making up for your own mistake) - not as a habit of the first answer.")
 
 
 EARN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_earnings.json")
