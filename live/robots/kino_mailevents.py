@@ -56,27 +56,7 @@ def receive(headers, raw, secret=None):
         with open(STORE, "a", encoding="utf-8") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
         _C["t"] = 0.0
-    if k in ("bounced", "complained", "failed") and not (k == "bounced" and row["bounce"].lower() == "transient"):
-        _tell(row)
     return 200, "ok"
-
-
-def _tell(row):
-    """2026-12-17 (owner review pt 4: "he must recognize failed execution independently and decide whether a retry or a
-    correction is appropriate"): a mail that bounced, failed or was marked as spam is news for Kino himself - an urge with the
-    facts, so he decides (another address, another channel, a correction, or letting it be). Sent is not delivered."""
-    if any(str(a).lower().startswith("kctest") or "example." in str(a) for a in row.get("to") or []):
-        return
-    what = {"bounced": "BOUNCED - it never reached them (%s)" % (row.get("why") or row.get("bounce") or "permanent"),
-            "failed": "FAILED at the mail service (%s)" % (row.get("why") or "no reason given"),
-            "complained": "was MARKED AS SPAM by the reader - never write to them again"}[row["kind"]]
-    try:
-        import kino_urge as KU
-        KU.add("kino", "YOUR EMAIL to %s, \"%s\", %s. Sent is not delivered: whatever depended on it (an offer, an answer, a "
-                       "delivery) has not reached them - decide what is right now." % (", ".join(row.get("to") or [])[:120],
-                                                                                    row.get("subject") or "", what))
-    except Exception:
-        pass
 
 
 def _rows():
@@ -116,3 +96,31 @@ def stats(days=7, now=None):
             S[r["kind"]] += 1
     S["bounce_rate"] = round(S["bounced"] / S["sent"], 3) if S["sent"] else None
     return S
+
+
+def undelivered_block(days=7, now=None):
+    """2026-12-17 (owner review pt 4: "he must recognize failed execution independently and decide whether a retry or a
+    correction is appropriate"): his emails of the last days that did NOT reach the person (bounced for good, failed at the
+    mail service, or marked as spam), as facts for his desk. Sent is not delivered. '' when there are none."""
+    now = now or time.time()
+    L = []
+    for r in _rows():
+        if now - float(r.get("t") or 0) > days * 86400:
+            continue
+        k = r.get("kind")
+        if k == "bounced" and str(r.get("bounce")).lower() == "transient":
+            continue
+        if k not in ("bounced", "failed", "complained"):
+            continue
+        if all(str(a).endswith("@resend.dev") for a in r.get("to") or [""]):
+            continue                       # the mail service's own test addresses (setup checks), not anyone he wrote to
+        L.append("- %s to %s, \"%s\": %s" % (time.strftime("%d/%m %H:%M", time.gmtime(float(r["t"]))), ", ".join(r.get("to") or [])[:80],
+                                             str(r.get("subject") or "")[:70],
+                                             {"bounced": "BOUNCED, never reached them (%s)" % (r.get("why") or r.get("bounce") or "permanent"),
+                                              "failed": "FAILED at the mail service (%s)" % (r.get("why") or "no reason given"),
+                                              "complained": "they MARKED IT AS SPAM - never write to them again"}[k]))
+    if not L:
+        return ""
+    return ("YOUR EMAILS THAT DID NOT ARRIVE (last %d days, as the mail service reported - sent is not delivered; whatever "
+            "depended on one has not reached that person; you decide what is right: another way to reach them, a correction, "
+            "or letting it be):\n" % days) + "\n".join(L[-8:])

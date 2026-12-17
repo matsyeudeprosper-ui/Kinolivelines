@@ -2022,6 +2022,12 @@ def _mind(person, uid):
             L.append(_sb)
     except Exception:
         pass
+    try:                                       # 12-17 (owner pt 4): his emails that bounced, failed or were marked spam
+        _ub = __import__("kino_mailevents").undelivered_block()
+        if _ub:
+            L.append(_ub)
+    except Exception:
+        pass
     try:                                       # 2026-12-09 (owner #3): where each accepted piece of work stands - produced, accessible,
         import kino_register as KRl            # tested, requirements met, delivered, accepted - and what is missing
         _lt = KRl.ladder_text(limit=6)
