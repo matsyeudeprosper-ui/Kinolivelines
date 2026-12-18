@@ -57,6 +57,11 @@ DEFAULT_CEILINGS = {
     # 2026-12-18 (owner: "a protected $1/day plan-equivalent reading budget for the 48-hour demand acquisition test, within
     # our existing overall budget"): kino_demand reads public requests every 15 min - its own share, taken OUT of inner.
     "demand_usd_day": 1.0,
+    # 2026-12-18 (owner: "Answering leads should be highest priority right now. So allocate enough budget for it, dedicated
+    # budget even so we are not interrupted at all"): the sittings where he answers a public request (agenda apply:) and
+    # carries on with a lead who answered (lead:) - their own ceiling, NOT waiting for the day's total or the jobs room.
+    # Measured: a work sitting ~0.5-1.5 USD; 10 USD = 7+ sittings a day, far above the 3 offers/day he may send.
+    "leads_usd_day": 10.0,
     # 2026-12-08 (owner, after a member's gallery promised "before 18 h" sat blocked at the ceiling): "A promise must be
     # done, don't let the ceiling break that rule for any user." Work a member is waiting for (the jobs lane) may go this
     # far past the point where the engines stop. Members' replies keep their own reserve ABOVE it (they never pay for it).
@@ -124,6 +129,8 @@ def lane_of(src="", tag="", job="", member=False):
         return "edu"
     if src.startswith("kino_board:think"):
         return "planner"           # 2026-12-16: his planner for people's needs - its own share (see planner_usd_day; "plan" is the payer name)            # 2026-12-08: his education has its own protected share (it was booked as work for people)
+    if str(job or "").startswith(("agenda:apply:apply:", "agenda:customer:lead:", "agenda:follow:lead:")):
+        return "leads"             # 2026-12-18: answering leads - its own dedicated share (leads_usd_day)
     if job and job not in ("fairuse", "media"):
         return "jobs"
     if src.startswith("kino_demand:"):
@@ -358,6 +365,9 @@ def _applies(lane, payer):
         edu = float(C.get("edu_usd_day") or 0) + float(C.get("planner_usd_day", 1.0) or 0) + float(C.get("learn_usd_day", 1.5) or 0) + float(C.get("demand_usd_day", 1.0) or 0)   # these shares come out of inner
         if lane == "learn":      # 2026-12-18: its own ceiling only (see learn_usd_day) - the day's total is what starved it
             keys.append(("learn_usd_day", float(C.get("learn_usd_day", 1.5) or 0)))
+            return keys
+        if lane == "leads":      # 2026-12-18: owner's dedicated budget for answering leads - its own ceiling only
+            keys.append(("leads_usd_day", float(C.get("leads_usd_day", 10.0) or 0)))
             return keys
         if lane == "demand":     # 2026-12-18: same rule - its own ceiling only (+ the cash one), the owner's protected 1 USD/day
             keys.append(("demand_usd_day", float(C.get("demand_usd_day", 1.0) or 0)))
@@ -703,7 +713,7 @@ CAP_DEFAULTS = {
     "repeat_window_s": 1800,   # ... inside this window: the next ones wait until the oldest ages out
 }
 REPEAT_LANES = ("inner", "edu", "desk", "analysers")
-LANES = ("talk", "analysers", "jobs", "inner", "edu", "desk", "planner", "learn", "demand")
+LANES = ("talk", "analysers", "jobs", "inner", "edu", "desk", "planner", "learn", "demand", "leads")
 _W = {"5h": 5 * 3600, "24h": 86400, "7d": 7 * 86400}
 _HOLD = {"5h": 1800, "7d": 3 * 3600, "usage": 1800, "rate": 300}     # no readable reset time: look again after this
 # 2026-12-09 (per provider, measured): Codex says "try again at Dec 11th, 2026 8:14 PM." (this machine's local time) - read
@@ -1389,7 +1399,7 @@ def _decide(lane, payer, est, X):
     if X["own"].get("plan", 0.0) >= est > 0:
         return True, None                    # paid for by its own mission's reservation
     m = 1.0 - float(C["margin"])
-    frac = 1.0 / m if lane == "jobs" else float(C["analysers_frac"]) if lane in ("analysers", "edu", "planner", "learn", "demand") else float(C["optional_frac"])
+    frac = 1.0 / m if lane in ("jobs", "leads") else float(C["analysers_frac"]) if lane in ("analysers", "edu", "planner", "learn", "demand") else float(C["optional_frac"])
     for w in ("5h", "24h", "7d"):
         line = float(L[w]) * m * frac
         held = X["other"][w]

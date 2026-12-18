@@ -15,7 +15,7 @@ import json, os, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATES = os.path.join(HERE, "kino_agenda_dates.json")
 FOLLOW_DAYS = 4                      # a proposal with no move for this long wants a (gentle) follow-up - kino_sales' own gap
-RANK = {"customer": 0, "letter": 0, "owed": 1, "money": 2, "deadline": 3, "follow": 4, "bounty": 5, "apply": 6, "strategy": 7, "owner": 8}
+RANK = {"customer": 0, "letter": 0, "owed": 1, "money": 2, "deadline": 3, "follow": 4, "bounty": 5, "apply": 0, "strategy": 7, "owner": 8}
 # 2026-12-09 (owner, "the circle runs by itself"): every row also carries
 #   act  True = he can move it now within his own authority | False = the move is someone else's (wait) | "owner" = only
 #        Matsy may do it (money, signature, commitment) - he asks once, never does it himself

@@ -1,0 +1,19 @@
+PASS apply sitting call -> leads
+PASS lead answered -> leads
+PASS lead follow-up -> leads
+PASS other customer stays jobs
+PASS a mission stays jobs
+PASS the hunt stays demand
+PASS leads ceiling is its own
+PASS leads is a known lane
+PASS agenda_lane apply -> leads
+PASS agenda_lane lead -> leads
+PASS agenda_lane other customer -> jobs
+PASS agenda_lane strategy -> desk
+PASS agenda_job tags a lead sitting
+PASS rank: apply first with customers
+PASS lead goes with jobs+desk closed, no room, day full, night, 3 min gap
+PASS not within the 2 min breath
+PASS leads own ceiling reached -> waits
+PASS daytime, room open: the lead is still first
+18/18 PASS

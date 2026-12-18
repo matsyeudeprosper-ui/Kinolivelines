@@ -806,8 +806,16 @@ AGENDA_STUCK = (" This is my {n}th session on this item and nothing has changed 
 AGENDA_PRO = ("customer", "letter", "owed", "money", "deadline", "follow", "apply", "bounty")
 
 
-def agenda_lane(kind):
+LEAD_GAP_S = 120                                        # 12-18: leads go first - not the 15 min gap of other agenda items
+LEAD_KEYS = ("apply:", "lead:")                       # 12-18 (owner: "answering leads should be highest priority ... dedicated
+                                                        # budget so we are not interrupted at all"): a public request he may answer
+                                                        # (apply:) and a lead's conversation (lead:) ride their own lane
+
+
+def agenda_lane(kind, key=""):
     """the spend-guard lane an agenda item of this kind is gated by and booked to"""
+    if str(key or "").startswith(LEAD_KEYS):
+        return "leads"
     return "jobs" if kind in AGENDA_PRO else "desk"
 
 
@@ -817,7 +825,7 @@ def agenda_job(rec):
     (agenda:customer:c:<client>), not only its kind - a client's whole cost was unattributable ("agenda:customer" for all)"""
     k = str((rec or {}).get("agenda_kind") or "")
     key = str((rec or {}).get("agenda_key") or "")
-    return ("agenda:%s:%s" % (k, key))[:200] if key and agenda_lane(k) == "jobs" else ""
+    return ("agenda:%s:%s" % (k, key))[:200] if key and agenda_lane(k, key) in ("jobs", "leads") else ""
 
 
 _AGC = {"t": 0.0, "rows": []}
@@ -839,18 +847,18 @@ def agenda_pick(now=None, d=None):
     """-> a next_task dict for the most valuable agenda item he can move now, or None. Reads only (marks nothing)."""
     now = now or time.time()
     d = d if d is not None else _load()
-    if now - float(_last_main(d)) < AGENDA_GAP_S:
-        return None
-    if sum(1 for s in d.get("sessions") or [] if s.get("agenda_key") and now - float(s.get("t") or 0) < 86400) >= AGENDA_DAY:
-        return None
+    _gap = now - float(_last_main(d))
+    if _gap < LEAD_GAP_S:
+        return None                                     # 12-18: a lead waits only a short breath after his last sitting
+    _full = sum(1 for s in d.get("sessions") or [] if s.get("agenda_key") and not str(s.get("agenda_key")).startswith(LEAD_KEYS)
+                and now - float(s.get("t") or 0) < 86400) >= AGENDA_DAY      # 12-18: leads never count against the day
     try:
         import kino_spend_guard as SGa
-        _shut = {ln: bool(SGa.closed(ln)) for ln in ("jobs", "desk")}     # review #1: each item by ITS lane (below)
-        if _shut["jobs"] and _shut["desk"]:
+        _shut = {ln: bool(SGa.closed(ln)) for ln in ("jobs", "desk", "leads")}     # review #1: each item by ITS lane (below)
+        if _shut["jobs"] and _shut["desk"] and _shut["leads"]:
             return None
         _wr = SGa.work_room()
-        if _wr.get("blind") or int(_wr.get("steps") or 0) < AGENDA_MIN_STEPS:
-            return None                                 # the room left is kept for the work he owes people
+        _low = bool(_wr.get("blind")) or int(_wr.get("steps") or 0) < AGENDA_MIN_STEPS   # jobs room kept for owed work
     except Exception:
         return None                                     # capacity unknown: the agenda waits (the missions lane still runs)
     night = 1 <= time.gmtime(now + 3600).tm_hour < 7
@@ -860,10 +868,13 @@ def agenda_pick(now=None, d=None):
         act, key, kind = r.get("act"), r.get("key"), r.get("kind")
         if not act or not key or r.get("job"):
             continue
-        if night and kind not in ("customer", "letter", "owed") and not str(key).startswith("apply:demand:"):
+        _lead = str(key).startswith(LEAD_KEYS)
+        if (_full or _low or _gap < AGENDA_GAP_S) and not _lead:
+            continue                                    # the day's agenda / owed-work room: leads have their own (above)
+        if night and kind not in ("customer", "letter", "owed") and not _lead:
             continue                                    # 12-18: their day may be our night (and a fresh public request
                                                         # anywhere in the world is warm for an hour or three - it goes too)
-        if _shut[agenda_lane(kind)]:
+        if _shut[agenda_lane(kind, key)]:
             continue                                    # his optional desk room is used up: professional items still go
         s = seen.get(key) or {}
         mx = 1 if act == "owner" else AGENDA_MAX.get(kind, AGENDA_MAX_N)
@@ -904,7 +915,7 @@ def agenda_pick(now=None, d=None):
             do += AGENDA_STUCK.format(n=n)
         return {"do": do, "project": "my work", "why": "my work agenda: %s - %s" % (kind, str(r.get("what") or "")[:120]),
                 "care": care, "agenda_key": key, "agenda_sig": r.get("sig"), "agenda_n": n, "agenda_kind": kind,
-                "lane": agenda_lane(kind)}
+                "lane": agenda_lane(kind, key)}
     return None
 
 
@@ -3903,7 +3914,7 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             rec["agenda_key"] = str(ch["agenda_key"])[:120]
             if ch.get("agenda_kind"):
                 rec["agenda_kind"] = str(ch["agenda_kind"])[:20]
-                rec["lane"] = agenda_lane(rec["agenda_kind"])
+                rec["lane"] = agenda_lane(rec["agenda_kind"], rec.get("agenda_key"))
         try:                                   # 2026-11-27 (owner, option 3): which brain the desk may use this session
             import robot_warm as _RWd
             _low = str(rec.get("care") or "") in ("wall", "memory", "cards") or any(
