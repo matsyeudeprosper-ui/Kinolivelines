@@ -349,4 +349,43 @@ email - and tried `accept`: refused, "her message was written BEFORE offer versi
   "about 180 words" counted the automatic chat line + footer, the code put "Kino" above the footer's own sign-off
   and QA blamed him for two signatures, and a Portugal business got a Brazilian footer (6 fails). Fixed in 5faa1a88.
 
-*Next: Aroha pays in the Whop sandbox; does Kino see the payment and close the loop?*
+
+## 11. Aroha pays (14:04 UTC) - and what the system did with it
+
+I paid her link the way she would: Whop sandbox checkout, test card, NZ billing. Whop showed NZ$70.00, the
+description "PLANS-01 Brackenridge Web Care Ltd - Fix Care plans page ...", tax inside the price (GST 9.13), and a
+"buying on behalf of a company" box. Payment complete; kino_whop booked it within a minute (net 54.58 NZD after
+GST and fees, sandbox ledger only).
+
+- **Finding 17 - a test client's payment never reached the deal.** The deal sync read real (production) payments
+  only, so the deal stayed `invoiced` and his agenda still said "they said yes": every test journey stopped one
+  step before the end, and he could have chased a client who had paid. Fix f451deb5: sandbox payments of links made
+  for a test payer close the deal, marked `test_money`, booked real=False (never income, wallet, tax or domains).
+- **Finding 18 - email handover could never be "completed".** The deal then said paid, but work=accepted, and the
+  job said "deposit_paid - the work still has to be delivered". Causes: `complete()` demanded work=delivered, which
+  only a live-site check can set (impossible for code the client deploys); and each price edit sent "agreed" and
+  threw the delivered job back (4 times today). Fix eadd6b07: on an agreed deal the client's own written
+  confirmation closes delivered + requirements + accepted (the ladder already allowed it); the job follows the
+  deal; a price edit cannot move a finished job backward.
+
+## 12. Kino closes the job (14:37-14:41 UTC, 18 steps)
+
+What he did, in order: looked for the files, read her mail, read the live page source, tried a phone-width look
+(could not resolve the address from his viewer), then drafted this - not sent:
+
+> Thank you for the payment. I read the source of .../plans.html as it is online right now ... Could Sam reload
+> the page on his phone ... and tell me whether the three cards fit ...
+
+The draft was **held back** before sending; he then re-read the thread, saw that Aroha had already confirmed Sam's
+phone and iPad test, and recorded `completed` with her words. Register now: deal `paid`, work `completed`, ladder
+delivered + requirements_met + accepted (judged by the customer); job `paid`, same story.
+
+### Review of 12
+- **Good:** he checked the live page himself before closing, and recorded completion only on the client's own words.
+- **Finding 19 - he nearly asked her to test a THIRD time.** The paid-but-not-completed agenda item ("owed") pushed
+  him to re-verify, and his first draft ignored her two confirmations. The hold caught it; the root (two records
+  telling different stories) is what eadd6b07 removes - with one story, a paid + completed deal is not "owed" work.
+- **Open:** no "payment received, thank you" note. He had told her "you'll only hear from me if something looks
+  off", so silence is consistent - but a receipt acknowledgement is what most businesses expect. Watching, not fixing.
+
+*Next: Monday-style follow-up - Aroha comes back with the WPForms job (recurring business).*
