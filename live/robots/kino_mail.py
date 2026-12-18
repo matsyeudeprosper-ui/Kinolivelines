@@ -875,7 +875,11 @@ def _when(x):
     if w is not None:
         return w
     try:
-        w = email.utils.parsedate_to_datetime(x["date"]).timestamp()
+        _dt = email.utils.parsedate_to_datetime(x["date"])
+        if _dt.tzinfo is None:                     # 12-18 (mail test): "-0000" (RFC 5322: UTC, origin unknown) parses naive -
+            import datetime as _dtm                # read as the server's local time it put a letter 6 h in the future, so
+            _dt = _dt.replace(tzinfo=_dtm.timezone.utc)    # "they are waiting" stayed true after his answer
+        w = _dt.timestamp()
     except Exception:
         try:
             w = time.mktime(time.strptime(os.path.basename(x["file"])[:15], "%Y%m%d_%H%M%S"))

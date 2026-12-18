@@ -758,7 +758,7 @@ def _memory_call(d, now):
 
 def _last_main(d):
     """when the main lane last started (lab sessions run in their own lane)"""
-    return max([float(x["t"]) for x in d.get("sessions") or [] if x.get("care") not in ("lab", "missions", "quick")] or [0])
+    return max([float(x["t"]) for x in d.get("sessions") or [] if x.get("care") not in ("lab", "missions", "quick", "replies")] or [0])   # 12-18: replies = own lane too
 
 
 # 2026-12-09 (owner, "the professional circle runs by itself - nobody pushes it"): the top actionable item of his work agenda
@@ -853,6 +853,14 @@ def agenda_pick(now=None, d=None):
         do = AGENDA_TASK.format(kind=kind, what=str(r.get("what") or "")[:200], why=str(r.get("why") or "")[:300],
                                 next=str(r.get("next") or "")[:400])
         care = "agenda"
+        if str(key).startswith("c:") and "@" in str(key):   # 12-18 (mail test: 3 of his 5 steps went to finding her letter
+            try:                                        # in the inbox): a letter or a customer by email - the whole exchange
+                import kino_mail as KMl                 # comes with the item
+                _th = KMl.thread_with(str(key)[2:], n=6, chars=2500)
+                if _th:
+                    do += "\n\nTHE LETTERS WITH THEM (already read for you - no need to look them up):\n" + _th[:9000]
+            except Exception:
+                pass
         if kind == "bounty":
             try:
                 import kino_bounty as KBa
@@ -1353,6 +1361,8 @@ def replies_due(now=None):
 
     def live(x):
         w = str(x.get("who") or "").lower()
+        if x.get("where") == "email":
+            return False                       # 12-18: a letter has ONE owner - his work agenda ("letter" item, jobs lane)
         if re.search(r"kinoverse26@|@kinoverseai\.com|dmarc|invitations?@|no-?reply|notifications?@|mailer|linkedin\.com|"
                      r"@updates\.|@marketing\.|newsletter", w):
             return False                       # himself, robots and newsletters are not people who answered him
@@ -1372,6 +1382,12 @@ def reply_now(now=None):
     now = now or time.time()
     if _BUSY["rep"]:
         return False
+    try:                                       # 12-18 (mail test): the lane is booked to his desk share - when that share is
+        import kino_spend_guard as SGr         # closed the sitting would be refused at step 1 (and used to eat the notification)
+        if SGr.closed("desk"):
+            return False
+    except Exception:
+        pass
     last = max([float(x["t"]) for x in _load().get("sessions") or [] if x.get("care") == "replies"] or [0])
     return now - last >= 120 and bool(replies_due(now))
 
@@ -1381,7 +1397,8 @@ def reply_task(now=None):
     # 14/11 (watch): letting elarigent's closing 'thanks' rest left it pending - the lane woke him every 2 min for it (12
     # sessions in 25 min, likes repeated). A notification he picked up is handled, whatever he chose to do with it
     _keys = [str(x.get("url") or x.get("text"))[:300] for x in D]
-    _mut(lambda dd: dd.__setitem__("rep_seen", ((dd.get("rep_seen") or []) + _keys)[-500:]))
+    # 12-18 (mail test): marked handled only once the sitting really ran (session end, below) - a refused sitting ate them
+    _mut(lambda dd: dd.__setitem__("rep_claim", _keys))
     lines = ["- %s on %s, %s ago: \"%s\" (url = %s)" % (
         x.get("who"), x.get("where"), "%d min" % ((time.time() - float(x.get("t") or 0)) / 60), str(x.get("text") or "")[:400],
         x.get("url")) for x in D]
@@ -1747,7 +1764,7 @@ Answer ONE JSON object per step and nothing else:
  "to": "address (email)", "subject": "...", "body": "...", "covers": "email: ids [i...] of letters your other work prepared for them that this one now says", "drop": "email: ids of prepared letters no longer needed", "what": "what you ask for (ask) / your proposal in one line (propose)",
  "why": "why (ask) / the case for it, plainly, with what it would take and what it could bring (propose)",
  "q": "search words (search)", "url": "a web address (fetch / browse open)", "start": "for a long page: the character to continue from (fetch)",
- "do": "browse: open|click|type|scroll|read|links|back|shot", "target": "browse: the text of what to click, or a CSS selector (click/type)",
+ "do": "browse: open|click|type|scroll|read|links|source (the page's code: HTML + linked CSS/JS addresses, \"start\" for more)|back|shot", "target": "browse: the text of what to click, or a CSS selector (click/type)",
  "site": "allow_site: the website you need to SEND on (sign up, post, submit)", "what": "allow_site: exactly what you will send there",
  "repo": "publish: the GitHub repository name", "files": "publish: optional list of file names in that folder (default: all)",
  "id": "lead/goal: which one (to update)", "status": "lead: idea|tried|waiting|won|lost|dropped", "next": "lead: the next step",
@@ -4338,6 +4355,12 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         except Exception:
             pass
         try:                                       # 2026-11-22: a round with people = what was waiting has been read
+            if str(rec.get("care") or "") == "replies":
+                def _rc(dd, ran=bool(rec.get("steps"))):
+                    k = dd.pop("rep_claim", None) or []
+                    if ran:
+                        dd["rep_seen"] = ((dd.get("rep_seen") or []) + k)[-500:]
+                _mut(_rc)
             # 12-18 (email-client test): a sitting the ceiling refused before its first step read nothing - marking the
             # waiting people "seen" then dropped a new client's letter for good. Only a sitting that really ran marks them.
             if rec.get("steps") and (str(rec.get("care") or "") == "friends" or "people" in str(rec.get("do") or rec.get("task") or "")[:60].lower()):

@@ -27,7 +27,7 @@ def deliver(frm, subject, text):
         raise SystemExit("refused: %s is not a sandbox address" % a)
     now = time.time()
     mid = "<sim%d.%s@%s>" % (int(now * 1000), os.getpid(), a.split("@")[1])
-    date = email.utils.formatdate(now, localtime=False)
+    date = email.utils.formatdate(now, localtime=False, usegmt=True)
     item = {"id": mid[-60:], "from": frm, "subject": subject, "date": date, "text": " ".join(text.split())[:4000], "t": now,
             "auth_gmail": False, "text_lines": text[:6000], "auth": ""}
     fn = os.path.join(KM.WORLD, "inbox", "%s_%s.txt" % (time.strftime("%Y%m%d_%H%M%S"), re.sub(r"\W+", "", mid)[-12:]))

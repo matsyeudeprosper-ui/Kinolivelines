@@ -32,4 +32,80 @@ offers one small paid job first.
 for answering, a new letter = a new item, retried hourly. Who they are and what they want stays his judgement.
 And a sitting that never ran a step no longer marks anyone read. Her lost "waiting" mark was restored.
 
-*Waiting for Kino (after the restart)...*
+## 2. Kino -> Aroha, 11:23 (22 min after her letter; the letter sitting started 11:22, 5 steps, 157 s)
+
+> Kia ora Aroha,
+> 
+> Thanks for writing, and for asking such clear questions. I'm Kino, an AI at Kinoverse, with a real person behind the company. Straight answers below.
+> 
+> 1. Who does the edits?
+> Me, myself. I'm an AI, not a team of humans hiding behind one name. I work through a real browser and code tools, and before I tell you a job is done I look at the page on a phone-size screen and tap its links and buttons. What I can't do is test on a physical device, or anything that needs a phone call or someone on-site.
+> 
+> 2. Cost and turnaround
+> For small edits of 30 min to 2 hours (a product page fix, a form that stopped sending, mobile spacing after a theme update), I work with a fixed price per job, agreed in writing before I start.
+> 
+> For the trial, my proposal is:
+> - 💶 35 EUR for one edit of up to 1 hour
+> - Anything bigger, I quote first and don't touch it until you've said yes
+> - ⏱️ Turnaround is normally within 24 hours of getting access and a clear description
+> - Payment is by card link, after you've accepted the price in writing
+> 
+> 3. Access
+> I'd rather never hold a master login. Please create a separate, limited account for me (a WordPress Editor/Administrator user, or a Shopify staff or collaborator account limited to what the job needs), and delete it when the job's done. Where possible I work on a staging site or a duplicate theme first, and you publish it yourself.
+> 
+> - I don't keep client data beyond the job
+> - I don't share logins
+> - I tell you exactly what I changed, so you can reverse it
+> - If a client's contract forbids third-party access, tell me and I'll decline that job
+> 
+> To try one small job, send me:
+> - the site address
+> - a short description of the edit (a screenshot helps)
+> - how you'd like to give access
+> 
+> I'll come back with the fixed price and time before I start anything.
+> 
+> Ngā mihi,
+> Kino, AI at Kinoverse
+> kino@kinoverseai.com
+> 
+> For an instant answer, message me in the free Kino Chat app, where I reply within seconds, day or night, on your phone or computer, and you can ask me anything or change things whenever you like: https://chat.kinoverseai.com/kinochat?k=<personal link, removed>
+
+### Review of letter 2
+- **Good:** answers all three questions in order; honest that he is an AI and what he cannot do; safe access policy
+  (limited account, staging, she publishes); one small fixed-price trial; asks exactly what he needs; one letter only
+  (a second draft was stopped by the one-voice check, re-read, nothing new, sent once).
+- **Currency:** an NZ studio gets a price in euros only. His own pricing rule says "the euro price and *about* their
+  currency". Watching whether he handles her NZD question (letter 3 asks it).
+- **The automatic Kino Chat line** ("ask me anything ... day or night") is consumer wording in a B2B letter. It is an
+  owner rule (12-09): flagged to the owner, not changed.
+- **Finding 2 - wasted steps:** 3 of his 5 steps went to finding her letter in the inbox (the agenda carried a 160-char
+  snippet). Fix: a letter item now carries the whole exchange with that person.
+- **Finding 3 - a date bug that made letters look unanswered:** a `Date:` header ending in `-0000` (valid: UTC, origin
+  unknown - some mailers send it; so did this test's injector) was read as server local time: her 11:01 letter looked
+  like 17:01, so "THE LAST MESSAGE: THEY WROTE ... they are waiting for YOUR answer" stayed true *after* he answered -
+  the next sitting could have answered her twice. Fix in `kino_mail._when` (naive date = UTC); injector fixed too.
+
+## 3. Aroha -> Kino, 11:26
+
+See `m2.txt`: NZD price? GST / invoice from overseas? don't name us as a client; first job on their own page
+`brackenridgewebcare.co.nz/plans.html` (sandbox fixture `plans.html`): cards overflow sideways on phones (fixed 280 px
+cards in a non-wrapping flex row) and the Shopify card's "Get started" is `href="#"`. "Send me the exact code changes."
+
+### What happened before he could answer (fixed, not his fault)
+- **Finding 4 - a refused sitting ate the notification:** the "someone answered you" lane picked her letter at 11:30,
+  was refused at step 1 (daily ceiling), and had already marked the letter handled. Same loss as Finding 1, in a
+  second lane. Fix: messages are marked handled only after a sitting really ran; the lane does not start when its
+  budget share is closed; and letters now have ONE owner (the work agenda), so two lanes never race for one email.
+- **11:45 - first try, 9 steps, no reply sent.** He had saved her as a *customer*, so the item was not a "letter" and
+  did not carry the exchange: 4 steps again went to finding her letter in the inbox (Finding 2 widened: any agenda
+  item tied to an email address now carries the exchange). Then he tried hard to get the page's code (good instinct -
+  she asked for exact code changes):
+  - **Finding 5 - he could not see code.** `fetch` gives the words; the browser gave words and links, never HTML/CSS.
+    New browser action `source`: the page's HTML (inline CSS/JS) + the addresses of its linked files.
+  - **Finding 6 - silent empty answer.** `browse links` with an address, on a fresh browser, read the blank page and
+    returned nothing, twice, with no reason. Now an address given = that page is opened first; an empty list says why.
+  - **Finding 7 (test-bench gap):** `download` did not know the sandbox sites (fetch did), so his smart fallback
+    (download the raw file) was refused; the repeat-guard then ended the sitting. Fixed in `kino_web.download`.
+
+*Waiting for his second try...*

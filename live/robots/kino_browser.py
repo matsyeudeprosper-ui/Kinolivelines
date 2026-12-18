@@ -202,6 +202,10 @@ class Browser:
         if j.get("act"):                         # what this step IS on the site (a kino_site_rules code), kept until changed
             self.intent = str(j.get("act")).strip().lower()
         try:
+            u = str(j.get("url") or "").strip()     # 12-18 (mail test: "links" with a url on a fresh browser read about:blank
+            if a in ("read", "links", "source", "scroll", "shot") and u and u.rstrip("/") != (p.url or "").rstrip("/"):
+                p.goto(u, wait_until="domcontentloaded")   # and came back empty twice): a url given = that page first
+                self._settle()
             if a == "open":
                 p.goto(str(j.get("url") or ""), wait_until="domcontentloaded")
                 self._settle()
@@ -225,7 +229,24 @@ class Browser:
                 return self._view(12000)
             if a == "links":
                 L = p.eval_on_selector_all("a[href]", "els => els.slice(0, 80).map(e => (e.innerText || '').trim().slice(0, 70) + ' -> ' + e.href)")
-                return "\n".join(x for x in L if x.strip(" ->"))[:6000]
+                return ("\n".join(x for x in L if x.strip(" ->"))[:6000]
+                        or "no links on the page open now (%s)" % (p.url or "nothing open - open a page first"))
+            if a == "source":                    # 12-18 (mail test: a web studio asked for "the exact code changes" - he could
+                # read a page's words and links, never its code): the page's HTML as served now (inline styles and scripts
+                # included) plus the addresses of its linked stylesheets/scripts (open those with fetch); long pages by "start"
+                try:
+                    st = max(0, int(j.get("start") or 0))
+                except Exception:
+                    st = 0
+                h = p.content()
+                ext = p.eval_on_selector_all("link[rel=stylesheet][href], script[src]",
+                                             "els => els.slice(0, 30).map(e => e.href || e.src)")
+                part = h[st:st + 12000]
+                more = (" ... (%d of %d characters - continue with \"start\": %d)" % (st + len(part), len(h), st + len(part))
+                        if st + len(part) < len(h) else "")
+                return ("SOURCE of %s (characters %d-%d of %d)%s\n%s%s" % (
+                    p.url, st, st + len(part), len(h),
+                    ("\nlinked files: " + " | ".join(ext)) if ext else "", part, more))
             if a == "back":
                 p.go_back()
                 return self._view()
@@ -234,7 +255,7 @@ class Browser:
                 os.makedirs(os.path.dirname(fn), exist_ok=True)
                 p.screenshot(path=fn)
                 return "screenshot saved: %s" % fn
-            return "unknown browser action (open, click, type, scroll, read, links, back, shot)"
+            return "unknown browser action (open, click, type, scroll, read, links, source, back, shot)"
         except Exception as e:
             return "browser: %s" % str(e).split("\n")[0][:300]
 

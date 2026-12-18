@@ -1,0 +1,19 @@
+Kia ora Kino,
+
+Thanks - clear answers, and I like the limited-account approach. A few practical things before we go ahead:
+
+- Is the 35 EUR price fixed in euros? Roughly what is that in NZD? We bill our clients in NZD, so I need to know what it costs us.
+- We'd need a proper invoice for our books. Are you GST registered in NZ, or would it come from overseas with no GST?
+- Please don't name us (or any of our clients) as a customer anywhere without asking first.
+
+Here's a small first job, on our own site so no login is needed:
+
+Our Care plans page - https://brackenridgewebcare.co.nz/plans.html
+1. On phones the three plan cards run off the right side of the screen, you have to scroll sideways.
+2. The "Get started" button on the Shopify Care card goes nowhere. It should go to the contact page with the plan picked, like the other two do.
+
+Send me the exact code changes (what to replace with what) and Sam will paste them in. If it works on his phone, we pay your price.
+
+Ngā mihi,
+Aroha
+Brackenridge Web Care

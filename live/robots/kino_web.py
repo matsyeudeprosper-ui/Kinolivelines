@@ -81,10 +81,11 @@ def _text(h):
 def download(url, path, cap=20_000_000):
     """a public file saved as it is (bytes) - reading only; path already checked by the caller"""
     url = str(url or "").strip()
-    if not _public(url):
+    _sb = _sandbox(url)                    # 12-18 (mail test): a sandbox address downloads from the fixture, like fetch does
+    if not _sb and not _public(url):
         raise ValueError("not a public web address")
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with _OPENER.open(req, timeout=60) as r:
+    req = urllib.request.Request(_sb or url, headers={"User-Agent": UA})
+    with (urllib.request.urlopen(req, timeout=60) if _sb else _OPENER.open(req, timeout=60)) as r:
         data = r.read(cap + 1)
     if len(data) > cap:
         raise ValueError("file larger than %d MB" % (cap // 1_000_000))
