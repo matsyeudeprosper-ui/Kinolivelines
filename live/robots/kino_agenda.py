@@ -81,7 +81,9 @@ def items(now=None):
         for c in KR.warm(10, now):
             _warm_mail.add(str(c.get("email") or "").lower())
             _th, _we = _T.get(str(c.get("email") or "").lower(), (0.0, 0.0))
-            if c["bucket"] in ("interested", "negotiations") and _we > _th > 0:
+            # 2026-12-18 (mail sim): "accepted" too - after a yes, his own letter last (access asked, job confirmed) means the
+            # ball is with them; the work itself he owes is its own "owed" item, so nothing is lost by waiting here
+            if c["bucket"] in ("interested", "negotiations", "accepted") and _we > _th > 0:
                 # 2026-12-09 (watch: a customer shown as "they answered you" while his offer of 00:13 waited for them)
                 quiet = now - _we >= FOLLOW_DAYS * 86400
                 _row(R, "follow", c["name"], _we, "your last email is with them (%s ago), they have not answered it yet" % _ago(_we, now),

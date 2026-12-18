@@ -1937,6 +1937,17 @@ def customers(now=None):
             r["stage"] = st
         if p.get("notes"):
             r["notes"] = (r["notes"] + " | " + p["notes"])[-900:]
+    # 2026-12-18 (mail sim, Aroha): the prospect's stage stayed "won" after her deal was paid AND completed, so his agenda
+    # showed "they said yes" for ever and opened a sitting at each new letter. The deals are the money/work truth: a client
+    # whose every deal is finished (paid + work completed, or cancelled / refunded) is a completed customer, whatever the
+    # prospect card still says; one open deal (a new job) puts them back in the conversation.
+    _all_done = {}
+    for x in _deals().get("deals") or []:
+        em = _deal_email(x)
+        if not em:
+            continue
+        done = (x.get("status") == "paid" and x.get("work") == "completed") or x.get("status") in ("cancelled", "refunded")
+        _all_done[em] = _all_done.get(em, True) and done
     for k, r in rows.items():
         opted = bool(r["email"]) and (r["email"] in O["emails"] or r["email"].split("@")[-1] in O["domains"])
         r["optout"] = opted
@@ -1950,7 +1961,7 @@ def customers(now=None):
         elif r["stage"] == "replied":
             r["bucket"] = "interested"
         elif r["stage"] in ("won", "delivered"):
-            r["bucket"] = "completed" if r["stage"] == "delivered" else "accepted"
+            r["bucket"] = "completed" if r["stage"] == "delivered" or _all_done.get(r["email"]) else "accepted"
         elif r["stage"] in ("contacted", "opened", "followed_up") and now - r["last"] < COLD_DAYS * 86400:
             r["bucket"] = "awaiting_reply"
         elif r["lost_by"] and r["stage"] in ("found", "checked", "preview"):
