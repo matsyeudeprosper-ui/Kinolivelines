@@ -15,7 +15,7 @@ import json, os, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATES = os.path.join(HERE, "kino_agenda_dates.json")
 FOLLOW_DAYS = 4                      # a proposal with no move for this long wants a (gentle) follow-up - kino_sales' own gap
-RANK = {"customer": 0, "owed": 1, "money": 2, "deadline": 3, "follow": 4, "bounty": 5, "apply": 6, "strategy": 7, "owner": 8}
+RANK = {"customer": 0, "letter": 0, "owed": 1, "money": 2, "deadline": 3, "follow": 4, "bounty": 5, "apply": 6, "strategy": 7, "owner": 8}
 # 2026-12-09 (owner, "the circle runs by itself"): every row also carries
 #   act  True = he can move it now within his own authority | False = the move is someone else's (wait) | "owner" = only
 #        Matsy may do it (money, signature, commitment) - he asks once, never does it himself
@@ -228,6 +228,30 @@ def items(now=None):
         R.extend(KS.agenda_rows(now))
     except Exception as e:
         blind.append("strategy (%s)" % str(e)[:60])
+    try:
+        # 2026-12-18 (owner's email-client test: a fictional studio wrote to ask for paid work; her letter went to his optional
+        # "time with people" desk sitting, which the day's desk ceiling refused - and that refused sitting still marked her as
+        # read: she would never have been answered). A person who wrote to him directly and waits is professional duty, not
+        # optional desk time: each such letter is its own agenda row (jobs lane, any hour, a new letter = a new sig). Who
+        # they are - a friend, a question, someone who wants to buy - is HIS judgement when he reads it, never decided here.
+        import kino_online as KONa
+        _have = set(r.get("key") for r in R) | set("c:" + m for m in _warm_mail)
+        for x in KONa.pending(72):
+            if x.get("where") != "email":
+                continue                   # public replies (social) stay in his time with people
+            a = str(x.get("who") or "").lower().strip()
+            k = "c:" + a
+            if not a or k in _have:
+                continue
+            _have.add(k)
+            t = float(x.get("t") or now)
+            _row(R, "letter", "%s (email)" % a, t,
+                 "they wrote to you %s ago and wait for your answer: \"%s\"" % (_ago(t, now), str(x.get("text") or "")[:160]),
+                 "read their whole letter (look in your mailbox) and answer them as they need it - you judge who they are and "
+                 "what they want; if they ask for work: what you would do, price, what you need from them, when",
+                 True, k, "letter:%d" % int(t))
+    except Exception as e:
+        blind.append("letters waiting (%s)" % str(e)[:60])
     R.sort(key=lambda r: (RANK.get(r["kind"], 9), float(r["t"]) if r["kind"] in ("owed", "deadline") else -float(r["t"] or 0)))
     return R, blind
 

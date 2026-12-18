@@ -766,7 +766,7 @@ def _last_main(d):
 # room. Each item keeps its last session (kino_work.json agenda_seen {key: {t, sig, n}}): it comes back only when it CHANGED
 # (a new sig) or its retry time passed; after AGENDA_MAX sessions on the same unchanged item it waits for a change (the last
 # try is told to find out what blocks it). A mission's own work stays in the missions lane.
-AGENDA_RETRY_H = {"customer": 4, "owed": 3, "money": 24, "deadline": 12, "follow": 48, "bounty": 3, "apply": 24, "strategy": 48,
+AGENDA_RETRY_H = {"customer": 4, "letter": 1, "owed": 3, "money": 24, "deadline": 12, "follow": 48, "bounty": 3, "apply": 24, "strategy": 48,
                   "owner": 72}
 AGENDA_MAX = {"owner": 1, "strategy": 2}            # others: AGENDA_MAX_N
 AGENDA_MAX_N = 4
@@ -783,7 +783,7 @@ AGENDA_STUCK = (" This is my {n}th session on this item and nothing has changed 
 # 2026-12-09 (review #1): professional items (a customer, owed work, money, a deadline, a follow-up, an application, a paid
 # bounty) are work that earns or that he owes - they are gated by and booked to the protected JOBS lane, never by the optional
 # desk allowance. Only his optional items (his strategy review, reminders for Matsy) stay on the desk lane.
-AGENDA_PRO = ("customer", "owed", "money", "deadline", "follow", "apply", "bounty")
+AGENDA_PRO = ("customer", "letter", "owed", "money", "deadline", "follow", "apply", "bounty")
 
 
 def agenda_lane(kind):
@@ -837,7 +837,7 @@ def agenda_pick(now=None, d=None):
         act, key, kind = r.get("act"), r.get("key"), r.get("kind")
         if not act or not key or r.get("job"):
             continue
-        if night and kind not in ("customer", "owed"):
+        if night and kind not in ("customer", "letter", "owed"):     # 12-18: their day may be our night
             continue
         if _shut[agenda_lane(kind)]:
             continue                                    # his optional desk room is used up: professional items still go
@@ -4338,7 +4338,9 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
         except Exception:
             pass
         try:                                       # 2026-11-22: a round with people = what was waiting has been read
-            if str(rec.get("care") or "") == "friends" or "people" in str(rec.get("do") or rec.get("task") or "")[:60].lower():
+            # 12-18 (email-client test): a sitting the ceiling refused before its first step read nothing - marking the
+            # waiting people "seen" then dropped a new client's letter for good. Only a sitting that really ran marks them.
+            if rec.get("steps") and (str(rec.get("care") or "") == "friends" or "people" in str(rec.get("do") or rec.get("task") or "")[:60].lower()):
                 import kino_online as KONs
                 KONs.mark_seen(time.time() - float(rec.get("s") or 0))
         except Exception:
