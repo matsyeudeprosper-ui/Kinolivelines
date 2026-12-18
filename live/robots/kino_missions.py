@@ -3130,8 +3130,34 @@ def _order(D, now=None):
     # job's wait is short - a job ready for AGE_S or more competes on its waiting time, so a stream of paid jobs never
     # starves an accepted free one (a catalogue test sat ready 50 min while 4 sittings went to paid jobs)
     late = lambda m: now - float(m["next_t"]) >= AGE_S
-    return sorted(D, key=lambda m: (not soon(m), float(m.get("by") or 0) if soon(m) else 0,
+    # 2026-12-18 (owner: "users will run back to where it can be done immediately"; measured 12-17: a real person's job waited
+    # an hour while test accounts' older jobs took the missions lane, every 5 minutes): a real person's job always goes before
+    # a test account's job; inside each group the order is as before
+    return sorted(D, key=lambda m: (_is_test(m), not soon(m), float(m.get("by") or 0) if soon(m) else 0,
                                     not (m.get("paid") or late(m)), m["next_t"]))
+
+
+def _is_test(m):
+    try:
+        return bool(__import__("kino_state").is_test_uid(m.get("uid") or ""))
+    except Exception:
+        return False
+
+
+SITTING_NEED = 15      # 12-18: calls a test sitting must have room for before it opens (a sitting uses ~1-17)
+
+
+def with_room(D):
+    """12-18: the due jobs a sitting could serve right now - a real person's job while their work count has room, a test
+    account's job only with room for a whole sitting. Used by the claim AND by the lane's start check (kino_work), so a
+    sitting never starts only to find nothing it may take (12-17: 141 such empty starts in 11 h)"""
+    try:
+        import robot_warm as _RWq
+        real = _RWq.bg_room(test=False)
+        test = _RWq.bg_room(test=True, need=SITTING_NEED)
+    except Exception:
+        return list(D)
+    return [m for m in D if (test if _is_test(m) else real)]
 
 
 AGE_S = 1800
@@ -3188,16 +3214,9 @@ def session_open(split=False):
     free jobs (not held by another sitting, not waiting on an unfinished job of theirs); split=True (a second sitting can run)
     -> it takes the first half, so the second sitting can work the same person's other jobs side by side.
     The person stays the sitting's privacy screen: it never sees or touches anyone else's jobs."""
-    D = _order(due())
-    try:                                       # 2026-12-16 (owner: 69% of mission sittings were empty - their first call was
-        import robot_warm as _RWq              # refused by the hourly background quota): a job no call could serve now is
-        import kino_state as _KSq              # not claimed; it stays due and is taken when room comes back
-        if not _RWq.bg_room(test=False):
-            D = []
-        elif not _RWq.bg_room(test=True):
-            D = [m for m in D if not _KSq.is_test_uid(m.get("uid") or "")]
-    except Exception:
-        pass
+    # 2026-12-16 (owner: 69% of mission sittings were empty - their first call was refused by the hourly background quota): a
+    # job no call could serve now is not claimed; it stays due and is taken when room comes back (12-18: with_room)
+    D = _order(with_room(due()))
     now = time.time()
     tok = _sit_token()
 

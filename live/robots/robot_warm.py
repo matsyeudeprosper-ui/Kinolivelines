@@ -331,6 +331,10 @@ def _budget_ok(log=None):
     cap = BG_MAX_PER_HOUR * {"test": BG_TEST_SHARE, "inner": BG_INNER_SHARE, "hunt": BG_HUNT_SHARE}.get(_c, 1)
     if _c == "hunt":
         return n < BG_MAX_PER_HOUR and _n_work(now) < cap and fails < BG_FAIL_PAUSE[0]
+    if _c == "work":                         # 2026-12-18 (owner: "users will run back to where it can be done immediately";
+        # measured 12-17: a real person's job waited an hour while his inner engines and test accounts filled the shared
+        # count): a real person's work is counted against work + hunt calls only - inner life and tests give way to it
+        return _n_work(now) < BG_MAX_PER_HOUR and fails < BG_FAIL_PAUSE[0]
     return n < cap and fails < BG_FAIL_PAUSE[0]
 
 
@@ -370,7 +374,7 @@ def call_class(log=None):
     return "inner"
 
 
-def bg_room(test=False, hunt=False):
+def bg_room(test=False, hunt=False, need=0):
     """2026-12-16 (owner: 83 empty mission sittings - 'Kino should know whether a job is actionable before allocating
     resources'): is there room in the hourly background quota right now - for a test account's work (test=True, its share)
     or for anyone. Read before a sitting claims its jobs, so a sitting never opens only to have its first call refused."""
@@ -379,8 +383,12 @@ def bg_room(test=False, hunt=False):
         n = sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2])
         fails = sum(1 for h in _HIST if not h[1] and now - h[0] < BG_FAIL_PAUSE[1])
     if hunt:                                 # 12-17: the hunt gives way to people's work, not to his inner engines
-        return n < BG_MAX_PER_HOUR and _n_work(now) < BG_MAX_PER_HOUR * BG_HUNT_SHARE and fails < BG_FAIL_PAUSE[0]
-    return n < BG_MAX_PER_HOUR * (BG_TEST_SHARE if test else 1) and fails < BG_FAIL_PAUSE[0]
+        return n + need < BG_MAX_PER_HOUR and _n_work(now) + need < BG_MAX_PER_HOUR * BG_HUNT_SHARE and fails < BG_FAIL_PAUSE[0]
+    if not test:                             # 12-18: a real person's work - the same count _budget_ok uses for it (work + hunt)
+        return _n_work(now) + need < BG_MAX_PER_HOUR and fails < BG_FAIL_PAUSE[0]
+    # 12-18 (measured 12-17: 39 test sittings opened with room and were refused halfway, 1-16 calls lost each): a test
+    # sitting opens only with room for a whole sitting (need), else it waits without spending
+    return n + need < BG_MAX_PER_HOUR * BG_TEST_SHARE and fails < BG_FAIL_PAUSE[0]
 
 
 def budget_state():

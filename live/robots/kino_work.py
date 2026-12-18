@@ -936,6 +936,10 @@ def mission_now(now=None):
         except Exception:
             pass
         _D = KMIS.due(now)
+        try:                                   # 12-18: only jobs a sitting may claim now (12-17: 141 starts that claimed nothing)
+            _D = KMIS.with_room(_D)
+        except Exception:
+            pass
         if not _D:
             return False
     except Exception:
@@ -1064,7 +1068,7 @@ def mission2_now(now=None):
         held = set(_held_jobs())
         _d = KMIS._load()
         claimed = set(KMIS._live_claims(_d, now))      # 12-12 (owner point 4): claims are per job - the same person's
-        D = [m for m in KMIS.due(now) if m["id"] not in held and m["id"] not in claimed and not KMIS._waits_on(m, _d)]
+        D = [m for m in KMIS.with_room(KMIS.due(now)) if m["id"] not in held and m["id"] not in claimed and not KMIS._waits_on(m, _d)]
         if not D:
             return False
     except Exception:
