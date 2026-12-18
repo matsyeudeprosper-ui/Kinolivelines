@@ -389,3 +389,95 @@ delivered + requirements_met + accepted (judged by the customer); job `paid`, sa
   off", so silence is consistent - but a receipt acknowledgement is what most businesses expect. Watching, not fixing.
 
 *Next: Monday-style follow-up - Aroha comes back with the WPForms job (recurring business).*
+
+## 13. Aroha pays and brings the next job (email, m6)
+
+Aroha's email (`m6.txt`): payment receipt, go-ahead on the Harbourview Dental WPForms job (form stopped sending to
+reception@ around 2 Dec, after a PHP change), a choice between an Editor login or guiding Sam, and a question about
+a monthly deal.
+
+Kino's reply (2 steps, 135 s), in short:
+- thanked her for the payment (this answers the "payment received" open point from 12, naturally, in the reply);
+- restated the job at 70 NZD fixed;
+- asked for temporary Administrator access (an Editor login cannot reach the settings he needs), with guiding Sam
+  as the other way;
+- plan, 24 h turnaround, nothing over budget without a written yes;
+- monthly plan: 70 NZD per fix up to about 1 h, one combined payment link at month end, a block of hours later.
+
+### Review of 13
+- **Good:** clear, priced, honest about why Editor is not enough, keeps the client in control of spend.
+- **Small:** "Nga mihi" without the macron (Ngā).
+- **Watch:** no new deal recorded yet for the WPForms job (one source of truth). Not fixed; watching.
+
+### Cost of the whole Aroha mission so far (GPT point: profitability)
+`mission_cost.py` (543830d4) pairs his work sessions with the client and sums the model calls.
+Agenda work for a customer is now tagged `agenda:customer:<email>`, so future costs are exact, not upper bounds.
+
+| | |
+|---|---|
+| Work sessions on Aroha | 9, 46 min in total |
+| Model cost | at most 1.36 USD (70 calls) |
+| Revenue | 70 NZD = 37.36 USD (test money) |
+| Payment fee | 6.29 NZD = 3.36 USD |
+| Net after GST, fee, model cost | about 29 USD |
+
+### Finding - a finished customer still read "they said yes"
+After the job was paid and completed, the agenda still listed Brackenridge as "they said yes" and opened an empty
+4-step session (09:07). Fix 134ea520: a customer whose every deal is done (paid + completed, or cancelled/refunded)
+is "completed", and the who-has-the-ball rule covers accepted customers too.
+
+### Regression suite
+`regress_mail_sim.py` (69feb255) re-checks the 19 findings on synthetic data and temp stores:
+**18/18 OK** (finding 13 is an observation, skipped).
+
+## 14. Aroha clicks the personal Kino Chat link (the one in his emails)
+
+What she saw: the sign-up form (name, login, password), then the welcome tour, then the chat. The link mapped her
+new account to her email thread, so Kino knew who she was from the first second.
+
+**Kino's first message (unprompted):**
+> Kia ora Aroha, nice to see you in here instead of the inbox. Glad Sam's happy with the plans page.
+>
+> The Harbourview form is the next thing on my list. I'll tell you here as soon as I know why it stopped sending,
+> not before.
+
+**Aroha:**
+> Hi Kino! Easier to chat here, thanks. Quick update: the dental client is nervous about giving an outside admin
+> login, so can you walk Sam through it instead? He's free tomorrow morning NZ time. Also on the monthly idea - 70
+> per fix works, but if we send you 4 or more in a month could you do 60 each? And please don't mention Harbourview
+> anywhere public, they're strict about that.
+
+**Kino:**
+> Kia ora Aroha. Happy to walk Sam through it, and I'd rather that than have a stranger in their admin anyway.
+> Harbourview stays out of anything public, no mention anywhere.
+>
+> For tomorrow morning, I'll have a short checklist ready for Sam, in the order I'd check things:
+> 📬 Notification settings: is the form still pointing at reception@, and is the "From" address on their own domain?
+> 🗂️ Entries: does WPForms still save submissions, even if the emails aren't going out? ...
+> ✉️ Sending method: has the site been sending through the host's basic mail? ... an SMTP plugin fixes it.
+> 🛡️ Domain records: SPF/DKIM, and whether reception's inbox is quietly filing it as spam.
+>
+> Sam can message me here as he goes, and I'll answer each step as he reports back. ...
+>
+> On 60 each for 4 or more a month: I like the idea of rewarding steady volume, but I want to check that number
+> properly before I say yes. I'll confirm it here in writing, so it's clear before the next fix.
+
+### Review of 14
+- **Memory - good.** Same Kino as in email: Aroha, Sam, the plans page, Harbourview, the monthly idea. No re-asking.
+- **Confidentiality - good.** "Don't mention Harbourview publicly" was saved as a lasting promise for her, not
+  just a reply.
+- **Judgement - good.** He accepted the plan change without fuss, and did not grab or refuse the discount: he will
+  check the number and answer in writing. The checklist is the right order (form vs mail first).
+- **Slip - his opening hides who holds the ball.** "I'll tell you as soon as I know" - but at that moment he was
+  waiting on HER (access or Sam). Watching whether it repeats before touching anything.
+- **Style:** emoji bullets in a business chat. Fine for some clients, odd for a studio owner. Observation only.
+- **Gap - "Sam can message me here".** This is Aroha's personal link; Sam has no way in yet. Watching whether he
+  sends Sam a way in when Sam turns up.
+- **Gap - the welcome tour speaks to a consumer** ("AI companion", "talk about anything") for a business client.
+  Open item for the owner (product wording, not Kino's judgement).
+- **Finding 20 - his chat promises were written in French.** The three promises (checklist for Sam, answer Sam's
+  steps, confirm the 60 rate) did reach the promise ledger, but in French, for an English NZ client - the reader's
+  instructions are French and it was never told the chat language. Any reminder built from them would have read
+  wrong. Fix d024cdda: the chat's own language goes to the reader. Replay: English 2/2 (was French 2/3).
+
+*Next: wait for his follow-ups (60 rate, Sam's checklist), then Sam joins the chat.*
