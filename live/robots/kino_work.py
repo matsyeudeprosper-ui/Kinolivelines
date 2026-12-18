@@ -1743,7 +1743,7 @@ Answer ONE JSON object per step and nothing else:
  "content": "short file content (write) - for a longer file (code, a report) leave it out and put the content BELOW the JSON,
             between a line ===FILE=== and a line ===END===",
  "text": "diary line (note) / what you did and what is next (done)",
- "to": "address (email)", "subject": "...", "body": "...", "what": "what you ask for (ask) / your proposal in one line (propose)",
+ "to": "address (email)", "subject": "...", "body": "...", "covers": "email: ids [i...] of letters your other work prepared for them that this one now says", "drop": "email: ids of prepared letters no longer needed", "what": "what you ask for (ask) / your proposal in one line (propose)",
  "why": "why (ask) / the case for it, plainly, with what it would take and what it could bring (propose)",
  "q": "search words (search)", "url": "a web address (fetch / browse open)", "start": "for a long page: the character to continue from (fetch)",
  "do": "browse: open|click|type|scroll|read|links|back|shot", "target": "browse: the text of what to click, or a CSS selector (click/type)",
@@ -2356,7 +2356,8 @@ _CARE = threading.local()                         # the running session's kind, 
 def care_set(kind):
     _CARE.kind = str(kind or "")
     _LASTQ.threads = set()                        # 12-18: threads shown are per sitting
-    _LASTQ.sit = __import__("uuid").uuid4().hex[:12]   # 12-18 (owner "one Kino"): this sitting's id - one sitting per person
+    _LASTQ.seen = {}                              # 12-18 (one voice): the version of each person's state this sitting has read
+    _LASTQ.sit = __import__("uuid").uuid4().hex[:12]   # 12-18: this sitting's id (its letters, its dispatch claim)
 
 
 def _to_whom(a, j):
@@ -2813,15 +2814,24 @@ def _act0(j, person, W=None):
             import kino_mail as KM
             # 2026-12-18 (watch: a warm lead's answer stopped 3 times on "read your thread first" - the thread was shown, he
             # rewrote the mail but never added "seen": true). The thread shown to THIS sitting for this address = read.
-            _to = str(j.get("to") or "").lower()
-            _shown = getattr(_LASTQ, "threads", set())
+            # 2026-12-18 (owner, one voice): the sitting writes from the state of this person it has READ (seen version);
+            # anything newer - their reply, another sitting's mail or prepared letter - is shown first (kino_mail ONE VOICE)
+            import email.utils as _eu
+            _to = _eu.parseaddr(str(j.get("to") or ""))[1].lower()
+            _seen = getattr(_LASTQ, "seen", None)
+            if _seen is None:
+                _seen = _LASTQ.seen = {}
+            _cov = j.get("covers") if isinstance(j.get("covers"), list) else []
+            if j.get("drop"):                          # he decides a prepared letter is no longer needed
+                for _di in (j["drop"] if isinstance(j["drop"], list) else [j["drop"]]):
+                    KM.drop_intent(str(_di), str(j.get("why") or "")[:200])
+                if not str(j.get("body") or "").strip():
+                    return "dropped %s" % j["drop"]
             r = KM.send(j.get("to") or "", j.get("subject") or "", j.get("body") or "", why="from his work session",
-                        checked=str(j.get("checked") or ""),
-                        seen_thread=str(j.get("seen")).lower() in ("true", "1", "yes") or _to in _shown,   # 12-15: rereads the thread first
-                        sit=getattr(_LASTQ, "sit", ""))
-            if str(r.get("why") or "").startswith("NOT SENT YET - you have written") and \
-                    "they are waiting for YOUR answer" in str(r.get("why"))[:900]:   # never when his own mail is the last one
-                _LASTQ.threads = _shown | {_to}
+                        checked=str(j.get("checked") or ""), sit=getattr(_LASTQ, "sit", ""), seen_v=_seen.get(_to),
+                        covers=_cov, mid=str(j.get("for") or "")[:40])
+            if r.get("v") is not None and _to:
+                _seen[_to] = float(r["v"])
             if r.get("duplicate") or (not r.get("ok") and r.get("why")):
                 return str(r.get("why"))
             return "sent" if r.get("sent") else ("waiting for the owner's OK (request %s)" % r.get("request") if r.get("request") else str(r))

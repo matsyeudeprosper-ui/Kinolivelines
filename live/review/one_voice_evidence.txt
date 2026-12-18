@@ -1,0 +1,29 @@
+ONE VOICE concurrency evidence - 2026-12-18 09:22 UTC
+23/23 PASS
+PASS  1 same person, two sittings at once: one letter goes  [sent=1]
+PASS  1 the second is not lost: it is shown what the first said, or queued  [NOT SENT YET - something happened with client.a@example.com since you read your thread:
+- 18/12 09:22 UTC YOU WROTE (mai]
+PASS  1 after reading, the second sitting may send  [None]
+PASS  2 a parallel prepared offer stops the other one  [NOT SENT YET - something happened with client.a@example.com since you read your thread:
+LETTERS YOUR OTHER WORK PREPARED FOR THEM, NOT SENT ]
+PASS  2 one letter, the other folded into it  [{"idfaab8be": "folded", "i4adaa6ab": "sent"}]
+PASS  3 their reply during preparation: not sent, shown the reply  [NOT SENT YET - something happened with client.a@example.com since you read your thread:
+- 18/12 09:22 UTC THEY WROTE (ma]
+PASS  4 reply during a long mission answered without waiting for it  [0.026 s]
+PASS  5 a chat with them since the read is surfaced before mailing  [NOT SENT YET - something happened with m1@example.org since you read your thread:
+- they and you also talked in Kino Cha]
+PASS  6a a dead sitting's claim does not block forever
+PASS  6b after a stop: went -> sent, did not go -> pending (never re-sent blindly)  [{"S9": "sent", "S8": "pending"}]
+PASS  6c a failed hand-over keeps the letter as an intention  [["pending"]]
+PASS  6d uncertain delivery recorded, not counted as sent  [["uncertain"]]
+PASS  6e coordination broken -> NOT SENT (fails closed)  [NOT SENT - the letter could not be coordinated (store unreadable). Try again shortly.]
+PASS  6f busy claim -> letter queued (kept), not sent  [NOT SENT YET - another letter to client.a@example.com is going out at this moment. Your letter is ke]
+PASS  7 40 unrelated clients in parallel all sent  [sent=40 wall=1.7s (each hand-over 0.3 s)]
+PASS  7 unrelated clients did not wait for each other  [1.7 s vs 12.0 s serial]
+PASS  8 same company, other person: separate relationship  [bob=1797585666 jim=0]
+PASS  8 writing to Jim is not blocked by Bob's thread
+PASS  9 a direct send waits for the letter in flight, then goes (no crossing)  [['From a sit', 'From an ow'] waited 1.02s]
+PASS  10 the same letter queued twice is one intention
+PASS  11 no model call in the coordination layer
+PASS  11 coordination overhead per letter (temp store)  [39.5 ms]
+PASS  12 another member's job stays out of this person's picture  [WHERE THINGS STAND WITH THEM (one picture - your jobs and your chat with the owner; the newest word wins): | JOBS: | - job jm1 (open): Order for m1@example.org ]
