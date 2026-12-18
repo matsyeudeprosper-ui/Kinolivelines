@@ -426,6 +426,14 @@ def send_now(to, subject, body, image=None, link=None, files=None):
     return True
 
 
+def _invited_before(addr):
+    """True when one of his earlier mails to this address already carried the Kino Chat invitation"""
+    try:
+        return any(addr in str(x.get("to") or "").lower() and "/kinochat" in str(x.get("text") or "") for x in _copies("outbox"))
+    except Exception:
+        return False
+
+
 def chat_invite(addr, body):
     """2026-12-09 owner: the Kino Chat link as a clear sentence in the email (not small print) - their own link, the same
     conversation goes on there; written in the email's own language by the model (no word lists). '' if it cannot be made."""
@@ -575,7 +583,9 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
                 if (KO.get(op.oid) or {}).get("state") == "succeeded":
                     return {"ok": True, "sent": True, "duplicate": True, "why": "not sent twice: this same email to %s was %s" % (a, op.refused)}
                 return {"ok": False, "why": "not sent: " + op.refused}
-            if a != OWNER_EMAIL and "/kinochat" not in str(body) and not known_person(a):   # 12-15: never to a member
+            if a != OWNER_EMAIL and "/kinochat" not in str(body) and not known_person(a) and not _invited_before(a):   # 12-15: never to a member
+                # (12-18 owner: "this coming back over and over is necessary?" - the chat invitation goes in his FIRST mail
+                # to someone, not in every reply of the thread)
                 body = str(body).rstrip() + "\n\n" + chat_invite(a, body)
             op.started()
             try:
