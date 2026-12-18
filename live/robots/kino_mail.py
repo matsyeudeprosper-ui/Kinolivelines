@@ -918,6 +918,7 @@ def _owed_for(uid):
         return ""
 
 
+JUST_WROTE_S = 600         # 12-18: another mail to the same person within 10 min of his last unanswered one = two voices
 UNANSWERED_GAP_H = 72     # 2026-12-16 (owner: "no repetitive solicitation"; audit: one "Oui" got 5 more mails in 7 days, two on
 UNANSWERED_MAX = 4        # one day, each re-thanking it): after 2 unanswered mails, the next waits 3 days; after 4, until they write
 
@@ -936,6 +937,11 @@ def too_soon(addr, now=None):
     """-> '' or why a new mail to them should wait (they have not answered his last ones)"""
     now = now or time.time()
     n, last = unanswered(addr, now)
+    if n >= 1 and now - last < JUST_WROTE_S:
+        # 2026-12-18 (watch: two of his sittings each answered a warm lead within one minute - two different offers): the
+        # mail he sent minutes ago, still unanswered, is the answer; one voice per person
+        return ("NOT SENT - you wrote to them %d min ago and they have not answered yet. That mail is your answer for now: "
+                "read it in your thread and wait for theirs." % max(1, int((now - last) // 60)))
     if n >= UNANSWERED_MAX:
         return ("NOT SENT - you already wrote to them %d times since their last message, without an answer. Do not write again "
                 "until they do: silence is an answer too, and more mail becomes pressure." % n)
