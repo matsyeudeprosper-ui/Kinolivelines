@@ -102,7 +102,10 @@ DESK = ("kino_work", "kino_build", "kino_team", "kino_sales", "kino_post", "kino
 # 2026-12-07: what he remembers of a conversation (promises, what he said, the day's episodes, member portraits) - measured
 # 0.92 USD in 30 days for all of it; refusing it at a lane cap would make him forget, so it rides the talk lane (hard total
 # still applies)
-LEARN = ("kino_three:settle", "kino_ways:learn", "kino_fields:learn", "kino_social:lessons_night", "kino_mind:reflect")
+LEARN = ("kino_three:settle", "kino_ways:learn", "kino_fields:learn", "kino_social:lessons_night", "kino_mind:reflect",
+         # 2026-12-18 (owner testing demand-finding): his reading of the people he scouts (who asks for help) - refused 40 of 41
+         # times on 17-18/12 by the day total, so nobody new was ever met; costs under 0.05 USD a day, rides in this small share
+         "kino_friends:sense")
 MEMORY = ("kino_commit:", "kino_said:", "kino_episodes:", "kino_life:story", "kino_mind:member_portrait",
           # ... and the two readers that run INSIDE a reply (meaning, feeling): ~0.80 USD/day together; capping them would make
           # him misread a person mid-conversation
