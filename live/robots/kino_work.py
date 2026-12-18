@@ -2422,6 +2422,18 @@ def _sensed(url, W):
     return out
 
 
+def _own_reply_ok(to):
+    """True when 'to' is a business of his own sales that already answered him (stage replied or later) and did not opt out"""
+    try:
+        import email.utils as _eu
+        import kino_sales as _KSo
+        addr = _eu.parseaddr(str(to or ""))[1].lower().strip()
+        p = _KSo.find(addr) if addr else None
+        return bool(p and p.get("stage") in ("replied", "quoted", "won", "delivered") and not _KSo.opted_out(addr))
+    except Exception:
+        return False
+
+
 def _found_how(j):
     """how he came to this business: his own words if he gave them, else this sitting's last web search (2 h)"""
     if j.get("found"):
@@ -2440,6 +2452,11 @@ def _not_delegated(a, j):
     if not ref:
         care = getattr(_CARE, "kind", None)       # unset (an unknown caller) = not his own business -> closed
         if (a in NEEDS_MISSION or act in ("purchase", "commit", "publish")) and care not in OWN_CARES:
+            # 2026-12-18 OWNER YES ("definitely let him"): an answer to a business of HIS OWN sales that already wrote back
+            # to him is his own business, not anyone's mission - a mixed sitting refused it and he asked the owner to invent a
+            # job while a warm lead waited. Only an email, only to a prospect at 'replied' or later, never to one who opted out.
+            if a == "email" and _own_reply_ok(j.get("to")):
+                return ""
             return ("NOT SENT - say which mission this serves (\"for\": the mission id). A message, a purchase or a commitment "
                     "for a person's mission never goes without it; that mission's authority (their recorded yes) decides.")
         return ""
