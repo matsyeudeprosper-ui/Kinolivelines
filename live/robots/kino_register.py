@@ -254,6 +254,11 @@ def _record_offer(D, key, price, currency, scope, sent_t, msg, channel, to, deal
     if last and abs(last["price"] - price) < 0.005 and last["currency"] == currency and last["scope_hash"] == h:
         if deal_id and not last.get("deal"):
             last["deal"] = deal_id
+        # 12-18 (mail sim): the same terms were already in an EARLIER letter -> the offer dates from the first time they saw
+        # it (a client's yes to letter 2 was refused as "written before the offer" because v1 was dated from letter 6)
+        if sent_t and float(sent_t) < last["sent_t"] and not last.get("superseded_t"):
+            last.update(sent_t=float(sent_t), msg=str(msg)[:200] or last.get("msg", ""),
+                        note=(str(last.get("note") or "") + "; first seen earlier")[:200])
         return last, False, ""
     if last and deal_id and not last.get("deal") and str(last.get("msg")) == str(msg) and abs(last["price"] - price) < 0.005             and last["currency"] == currency:
         # a backfilled offer (no deal yet, so never accepted) taken up by the deal made for it: same email, same price -
@@ -296,7 +301,9 @@ def offer_sent(did_or_who, sent_t=None, msg="", channel="email"):
         if not cand:
             return {"ok": False, "why": "no email to %s carries the price %.2f %s - send the written offer first" % (
                 addr, x["price"], x["currency"])}
-        m = cand[-1]
+        # 12-18: the offer is the FIRST letter that carried these terms (what they saw and may have answered), not the
+        # latest repeat of the price - an explicit sent_t / msg still picks that one
+        m = cand[-1] if (sent_t is not None or msg) else cand[0]
         sent_t, msg = m["t"], m["ref"]
     else:
         P = (_j(os.path.join(HERE, "kino_online.json"), {}).get("people") or {})
