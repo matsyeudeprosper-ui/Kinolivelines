@@ -2450,6 +2450,10 @@ def _not_delegated(a, j):
     if not act:
         return ""
     ref = str(j.get("for") or j.get("mission") or "").strip()
+    if a == "email" and _own_reply_ok(j.get("to")):
+        # 12-18: same owner yes, also when he tags a mission - an owner-chat job about the lead carries the OWNER's yes, and
+        # the counterpart check refused the answer 4 times ("their yes covered someone else") while the lead waited
+        return ""
     if not ref:
         care = getattr(_CARE, "kind", None)       # unset (an unknown caller) = not his own business -> closed
         if (a in NEEDS_MISSION or act in ("purchase", "commit", "publish")) and care not in OWN_CARES:
