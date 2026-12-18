@@ -1053,7 +1053,7 @@ def job(ref, **kw):
         if not p:
             return None
         j = p.setdefault("job", {"t": time.time(), "status": "agreed", "notes": []})
-        for k in ("scope", "price", "currency", "deposit", "site"):
+        for k in ("scope", "price", "currency", "deposit", "site", "bill_to", "their_ref"):   # 12-18: billing details they asked for
             if kw.get(k) not in (None, ""):
                 j[k] = str(kw[k])[:2000]
         if kw.get("due"):

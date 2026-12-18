@@ -1944,7 +1944,8 @@ You can make things public on your own, under your own name, with nobody approvi
   "reply STOP" is added for you) sends your first email, or your one follow-up 4+ days later. Replies come to your mailbox and
   call you; quote and invoice from there.
   job ("who", and any of: "scope" what was agreed, "price", "currency", "deposit", "due" YYYY-MM-DD the date you promised,
-  "status" agreed|deposit_paid|in_progress|in_review|delivered|paid|closed|cancelled, "site" its address, "note") keeps each
+  "status" agreed|deposit_paid|in_progress|in_review|delivered|paid|closed|cancelled, "site" its address, "note", "bill_to"
+  the name they want on the paperwork, "their_ref" their own reference - both go on the card payment page) keeps each
   won job - your desk then shows what is due and which client is waiting for news (any email you send them counts as news).
   bounty_take ("id"), bounty_pr ("id", "title", "body"), bounty_drop ("id", "why"): your paid code work (Matsy 09/12) - the
   app puts a qualified bounty's code in your job folder, then opens your pull request (it says you are an AI) when you are done.
@@ -3186,7 +3187,8 @@ def _act0(j, person, W=None):
                      "the delivery check found - fix ALL of it before anyone sees the page: " + "; ".join(r["issues"])) +
                     ((" | also worth knowing: " + "; ".join(r.get("notes") or [])) if r.get("notes") else "") + _eye)
         r = KSL.job(who, scope=j.get("scope"), price=j.get("price"), currency=j.get("currency"), deposit=j.get("deposit"),
-                    due=j.get("due"), status=j.get("status"), site=j.get("site") or j.get("url"), note=j.get("note") or j.get("text"))
+                    due=j.get("due"), status=j.get("status"), site=j.get("site") or j.get("url"), note=j.get("note") or j.get("text"),
+                    bill_to=j.get("bill_to"), their_ref=j.get("their_ref"))
         if not r:
             return "no prospect called %s - add them first" % who
         if r.get("error"):

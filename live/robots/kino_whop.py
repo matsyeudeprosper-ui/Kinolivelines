@@ -151,7 +151,7 @@ def _title(t, n=30, ref=""):
     """2026-12-10 (customer test 2): Whop refuses a variant title over 30 characters ("Title is too long"). Customer test 3: the
     title looked cut. Now: whole words only, no ellipsis, plus a short reference "#ab12cd" so the buyer can match it to his
     chat card; the FULL text goes in the variant description (_desc, customer-visible). Nothing fits -> "Kinoverse #ref"."""
-    tag = (" #" + str(ref)[:6]) if ref else ""
+    tag = (" #" + str(ref).split(":")[-1][:6]) if ref else ""     # 12-18: "deal:d12" gave the useless tag "#deal:d"
     t = " ".join(str(t or "").split())
     if len(t) + len(tag) <= n and t:
         return t + tag
@@ -298,10 +298,15 @@ def _checkout_ref(ref, amount, currency=DEFAULT_CCY, title="Kinoverse", redirect
     """a chat pay card (its ref and its server-stored price) -> a single-purchase checkout. Same rules as checkout():
     nothing if already paid by Whop or NOWPayments; one open checkout reused"""
     e = env_for(uid or (local or {}).get("uid"))
+    # 12-18 (mail test): a payer whose email is a sandbox address (the catalogue/mail tests) never meets real money -
+    # same rule as a test account: sandbox keys or no card at all
+    _sbx = bool((local or {}).get("sandbox_payer"))
+    if _sbx:
+        e = "sandbox" if (_creds("sandbox").get("api_key") and cfg().get("env")) else ""
     if not e:
         return {"ok": False, "err": "Whop is not enabled"}
     ref = str(ref)
-    if not allowed(uid or (local or {}).get("uid"), admin):
+    if not _sbx and not allowed(uid or (local or {}).get("uid"), admin):
         _log("CHECKOUT REFUSED %s card %s: card payments not open for this account" % (e, ref))
         return {"ok": False, "err": "card payments are not open for this account yet (owner's pilot)"}
     if mission_paid(ref):

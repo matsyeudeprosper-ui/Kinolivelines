@@ -923,7 +923,29 @@ def state_for(addr):
     if not any(t.startswith("deal ") for t in L):
         L.append("no deal recorded - so no agreed price, no written yes and no payment link exist on record for paid work "
                  "with them (job / accept / completed / paylink are how a paid job is recorded and paid)")
-    return "THE PAID WORK WITH THEM, ON RECORD: " + "; ".join(L) + "."
+    return "THE PAID WORK WITH THEM, ON RECORD: " + "; ".join(L) + ". " + billing_facts()
+
+
+def billing_facts():
+    """12-18 (owner + GPT pt 3: verify the real invoicing ability before promising; mail test: he told a NZ studio "the
+    invoice comes from overseas with no GST, I will put the details your books need on it" - nothing behind it). The facts,
+    read live where they can be."""
+    try:
+        import kino_whop as KW
+        _c = KW.cfg()
+        _card = bool(_c.get("production_enabled")) and _c.get("production_open") is True
+    except Exception:
+        _card = False
+    return ("HOW THEY CAN PAY AND WHAT PAPER THEY GET (facts, checked 18/12 - do not promise beyond them): " + (
+        "card payment link through Whop (paylink, after their written yes) in the currency the job is written in - they pay "
+        "exactly that amount; Whop is the legal seller (merchant of record) and adds/handles sales tax, GST or VAT inside "
+        "that price, so never tell them there is no tax; they get Whop's payment receipt. " if _card else
+        "card payments are not open right now - say so, do not promise a link. ") +
+        "PayPal is the fallback when a card link cannot work. There is no registered company of mine: I cannot issue my "
+        "own tax invoice with a company or tax number. Their company name (bill_to) and their own reference (their_ref) "
+        "recorded on the job are shown on the payment page; whether Whop's receipt prints them is NOT verified - say you "
+        "will put them on the payment page and that the receipt comes from Whop, not more. Amounts in another currency "
+        "are approximate until a fixed price in their currency is agreed and written on the job.")
 
 
 _NEXT = {"produced": "put the work online, then action completed {who, url}: it is verified for you (eyes, finger, independent check)",
@@ -1539,6 +1561,15 @@ def sync_jobs():
     return made
 
 
+def _sink_payer(addr):
+    """the client's address is a sandbox one (tests) -> their card link is a sandbox link, never real money"""
+    try:
+        import kino_state as _KSs
+        return bool(addr) and _KSs.all_sink(addr)
+    except Exception:
+        return False
+
+
 def pay_link(who):
     """-> {"ok", "url", "price", "currency"} : the client's card link (Whop) for the agreed price of their won job.
     One open link per deal: the check and the creation are under one lock, so two calls at once give the same link."""
@@ -1559,8 +1590,13 @@ def pay_link(who):
         if x.get("pay_url") and x.get("checkout") and abs(float(x.get("link_price") or x["price"]) - float(x["price"])) < 0.005:
             return {"ok": True, "url": x["pay_url"], "price": x["price"], "currency": x["currency"], "reused": True}
         import kino_whop as KW
-        r = KW.checkout_ref("deal:" + x["id"], x["price"], x["currency"].lower(), title=("Kinoverse - %s" % x["name"])[:80],
-                            local={"prospect": p["id"], "deal": x["id"], "name": x["name"]})
+        _jb = p.get("job") or {}
+        _bt, _tr = str(_jb.get("bill_to") or "").strip(), str(_jb.get("their_ref") or "").strip()
+        _ttl = " ".join(z for z in (_tr, _bt or x["name"]) if z) or "Kinoverse - %s" % x["name"]   # 12-18: their ref first
+        _ttl += " - " + str(x.get("scope") or "")[:300] if (_bt or _tr) else ""
+        r = KW.checkout_ref("deal:" + x["id"], x["price"], x["currency"].lower(), title=_ttl[:400],
+                            local={"prospect": p["id"], "deal": x["id"], "name": x["name"],
+                                   "sandbox_payer": _sink_payer(p.get("email"))})
         if not r.get("ok"):
             return {"ok": False, "why": r.get("err") or "no link"}
         with _LK:
