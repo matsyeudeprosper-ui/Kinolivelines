@@ -179,3 +179,82 @@ def look(paths=None, url="", question="", W=None, page="", computer=False):
     except Exception as e:
         _log("LOOK failed: %s" % str(e)[:160])
         return "could not look: %s" % str(e)[:160]
+
+
+# ------------------------------------------------------------------ 2026-12-18 (owner: "Kino needs to go some extra miles and
+# bring in the chat relevant images of a web page or doc he is looking at - not ask the user to do so"; 12-18 01:12 UTC he
+# told the owner "I can't see the pictures in it myself, so open it" about a supplier's PDF brochure). snap() saves what a
+# page or a PDF shows as image files in a folder of his (a job's folder): he looks at them (look paths) and hands the ones
+# that show it to the person (the job's "give"). Nothing is sent by snapping.
+SNAP_PAGES = 4                   # PDF pages rendered in one snap (the first ones, or the ones he names)
+SNAP_PDF_MAX = 30 * 1024 * 1024  # a bigger PDF is not downloaded
+SNAP_UA = "Mozilla/5.0 (compatible; KinoDesk/1.0; +https://kinoverseai.com)"
+
+
+def _get(url, limit):
+    import urllib.request
+    rq = urllib.request.Request(url, headers={"User-Agent": SNAP_UA, "Accept": "*/*"})
+    with urllib.request.urlopen(rq, timeout=60) as r:
+        ct = str(r.headers.get("Content-Type") or "").lower()
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("the file is too big (over %d MB)" % (limit // 1048576))
+    return ct, data
+
+
+def _is_pdf_url(url):
+    return url.lower().split("?")[0].split("#")[0].endswith(".pdf")
+
+
+def snap(url, folder, name="snap", pages=None, width=390):
+    """-> {"ok", "paths": [saved image files], "what": a short line} or {"ok": False, "err"}.
+    url: an https page (captured as a phone shows it - width 1280 for a computer screen) or a PDF (its pages)"""
+    import re as _re
+    from PIL import Image
+    url = str(url or "").strip()
+    if not url.lower().startswith("https://"):
+        return {"ok": False, "err": "an https address"}
+    name = _re.sub(r"[^a-z0-9_-]+", "-", str(name or "snap").lower()).strip("-")[:40] or "snap"
+    os.makedirs(folder, exist_ok=True)
+    out = []
+    try:
+        pdf = None
+        if _is_pdf_url(url):
+            ct, pdf = _get(url, SNAP_PDF_MAX)
+        if pdf is not None and not pdf[:5] == b"%PDF-":
+            return {"ok": False, "err": "that address did not give a PDF (%s)" % (ct or "unknown type")}
+        if pdf is not None:
+            import pypdfium2 as pdfium
+            doc = pdfium.PdfDocument(pdf)
+            n = len(doc)
+            want = [int(p) for p in (pages or []) if str(p).strip().isdigit() and 1 <= int(p) <= n][:SNAP_PAGES] or \
+                list(range(1, min(n, SNAP_PAGES) + 1))
+            for p in want:
+                pg = doc[p - 1]
+                w, h = pg.get_size()
+                im = pg.render(scale=min(2.5, SIDE / float(max(w, h) or 1))).to_pil().convert("RGB")
+                fp = os.path.join(folder, "%s-p%d.jpg" % (name, p))
+                im.save(fp, "JPEG", quality=85)
+                out.append(fp)
+            what = "PDF of %d page(s): page(s) %s saved" % (n, ", ".join(str(p) for p in want))
+        else:
+            width = 1280 if int(width or 390) >= 700 else 390
+            im = Image.open(_capture(url, tempfile.mkdtemp(prefix="ksnap_"), width)).convert("RGB")
+            w, h = im.size
+            step = int(w * (1.25 if width >= 700 else 2.16))          # about one computer screen / two phone screens
+            for i, y in enumerate(range(0, h, step)):
+                if i >= MAX_IMAGES:
+                    break
+                c = im.crop((0, y, w, min(h, y + step)))
+                if max(c.size) > SIDE * 2:
+                    c.thumbnail((SIDE * 2, SIDE * 2))
+                fp = os.path.join(folder, "%s-%d.jpg" % (name, i + 1))
+                c.save(fp, "JPEG", quality=85)
+                out.append(fp)
+            what = "the page as a %s shows it, from the top, %d image(s)%s" % (
+                "computer" if width >= 700 else "phone", len(out), " (the page goes on below)" if h > step * MAX_IMAGES else "")
+    except Exception as e:
+        _log("SNAP failed %s: %s" % (url[:120], str(e)[:160]))
+        return {"ok": False, "err": str(e)[:160]}
+    _log("SNAP %s | %d image(s)" % (url[:120], len(out)))
+    return {"ok": bool(out), "paths": out, "what": what} if out else {"ok": False, "err": "nothing to save"}

@@ -4120,6 +4120,31 @@ def terms_line(m):
                                    ("; nearest service in your catalogue: " + ref) if ref else ""))
 
 
+def _queue_fact(m):
+    """2026-12-18 (owner: "doing jobs later is really an issue"; 12-17 he promised "around 21:15" from a guess and missed it):
+    where the job really stands in his work queue right now - a fact for the chat, so a time he gives is one the queue can
+    keep. Read from the claims and the due list, never from words."""
+    try:
+        if m.get("status") not in OPEN or m.get("status") == "waiting":
+            return ""
+        now = time.time()
+        d = _load()
+        if m["id"] in _live_claims(d, now):
+            return " | QUEUE: a work sitting is on it RIGHT NOW"
+        if float(m.get("next_t") or 0) > now + 120:
+            return ""
+        D = _order(due(now), now)
+        ids = [x["id"] for x in D]
+        if m["id"] not in ids:
+            return ""
+        ahead = len({_who(x) for x in D[:ids.index(m["id"])] if _who(x) != _who(m) and not _is_test(x)})
+        # (the hourly room is counted per process - the chat's process cannot see the work worker's count, so it is not said)
+        return " | QUEUE: due now, not started yet - %s" % (
+            "%d other person(s)' job(s) before it" % ahead if ahead else "first in line")
+    except Exception:
+        return ""
+
+
 def chat_line(uid):
     """for the chat prompt: what he is doing for this person"""
     M = for_uid(uid)
@@ -4158,7 +4183,7 @@ def chat_line(uid):
         mins = (float(m.get("next_t") or 0) - time.time()) / 60
         # 2026-11-12 (watch): "nothing is running" while a 'waiting' job sat on a member's card - open = still yours, still on their card
         return (" | STILL OPEN, its card shows in their chat: \"%s\", next update %s" % (m.get("stage") or "in progress",
-                                                               "in about %d min" % mins if mins > 2 else "now")) + _hp(m)
+                                                               "in about %d min" % mins if mins > 2 else "now")) + _queue_fact(m) + _hp(m)
     _heldtxt = ""
     try:
         _cc = None

@@ -416,6 +416,10 @@ def abilities(now=None, fresh=False):
         ("write", "write anything - CV, letters, emails, posts, a business plan, a document - delivered as a clean PDF", "now", "#pdf", ""),
         ("search", "search and read the web now, compare offers, prices, places, providers - always with the link", "now", "#cherche", ""),
         ("create", "drawings, diagrams, images, calculations, small charts", "now", "#dessin / #calcul / #image", ""),
+        # 2026-12-18 (owner: bring the images of a page or a document he looks at into the chat, never ask them to open it)
+        ("show", "show them pictures of what you found - a product page, a PDF brochure or catalogue, a document's pages: "
+                 "your work desk captures them and puts them in their chat (you never ask them to open a link to look for you)",
+         "now", "in their job (its next sitting does it; #mission if there is no job yet)", ""),
         ("remind", "a reminder on their phone at a time they choose", "now", "#rappel", ""),
         ("follow", "come back to them later with a follow-up, or a free daily look for them (2 at most, best effort, not a "
                    "guaranteed watch service)", "now", "#mission ... | every 24h", ""),

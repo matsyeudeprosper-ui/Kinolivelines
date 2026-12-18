@@ -1795,7 +1795,11 @@ You can make things public on your own, under your own name, with nobody approvi
 - whatsapp_open ("who" wa:<phone>, "name" their first name, "text" your one or two sentences, "kind" update|share): opens a WhatsApp talk after 24 h of silence with an approved opener (a few cents) - only people who gave you their WhatsApp; inside 24 h use telegram with who = wa:<phone>.
 - SOCIAL MEDIA + ADS CLIENTS (services "Social media management" and "Ads management"; you post FOR them through Zernio): social_client ("name" business, "to" their email, "service" social|ads|both, "lang", "price" agreed) once they said yes - it gives THEIR page link (send it: they connect their networks there with one click each, never a password); social_post ("who" client, "text" the post in THEIR voice and language, "when" YYYY-MM-DD HH:MM their time, "image" a path or https, "nets" optional list) - waits for their yes on their page until they choose to let you post alone; tell them once a week when a batch waits; social_inbox ("who") = comments and Google reviews with no answer yet; social_reply ("who", "kind" review|comment, "id", "account", "post" for a comment, "text" - warm, short, as the business, never argue, a bad review gets an apology + an offer to fix it offline); social_report ("who") = their numbers for the monthly report; ads_accounts ("who"); ads_boost ("who", "post" Zernio post id, "account", "ad_account", "budget_eur" per day, "days") - only inside the monthly budget the CLIENT confirmed on their page; their money, so say exactly what and how much first.
 - mission ("id" a client mission, "tell" a short update for that person in their language, about THIS JOB only - what they say in their chat (a question, a topic) is answered by you in the chat itself, never again in a tell (22/11: "Envie?" and "life after death" were answered twice) - it lands in their chat and on their
-  phone; leave it out when there is nothing new for them - EXCEPT when a time you gave them has come or passed: then they
+  phone; a tell that BRINGS them something (prices, options, findings, a result) is written the way the best writer would on a
+  phone (owner 12-18: "exceptionally good at writing; illustration is key"): a first line with the point, short "- " bullets
+  one idea each, the figure or name that matters in **bold**, an emoji at a line's start only where it helps the eye
+  (📦 🚚 💶 ✅ ⚠️), a blank line between blocks, what they must decide last and alone - and the pictures that show it
+  (snap, then "give") in the same step; leave it out when there is nothing new for them - EXCEPT when a time you gave them has come or passed: then they
   hear from you anyway, short and true (where it stands, what you are doing about it, the new time), or - when THE PERSON NOW shows them away - held for their return with "later": true ("now": true when it must reach them at once even while they are away - a discovery, a problem) - silence after a promised
   time is what makes a person feel dropped (22/11: a member waited past 14:30 and 17:00). Terms of an unpaid job are yours
   to settle - free when you mean it, a price when it is fair - "terms": "free - <why>" or "quoted <price>" records what you
@@ -1940,6 +1944,11 @@ You can make things public on your own, under your own name, with nobody approvi
   you want to know). It answers what is really visible. Anything a person will LOOK at - a picture you made or changed, a
   page you built - you look at before you show it or call it done, as anyone does with their own work; what you did not
   look at, you do not describe as if you had. A "path" ending in .html is a draft page of yours, seen as a phone shows it.
+- snap: PICTURES OF WHAT YOU LOOK AT (2026-12-18). "url" (a web page - "width": 1280 for a computer screen - or a PDF:
+  "pages" a list of page numbers, else its first pages), "id" the person's job (the images land in its folder), "name".
+  A product page, a brochure, a catalogue, a document: you see it (see "paths") and put the right images in their chat
+  (the job's "give") the way a friend sends a screenshot - when an image answers them, you bring it; you never ask them
+  to open a link to look for you.
 - touch: YOUR FINGER on a page (2026-12-08). "url", or "path" of a draft page in your world. Every link and button is
   tapped for real on a phone screen: where each leads and whether it answers, which phone number or WhatsApp chat it
   opens, what a tap changes, what is too small or hidden under something else. Free. A page people will use, you try with
@@ -2292,7 +2301,7 @@ VOICED = {"email": ("body", "an email"), "xhand": ("text", "a reply Matsy will p
 # to phone a real shop (H5, cancelled by hand) and a question to Matsy about a fake order. Owner: "ensure tests cannot contact
 # real people". For a test mission he may think, look things up and keep his notes; nothing leaves the machine and no one is asked.
 TEST_SAFE = ("run", "read", "files", "system", "write", "note", "search", "fetch", "download", "browse", "mission", "done", "find", "qa", "xsearch",
-             "domain_check", "bench_find", "bench_status", "lab_idea", "lab_board", "audit", "scan", "images", "photos", "see", "touch", "hear", "video", "more")
+             "domain_check", "bench_find", "bench_status", "lab_idea", "lab_board", "audit", "scan", "images", "photos", "see", "snap", "touch", "hear", "video", "more")
 
 
 def _test_mission(j):
@@ -3306,6 +3315,20 @@ def _act0(j, person, W=None):
         r = KMP.card(j.get("text") or "", j.get("kind") or "note", j.get("sub") or "", j.get("big") or "", j.get("name") or "")
         return ("picture ready: %s - post it with skeet or xpost (\"image\": that path, \"alt\": what it shows)" % r["path"]) \
             if r.get("ok") else "picture: %s" % r.get("err")
+    if a == "snap":                        # 2026-12-18 (owner: "bring in the chat relevant images of a web page or doc he is
+        import kino_eyes as KEs            # looking at - not ask the user to do so"): a page or a PDF, saved as images
+        _sid = str(j.get("id") or j.get("mission") or "").strip()
+        _sd = job_dir(_sid) if _sid else os.path.join(WORLD, "home", "snaps")
+        if _sid and _other_job(_sd):
+            return "refused: %s is another person's job - it is opened only in a session for them" % _sid
+        r = KEs.snap(j.get("url") or "", _sd, j.get("name") or "snap", j.get("pages") if isinstance(j.get("pages"), list) else
+                     ([j.get("pages")] if j.get("pages") else None), j.get("width") or 390)
+        if not r.get("ok"):
+            return "snap: %s" % r.get("err")
+        return ("saved %s: %s. Look at them (see with \"paths\") before you show or describe them; the ones that show what "
+                "they asked about go into their chat with the job's \"give\" (file names)." % (
+                    r["what"], ", ".join(os.path.basename(x) for x in r["paths"])) + ("" if _sid else
+                " (No job named, so they are in your snaps folder - a person's job takes \"id\" so they land in its folder.)"))
     if a == "see":                         # 2026-12-08 (owner: "no eyes on his own work?"): he looks at what he made
         import kino_eyes as KEY
         ps = j.get("paths") if isinstance(j.get("paths"), list) else ([j.get("path")] if j.get("path") else [])
