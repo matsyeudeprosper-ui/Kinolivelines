@@ -248,8 +248,8 @@ check("7 unrelated clients did not wait for each other", wall < N * 0.3 / 2, "%.
 
 # 8 - identity: two people at one company are two people; a substring address is not the same person
 reset()
-B = "bob@kiwico.example"
-J = "jimbob@kiwico.example"
+B = "bob@acme.example"
+J = "jimbob@acme.example"
 _copy("inbox", B, "Q", "Bob asks", time.time() - 100)
 v_b = KM.rel_version(B)[0]
 v_j = KM.rel_version(J)[0]
