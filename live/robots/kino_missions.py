@@ -2556,6 +2556,13 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
         # before a job waits on them, one cheap reading of the conversation - answered already, or they said go -> no wait,
         # no question sent; he is told their words and goes on now (outside every lock; any doubt = the wait stands)
         _aw = answered(mid, tell or note)
+        # 2026-12-18 (watch: one Providence job was forced back open 16 times in a day by this reading - each time the desk found
+        # no yes, asked again, was overruled again: 56 sittings re-checking the same page, other jobs late): after 2 overrides in
+        # 12 h with the job still asking, the reading has not helped - the wait stands
+        _ovr = sum(1 for h in ((get(mid) or {}).get("log") or [])
+                   if time.time() - float(h.get("t") or 0) < 12 * 3600 and "question NOT sent, already answered" in str(h.get("text") or ""))
+        if _ovr >= 2:
+            _aw = {}
         if _aw.get("answered") or _aw.get("go"):
             status = "open"
             if tell:
