@@ -1070,9 +1070,11 @@ def job(ref, **kw):
                 j["due_t"] = time.mktime(time.strptime(str(kw["due"])[:10], "%Y-%m-%d"))
             except Exception:
                 pass
-        if kw.get("status") == "delivered" and not ((j.get("qa") or {}).get("ok") and time.time() - float(j["qa"].get("t") or 0) < 86400):
+        if kw.get("status") == "delivered" and not kw.get("evidence") and not ((j.get("qa") or {}).get("ok") and time.time() - float(j["qa"].get("t") or 0) < 86400):
             return {"error": "not delivered yet: run the delivery check (qa) on the live site first - it must pass within the last day",
                     "name": p["name"]}
+        if kw.get("status") in ("agreed", "deposit_paid") and j.get("status") in ("delivered", "paid", "closed"):
+            kw["status"] = None     # 12-18 mail sim: a price/billing edit sent "agreed" and threw a delivered job back 4 times
         if kw.get("status") in JOB_STATES:
             j["status"] = kw["status"]
             if kw["status"] in ("agreed", "deposit_paid") and p["stage"] not in ("won", "delivered"):

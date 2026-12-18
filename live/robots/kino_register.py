@@ -813,8 +813,15 @@ def complete(did, proof="", quote="", ref="", url=""):
     if not x:
         return {"ok": False, "why": "no such deal"}
     work = x.get("work") or "proposed"
-    if work not in ("delivered", "completed") or (work == "completed" and not str(quote).strip()):
-        return {"ok": False, "why": "deliver first (work is %s)" % work if work != "completed" else "already completed"}
+    # 12-18 mail sim: work handed over BY EMAIL (code the client deploys) never reaches 'delivered' through a live-site
+    # check, so a client saying "it's live and it works" could not close the deal. The ladder already takes the customer's
+    # own words as delivery evidence (delivered/customer needs nothing before it): on an agreed deal their confirmation is
+    # read by the same model check below and closes delivered + requirements + accepted at once.
+    by_words = bool(str(quote).strip()) and work in ("accepted", "active") and bool(x.get("acceptance"))
+    if not by_words and (work not in ("delivered", "completed") or (work == "completed" and not str(quote).strip())):
+        return {"ok": False, "why": ("deliver first (work is %s)" % work + ("; or, if they already have it, give their own words "
+                "confirming it arrived and works" if work in ("accepted", "active") and x.get("acceptance") else "; their written yes to the price "
+                "comes first (accept)" if work in ("accepted", "active") else "")) if work != "completed" else "already completed"}
     dt = _delivered_t(x)
     ev, why = None, ""
     if str(quote).strip():
@@ -841,7 +848,7 @@ def complete(did, proof="", quote="", ref="", url=""):
         with _LK:
             D = _deals()
             x = _find(D, did)
-            if (x.get("work") or "proposed") not in ("delivered", "completed"):
+            if (x.get("work") or "proposed") not in ("delivered", "completed") and not by_words:
                 return {"ok": False, "why": "deliver first (work is %s)" % x.get("work")}
             cev = {"ref": ev["ref"], "msg_t": ev["msg_t"], "quote": ev["quote"], "from": ev["from"], "handover_t": dt}
             L = x.setdefault("ladder", {})
@@ -853,6 +860,12 @@ def complete(did, proof="", quote="", ref="", url=""):
                 x["work"], x["completed"] = "completed", ev
                 x["history"].append([_now(), "work", "completed"])
             _w(DEALS, D)
+        try:                                        # the job shows the same truth as the deal (one story, not two)
+            import kino_sales as S
+            S.job(x["ref"], status="paid" if x["status"] == "paid" else "delivered", evidence=True,
+                  note="COMPLETED - the client confirmed in writing that the work arrived and works (%s)" % str(quote)[:160])
+        except Exception:
+            pass
         return {"ok": True, "how": "customer"}
     # the verified road: requirements met (independent check on fresh evidence) + handed over
     u = str(url).strip() or str((((x.get("ladder") or {}).get("requirements_met") or {}).get("evidence") or {}).get("url") or "")
@@ -1682,7 +1695,8 @@ def sync_payments():
                 n += 1
                 try:
                     import kino_sales as S
-                    S.job(x["ref"], status="paid" if x.get("before_invoice") == "delivered" else "deposit_paid",
+                    S.job(x["ref"], status="paid" if (x.get("before_invoice") in ("delivered", "completed")
+                                                      or x.get("work") in ("delivered", "completed")) else "deposit_paid",
                           note="PAID by card on Whop (%s %s, payment %s) - confirmed by Whop. The work still has to be "
                                "delivered and confirmed." % (p.get("gross"), x["currency"], p["id"]))
                 except Exception:
