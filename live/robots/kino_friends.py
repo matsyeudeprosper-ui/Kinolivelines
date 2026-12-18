@@ -390,7 +390,18 @@ def met_today():
 def _asked(url):
     # 2026-11-20 (owner, after "Fuck off bot" to a job-seeker offered "small paid tasks" on 15/11): only someone whose post
     # ASKS for something Kino does counts - a person looking for work did not ask him for anything (kino_gigseek removed)
-    return any(c["url"] == url and c.get("asked") for c in _load()["cands"])
+    if any(c["url"] == url and c.get("asked") for c in _load()["cands"]):
+        return True
+    return _demand(url) is not None        # 2026-12-18: a request his demand hunt judged real (kino_demand) asked too
+
+
+def _demand(url):
+    """(who, where) of a public request kino_demand qualified (a buyer asking for what he does), else None"""
+    try:
+        import kino_demand as KD
+        return KD.asked_lead(url)
+    except Exception:
+        return None
 
 
 def first(who, where, url, text):
@@ -462,7 +473,7 @@ def _selling(text, W=None):
 def met(who, where, url, text):
     with _LK:
         d = _load()
-        _ak = any(c["url"] == url and c.get("asked") for c in d["cands"])
+        _ak = any(c["url"] == url and c.get("asked") for c in d["cands"]) or _demand(url) is not None
         d["met"] = (d["met"] + [{"t": time.time(), "who": who, "where": where, "url": url, "text": str(text)[:300], "asked": _ak}])[-300:]
         d["cands"] = [c for c in d["cands"] if c["url"] != url and c["who"] != who]
         _save(d)
@@ -484,6 +495,9 @@ def met(who, where, url, text):
 
 def who_wrote(url):
     """the author of a post he may answer (from his candidates or the people who wrote to him)"""
+    _dm = _demand(url)                     # 2026-12-18: a request found by his demand hunt
+    if _dm:
+        return _dm
     for c in _load()["cands"]:
         if c["url"] == url:
             return c["who"], c["where"]

@@ -1,0 +1,19 @@
+PASS one search, 6 read
+PASS the 6 h old post is cold (not judged)
+PASS cheap read first (haiku), real judgement only on maybes (sonnet)
+PASS seller + advice never reach the judgement
+PASS the hot paying bakery and the n8n post with an email are qualified
+PASS an email lead with no address printed is not qualified
+PASS freshness labels hot / warm / open
+PASS ledger keeps request, posted, found, why
+PASS asked_lead knows the qualified Bluesky request
+PASS asked_lead ignores the advice post
+PASS second round: nothing judged twice, no model call
+PASS model refused (budget): nothing marked seen, retried next round
+PASS the hunt stops after the 48 h test
+PASS its calls ride the protected demand lane
+PASS demand lane = its own 1 USD/day ceiling
+PASS friend scouting is not in the demand lane
+PASS agenda tells him to answer a Bluesky request with a public reply (skeet url)
+
+17 passed, 0 failed

@@ -860,8 +860,9 @@ def agenda_pick(now=None, d=None):
         act, key, kind = r.get("act"), r.get("key"), r.get("kind")
         if not act or not key or r.get("job"):
             continue
-        if night and kind not in ("customer", "letter", "owed"):     # 12-18: their day may be our night
-            continue
+        if night and kind not in ("customer", "letter", "owed") and not str(key).startswith("apply:demand:"):
+            continue                                    # 12-18: their day may be our night (and a fresh public request
+                                                        # anywhere in the world is warm for an hour or three - it goes too)
         if _shut[agenda_lane(kind)]:
             continue                                    # his optional desk room is used up: professional items still go
         s = seen.get(key) or {}

@@ -1,0 +1,98 @@
+"""demand_report.py - the owner's 48 h demand test, in numbers (2026-12-18).
+
+Reads only: robots/kino_demand.json (rounds + every post judged), robots/brain_costs.jsonl (its model calls), robots/
+kino_friends.json (social contacts, kept SEPARATE). Prints: searches made, posts read, fresh, judged, leads by level and
+freshness, messages sent, answers, quotes (his reply text - read it), response times, cost.
+Usage: python -X utf8 demand_report.py [--leads]   (--leads lists each qualified request; it names people: private use only)
+"""
+import json
+import os
+import sys
+import time
+
+R = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "robots")
+
+
+def _rd(name, default):
+    try:
+        return json.load(open(os.path.join(R, name), encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _min(s):
+    return "-" if s is None else "%d min" % round(s / 60.0) if s < 5400 else "%.1f h" % (s / 3600.0)
+
+
+def _med(xs):
+    xs = sorted(xs)
+    return xs[len(xs) // 2] if xs else None
+
+
+def main(show=False):
+    d = _rd("kino_demand.json", {})
+    start = float(d.get("start") or 0)
+    if not start:
+        print("demand hunt has not run yet")
+        return
+    now = time.time()
+    rounds = [r for r in d.get("rounds") or [] if float(r.get("t") or 0) >= start]
+    S = lambda k: sum(int(r.get(k) or 0) for r in rounds)
+    print("DEMAND TEST since %s UTC (%.1f h of 48)" % (time.strftime("%m-%d %H:%M", time.gmtime(start)), (now - start) / 3600))
+    print("rounds %d | searches %d (errors %d) | posts read %d | fresh under 3 h %d | gone cold %d | sent to the model %d"
+          % (len(rounds), S("searches"), S("errors"), S("read"), S("fresh"), S("cold"), S("scanned")))
+    print("refused rounds (budget/model): %d" % sum(1 for r in rounds if r.get("note")))
+    L = [x for x in (d.get("leads") or {}).values() if float(x.get("found") or 0) >= start]
+    lv = {}
+    for x in L:
+        k = x.get("level") or ("scan:" + str(x.get("scan") or "?"))
+        lv[k] = lv.get(k, 0) + 1
+    print("posts judged %d | by level: %s" % (len(L), ", ".join("%s %d" % kv for kv in sorted(lv.items()))))
+    Q = [x for x in L if x.get("qualified")]
+    fr = {}
+    for x in Q:
+        fr[x.get("fresh")] = fr.get(x.get("fresh"), 0) + 1
+    print("QUALIFIED LEADS %d (%s) | pay %d, help %d | to his agenda %d"
+          % (len(Q), ", ".join("%s %d" % kv for kv in sorted(fr.items())) or "-", sum(1 for x in Q if x.get("level") == "pay"),
+             sum(1 for x in Q if x.get("level") == "help"), sum(1 for x in Q if x.get("income_status") in ("lead_act", "applied", "answered"))))
+    sent = [x for x in Q if x.get("replied")]
+    ans = [x for x in sent if x.get("answered")]
+    print("messages sent %d | customer answers %d | quotes = sent replies (read below with --leads)" % (len(sent), len(ans)))
+    print("time post -> found (median) %s | found -> his reply %s | his reply -> their answer %s"
+          % (_min(_med([float(x["found"]) - float(x["posted"]) for x in Q if x.get("posted")])),
+             _min(_med([float(x["replied"]) - float(x["found"]) for x in sent])),
+             _min(_med([float(x["answered"]) - float(x["replied"]) for x in ans]))))
+    usd, n, by = 0.0, 0, {}
+    try:
+        for line in open(os.path.join(R, "brain_costs.jsonl"), encoding="utf-8"):
+            if '"kino_demand:' not in line:
+                continue
+            j = json.loads(line)
+            if float(j.get("t") or 0) >= start and str(j.get("src", "")).startswith("kino_demand:"):
+                usd += float(j.get("usd") or 0)
+                n += 1
+                by[j.get("m")] = by.get(j.get("m"), 0) + 1
+    except Exception:
+        pass
+    print("cost (plan-equivalent) %.3f USD in %d calls (%s) = %.3f USD/day; budget 1.00/day"
+          % (usd, n, ", ".join("%s %d" % kv for kv in by.items()), usd / max(1.0 / 24, (now - start) / 86400)))
+    F = _rd("kino_friends.json", {})
+    met = [m for m in F.get("met") or [] if float(m.get("t") or 0) >= start]
+    dem = {x["url"] for x in Q}
+    print("SOCIAL (kino_friends, apart): people met %d (asked for help %d, not from the demand hunt %d)"
+          % (len(met), sum(1 for m in met if m.get("asked")), sum(1 for m in met if m.get("url") not in dem)))
+    if show:
+        for x in sorted(Q, key=lambda x: float(x.get("found") or 0)):
+            print("\n- %s %s %s | %s | %s | found %s, posted %s before" % (x.get("fresh"), x.get("level"), x.get("buyer"),
+                  x.get("service"), x.get("url"), time.strftime("%m-%d %H:%M", time.gmtime(float(x["found"]))),
+                  _min(float(x["found"]) - float(x["posted"])) if x.get("posted") else "?"))
+            print("  request: %s" % str(x.get("text") or "")[:240].replace("\n", " "))
+            print("  why: %s | status: %s" % (x.get("why"), x.get("income_status")))
+            if x.get("reply"):
+                print("  his reply (%s after found): %s" % (_min(float(x["replied"]) - float(x["found"])), x["reply"][:300]))
+            if x.get("answer"):
+                print("  their answer: %s" % x["answer"][:300])
+
+
+if __name__ == "__main__":
+    main("--leads" in sys.argv)
