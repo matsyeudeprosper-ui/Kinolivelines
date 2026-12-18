@@ -481,7 +481,7 @@ def _at_epoch(at, off, now):
         return None
 
 
-def extract_read(say, W, log=None, their="", tz=None, owed=None):
+def extract_read(say, W, log=None, their="", tz=None, owed=None, lang=""):
     """ONE reading of a message he sent -> {"items": his commitments, "standing": lasting promises about how he will behave}
     (2026-12-08: the standing promises were found by a French/English phrase list in kino_promises - the same reading names
     them now, in any language). Never raises."""
@@ -496,6 +496,8 @@ def extract_read(say, W, log=None, their="", tz=None, owed=None):
         _th = ("WHAT THE MEMBER WROTE JUST BEFORE:\n<<<\n%s\n>>>\n" % str(their)[:1600]) if their else ""
         _clk, _off = _local_clock(tz)
         _th = _clk + _th
+        if lang:                                          # 2026-12-18 (mail sim): an English NZ client's promises were written
+            _th += "THE MEMBER'S LANGUAGE (write every \"what\" in it): %s\n" % str(lang)[:12]   # in French - the examples are
         if owed:                                          # 2026-12-15: so a restated promise is not read as a new one
             _th += "ALREADY PROMISED IN THIS CHAT (still open):\n" + "\n".join("- " + str(w)[:120] for w in owed[:14]) + "\n"
         j = W.ask_json(EXTRACT_SYSTEM, _th + "KINO'S MESSAGE:\n<<<\n%s\n>>>\nJSON only." % say[:1500], models=("haiku", "sonnet"), timeout=60, log=log, warm=False)
@@ -554,7 +556,11 @@ def harvest(uid, cid, say, q, pa, W, H, log=None, now=None):
                       for m in _KMo.for_uid(uid) if m.get("cid") == cid and m.get("status") in _KMo.OPEN][-6:]
         except Exception:
             pass
-        _rd = extract_read(say, W, log, their=_their, tz=_tz, owed=_owed)
+        try:
+            _lg = str((H["chat"](cid) or {}).get("lang") or "")
+        except Exception:
+            _lg = ""
+        _rd = extract_read(say, W, log, their=_their, tz=_tz, owed=_owed, lang=_lg)
         T = _rd["items"]
         if _rd["standing"]:                               # a promise about how he will be, kept on the person's record
             try:
