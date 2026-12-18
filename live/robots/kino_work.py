@@ -108,7 +108,17 @@ def _warm_line(now=None):
                 continue
             if x.get("stage") in ("replied", "quoted", "won") and _nm not in _seen:   # one business, several records: once
                 _seen.add(_nm)
-                L.append("%s (%s%s)" % (x.get("name"), x.get("stage"), ", " + x["country"] if x.get("country") else ""))
+                _last = ""
+                try:                           # 12-18 (mail test: the hunt read her letter from the inbox, not the thread,
+                    import kino_mail as _KMw   # and redid a job he had answered 25 min before): who wrote last, from the thread
+                    if x.get("email"):
+                        _t = _KMw.thread_with(x["email"], n=1, chars=10)
+                        if _t.startswith("THE LAST MESSAGE: "):
+                            _last = "; " + _t.split("\n", 1)[0][18:].split(" - ")[0].replace("YOU WROTE", "you wrote last").replace(
+                                "THEY WROTE", "they wrote last")
+                except Exception:
+                    pass
+                L.append("%s (%s%s%s)" % (x.get("name"), x.get("stage"), ", " + x["country"] if x.get("country") else "", _last))
     except Exception:
         pass
     if not L:

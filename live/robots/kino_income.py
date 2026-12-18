@@ -429,7 +429,7 @@ def econ(o, d=None, cd=None, now=None):
     now = now or time.time()
     ex = o.get("extra") or {}
     parts = []
-    rate = USD_PER.get(str(o.get("currency") or "USD").upper().strip())
+    rate = usd_per(o.get("currency") or "USD")
     if rate is None:
         return {"ok": False, "ev_usd": None, "parts": ["unknown currency - never guessed"]}
     net = round((float(o.get("amount") or 0) - _fees(o)) * rate, 2)
@@ -543,7 +543,7 @@ def gate(o, seen=None, d=None, cd=None, out=None):
         if ex.get(k) or o.get(k):
             return False, "wallet", "wallet signature required (%s)" % k
     rail, cur = str(o.get("rail") or "").lower(), str(o.get("currency") or "USD").upper().strip()
-    if any(w in rail or w in cur.lower() for w in CREDIT_LABELS) or cur not in USD_PER \
+    if any(w in rail or w in cur.lower() for w in CREDIT_LABELS) or usd_per(cur) is None \
             or not any(rail.startswith(r) for r in REAL_RAILS):
         return False, "credits", "not real money (%s %s)" % (rail, cur)
     if not o.get("claims_open", True):
@@ -577,16 +577,35 @@ def _fees(o):
 USD_PER = {"USD": 1.0, "USDC": 1.0, "USDT": 1.0, "DAI": 1.0, "EUR": 1.08, "GBP": 1.27, "CHF": 1.13, "CAD": 0.73, "AUD": 0.66}
 
 
+def usd_per(currency="USD"):
+    """12-18 (mail test: a New Zealand client paying in NZD - NZD was not in the table, so the money was "unconverted" and
+    left out of every total): the fixed table first (stable totals), else the live ECB rate the treasury keeps (daily,
+    kino_treasury.fx). None when no real rate is known - never guessed."""
+    c = str(currency or "USD").upper().strip()
+    if c in USD_PER:
+        return USD_PER[c]
+    try:
+        import kino_treasury as _KTr
+        r_c, how_c = _KTr.fx(c)
+        r_u, how_u = _KTr.fx("USD")
+        if how_c.startswith(("live", "estimate (last live")) and how_u.startswith(("live", "estimate (last live", "exact")) \
+                and r_c and r_u:
+            return round(float(r_u) / float(r_c), 6)
+    except Exception:
+        pass
+    return None
+
+
 def to_usd(amount, currency="USD"):
     """-> amount in USD, or None when the currency is unknown (never guessed)"""
-    r = USD_PER.get(str(currency or "USD").upper().strip())
+    r = usd_per(currency)
     return None if r is None else round(float(amount or 0) * r, 2)
 
 
 def net_of(o, minutes=None):
     """net in USD after platform/payout fees and Kino's own running cost; None for an unknown currency"""
     m = minutes if minutes is not None else (o.get("eval") or {}).get("minutes") or 60
-    rate = USD_PER.get(str(o.get("currency") or "USD").upper().strip())
+    rate = usd_per(o.get("currency") or "USD")
     if rate is None:
         return None
     return round((o["amount"] - _fees(o)) * rate - m * COST_PER_MIN, 2)
@@ -831,7 +850,7 @@ def _calib_p(src, kind, p0, mid):
 def _cash_ev_of(o, ev, mins):
     try:
         import kino_calib as C
-        rate = USD_PER.get(str(o.get("currency") or "USD").upper().strip())
+        rate = usd_per(o.get("currency") or "USD")
         if rate is None:
             return None
         kind = str(ev.get("kind") or o.get("work_kind") or "code")

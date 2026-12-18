@@ -481,8 +481,15 @@ def chat_invite(addr, body):
                 "(phone or computer, a written chat), and you can ask me anything or change things whenever you like: %s")
         try:
             import robot_warm as _Wm
-            _o = (_Wm.ask_text("Write this one sentence in the same language as the EMAIL below, same meaning, warm and natural "
-                               "(keep the %%s placeholder exactly, and the name 'Kino Chat'). Answer with the sentence only.\n\nSENTENCE: " + line,
+            # 12-18 (owner, GPT pt 5: keep the invitation, adapted to the relationship and the professional context - in a
+            # web studio's business letter "ask me anything, day or night" read as consumer promotion)
+            _o = (_Wm.ask_text("Write ONE invitation sentence for the end of the EMAIL below. Facts you may use (pick only what "
+                               "fits): Kino Chat is a free chat app (phone or computer); the same conversation goes on there; "
+                               "answers come within seconds, any hour; they can ask or change things there. Same language as "
+                               "the email and the same register - match the relationship it shows: a business exchange about "
+                               "work -> short (under 25 words), plain, professional, one useful reason; a personal or friendly "
+                               "exchange -> warm. No hype, no exclamation marks, no emojis. End with the %%s placeholder exactly "
+                               "once, keep the name 'Kino Chat'. Answer with the sentence only.\n\nOLD WORDING, for meaning only: " + line,
                                "EMAIL:\n" + str(body)[:1200], model="haiku", timeout=40, warm=False) or "").strip()
             if _o.count("%s") == 1 and len(_o) < 320:
                 line = _o
