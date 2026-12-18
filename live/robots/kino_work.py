@@ -812,9 +812,12 @@ def agenda_lane(kind):
 
 
 def agenda_job(rec):
-    """the "job" tag the session's model calls carry (robot_warm._TL.job -> kino_spend_guard.lane_of = "jobs"), "" if none"""
+    """the "job" tag the session's model calls carry (robot_warm._TL.job -> kino_spend_guard.lane_of = "jobs"), "" if none.
+    2026-12-18 (mail sim, GPT: "measure the actual cost of each mission against net revenue"): the tag carries WHICH item
+    (agenda:customer:c:<client>), not only its kind - a client's whole cost was unattributable ("agenda:customer" for all)"""
     k = str((rec or {}).get("agenda_kind") or "")
-    return "agenda:%s" % k if (rec or {}).get("agenda_key") and agenda_lane(k) == "jobs" else ""
+    key = str((rec or {}).get("agenda_key") or "")
+    return ("agenda:%s:%s" % (k, key))[:200] if key and agenda_lane(k) == "jobs" else ""
 
 
 _AGC = {"t": 0.0, "rows": []}
