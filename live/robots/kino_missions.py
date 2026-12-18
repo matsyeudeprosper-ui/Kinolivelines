@@ -3049,6 +3049,19 @@ def drain():
         return Q
 
 
+def moved_on(q, wait_s=600):
+    """2026-12-18 (owner, a 07:23 Kiwi report landed at 07:58 after he had changed the offer: "What is this."): a progress
+    report that waited 10+ min while the same job moved on (a newer status or word in its log) is old news - it is not
+    put in the chat; its owed words go back to the job (report_failed) so nothing is lost. Ends, deliveries and "now" go."""
+    if q.get("give") or q.get("now") or q.get("status") in ("done", "stuck", "cancelled"):
+        return False
+    t0 = float(q.get("t") or 0)
+    if not t0 or time.time() - t0 < wait_s:
+        return False
+    m = get(q.get("mid")) or {}
+    return any(float(l.get("t") or 0) > t0 + 30 and l.get("kind") in ("status", "tell") for l in m.get("log") or [])
+
+
 def done():
     """every report of the last drain has landed or been requeued"""
     with _LK:

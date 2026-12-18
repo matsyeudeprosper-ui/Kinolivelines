@@ -18106,6 +18106,9 @@ def _reminder_tick():
                     # judgement"): ONE plan per report (kino_voice_gate.delivery_plan) - what kind of report it is, their
                     # quiet hours (set by them / measured), their wishes, his "now". Pacing (2+ unanswered in 30 min) and
                     # their night only hold ORDINARY words; what is consequential lands (silently in their quiet hours).
+                    if _KMs.moved_on(_q):            # 2026-12-18: a held report the job has since overtaken is old news
+                        _KMs.report_failed(_q)
+                        continue
                     _pl = _report_plan(_q, _cp, _M, _lu)
                     _q["_plan"] = _pl
                     if _pl["act"] == "owe" and _KMs.hold_at_delivery(_q):
