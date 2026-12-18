@@ -1026,6 +1026,23 @@ def _verify_payment(did, proof):
         if str(r.get("status") or "") not in ("paid", "mismatch"):
             return None, "Whop payment %s is %s, not paid" % (p[5:], r.get("status"))
         return r, ""
+    if p.startswith("whop-sandbox:"):
+        # 12-18 mail sim: a TEST client (sandbox address) pays a sandbox link -> the deal's lifecycle must see it (else every
+        # test journey stops at 'invoiced' and he chases a client who paid). Only for a link made for a sandbox payer of THIS
+        # deal; booked real=False (never income, never the wallet, never a domain purchase - those read 'whop:' only).
+        try:
+            import kino_whop as KW
+            pays = KW._load("sandbox").get("payments") or []
+        except Exception as e:
+            return None, "the Whop sandbox record cannot be read (%s)" % str(e)[:80]
+        r = next((y for y in pays if "whop-sandbox:" + str(y.get("id")) == p), None)
+        if not r:
+            return None, "Whop sandbox has no payment %s" % p[13:]
+        if str(r.get("mission") or "") != "deal:" + did or not (r.get("local") or {}).get("sandbox_payer"):
+            return None, "sandbox payment %s is not a test payer's payment for this deal" % p[13:]
+        if str(r.get("status") or "") not in ("paid", "mismatch"):
+            return None, "Whop sandbox payment %s is %s, not paid" % (p[13:], r.get("status"))
+        return r, ""
     return None, ("'%s' is not a payment record anyone can verify - only a Whop payment for this deal, or the owner's own "
                   "confirmation (owner_paid), makes money received" % p[:60])
 
@@ -1081,14 +1098,18 @@ def paid(did, proof, amount=None, fees=None, tax=None, currency=None, _owner=Non
         _hist(x, "paid")
         x["status"], x["paid_amount"], x["proof"], x["paid_t"] = "paid", amt, str(proof).strip()[:120], _now()
         x["proof_kind"] = "owner_confirmed" if _owner else "platform"
+        test = str(proof).startswith("whop-sandbox:")
+        if test:
+            x["test_money"] = True
         if _owner:
             x["owner_confirmed"] = _owner
         x.pop("payment_issue", None)
         _w(DEALS, D)
     import kino_income as KI
-    KI.book("revenue", amt, x["currency"], src="client", ref="deal:" + did, real=True, status="confirmed", note=x["name"])
+    KI.book("revenue", amt, x["currency"], src="client", ref="deal:" + did, real=not test, status="confirmed",
+            note=x["name"] + (" (TEST payer, sandbox - not income)" if test else ""))
     if x.get("fees"):
-        KI.book("expense", x["fees"], x["currency"], src="payment fee", ref="fee:" + did, real=True, status="confirmed")
+        KI.book("expense", x["fees"], x["currency"], src="payment fee", ref="fee:" + did, real=not test, status="confirmed")
     return {"ok": True}
 
 
@@ -1114,6 +1135,8 @@ def reconcile(did, refunded=0.0, lost=False, disputed=False, why=""):
             _hist(x, "refunded")
             x["status"] = "refunded"
         _w(DEALS, D)
+    if x.get("test_money"):
+        return {"ok": True, "booked": 0.0, "test": True}
     have = _booked_revenue(did)
     delta = round(target - have, 2)
     if abs(delta) < 0.005:
@@ -1629,11 +1652,14 @@ def sync_payments():
     a mismatch is held and reported; refunds / disputes / chargebacks reconcile the revenue once"""
     try:
         import kino_whop as KW
-        pays = [p for p in KW._load("production")["payments"] if str(p.get("mission") or "").startswith("deal:")]
+        pays = [dict(p, _pre="whop:") for p in KW._load("production")["payments"] if str(p.get("mission") or "").startswith("deal:")]
+        pays += [dict(p, _pre="whop-sandbox:") for p in KW._load("sandbox")["payments"]
+                 if str(p.get("mission") or "").startswith("deal:") and (p.get("local") or {}).get("sandbox_payer")]
     except Exception:
         return 0
     n = 0
     for p in pays:
+        pre = p["_pre"]
         did = p["mission"][5:]
         x = _find(_deals(), did)
         if not x:
@@ -1644,14 +1670,14 @@ def sync_payments():
                 with _LK:
                     D = _deals()
                     y = _find(D, did)
-                    y["payment_issue"] = {"t": _now(), "proof": "whop:" + str(p["id"]), "amount": p.get("gross"),
+                    y["payment_issue"] = {"t": _now(), "proof": pre + str(p["id"]), "amount": p.get("gross"),
                                           "currency": str(p.get("currency") or "").upper(), "agreed": [y["price"], y["currency"]],
                                           "why": "Whop charged an amount/currency that is not the agreed price"}
                     _w(DEALS, D)
             continue
         if x["status"] not in ("paid", "refunded") and st == "paid":
             gross, tax = float(p.get("gross") or 0), float(p.get("tax") or 0)
-            if paid(did, "whop:" + str(p["id"]), amount=gross, fees=p.get("fees") or 0, tax=tax,
+            if paid(did, pre + str(p["id"]), amount=gross, fees=p.get("fees") or 0, tax=tax,
                     currency=str(p.get("currency") or x["currency"])).get("ok"):
                 n += 1
                 try:
@@ -1662,7 +1688,7 @@ def sync_payments():
                 except Exception:
                     pass
             x = _find(_deals(), did)
-        if x["status"] in ("paid", "refunded") and str(x.get("proof") or "") == "whop:" + str(p["id"]):
+        if x["status"] in ("paid", "refunded") and str(x.get("proof") or "") == pre + str(p["id"]):
             wf = round(float(p.get("fees") or 0), 2)
             if wf and abs(wf - float(x.get("fees") or 0)) >= 0.01:     # Whop's real fee (the payment was booked another way first)
                 with _LK:
@@ -1672,7 +1698,7 @@ def sync_payments():
                     _w(DEALS, D)
                 import kino_income as KI
                 KI.book("expense", round(wf - old_f, 2), x["currency"], src="payment fee", ref="fee:%s:%.2f" % (did, wf),
-                        real=True, status="confirmed")
+                        real=not x.get("test_money"), status="confirmed")
             sub = str(p.get("substatus") or "").lower()
             reconcile(did, refunded=float(p.get("refunded") or 0), lost=_lost(p),
                       disputed=("dispute" in sub or "dispute" in st) and not _lost(p), why=sub or st)
@@ -1927,7 +1953,7 @@ def money():
     promised = sum(u(x, x["price"]) for x in D if x["status"] in ("accepted", "active", "delivered", "verified") and x.get("acceptance"))
     invoiced = sum(u(x, x["price"]) for x in D if x["status"] == "invoiced")
     t = KI.totals()
-    tax = sum(u(x, x.get("tax") or 0) for x in D if x["status"] == "paid")
+    tax = sum(u(x, x.get("tax") or 0) for x in D if x["status"] == "paid" and not x.get("test_money"))   # test money: no real tax
     return {"promised_usd": round(promised, 2), "invoiced_usd": round(invoiced, 2), "received_usd": t["gross"],
             "expenses_usd": t["expenses"], "tax_set_aside_usd": round(tax, 2), "net_usd": round(t["net"] - tax, 2),
             "pending_unconfirmed_usd": t["pending"],
