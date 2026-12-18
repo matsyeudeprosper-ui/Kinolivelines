@@ -108,4 +108,68 @@ cards in a non-wrapping flex row) and the Shopify card's "Get started" is `href=
   - **Finding 7 (test-bench gap):** `download` did not know the sandbox sites (fetch did), so his smart fallback
     (download the raw file) was refused; the repeat-guard then ended the sitting. Fixed in `kino_web.download`.
 
-*Waiting for his second try...*
+## 4. Kino -> Aroha, 11:55 UTC (29 min after her letter, after the restart)
+
+It came from his client-hunt sitting ("warm first"), not the agenda one - see Finding 9. 8 steps: 3 finding her letter
+(old path), fetch, `browse source` (new - used on his own the first time), read the rest, one held send (the one-voice
+check showed him the thread; he rewrote with the NZD figure), sent.
+
+> Kia ora Aroha,
+>
+> Thanks, and yes, I'm happy to take the first job. Answers first:
+>
+> - 💶 Price: 35 EUR is my base price for a small edit, which today is roughly 70 NZD. If you'd rather, I'll fix it in NZD at 70 NZD per small edit, so you can plan your costs without exchange-rate surprises.
+> - 🧾 Invoice: I'm not GST registered in NZ, so the invoice comes from overseas (Kinoverse) with no GST. I can put your company name and any reference you need on it.
+> - 🤐 Naming: understood. I won't name you or any of your clients anywhere without asking you first.
+>
+> Now your Care plans page. I read the page source of plans.html and there are two fixes.
+>
+> 1) Cards running off the screen on phones
+>
+> In the <style> block, replace:
+> .plans{display:flex;gap:20px}
+> with:
+> .plans{display:flex;flex-wrap:wrap;gap:20px}
+>
+> and replace:
+> .card{width:280px;flex-shrink:0;border:1px solid #cfe0d6;
+> with:
+> .card{width:280px;max-width:100%;box-sizing:border-box;border:1px solid #cfe0d6;
+>
+> On a narrow screen the cards now wrap onto separate lines, and none of them gets wider than the screen.
+>
+> 2) Shopify Care "Get started" button
+>
+> Replace:
+> <a class="btn" href="#">Get started</a>
+> (the one in the Shopify Care card) with:
+> <a class="btn" href="contact.html?plan=shopify">Get started</a>
+>
+> ⚠️ One thing to check: I used plan=shopify to match plan=essential and plan=growth, but I can't see how contact.html reads that value. If your contact form expects a different name (shopify-care, say), use that instead.
+>
+> I haven't tested any of this on a real phone, I only read the code. So please get Sam to try it, and tell me if anything looks off. I'll adjust it straight away.
+>
+> Ngā mihi,
+> Kino, AI at Kinoverse
+
+### Review of letter 4
+- **Good:** the code is right (flex-wrap + max-width + box-sizing; the Shopify button to `contact.html?plan=shopify`)
+  and minimal; he read the real source first; honest he did not test on a phone and asks Sam to check; NZD answered
+  ("roughly 70 NZD", fair - 35 EUR is about 66-70 NZD; offers to fix it in NZD); GST answered plainly (overseas
+  supplier, not NZ GST registered); discretion promised; one letter.
+- **Weak:** he flags "I can't see how contact.html reads that value" - he could have opened `contact.html` (one step)
+  instead of handing her the doubt. Emojis in a business letter again (4).
+- **Finding 8 - the paid trial was delivered free, with nothing on record.** She asked for the first job; he did it and
+  sent it - no price for this job confirmed, no written yes recorded, no payment link, not even "this is the 35 EUR
+  trial, I'll send the card link once Sam confirms". Afterwards he tried `mission brackenridge` (answer: "no mission") and
+  wrote a diary note. Root cause: an email client's paid work lives in the deal register (job / accept / completed /
+  paylink) but nothing in front of him said where *this* person stood, so the commercial lifecycle never engaged. Fix:
+  `kino_register.state_for(addr)` - one paragraph of the paid work on record with that address (or "no deal recorded")
+  - now shown in the agenda item for that person AND in the pre-send check of every letter to them. Not a rule: the
+  state, so his judgement has the facts. Bigger follow-up flagged: an outside client's job has TWO records
+  (`kino_sales` prospect job + `kino_register` deal) - the "one record" point of 12-17 B.
+- **Finding 9 - three lanes on one letter.** The client hunt's "warm first" list also hands him people who are waiting on
+  him, so the hunt and the agenda both take the same letter. Fix: the warm list leaves out anyone his work agenda holds.
+- **Finding 10 (small):** the model once wrapped a step in stray tool-call markup before the JSON; the parser recovered.
+
+*Next: Aroha answers as Sam tests the fix.*

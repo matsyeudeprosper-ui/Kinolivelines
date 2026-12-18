@@ -1376,9 +1376,14 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
             if seen_v is None:
                 th = thread_with(a, mine=_mine())
                 if th or intents_for(a):
-                    return {"ok": False, "v": v, "why": "NOT SENT YET - read where you are with %s first:\n%s\n\nIf what "
+                    try:                           # 12-18 (mail test: a paid trial went out with nothing on record)
+                        import kino_register as _KRg
+                        _deal = "\n\n" + _KRg.state_for(a)
+                    except Exception:
+                        _deal = ""
+                    return {"ok": False, "v": v, "why": "NOT SENT YET - read where you are with %s first:\n%s%s\n\nIf what "
                             "you say now (a price, a date, what is included, a promise) differs from what you told them, say so "
-                            "openly and why. Then send it again (your reading counts now)." % (a, _keep_newest(th))}
+                            "openly and why. Then send it again (your reading counts now)." % (a, _keep_newest(th), _deal)}
             elif v > float(seen_v):
                 return {"ok": False, "v": v, "why": "NOT SENT YET - something happened with %s since you read your thread:\n%s"
                         "\n\nRead it as they would: answer what is new, fold what your other work prepared if it still matters "

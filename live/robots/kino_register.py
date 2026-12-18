@@ -888,6 +888,44 @@ def ladder(did):
             "missing": [s for s in LADDER if s not in L], "verification": x.get("verification")}
 
 
+def state_for(addr):
+    """12-18 (mail test: he delivered a client's paid trial job by email with no job, no offer and no written yes on record -
+    nothing in front of him said where that person stood): -> one plain paragraph of where the paid work with this email
+    address stands - the prospect's job and the deals, offers, yes, stages, payment link - or that nothing is recorded"""
+    a = email.utils.parseaddr(str(addr or ""))[1].lower()
+    if not a:
+        return ""
+    L = []
+    try:
+        import kino_sales as S
+        p = S.find(a)
+        jb = (p or {}).get("job")
+        if p:
+            L.append("prospect %s, stage %s" % (p.get("name"), p.get("stage")))
+        if jb:
+            L.append("job %s: %s %s %s" % (jb.get("status"), jb.get("price") or "no price", jb.get("currency") or "",
+                                           str(jb.get("scope") or "no scope")[:160]))
+    except Exception:
+        p = None
+    D = _deals()
+    nm = _norm((p or {}).get("name") or "")
+    for x in D.get("deals") or []:
+        if x.get("status") == "cancelled":
+            continue
+        if _deal_email(x) != a and not (nm and _norm(x.get("name")) == nm):
+            continue
+        o = _latest_offer(D, _deal_key(x))
+        lad = (x.get("ladder") or {})
+        L.append("deal %s %s: %s %s - %s; offer %s; their written yes %s; stages %s; payment link %s" % (
+            x["id"], x.get("status"), x.get("price"), x.get("currency"), str(x.get("scope") or "")[:160],
+            ("v%s sent" % o.get("v")) if o else "not recorded", "recorded" if x.get("acceptance") else "not recorded",
+            ", ".join(s for s in LADDER if s in lad) or "none", "sent" if (x.get("pay_url") or x.get("checkout")) else "not sent"))
+    if not any(t.startswith("deal ") for t in L):
+        L.append("no deal recorded - so no agreed price, no written yes and no payment link exist on record for paid work "
+                 "with them (job / accept / completed / paylink are how a paid job is recorded and paid)")
+    return "THE PAID WORK WITH THEM, ON RECORD: " + "; ".join(L) + "."
+
+
 _NEXT = {"produced": "put the work online, then action completed {who, url}: it is verified for you (eyes, finger, independent check)",
          "accessible": "the address must answer - fix it, then completed {who, url} again",
          "tested": "fix what the eyes / finger found, then completed {who, url} again (re-verified)",

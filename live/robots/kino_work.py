@@ -91,12 +91,21 @@ def _working_places(now=None):
 def _warm_line(now=None):
     """the people already in a conversation with him about work - first, before anyone new"""
     now = now or time.time()
-    L = []
+    L, _own = [], set()
+    try:                                       # 12-18 (mail test: the hunt AND the agenda both took the same client's
+        import kino_agenda as _KAw             # letter): a person on his work agenda is that agenda's - the hunt leaves them
+        for r in (_KAw.items(now)[0] or []):
+            if r.get("kind") in ("customer", "letter") and str(r.get("key") or "").startswith("c:"):
+                _own.add(str(r["key"])[2:].strip().lower())
+    except Exception:
+        pass
     try:
         import kino_sales as _KSw
         _seen = set()
         for x in _KSw._j(_KSw.STORE, {"items": []})["items"]:
             _nm = str(x.get("name") or "").strip().lower()
+            if _nm in _own or str(x.get("email") or "").strip().lower() in _own:
+                continue
             if x.get("stage") in ("replied", "quoted", "won") and _nm not in _seen:   # one business, several records: once
                 _seen.add(_nm)
                 L.append("%s (%s%s)" % (x.get("name"), x.get("stage"), ", " + x["country"] if x.get("country") else ""))
@@ -106,7 +115,8 @@ def _warm_line(now=None):
         return ""
     return ("WARM FIRST - people already talking with me about work: %s. Read each thread (my inbox, their last message) "
             "before anything new. Write only to someone who is waiting on ME (their message is the last one); if I wrote last, "
-            "leave them be unless several days passed and one kind check-in fits. Never to someone who said no. " % "; ".join(L[:12]))
+            "leave them be unless several days passed and one kind check-in fits. Never to someone who said no. "
+            "(People waiting on me right now are on my work agenda - answered there, not here.) " % "; ".join(L[:12]))
 
 
 def hunt_task(night=False, now=None):
@@ -859,6 +869,13 @@ def agenda_pick(now=None, d=None):
                 _th = KMl.thread_with(str(key)[2:], n=6, chars=2500)
                 if _th:
                     do += "\n\nTHE LETTERS WITH THEM (already read for you - no need to look them up):\n" + _th[:9000]
+            except Exception:
+                pass
+            try:                                        # 12-18 (mail test: a paid trial delivered with nothing on record)
+                import kino_register as KRg
+                _st = KRg.state_for(str(key)[2:])
+                if _st:
+                    do += "\n\n" + _st
             except Exception:
                 pass
         if kind == "bounty":
