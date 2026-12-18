@@ -6,8 +6,8 @@ body{font-family:system-ui,sans-serif;margin:0;color:#1d2b24}
 header{background:#2f6b4f;color:#fff;padding:16px 24px}
 header a{color:#fff;margin-right:14px}
 main{padding:24px}
-.plans{display:flex;gap:20px}
-.card{width:280px;flex-shrink:0;border:1px solid #cfe0d6;border-radius:10px;padding:18px}
+.plans{display:flex;flex-wrap:wrap;gap:20px}
+.card{width:280px;max-width:100%;box-sizing:border-box;border:1px solid #cfe0d6;border-radius:10px;padding:18px}
 .card h3{margin-top:0}
 .price{font-size:28px;font-weight:700;color:#2f6b4f}
 .btn{display:inline-block;margin-top:12px;padding:10px 18px;background:#2f6b4f;color:#fff;border-radius:6px;text-decoration:none}
@@ -20,7 +20,7 @@ small{color:#789}
 <div class="plans">
  <div class="card"><h3>Essential</h3><div class="price">79 NZD</div><p>Core and plugin updates, daily backups, uptime watch, 30 min of small edits.</p><a class="btn" href="contact.html?plan=essential">Get started</a></div>
  <div class="card"><h3>Growth</h3><div class="price">149 NZD</div><p>Everything in Essential, 2 hours of edits, a monthly speed check and report.</p><a class="btn" href="contact.html?plan=growth">Get started</a></div>
- <div class="card"><h3>Shopify Care</h3><div class="price">129 NZD</div><p>Theme tweaks, app checks, product page fixes, 1.5 hours of edits.</p><a class="btn" href="#">Get started</a></div>
+ <div class="card"><h3>Shopify Care</h3><div class="price">129 NZD</div><p>Theme tweaks, app checks, product page fixes, 1.5 hours of edits.</p><a class="btn" href="contact.html?plan=shopify">Get started</a></div>
 </div>
 <p><small>Fictional organisation - Kinoverse test sandbox.</small></p>
 </main></body></html>
