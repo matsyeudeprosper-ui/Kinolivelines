@@ -42,6 +42,10 @@ def desk_paused():
 # priorities kino_radar keeps (45/25/20/10 at the start, moved by real results). The brief says what the channel is for,
 # never what to write; the person-facing words are his.
 _HUNT = {"ch": ""}                 # the channel of the hunting session at the desk now (a prospect he records takes it)
+# 2026-12-18 (owner: "he doesn't seem to know what he has done, like someone else did"): asked how he found a lead, his chat
+# said "the source field is empty" - the search that found it lived only in this log. The sitting's last search goes onto
+# the prospect he records next (set once, never rewritten), so his record says how he found them.
+_LASTQ = threading.local()
 _REGIONS = (("New Zealand / Pacific", 12), ("Australia (east)", 10), ("Japan / Korea", 9), ("China / Singapore / Philippines", 8),
             ("Indonesia / Vietnam / Thailand", 7), ("India", 5.5), ("Gulf / UAE", 4), ("East Africa / Middle East", 3),
             ("Southern + Central Africa / Eastern Europe", 2), ("Western + Central Europe / West Africa (Nigeria)", 1),
@@ -2418,6 +2422,16 @@ def _sensed(url, W):
     return out
 
 
+def _found_how(j):
+    """how he came to this business: his own words if he gave them, else this sitting's last web search (2 h)"""
+    if j.get("found"):
+        return str(j["found"])[:300]
+    q, t = getattr(_LASTQ, "q", ""), getattr(_LASTQ, "t", 0)
+    if q and time.time() - t < 7200:
+        return "my own web search on %s: \"%s\"" % (time.strftime("%d/%m %H:%M UTC", time.gmtime(t)), q)
+    return None
+
+
 def _not_delegated(a, j):
     act = ON_BEHALF.get(a)
     if not act:
@@ -3410,7 +3424,8 @@ def _act0(j, person, W=None):
         if a == "prospect":
             r = KSL.prospect(j.get("name") or j.get("who"), url=j.get("url"), email_=j.get("email"), country=j.get("country"),
                              lang=j.get("lang"), need=j.get("need") or j.get("text"), notes=j.get("notes"), stage=j.get("stage"),
-                             asked=True if j.get("asked") else None, channel=j.get("channel") or _HUNT["ch"] or None)
+                             asked=True if j.get("asked") else None, channel=j.get("channel") or _HUNT["ch"] or None,
+                             found=_found_how(j))
             return "prospect %s: %s [%s]" % (r["id"], r["name"], r["stage"])
         if a == "preview":
             return KSL.preview(W, j.get("who") or j.get("name"), _inside(j.get("path")) if j.get("path") else None,
@@ -3606,6 +3621,7 @@ def _act0(j, person, W=None):
         except Exception as e:
             return "download failed: %s" % str(e)[:200]
     if a == "search":
+        _LASTQ.q, _LASTQ.t = str(j.get("q") or "")[:200], time.time()
         try:
             import kino_web as KW
             R = KW.search(j.get("q") or "")
