@@ -2353,6 +2353,7 @@ _CARE = threading.local()                         # the running session's kind, 
 
 def care_set(kind):
     _CARE.kind = str(kind or "")
+    _LASTQ.threads = set()                        # 12-18: threads shown are per sitting
 
 
 def _to_whom(a, j):
@@ -2803,9 +2804,16 @@ def _act0(j, person, W=None):
     if a == "email":
         try:
             import kino_mail as KM
+            # 2026-12-18 (watch: a warm lead's answer stopped 3 times on "read your thread first" - the thread was shown, he
+            # rewrote the mail but never added "seen": true). The thread shown to THIS sitting for this address = read.
+            _to = str(j.get("to") or "").lower()
+            _shown = getattr(_LASTQ, "threads", set())
             r = KM.send(j.get("to") or "", j.get("subject") or "", j.get("body") or "", why="from his work session",
                         checked=str(j.get("checked") or ""),
-                        seen_thread=str(j.get("seen")).lower() in ("true", "1", "yes"))   # 12-15: rereads the thread first
+                        seen_thread=str(j.get("seen")).lower() in ("true", "1", "yes") or _to in _shown)   # 12-15: rereads the thread first
+            if str(r.get("why") or "").startswith("NOT SENT YET - you have written") and \
+                    "they are waiting for YOUR answer" in str(r.get("why"))[:900]:   # never when his own mail is the last one
+                _LASTQ.threads = _shown | {_to}
             if r.get("duplicate") or (not r.get("ok") and r.get("why")):
                 return str(r.get("why"))
             return "sent" if r.get("sent") else ("waiting for the owner's OK (request %s)" % r.get("request") if r.get("request") else str(r))
@@ -3830,6 +3838,10 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
             _low = str(rec.get("care") or "") in ("wall", "memory", "cards") or any(
                 k in task.lower()[:80] for k in ("my trading lab", "weekly look back"))
             _RWd._TL.desk_free = bool(_low)
+            # 2026-12-18 (owner: "warm leads and very important cases ... we need Kino at its best, avoid switching"): a
+            # sitting that can reach people (jobs, his agenda, replies, hunt, friends, market) stays on Claude; only his
+            # inward work (lab, look back, wall, memory, cards, team) goes to the offload brains first
+            _RWd._TL.desk_people = not _low and str(rec.get("care") or "") not in ("lab", "team", "evolve")
         except Exception:
             pass
         _fx = ""                               # 2026-11-07 (first friend session): the people list sat past the 6000 chars

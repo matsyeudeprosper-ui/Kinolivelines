@@ -1293,7 +1293,8 @@ def _ask_text_core(system, user, model="sonnet", timeout=150, log=None, on_text=
     """the model's whole answer as text (None on failure), from a warm process when one is ready"""
     if not getattr(_TL, "member", False) and getattr(_TL, "brain", None) is None:
         _src = _caller().split(":")[0]
-        if _src in DESK_SOURCES:                       # 21/11: background desk work runs off the Claude plan first
+        if _src in DESK_SOURCES and not getattr(_TL, "desk_people", False):   # 21/11: background desk work off the plan first
+            # (12-18 owner: not a sitting that can reach people - those stay on Claude; a Claude limit still falls back)
             _od = _desk_offload(system, user, model, timeout, log, _src)
             if _od is not None:
                 return _od
