@@ -565,6 +565,19 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
             _ts = ""
         if _ts:
             return {"ok": False, "why": _ts}
+    if a != OWNER_EMAIL and len(str(body or "").strip()) > 450 and "\n\n" not in str(body or "").strip():
+        # 12-18 (owner reviewed a Kiwi mail on his phone: one block, the name glued to the last sentence) - layout, not meaning
+        return {"ok": False, "why": "NOT SENT - this email is one long block. Break it into short paragraphs (a blank line between "
+                                    "them) and put your name on its own line, then send it again."}
+    try:                                           # 12-18 (owner review): a reply keeps THEIR subject, so it stays in their thread
+        _ins = [x for x in _copies("inbox") if a in str(x.get("from") or "").lower()]
+        _li = max(_ins, key=_when) if _ins else None
+        _lo = max([_when(x) for x in _copies("outbox") if a in str(x.get("to") or "").lower()] or [0.0])
+        if _li and _when(_li) > _lo and str(_li.get("subject") or "").strip():
+            _ts0 = re.sub(r"^\s*((re|fwd?|aw|tr)\s*:\s*)+", "", str(_li["subject"]).strip(), flags=re.I)
+            subject = "Re: " + _ts0
+    except Exception:
+        pass
     if a in contacts():
         if a != OWNER_EMAIL:                       # 2026-11-01: a mail to a client goes through the same second mind as his posts
             try:
