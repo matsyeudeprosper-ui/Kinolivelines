@@ -30865,6 +30865,14 @@ def chat_get(user, cid, ui=""):
                 _j["start"] = int(min(_lg)) if _lg else 0
         except Exception:
             pass
+        try:                                         # 2026-12-18 (owner: "it says your request - but which request?"): the live
+            if c.get("doing") and c["doing"].get("mid") and not any(_j["id"] == c["doing"]["mid"] for _j in c["jobs"]):
+                _md = _KMq.get(c["doing"]["mid"]) or {}  # line names its job even when that job is filed under another chat
+                if _md and (_md.get("uid") == user.get("id") or is_admin(user)):
+                    c["doing"] = dict(c["doing"], title=_md.get("title") or "", what=str(_md.get("what") or "")[:160],
+                                      plan=_md.get("plan") or [], jstep=int(_md.get("step") or 0))
+        except Exception:
+            pass
         if is_admin(user):                           # 2026-11-28 (KINO V7, owner: "a progression indicator like the jobs"):
             try:                                     # his experiments and projects, as job cards, in Matsy's chats only
                 c["jobs"] += __import__("kino_evolve").jobs_for_chat(c["id"], main=(c["id"] == _person_main(user.get("id"))), lang=c.get("lang") or "fr")

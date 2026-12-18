@@ -360,7 +360,8 @@ def doing_set(cid, mid, action, text, step):
         now = time.time()
         D = {k: v for k, v in D.items() if now - float(v.get("t") or 0) < 3600}
         x = D.get(cid) or {}
-        trail = ([x.get("text")] + (x.get("trail") or []))[:2] if x.get("text") and x.get("mid") == mid else []
+        # 12-18 (owner: "nothing named in progress, crossed done"): the card lists what this sitting already did, so 6, not 2
+        trail = ([x.get("text")] + (x.get("trail") or []))[:6] if x.get("text") and x.get("mid") == mid else []
         D[cid] = {"t": now, "since": x.get("since") if x.get("mid") == mid else now, "mid": mid, "icon": _DOING_ICON.get(action, "✨"),
                   "text": str(text)[:120], "trail": [t for t in trail if t], "step": step}
         tmp = DOING + ".tmp"

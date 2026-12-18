@@ -538,7 +538,7 @@ function jwhen(t){return jday(t)+' · '+jhm(t)}
 jobCards=function(){try{
  var dg=C.doing&&C.doing.text?C.doing:null,out='',now=Date.now()/1000;
  var J=(C.jobs||[]).slice().sort(function(a,b){var ra=(a.status==='done'?2:0)-(dg&&dg.mid===a.id?1:0),rb=(b.status==='done'?2:0)-(dg&&dg.mid===b.id?1:0);return ra-rb||b.t-a.t});
- if(dg&&!J.some(function(j){return j.id===dg.mid}))J=[{id:dg.mid,title:'',stage:'',eta:0,t:dg.since||dg.t}].concat(J);
+ if(dg&&!J.some(function(j){return j.id===dg.mid}))J=[{id:dg.mid,title:dg.title||'',what:dg.what||'',plan:dg.plan||[],step:dg.jstep||0,stage:'',eta:0,t:dg.since||dg.t}].concat(J);   // 12-18 (owner: "which request?"): the server names it
  J=J.filter(function(j){return j.status!=='done'||now-(j.end||j.t||0)<86400});   // 2026-12-17 (owner tapped a live search and got Sunday's finished job): the live work comes first, finished jobs older than a day leave the panel
  J.forEach(function(j){
   var live=dg&&dg.mid===j.id,done=j.status==='done',wait=!done&&!live&&j.status==='waiting',fresh=!live&&!done&&!wait&&(j.new||j.started===false),soon=j.eta&&j.eta>now+120;
@@ -560,10 +560,11 @@ jobCards=function(){try{
   if(F.length)h+='<div class="jw">'+F.map(function(f){return '<span class="jf2'+(f[2]?' '+f[2]:'')+'">'+f[0]+'<span>'+f[1]+'</span></span>'}).join('')+'</div>';
   if(!done){
    var pct=P.length?Math.round(100*st/P.length):(fresh?0:null),run=!wait&&!fresh;
-   var stg=j.stage||(fresh?T('Pas encore commencée','Not started yet'):(wait?T('En pause, j’attends ta réponse','Paused, waiting for your answer'):T('En cours','In progress')));
+   // 12-18 (owner: "in progress - we don't even know how far"): while he works, the label is the step he is on, never a stale stage
+   var stg=(live&&P[st])?P[st]:j.stage||(fresh?T('Pas encore commencée','Not started yet'):(wait?T('En pause, j’attends ta réponse','Paused, waiting for your answer'):T('En cours','In progress')));
    h+='<div class="jg">'+(pct!==null?ring(pct):'')+'<div class="jgx"><span class="jst">'+esc(stg)+'</span>'+
     (P.length?'<span class="jsn">'+T('Étape ','Step ')+Math.min(st+1,P.length)+T(' sur ',' of ')+P.length+'</span>':'')+
-    '<div class="jb'+(run?' run':'')+'"><s style="width:'+(pct!==null?Math.max(pct,run?6:0):(run?100:0))+'%"></s></div></div></div>';
+    (pct!==null?'<div class="jb'+(run?' run':'')+'"><s style="width:'+Math.max(pct,run?6:0)+'%"></s></div>':'')+'</div></div>';   // no plan = no bar: a full bar that measures nothing said 'almost done'
   }
   // the steps: done = green tick + crossed out, the current one lit with a moving light, the rest waiting
   if(P.length>1||(done&&P.length)){
@@ -574,6 +575,8 @@ jobCards=function(){try{
   // no written plan: the minute's work in its own lit line
   if(!done&&P.length<=1&&live)h+='<div class="jn run">'+ic('spark')+'<div class="jnx"><b>'+T('En ce moment','Right now')+'</b><span>'+esc(dg.text)+'</span></div></div>';
   else if(!done&&!live&&!wait&&P[st]&&P.length<=1)h+='<div class="jn">'+ic('pulse')+'<div class="jnx"><b>'+T('Prochaine étape','Next step')+'</b><span>'+esc(P[st])+'</span></div></div>';
+  // 12-18 (owner: "nothing named in progress, crossed done"): what he has already done on it this sitting, ticked and crossed
+  if(live&&(dg.trail||[]).length)h+='<div class="jnx" style="margin:10px 0 4px"><b>'+T('Déjà fait','Already done')+'</b></div><ol class="jtl">'+dg.trail.slice().reverse().map(function(t){return '<li class="d"><i class="jnd"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><div class="jtx"><span>'+esc(t)+'</span></div></li>'}).join('')+'</ol>';
   // the last thing he told them about this job, word for word, with its time
   if(j.news&&j.news.text)h+='<div class="jnews'+(wait?' wt':'')+'"><div class="jnh">'+ic('chat')+'<b>'+(wait?T('Ma question','My question'):T('Mon dernier mot','My last update'))+'</b><span>'+jwhen(j.news.t)+'</span></div><p>'+esc(j.news.text)+'</p></div>';
   out+=h+jobOrder(j)+'</div>'});

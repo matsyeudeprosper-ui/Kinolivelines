@@ -389,44 +389,56 @@ def _send_now_raw(to, subject, body, image=None, link=None, files=None):
     # 12-11 (owner point 4, external-action accounting): a failure BEFORE the letter is handed over (connect, login) may try
     # Gmail; a failure WHILE it is handed over (a timeout after DATA) is UNCERTAIN - it may have gone, so no second copy is
     # sent and the caller's ledger records "uncertain"; an explicit refusal by the server is a confirmed failure
-    _refused = (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError)
-    stage = ["connect"]
+    # 12-18 (owner: "a simulated real conversation by email"): a sandbox address (a fictional person or organisation of the
+    # tests) gets the WHOLE path - every check, the one-voice layer, the ledger, the sent copy - and only the hand-over to the
+    # mail service is replaced by the sandbox capture. Nothing leaves the machine.
     try:
-        rk = json.load(open(RESEND, encoding="utf-8"))
-        rk = rk.get("send_key") or rk.get("api_key")
-        m["From"] = "Kino <%s>" % PUBLIC
-        S = smtplib.SMTP_SSL("smtp.resend.com", 465, timeout=40)
-        S.login("resend", rk)
-        stage[0] = "sending"
-        S.sendmail(PUBLIC, rcpt, m.as_string())
-        stage[0] = "sent"
+        import kino_state as _KSk
+        _sink = _KSk.all_sink(to)
+    except Exception:
+        _sink = False
+    if _sink:
+        _KSk.sink_record("mail", {"to": to, "subject": str(subject or ""), "body": str(body or ""), "path": "full",
+                                  "files": [str(f[0] if isinstance(f, (list, tuple)) else f) for f in (files or [])]})
+    else:
+        _refused = (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError)
+        stage = ["connect"]
         try:
-            S.quit()
-        except Exception:
-            pass
-        threading.Thread(target=_sent_copy, args=(c, m.as_bytes()), daemon=True).start()
-    except Exception as e:
-        if stage[0] == "sending" and not isinstance(e, _refused):
-            _log("RESEND BROKE OFF WHILE SENDING (%s) - not resent through Gmail (it may have gone)" % str(e)[:120])
-            raise MailUncertain("the mail service broke off while taking the letter (%s) - it may have gone" % str(e)[:120])
-        _log("RESEND FAILED (%s) - via Gmail" % str(e)[:120])
-        del m["From"]
-        m["From"] = "Kino <%s>" % c["address"]
-        stage[0] = "connect"
-        try:
-            S = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=40)
-            S.login(c["address"], c["app_password"])
+            rk = json.load(open(RESEND, encoding="utf-8"))
+            rk = rk.get("send_key") or rk.get("api_key")
+            m["From"] = "Kino <%s>" % PUBLIC
+            S = smtplib.SMTP_SSL("smtp.resend.com", 465, timeout=40)
+            S.login("resend", rk)
             stage[0] = "sending"
-            S.sendmail(c["address"], rcpt, m.as_string())
+            S.sendmail(PUBLIC, rcpt, m.as_string())
             stage[0] = "sent"
             try:
                 S.quit()
             except Exception:
                 pass
-        except Exception as e2:
-            if stage[0] == "sending" and not isinstance(e2, _refused):
-                raise MailUncertain("Gmail broke off while taking the letter (%s) - it may have gone" % str(e2)[:120])
-            raise
+            threading.Thread(target=_sent_copy, args=(c, m.as_bytes()), daemon=True).start()
+        except Exception as e:
+            if stage[0] == "sending" and not isinstance(e, _refused):
+                _log("RESEND BROKE OFF WHILE SENDING (%s) - not resent through Gmail (it may have gone)" % str(e)[:120])
+                raise MailUncertain("the mail service broke off while taking the letter (%s) - it may have gone" % str(e)[:120])
+            _log("RESEND FAILED (%s) - via Gmail" % str(e)[:120])
+            del m["From"]
+            m["From"] = "Kino <%s>" % c["address"]
+            stage[0] = "connect"
+            try:
+                S = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=40)
+                S.login(c["address"], c["app_password"])
+                stage[0] = "sending"
+                S.sendmail(c["address"], rcpt, m.as_string())
+                stage[0] = "sent"
+                try:
+                    S.quit()
+                except Exception:
+                    pass
+            except Exception as e2:
+                if stage[0] == "sending" and not isinstance(e2, _refused):
+                    raise MailUncertain("Gmail broke off while taking the letter (%s) - it may have gone" % str(e2)[:120])
+                raise
     item = {"t": time.time(), "to": to, "subject": str(subject)[:200], "text": str(body)[:4000],
             "files": [(f[1] if isinstance(f, (list, tuple)) else os.path.basename(f)) for f in files]}
     try:                                            # 2026-12-09 (review #5): which process sent it (Kino's own, or a person)
@@ -448,7 +460,7 @@ def _send_now_raw(to, subject, body, image=None, link=None, files=None):
             "To: %s\nSubject: %s\n\n%s\n" % (to, subject, body))
     except Exception:
         pass
-    _log("OUT to %s | %s" % (to, str(subject)[:120]))
+    _log("OUT to %s | %s%s" % (to, str(subject)[:120], " [sandbox - not delivered]" if _sink else ""))
     return True
 
 
@@ -561,7 +573,7 @@ def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=Tru
                                         "nothing' line). Then send it again with \"seen\": true." % (a, _keep_newest(th))}
     try:                                           # 2026-12-11 (catalogue certification): the sandbox's own addresses
         import kino_state as _KSs
-        if _KSs.is_sink_address(a):
+        if _KSs.is_sink_address(a) and a not in contacts():   # 12-18: one who wrote to him takes the full path (sandbox hand-over)
             _KSs.sink_record("mail", {"to": a, "subject": str(subject or ""), "body": str(body or ""), "why": why,
                                       "files": [str(f[0] if isinstance(f, (list, tuple)) else f) for f in (files or [])]})
             return {"ok": True, "sent": True}
@@ -1339,7 +1351,7 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
                          owner_asked_t=owner_asked_t)
     try:
         import kino_state as _KSs
-        if _KSs.is_sink_address(a):
+        if _KSs.is_sink_address(a) and a not in contacts():
             return _send_one(to, subject, body, why=why, files=files, checked=checked, seen_thread=True)
     except Exception:
         pass
