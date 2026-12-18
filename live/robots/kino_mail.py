@@ -524,7 +524,7 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
             return {"ok": False, "why": "NOT SENT YET - you have written to %s before. Read your thread first:\n%s\n\nIf what you "
                                         "say now (a price, a date, what is included, a promise) differs from what you told them, "
                                         "say so openly and why; if nothing differs, say nothing about it (no 'this changes "
-                                        "nothing' line). Then send it again with \"seen\": true." % (a, th[:9000])}
+                                        "nothing' line). Then send it again with \"seen\": true." % (a, _keep_newest(th))}
     try:                                           # 2026-12-11 (catalogue certification): the sandbox's own addresses
         import kino_state as _KSs
         if _KSs.is_sink_address(a):
@@ -963,7 +963,25 @@ def thread_with(addr, n=8, chars=1500):
         w = _when(x)
         out.append("--- %s %s | %s\n%s" % (time.strftime("%d/%m/%Y %H:%M", time.gmtime(w)) if w else "(date unknown)", who,
                                            x["subject"][:120], x["text"][:chars]))
+    # 2026-12-18 (watch: Charlie's newest question was cut off - the reader kept the OLDEST 9000 characters, he saw his own
+    # Shopify answer as the last word and decided nothing was waiting). Who wrote last is said FIRST, in one line.
+    lw, lx = M[-1]
+    out.insert(0, "THE LAST MESSAGE: %s on %s - %s" % (
+        lw, time.strftime("%d/%m/%Y %H:%M UTC", time.gmtime(_when(lx))) if _when(lx) else "(date unknown)",
+        "they are waiting for YOUR answer to it: \"%s\"" % " ".join(str(lx["text"]).split())[:300]
+        if lw == "THEY WROTE" else "yours - they have not answered it yet"))
     return (kp + "\n\n" if kp else "") + "\n".join(out)
+
+
+def _keep_newest(th, n=9000):
+    """a long thread cut to n characters: the head line (who wrote last) and the NEWEST messages, never the oldest"""
+    if len(th) <= n:
+        return th
+    head = th.split("\n", 1)[0] if th.startswith("THE LAST") or "THE LAST MESSAGE" in th[:2000] else ""
+    i = th.find("THE LAST MESSAGE")
+    if i >= 0:
+        head = th[:th.find("\n", i) + 1]
+    return head + "[... older messages cut ...]\n" + th[-(n - len(head) - 40):]
 
 
 def emails_for_uid(uid, n=4, chars=400):
