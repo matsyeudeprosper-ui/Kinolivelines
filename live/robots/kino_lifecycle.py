@@ -238,6 +238,16 @@ def brief_text(m, b):
         L.append("  FEASIBILITY (read when the job was prepared): %s" % b["feasibility"])
     if b.get("notes"):
         L.append("  WHAT SIMILAR PAST JOBS TAUGHT ME: %s" % " | ".join(b["notes"]))
+    if b.get("trail"):
+        # 2026-12-18 (24 h report, owner yes: 21 sittings ran out of steps; the 5-lead job re-opened the same agency pages in 3
+        # sittings and lost a lead it had noted, because a diary note is not on the job): the job's own trail, sitting by sitting
+        L.append("  EARLIER SITTINGS ON THIS JOB (pick up from here - what you noted is still true, the pages are already read; "
+                 "open one again only for something you did not read there):")
+        for tr in b["trail"][-3:]:
+            L.append("    %s UTC, %s steps%s. Notes: %s. Pages read: %s" % (
+                time.strftime("%d/%m %H:%M", time.gmtime(float(tr.get("t") or 0))), tr.get("n"),
+                ", ran out of steps" if tr.get("cap") else "", " | ".join(tr.get("notes") or []) or "-",
+                ", ".join(tr.get("pages") or []) or "-"))
     if b.get("stalls"):
         L.append("  ROADS THAT DID NOT MOVE IN EARLIER SITTINGS (do not repeat them as they were): %s" % "; ".join(b["stalls"][-4:]))
     return "\n".join(L)
@@ -417,6 +427,7 @@ class Session(object):
                 notes = learned_notes(m, allm, sim=self.sim)
                 b = build_brief(m, ctx, self._ask, notes)
                 b["stalls"] = list((m.get("brief") or {}).get("stalls") or [])[-6:]
+                b["trail"] = list((m.get("brief") or {}).get("trail") or [])[-3:]     # 2026-12-18: a new brief keeps the trail
                 b["mode"] = self.mode
                 try:
                     KM.lifecycle_set(mid, brief=b, objective_if_missing=b.get("objective") if self.mode == "on" else "",
@@ -516,6 +527,18 @@ class Session(object):
                     KM.lifecycle_set(mid, evidence=E)
                 except Exception:
                     pass
+        try:                                   # 2026-12-18: the sitting's trail kept on its job (see brief_text "trail")
+            st = list((rec or {}).get("steps") or [])
+            for mid in self.ids:
+                mine = st if len(self.ids) == 1 else [s for s in st if mid in str(s.get("detail") or "") + str(s.get("seen") or "")[:300]]
+                notes = [" ".join(str(s.get("detail") or "").split())[:300] for s in mine if str(s.get("action")) == "note"][-4:]
+                pages = list(dict.fromkeys(str(s.get("detail") or "").strip()[:120] for s in mine
+                                           if str(s.get("action")) in ("fetch", "browse") and str(s.get("detail") or "").strip()))[-12:]
+                if notes or pages:
+                    KM.lifecycle_set(mid, trail={"t": time.time(), "n": len(st), "notes": notes, "pages": pages,
+                                                 "cap": not str((rec or {}).get("summary") or "").strip()})   # end() runs before "stopped after" is written
+        except Exception:
+            pass
         if self.verdicts and self.prog.tried:
             for mid in self.ids:
                 try:

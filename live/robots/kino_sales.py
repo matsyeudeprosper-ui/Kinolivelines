@@ -865,7 +865,9 @@ def scan(place, kind, max_sites=40):
         return r
     items = r["items"]
     sites = [x for x in items if x["website"]][:int(max_sites)]
-    nosite = [x for x in items if not x["website"] and (x["email"] or x["facebook"])]
+    # 2026-12-18 (owner yes, 24 h report: 42 of 51 found leads never written to - 38 had only a phone or a Facebook page, and he
+    # reaches people by email only while Facebook messaging waits for the owner): a lead with no email is not recorded
+    nosite = [x for x in items if not x["website"] and x["email"]]
     with ThreadPoolExecutor(max_workers=8) as ex:
         audits = list(ex.map(lambda x: site_audit(x["website"]), sites))
     weak = []

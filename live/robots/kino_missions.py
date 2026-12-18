@@ -1652,7 +1652,7 @@ def get(mid):
     return next((m for m in _load()["missions"] if m["id"] == mid), None)
 
 
-def lifecycle_set(mid, brief=None, objective_if_missing="", done_when_if_missing=None, evidence=None, stall=""):
+def lifecycle_set(mid, brief=None, objective_if_missing="", done_when_if_missing=None, evidence=None, stall="", trail=None):
     """2026-12-09 (kino_lifecycle, owner: one Executive lifecycle): what the lifecycle keeps ON the job. Never called under
     _LK by the lifecycle (it takes it itself, once)."""
     def f(d):
@@ -1677,6 +1677,8 @@ def lifecycle_set(mid, brief=None, objective_if_missing="", done_when_if_missing
             m["evidence"] = ((m.get("evidence") or []) + list(evidence))[-14:]
         if stall and isinstance(m.get("brief"), dict):
             m["brief"]["stalls"] = ((m["brief"].get("stalls") or []) + [str(stall)[:220]])[-6:]
+        if trail and isinstance(m.get("brief"), dict):     # 2026-12-18: what each earlier sitting on the job did (kino_lifecycle)
+            m["brief"]["trail"] = ((m["brief"].get("trail") or []) + [trail])[-3:]
         return True
     return _mut(f)
 
