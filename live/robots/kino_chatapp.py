@@ -227,6 +227,12 @@ def elsewhere(uid, n=14):
             out.append(_em)
     except Exception:
         pass
+    try:                                         # 2026-12-18 (owner pt 3): a letter prepared for them by mail and not sent
+        _lt = __import__("kino_mail").letters_for_uid(uid)
+        if _lt:
+            out.append(_lt)
+    except Exception:
+        pass
     return "\n\n".join(out)
 
 _KC_HEAD = """<script>window.KC=1;

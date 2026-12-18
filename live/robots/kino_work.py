@@ -2834,6 +2834,8 @@ def _act0(j, person, W=None):
                 _seen[_to] = float(r["v"])
             if r.get("duplicate") or (not r.get("ok") and r.get("why")):
                 return str(r.get("why"))
+            if r.get("sent") and r.get("meanwhile"):     # 12-18 one voice: they wrote while it was going out
+                return "sent - but while it was going out, they wrote:\n" + str(r["meanwhile"])
             return "sent" if r.get("sent") else ("waiting for the owner's OK (request %s)" % r.get("request") if r.get("request") else str(r))
         except Exception as e:
             return "mail failed: %s" % e

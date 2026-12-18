@@ -34768,6 +34768,26 @@ def _live_facts(user, c, dyn_only=False):
                     "says the moment is right, in your own words; ignore the ids and any field names):\n" + _ib[:3500])
     except Exception:
         pass
+    try:                                     # 2026-12-18 (owner pt 3, one Kino on every channel): the voice knows what chat and
+        _rc()                                # mail know - their other channels, a letter in the making, what he owes them
+        import kino_chatapp as _KCv
+        import kino_commit as _KCo
+        _ew = _KCv.elsewhere(user.get("id"))
+        _ow = _KCo.owed_line(user.get("id"))
+        if _ew:
+            dyn += "\n\nTHE SAME PERSON ON YOUR OTHER CHANNELS (one you, one relationship):\n" + _ew[-2500:]
+        if _ow:
+            dyn += "\n\n" + _ow[:1200]
+    except Exception:
+        pass
+    try:                                     # 12-18: their life as his memory keeps it (no cue = no model call, a pure read)
+        import kino_lifemem as _KLv
+        import kino_promises as _KPv
+        _lb = _KLv.block(_KPv.person_of(user.get("id")) or user.get("id"), "")
+        if _lb:
+            dyn += "\n\n" + _lb[:1500]
+    except Exception:
+        pass
     if dyn_only:
         return dyn[:9000]
     mm = _chat_memory(user, c.get("id"))

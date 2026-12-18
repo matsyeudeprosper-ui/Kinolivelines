@@ -1717,6 +1717,10 @@ def due(now=None):
         reconcile_held(now)
     except Exception:
         pass
+    try:                                       # 12-18 (owner, one voice): unsent letters nobody holds go back to their job
+        __import__("kino_mail").revisit_intents(now)
+    except Exception:
+        pass
     try:                                       # 12-11: they came back while words were held for them -> due now, once
         _hb = held_back_due(now)
         if _hb:

@@ -1,0 +1,12 @@
+ONE VOICE production measurements (read-only) - 2026-12-18 10:25 UTC
+mail copies on file: inbox 420, outbox 299; read cold 410 ms, cached 15.9 ms
+distinct correspondents: 216 (timings below on the 8 busiest)
+rel_version  median   18.6 ms  max   74.6 ms
+standing     median  311.8 ms  max 16225.1 ms
+thread_with  median  312.4 ms  max 5646.8 ms
+thread_with size: median 13774 chars, max 14330
+they_wait    median   12.9 ms  max   22.1 ms
+peak Python memory, the same calls again: 9.5 MB
+one-voice store: 0.0 KB, 0 intents by state {}, 0 live claims
+kino_mail.log, last 24 h (36 lines): {'OUT to': 20}
+model calls in the coordination layer: 0

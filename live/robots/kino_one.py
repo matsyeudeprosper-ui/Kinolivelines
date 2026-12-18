@@ -1296,7 +1296,7 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
         pass
     if (chat.get("uid") or "") in OWNER_UIDS:  # 2026-12-18 (owner "one Kino"): his mail conversations, seen from this chat too
         try:
-            _ltb = __import__("kino_mail").live_threads()
+            _ltb = "\n\n".join(x for x in (__import__("kino_mail").live_threads(), __import__("kino_mail").owner_letters()) if x)
             if _ltb:
                 P.append(_ltb)
         except Exception:

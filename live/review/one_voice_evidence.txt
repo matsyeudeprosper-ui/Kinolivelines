@@ -1,29 +1,49 @@
-ONE VOICE concurrency evidence - 2026-12-18 09:22 UTC
-23/23 PASS
+ONE VOICE concurrency evidence - 2026-12-18 10:21 UTC
+42/42 PASS
 PASS  1 same person, two sittings at once: one letter goes  [sent=1]
 PASS  1 the second is not lost: it is shown what the first said, or queued  [NOT SENT YET - something happened with client.a@example.com since you read your thread:
-- 18/12 09:22 UTC YOU WROTE (mai]
+- 18/12 10:20 UTC YOU WROTE (mai]
 PASS  1 after reading, the second sitting may send  [None]
 PASS  2 a parallel prepared offer stops the other one  [NOT SENT YET - something happened with client.a@example.com since you read your thread:
 LETTERS YOUR OTHER WORK PREPARED FOR THEM, NOT SENT ]
-PASS  2 one letter, the other folded into it  [{"idfaab8be": "folded", "i4adaa6ab": "sent"}]
+PASS  2 one letter, the other folded into it  [{"i70d33a42": "folded", "ic717906d": "sent"}]
 PASS  3 their reply during preparation: not sent, shown the reply  [NOT SENT YET - something happened with client.a@example.com since you read your thread:
-- 18/12 09:22 UTC THEY WROTE (ma]
-PASS  4 reply during a long mission answered without waiting for it  [0.026 s]
+- 18/12 10:20 UTC THEY WROTE (ma]
+PASS  4 reply during a long mission answered without waiting for it  [0.041 s]
 PASS  5 a chat with them since the read is surfaced before mailing  [NOT SENT YET - something happened with m1@example.org since you read your thread:
 - they and you also talked in Kino Cha]
 PASS  6a a dead sitting's claim does not block forever
-PASS  6b after a stop: went -> sent, did not go -> pending (never re-sent blindly)  [{"S9": "sent", "S8": "pending"}]
+PASS  6b after a stop: went -> sent, not in sent mail -> uncertain (never re-sent blindly)  [{"S9": "sent", "S8": "uncertain"}]
 PASS  6c a failed hand-over keeps the letter as an intention  [["pending"]]
 PASS  6d uncertain delivery recorded, not counted as sent  [["uncertain"]]
 PASS  6e coordination broken -> NOT SENT (fails closed)  [NOT SENT - the letter could not be coordinated (store unreadable). Try again shortly.]
 PASS  6f busy claim -> letter queued (kept), not sent  [NOT SENT YET - another letter to client.a@example.com is going out at this moment. Your letter is ke]
-PASS  7 40 unrelated clients in parallel all sent  [sent=40 wall=1.7s (each hand-over 0.3 s)]
-PASS  7 unrelated clients did not wait for each other  [1.7 s vs 12.0 s serial]
-PASS  8 same company, other person: separate relationship  [bob=1797585666 jim=0]
+PASS  7 40 unrelated clients in parallel all sent  [sent=40 wall=2.1s (each hand-over 0.3 s)]
+PASS  7 unrelated clients did not wait for each other  [2.1 s vs 12.0 s serial]
+PASS  8 same company, other person: separate relationship  [bob=1797589129 jim=0]
 PASS  8 writing to Jim is not blocked by Bob's thread
-PASS  9 a direct send waits for the letter in flight, then goes (no crossing)  [['From a sit', 'From an ow'] waited 1.02s]
+PASS  9 a direct send waits for the letter in flight, then goes (no crossing)  [['From a sit', 'From an ow'] waited 1.01s]
 PASS  10 the same letter queued twice is one intention
 PASS  11 no model call in the coordination layer
-PASS  11 coordination overhead per letter (temp store)  [39.5 ms]
+PASS  11 coordination overhead per letter (temp store)  [47.4 ms]
 PASS  12 another member's job stays out of this person's picture  [WHERE THINGS STAND WITH THEM (one picture - your jobs and your chat with the owner; the newest word wins): | JOBS: | - job jm1 (open): Order for m1@example.org ]
+PASS  13 an ended sitting's letter goes back to its job (note + wake)  [UNSENT LETTER to client.b@example.com [ia14e4925], written 18/12 10:20 UTC and never sent (its sitting ended).]
+PASS  13 not brought back twice while nothing has happened (event-driven, no clock)
+PASS  13 never sent by itself  [sent=0]
+PASS  13 ignored 3 times -> the owner's chat lists it (nothing pending forever)  [LETTERS YOU PREPARED AND NEVER SENT (no sitting decided yet):
+- [ia14e4925] to client.b@ex]
+PASS  13 once he decides (drop), it leaves the queue
+PASS  13b closed job -> a job is opened for the decision (create, not the model judge)  [['new0']]
+PASS  14 child killed mid hand-over: the letter was recorded as 'sending'  [['sending']]
+PASS  14 after the crash: uncertain (not re-sent, not lost) and brought back to his job  [[('uncertain', True)]]
+PASS  14 the exact same letter is refused afterwards (no duplicate)  [NOT SENT - this exact letter (i13737f2d) may already have reached them: the connection bro]
+PASS  14 a new short note can go; the dead process's claim expired by itself  [None]
+PASS  15 another sitting is stopped and told a letter may already be with them  [answer what is new, fold what your other work prepared if it still matters ("covers"), or decide no letter is needed now. Then send again (this reading counts).]
+PASS  16 a mail arriving during the hand-over is in the answer ('meanwhile')  [- 18/12 10:20 UTC | Wait: Actually please hold, we changed our mind.]
+PASS  17 urgent goes before routine that was waiting longer  [['A', 'U', 'R']]
+PASS  18 after months: older mails summarised, not dropped
+PASS  18 work done 200 days ago still in the picture (what was agreed)
+PASS  18 their life as his memory keeps it, from the existing store
+PASS  19 2000 relationships: every letter sent once  [sent=200]
+PASS  19 per letter with 4000 mails on file  [65 ms, peak memory 0.9 MB]
+PASS  19 scheduler sweep of 200 orphaned letters  [0.14 s, store 61 KB]

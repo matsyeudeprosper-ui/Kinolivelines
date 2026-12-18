@@ -8,7 +8,7 @@ user, never in the repo or a log.
 
 Store robots/kino_mail.json (git-ignored): seen ids, approved contacts, sent copies. Log robots/kino_mail.log.
 """
-import email, email.header, email.utils, imaplib, json, os, re, smtplib, threading, time
+import email, email.header, email.utils, functools, imaplib, json, os, re, smtplib, threading, time
 from email.mime.text import MIMEText
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -859,13 +859,21 @@ def _parse_copy(fn):
 
 
 def _when(x):
+    w = x.get("_w")                                # 12-18: kept on the cached copy (was ~0.4 s per person per call)
+    if w is not None:
+        return w
     try:
-        return email.utils.parsedate_to_datetime(x["date"]).timestamp()
+        w = email.utils.parsedate_to_datetime(x["date"]).timestamp()
     except Exception:
         try:
-            return time.mktime(time.strptime(os.path.basename(x["file"])[:15], "%Y%m%d_%H%M%S"))
+            w = time.mktime(time.strptime(os.path.basename(x["file"])[:15], "%Y%m%d_%H%M%S"))
         except Exception:
-            return 0.0
+            w = 0.0
+    try:
+        x["_w"] = w
+    except Exception:
+        pass
+    return w
 
 
 _ROBOT = re.compile(r"(no-?reply|noreply|notification|mailer|newsletter|news@|info@|billing|accounts?@|support@|dmarc|linkedin|"
@@ -1015,6 +1023,10 @@ def thread_with(addr, n=8, chars=1500, mine=None):
         return (kp + ("\n\n" if kp and _st0 else "") + _st0) if (kp or _st0) else ""
     M.sort(key=lambda m: _when(m[1]))
     out = ["YOUR EMAILS WITH %s (%d in all, oldest first%s):" % (a, len(M), ", the last %d shown" % n if len(M) > n else "")]
+    if len(M) > n:                                 # 12-18 (owner pt 2): the older ones are not gone - one line each, by date
+        out.append("EARLIER (since %s): " % time.strftime("%d/%m/%Y", time.gmtime(_when(M[0][1]))) + " | ".join(
+            "%s %s \"%s\"" % (time.strftime("%d/%m/%y", time.gmtime(_when(x))), "you" if w == "YOU WROTE" else "they",
+                                str(x.get("subject") or "")[:60]) for w, x in M[:-n][-12:]))
     for who, x in M[-n:]:
         w = _when(x)
         out.append("--- %s %s | %s\n%s" % (time.strftime("%d/%m/%Y %H:%M", time.gmtime(w)) if w else "(date unknown)", who,
@@ -1082,26 +1094,43 @@ def _vmut(fn):
 _NOCHANGE = object()
 
 
-def _dispatch_take(a, tok, wait=0.0, now=None):
-    """-> True when tok now holds the right to hand a letter to a over (atomic, cross-process); waits up to `wait` s"""
+WAITER_FRESH_S = 4.0        # a waiter that stopped asking this long ago has gone (it re-asks every POLL_S)
+POLL_S = 0.5
+
+
+def _dispatch_take(a, tok, wait=0.0, now=None, pri=1):
+    """-> True when tok now holds the right to hand a letter to a over (atomic, cross-process); waits up to `wait` s.
+    Letters waiting for the same person go in order of urgency (pri: 2 = they are waiting for an answer / the owner
+    asked, 1 = routine), then of arrival - an urgent one never waits behind a routine one."""
     end = time.time() + float(wait or 0)
+    first = time.time()
     while True:
         t = now or time.time()
 
         def f(d):
             D = {k: v for k, v in (d.get("dispatch") or {}).items() if t - float((v or {}).get("t") or 0) < DISPATCH_TTL}
+            Wa = d.get("waiting") or {}
+            Q = {k: v for k, v in (Wa.get(a) or {}).items() if k != tok and t - float(v.get("seen") or 0) < WAITER_FRESH_S}
             c = D.get(a)
-            if c and c.get("tok") != tok:
-                d["dispatch"] = D
+            ahead = [v for v in Q.values() if (int(v.get("pri") or 1), -float(v.get("since") or 0)) > (int(pri), -first)]
+            if (c and c.get("tok") != tok) or ahead:
+                Q[tok] = {"pri": int(pri), "since": first, "seen": t}
+                Wa[a] = Q
+                d["dispatch"], d["waiting"] = D, Wa
                 return False
             D[a] = {"tok": tok, "t": t}
-            d["dispatch"] = D
+            if Q:
+                Wa[a] = Q
+            else:
+                Wa.pop(a, None)
+            d["dispatch"], d["waiting"] = D, Wa
             return True
         if _vmut(f):
             return True
         if time.time() >= end:
+            _vmut(lambda d: ((d.get("waiting") or {}).get(a) or {}).pop(tok, None))
             return False
-        time.sleep(1.0)
+        time.sleep(POLL_S)
 
 
 def _dispatch_free(a, tok):
@@ -1136,9 +1165,33 @@ def _online_last(a):
         return 0.0
 
 
+@functools.lru_cache(maxsize=8192)
+def _addrs(field):
+    return frozenset(y[1].lower() for y in email.utils.getaddresses([field]))
+
+
 def _is(field, a):
     """the exact address among a header's addresses (never a substring: bob@x.com is not jimbob@x.com)"""
-    return a in [y[1].lower() for y in email.utils.getaddresses([str(field or "")])]
+    return a in _addrs(str(field or ""))
+
+
+_IDX = {}
+
+
+def _mails(folder, a):
+    """the copies of one folder exchanged with exactly this address (by _is), through an index rebuilt only when the
+    folder's copies change - 12-18 (owner pt 4, thousands of relationships): was a scan of every mail per check"""
+    L = _copies(folder)
+    k = (len(L), id(L[0]) if L else 0, id(L[-1]) if L else 0)
+    c = _IDX.get(folder)
+    if not c or c[0] != k:
+        fld = "from" if folder == "inbox" else "to"
+        D = {}
+        for x in L:
+            for ad in _addrs(str(x.get(fld) or "")):
+                D.setdefault(ad, []).append(x)
+        c = _IDX[folder] = (k, D)
+    return list(c[1].get(a, ()))
 
 
 def intents_for(a, states=("pending",), d=None):
@@ -1148,18 +1201,17 @@ def intents_for(a, states=("pending",), d=None):
 
 def rel_version(a, sit="", d=None):
     """-> the moment anything last happened between him and this person (see above), and its parts"""
-    mail = max([_when(x) for x in _copies("outbox") if _is(x.get("to"), a)] +
-               [_when(x) for x in _copies("inbox") if _is(x.get("from"), a)] or [0.0])
+    mail = max([_when(x) for x in _mails("outbox", a)] + [_when(x) for x in _mails("inbox", a)] or [0.0])
     parts = {"mail": mail, "online": _online_last(a), "chat": _member_chat_last(a),
-             "prepared": max([float(x.get("t") or 0) for x in intents_for(a, ("pending",), d) if x.get("sit") != sit] or [0.0])}
+             "prepared": max([float(x.get("st") or x.get("t") or 0) for x in intents_for(a, ("pending", "uncertain"), d)
+                              if x.get("sit") != sit or x.get("state") == "uncertain"] or [0.0])}
     return max(parts.values()), parts
 
 
 def _since(a, v0, sit=""):
     """what happened with them after v0 -> text (mails both ways, chat lines, letters his other work prepared)"""
     out = []
-    for who, x in sorted([("YOU WROTE", x) for x in _copies("outbox") if _is(x.get("to"), a)] +
-                         [("THEY WROTE", x) for x in _copies("inbox") if _is(x.get("from"), a)],
+    for who, x in sorted([("YOU WROTE", x) for x in _mails("outbox", a)] + [("THEY WROTE", x) for x in _mails("inbox", a)],
                          key=lambda m: _when(m[1])):
         if _when(x) > v0:
             out.append("- %s %s (mail) | %s: %s" % (time.strftime("%d/%m %H:%M UTC", time.gmtime(_when(x))), who,
@@ -1169,6 +1221,12 @@ def _since(a, v0, sit=""):
         out.append("- they and you also talked in Kino Chat since (their chat is in your view of them)")
     if _online_last(a) > v0 and not out:
         out.append("- a new exchange with them was noted on another channel")
+    U = intents_for(a, ("uncertain",))
+    if U:
+        out.append("LETTERS THAT MAY OR MAY NOT HAVE REACHED THEM (the connection broke while handing them over - do not "
+                   "repeat one as if new; if it matters, say plainly you are not sure your last mail arrived):")
+        out += ["  [%s] %s: %s" % (x["id"], time.strftime("%d/%m %H:%M UTC", time.gmtime(float(x["t"]))),
+                                  " ".join(str(x.get("body") or "").split())[:300]) for x in U[-3:]]
     P = [x for x in intents_for(a) if x.get("sit") != sit]
     if P:
         out.append("LETTERS YOUR OTHER WORK PREPARED FOR THEM, NOT SENT (one voice: fold what still matters into yours and add "
@@ -1231,8 +1289,8 @@ def drop_intent(iid, why=""):
 
 
 def reconcile_intents(now=None):
-    """crash / restart: an intention left in 'sending' is checked against the sent mail - there -> sent, absent -> pending
-    again (never re-sent blindly: the next sitting reads it as a prepared letter)"""
+    """crash / restart: an intention left in 'sending' is checked against the sent mail - there -> sent, absent -> uncertain
+    (never re-sent blindly: revisit_intents brings it back to his judgement)"""
     now = now or time.time()
     outs = [x for x in _copies("outbox")]
 
@@ -1243,9 +1301,10 @@ def reconcile_intents(now=None):
                 hit = any(_is(o.get("to"), x["a"]) and _when(o) >= float(x.get("st") or 0) - 60 and
                           " ".join(str(x.get("body") or "").split())[:200] in " ".join(str(o.get("text") or "").split())
                           for o in outs)
-                x.update(state="sent" if hit else "pending", why="reconciled after a stop (%s)" % ("found in sent mail" if hit
-                                                                                                  else "not in sent mail"),
-                         st=now)
+                # 12-18: not in the sent mail is NOT proof it never left (the stop may have come between the hand-over
+                # and the copy) -> uncertain: never re-sent as is, brought back to his judgement (revisit_intents)
+                x.update(state="sent" if hit else "uncertain", why="reconciled after a stop (%s)" % (
+                    "found in sent mail" if hit else "not in sent mail - it may or may not have left"), st=now, ended=now)
                 n += 1
         return n if n else _NOCHANGE
     try:
@@ -1285,9 +1344,12 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
     except Exception:
         pass
     me = sit or "x:%d:%d" % (os.getpid(), threading.get_ident())
+    if not mid and sit:                            # the job this letter serves - where it goes back if the sitting ends
+        mid = next(iter(sorted(_mine())), "")
+    pri = 2 if (owner_asked_t or _they_wait(a)) else 1
     try:
         reconcile_intents()
-        if not _dispatch_take(a, me, wait=20):
+        if not _dispatch_take(a, me, wait=20, pri=pri):
             return _defer(a, me, subject, body, "another letter to %s is going out at this moment" % a, seen_v, mid)
     except Exception as e:
         return {"ok": False, "why": "NOT SENT - the letter could not be coordinated (%s). Try again shortly." % str(e)[:80]}
@@ -1306,6 +1368,12 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
                         "\n\nRead it as they would: answer what is new, fold what your other work prepared if it still matters "
                         "(\"covers\"), or decide no letter is needed now. Then send again (this reading counts)." % (
                             a, _since(a, float(seen_v), me))}
+        _k = sent_key(a, subject, body)
+        _u = [y for y in intents_for(a, ("uncertain",)) if y.get("k") == _k]
+        if _u:                                     # the same letter may already be with them: never twice blindly
+            return {"ok": False, "v": v, "why": "NOT SENT - this exact letter (%s) may already have reached them: the connection "
+                    "broke while it was handed over. Do not send it twice. If it matters, write a short new note saying you are "
+                    "not sure your last mail arrived." % _u[-1]["id"]}
         x = _vmut(lambda d: _intent_put(d, a, me, subject, body, "sending", why, seen_v, mid))
         try:
             r = _send_one(to, subject, body, why=why, files=files, checked=checked, seen_thread=True if sit else seen_thread,
@@ -1327,21 +1395,124 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
         r = dict(r)
         r["v"] = rel_version(a, me)[0]
         r["intent"] = x["id"]
+        if r.get("sent"):                          # they wrote while it was being checked and handed over: tell him now
+            late = [y for y in _mails("inbox", a) if _when(y) > v]
+            if late:
+                r["meanwhile"] = "\n".join("- %s | %s: %s" % (time.strftime("%d/%m %H:%M UTC", time.gmtime(_when(y))),
+                                                              str(y.get("subject") or "")[:80],
+                                                              " ".join(str(y.get("text") or "").split())[:500]) for y in late[-3:])
         return r
     finally:
         _CO.held = ""
         _dispatch_free(a, me)
 
 
+def _they_wait(a):
+    """a fact, not a guess: their newest mail is newer than his newest to them (they are waiting for his answer)"""
+    i = max([_when(x) for x in _mails("inbox", a)] or [0.0])
+    o = max([_when(x) for x in _mails("outbox", a)] or [0.0])
+    return i > o
+
+
 def person_release(sit):
-    """the sitting has ended: any claim it still holds is freed (its prepared letters stay, they are intentions)"""
+    """the sitting has ended: any claim it still holds is freed; its unsent letters stay (intentions) and are marked as
+    nobody's now - revisit_intents brings them back to their job"""
     if not sit:
         return
     try:
-        _vmut(lambda d: d.__setitem__("dispatch", {k: v for k, v in (d.get("dispatch") or {}).items()
-                                                  if (v or {}).get("tok") != sit}))
+        def f(d):
+            d["dispatch"] = {k: v for k, v in (d.get("dispatch") or {}).items() if (v or {}).get("tok") != sit}
+            for x in d.get("intents") or []:
+                if x.get("sit") == sit and x.get("state") in ("pending", "uncertain"):
+                    x["ended"] = time.time()
+        _vmut(f)
     except Exception:
         pass
+
+
+REVISIT_MAX = 3             # brought back to a sitting this many times without a decision -> the owner sees it too
+
+
+def revisit_intents(now=None):
+    """2026-12-18 (owner: "who ensures pending intentions are eventually reconsidered?"). Called by the scheduler
+    (kino_missions.due). A letter nobody is holding any more - its sitting ended, crashed or vanished - goes back to the job
+    it serves: a dated note in that job's log (what it said, its id) and the job is woken, so his next sitting reads it with
+    everything that happened since and decides: send it rewritten, fold it ("covers"), wait, or drop it ("drop"). Never sent
+    by itself: an old letter is only ever an input to a fresh judgement. Event-driven: a letter is brought back again only
+    after a sitting of its job has run since the last time without deciding (no clock). Urgent first (they are waiting)."""
+    now = now or time.time()
+    try:
+        reconcile_intents(now)
+        P = [x for x in (_vload().get("intents") or []) if x.get("state") in ("pending", "uncertain")
+             and not (x.get("revisit") or {}).get("done")]
+    except Exception:
+        return 0
+    if not P:
+        return 0
+    import kino_missions as _KMs
+    J = {m["id"]: m for m in _KMs._load().get("missions") or []}
+    out, upd = 0, {}
+    P.sort(key=lambda x: (-(2 if _they_wait(x["a"]) else 1), float(x.get("t") or 0)))
+    for x in P:
+        alive = not x.get("ended") and now - float(x.get("st") or x.get("t") or 0) < INTENT_STALE_S
+        if alive:
+            continue                               # its sitting may still be deciding
+        rv = x.get("revisit") or {}
+        m = J.get(x.get("mid") or "")
+        if m is None or m.get("status") not in _KMs.OPEN:
+            m = next((j for j in sorted(J.values(), key=lambda j: -float(j.get("t") or 0)) if j.get("status") in _KMs.OPEN
+                      and x["a"] in (" ".join(str(j.get(k) or "") for k in ("title", "what", "brief", "ref")) + " ".join(
+                          str(l.get("text") or "") for l in (j.get("log") or [])[-30:])).lower()), None)
+        if m is None and x.get("mid") in J:        # its job is closed and nothing else is open with them: reopen it
+            try:
+                old = J[x["mid"]]
+                m = _KMs.get(_KMs.create(old.get("uid"), old.get("cid"), "Unsent letter to %s - decide: send, fold or drop "
+                                         "(%s)" % (x["a"], x["id"]), lang=old.get("lang") or "en")) or None   # no model call
+            except Exception:
+                m = None
+        if m is None:
+            if not rv.get("owner"):
+                upd[x["id"]] = dict(rv, owner=now)      # no job at all: the owner's chat lists it (live_threads)
+            continue
+        if rv.get("t") and float(_KMs.last_touch(m) or 0) <= float(rv["t"]) and rv.get("mid") == m["id"]:
+            continue                               # brought back already; no sitting has run since - nothing to do yet
+        n = int(rv.get("n") or 0) + 1
+        try:
+            def fm(d, mid=m["id"], x=x, n=n):
+                for j in d["missions"]:
+                    if j["id"] == mid:
+                        j.setdefault("log", []).append({"t": now, "kind": "note", "text": (
+                            ("UNSENT LETTER to %s [%s], written %s and never sent (its sitting ended). Subject: %s. Text: %s. "
+                             "Read where things stand with them now, then decide: send it (rewritten if needed), fold it into "
+                             "another letter (\"covers\"), wait, or drop it (\"drop\")." if x.get("state") == "pending" else
+                             "LETTER THAT MAY OR MAY NOT HAVE REACHED %s [%s], %s (the hand-over broke). Subject: %s. Text: %s. "
+                             "Never send it again as is. Decide: let it be (\"drop\" - if their next mail shows they got it), "
+                             "or write a short new note saying you are not sure your last mail arrived.") % (
+                                x["a"], x["id"], time.strftime("%d/%m %H:%M UTC", time.gmtime(float(x["t"]))),
+                                str(x.get("subject") or "")[:100], " ".join(str(x.get("body") or "").split())[:600]))[:1200]})
+            _KMs._mut(fm)
+            _KMs.wake(m["id"])
+        except Exception:
+            continue
+        upd[x["id"]] = dict(rv, t=now, n=n, mid=m["id"], owner=rv.get("owner") or (now if n >= REVISIT_MAX else 0))
+        out += 1
+    if upd:
+        def f(d):
+            for y in d.get("intents") or []:
+                if y.get("id") in upd and y.get("state") in ("pending", "uncertain"):
+                    y["revisit"] = upd[y["id"]]
+        _vmut(f)
+    return out
+
+
+def owner_letters():
+    """letters still unsent that need the owner to know (no job to go back to, or brought back many times)"""
+    P = [x for x in (_vload().get("intents") or []) if x.get("state") in ("pending", "uncertain") and (x.get("revisit") or {}).get("owner")]
+    if not P:
+        return ""
+    return "LETTERS YOU PREPARED AND NEVER SENT (no sitting decided yet):\n" + "\n".join(
+        "- [%s] to %s, %s: %s" % (x["id"], x["a"], time.strftime("%d/%m", time.gmtime(float(x["t"]))),
+                                  " ".join(str(x.get("body") or "").split())[:160]) for x in P[-5:])
 
 
 def _mine():
@@ -1369,24 +1540,50 @@ def standing(addr, days=7, mine=None):
     mine = set(mine or [])
     now = time.time()
     out = []
+    past = []                                      # 12-18 (owner pt 2: weeks, months, years): finished work with them, any age
     jids = []
     try:
         import kino_missions as _KMs
         for m in _KMs._load().get("missions") or []:
-            if m.get("status") not in ("open", "waiting") and now - float(m.get("t") or 0) > days * 86400:
-                continue
             if not (m.get("uid") in OWNER_UIDS or (uid_a and m.get("uid") == uid_a) or m.get("id") in mine):
                 continue
             blob = n(" ".join(str(m.get(k) or "") for k in ("title", "what", "brief", "objective", "ref", "stage")) +
                      " ".join(str(l.get("text") or "") for l in (m.get("log") or [])[-15:]))
-            if any(k in blob for k in K):
-                jids.append(str(m.get("id")))
-                out.append("- job %s (%s): %s - stage: %s" % (m.get("id"), m.get("status"), str(m.get("title") or m.get("what")
-                                                                                                   or "")[:120],
-                                                              str(m.get("stage") or "-")[:200]))
+            if not any(k in blob for k in K):
+                continue
+            jids.append(str(m.get("id")))
+            if m.get("status") not in ("open", "waiting") and now - float(m.get("t") or 0) > days * 86400:
+                past.append("- %s job %s (%s): %s - ended at: %s" % (
+                    time.strftime("%d/%m/%Y", time.gmtime(float(m.get("t") or 0))), m.get("id"), m.get("status"),
+                    str(m.get("title") or m.get("what") or "")[:100], str(m.get("stage") or "-")[:160]))
+                continue
+            out.append("- job %s (%s): %s - stage: %s" % (m.get("id"), m.get("status"), str(m.get("title") or m.get("what")
+                                                                                               or "")[:120],
+                                                          str(m.get("stage") or "-")[:200]))
     except Exception:
         pass
     out = out[-3:]
+    past = past[-8:]
+    life = ""
+    if uid_a:                                      # a member: what his own memory keeps of their life and his promises
+        try:
+            import kino_promises as _KPr
+            _pp = _KPr.person_of(uid_a) or uid_a
+            try:
+                import kino_lifemem as _KLm
+                _S = sorted((x for x in _KLm.all_for(_pp) if x.get("status") in ("active", "dormant", "recurring")),
+                            key=lambda x: (-int(x.get("importance") or 0), -float(x.get("t") or 0)))[:6]
+                if _S:
+                    life = "WHAT YOU KEEP OF THEIR LIFE (open matters):\n" + "\n".join(
+                        "- %s [%s, %s]" % (_KLm._mtext(x)[:200], x.get("status"), time.strftime("%d/%m/%Y", time.gmtime(
+                            float(x.get("t") or 0)))) for x in _S)
+            except Exception:
+                pass
+            _pl = _KPr.promises_line(_pp)
+            if _pl:
+                life += ("\n" if life else "") + _pl
+        except Exception:
+            pass
     said = []
     try:
         cd = os.path.join(HERE, "chats")
@@ -1402,11 +1599,16 @@ def standing(addr, days=7, mine=None):
         pass
     said = sorted(said)[-6:]
     P = intents_for(a, ("pending", "uncertain", "waiting_owner"))
-    if not out and not said and not P:
+    if not out and not said and not P and not past and not life:
         return ""
     t = "WHERE THINGS STAND WITH THEM (one picture - your jobs and your chat with the owner; the newest word wins):"
     if out:
         t += "\nJOBS:\n" + "\n".join(out)
+    if past:
+        t += "\nWORK YOU DID WITH THEM BEFORE (finished or closed - what was agreed then still counts unless changed):\n" + \
+             "\n".join(past)
+    if life:
+        t += "\n" + life
     if said:
         t += "\nIN YOUR CHAT WITH THE OWNER:\n" + "\n".join("- %s %s: %s" % (time.strftime("%d/%m %H:%M UTC", time.gmtime(w)),
                                                                             who, tx) for w, who, tx in said)
@@ -1486,6 +1688,26 @@ def emails_for_uid(uid, n=4, chars=400):
     return "YOUR EMAILS WITH THEM (%d in all, newest last - the same person, the same you):\n" % len(M) + "\n".join(
         "[%s] %s: %s | %s" % (time.strftime("%d/%m %H:%M", time.gmtime(_when(x))) if _when(x) else "?", w,
                              str(x.get("subject") or "")[:100], " ".join(str(x.get("text") or "").split())[:chars]) for w, x, _a in M[-n:])
+
+
+def letters_for_uid(uid):
+    """12-18 (owner pt 3, one Kino on every channel): letters he prepared for this member and has not sent (or is not sure
+    reached them) - so chat or voice never contradicts or repeats a letter in the making. Matched by account, never meaning."""
+    uid = str(uid or "")
+    if not uid:
+        return ""
+    try:
+        P = [x for x in (_vload().get("intents") or []) if x.get("state") in ("pending", "uncertain", "waiting_owner")]
+    except Exception:
+        return ""
+    U = {}
+    P = [x for x in P if U.setdefault(x["a"], member_uid(x["a"])) == uid]
+    if not P:
+        return ""
+    return ("A LETTER YOU PREPARED FOR THEM BY MAIL, NOT SENT YET (same you here - if you tell them this now, that letter "
+            "no longer needs to go):\n" + "\n".join("- [%s] %s, %s: %s" % (
+                x["id"], x["state"], time.strftime("%d/%m %H:%M UTC", time.gmtime(float(x["t"]))),
+                " ".join(str(x.get("body") or "").split())[:300]) for x in P[-3:]))
 
 
 def _refetch_atts(x):

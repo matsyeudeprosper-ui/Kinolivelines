@@ -57,6 +57,16 @@ def fake_raw(to, subject, body, image=None, link=None, files=None):
     return True
 
 
+import types  # noqa: E402
+for _nm in ("kino_lifemem", "kino_promises"):    # never the live memory stores
+    _m = types.ModuleType(_nm)
+    _m.all_for = lambda p: LIFE.get(p, [])
+    _m._mtext = lambda x: x.get("what") or ""
+    _m.person_of = lambda u: "p_" + str(u)
+    _m.promises_line = lambda p: ""
+    sys.modules[_nm] = _m
+LIFE = {}
+REAL_THREAD = KM.thread_with
 KM._send_one = fake_send_one
 KM._send_now_raw = fake_raw
 KM._copies = lambda folder: list(BOX.get(folder) or [])
@@ -186,7 +196,7 @@ KM._vmut(lambda d: KM._intent_put(d, A, "S8", "Re: Y", "Body that never left.", 
 KM._vmut(lambda d: [x.update(st=old) for x in d["intents"] if x["sit"] == "S8"])
 KM.reconcile_intents()
 st = {x["sit"]: x["state"] for x in KM._vload()["intents"]}
-check("6b after a stop: went -> sent, did not go -> pending (never re-sent blindly)", st == {"S9": "sent", "S8": "pending"},
+check("6b after a stop: went -> sent, not in sent mail -> uncertain (never re-sent blindly)", st == {"S9": "sent", "S8": "uncertain"},
       json.dumps(st))
 # 6c - failed send: the intention survives
 reset()
@@ -218,7 +228,7 @@ check("6e coordination broken -> NOT SENT (fails closed)", not r.get("sent") and
 reset()
 KM._vmut(lambda d: d.__setitem__("dispatch", {A: {"tok": "BUSY", "t": time.time()}}))
 _w = KM._dispatch_take
-KM._dispatch_take = lambda a, tok, wait=0.0, now=None: _w(a, tok, wait=0.5, now=now)
+KM._dispatch_take = lambda a, tok, wait=0.0, now=None, **k: _w(a, tok, wait=0.5, now=now, **k)
 r = KM.send(A, "Hi", "Queued letter.", sit="S1", seen_v=0)
 KM._dispatch_take = _w
 check("6f busy claim -> letter queued (kept), not sent", r.get("queued") and not SENT and KM.intents_for(A), str(r.get("why"))[:100])
@@ -311,6 +321,224 @@ else:
     del sys.modules["kino_missions"]
 check("12 another member's job stays out of this person's picture", "Order for m1" in st and "Owner: follow" in st and
       "m2 private" not in st, st.replace("\n", " | ")[:160])
+
+
+# ------------------------------------------------------------------ 12-18 B: the autonomous queue + production reliability
+class FakeMissions(types.ModuleType):
+    """a stand-in for kino_missions: jobs in memory, wake() recorded, create() recorded - nothing live is touched"""
+    OPEN = ("open", "working", "waiting", "watching")
+
+    def __init__(self):
+        super().__init__("kino_missions")
+        self.M, self.woke, self.made = [], [], []
+
+    def _load(self):
+        return {"missions": self.M}
+
+    def _mut(self, fn):
+        return fn({"missions": self.M})
+
+    def wake(self, mid):
+        self.woke.append(mid)
+
+    def get(self, mid):
+        return next((m for m in self.M if m["id"] == mid), None)
+
+    def create(self, uid, cid, what, **k):
+        mid = "new%d" % len(self.made)
+        self.made.append(mid)
+        self.M.append({"id": mid, "uid": uid, "cid": cid, "status": "open", "title": what, "t": time.time(), "log": []})
+        return mid
+
+    def join_or_create(self, *a, **k):
+        raise AssertionError("revisit must not call the project judge (a model call)")
+
+    def last_touch(self, m):
+        return max([float(x.get("t") or 0) for x in m.get("log") or []] + [float(m.get("t") or 0)])
+
+    def session_ids(self):
+        return []
+
+
+def with_missions(fk):
+    sys.modules["kino_missions"] = fk
+
+
+_real_km = sys.modules.get("kino_missions")
+B = "client.b@example.com"
+
+# 13 - a sitting ends with a letter unsent: the scheduler brings it back to its job; event-driven; never sent by itself
+reset()
+fk = FakeMissions()
+fk.M.append({"id": "jb", "uid": "kino", "status": "open", "title": "Site for " + B, "t": time.time() - 500, "log": []})
+with_missions(fk)
+_copy("inbox", B, "Site", "Can you also add a booking page?", time.time() - 900)
+r = KM.send(B, "Re: Site", "Booking page added for 20 EUR more.", sit="S13", seen_v=0.0, mid="jb")   # stale read -> held
+KM._defer(B, "S13", "Re: Site", "Booking page added for 20 EUR more.", "test", 0.0, "jb")
+KM.person_release("S13")
+n1 = KM.revisit_intents()
+n2 = KM.revisit_intents()                         # nothing happened on the job since -> no second note
+notes = [x["text"] for x in fk.M[0]["log"]]
+check("13 an ended sitting's letter goes back to its job (note + wake)", n1 == 1 and fk.woke[-1:] == ["jb"] and
+      "UNSENT LETTER" in notes[0] and "Booking page" in notes[0], notes[0][:110] if notes else "no note")
+check("13 not brought back twice while nothing has happened (event-driven, no clock)", n2 == 0 and len(notes) == 1)
+check("13 never sent by itself", not SENT, "sent=%d" % len(SENT))
+for k in range(KM.REVISIT_MAX):                   # a sitting runs and does not decide, again and again
+    fk.M[0]["log"].append({"t": time.time() + 1 + k, "kind": "report", "text": "worked on something else"})
+    KM.revisit_intents(now=time.time() + 2 + k)
+ol = KM.owner_letters()
+check("13 ignored %d times -> the owner's chat lists it (nothing pending forever)" % KM.REVISIT_MAX, "Booking page" in ol, ol[:90])
+KM.drop_intent([x for x in KM._vload()["intents"]][0]["id"], "said in chat")
+check("13 once he decides (drop), it leaves the queue", KM.revisit_intents(now=time.time() + 99) == 0 and not KM.owner_letters())
+
+# 13b - its job was closed meanwhile and nothing else is open with them: a new job, made with no model call
+reset()
+fk = FakeMissions()
+fk.M.append({"id": "jc", "uid": "m1", "cid": "c1", "status": "done", "title": "Old work for " + B, "t": time.time() - 9e5, "log": []})
+with_missions(fk)
+KM._defer(B, "S13b", "Hello", "A follow-up on the site.", "test", None, "jc")
+KM.person_release("S13b")
+KM.revisit_intents()
+check("13b closed job -> a job is opened for the decision (create, not the model judge)", fk.made and fk.woke[-1:] == fk.made,
+      str(fk.made))
+
+# 14 - a REAL process crash in the middle of a hand-over (child killed): no duplicate, no loss
+import subprocess  # noqa: E402
+reset()
+fk = FakeMissions()
+fk.M.append({"id": "jd", "uid": "kino", "status": "open", "title": "Talk with " + B, "t": time.time(), "log": []})
+with_missions(fk)
+LKN = "test_onevoice_%d" % os.getpid()            # its own cross-process lock, never the live one
+child = r"""
+import sys, time, os
+sys.path.insert(0, %r)
+import kino_mail as KM, kino_state
+KM.VSTORE = %r
+KM._VLK = kino_state.xlock(%r)
+KM.STORE = %r
+KM._copies = lambda f: []
+KM._mine = lambda: set()
+KM.reconcile_intents = lambda now=None: 0
+def slow(*a, **k):
+    open(%r, "w").write("in hand-over")
+    time.sleep(60)
+KM._send_one = slow
+KM.send(%r, "Re: Site", "Your page is live at the test address.", sit="CHILD", seen_v=1e12, mid="jd")
+""" % (os.path.join(HERE, "..", "robots"), KM.VSTORE, LKN, KM.STORE, os.path.join(TMP, "flag"), B)
+p = subprocess.Popen([sys.executable, "-X", "utf8", "-c", child])
+t0 = time.time()
+while not os.path.exists(os.path.join(TMP, "flag")) and time.time() - t0 < 30:
+    time.sleep(0.1)
+p.kill()
+p.wait()
+st0 = [x["state"] for x in KM._vload().get("intents") or []]
+check("14 child killed mid hand-over: the letter was recorded as 'sending'", st0 == ["sending"], str(st0))
+_ttl, _stale = KM.DISPATCH_TTL, KM.INTENT_STALE_S
+KM.DISPATCH_TTL, KM.INTENT_STALE_S = 1, 1
+time.sleep(1.2)
+nrv = KM.revisit_intents()
+st1 = [(x["state"], bool((x.get("revisit") or {}).get("t"))) for x in KM._vload().get("intents") or []]
+check("14 after the crash: uncertain (not re-sent, not lost) and brought back to his job", st1 == [("uncertain", True)] and
+      nrv == 1 and "MAY OR MAY NOT" in fk.M[0]["log"][-1]["text"], str(st1))
+s14 = {}
+sitting_send("S14", s14, B, "x", "x")
+r = sitting_send("S14", s14, B, "Re: Site", "Your page is live at the test address.")
+check("14 the exact same letter is refused afterwards (no duplicate)", not r.get("sent") and "may already have reached" in
+      str(r.get("why")), str(r.get("why"))[:90])
+r = sitting_send("S14", s14, B, "Re: Site", "Quick check: did my last mail about your page reach you?")
+check("14 a new short note can go; the dead process's claim expired by itself", r.get("sent"), str(r.get("why"))[:90])
+KM.DISPATCH_TTL, KM.INTENT_STALE_S = _ttl, _stale
+
+# 15 - uncertain delivery shown to the other sittings (one picture), not as a new letter
+reset()
+s1, s2 = {}, {}
+_copy("inbox", B, "Hi", "hello", time.time() - 300)
+sitting_send("S1", s1, B, "x", "x")
+sitting_send("S2", s2, B, "x", "x")
+FAIL["mode"] = "uncertain"
+sitting_send("S1", s1, B, "Re: Hi", "Here is the quote: 39 EUR.")
+FAIL["mode"] = ""
+r = sitting_send("S2", s2, B, "Re: Hi", "Our price is 45 EUR.")
+check("15 another sitting is stopped and told a letter may already be with them", not r.get("sent") and
+      "MAY OR MAY NOT HAVE REACHED" in str(r.get("why")) and "39 EUR" in str(r.get("why")), str(r.get("why"))[-160:])
+
+# 16 - they write WHILE the letter is being handed over: he is told at once, in the same answer
+reset()
+s = {}
+_copy("inbox", B, "Hi", "hello", time.time() - 300)
+sitting_send("S", s, B, "x", "x")
+DELAY["s"] = 1.6
+threading.Timer(0.5, lambda: _copy("inbox", B, "Wait", "Actually please hold, we changed our mind.", time.time() + 1.1)).start()
+r = sitting_send("S", s, B, "Re: Hi", "Starting the work now.")
+DELAY["s"] = 0.0
+check("16 a mail arriving during the hand-over is in the answer ('meanwhile')", r.get("sent") and "changed our mind" in
+      str(r.get("meanwhile")), str(r.get("meanwhile"))[:90])
+
+# 17 - urgent before routine: three letters to one person, the urgent one never waits behind the routine one
+reset()
+_copy("outbox", B, "Hi", "earlier letter", time.time() - 300)    # his letter is the newest: nobody waiting -> routine
+DELAY["s"] = 1.5
+order = []
+th = [threading.Thread(target=lambda: KM.send(B, "A", "First, in flight.")),
+      threading.Thread(target=lambda: KM.send(B, "R", "Routine news.")),
+      threading.Thread(target=lambda: KM.send(B, "U", "The owner asked: urgent answer.", owner_asked_t=time.time()))]
+th[0].start(); time.sleep(0.3); th[1].start(); time.sleep(0.4); th[2].start()
+for t in th:
+    t.join()
+DELAY["s"] = 0.0
+subj = [x[2] for x in SENT]
+check("17 urgent goes before routine that was waiting longer", subj == ["A", "U", "R"], str(subj))
+
+# 18 - long inactivity: 300 days of mail, a job closed 200 days ago -> still one continuous picture
+reset()
+fk = FakeMissions()
+fk.M.append({"id": "jold", "uid": "m1", "status": "done", "title": "Logo for m1@example.org", "stage": "delivered, paid 30 EUR",
+             "t": time.time() - 200 * 86400, "log": []})
+with_missions(fk)
+for k in range(14):
+    _copy("inbox" if k % 2 else "outbox", "m1@example.org", "Topic %d" % k, "Mail %d" % k, time.time() - (300 - k * 20) * 86400)
+LIFE["p_m1"] = [{"what": "is opening a second shop in spring", "status": "active", "importance": 4, "t": time.time() - 150 * 86400}]
+_kp = KM.known_person
+KM.known_person = lambda a, n=8: ""
+th18 = REAL_THREAD("m1@example.org")
+KM.known_person = _kp
+check("18 after months: older mails summarised, not dropped", "EARLIER (since" in th18 and "Topic 0" in th18, "")
+check("18 work done 200 days ago still in the picture (what was agreed)", "WORK YOU DID WITH THEM BEFORE" in th18 and
+      "paid 30 EUR" in th18)
+check("18 their life as his memory keeps it, from the existing store", "second shop" in th18)
+
+# 19 - scale: 2000 relationships, 200 letters, the scheduler sweep
+reset()
+fk = FakeMissions()
+with_missions(fk)
+for k in range(2000):
+    a = "p%04d@example.net" % k
+    _copy("inbox", a, "Q", "question %d" % k, time.time() - 5000 + k)
+    _copy("outbox", a, "A", "answer %d" % k, time.time() - 4000 + k)
+import tracemalloc  # noqa: E402
+t0 = time.time()
+for k in range(0, 2000, 20):                      # timing without the memory tracer (it slows Python several times)
+    KM.send("p%04d@example.net" % k, "Re", "Follow-up %d" % k)
+per = (time.time() - t0) / 100
+tracemalloc.start()
+for k in range(10, 2000, 20):
+    KM.send("p%04d@example.net" % k, "Re", "Follow-up %d" % k)
+_, peak = tracemalloc.get_traced_memory()
+tracemalloc.stop()
+for k in range(200):
+    KM._defer("p%04d@example.net" % (k * 7 % 2000), "Z%d" % k, "s", "b%d" % k, "t", None, "")
+    KM.person_release("Z%d" % k)
+t0 = time.time()
+KM.revisit_intents()
+sweep = time.time() - t0
+check("19 2000 relationships: every letter sent once", len(SENT) == 200, "sent=%d" % len(SENT))
+check("19 per letter with 4000 mails on file", per < 1.0, "%.0f ms, peak memory %.1f MB" % (per * 1000, peak / 1e6))
+check("19 scheduler sweep of 200 orphaned letters", sweep < 10, "%.2f s, store %.0f KB" % (sweep, os.path.getsize(KM.VSTORE) / 1e3))
+
+if _real_km:
+    sys.modules["kino_missions"] = _real_km
+else:
+    sys.modules.pop("kino_missions", None)
 
 ok = sum(1 for _, o, _ in R if o)
 lines = ["ONE VOICE concurrency evidence - %s UTC" % time.strftime("%Y-%m-%d %H:%M", time.gmtime()),
