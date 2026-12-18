@@ -115,14 +115,17 @@ def their_message(uid, cid, quote):
         return None
     if not uid or c.get("uid") != uid:
         return None
-    since, before, hit = time.time() - QUOTE_DAYS * 86400, "", None
+    # 2026-12-18 (watch: the owner's "Ask them" to Kino's Stoelzle proposal was refused 3 times - "nothing was proposed just
+    # before"): Kino's messages are stored with role "ai", which this never read, so every short yes was judged blind.
+    # Now his last two messages before theirs are what he had proposed.
+    since, before, hit = time.time() - QUOTE_DAYS * 86400, [], None
     for m in c.get("msgs") or []:
         t = float(m.get("t") or 0) / (1000 if float(m.get("t") or 0) > 1e11 else 1)
         if m.get("role") == "user" and t >= since and q in _norm(m.get("text")):
-            hit = {"t": t, "text": str(m.get("text") or "")[:1500], "before": before,          # the LAST such message
+            hit = {"t": t, "text": str(m.get("text") or "")[:1500], "before": "\n---\n".join(before),   # the LAST such message
                    "key": "%s:%s:%s" % (cid, int(t), abs(hash(_norm(m.get("text")))) % 10 ** 8)}
-        elif m.get("role") in ("kino", "assistant", "bot") and m.get("text"):
-            before = str(m.get("text"))[-1500:]
+        elif m.get("role") in ("ai", "kino", "assistant", "bot") and m.get("text"):
+            before = (before + [str(m.get("text"))[-1500:]])[-2:]
     return hit
 
 
