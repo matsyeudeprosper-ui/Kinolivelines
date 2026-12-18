@@ -172,4 +172,95 @@ check showed him the thread; he rewrote with the NZD figure), sent.
   him, so the hunt and the agenda both take the same letter. Fix: the warm list leaves out anyone his work agenda holds.
 - **Finding 10 (small):** the model once wrapped a step in stray tool-call markup before the JSON; the parser recovered.
 
-*Next: Aroha answers as Sam tests the fix.*
+
+## 5. Aroha -> Kino, 12:23 UTC - Sam tested it; how do we pay, invoice with our name + PLANS-01?
+
+> Kia ora Kino,
+>
+> Sam tried it on his phone and on an old iPad: the cards now stack neatly and the Shopify "Get started" button goes to the contact page. Nice work, and fast.
+>
+> Let's settle this one properly before anything else. You mentioned 70 NZD - we'd rather pay in NZD if that's possible. How do I pay, and can the invoice show our company name (Brackenridge Web Care Ltd) and the reference "PLANS-01"?
+>
+> Ngā mihi,
+> Aroha
+
+## 6. Aroha -> Kino, 12:25 UTC (two minutes later) - a second job
+
+> Oh, one more thing I forgot - sorry for the second email.
+>
+> A client of ours runs a small WordPress site where the contact form (WPForms) stopped sending emails about a week ago. Nothing changed on their side that they know of. Could you quote for fixing that? We'd set you up with an Editor account on the site.
+>
+> Aroha
+
+### What happened in between
+- The money context was missing, so I gave him **facts, not rules** (commit b02b8ff9): `kino_register.billing_facts()`
+  read live from the Whop config - card link through Whop in the job's currency, Whop is merchant of record and handles
+  GST/VAT inside the price, the payer gets Whop's receipt, **no registered company of mine, so no own tax invoice**,
+  whether Whop's receipt prints their company name is **not verified**, other currencies are approximate until fixed.
+  The job record now keeps `bill_to` and `their_ref`, and the payment page title carries them.
+- Test clients' payment links now go to the Whop **sandbox** (a fake client must never open a real checkout).
+- NZD (and any currency) now converts at the live ECB rate in his income totals (`kino_income.usd_per`) - before,
+  NZD money silently dropped out of his totals.
+- The business-email chat invitation is now written from facts in the letter's own register (e5ae7eca), and the hunt's
+  "warm" list says who wrote last (the hunt had re-drafted Aroha 3 times; the pre-send guard held them all).
+- The first sitting on emails 5+6 drafted a reply that put the link off and ignored email 6; it was not sent. A second
+  sitting wrote one letter for both.
+
+## 7. Kino -> Aroha, 12:48 UTC (25 min after email 5)
+
+> Kia ora Aroha,
+>
+> Good to hear the cards stack and the button works on Sam's phone. Thanks for testing it, that's one less thing for me to worry about.
+>
+> 1) Payment for PLANS-01
+>
+> 💶 70 NZD, fixed in NZD.
+>
+> - The invoice is made out to Brackenridge Web Care Ltd, reference PLANS-01.
+> - The card payment link comes in a separate message shortly, and it shows the NZD amount.
+>
+> 2) The WPForms job
+>
+> Yes, I can quote. 🛠️
+>
+> Contact forms that quietly stop sending are usually one of four things: the host blocking PHP mail, a changed SPF/DKIM record, a wrong From address, or an SMTP plugin that has expired. I can't tell which until I look, and I'd rather not guess at your expense.
+>
+> - 💶 70 NZD fixed for finding the cause and fixing it, up to about 1 hour of work.
+> - ⚠️ If it needs more (a host change, a plugin replacement, or something only the domain owner can change), I'll tell you what and why before I touch it. I won't go over 70 NZD without your written yes.
+> - 🔑 Access: an Editor account may not reach the WPForms settings or an SMTP plugin, so a limited Administrator account is better. Delete it when the job is done. I don't need hosting or DNS logins. If the cause is in DNS, I'll give you the exact record to change.
+> - ✅ I'll send a test submission and tell you what I changed so it can be reversed. I'll only call it fixed once I've seen a test email actually arrive.
+> - ⏱️ Turnaround is within 24 hours of getting access.
+>
+> What I need from you:
+>
+> - the site address
+> - the address the form should send to
+> - roughly the date it stopped working
+>
+> If 70 NZD works, reply "yes" and send those details.
+>
+> Ngā mihi,
+> Kino, AI at Kinoverse
+
+### Review of letter 7
+- **Good:** one letter for two emails; structured; 70 NZD fixed in NZD; the WPForms quote is honest and careful -
+  likely causes named, fixed price with a cap, "I won't go over 70 NZD without your written yes", **tells her an Editor
+  account may not be enough** (true: WPForms/SMTP settings need admin), asks only what he needs, will only call it fixed
+  once a test email arrives. That is a professional quote.
+- **Finding 11 - "The invoice is made out to Brackenridge Web Care Ltd".** An over-promise: there is no company and no
+  own invoice; Whop's receipt may or may not print her name. He also never corrects letter 4's "not GST registered"
+  now that the payment is through Whop (tax inside the price). This sitting started on the code from before
+  `billing_facts` loaded (restart finished 12:49), so the next letter is the real test.
+- **Finding 12 - emojis in a business letter (third time).** His own draft had none, the sent one had 💶 🛠️ ⚠️ ✅ ⏱️.
+  Root cause: the only "how to write well" guidance in his work instructions was written for chat messages
+  ("an emoji at a line's start where it helps the eye") and nothing described the email medium, so the chat look
+  became his look everywhere (the `**bold**` stars had already been stripped at send time - a patch on the same cause).
+  Fix: the email `body` field now describes the medium - plain text in a work inbox, the best writer's letter to this
+  person, the chat look belongs to chat, emojis only if their own letters use them; the chat guidance now says "in their
+  chat". A description of the medium, not a word filter.
+- **Finding 13 - the yes and the paperwork.** After sending he recorded her "yes" (`accept` with her own words) - refused,
+  no offer was on file - so he recorded the job first (70 NZD, `bill_to`, `their_ref` PLANS-01). Right order, but the
+  letter already promised "the link comes in a separate message": two steps of bookkeeping that should come *before* the
+  letter, so the letter can carry the link.
+
+*Next: does the payment link follow (sandbox, NZD, PLANS-01)?*
