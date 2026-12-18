@@ -2356,6 +2356,7 @@ _CARE = threading.local()                         # the running session's kind, 
 def care_set(kind):
     _CARE.kind = str(kind or "")
     _LASTQ.threads = set()                        # 12-18: threads shown are per sitting
+    _LASTQ.sit = __import__("uuid").uuid4().hex[:12]   # 12-18 (owner "one Kino"): this sitting's id - one sitting per person
 
 
 def _to_whom(a, j):
@@ -2816,7 +2817,8 @@ def _act0(j, person, W=None):
             _shown = getattr(_LASTQ, "threads", set())
             r = KM.send(j.get("to") or "", j.get("subject") or "", j.get("body") or "", why="from his work session",
                         checked=str(j.get("checked") or ""),
-                        seen_thread=str(j.get("seen")).lower() in ("true", "1", "yes") or _to in _shown)   # 12-15: rereads the thread first
+                        seen_thread=str(j.get("seen")).lower() in ("true", "1", "yes") or _to in _shown,   # 12-15: rereads the thread first
+                        sit=getattr(_LASTQ, "sit", ""))
             if str(r.get("why") or "").startswith("NOT SENT YET - you have written") and \
                     "they are waiting for YOUR answer" in str(r.get("why"))[:900]:   # never when his own mail is the last one
                 _LASTQ.threads = _shown | {_to}
@@ -4311,6 +4313,10 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 p.update(status="active", last=time.time(), next=rec["summary"][:300])
         _mut(f)
         _log("%s DONE %d steps %ds | %s" % (person, len(rec["steps"]), rec["s"], rec["summary"][:200]))
+        try:                                       # 12-18: the people this sitting held are free again
+            __import__("kino_mail").person_release(getattr(_LASTQ, "sit", ""))
+        except Exception:
+            pass
         try:                                       # 2026-12-09 (owner: "recalculate as work progresses"): the jobs this
             if rec.get("care") in ("missions", "quick"):      # sitting served count its steps; their plan and room are re-estimated
                 import kino_missions as _KMp

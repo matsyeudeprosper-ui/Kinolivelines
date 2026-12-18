@@ -516,11 +516,15 @@ def unclaim_send(k):
         pass
 
 
-def send(to, subject, body, why="", files=None, checked="", seen_thread=True, owner_asked_t=0.0):
+def send(to, subject, body, why="", files=None, checked="", seen_thread=True, owner_asked_t=0.0, sit=""):
     """he writes: to an allowed contact it goes now; to someone new it waits for the owner's yes"""
     a = email.utils.parseaddr(to)[1].lower()
     if not a or "@" not in a:
         return {"ok": False, "why": "no valid address"}
+    if sit and a != OWNER_EMAIL:
+        _ph = person_hold(a, sit)
+        if _ph:
+            return {"ok": False, "why": _ph}
     if not seen_thread and a != OWNER_EMAIL:
         # 2026-12-15 (owner: "he doesn't know what was previously sent out as emails"): a person he has written to before
         # gets nothing new until he has read what he already told them - a human rereads the thread before answering
@@ -999,7 +1003,156 @@ def thread_with(addr, n=8, chars=1500):
         lw, time.strftime("%d/%m/%Y %H:%M UTC", time.gmtime(_when(lx))) if _when(lx) else "(date unknown)",
         "they are waiting for YOUR answer to it: \"%s\"" % " ".join(str(lx["text"]).split())[:300]
         if lw == "THEY WROTE" else "yours - they have not answered it yet"))
-    return (kp + "\n\n" if kp else "") + "\n".join(out)
+    _op = _openings(a)
+    _st = standing(a)
+    return (kp + "\n\n" if kp else "") + "\n".join(out) + (("\n\n" + _op) if _op else "") + (("\n\n" + _st) if _st else "")
+
+
+# ------------------------------------------------------------------ 2026-12-18 ONE KINO PER PERSON (owner: "proper continuity, one
+# Kino on everything" - Charlie at a warm lead got two mails a minute apart from two sittings, different offers, each opening
+# "Fair point", each re-saying "I'm an AI"; the owner's chat with him did not know the mail thread and the mail side did not
+# know what the owner had said in chat). Three pieces, all by the address itself, never by meaning:
+#   person_hold   - one work sitting talks with a person at a time (a lease, renewed by its every move, freed when it ends)
+#   standing      - one picture of where things stand: their jobs (status, stage) and the owner's words about them
+#   _openings     - how his own last mails to them began, so he hears his voice as they read it, back to back
+PERSON_TTL = 900
+_FREE_MAIL = ("gmail", "googlemail", "yahoo", "hotmail", "outlook", "live", "msn", "icloud", "me", "proton", "protonmail",
+              "gmx", "orange", "free", "sfr", "laposte", "wanadoo", "aol", "yandex", "mail", "zoho", "web", "bluewin")
+
+
+def person_hold(addr, sit, now=None):
+    """-> '' when this sitting may talk with them (it holds them now), else why not"""
+    now = now or time.time()
+    a = email.utils.parseaddr(str(addr or ""))[1].lower()
+    if not sit or not a:
+        return ""
+
+    def f(d):
+        L = {k: v for k, v in (d.get("person_lease") or {}).items() if now - float((v or {}).get("t") or 0) < PERSON_TTL}
+        c = L.get(a)
+        if c and c.get("sit") != sit:
+            d["person_lease"] = L
+            return dict(c)
+        L[a] = {"sit": sit, "t": now}
+        d["person_lease"] = L
+        return None
+    try:
+        c = _mut(f)
+    except Exception:
+        return ""
+    if not c:
+        return ""
+    return ("NOT SENT - another of your work sittings is talking with %s right now (its last move %d min ago). One Kino per "
+            "person: that sitting answers them, a second mail from you would be a second voice. Leave this person to it; if "
+            "something still matters once it has finished, it will be in your thread then." % (
+                a, max(1, int((now - float(c.get("t") or now)) // 60))))
+
+
+def person_release(sit):
+    """the sitting has ended: the people it held are free"""
+    if not sit:
+        return
+    try:
+        _mut(lambda d: d.__setitem__("person_lease", {k: v for k, v in (d.get("person_lease") or {}).items()
+                                                       if (v or {}).get("sit") != sit}))
+    except Exception:
+        pass
+
+
+def _keys(a):
+    """the address and its company name (the domain's first label, unless a free mailbox) - letters/digits only"""
+    n = lambda x: re.sub(r"[^a-z0-9]", "", str(x).lower())
+    K = [n(a)]
+    lab = a.split("@", 1)[1].split(".")[0] if "@" in a else ""
+    if lab and lab not in _FREE_MAIL and len(lab) >= 5:
+        K.append(n(lab))
+    return [k for k in K if k], n
+
+
+def standing(addr, days=7):
+    """-> where things stand with this address: their jobs and what the owner said about them in his chat (text or '')"""
+    a = email.utils.parseaddr(str(addr or ""))[1].lower() or str(addr or "").strip().lower()
+    if "@" not in a:
+        return ""
+    K, n = _keys(a)
+    now = time.time()
+    out = []
+    try:
+        import kino_missions as _KMs
+        for m in _KMs._load().get("missions") or []:
+            if m.get("status") not in ("open", "waiting") and now - float(m.get("t") or 0) > days * 86400:
+                continue
+            blob = n(" ".join(str(m.get(k) or "") for k in ("title", "what", "brief", "objective", "ref", "stage")) +
+                     " ".join(str(l.get("text") or "") for l in (m.get("log") or [])[-15:]))
+            if any(k in blob for k in K):
+                out.append("- job %s (%s): %s - stage: %s" % (m.get("id"), m.get("status"), str(m.get("title") or m.get("what")
+                                                                                                   or "")[:120],
+                                                              str(m.get("stage") or "-")[:200]))
+    except Exception:
+        pass
+    out = out[-3:]
+    said = []
+    try:
+        cd = os.path.join(HERE, "chats")
+        fs = sorted((f for f in os.listdir(cd) if f.endswith(".json") and f.split("_", 1)[0] in ("std", "kino", "expenses")),
+                    key=lambda f: os.path.getmtime(os.path.join(cd, f)))[-3:]
+        for f in fs:
+            for x in json.load(open(os.path.join(cd, f), encoding="utf-8")).get("msgs") or []:
+                if x.get("role") in ("user", "ai") and now - float(x.get("t") or 0) < days * 86400 and \
+                        any(k in n(x.get("text") or "") for k in K):
+                    said.append((float(x.get("t") or 0), "THE OWNER" if x["role"] == "user" else "YOU, to him",
+                                 " ".join(str(x.get("text") or "").split())[:350]))
+    except Exception:
+        pass
+    said = sorted(said)[-6:]
+    if not out and not said:
+        return ""
+    t = "WHERE THINGS STAND WITH THEM (one picture - your jobs and your chat with the owner; the newest word wins):"
+    if out:
+        t += "\nJOBS:\n" + "\n".join(out)
+    if said:
+        t += "\nIN YOUR CHAT WITH THE OWNER:\n" + "\n".join("- %s %s: %s" % (time.strftime("%d/%m %H:%M UTC", time.gmtime(w)),
+                                                                            who, tx) for w, who, tx in said)
+    return t
+
+
+def _openings(a, n=3):
+    """-> how his last mails to them began (the first real sentence of each), or '' with fewer than 2"""
+    M = sorted((x for x in _copies("outbox") if a in str(x.get("to") or "").lower()), key=_when)[-n:]
+    O = []
+    for x in M:
+        L = [l.strip() for l in str(x.get("text") or "").split("\n") if l.strip()]
+        if L and len(L[0]) <= 40 and L[0].rstrip().endswith(","):
+            L = L[1:]
+        if L:
+            O.append(re.split(r"(?<=[.!?])\s", L[0], 1)[0][:160])
+    if len(O) < 2:
+        return ""
+    return ("HOW YOUR LAST MAILS TO THEM BEGAN (they read you back to back - one person, not a new start each time):\n" +
+            "\n".join("- " + o for o in O))
+
+
+def live_threads(days=3, n=6):
+    """-> for the owner's chat: the people writing with him by mail these days, who wrote last, and where it stands"""
+    now = time.time()
+    P = {}
+    for folder, fld, who in (("inbox", "from", "THEY"), ("outbox", "to", "YOU")):
+        for x in _copies(folder):
+            ad = email.utils.parseaddr(str(x.get(fld) or ""))[1].lower()
+            w = _when(x)
+            if not ad or ad == OWNER_EMAIL or _ROBOT.search(ad) or now - w > days * 86400:
+                continue
+            if w > P.get(ad, {}).get("w", 0):
+                P[ad] = dict(P.get(ad, {}), w=w, who=who, subj=str(x.get("subject") or "")[:80],
+                             txt=" ".join(str(x.get("text") or "").split())[:160])
+            P.setdefault(ad, {"w": 0})["in" if who == "THEY" else "out"] = True
+    L = sorted((v | {"a": k} for k, v in P.items() if v.get("in") and v.get("out")), key=lambda v: -v["w"])[:n]   # a real exchange
+    if not L:
+        return ""
+    return ("YOUR MAIL CONVERSATIONS THESE DAYS (people who wrote back; the same you on mail and here):\n" + "\n".join(
+        "- %s | last: %s on %s | \"%s\" | %s" % (v["a"], "they wrote - waiting for you" if v["who"] == "THEY" else "yours",
+                                                  time.strftime("%d/%m %H:%M UTC", time.gmtime(v["w"])), v["subj"], v["txt"])
+        for v in L))
 
 
 def _keep_newest(th, n=9000):

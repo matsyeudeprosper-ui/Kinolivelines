@@ -1294,6 +1294,13 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                           "PARTAGÉ AVEC TOI PAR DES MEMBRES (leur permission explicite - seulement ça, rien d'autre d'eux) :\n") + _sh)
     except Exception:
         pass
+    if (chat.get("uid") or "") in OWNER_UIDS:  # 2026-12-18 (owner "one Kino"): his mail conversations, seen from this chat too
+        try:
+            _ltb = __import__("kino_mail").live_threads()
+            if _ltb:
+                P.append(_ltb)
+        except Exception:
+            pass
     if (chat.get("uid") or "") in OWNER_UIDS:  # 2026-12-15 night (owner #1): back from an absence, he knows what happened (once)
         try:
             _awb = __import__("kino_away").pending_brief("owner_chat")
