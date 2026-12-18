@@ -119,43 +119,48 @@ _FOOT_EN = ("Kino, AI assistant at {brand}",
             "You are receiving this because your business is listed publicly online. Reply STOP and I will not write again.")
 
 
-def _footer_lines(lang):
+def _footer_lines(lang, cc=""):
     """2026-11-21 (watch): the footer existed only in fr/en, so every ro/pt/es/el/tr email failed QA on 'the footer is in
     English' (128 QA fails). The two lines are translated ONCE per language by the model and cached in kino_footer_tr.json;
     the word STOP stays as it is (wants_stop reads any reply). No translation yet / it fails -> English lines."""
     lang = str(lang or "en").lower()[:2]
+    # 12-18 (watch): one "pt" footer was Brazilian and a Portugal business failed QA 6 times on it - the language as written
+    # in THEIR country (pt-PT, es-MX, ...), cached per pair
+    cc = str(cc or "").upper()[:2]
+    key = lang + ("-" + cc if cc else "")
     try:
         cache = json.load(open(FOOTER_TR, encoding="utf-8"))
     except Exception:
         cache = {}
-    got = cache.get(lang)
+    got = cache.get(key)
     if isinstance(got, list) and len(got) == 2:
         return got
     try:
         import robot_warm as W
-        v = W.ask_json("You translate an email footer into the language with ISO code '%s', natural and correct, as a small "
+        v = W.ask_json("You translate an email footer into the language with ISO code '%s'%s, natural and correct, as a small "
                        "business owner there would read it. Keep '{brand}', 'Kino' and the word STOP exactly as they are (STOP in "
-                       "Latin capitals). Answer JSON only: {\"lines\": [line1, line2]}" % lang,
+                       "Latin capitals). Answer JSON only: {\"lines\": [line1, line2]}" % (
+                           lang, (" exactly as it is written in the country with ISO code '%s'" % cc) if cc else ""),
                        json.dumps({"lines": list(_FOOT_EN)}, ensure_ascii=False), models=("sonnet",), timeout=120, warm=False)
         out = v.get("lines") if isinstance(v, dict) else None
         if (isinstance(out, list) and len(out) == 2 and "{brand}" in out[0] and "STOP" in out[1]
                 and all(10 < len(str(x)) < 300 for x in out)):
-            cache[lang] = [str(x) for x in out]
+            cache[key] = [str(x) for x in out]
             json.dump(cache, open(FOOTER_TR + ".tmp", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
             os.replace(FOOTER_TR + ".tmp", FOOTER_TR)
             _log("FOOTER translated to %s" % lang)
-            return cache[lang]
+            return cache[key]
         _log("FOOTER-TR bad answer for %s: %s" % (lang, str(v)[:160]))
     except Exception as e:
         _log("FOOTER-TR-ERR %s %s" % (lang, e))
     return list(_FOOT_EN)
 
 
-def footer(lang="en"):
+def footer(lang="en", cc=""):
     o = offer()
     a = o.get("postal_address") or ""
     if not str(lang or "en").lower().startswith(("fr", "en")):
-        sig, stop = _footer_lines(lang)
+        sig, stop = _footer_lines(lang, cc)
         return "--\n%s\n%s\n%s\n%s" % (sig.replace("{brand}", o.get("brand", "Kinoverse")), PORTFOLIO, a, stop)
     if str(lang).startswith("fr"):
         return ("--\nKino, assistant IA de %s\n%s\n%s\nVous recevez ce message car votre entreprise est publique en ligne. Répondez STOP "
@@ -474,8 +479,9 @@ FAIL it if ANY of these is true:
 Answer JSON only: {"pass": true|false, "fix": "the exact list of what to change, short"}"""
 
 
-def _email_qa(W, p, cc, subject, body, log=None):
-    """'' when it passes, else what to fix"""
+def _email_qa(W, p, cc, subject, body, log=None, own=""):
+    """'' when it passes, else what to fix. own = the part he wrote: 12-18 (mail sim) QA counted the automatic
+    chat line + footer in "about 180 words" and failed four drafts in a row for words he could not remove"""
     if W is None:
         return ""
     rule = offer().get("country_rules") or ""
@@ -484,7 +490,9 @@ def _email_qa(W, p, cc, subject, body, log=None):
         rec["preview_link_in_email"] = tracked(p) + "  (our click counter: it opens the preview above - this is the CORRECT link to use)"
     try:
         v = W.ask_json(EMAIL_QA, "THE RECORD: %s\nTHE RULE (country %s): %s\n\nTHE EMAIL\nSubject: %s\n\n%s\n\nJSON only." % (
-            json.dumps(rec, ensure_ascii=False), cc or "?", rule[:1500], subject, body), models=("sonnet",), timeout=120, log=log, warm=False)
+            json.dumps(rec, ensure_ascii=False), cc or "?", rule[:1500], subject, body) + (
+            "\n\n(Length and sign-off are judged on HIS PART only - everything after it, the chat-app sentence and the footer "
+            "from '--' on, is added automatically and is not his to cut. HIS PART:\n%s)" % own if own else ""), models=("sonnet",), timeout=120, log=log, warm=False)
     except Exception as e:
         _log("EMAIL-QA-ERR %s" % e)
         return ""
@@ -570,11 +578,12 @@ def outreach(W, ref, subject, body, log=None):
     while _bl and (not _bl[-1].strip() or re.search(r"\bSTOP\b|ne plus recevoir|unsubscribe|^\s*Kino[ ,-].*(Kinoverse|IA|AI)|kinoverse26@gmail\.com\s*$",
                                                    _bl[-1], re.I)):
         _bl.pop()
-    body = "\n".join(_bl).strip() + "\n\nKino"
+    # 12-18 (mail sim): "\n\nKino" here + the footer's "Kino, AI assistant at ..." = two sign-offs, and QA failed HIM for it
+    body = "\n".join(_bl).strip()
     body = re.sub(r"\s*(dans l'annuaire public |in the public directory )?OpenStreetMap", "", body)
     import kino_mail as _KMc                        # 2026-12-09 owner: a clear sentence with their own Kino Chat link, before the footer
     _chat = _KMc.chat_invite(a, body) if a else ""
-    full = body + ("\n\n" + _chat if _chat else "") + "\n\n" + footer(p.get("lang") or "en")
+    full = body + ("\n\n" + _chat if _chat else "") + "\n\n" + footer(p.get("lang") or "en", cc)
     try:
         import kino_post as KP
         ok, why = KP.check(W, "SALES EMAIL to a business (%s, %s, country %s%s)\nSubject: %s\n\n%s\n\nThis is a first contact from an "
@@ -593,7 +602,7 @@ def outreach(W, ref, subject, body, log=None):
             return "not sent - their preview fails the browser test: %s. Fix the preview (or brief your designer), then send." % \
                 "; ".join(q2["issues"])[:700]
     if not sent:                                     # 2026-11-06 (owner: "do all 7" - #5): every FIRST email is checked by QA
-        q = _email_qa(W, p, cc, subject, full, log)          # with the footer it will carry (06/11: QA asked for a footer it could not see)
+        q = _email_qa(W, p, cc, subject, full, log, own=body)          # with the footer it will carry (06/11: QA asked for a footer it could not see)
         if q:
             return "not sent - QA found: %s. Fix it (or brief your writer), then send again." % q
     import kino_mail as KM
