@@ -2025,6 +2025,8 @@ def mind_block(chat):
     parts = [("pursuing", "pursuing"), ("holding", "holding back"), ("stance", "your stance"), ("next", "you meant to say next")]
     return ("YOUR THREAD OF MIND in this conversation (written to yourself %s): " % when + " | ".join(
         "%s: %s" % (lbl, str(md[k])[:160]) for k, lbl in parts if md.get(k)) +
+        (" (2026-12-18: a note, not a fact - whatever it says about money, replies or the state of a job may have changed "
+         "since; what the app measures now wins)" if age > 1800 else "") +
         (". Continue it - unless they just changed the subject; then rewrite it." if age < 6 * 3600 else
          ". Pick it up only if it still fits; a person remembers what they meant to ask."))
 

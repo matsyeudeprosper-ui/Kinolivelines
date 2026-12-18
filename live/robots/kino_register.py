@@ -2046,6 +2046,17 @@ def block():
     owed = [x for x in _deals()["deals"] if x["status"] == "paid" and x.get("work") != "completed"]
     if owed:
         line += " PAID, work still owed (deliver, then their confirmation): " + " | ".join("%s (%s)" % (x["name"], x.get("work")) for x in owed) + "."
+    # 2026-12-18 (watch): Aroha paid at 14:26 UTC and the job was closed at 14:41; at 14:37 he told the owner "it isn't paid
+    # yet" - his own 11:00 note said "payment pending" and this block only listed money still OPEN, so a deal that was paid
+    # simply vanished and nothing contradicted the old note. What changed in the last days is stated too.
+    def _paid_t(x):
+        return max([float(h[0]) for h in x.get("history") or [] if len(h) > 2 and h[2] == "paid"] or [0])
+    rec = [x for x in _deals()["deals"] if x["status"] == "paid" and time.time() - _paid_t(x) < 7 * 86400]
+    if rec:
+        line += " PAID RECENTLY (settled - not pending any more): " + " | ".join("%s %.2f %s paid %s UTC%s%s" % (
+            x["name"], x["price"], x["currency"], time.strftime("%d/%m %H:%M", time.gmtime(_paid_t(x))),
+            ", work " + str(x.get("work")) if x.get("work") else "",
+            ", TEST MONEY (sandbox - not income)" if x.get("test_money") else "") for x in rec) + "."
     nyes = [x for x in _deals()["deals"] if x["status"] == "proposed" and x.get("missing")]
     if nyes:
         line += " Offers waiting for their written yes: " + " | ".join("%s %.2f %s" % (x["name"], x["price"], x["currency"]) for x in nyes) + "."
