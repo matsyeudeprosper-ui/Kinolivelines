@@ -325,6 +325,9 @@ def send_now(to, subject, body, image=None, link=None, files=None):
     if _g:
         _log("BLOCKED %s: %s" % (email.utils.parseaddr(str(to or ""))[1], _g[:160]))
         raise MailBlocked(_g)
+    # 2026-12-18 (watch): chat markdown reached a business - "**WordPress**" arrived with its stars in a plain-text email.
+    # An email is plain text: the bold marks go, the words stay.
+    body = re.sub(r"\*\*(\S(?:.*?\S)?)\*\*", r"\1", str(body or ""))
     c = _cred()
     if image and os.path.isfile(image):
         from email.mime.multipart import MIMEMultipart
