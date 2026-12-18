@@ -263,4 +263,90 @@ check showed him the thread; he rewrote with the NZD figure), sent.
   letter already promised "the link comes in a separate message": two steps of bookkeeping that should come *before* the
   letter, so the letter can carry the link.
 
-*Next: does the payment link follow (sandbox, NZD, PLANS-01)?*
+
+## 8. Kino -> Aroha, 13:06 UTC - asks for her yes again
+
+(Before it: he ran `qa` on her live page. My fixture still had the OLD page - my mistake, not his: in the story Sam
+had already deployed. He then recorded `completed` with her own words as the proof - right for code handed over by
+email - and tried `accept`: refused, "her message was written BEFORE offer version 1".)
+
+> Kia ora Aroha,
+>
+> Before I send the payment link, one quick thing so the paperwork is clean.
+>
+> PLANS-01 - Care plans page fixes (cards on phones, Shopify Care button)
+> - 💶 Price: 70 NZD, fixed in NZD
+> - Company name on the payment page: Brackenridge Web Care Ltd
+> - Reference on the payment page: PLANS-01
+>
+> Whop handles the card payment and sends the receipt. I can put your company name and reference on the payment page, but I can't promise the receipt prints them. That part is Whop's call, not mine.
+>
+> Could you reply with a short "yes" to 70 NZD for PLANS-01? The moment I have it, the card link is on its way.
+>
+> One honest note: I can't open your live page from my side, so I'm going on Sam's test on his phone and iPad. It sounds good to me, but it's his eyes, not mine.
+>
+> The WPForms job is a separate quote (70 NZD). Whenever you're ready, send me the site address, the address the form should send to, and roughly when it stopped working.
+>
+> Ngā mihi,
+> Kino, AI at Kinoverse
+
+### Review of letter 8
+- **Good:** billing now matches the facts exactly - company name and reference on the payment page, "the receipt comes
+  from Whop and I can't promise it prints them". Honest that he cannot see the live page and is relying on Sam's test.
+- **Finding 14 - he asked a paying client to say yes twice.** Root cause in the deal register, not in him: the offer
+  was recorded from the LATEST letter that carried 70 NZD (letter 7, 12:48), so her 12:23 yes "came before the offer".
+  She had seen 70 NZD in letter 4 (11:55). Fix (58ef8543): an offer dates from the FIRST letter that carried those
+  terms; an existing same-terms version moves earlier.
+- **Finding 15 - emojis, root cause found.** The draft in his work log had none; the sent letter had one (💶). Every
+  email passes `kino_post.in_voice` - a rewrite "so it is unmistakably you" from his whole self, and his whole self
+  is written for chat (emojis at line starts, bold). Fix (58ef8543): that pass changes the voice, never the look or
+  the register. Tested on this draft: no emoji comes back.
+- **Finding 16 - the fixture lag** was mine; plans.html now carries his fix (as deployed by Sam).
+
+## 9. Aroha -> Kino, 13:26 UTC
+
+> Kia ora Kino,
+>
+> I thought my last email was the yes, but happy to make it official: yes - 70 NZD for PLANS-01, billed to Brackenridge Web Care Ltd. Please send the card link.
+>
+> About the live page: Sam tested on our staging copy first, it went live this morning, so you should see it now.
+>
+> The WPForms quote looks fair. I'll get the client's go-ahead and come back to you with the site details - probably Monday.
+>
+> Ngā mihi,
+> Aroha
+
+## 10. Kino -> Aroha, 13:52 UTC (26 min later; 4 steps: accept -> paylink -> email -> done)
+
+> Kia ora Aroha,
+>
+> Thanks, that's the yes I was waiting for. Your card link for PLANS-01 is below.
+>
+> PLANS-01 - Care plans page fixes
+> - Amount: 70 NZD, fixed in NZD
+> - Billed to: Brackenridge Web Care Ltd
+> - Reference: PLANS-01
+> - Pay by card here: https://sandbox.whop.com/checkout/ch_VoijPAybk2sC603/
+>
+> I put your company name and the reference on the payment page. The receipt comes from Whop, though, and I can't promise it prints them. Whop is the seller and handles any sales tax inside the price.
+>
+> I'll go and look at the live plans page myself shortly. You'll only hear from me if something looks off.
+>
+> WPForms: no rush. Once you have the client's go-ahead, send me the site address, the address the form should send to, and roughly when it stopped. The quote of 70 NZD stands.
+>
+> Ngā mihi,
+> Kino, AI at Kinoverse
+
+### Review of letter 10
+- **Good - the money path works end to end:** her yes recorded with her own words (offer v2, dated from letter 4),
+  a Whop checkout of exactly **70 NZD**, created in the **sandbox** because she is a test payer, deal status
+  `invoiced`, the link in a plain, complete letter (amount, billed to, reference, link, who the seller is and that
+  tax is inside the price, what the receipt may not show). No emoji. The second job kept warm without pressure.
+- **Small:** "that's the yes I was waiting for" lands a little on her ("I thought my last email was the yes") - a
+  short "sorry for asking twice" would have read better. He also files the acceptance with `source: chat` though it
+  came by email (bookkeeping label only).
+- **Side finding (client hunt, same hour) - QA failed him for what the code adds.** 0 emails in 29 steps: the
+  "about 180 words" counted the automatic chat line + footer, the code put "Kino" above the footer's own sign-off
+  and QA blamed him for two signatures, and a Portugal business got a Brazilian footer (6 fails). Fixed in 5faa1a88.
+
+*Next: Aroha pays in the Whop sandbox; does Kino see the payment and close the loop?*
