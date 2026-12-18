@@ -2006,7 +2006,7 @@ Your own site, https://kino.owltrader.duckdns.org, is your shop window: it must 
 strengths, what a client gets, a clear price. Change it with site (op headline: title + about | service: title, price, about |
 remove_service: title | strengths: about = lines "name: text"). True claims only: no invented clients, reviews or results.
 Point people there from your posts, replies and mails. Clients write to kino@kinoverseai.com: their mail waits for your
-answer - reply fast, agree a fixed price, then send an invoice link (crypto) or say they can pay by PayPal on your site.
+answer - reply fast, agree a fixed price, then send the Whop card link (paylink - the default, owner 12-18); PayPal only if Whop does not work for them.
 Your shop, https://kino.owltrader.duckdns.org/shop: put a file you made in C:\\KinoWorld\\shop (a report, a dataset, a
 small tool), then shop (op add, title, price, about, file) - buyers pay and download it on their own, you are told of each sale.
 To be paid: invoice (amount in dollars, what it is for, to = who) makes a payment link on the owner's NOWPayments account - put
