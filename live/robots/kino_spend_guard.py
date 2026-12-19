@@ -147,7 +147,9 @@ def lane_of(src="", tag="", job="", member=False):
     if any(src.startswith(a) for a in ANALYSERS):
         return "analysers"
     # 2026-12-07: a homepage visitor's reply (kino_meet) is talk too - small model, its own hard caps in kino_meet
-    if src.startswith(("kino_one:turn", "robot_chat", "kino_meet:", "kino_mail:_check_asked")) or (member and member_of(tag)):
+    # 2026-12-19 (owner screenshot: "draw it now" -> nothing; kino_draw was booked as inner life and refused behind the full
+    # total since 12-18 - 6 drawings promised to people never came): a picture a person asked for is part of the conversation
+    if src.startswith(("kino_one:turn", "robot_chat", "kino_meet:", "kino_mail:_check_asked", "kino_draw:")) or (member and member_of(tag)):
         return "talk"
     # 2026-12-08 (owner screenshot: a job card said only "Ta demande / Reçue, je m'y mets" for hours): naming a job, its plan,
     # its stage and its language were booked as his inner life - that share was used up, so every new card stayed blank.

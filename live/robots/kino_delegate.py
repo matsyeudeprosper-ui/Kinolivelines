@@ -144,6 +144,8 @@ def _clean_cap(d, agent, now):
            "workload": {k: int(_num(wl.get(k)) or 0) for k in ("open", "queued", "running")},
            "limits": str(d.get("limits") or d.get("usage_limits") or "")[:200],
            "cost_model": str(d.get("cost_model") or "")[:200], "last_verified": d.get("last_verified") or d.get("updated"),
+           "extra": [{"skill": str(x.get("skill") or "")[:40], "what": str(x.get("what") or x.get("what you can do") or "")[:160]}
+                     for x in (d.get("extra_skills") or []) if isinstance(x, dict) and x.get("skill")][:16],
            "fresh": bool(ver and now - ver < CAP_STALE_H * 3600)}
     if not out["fresh"]:
         out["why_not"] = "capability document not verified for %s" % ("ever" if not ver else "%.0f h" % ((now - ver) / 3600))
@@ -792,6 +794,9 @@ def team_line(caps):
         ts = ", ".join(t["type"] for t in c["task_types"])
         if ts:
             L.append("- %s: %s" % (a, ts))
+        for x in c.get("extra") or []:       # 12-19 (owner screenshot: a t-shirt + mug mockup became his own flat drawing -
+            if x["what"]:                    # bare type names did not say a teammate makes photo-real mockups)
+                L.append("    %s: %s" % (x["skill"], x["what"]))
     return "\n".join(L)
 
 
