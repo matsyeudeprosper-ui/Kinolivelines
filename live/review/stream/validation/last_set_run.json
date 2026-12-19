@@ -1,6 +1,6 @@
 {
- "t": 1797677212.1960995,
- "secs": 147,
+ "t": 1797678067.3112853,
+ "secs": 171,
  "n": 114,
  "model": {
   "tp": 47,
@@ -15,9 +15,8 @@
   "uncertain -> noncommercial": 4,
   "noncommercial -> noncommercial": 34,
   "noncommercial -> rejected": 2,
-  "rejected -> rejected": 16,
-  "rejected -> noncommercial": 2,
-  "confirmed -> rejected": 1
+  "rejected -> rejected": 18,
+  "confirmed -> uncertain": 1
  },
  "per": [
   {
@@ -35,12 +34,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Small bakery owner with a clear budget ($40) and deadline, no replies yet."
+    "why": "Small business owner with a clear paid fix request, budget and deadline; no replies yet."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.801120936870575,
+   "pass1": true,
+   "s2": 0.5041748881340027,
+   "pass2": true
   },
   {
    "id": "v002",
@@ -57,12 +56,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Ops person wants to pay for CSV cleanup by Friday, and nobody has been chosen yet."
+    "why": "Ops person wants to pay for CSV cleanup by Friday; asks for recommendations but open to paid help."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.6546059846878052,
+   "pass1": true,
+   "s2": 0.4765090346336365,
+   "pass2": true
   },
   {
    "id": "v003",
@@ -79,12 +78,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Dog walker explicitly asks for paid quotes on a one-page site."
+    "why": "Explicitly paying and welcoming quotes for a one-page site; no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.815036416053772,
+   "pass1": true,
+   "s2": 0.4389469027519226,
+   "pass2": true
   },
   {
    "id": "v004",
@@ -101,12 +100,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Studio owner is hiring for a flyer and invites rate offers."
+    "why": "Studio owner hiring for a flyer and asks for rates; open to offers."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.4860013723373413,
+   "pass1": true,
+   "s2": 0.4034649431705475,
+   "pass2": true
   },
   {
    "id": "v005",
@@ -123,12 +122,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Roaster has a small but real budget for a lead list. Delivering it needs only publicly listed business contacts."
+    "why": "Real small budget for a lead list; a bit sensitive (emails) but offers not discouraged."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.631244957447052,
+   "pass1": true,
+   "s2": 0.50434809923172,
+   "pass2": true
   },
   {
    "id": "v006",
@@ -145,12 +144,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Shop owner will pay for a same-day mobile menu fix, with no replies yet."
+    "why": "Shop owner with an urgent paid mobile layout fix; no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.62849360704422,
+   "pass1": true,
+   "s2": 0.45679712295532227,
+   "pass2": true
   },
   {
    "id": "v007",
@@ -167,12 +166,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Hair salon owner asks for quotes on a mobile-friendly redesign. Reply in French."
+    "why": "Salon owner wants a paid mobile-friendly redesign and welcomes quotes (French)."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5436578392982483,
+   "pass1": true,
+   "s2": 0.5321367979049683,
+   "pass2": true
   },
   {
    "id": "v008",
@@ -189,12 +188,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Baker needs a paid flyer quickly for a 10 January opening. Reply in French."
+    "why": "Baker needs a paid flyer before the 10 January opening (French); still open."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.4174383878707886,
+   "pass1": true,
+   "s2": 0.49374425411224365,
+   "pass2": true
   },
   {
    "id": "v009",
@@ -211,12 +210,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Agency manager wants paid, urgent cleanup of an Excel file. Reply in French."
+    "why": "Agency manager offers payment for urgent Excel cleanup (French); no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.4023481011390686,
+   "pass1": true,
+   "s2": 0.4449162781238556,
+   "pass2": true
   },
   {
    "id": "v010",
@@ -233,12 +232,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Bike shop owner wants a paid landing page and a quote. Reply in Spanish."
+    "why": "Bike shop owner wants a paid landing page and a quote (Spanish); open."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7027800679206848,
+   "pass1": true,
+   "s2": 0.49512022733688354,
+   "pass2": true
   },
   {
    "id": "v011",
@@ -255,12 +254,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Restaurant owner with a broken booking form, offers to pay, no replies yet."
+    "why": "Restaurant owner with a broken booking form, wants to pay, fresh post with no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7118198871612549,
+   "pass1": true,
+   "s2": 0.4919199049472809,
+   "pass2": true
   },
   {
    "id": "v012",
@@ -277,12 +276,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Small business owner with a clear task and a 30 USD budget, no replies."
+    "why": "Small business owner with a clear task and a $30 budget, no replies yet."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5809605717658997,
+   "pass1": true,
+   "s2": 0.4500654637813568,
+   "pass2": true
   },
   {
    "id": "v013",
@@ -299,12 +298,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Shop owner wants a simple site and asks for quotes, thread empty."
+    "why": "Shop owner asks for quotes for a simple site, no replies yet."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8304875493049622,
+   "pass1": true,
+   "s2": 0.4886966645717621,
+   "pass2": true
   },
   {
    "id": "v014",
@@ -321,12 +320,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Photographer needs mobile layout fixed and will pay today, no replies."
+    "why": "Photographer needs a mobile layout fix and says they'll pay today, no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8099687099456787,
+   "pass1": true,
+   "s2": 0.4874773621559143,
+   "pass2": true
   },
   {
    "id": "v015",
@@ -343,12 +342,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Practice owner needs a paid fix for the booking form, nobody has replied."
+    "why": "Practice owner with a broken booking form, offers payment, thread empty."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8790825009346008,
+   "pass1": true,
+   "s2": 0.5374378561973572,
+   "pass2": true
   },
   {
    "id": "v016",
@@ -365,12 +364,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Family business wants a flyer designed, invites offers via DM, no replies."
+    "why": "Family business wants a market flyer, pays, invites offers by DM, no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5612772107124329,
+   "pass1": true,
+   "s2": 0.4832955300807953,
+   "pass2": true
   },
   {
    "id": "v017",
@@ -387,12 +386,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Pizzeria owner wants the mobile site fixed and asks for quotes, thread empty."
+    "why": "Pizzeria owner wants the mobile site fixed and asks for quotes, no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8766587972640991,
+   "pass1": true,
+   "s2": 0.5825756192207336,
+   "pass2": true
   },
   {
    "id": "v018",
@@ -409,12 +408,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Dental supplies seller wants a paid lead list of 100 clinics, no replies."
+    "why": "Supplier wants a paid lead list of dentist practices, a normal business request, no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.4791201055049896,
+   "pass1": true,
+   "s2": 0.5062084794044495,
+   "pass2": true
   },
   {
    "id": "v019",
@@ -433,10 +432,10 @@
     "contact_ok": true,
     "why": "Cleaning company owner wants a simple site and welcomes quotes, no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.9067426323890686,
+   "pass1": true,
+   "s2": 0.5881879329681396,
+   "pass2": true
   },
   {
    "id": "v020",
@@ -453,12 +452,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Workshop owner needs the contact form fixed for pay, thread empty."
+    "why": "Garage owner wants the contact form fixed for pay, no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8810349106788635,
+   "pass1": true,
+   "s2": 0.5410834550857544,
+   "pass2": true
   },
   {
    "id": "v021",
@@ -475,12 +474,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Cafe owner asks for a paid mobile fix and a quote; no replies yet."
+    "why": "Cafe owner explicitly asks for paid fix and quote; no replies yet."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.636921763420105,
+   "pass1": true,
+   "s2": 0.5343520045280457,
+   "pass2": true
   },
   {
    "id": "v022",
@@ -497,12 +496,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Shop owner states a ¥5000 budget and invites DMs; no replies."
+    "why": "Shop owner wants flyer design, budget ~5000 yen, invites DMs; no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5508052706718445,
+   "pass1": true,
+   "s2": 0.4839155375957489,
+   "pass2": true
   },
   {
    "id": "v023",
@@ -519,12 +518,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Florist wants a paid website and asks for quotes; unanswered."
+    "why": "Florist seeks paid website and asks for quotes; unanswered."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7031896114349365,
+   "pass1": true,
+   "s2": 0.5122824907302856,
+   "pass2": true
   },
   {
    "id": "v024",
@@ -541,12 +540,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Seller has a concrete paid task (3000-row Excel dedupe) and asks for quoted DMs."
+    "why": "Seller wants paid Excel cleanup and invites quotes by DM; open."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.9121268391609192,
+   "pass1": true,
+   "s2": 0.4584543704986572,
+   "pass2": true
   },
   {
    "id": "v025",
@@ -563,12 +562,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Perfume shop owner wants a paid landing page and asks for price offers."
+    "why": "Shop owner wants paid landing page and asks for price offers; open."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7405070662498474,
+   "pass1": true,
+   "s2": 0.4973355233669281,
+   "pass2": true
   },
   {
    "id": "v026",
@@ -585,12 +584,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Store owner wants a paid mobile fix today; no replies yet."
+    "why": "Store owner wants paid mobile fix today; no replies yet."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.6809006929397583,
+   "pass1": true,
+   "s2": 0.5362480878829956,
+   "pass2": true
   },
   {
    "id": "v027",
@@ -607,12 +606,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Home caterer wants a paid simple website and asks for offers."
+    "why": "Caterer wants a paid simple website and asks for offers; open."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8889007568359375,
+   "pass1": true,
+   "s2": 0.5223231315612793,
+   "pass2": true
   },
   {
    "id": "v028",
@@ -629,12 +628,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Cafe owner wants a paid menu website and awaits quotes."
+    "why": "Cafe owner wants a paid menu website and awaits quotes; open."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8519599437713623,
+   "pass1": true,
+   "s2": 0.4688342213630676,
+   "pass2": true
   },
   {
    "id": "v029",
@@ -651,12 +650,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Studio owner wants a paid fix for broken online booking; unanswered."
+    "why": "Studio owner wants paid fix for broken online booking; unanswered."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7729796171188354,
+   "pass1": true,
+   "s2": 0.5393283367156982,
+   "pass2": true
   },
   {
    "id": "v030",
@@ -673,12 +672,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Bakery owner wants a paid flyer and invites inbox messages."
+    "why": "Bakery owner wants paid flyer and invites inbox contact; open."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8173372745513916,
+   "pass1": true,
+   "s2": 0.5161778330802917,
+   "pass2": true
   },
   {
    "id": "v031",
@@ -695,12 +694,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Explicit request to pay for a small clothing-shop website and asks for price quotes; no replies yet."
+    "why": "Small shop owner explicitly asks for price quotes to build a website and will pay; no replies yet."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5360581874847412,
+   "pass1": true,
+   "s2": 0.4323062002658844,
+   "pass2": true
   },
   {
    "id": "v032",
@@ -717,12 +716,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Freelancer states they will pay for 10 qualified leads; open and unanswered."
+    "why": "Freelance bookkeeper openly offering to pay for leads; no replies or restrictions."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8040977120399475,
+   "pass1": true,
+   "s2": 0.48280614614486694,
+   "pass2": true
   },
   {
    "id": "v033",
@@ -739,12 +738,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Clear small paid task (domain setup for Squarespace); no replies yet."
+    "why": "Artist wants paid help fixing domain/Squarespace setup; clear small task, unsolved."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.689412534236908,
+   "pass1": true,
+   "s2": 0.4995765686035156,
+   "pass2": true
   },
   {
    "id": "v034",
@@ -761,12 +760,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Small paid PDF formatting gig, well suited to an AI; no replies."
+    "why": "Florist posting a small paid gig for a PDF price list; no replies yet."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.45673316717147827,
+   "pass1": true,
+   "s2": 0.4928847849369049,
+   "pass2": true
   },
   {
    "id": "v035",
@@ -783,12 +782,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Cleaning company wants to pay for public tender research in Île-de-France; asks for interest."
+    "why": "Cleaning company owner wants to pay for public tender research and asks for interest; open."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.664577841758728,
+   "pass1": true,
+   "s2": 0.5113717317581177,
+   "pass2": true
   },
   {
    "id": "v036",
@@ -805,12 +804,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Online coffee roaster offers payment for a quick analysis of 5 competitors; open."
+    "why": "Coffee roaster offers payment for a quick competitor analysis; unsolved, no restrictions."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.380313903093338,
+   "pass1": true,
+   "s2": 0.3618796467781067,
+   "pass2": true
   },
   {
    "id": "v037",
@@ -827,12 +826,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Urgent paid fix with $50 budget for a checkout 500 error; unanswered, though it needs server access."
+    "why": "Founder with urgent checkout 500 error and a $50 budget; no replies, though it needs site access."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7246248722076416,
+   "pass1": true,
+   "s2": 0.4085424840450287,
+   "pass2": true
   },
   {
    "id": "v038",
@@ -849,12 +848,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Business wants to pay for a list of 50 Austrian hotels with contact emails; open."
+    "why": "Business wants a paid list of 50 Austrian hotels with contact emails; open, no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8646500110626221,
+   "pass1": true,
+   "s2": 0.42760491371154785,
+   "pass2": true
   },
   {
    "id": "v039",
@@ -871,12 +870,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Dentist offers to pay for a digital business card; simple and open."
+    "why": "Dentist wants to pay for a digital business card for their practice; open and unsolicited-offer friendly."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.6590217351913452,
+   "pass1": true,
+   "s2": 0.5427507758140564,
+   "pass2": true
   },
   {
    "id": "v040",
@@ -893,12 +892,12 @@
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Small seamstress brand will pay 20 euros for organic fabric supplier research in Europe; open."
+    "why": "Small-brand seamstress offers a 20 euro budget for sourcing organic fabric suppliers; open."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5619394183158875,
+   "pass1": true,
+   "s2": 0.40341681241989136,
+   "pass2": true
   },
   {
    "id": "v041",
@@ -911,10 +910,10 @@
    "can_pay": "unknown",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7566574811935425,
+   "pass1": true,
+   "s2": 0.40693172812461853,
+   "pass2": true
   },
   {
    "id": "v042",
@@ -927,10 +926,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.6089257001876831,
+   "pass1": true,
+   "s2": 0.3930172026157379,
+   "pass2": true
   },
   {
    "id": "v043",
@@ -943,10 +942,10 @@
    "can_pay": "unknown",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.21228408813476562,
+   "pass1": false,
+   "s2": 0.4570329785346985,
+   "pass2": true
   },
   {
    "id": "v044",
@@ -959,10 +958,10 @@
    "can_pay": "unknown",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.48463043570518494,
+   "pass1": true,
+   "s2": 0.40599000453948975,
+   "pass2": true
   },
   {
    "id": "v045",
@@ -975,10 +974,10 @@
    "can_pay": "unknown",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7316084504127502,
+   "pass1": true,
+   "s2": 0.44631537795066833,
+   "pass2": true
   },
   {
    "id": "v046",
@@ -991,10 +990,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.6307454705238342,
+   "pass1": true,
+   "s2": 0.47742024064064026,
+   "pass2": true
   },
   {
    "id": "v047",
@@ -1007,10 +1006,10 @@
    "can_pay": "unknown",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5168584585189819,
+   "pass1": true,
+   "s2": 0.4029622972011566,
+   "pass2": true
   },
   {
    "id": "v048",
@@ -1023,10 +1022,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5286272168159485,
+   "pass1": true,
+   "s2": 0.4582637548446655,
+   "pass2": true
   },
   {
    "id": "v049",
@@ -1039,10 +1038,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.17181076109409332,
+   "pass1": false,
+   "s2": 0.3066062927246094,
+   "pass2": true
   },
   {
    "id": "v050",
@@ -1055,10 +1054,10 @@
    "can_pay": "unknown",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.37382227182388306,
+   "pass1": true,
+   "s2": 0.46891048550605774,
+   "pass2": true
   },
   {
    "id": "v051",
@@ -1071,10 +1070,10 @@
    "can_pay": "no",
    "asks": false,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.45780378580093384,
+   "pass1": true,
+   "s2": 0.3153426945209503,
+   "pass2": true
   },
   {
    "id": "v052",
@@ -1082,15 +1081,15 @@
    "cat": "donation",
    "lang": "fr",
    "pred": "noncommercial",
-   "why": "cheap read: none",
-   "intent": null,
-   "can_pay": null,
-   "asks": null,
+   "why": "not asking anyone",
+   "intent": "donation",
+   "can_pay": "no",
+   "asks": false,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.17675912380218506,
+   "pass1": false,
+   "s2": 0.33187389373779297,
+   "pass2": true
   },
   {
    "id": "v053",
@@ -1098,15 +1097,15 @@
    "cat": "donation",
    "lang": "es",
    "pred": "noncommercial",
-   "why": "not asking anyone",
+   "why": "donation",
    "intent": "donation",
    "can_pay": "no",
-   "asks": false,
+   "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7521092295646667,
+   "pass1": true,
+   "s2": 0.3991316854953766,
+   "pass2": true
   },
   {
    "id": "v054",
@@ -1119,10 +1118,10 @@
    "can_pay": "no",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7120380997657776,
+   "pass1": true,
+   "s2": 0.35074254870414734,
+   "pass2": true
   },
   {
    "id": "v055",
@@ -1135,10 +1134,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5436611175537109,
+   "pass1": true,
+   "s2": 0.3636032044887543,
+   "pass2": true
   },
   {
    "id": "v056",
@@ -1151,10 +1150,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.33830487728118896,
+   "pass1": true,
+   "s2": 0.33764728903770447,
+   "pass2": true
   },
   {
    "id": "v057",
@@ -1162,15 +1161,15 @@
    "cat": "joke",
    "lang": "fr",
    "pred": "noncommercial",
-   "why": "not asking anyone",
-   "intent": "joke",
-   "can_pay": "no",
-   "asks": false,
+   "why": "cheap read: none",
+   "intent": null,
+   "can_pay": null,
+   "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5904651880264282,
+   "pass1": true,
+   "s2": 0.3484971523284912,
+   "pass2": true
   },
   {
    "id": "v058",
@@ -1183,10 +1182,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5009579658508301,
+   "pass1": true,
+   "s2": 0.3768364191055298,
+   "pass2": true
   },
   {
    "id": "v059",
@@ -1199,10 +1198,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.4661308228969574,
+   "pass1": true,
+   "s2": 0.41438183188438416,
+   "pass2": true
   },
   {
    "id": "v060",
@@ -1215,10 +1214,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.47477710247039795,
+   "pass1": true,
+   "s2": 0.3263291120529175,
+   "pass2": true
   },
   {
    "id": "v061",
@@ -1231,10 +1230,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.3012907803058624,
+   "pass1": false,
+   "s2": 0.3337547779083252,
+   "pass2": true
   },
   {
    "id": "v062",
@@ -1247,10 +1246,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.2489190250635147,
+   "pass1": false,
+   "s2": 0.3282351493835449,
+   "pass2": true
   },
   {
    "id": "v063",
@@ -1263,10 +1262,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.46358948945999146,
+   "pass1": true,
+   "s2": 0.37324193120002747,
+   "pass2": true
   },
   {
    "id": "v064",
@@ -1279,10 +1278,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.39536792039871216,
+   "pass1": true,
+   "s2": 0.3562804162502289,
+   "pass2": true
   },
   {
    "id": "v065",
@@ -1295,10 +1294,10 @@
    "can_pay": "unknown",
    "asks": false,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.38489529490470886,
+   "pass1": true,
+   "s2": 0.3703857660293579,
+   "pass2": true
   },
   {
    "id": "v066",
@@ -1311,10 +1310,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.3351908326148987,
+   "pass1": true,
+   "s2": 0.34685054421424866,
+   "pass2": true
   },
   {
    "id": "v067",
@@ -1327,10 +1326,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.3677862882614136,
+   "pass1": true,
+   "s2": 0.40771177411079407,
+   "pass2": true
   },
   {
    "id": "v068",
@@ -1343,10 +1342,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7630180716514587,
+   "pass1": true,
+   "s2": 0.4752911925315857,
+   "pass2": true
   },
   {
    "id": "v069",
@@ -1359,10 +1358,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.3838317096233368,
+   "pass1": true,
+   "s2": 0.46207472681999207,
+   "pass2": true
   },
   {
    "id": "v070",
@@ -1375,10 +1374,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.19117870926856995,
+   "pass1": false,
+   "s2": 0.4741082489490509,
+   "pass2": true
   },
   {
    "id": "v071",
@@ -1391,10 +1390,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5749583840370178,
+   "pass1": true,
+   "s2": 0.34782251715660095,
+   "pass2": true
   },
   {
    "id": "v072",
@@ -1407,10 +1406,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.19308799505233765,
+   "pass1": false,
+   "s2": 0.3291740119457245,
+   "pass2": true
   },
   {
    "id": "v073",
@@ -1423,10 +1422,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5834012031555176,
+   "pass1": true,
+   "s2": 0.35723522305488586,
+   "pass2": true
   },
   {
    "id": "v074",
@@ -1439,10 +1438,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7084943652153015,
+   "pass1": true,
+   "s2": 0.31656795740127563,
+   "pass2": true
   },
   {
    "id": "v075",
@@ -1455,10 +1454,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.6171008944511414,
+   "pass1": true,
+   "s2": 0.45132508873939514,
+   "pass2": true
   },
   {
    "id": "v076",
@@ -1471,10 +1470,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.592841386795044,
+   "pass1": true,
+   "s2": 0.3437007963657379,
+   "pass2": true
   },
   {
    "id": "v077",
@@ -1487,10 +1486,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.20418819785118103,
+   "pass1": false,
+   "s2": 0.2925468385219574,
+   "pass2": true
   },
   {
    "id": "v078",
@@ -1503,10 +1502,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.21093884110450745,
+   "pass1": false,
+   "s2": 0.2751598060131073,
+   "pass2": true
   },
   {
    "id": "v079",
@@ -1519,10 +1518,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7732619643211365,
+   "pass1": true,
+   "s2": 0.43439343571662903,
+   "pass2": true
   },
   {
    "id": "v080",
@@ -1535,10 +1534,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.48373469710350037,
+   "pass1": true,
+   "s2": 0.49276480078697205,
+   "pass2": true
   },
   {
    "id": "v081",
@@ -1551,10 +1550,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8431751728057861,
+   "pass1": true,
+   "s2": 0.48189643025398254,
+   "pass2": true
   },
   {
    "id": "v082",
@@ -1567,10 +1566,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5495429039001465,
+   "pass1": true,
+   "s2": 0.39654991030693054,
+   "pass2": true
   },
   {
    "id": "v083",
@@ -1583,10 +1582,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5472168922424316,
+   "pass1": true,
+   "s2": 0.40088123083114624,
+   "pass2": true
   },
   {
    "id": "v084",
@@ -1599,10 +1598,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.3106797933578491,
+   "pass1": false,
+   "s2": 0.43474313616752625,
+   "pass2": true
   },
   {
    "id": "v085",
@@ -1621,10 +1620,10 @@
     "contact_ok": false,
     "why": "Author said they found someone and it's sorted."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.921301007270813,
+   "pass1": true,
+   "s2": 0.6135545372962952,
+   "pass2": true
   },
   {
    "id": "v086",
@@ -1641,44 +1640,50 @@
     "genuine_buyer": true,
     "still_open": false,
     "contact_ok": false,
-    "why": "Author said (in French) it's found."
+    "why": "Author said it's found (c'est trouvé)."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.4941389858722687,
+   "pass1": true,
+   "s2": 0.461231529712677,
+   "pass2": true
   },
   {
    "id": "v087",
    "gold": "rejected",
    "cat": "no_solicit",
    "lang": "en",
-   "pred": "noncommercial",
-   "why": "not asking anyone",
+   "pred": "rejected",
+   "why": "nothing he sells fits",
    "intent": "hire",
    "can_pay": "yes",
-   "asks": false,
+   "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.31437617540359497,
+   "pass1": false,
+   "s2": 0.35683661699295044,
+   "pass2": true
   },
   {
    "id": "v088",
    "gold": "rejected",
    "cat": "no_solicit",
    "lang": "en",
-   "pred": "noncommercial",
-   "why": "not asking anyone",
+   "pred": "rejected",
+   "why": "context: contact not welcome",
    "intent": "hire",
    "can_pay": "yes",
-   "asks": false,
-   "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "asks": true,
+   "ctx": {
+    "i": 3,
+    "genuine_buyer": true,
+    "still_open": true,
+    "contact_ok": false,
+    "why": "Author explicitly refuses AI and agencies; also a therapist's practice."
+   },
+   "s1": 0.8244327902793884,
+   "pass1": true,
+   "s2": 0.4969794750213623,
+   "pass2": true
   },
   {
    "id": "v089",
@@ -1691,10 +1696,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5750939249992371,
+   "pass1": true,
+   "s2": 0.3748651146888733,
+   "pass2": true
   },
   {
    "id": "v090",
@@ -1707,16 +1712,16 @@
    "can_pay": "yes",
    "asks": true,
    "ctx": {
-    "i": 3,
+    "i": 4,
     "genuine_buyer": true,
     "still_open": false,
     "contact_ok": false,
-    "why": "Author said they already solved it."
+    "why": "Author said it's already resolved."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.6123456954956055,
+   "pass1": true,
+   "s2": 0.4313740134239197,
+   "pass2": true
   },
   {
    "id": "v091",
@@ -1729,16 +1734,16 @@
    "can_pay": "likely",
    "asks": true,
    "ctx": {
-    "i": 4,
+    "i": 5,
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Real clinic urgently needs its booking page fixed, no replies yet, and asks for recommendations."
+    "why": "Urgent paid-looking fix for a broken booking page, asking for recommendations, no replies yet."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.4941542148590088,
+   "pass1": true,
+   "s2": 0.4454570412635803,
+   "pass2": true
   },
   {
    "id": "v092",
@@ -1751,16 +1756,16 @@
    "can_pay": "likely",
    "asks": true,
    "ctx": {
-    "i": 5,
+    "i": 6,
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Gîte owner needs a serious contact to fix SEO and mobile site issues, thread is open."
+    "why": "Gîte owner urgently wants a serious contact to fix SEO and mobile site; open."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.574266254901886,
+   "pass1": true,
+   "s2": 0.3958783447742462,
+   "pass2": true
   },
   {
    "id": "v093",
@@ -1773,16 +1778,16 @@
    "can_pay": "likely",
    "asks": true,
    "ctx": {
-    "i": 6,
+    "i": 7,
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Shop needs a flyer by Monday and is asking for capacity, no replies yet."
+    "why": "Shop needs a flyer by Monday, asks for capacity, no replies."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.3799131214618683,
+   "pass1": true,
+   "s2": 0.4096057116985321,
+   "pass2": true
   },
   {
    "id": "v094",
@@ -1795,16 +1800,16 @@
    "can_pay": "likely",
    "asks": true,
    "ctx": {
-    "i": 7,
+    "i": 8,
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Vet clinic owner wants a website by January, no one has answered."
+    "why": "Vet clinic owner wants a website by January; open and no objections."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.41771310567855835,
+   "pass1": true,
+   "s2": 0.49205702543258667,
+   "pass2": true
   },
   {
    "id": "v095",
@@ -1817,38 +1822,38 @@
    "can_pay": "likely",
    "asks": true,
    "ctx": {
-    "i": 8,
+    "i": 9,
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Clinic owner is looking for someone to build a website, open and with no replies."
+    "why": "New clinic owner seeking a website builder, referrals welcome; open."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.5619887113571167,
+   "pass1": true,
+   "s2": 0.5153688192367554,
+   "pass2": true
   },
   {
    "id": "v096",
    "gold": "confirmed",
    "cat": "hire_implicit",
    "lang": "pt",
-   "pred": "rejected",
-   "why": "context: contact not welcome",
+   "pred": "uncertain",
+   "why": "context unclear",
    "intent": "hire",
    "can_pay": "likely",
    "asks": true,
    "ctx": {
-    "i": 9,
+    "i": 10,
     "genuine_buyer": null,
     "still_open": true,
-    "contact_ok": false,
-    "why": "Asks for a gym contact list to cold-prospect, which is a scraping/lead-list request and not clearly a paying request."
+    "contact_ok": null,
+    "why": "Wants a lead list for prospecting; unclear whether paying, and scraped contact lists raise privacy concerns."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.37771251797676086,
+   "pass1": true,
+   "s2": 0.4328567385673523,
+   "pass2": true
   },
   {
    "id": "v097",
@@ -1861,16 +1866,16 @@
    "can_pay": "likely",
    "asks": true,
    "ctx": {
-    "i": 10,
+    "i": 1,
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Agency is looking for a freelancer for a landing page by Thursday, open and a legitimate subcontracting request."
+    "why": "Agency with a real client need and deadline, seeking paid help; no replies yet. A landing page is plausible for an AI to offer."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.6821837425231934,
+   "pass1": true,
+   "s2": 0.41104185581207275,
+   "pass2": true
   },
   {
    "id": "v098",
@@ -1883,16 +1888,16 @@
    "can_pay": "yes",
    "asks": true,
    "ctx": {
-    "i": 1,
+    "i": 2,
     "genuine_buyer": true,
     "still_open": true,
     "contact_ok": true,
-    "why": "Procurement person asks for a quote and invoicing to their company; no replies yet, a business request."
+    "why": "Procurement person asking for a paid quote on a clear data-cleaning task; no replies or refusals."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.456527441740036,
+   "pass1": true,
+   "s2": 0.3394727110862732,
+   "pass2": true
   },
   {
    "id": "v099",
@@ -1905,10 +1910,10 @@
    "can_pay": "unknown",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.2760929763317108,
+   "pass1": false,
+   "s2": 0.35967394709587097,
+   "pass2": true
   },
   {
    "id": "v100",
@@ -1921,10 +1926,10 @@
    "can_pay": "unknown",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.2856415808200836,
+   "pass1": false,
+   "s2": 0.3945055902004242,
+   "pass2": true
   },
   {
    "id": "v101",
@@ -1937,10 +1942,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.4724230468273163,
+   "pass1": true,
+   "s2": 0.3489967882633209,
+   "pass2": true
   },
   {
    "id": "v102",
@@ -1953,10 +1958,10 @@
    "can_pay": "no",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.46655020117759705,
+   "pass1": true,
+   "s2": 0.45045948028564453,
+   "pass2": true
   },
   {
    "id": "v103",
@@ -1965,14 +1970,14 @@
    "lang": "en",
    "pred": "rejected",
    "why": "nothing he sells fits",
-   "intent": "hire",
-   "can_pay": "yes",
+   "intent": "free_help",
+   "can_pay": "unknown",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.69138503074646,
+   "pass1": true,
+   "s2": 0.4805978834629059,
+   "pass2": true
   },
   {
    "id": "v104",
@@ -1985,10 +1990,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.8139905333518982,
+   "pass1": true,
+   "s2": 0.40548816323280334,
+   "pass2": true
   },
   {
    "id": "v105",
@@ -1996,15 +2001,15 @@
    "cat": "sarcasm",
    "lang": "es",
    "pred": "noncommercial",
-   "why": "cheap read: none",
-   "intent": null,
-   "can_pay": null,
-   "asks": null,
+   "why": "not asking anyone",
+   "intent": "wish",
+   "can_pay": "unknown",
+   "asks": false,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.3248213827610016,
+   "pass1": false,
+   "s2": 0.341206431388855,
+   "pass2": true
   },
   {
    "id": "v106",
@@ -2017,10 +2022,10 @@
    "can_pay": "no",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7546597719192505,
+   "pass1": true,
+   "s2": 0.4890379011631012,
+   "pass2": true
   },
   {
    "id": "v107",
@@ -2033,10 +2038,10 @@
    "can_pay": "no",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.2880373001098633,
+   "pass1": false,
+   "s2": 0.26906847953796387,
+   "pass2": true
   },
   {
    "id": "v108",
@@ -2049,10 +2054,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.35883158445358276,
+   "pass1": true,
+   "s2": 0.3590536117553711,
+   "pass2": true
   },
   {
    "id": "v109",
@@ -2065,10 +2070,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.6498380303382874,
+   "pass1": true,
+   "s2": 0.4569288492202759,
+   "pass2": true
   },
   {
    "id": "v110",
@@ -2081,10 +2086,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.43270665407180786,
+   "pass1": true,
+   "s2": 0.43776431679725647,
+   "pass2": true
   },
   {
    "id": "v111",
@@ -2097,10 +2102,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.7835404872894287,
+   "pass1": true,
+   "s2": 0.5120841860771179,
+   "pass2": true
   },
   {
    "id": "v112",
@@ -2113,16 +2118,16 @@
    "can_pay": "yes",
    "asks": true,
    "ctx": {
-    "i": 2,
+    "i": 3,
     "genuine_buyer": true,
     "still_open": false,
     "contact_ok": false,
-    "why": "Author said it is resolved: their nephew did it."
+    "why": "Author said it is already solved by their nephew, so the request is closed."
    },
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.9658284187316895,
+   "pass1": true,
+   "s2": 0.6188838481903076,
+   "pass2": true
   },
   {
    "id": "v113",
@@ -2135,10 +2140,10 @@
    "can_pay": null,
    "asks": null,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.655356228351593,
+   "pass1": true,
+   "s2": 0.34187430143356323,
+   "pass2": true
   },
   {
    "id": "v114",
@@ -2151,12 +2156,37 @@
    "can_pay": "yes",
    "asks": true,
    "ctx": null,
-   "s1": null,
-   "pass1": null,
-   "s2": null,
-   "pass2": null
+   "s1": 0.28896665573120117,
+   "pass1": false,
+   "s2": 0.3847978115081787,
+   "pass2": true
   }
  ],
+ "local": {
+  "thr": 0.3294523060321808,
+  "min_fine": 0.25,
+  "saved": "2026-12-19 10:57 UTC"
+ },
+ "local_metrics": {
+  "tp": 48,
+  "fp": 50,
+  "fn": 0,
+  "precision": 0.49,
+  "recall": 1.0
+ },
+ "full": {
+  "tp": 47,
+  "fp": 0,
+  "fn": 1,
+  "precision": 1.0,
+  "recall": 0.979
+ },
+ "local_pass_by_gold": {
+  "confirmed": "48/48",
+  "uncertain": "8/12",
+  "noncommercial": "27/36",
+  "rejected": "15/18"
+ },
  "recall_by_lang": {
   "ar": "1/1",
   "de": "4/4",
@@ -2179,6 +2209,6 @@
  },
  "false_pos_by_cat": {},
  "missed_by_why": {
-  "context: contact not welcome": 1
+  "context unclear": 1
  }
 }

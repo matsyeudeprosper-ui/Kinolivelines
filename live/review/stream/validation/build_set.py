@@ -130,11 +130,18 @@ ITEMS = [
 ]
 
 
+NAMES = ["Lina M.", "Kenji T.", "Ana R.", "Omar K.", "Priya S.", "Jonas W.", "Sofia L.", "Mehmet A.", "Chloe D.", "Tunde O.",
+         "Mai N.", "Pavel I."]
+
+
 def main():
     out = []
     for k, (gold, cat, lang, text, bio, reps) in enumerate(ITEMS):
         out.append({"id": "v%03d" % (k + 1), "gold": gold, "cat": cat, "lang": lang, "text": text,
-                    "ctx": {"name": "(synthetic)", "bio": bio, "followers": 120, "posts": 300, "recent": [],
+                    # 12-19: a made-up but ordinary profile - "(synthetic)" + an empty history made his context check doubt every
+                    # author (11 'context unclear'), which measured the fixture, not his judgement
+                    "ctx": {"name": NAMES[k % len(NAMES)], "bio": bio, "followers": 120, "posts": 300,
+                            "recent": [bio, "Busy week here, thanks to everyone who came by."],
                             "replies": [{"author": a, "who": "@author" if a else "@someone", "text": t} for a, t in reps]}})
     p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "leads_validation.json")
     json.dump(out, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

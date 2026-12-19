@@ -51,7 +51,7 @@ def local_scores(texts):
     for i in range(len(texts)):
         a = float(s1[i]) if s1 is not None else None
         b = float(s2[i]) if s2 is not None else None
-        out.append((a, a is not None and a >= thr, b, b is not None and b >= mf))
+        out.append((a, a is not None and a >= thr, b, (b >= mf) if b is not None else None))   # None = stage 2 not trained yet
     return out, {"thr": thr, "min_fine": mf, "saved": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(float(z["t"][0])))}
 
 

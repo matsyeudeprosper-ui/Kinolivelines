@@ -1,7 +1,7 @@
 {
  "set": {
-  "t": 1797677212.1960995,
-  "secs": 147,
+  "t": 1797678067.3112853,
+  "secs": 171,
   "n": 114,
   "model": {
    "tp": 47,
@@ -16,9 +16,33 @@
    "uncertain -> noncommercial": 4,
    "noncommercial -> noncommercial": 34,
    "noncommercial -> rejected": 2,
-   "rejected -> rejected": 16,
-   "rejected -> noncommercial": 2,
-   "confirmed -> rejected": 1
+   "rejected -> rejected": 18,
+   "confirmed -> uncertain": 1
+  },
+  "local": {
+   "thr": 0.3294523060321808,
+   "min_fine": 0.25,
+   "saved": "2026-12-19 10:57 UTC"
+  },
+  "local_metrics": {
+   "tp": 48,
+   "fp": 50,
+   "fn": 0,
+   "precision": 0.49,
+   "recall": 1.0
+  },
+  "full": {
+   "tp": 47,
+   "fp": 0,
+   "fn": 1,
+   "precision": 1.0,
+   "recall": 0.979
+  },
+  "local_pass_by_gold": {
+   "confirmed": "48/48",
+   "uncertain": "8/12",
+   "noncommercial": "27/36",
+   "rejected": "15/18"
   },
   "recall_by_lang": {
    "ar": "1/1",
@@ -42,7 +66,26 @@
   },
   "false_pos_by_cat": {},
   "missed_by_why": {
-   "context: contact not welcome": 1
+   "context unclear": 1
+  }
+ },
+ "discards": {
+  "t": 1797677839.6557987,
+  "n": 57,
+  "pool": 57,
+  "by_kind": {
+   "stage1_drop": {
+    "noncommercial": 26,
+    "rejected": 3
+   },
+   "stage2_drop": {
+    "noncommercial": 25,
+    "rejected": 3
+   }
+  },
+  "sample_rate": {
+   "stage1_drop": 0.002,
+   "stage2_drop": 0.05
   }
  }
 }
