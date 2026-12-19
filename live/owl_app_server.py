@@ -18220,7 +18220,8 @@ def _team_deliver(j):
                     ext = os.path.splitext(src)[1].lower()
                     if ext in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
                         from PIL import Image as _TIm
-                        _im = _TIm.open(src).convert("RGB")
+                        _im = _TIm.open(src)
+                        _im = _im.convert("RGBA" if (_im.mode in ("RGBA", "LA") or "transparency" in _im.info) else "RGB")   # 12-19: a see-through label must stay see-through
                         _im.thumbnail((1600, 1600))
                         nm = "%s_team_%d_%d.png" % (cid, int(time.time() * 1000), i)
                         _im.save(os.path.join(CHAT_IMG, nm), "PNG")
