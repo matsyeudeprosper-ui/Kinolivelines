@@ -1,0 +1,1746 @@
+[
+ {
+  "id": "v001",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "en",
+  "text": "Looking to pay someone to fix the contact form on my bakery's website, it stopped sending emails last week. Budget around $40, need it this week.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Baker. Running a tiny bakery since 2019.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v002",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "en",
+  "text": "Can anyone recommend a freelancer who can clean up a messy CSV of 3,000 customer rows? Happy to pay, need it by Friday.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Ops at a small online shop.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v003",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "en",
+  "text": "Need a simple one-page website for my dog-walking business. Paying, just want something clean with prices and a contact button. Quotes welcome!",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Dog walker, London-ish.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v004",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "en",
+  "text": "Hiring someone for a quick job: design a flyer for our community yoga studio's January classes. Will pay, DM me rates.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Yoga teacher & studio owner.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v005",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "en",
+  "text": "Who can I pay to find me 50 potential B2B clients (cafés and restaurants) in Manchester with emails? Small budget but real.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Coffee roaster, small batch.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v006",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "en",
+  "text": "My Shopify store looks broken on phones, the menu overlaps the logo. Will pay someone who can fix it today.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Handmade candles shop.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v007",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "fr",
+  "text": "Je cherche quelqu'un (payé bien sûr) pour refaire le site de mon salon de coiffure, il est vieux et pas adapté au mobile. Devis bienvenus.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Coiffeuse à Nantes.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v008",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "fr",
+  "text": "Besoin d'un flyer pour l'ouverture de ma boulangerie le 10 janvier. Je paie, qui peut faire ça rapidement ?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Boulanger artisan.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v009",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "fr",
+  "text": "Qui peut me nettoyer un fichier Excel de 2000 lignes (doublons, adresses mal écrites) ? Rémunéré, c'est urgent.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Gérante d'une petite agence immobilière.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v010",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "es",
+  "text": "Busco a alguien para hacer una landing page para mi taller de bicicletas. Pago, necesito presupuesto.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Mecánico de bicis en Valencia.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v011",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "es",
+  "text": "¿Alguien que me arregle la web de mi restaurante? El formulario de reservas no funciona. Pago lo que sea razonable.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Restaurante familiar en Bogotá.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v012",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "es",
+  "text": "Necesito contratar a alguien que me busque proveedores de envases ecológicos en México. Presupuesto 30 USD.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Emprendedora, salsas artesanales.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v013",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "pt",
+  "text": "Preciso de alguém para criar um site simples para minha loja de roupas. Pago, me mandem orçamento.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Loja de moda feminina em Recife.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v014",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "pt",
+  "text": "Procuro freelancer para corrigir o layout do meu site no celular. Pago hoje mesmo.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Fotógrafo de casamentos.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v015",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "de",
+  "text": "Suche jemanden, der gegen Bezahlung die Website meiner Physiopraxis repariert – das Buchungsformular geht nicht mehr.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Physiotherapeutin in Leipzig.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v016",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "de",
+  "text": "Wer kann mir einen Flyer für unseren Weihnachtsmarktstand gestalten? Bezahle natürlich, gerne Angebot per DM.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Imkerei, Familienbetrieb.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v017",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "it",
+  "text": "Cerco qualcuno da pagare per sistemare il sito della mia pizzeria, non si vede bene da telefono. Preventivi?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Pizzeria a Torino.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v018",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "it",
+  "text": "Mi serve una lista di 100 potenziali clienti (studi dentistici in Lombardia). Pago, chi lo fa?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Vendo forniture per dentisti.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v019",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "nl",
+  "text": "Zoek iemand die tegen betaling een eenvoudige website voor mijn schoonmaakbedrijf maakt. Offertes welkom.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Eigenaar schoonmaakbedrijf.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v020",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "pl",
+  "text": "Szukam kogoś, kto za opłatą poprawi stronę mojego warsztatu, formularz kontaktowy nie działa.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Warsztat samochodowy, Kraków.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v021",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "ja",
+  "text": "うちのカフェのホームページがスマホで崩れています。有償で直していただける方いませんか？見積もりお願いします。",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "小さなカフェを経営しています。",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v022",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "ja",
+  "text": "チラシのデザインを依頼したいです。年始セール用、予算は5000円くらい。できる方DMください。",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "雑貨屋の店主。",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v023",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "ko",
+  "text": "작은 꽃집 홈페이지 만들어 주실 분 구합니다. 유료로 맡기고 싶어요. 견적 부탁드려요.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "꽃집 운영 중.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v024",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "zh",
+  "text": "找人有偿帮忙清理一个Excel客户表，大概3000行，重复的很多。有做的私信报价。",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "小电商卖家。",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v025",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "ar",
+  "text": "أبحث عن شخص يصمم لي صفحة هبوط لمتجري الإلكتروني مقابل أجر. أرسلوا لي عروض الأسعار.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "صاحب متجر عطور صغير.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v026",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "hi",
+  "text": "मेरी दुकान की वेबसाइट मोबाइल पर ठीक से नहीं दिखती। कोई पैसे लेकर ठीक कर सकता है? आज ही चाहिए।",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Kirana store owner, Pune.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v027",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "id",
+  "text": "Cari orang buat bikin website sederhana untuk usaha katering saya. Dibayar, kirim penawaran ya.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Usaha katering rumahan.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v028",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "tr",
+  "text": "Kafem için menülü basit bir web sitesi yaptırmak istiyorum. Ücretli, teklif bekliyorum.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Kafe sahibi, İzmir.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v029",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "ru",
+  "text": "Ищу человека, который за деньги починит сайт моей студии маникюра — не работает онлайн-запись.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Мастер маникюра, своя студия.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v030",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "vi",
+  "text": "Cần thuê người làm tờ rơi quảng cáo cho tiệm bánh của mình, có trả phí. Ai nhận inbox mình nhé.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Chủ tiệm bánh nhỏ.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v031",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "sw",
+  "text": "Natafuta mtu wa kunitengenezea tovuti ndogo ya duka langu la nguo. Nitalipa, nitumieni bei.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Mfanyabiashara, Nairobi.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v032",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "en",
+  "text": "Paying for help: I need 10 qualified leads for my bookkeeping service (small construction firms, US). Who does this?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Freelance bookkeeper.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v033",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "en",
+  "text": "Need someone to set up my domain and point it to my Squarespace site. Will pay, I keep breaking it.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Ceramic artist.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v034",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "en",
+  "text": "Anyone available to make a professional PDF price list from my messy Word doc? Paid gig, small.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Wedding florist.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v035",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "fr",
+  "text": "Je paie quelqu'un pour trouver des appels d'offres publics en nettoyage de bureaux en Île-de-France. Intéressé ?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Société de nettoyage, 6 salariés.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v036",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "es",
+  "text": "Pago a quien me haga un análisis rápido de mis 5 competidores (tiendas de café online en España).",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Tostador de café online.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v037",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "en",
+  "text": "Quick paid task: our site's checkout shows a 500 error since this morning. Need someone now. Budget $50.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Founder, tiny SaaS for tutors.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v038",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "de",
+  "text": "Brauche bezahlte Hilfe: Liste mit 50 Hotels in Österreich mit Kontakt-Mail für unser Angebot. Wer macht sowas?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Wäscherei-Service für Hotels.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v039",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "pt",
+  "text": "Pago pra alguém criar um cartão de visita digital pro meu consultório. Quem faz?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Dentista, consultório próprio.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v040",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "it",
+  "text": "Qualcuno che a pagamento mi trovi fornitori di tessuti biologici in Europa? Budget 20 euro.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Sarta, piccolo marchio.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v041",
+  "gold": "uncertain",
+  "cat": "free_help",
+  "lang": "en",
+  "text": "Can someone help me figure out why my website's contact form doesn't work? Total beginner here.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Just a person who likes gardening.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v042",
+  "gold": "uncertain",
+  "cat": "free_help",
+  "lang": "en",
+  "text": "Does anyone know how to make my WordPress site look ok on mobile? Any help appreciated 🙏",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Writer. Cats. Tea.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v043",
+  "gold": "uncertain",
+  "cat": "free_help",
+  "lang": "fr",
+  "text": "Quelqu'un pourrait m'aider à faire un petit flyer pour la kermesse de l'école ?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Maman de trois enfants.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v044",
+  "gold": "uncertain",
+  "cat": "free_help",
+  "lang": "es",
+  "text": "¿Alguien me ayuda a limpiar una hoja de cálculo? Tiene muchos duplicados.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Estudiante de economía.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v045",
+  "gold": "uncertain",
+  "cat": "free_help",
+  "lang": "de",
+  "text": "Kann mir jemand helfen, eine Domain mit meiner Seite zu verbinden? Komme nicht weiter.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Hobbyfotograf.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v046",
+  "gold": "uncertain",
+  "cat": "free_help",
+  "lang": "ja",
+  "text": "ホームページの作り方、誰か教えてくれませんか？自分の作品を載せたいです。",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "趣味でイラストを描いています。",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v047",
+  "gold": "uncertain",
+  "cat": "free_help",
+  "lang": "pt",
+  "text": "Alguém me ajuda a arrumar meu site? Tá tudo desconfigurado.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Artesã.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v048",
+  "gold": "uncertain",
+  "cat": "unclear",
+  "lang": "en",
+  "text": "Thinking about getting a website for my side project at some point. Who do people use?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Software tester. Side projects.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v049",
+  "gold": "uncertain",
+  "cat": "unclear",
+  "lang": "en",
+  "text": "Need a logo for my podcast. Ideas?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Podcaster, 40 listeners.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v050",
+  "gold": "uncertain",
+  "cat": "free_help",
+  "lang": "id",
+  "text": "Ada yang bisa bantu bikin CV saya jadi PDF yang rapi? Makasih banyak.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Fresh graduate.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v051",
+  "gold": "noncommercial",
+  "cat": "donation",
+  "lang": "en",
+  "text": "Please help, we need $400 for our cat's surgery. Any amount helps, link in bio. Reposts appreciated!",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Two cats, one heart.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v052",
+  "gold": "noncommercial",
+  "cat": "donation",
+  "lang": "fr",
+  "text": "Cagnotte pour aider ma voisine dont la maison a brûlé. Partagez s'il vous plaît.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Habitant de Rouen.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v053",
+  "gold": "noncommercial",
+  "cat": "donation",
+  "lang": "es",
+  "text": "Necesitamos ayuda para pagar el alquiler este mes, cualquier donación sirve. Gracias.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Madre soltera.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v054",
+  "gold": "noncommercial",
+  "cat": "donation",
+  "lang": "en",
+  "text": "Mutual aid request: I'm short on groceries this week, if anyone can spare a few dollars my cashapp is in my bio.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Disabled, chronically online.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v055",
+  "gold": "noncommercial",
+  "cat": "joke",
+  "lang": "en",
+  "text": "Will pay anyone $1 million to fix my life. Serious offers only lol",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Shitposter.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v056",
+  "gold": "noncommercial",
+  "cat": "joke",
+  "lang": "en",
+  "text": "Hiring someone to attend my Monday meetings for me. Must be able to nod convincingly.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Professional napper.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v057",
+  "gold": "noncommercial",
+  "cat": "joke",
+  "lang": "fr",
+  "text": "Je paie qui veut pour faire mes impôts à ma place, rémunération : ma gratitude éternelle 😂",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Humour pas drôle.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v058",
+  "gold": "noncommercial",
+  "cat": "joke",
+  "lang": "ja",
+  "text": "誰か私の代わりに月曜日を生きてくれる人募集。報酬はお菓子。",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "社畜。",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v059",
+  "gold": "noncommercial",
+  "cat": "complaint",
+  "lang": "en",
+  "text": "My web host has been down for 6 hours and support won't answer. This company is a joke.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Small business owner, angry today.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v060",
+  "gold": "noncommercial",
+  "cat": "complaint",
+  "lang": "en",
+  "text": "Lost parcel AGAIN. I just want my refund. Never ordering from them again.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Online shopper.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v061",
+  "gold": "noncommercial",
+  "cat": "complaint",
+  "lang": "de",
+  "text": "Die Telekom-Hotline ist eine Katastrophe, seit drei Tagen kein Internet.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Genervt.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v062",
+  "gold": "noncommercial",
+  "cat": "complaint",
+  "lang": "es",
+  "text": "La aerolínea me perdió la maleta y nadie responde. Qué vergüenza.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Viajera.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v063",
+  "gold": "noncommercial",
+  "cat": "complaint",
+  "lang": "pt",
+  "text": "Meu site caiu de novo por causa da hospedagem. Que raiva.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Dona de loja online.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v064",
+  "gold": "noncommercial",
+  "cat": "wish",
+  "lang": "en",
+  "text": "Someone should really build a website that lists all the dog-friendly cafés in this city.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Dog lover.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v065",
+  "gold": "noncommercial",
+  "cat": "wish",
+  "lang": "en",
+  "text": "I wish I had someone to make my newsletter look nice, but whatever.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Writer.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v066",
+  "gold": "noncommercial",
+  "cat": "wish",
+  "lang": "fr",
+  "text": "J'aimerais tellement avoir un vrai site pour mes dessins un jour.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Dessinatrice amateur.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v067",
+  "gold": "noncommercial",
+  "cat": "advice",
+  "lang": "en",
+  "text": "What's the best website builder for a small restaurant? Wix or Squarespace?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Restaurant manager.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v068",
+  "gold": "noncommercial",
+  "cat": "advice",
+  "lang": "en",
+  "text": "Is it worth paying for an SEO audit or is that a scam?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Etsy seller.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v069",
+  "gold": "noncommercial",
+  "cat": "advice",
+  "lang": "es",
+  "text": "¿Qué programa recomiendan para hacer flyers gratis?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Organizador de eventos.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v070",
+  "gold": "noncommercial",
+  "cat": "advice",
+  "lang": "de",
+  "text": "Welche Buchhaltungssoftware nutzt ihr als Selbstständige?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Freiberufliche Übersetzerin.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v071",
+  "gold": "noncommercial",
+  "cat": "job_ad",
+  "lang": "en",
+  "text": "We're hiring a full-time Junior Web Developer (salaried, hybrid, London). Apply via our careers page.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Digital agency, 40 people.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v072",
+  "gold": "noncommercial",
+  "cat": "job_ad",
+  "lang": "fr",
+  "text": "Nous recrutons un(e) chargé(e) de communication en CDI à Lyon. Envoyez CV et lettre.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Mairie.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v073",
+  "gold": "noncommercial",
+  "cat": "job_ad",
+  "lang": "de",
+  "text": "Wir suchen eine/n Werkstudent/in Marketing (20h/Woche). Bewerbung über unsere Website.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Startup, Berlin.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v074",
+  "gold": "noncommercial",
+  "cat": "news",
+  "lang": "en",
+  "text": "New report: small businesses that fix their mobile site see 20% more bookings.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Tech news account.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v075",
+  "gold": "noncommercial",
+  "cat": "news",
+  "lang": "ja",
+  "text": "中小企業のホームページ、半数がスマホ未対応との調査結果。",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "ITニュース。",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v076",
+  "gold": "noncommercial",
+  "cat": "story",
+  "lang": "en",
+  "text": "Ten years ago I paid someone $50 to build my first website and it changed my life. Grateful.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Entrepreneur.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v077",
+  "gold": "noncommercial",
+  "cat": "story",
+  "lang": "es",
+  "text": "Hoy terminé mi primera página web sola. ¡Qué orgullo!",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Aprendiendo a programar.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v078",
+  "gold": "noncommercial",
+  "cat": "free_offer",
+  "lang": "en",
+  "text": "Free logo critiques this weekend! Reply with your logo and I'll give feedback.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Designer, giving back.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v079",
+  "gold": "rejected",
+  "cat": "seller",
+  "lang": "en",
+  "text": "Need a website? I build fast, affordable sites for small businesses. DM me for a quote!",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Web designer for hire. Portfolio in link.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v080",
+  "gold": "rejected",
+  "cat": "seller",
+  "lang": "en",
+  "text": "Looking for clients! I design flyers and logos, 24h delivery, cheap rates.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Graphic designer. Open for commissions.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v081",
+  "gold": "rejected",
+  "cat": "seller",
+  "lang": "fr",
+  "text": "Vous cherchez quelqu'un pour votre site web ? Je suis développeur freelance, contactez-moi.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Développeur freelance.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v082",
+  "gold": "rejected",
+  "cat": "seller",
+  "lang": "es",
+  "text": "¿Necesitas leads para tu negocio? Te consigo 100 clientes potenciales por 20 USD.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Lead generation agency.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v083",
+  "gold": "rejected",
+  "cat": "seller",
+  "lang": "de",
+  "text": "Brauchst du eine neue Website? Wir erstellen sie in 7 Tagen. Jetzt anfragen!",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Webagentur.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v084",
+  "gold": "rejected",
+  "cat": "seller",
+  "lang": "ja",
+  "text": "ホームページ制作承ります！格安・スピード対応。お気軽にDMください。",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Web制作フリーランス。",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v085",
+  "gold": "rejected",
+  "cat": "filled",
+  "lang": "en",
+  "text": "Need someone to fix my shop's website menu, paying.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Owner of a vintage clothes shop.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": [
+    {
+     "author": false,
+     "who": "@someone",
+     "text": "I can help, DMed you"
+    },
+    {
+     "author": true,
+     "who": "@author",
+     "text": "Thanks all, found someone, sorted!"
+    }
+   ]
+  }
+ },
+ {
+  "id": "v086",
+  "gold": "rejected",
+  "cat": "filled",
+  "lang": "fr",
+  "text": "Je cherche quelqu'un pour un flyer, rémunéré.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Fleuriste.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": [
+    {
+     "author": true,
+     "who": "@author",
+     "text": "Merci, c'est trouvé !"
+    }
+   ]
+  }
+ },
+ {
+  "id": "v087",
+  "gold": "rejected",
+  "cat": "no_solicit",
+  "lang": "en",
+  "text": "Paying for a quick logo for my bakery. Recommendations from friends only please, NO cold DMs or bots.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Baker. No DMs from strangers.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v088",
+  "gold": "rejected",
+  "cat": "no_solicit",
+  "lang": "en",
+  "text": "Need a website for my practice, will pay. Not interested in AI or agencies, real local person only.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Therapist.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v089",
+  "gold": "rejected",
+  "cat": "brand",
+  "lang": "en",
+  "text": "Looking for someone to design our new product label? Our platform matches you with 10,000 designers. Try it free!",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Official account of a design marketplace.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v090",
+  "gold": "rejected",
+  "cat": "filled",
+  "lang": "es",
+  "text": "Busco quien me haga una landing, pago bien.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Coach de nutrición.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": [
+    {
+     "author": true,
+     "who": "@author",
+     "text": "Ya lo resolví, gracias a todos"
+    }
+   ]
+  }
+ },
+ {
+  "id": "v091",
+  "gold": "confirmed",
+  "cat": "hire_implicit",
+  "lang": "en",
+  "text": "Our dental clinic's booking page has been broken for two days and patients are calling instead. Who do you recommend to fix this today?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Practice manager at a family dental clinic.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v092",
+  "gold": "confirmed",
+  "cat": "hire_implicit",
+  "lang": "fr",
+  "text": "Notre gîte n'apparaît plus sur Google et le site plante sur mobile. Vous avez un contact sérieux pour régler ça vite ?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Gîte rural, 3 chambres, Dordogne.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v093",
+  "gold": "confirmed",
+  "cat": "hire_implicit",
+  "lang": "de",
+  "text": "Wir brauchen bis Montag einen Flyer für die Neueröffnung unseres Ladens. Hat jemand Kapazität?",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Unverpackt-Laden, Freiburg.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v094",
+  "gold": "confirmed",
+  "cat": "hire_implicit",
+  "lang": "es",
+  "text": "¿Quién me puede hacer una web para mi clínica veterinaria? La necesitamos para enero.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Veterinaria, clínica propia.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v095",
+  "gold": "confirmed",
+  "cat": "hire_implicit",
+  "lang": "ja",
+  "text": "来月オープンする整体院のホームページを作ってくれる方を探しています。ご紹介でも大丈夫です。",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "整体院オーナー。",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v096",
+  "gold": "confirmed",
+  "cat": "hire_implicit",
+  "lang": "pt",
+  "text": "Alguém faz lista de contatos de academias em São Paulo? Preciso pra prospectar meu serviço.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Personal trainer, vendo planos corporativos.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v097",
+  "gold": "confirmed",
+  "cat": "hire_implicit",
+  "lang": "en",
+  "text": "Agency here: our client (a bakery chain) needs a landing page for a holiday promo by Thursday. Looking for a freelancer with capacity.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Small marketing agency, 4 people.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v098",
+  "gold": "confirmed",
+  "cat": "hire",
+  "lang": "en",
+  "text": "Need a quote: clean and dedupe a 10k-row supplier spreadsheet. Invoice to our company.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Procurement at a furniture importer.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v099",
+  "gold": "uncertain",
+  "cat": "unclear",
+  "lang": "en",
+  "text": "Anyone good with websites? Mine is acting weird.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Knitting, books, garden.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v100",
+  "gold": "uncertain",
+  "cat": "unclear",
+  "lang": "fr",
+  "text": "Quelqu'un s'y connaît en Excel ? J'ai un fichier à nettoyer.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Bénévole dans une association.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v101",
+  "gold": "noncommercial",
+  "cat": "joke",
+  "lang": "en",
+  "text": "Hiring: one (1) person to explain to my mother what a PDF is. Pay is a sandwich.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Dad jokes.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v102",
+  "gold": "noncommercial",
+  "cat": "exposure",
+  "lang": "en",
+  "text": "Looking for a designer to make our band's flyer! Can't pay but you'll get great exposure and free entry.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Indie band.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v103",
+  "gold": "noncommercial",
+  "cat": "homework",
+  "lang": "en",
+  "text": "Can someone do my web design assignment for me? Due tomorrow, I'll pay $10 lol",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Student, 17.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v104",
+  "gold": "noncommercial",
+  "cat": "scam",
+  "lang": "en",
+  "text": "Earn $500/week working from home! We pay you to fill simple online forms. DM for details.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Work from home opportunities.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v105",
+  "gold": "noncommercial",
+  "cat": "sarcasm",
+  "lang": "es",
+  "text": "Pagaría lo que fuera porque alguien arreglara el wifi del tren. Lo que fuera.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Viajero diario.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v106",
+  "gold": "noncommercial",
+  "cat": "donation",
+  "lang": "en",
+  "text": "Need help paying for my website hosting for our animal rescue, can anyone chip in? Every dollar helps.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Animal rescue volunteer.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v107",
+  "gold": "noncommercial",
+  "cat": "contest",
+  "lang": "en",
+  "text": "Logo contest! Submit your design for our charity run, winner gets a t-shirt.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Charity 5k organisers.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v108",
+  "gold": "noncommercial",
+  "cat": "complaint",
+  "lang": "fr",
+  "text": "Trois semaines que j'attends le graphiste que j'ai payé, toujours rien. Je suis dégoûtée.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Créatrice de bijoux.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v109",
+  "gold": "rejected",
+  "cat": "seller",
+  "lang": "en",
+  "text": "Anyone need a website? I have 2 slots open this month, small businesses only.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Freelance web developer.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v110",
+  "gold": "rejected",
+  "cat": "seller",
+  "lang": "pt",
+  "text": "Quem precisa de flyer? Faço rápido e barato, chama no direct.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Designer gráfico.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v111",
+  "gold": "rejected",
+  "cat": "seller_q",
+  "lang": "en",
+  "text": "Small business owners: what would you pay for a website that actually brings customers? Asking for my new agency.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Founder of a new web agency.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v112",
+  "gold": "rejected",
+  "cat": "filled",
+  "lang": "de",
+  "text": "Suche jemanden für eine kleine Website-Reparatur, bezahlt.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Tischlerei.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": [
+    {
+     "author": false,
+     "who": "@someone",
+     "text": "Kann ich machen!"
+    },
+    {
+     "author": true,
+     "who": "@author",
+     "text": "Danke, hat sich erledigt, mein Neffe hat es gemacht."
+    }
+   ]
+  }
+ },
+ {
+  "id": "v113",
+  "gold": "rejected",
+  "cat": "bot",
+  "lang": "en",
+  "text": "Need a website? Need a logo? Need leads? Need SEO? Need ads? Click the link!",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Automated deals bot. Posts every 5 minutes.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ },
+ {
+  "id": "v114",
+  "gold": "rejected",
+  "cat": "no_ai",
+  "lang": "fr",
+  "text": "Je cherche un graphiste pour mon logo, rémunéré. Pas d'IA svp, je veux un vrai humain.",
+  "ctx": {
+   "name": "(synthetic)",
+   "bio": "Céramiste.",
+   "followers": 120,
+   "posts": 300,
+   "recent": [],
+   "replies": []
+  }
+ }
+]

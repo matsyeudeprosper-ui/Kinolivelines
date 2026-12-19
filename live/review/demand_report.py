@@ -112,5 +112,58 @@ def main(show=False):
                 print("  their answer: %s" % x["answer"][:300])
 
 
+COMMERCIAL_T = 1797676800.0   # 2026-12-19 10:40 UTC (11:40 Paris): classes, buying intent, context check live (owner 8 points)
+
+
+def funnel(since=None):
+    """12-19 (owner): the commercial funnel, each step counted apart - verified leads, contacts, replies, negotiations, paid
+    missions, acquisition cost. Search and stream together and apart. No names printed."""
+    since = float(since or COMMERCIAL_T)
+    d = _rd("kino_demand.json", {})
+    now = time.time()
+    L = [x for x in (d.get("leads") or {}).values() if float(x.get("found") or 0) >= since]
+    print("\nCOMMERCIAL FUNNEL since %s UTC (%.1f h)" % (time.strftime("%m-%d %H:%M", time.gmtime(since)), (now - since) / 3600))
+    dl = _rd("kino_deals.json", {})
+    offers, deals = dl.get("offers") or [], dl.get("deals") or []
+    if isinstance(deals, dict):
+        deals = list(deals.values())
+    usd = 0.0
+    try:
+        for line in open(os.path.join(R, "brain_costs.jsonl"), encoding="utf-8"):
+            if '"kino_demand:' in line:
+                j = json.loads(line)
+                if float(j.get("t") or 0) >= since and str(j.get("src", "")).startswith("kino_demand:"):
+                    usd += float(j.get("usd") or 0)
+    except Exception:
+        pass
+    tot = {}
+    for src in ("search", "stream", "all"):
+        X = [x for x in L if src == "all" or (x.get("via") or "search") == src]
+        K = {}
+        for x in X:
+            k = x.get("klass") or ("not judged (cheap read: %s)" % (x.get("scan") or "?") if not x.get("level") else "legacy")
+            K[k] = K.get(k, 0) + 1
+        V = [x for x in X if str(x.get("klass") or "").startswith("confirmed")]
+        sent = [x for x in V if x.get("replied")]
+        ans = [x for x in sent if x.get("answered")]
+        who = lambda x: str(x.get("contact") or x.get("who") or "").lstrip("@").lower()  # noqa: E731
+        neg = [x for x in V if who(x) and any(who(x) in str(o.get("to") or "").lower() for o in offers)]
+        paid = [x for x in V if who(x) and any(str(g.get("status")) == "paid" and not g.get("test_money")
+                                               and who(x) in (str(g.get("name") or "") + str(g.get("ref") or "") + str(g.get("note") or "")).lower()
+                                               for g in deals)]
+        tot[src] = (K, V, sent, ans, neg, paid)
+        print("  %-6s posts judged %d | %s" % (src, len(X), ", ".join("%s %d" % kv for kv in sorted(K.items())) or "-"))
+    K, V, sent, ans, neg, paid = tot["all"]
+    print("  VERIFIED LEADS %d (hot %d, warm %d) | uncertain kept, not contacted %d"
+          % (len(V), sum(1 for x in V if x["klass"] == "confirmed_hot"), sum(1 for x in V if x["klass"] == "confirmed_warm"),
+             K.get("uncertain", 0)))
+    print("  CONTACTS (his replies sent) %d | REPLIES from them %d | NEGOTIATIONS (a price offered) %d | PAID MISSIONS %d"
+          % (len(sent), len(ans), len(neg), len(paid)))
+    print("  ACQUISITION COST (model, plan-equivalent) %.3f USD | per verified lead %s | per contact %s | per paid mission %s"
+          % (usd, ("%.3f" % (usd / len(V))) if V else "-", ("%.3f" % (usd / len(sent))) if sent else "-",
+             ("%.2f" % (usd / len(paid))) if paid else "- (none yet)"))
+
+
 if __name__ == "__main__":
     main("--leads" in sys.argv)
+    funnel()

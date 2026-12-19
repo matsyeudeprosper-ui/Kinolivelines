@@ -16,6 +16,7 @@ import kino_spend_guard as SG      # noqa: E402
 T = tempfile.mkdtemp(prefix="jetstreamtest_")
 KS.STORE = os.path.join(T, "kino_jetstream.json")
 KS.STATS = os.path.join(T, "kino_jetstream_stats.json")
+KS.SAMPLE = os.path.join(T, "kino_jetstream_sample.json")     # never the live sample
 KS.LOG = os.path.join(T, "kino_jetstream.log")
 KS.STOP = os.path.join(T, "jetstream.stop")
 KS.OFF = os.path.join(T, "off.flag")
@@ -208,5 +209,22 @@ R2 = KD2.hunt(now=NOW + 60, readers=[lambda: [dict(sp)]], brain=brain, store=ST,
 check("the search hunt meeting the same post later: no second lead, no second contact", R2.get("acted", 0) == 0
       and R2.get("new", 0) == 0)
 
+# 12-19 (owner): a cheap help/pay guess that his careful read turned down never teaches the customer side
+LD = {"a": {"scan": "pay", "klass": "noncommercial"}, "b": {"scan": "help", "klass": "uncertain"}, "c": {"scan": "pay", "klass": "confirmed_hot"},
+      "d": {"scan": "help"}, "e": {"scan": "none"}, "f": {"scan": "pay", "klass": "rejected"}, "g": {"scan": "pay", "klass": "confirmed_warm"}}
+PP = [{"url": k, "text": "T" + k} for k in "abcdefg"]
+ep, en = KS.examples(PP, LD)
+check("only CONFIRMED leads become customer examples; uncertain / unconfirmed teach nothing", ep == ["Tc", "Tg"] and en == ["Ta", "Te", "Tf"])
+sc.learn(pos=["C: learned request", "C: confirmed one"])
+pg = KS.purge_positives(KS.STORE, {"x": {"klass": "confirmed_warm", "text": "C: confirmed one"}, "y": {"klass": "uncertain", "text": "C: learned request"}})
+check("purge keeps only learned customer examples that are confirmed leads",
+      pg["kept"] == 1 and [x["text"] for x in KS._st().read(KS.STORE, default=dict)["learned"]["pos"]] == ["C: confirmed one"])
+
+MP = os.path.join(T, "model.npz")
+sc.lr_s = (sc.np.zeros(3, dtype=sc.np.float32), 0.5)
+KS.save_model(sc, 0.7, MP)
+z = sc.np.load(MP)
+check("12-19: the live classifier + threshold are saved for validation", float(z["thr"][0]) == 0.7 and float(z["bs"][0]) == 0.5
+      and float(z["min_fine"][0]) == KS.MIN_FINE)
 print("\n%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

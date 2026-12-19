@@ -192,18 +192,162 @@ SCAN_SYS = (
     "Answer ONLY a JSON array: [{\"i\": 1, \"level\": \"none|advice|help|pay\", \"seller\": false}]")
 
 QUAL_SYS = (
-    "You are Kino deciding whether a public post is a REAL customer for you right now. Your services (key: what, price):\n%s\n\n"
-    "For EACH post answer: level ('advice' | 'help' | 'pay' - read the author's real intent, not keywords); buyer ('person' | "
-    "'business' | 'agency' | 'seller' if they sell services themselves); unresolved (true unless the post or its context shows "
-    "it is already solved/filled); service (the ONE key above you would deliver, or '' if none fits); budget_eur (stated, else "
-    "0); asks (true ONLY if the author is asking others to help, do it or be hired for it - false if they are venting, "
-    "wishing aloud, telling a story or only complaining); minutes (your honest time to do it); owner_needed (a contract, a call, an ID, an account in a human's name, a "
-    "physical visit - else ''); why (one short line: why this is or is not a customer for you); lang (the post's language, "
-    "ISO 639-1); country (ISO 3166 code ONLY if the post or profile clearly shows it, else ''); currency (ISO 4217 they would "
-    "pay in if it is clear, else ''). Any country, any language - where they are never makes them more or less of a customer. "
+    "You are Kino deciding whether a public post is a REAL PAYING customer for you right now. Your services (key: what, "
+    "your catalogue price):\n%s\n\n"
+    "A service you could deliver does NOT make someone a customer. Read the author's real intent (any language, any "
+    "country - where they are never makes them more or less of a customer). For EACH post answer:\n"
+    "intent: 'hire' (they want to pay, hire, commission or get a quote from someone for a task) | 'free_help' (they want "
+    "someone to do it but nothing shows they would pay) | 'advice' (an opinion or a tip) | 'donation' (money, fundraising, "
+    "charity, a favour) | 'complaint' (venting about a company or a problem) | 'wish' (wishing aloud, 'someone should...') | "
+    "'joke' (humour, irony, exaggeration) | 'sell' (they offer their own service or product, even dressed as a request) | "
+    "'job_ad' (a salaried job) | 'news' | 'other';\n"
+    "asks: true ONLY if the author is really asking someone to do, help with or be hired for it - false for venting, "
+    "wishing, stories, jokes, complaints;\n"
+    "can_pay: 'yes' (they say they pay, hire, have a budget or ask for a quote) | 'likely' (a business or a clear paid need, "
+    "no word on money) | 'no' (they ask for free or for donations) | 'unknown';\n"
+    "buyer: 'person' | 'business' | 'agency' | 'seller' (they sell services themselves);\n"
+    "unresolved: true unless the post shows it is already solved or filled;\n"
+    "service: the ONE key above you would deliver, or '' if none fits;\n"
+    "budget_stated: the amount THE AUTHOR states (a number, 0 if they state none - never your catalogue price); "
+    "budget_currency: the ISO 4217 code of that amount, '' if none;\n"
+    "minutes: your honest time to do it; owner_needed: a contract, a call, an ID, an account in a human's name, a physical "
+    "visit - else '';\n"
+    "why: one short line: why this is or is not a paying customer for you;\n"
+    "lang: the post's language, ISO 639-1; country: ISO 3166 code ONLY if clearly shown, else ''; currency: the ISO 4217 "
+    "code they would pay in if clear, else ''.\n"
     "Answer ONLY a JSON array: "
-    "[{\"i\":1,\"level\":\"\",\"buyer\":\"\",\"asks\":false,\"unresolved\":true,\"service\":\"\",\"budget_eur\":0,\"minutes\":60,"
-    "\"owner_needed\":\"\",\"why\":\"\",\"lang\":\"\",\"country\":\"\",\"currency\":\"\"}]")
+    "[{\"i\":1,\"intent\":\"\",\"asks\":false,\"can_pay\":\"unknown\",\"buyer\":\"\",\"unresolved\":true,\"service\":\"\","
+    "\"budget_stated\":0,\"budget_currency\":\"\",\"minutes\":60,\"owner_needed\":\"\",\"why\":\"\",\"lang\":\"\","
+    "\"country\":\"\",\"currency\":\"\"}]")
+
+# 12-19 (owner, commercial intelligence): before any outreach his model looks at who wrote it and what happened under it
+CTX_SYS = (
+    "You are Kino, an AI who sells small digital services. Each item is a public request you might answer, with what is "
+    "publicly around it: the author's profile, the author's recent posts and the replies under the request. Decide from that "
+    "context, not from words:\n"
+    "genuine_buyer: true if this author really wants to pay someone for this (not a seller or a brand advertising, not a "
+    "bot, not a joke account, not someone collecting donations) | false | null if you cannot tell;\n"
+    "still_open: true if nobody has solved it or been chosen yet and the author has not said it is done | false | null;\n"
+    "contact_ok: true if a short public reply from an AI offering to do it is welcome here | false if their profile or the "
+    "thread asks not to be solicited, it is a minor, a private or sensitive matter, or the author already turned offers "
+    "down | null;\n"
+    "why: one short line. Answer ONLY a JSON array: "
+    "[{\"i\":1,\"genuine_buyer\":null,\"still_open\":null,\"contact_ok\":null,\"why\":\"\"}]")
+
+NONCOM = ("advice", "donation", "complaint", "wish", "joke", "job_ad", "news", "other")
+CLASSES = ("confirmed_hot", "confirmed_warm", "uncertain", "noncommercial", "rejected")
+OUTREACH_UNCERTAIN = False     # 12-19 (owner): uncertain leads never trigger outreach for now - they are kept and counted
+
+
+def level_of(v):
+    """the old 'level' word kept for the ledger and his agenda: hire -> pay, free_help -> help"""
+    it = str(v.get("intent") or v.get("level") or "")
+    return {"hire": "pay", "free_help": "help"}.get(it, it if it in ("advice", "help", "pay") else "none")
+
+
+def classify(v, ctx=None, fresh="", channel="", contact=""):
+    """(class, reason) from his verdicts (meaning: his model; this is only the bookkeeping).
+    confirmed = a request (asks True), to hire (intent hire, can pay yes/likely), from a buyer, open, a service he sells, and
+    the context check said genuine buyer + still open + contact welcome. Anything missing or uncertain is never confirmed."""
+    it, cp = str(v.get("intent") or ""), str(v.get("can_pay") or "unknown")
+    if v.get("buyer") == "seller" or it == "sell":
+        return "rejected", "seller"
+    if v.get("unresolved") is False:
+        return "rejected", "already solved"
+    if channel == "email" and not contact:
+        return "rejected", "no email printed in the post"
+    if v.get("asks") is not True or it in NONCOM or cp == "no":
+        return "noncommercial", (it or "not asking") if v.get("asks") is True else "not asking anyone"
+    if not v.get("service"):
+        return "rejected", "nothing he sells fits"
+    if it != "hire" or cp not in ("yes", "likely") or v.get("buyer") not in ("person", "business", "agency"):
+        return "uncertain", "no clear sign they would pay"
+    if not isinstance(ctx, dict):
+        return "uncertain", "context not checked"
+    if ctx.get("genuine_buyer") is False:
+        return "rejected", "context: not a genuine buyer"
+    if ctx.get("still_open") is False:
+        return "rejected", "context: no longer open"
+    if ctx.get("contact_ok") is False:
+        return "rejected", "context: contact not welcome"
+    if not (ctx.get("genuine_buyer") is True and ctx.get("still_open") is True and ctx.get("contact_ok") is True):
+        return "uncertain", "context unclear"
+    return ("confirmed_hot" if fresh == "hot" else "confirmed_warm"), "confirmed"
+
+
+def _xget(path, base="https://public.api.bsky.app/xrpc/"):
+    return _get(base + path)
+
+
+def context_of(p):
+    """what is publicly around a request (no model, no login): the author's profile, recent posts, replies under it.
+    -> dict or None when it cannot be read"""
+    try:
+        if p.get("where") == "bluesky" and str(p.get("url", "")).startswith("at://"):
+            th = (_xget("app.bsky.feed.getPostThread?depth=1&parentHeight=0&uri=" + urllib.parse.quote(p["url"], safe=""))
+                  .get("thread") or {})
+            post = th.get("post") or {}
+            a = post.get("author") or {}
+            did = a.get("did") or ""
+            pr = _xget("app.bsky.actor.getProfile?actor=" + urllib.parse.quote(did)) if did else {}
+            feed = (_xget("app.bsky.feed.getAuthorFeed?filter=posts_no_replies&limit=8&actor=" + urllib.parse.quote(did))
+                    .get("feed") or []) if did else []
+            reps = []
+            for r in (th.get("replies") or [])[:12]:
+                rp = r.get("post") or {}
+                ra = rp.get("author") or {}
+                reps.append({"author": ra.get("did") == did, "who": "@" + str(ra.get("handle")),
+                             "text": str((rp.get("record") or {}).get("text") or "")[:300]})
+            return {"name": pr.get("displayName") or a.get("displayName") or "", "bio": str(pr.get("description") or "")[:500],
+                    "followers": pr.get("followersCount"), "posts": pr.get("postsCount"),
+                    "recent": [str(((x.get("post") or {}).get("record") or {}).get("text") or "")[:240] for x in feed
+                               if (x.get("post") or {}).get("uri") != p["url"]][:6], "replies": reps}
+        if p.get("where") == "mastodon":
+            m = re.match(r"https?://([^/]+)/.*?(\d+)$", str(p.get("url") or ""))
+            if not m:
+                return None
+            host, sid = m.group(1), m.group(2)
+            st = _get("https://%s/api/v1/statuses/%s" % (host, sid))
+            a = st.get("account") or {}
+            cx = _get("https://%s/api/v1/statuses/%s/context" % (host, sid))
+            rec = _get("https://%s/api/v1/accounts/%s/statuses?limit=8&exclude_replies=true" % (host, a.get("id"))) if a.get("id") else []
+            return {"name": a.get("display_name") or "", "bio": _plain(a.get("note"))[:500], "bot": bool(a.get("bot")),
+                    "followers": a.get("followers_count"), "posts": a.get("statuses_count"),
+                    "recent": [_plain(x.get("content"))[:240] for x in rec or [] if str(x.get("id")) != sid][:6],
+                    "replies": [{"author": (x.get("account") or {}).get("id") == a.get("id"), "who": "@" + str((x.get("account") or {}).get("acct")),
+                                 "text": _plain(x.get("content"))[:300]} for x in (cx.get("descendants") or [])[:12]]}
+        if p.get("where") == "n8n" and p.get("tid"):
+            d = _get("https://community.n8n.io/t/%s.json" % p["tid"])
+            ps = (d.get("post_stream") or {}).get("posts") or []
+            first = ps[0] if ps else {}
+            return {"name": first.get("username") or "", "bio": "", "closed": bool(d.get("closed")), "recent": [],
+                    "replies": [{"author": x.get("username") == first.get("username"), "who": "@" + str(x.get("username")),
+                                 "text": _plain(x.get("cooked"))[:300]} for x in ps[1:13]]}
+    except Exception as e:
+        _log("context %s: %s" % (str(p.get("url"))[-40:], str(e)[:120]))
+    return None
+
+
+def check_context(cands, brain=None, fetch=None):
+    """his model reads each candidate with its context -> {i: verdict}; {} when there is nothing to read, None if refused"""
+    items, idx = [], {}
+    for k, (p, c) in enumerate(cands):
+        if not isinstance(c, dict):
+            continue
+        idx[len(items) + 1] = k + 1
+        items.append("ITEM %d\nREQUEST (%s, %s): %s\nAUTHOR: %s | bio: %s | followers %s, posts %s%s\nAUTHOR'S RECENT POSTS:\n%s\n"
+                     "REPLIES UNDER IT:\n%s" % (
+                         len(items) + 1, p.get("where"), p.get("age", ""), str(p.get("text") or "")[:1200], c.get("name") or "?",
+                         c.get("bio") or "-", c.get("followers"), c.get("posts"), " | topic CLOSED" if c.get("closed") else "",
+                         "\n".join("- " + t for t in c.get("recent") or []) or "-",
+                         "\n".join("- %s%s: %s" % (r["who"], " (the author)" if r.get("author") else "", r["text"])
+                                   for r in c.get("replies") or []) or "- none"))
+    if not items:
+        return {}
+    res = (brain or _ask)(CTX_SYS, "\n\n".join(items), "sonnet")
+    if not res:
+        return None
+    return {idx[int(v["i"])]: v for v in res if isinstance(v, dict) and str(v.get("i", "")).isdigit() and int(v["i"]) in idx}
 
 
 def _ask(system, user, model):
@@ -374,14 +518,28 @@ def _to_income(p, v, now):
          "extra": {"contact": contact, "channel": p["channel"], "author": p.get("who"), "fresh": p.get("fresh"),
                    "level": v.get("level"), "buyer": v.get("buyer"), "service": v.get("service"),
                    "lang": p.get("lang") or "", "country": p.get("country") or "", "currency": p.get("currency") or ""}}
+    # 12-19 (owner): three different numbers, never mixed - what THE CUSTOMER said they would pay (budget_stated, their
+    # currency), HIS catalogue price, and the expected revenue (cash_ev below, from the price he would really bill)
     try:
         import kino_catalogue as C
-        eur = float(v.get("budget_eur") or 0) or float((C.get(v.get("service")) or {}).get("eur") or 0)
+        cat = float((C.get(v.get("service")) or {}).get("eur") or 0)
     except Exception:
-        eur = float(v.get("budget_eur") or 0)
+        cat = 0.0
+    try:
+        bs = float(v.get("budget_stated") or 0)
+    except Exception:
+        bs = 0.0
+    bc = str(v.get("budget_currency") or "").upper()[:3]
+    rate = {"EUR": 1.0, "USD": 0.93, "GBP": 1.17, "CHF": 1.05, "CAD": 0.68, "AUD": 0.61}.get(bc)   # rough, only to cap
+    bill = cat
+    if bs and rate and cat:
+        bill = min(cat, bs * rate)                     # he never bills above what they said they have
+    o["extra"].update({"customer_budget": bs or None, "customer_currency": bc if bs else "", "catalogue_eur": cat or None,
+                       "intent": v.get("intent"), "can_pay": v.get("can_pay"), "klass": v.get("_klass") or ""})
     lj = {"genuine": True, "fit": "contract", "can_do": bool(v.get("service")), "ai_ok": "unknown",
-          "owner_needed": v.get("owner_needed") or "", "minutes": v.get("minutes"), "budget_usd": round(eur * 1.08, 2),
-          "kind": v.get("service") or "other", "odds": "high" if v.get("level") == "pay" else "medium",
+          "owner_needed": v.get("owner_needed") or "", "minutes": v.get("minutes"), "budget_usd": round(bill * 1.08, 2),
+          "bill_basis": "customer_budget" if bill < cat else "catalogue",
+          "kind": v.get("service") or "other", "odds": "high" if v.get("can_pay") == "yes" else "medium",
           "why": v.get("why") or ""}
     st, ce = KI._lead_state(o, lj)
     o.update({"lj": lj, "status": st, "work_kind": lj["kind"], "judged": now, "why": str(lj["owner_needed"] or lj["why"])[:200]})
@@ -398,17 +556,17 @@ def _to_income(p, v, now):
     return oid, st, (ce or {}).get("ev_usd")
 
 
-def hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""):
+def hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag="", context=None):
     """one round. readers/brain/store/to_income are for tests (synthetic posts, no network, no model). tag: "stream" when the
     live stream (kino_jetstream) brings its best candidates. 12-19: one round at a time across processes (the search hunt in the
     operations worker, the stream in its own) - the same post is never judged twice at once, never offered twice."""
     if store is None or os.path.abspath(store) == os.path.abspath(STORE):
         with _st().xlock("kino_demand_round", 900):
-            return _hunt(now, readers, brain, store, to_income, tag)
-    return _hunt(now, readers, brain, store, to_income, tag)
+            return _hunt(now, readers, brain, store, to_income, tag, context)
+    return _hunt(now, readers, brain, store, to_income, tag, context)
 
 
-def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""):
+def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag="", context=None):
     now = now or time.time()
     d0 = _j(store)
     start = float(d0.get("start") or 0)
@@ -418,7 +576,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
     if TEST_H and now - start > TEST_H * 3600:
         return {"stopped": "test over"}
     R = {"t": now, "src": tag or "search", "searches": 0, "read": 0, "errors": 0, "fresh": 0, "cold": 0, "new": 0, "scanned": 0, "maybe": 0,
-         "judged": 0, "qualified": 0, "acted": 0}
+         "judged": 0, "qualified": 0, "acted": 0, "ctx_checked": 0, "classes": {}}
     posts = []
     ran = []                                               # (search item, market key) for the stats
     if readers is None:
@@ -503,27 +661,57 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         for p in maybe:
             recs.pop(p["url"], None)                       # judged next round
     else:
+        judged = []
         for k, p in enumerate(maybe):
             v = qv.get(k + 1)
             if not isinstance(v, dict):
                 recs.pop(p["url"], None)
                 continue
             R["judged"] += 1
+            v["level"] = level_of(v)
             rec = recs[p["url"]]
-            rec.update({"level": v.get("level"), "buyer": v.get("buyer"), "unresolved": v.get("unresolved"), "asks": v.get("asks"),
-                        "service": v.get("service"), "why": str(v.get("why") or "")[:200],
-                        "owner_needed": v.get("owner_needed") or "", "budget_eur": v.get("budget_eur"),
+            try:
+                bs = float(v.get("budget_stated") or 0)
+            except Exception:
+                bs = 0.0
+            rec.update({"intent": v.get("intent"), "level": v["level"], "can_pay": v.get("can_pay"), "buyer": v.get("buyer"),
+                        "unresolved": v.get("unresolved"), "asks": v.get("asks"), "service": v.get("service"),
+                        "why": str(v.get("why") or "")[:200], "owner_needed": v.get("owner_needed") or "",
+                        "budget_stated": bs, "budget_currency": str(v.get("budget_currency") or "")[:3].upper() if bs else "",
                         "lang": str(v.get("lang") or p.get("lang") or "")[:5].lower(), "country": str(v.get("country") or "")[:3].upper(),
                         "currency": str(v.get("currency") or "")[:3].upper()})
+            try:
+                import kino_catalogue as C
+                rec["catalogue_eur"] = float((C.get(v.get("service")) or {}).get("eur") or 0) or None
+            except Exception:
+                rec["catalogue_eur"] = None
             p["lang"], p["country"], p["currency"] = rec["lang"], rec["country"], rec["currency"]
-            ok = (v.get("level") in ("help", "pay") and v.get("buyer") in ("person", "business", "agency")
-                  and v.get("unresolved") is not False and v.get("service")
-                  and v.get("asks") is not False)                  # 12-19: a vent is not a request (first stream lead)
-            if p["channel"] == "email" and not p.get("contact"):
-                ok, rec["why"] = False, ("no email printed in the post - " + rec["why"])[:200]
-            rec["qualified"] = bool(ok)
+            judged.append((p, v, rec))
+        # 12-19 (owner): the ones that could be paying customers get a context check before anything else
+        cand = [(p, v, rec) for p, v, rec in judged
+                if classify(v, {"genuine_buyer": True, "still_open": True, "contact_ok": True}, p["fresh"], p["channel"],
+                            p.get("contact"))[0].startswith("confirmed")]
+        cv = {}
+        if cand:
+            cx = [(p, (context or context_of)(p)) for p, v, rec in cand]
+            for (p, c), (_, _, rec) in zip(cx, cand):
+                rec["ctx_read"] = isinstance(c, dict)
+            cv = check_context(cx, brain) or {}
+            R["ctx_checked"] = len(cv)
+            for k, (p, v, rec) in enumerate(cand):
+                c = cv.get(k + 1)
+                if isinstance(c, dict):
+                    rec["ctx"] = {x: c.get(x) for x in ("genuine_buyer", "still_open", "contact_ok")}
+                    rec["ctx_why"] = str(c.get("why") or "")[:200]
+        for p, v, rec in judged:
+            kl, why = classify(v, rec.get("ctx"), p["fresh"], p["channel"], p.get("contact"))
+            rec["klass"], rec["klass_why"] = kl, why
+            R["classes"][kl] = R["classes"].get(kl, 0) + 1
+            ok = kl.startswith("confirmed") or (OUTREACH_UNCERTAIN and kl == "uncertain")
+            rec["qualified"] = bool(ok)                    # qualified = may reach his agenda (kino_friends.first reads it)
             if ok:
                 R["qualified"] += 1
+                v["_klass"] = kl
                 try:
                     oid, st, ev = (to_income or _to_income)(p, v, now)
                     rec.update({"opp": oid, "income_status": st, "ev_usd": ev, "contact": p.get("contact") or p.get("who"),
@@ -532,7 +720,9 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                         R["acted"] += 1
                 except Exception as e:
                     rec["income_status"] = "error: %s" % str(e)[:80]
-                _log("LEAD %s %s %s -> %s | %s" % (p["fresh"], v.get("level"), p["url"], rec.get("income_status"), rec["why"][:90]))
+            if kl in ("confirmed_hot", "confirmed_warm", "uncertain"):
+                _log("LEAD %s %s %s %s -> %s | %s | %s" % (kl, p["fresh"], v.get("intent"), p["url"], rec.get("income_status", "-"),
+                                                       why, rec["why"][:90]))
 
     def f(d):
         M, Q = d.setdefault("markets", {}), d.setdefault("qstats", {})
@@ -573,7 +763,8 @@ def asked_lead(url, store=None):
     if not url:
         return None
     r = (_j(store)["leads"]).get(url) or {}
-    if r.get("qualified") and r.get("who") and r.get("where") in ("bluesky", "mastodon"):
+    if (r.get("qualified") and str(r.get("klass") or "").startswith("confirmed") and r.get("who")
+            and r.get("where") in ("bluesky", "mastodon")):       # 12-19 (owner): uncertain never opens a door
         return r["who"], r["where"]
     return None
 

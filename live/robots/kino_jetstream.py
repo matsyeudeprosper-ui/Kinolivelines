@@ -45,6 +45,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 STORE = os.path.join(HERE, "kino_jetstream.json")             # anchors, learned examples, cursor
 STATS = os.path.join(HERE, "kino_jetstream_stats.json")       # hourly counters (7 days) + live health
+MODEL = os.path.join(HERE, "kino_jetstream_model.npz")        # 12-19: the live classifiers + threshold (validation reads it)
+SAMPLE = os.path.join(HERE, "kino_jetstream_sample.json")     # 12-19: random stream posts + filter verdicts (local only, audits)
 LOG = os.path.join(HERE, "kino_jetstream.log")
 OFF = os.path.join(HERE, "JETSTREAM_OFF.flag")               # pause (it stays connected=no: reader stops too)
 WORKERS = os.path.join(HERE, "workers")
@@ -79,6 +81,8 @@ _FSCORES = collections.deque(maxlen=5000)
 _LIVE = {"t0": time.time(), "connected": False, "host": "", "cursor": 0, "reconnects": 0, "thr": None, "busy_slow": 0,
          "cpu_sys": None, "cpu_proc": None, "rss_mb": None, "lag_s": None, "raw_q": 0, "s2_q": 0, "pend": 0, "err": ""}
 _N = [0]
+SAMPLE_P, SAMPLE_P2, SAMPLE_MAX = 0.002, 0.05, 1500         # ~1 in 500 top-level posts; 1 in 20 the fine model turned down
+_SAMP = {"rand": collections.deque(maxlen=SAMPLE_MAX), "s2_drop": collections.deque(maxlen=500)}
 
 
 def _log(line):
@@ -130,6 +134,16 @@ def _flush_stats():
             H.pop(k, None)
         d["live"] = dict(_LIVE, t=time.time(), thr=_LIVE["thr"])
     _st().update(STATS, f, default=dict)
+    with _LOCK:
+        smp = {k: list(v) for k, v in _SAMP.items()}
+
+    def g(d):                                   # merged with what an earlier run kept, newest SAMPLE_MAX per kind
+        for k, v in smp.items():
+            have = {x.get("url") for x in d.get(k) or []}
+            d[k] = ((d.get(k) or []) + [x for x in v if x.get("url") not in have])[-(SAMPLE_MAX if k == "rand" else 500):]
+        d["t"] = time.time()
+    if any(smp.values()):
+        _st().update(SAMPLE, g, default=dict)
 
 
 # ------------------------------------------------------------------------------------------------ machine
@@ -457,6 +471,51 @@ class Scorer(object):
         self.rebuild()
 
 
+def save_model(sc, thr, path=None):
+    """the live classifiers and the stage-1 threshold they run with -> npz (local; validate_leads.py scores with exactly these)"""
+    try:
+        np = sc.np
+        kw = {"thr": np.array([thr if thr is not None else np.inf]), "min_fine": np.array([MIN_FINE]), "t": np.array([time.time()])}
+        if sc.lr_s is not None:
+            kw["ws"], kw["bs"] = sc.lr_s[0], np.array([sc.lr_s[1]])
+        if sc.lr_f is not None:
+            kw["wf"], kw["bf"] = sc.lr_f[0], np.array([sc.lr_f[1]])
+        tmp = (path or MODEL) + ".tmp.npz"
+        np.savez(tmp, **kw)
+        os.replace(tmp, path or MODEL)
+    except Exception as e:
+        _log("model save failed: %s" % str(e)[:120])
+
+
+def examples(posts, leads):
+    """what his judgement teaches the local model -> (pos, neg) texts.
+    12-19 (owner): only a request his careful read AND the context check CONFIRMED as a paying customer teaches the customer
+    side. A cheap 'help/pay' guess that the careful read turned down is never a positive; 'uncertain' teaches nothing."""
+    pos, neg = [], []
+    for p in posts:
+        r = leads.get(p["url"]) or {}
+        if str(r.get("klass") or "").startswith("confirmed"):
+            pos.append(p["text"])
+        elif r.get("klass") in ("noncommercial", "rejected") or r.get("scan") == "none" or r.get("seller"):
+            neg.append(p["text"])
+    return pos, neg
+
+
+def purge_positives(store=None, leads=None):
+    """12-19: drop every learned customer example that is not a CONFIRMED lead (the old loop let cheap guesses in) -> kept"""
+    ok = {str(r.get("text") or "")[:400] for r in (leads or {}).values() if str(r.get("klass") or "").startswith("confirmed")}
+    out = {}
+
+    def f(d):
+        L = d.setdefault("learned", {"pos": [], "neg": []})
+        before = len(L.get("pos") or [])
+        L["pos"] = [x for x in L.get("pos") or [] if str(x.get("text") or "")[:400] in ok]
+        out.update(before=before, kept=len(L["pos"]), purged_t=time.time())
+        d["purged"] = dict(out)
+    _st().update(store or STORE, f, default=dict)
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ the stream
 def _post_of(m):
     """a Jetstream message -> a top-level post dict, or None (deletes, replies, empty) - structure only, never meaning"""
@@ -579,17 +638,25 @@ def _score_loop(sc):
             _LIVE["thr"] = None
             _log("TRAINED on %d customer / %d other examples + %d stream posts (fine %d)"
                  % (sc.sizes[0], sc.sizes[1], len(sc.bg_s), len(sc.bg_f)))
+            sc.need_save = True
         sc_ = sc.s1(None, X=Xs)
         _bump("scored", len(B))
         _SCORES.extend(float(x) for x in sc_)
         if time.time() - last_thr > 30:
             last_thr = time.time()
             _LIVE["thr"] = _thr(list(_SCORES), S1_RATE)
+            if getattr(sc, "need_save", False) and len(_SCORES) >= 500:
+                sc.need_save = False
+                save_model(sc, _LIVE["thr"])
         thr = _LIVE["thr"] if _LIVE["thr"] is not None else float("inf")
         now = time.time()
         with _LOCK:
             for p, s in zip(B, sc_):
                 _LAT["score_s"].append(round(now - p["posted"], 1))
+                if random.random() < SAMPLE_P:              # what the filters see, to measure what they miss (12-19)
+                    _SAMP["rand"].append({"text": p["text"][:600], "url": p.get("url"), "posted": p["posted"], "lang": p.get("lang"),
+                                          "s1": round(float(s), 4), "thr": None if thr == float("inf") else round(float(thr), 4),
+                                          "pass1": bool(s >= thr)})
                 if s >= thr:
                     p["s1"] = round(float(s), 4)
                     if len(_S2) >= S2_MAX:
@@ -608,6 +675,9 @@ def _score_loop(sc):
                 for p, s in zip(C2, f2):
                     p["s2"] = round(float(s), 4)
                     if s < MIN_FINE:
+                        if random.random() < SAMPLE_P2:
+                            _SAMP["s2_drop"].append({"text": p["text"][:600], "url": p.get("url"), "posted": p["posted"],
+                                                     "lang": p.get("lang"), "s1": p.get("s1"), "s2": p["s2"]})
                         continue
                     _C["s2_pass"] += 1
                     _N[0] += 1
@@ -705,14 +775,10 @@ def forward_once(now=None, hunt=None, handle=None, room=None, sc=None):
     # what he decided teaches the local model (his judgement, not words)
     if hunt is None and sc is not None:
         L = KD._j().get("leads") or {}
-        pos, neg = [], []
         for p in posts:
-            r = L.get(p["url"]) or {}
-            if r.get("qualified") or (r.get("scan") in ("help", "pay") and not r.get("seller")):
-                pos.append(p["text"])
+            if (L.get(p["url"]) or {}).get("scan"):
                 _LAT["judged_s"].append(round(time.time() - p["posted"], 1))
-            elif r.get("scan") == "none" or r.get("seller"):
-                neg.append(p["text"])
+        pos, neg = examples(posts, L)
         try:
             sc.learn(pos[:6], neg[:6])
         except Exception as e:

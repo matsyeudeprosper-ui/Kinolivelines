@@ -42,7 +42,21 @@ POSTS = [post(1, 20, "Need someone to fix my bakery website, the menu page is br
 calls = []
 
 
+CTX_OK = {"genuine_buyer": True, "still_open": True, "contact_ok": True}
+
+
+def ctx_answer(user, verdict=CTX_OK):
+    return [dict(verdict, i=k, why="synthetic") for k in range(1, user.count("ITEM ") + 1)]
+
+
+def fake_ctx(p):                       # the public context, never fetched in a test
+    return {"name": "x", "bio": "", "recent": [], "replies": []}
+
+
 def brain(system, user, model):
+    if "genuine_buyer" in system:
+        calls.append("ctx")
+        return ctx_answer(user)
     calls.append(model)
     n = user.count("POST ")
     if model == "haiku":
@@ -56,8 +70,8 @@ def brain(system, user, model):
     for k in range(1, n + 1):
         blk = user.split("POST %d" % k)[1].split("\n\nPOST ")[0]
         svc = "site_fix" if "website" in blk else "automation"
-        out.append({"i": k, "level": "pay" if "Will pay" in blk else "help", "buyer": "business", "unresolved": True,
-                    "service": svc, "budget_eur": 0, "minutes": 60, "owner_needed": "", "why": "synthetic"})
+        out.append({"i": k, "intent": "hire", "asks": True, "can_pay": "yes" if "Will pay" in blk else "likely", "buyer": "business",
+                    "unresolved": True, "service": svc, "budget_stated": 0, "minutes": 60, "owner_needed": "", "why": "synthetic"})
     return out
 
 
@@ -69,11 +83,11 @@ def to_income(p, v, now):
     return "demand:test%d" % len(got), "lead_act", 3.0
 
 
-R = KD.hunt(now=NOW, readers=[lambda: list(POSTS)], brain=brain, store=STORE, to_income=to_income)
+R = KD.hunt(now=NOW, readers=[lambda: list(POSTS)], brain=brain, store=STORE, to_income=to_income, context=fake_ctx)
 check("one search, 7 read", R["searches"] == 1 and R["read"] == 7)
 check("6 h old and already answered = cold; 10 h old with no answer = still open ('day')", R["cold"] == 1 and R["fresh"] == 6
       and KD._j(STORE)["leads"][POSTS[6]["url"]]["fresh"] == "day")
-check("cheap read first (haiku), real judgement only on maybes (sonnet)", calls == ["haiku", "sonnet"])
+check("cheap read first (haiku), real judgement only on maybes (sonnet), then the context check", calls == ["haiku", "sonnet", "ctx"])
 check("seller + advice never reach the judgement", R["maybe"] == 3)
 check("the hot paying bakery and the n8n post with an email are qualified", R["qualified"] == 2 and len(got) == 2)
 d = KD._j(STORE)
@@ -86,14 +100,14 @@ check("asked_lead knows the qualified Bluesky request", KD.asked_lead(POSTS[0]["
 check("asked_lead ignores the advice post", KD.asked_lead(POSTS[1]["url"], STORE) is None)
 
 calls.clear()
-R2 = KD.hunt(now=NOW + 900, readers=[lambda: list(POSTS)], brain=brain, store=STORE, to_income=to_income)
+R2 = KD.hunt(now=NOW + 900, readers=[lambda: list(POSTS)], brain=brain, store=STORE, to_income=to_income, context=fake_ctx)
 check("second round: nothing judged twice, no model call", R2["new"] == 0 and calls == [])
 
 S2 = os.path.join(T, "refused.json")
-R3 = KD.hunt(now=NOW, readers=[lambda: list(POSTS)], brain=lambda s, u, m: None, store=S2, to_income=to_income)
+R3 = KD.hunt(now=NOW, readers=[lambda: list(POSTS)], brain=lambda s, u, m: None, store=S2, to_income=to_income, context=fake_ctx)
 check("model refused (budget): nothing marked seen, retried next round", R3.get("note") == "scan refused"
       and not KD._j(S2)["seen"])
-R4 = KD.hunt(now=NOW + 49 * 3600, readers=[lambda: list(POSTS)], brain=brain, store=S2, to_income=to_income)
+R4 = KD.hunt(now=NOW + 49 * 3600, readers=[lambda: list(POSTS)], brain=brain, store=S2, to_income=to_income, context=fake_ctx)
 check("12-19: the hunt runs 24/7 (no 48 h stop)", not R4.get("stopped"))
 
 # ---- 12-19 international: his own search plan, markets, language/country/currency
@@ -135,16 +149,18 @@ JP = [post(31, 10, "ホームページが壊れています。直してくれる
 
 
 def brain_intl(system, user, model):
+    if "genuine_buyer" in system:
+        return ctx_answer(user)
     if model == "haiku":
         return [{"i": 1, "level": "pay", "seller": False}]
-    return [{"i": 1, "level": "pay", "buyer": "business", "unresolved": True, "service": "site_fix", "budget_eur": 0, "minutes": 60,
+    return [{"i": 1, "intent": "hire", "asks": True, "can_pay": "yes", "buyer": "business", "unresolved": True, "service": "site_fix", "budget_eur": 0, "minutes": 60,
              "owner_needed": "", "why": "synthetic", "lang": "ja", "country": "JP", "currency": "JPY"}]
 
 
 got.clear()
 gotp = []
 R5 = KD.hunt(now=NOW, readers=[(lambda: list(JP), {"platform": "bluesky", "lang": "ja", "q": "q"})], brain=brain_intl, store=S4,
-             to_income=lambda p, v, now: (gotp.append(dict(p)) or ("demand:jp", "lead_act", 5.0)))
+             to_income=lambda p, v, now: (gotp.append(dict(p)) or ("demand:jp", "lead_act", 5.0)), context=fake_ctx)
 L4 = KD._j(S4)
 check("a Japanese request is qualified like any other", R5["qualified"] == 1)
 check("lead keeps language, country, currency", L4["leads"][JP[0]["url"]].get("lang") == "ja" and L4["leads"][JP[0]["url"]].get("country") == "JP"
@@ -175,9 +191,85 @@ def brain_vent(system, user, model):
 
 gotv = []
 R6 = KD.hunt(now=NOW, readers=[(lambda: list(VENT), {"platform": "bluesky", "lang": "en", "q": "q"})], brain=brain_vent, store=S5,
-             to_income=lambda p, v, now: (gotv.append(1) or ("demand:v", "lead_act", 1.0)))
+             to_income=lambda p, v, now: (gotv.append(1) or ("demand:v", "lead_act", 1.0)), context=fake_ctx)
 check("12-19: a vent (asks false) is judged but never qualified, never on his agenda",
       R6["judged"] == 1 and R6["qualified"] == 0 and not gotv and KD._j(S5)["leads"][VENT[0]["url"]].get("asks") is False)
+
+
+# ---- 12-19 (owner, commercial intelligence): buying intent, classes, context, money kept apart
+def run(verdict, ctx=CTX_OK, ctxf=fake_ctx, mins=10, name="c"):
+    st = os.path.join(T, name + ".json")
+    P = [post(abs(hash(name)) % 10000 + 100, mins, "synthetic request " + name)]
+    gi, cc = [], []
+
+    def b(system, user, model):
+        if "genuine_buyer" in system:
+            cc.append(1)
+            return ctx_answer(user, ctx) if ctx is not None else None
+        if model == "haiku":
+            return [{"i": 1, "level": "help", "seller": False}]
+        return [dict({"i": 1, "buyer": "person", "unresolved": True, "service": "site_fix", "budget_stated": 0, "minutes": 60,
+                      "owner_needed": "", "why": "synthetic", "lang": "en"}, **verdict)]
+    R = KD.hunt(now=NOW, readers=[(lambda: list(P), {"platform": "bluesky", "lang": "en", "q": "q"})], brain=b, store=st,
+                to_income=lambda p, v, now: (gi.append(dict(v)) or ("demand:" + name, "lead_act", 2.0)), context=ctxf)
+    rec = KD._j(st)["leads"][P[0]["url"]]
+    return R, rec, gi, cc, st, P[0]["url"]
+
+
+HIRE = {"intent": "hire", "asks": True, "can_pay": "yes"}
+R, rec, gi, cc, st, u = run(HIRE, name="hot")
+check("a paying request, context fine, fresh -> confirmed_hot, reaches his agenda", rec["klass"] == "confirmed_hot" and gi
+      and rec["qualified"] and R["classes"] == {"confirmed_hot": 1} and KD.asked_lead(u, st))
+R, rec, gi, cc, st, u = run(HIRE, mins=120, name="warm")
+check("same, 2 h old -> confirmed_warm", rec["klass"] == "confirmed_warm" and gi)
+R, rec, gi, cc, st, u = run({"intent": "hire", "can_pay": "yes"}, name="noasks")
+check("asks missing -> never qualified (asks must be true)", not rec["qualified"] and not gi and rec["klass"] == "noncommercial")
+for it in ("donation", "joke", "complaint", "wish", "advice"):
+    R, rec, gi, cc, st, u = run({"intent": it, "asks": True, "can_pay": "unknown"}, name="it_" + it)
+    check("intent %s -> noncommercial, no context check, nothing sent" % it, rec["klass"] == "noncommercial" and not gi and not cc)
+R, rec, gi, cc, st, u = run({"intent": "sell", "asks": True, "can_pay": "yes"}, name="sell")
+check("a seller dressed as a request -> rejected", rec["klass"] == "rejected" and not gi)
+R, rec, gi, cc, st, u = run({"intent": "free_help", "asks": True, "can_pay": "unknown"}, name="free")
+check("a service match without a sign of paying -> uncertain, kept but never on his agenda, no door opened",
+      rec["klass"] == "uncertain" and not gi and not rec["qualified"] and KD.asked_lead(u, st) is None and R["classes"] == {"uncertain": 1})
+R, rec, gi, cc, st, u = run({"intent": "hire", "asks": True, "can_pay": "no"}, name="nopay")
+check("asks for it for free -> noncommercial", rec["klass"] == "noncommercial" and not gi)
+R, rec, gi, cc, st, u = run(HIRE, ctx=dict(CTX_OK, contact_ok=False), name="noctc")
+check("context: contact not welcome -> rejected, nothing sent", rec["klass"] == "rejected" and not gi and rec["ctx"]["contact_ok"] is False)
+R, rec, gi, cc, st, u = run(HIRE, ctx=dict(CTX_OK, still_open=False), name="closed")
+check("context: already filled -> rejected", rec["klass"] == "rejected" and not gi)
+R, rec, gi, cc, st, u = run(HIRE, ctx=dict(CTX_OK, genuine_buyer=None), name="unsure")
+check("context: cannot tell if a real buyer -> uncertain, nothing sent", rec["klass"] == "uncertain" and not gi)
+R, rec, gi, cc, st, u = run(HIRE, ctxf=lambda p: None, name="noread")
+check("context could not be read -> uncertain, no model call wasted, nothing sent", rec["klass"] == "uncertain" and not gi and not cc)
+R, rec, gi, cc, st, u = run(HIRE, ctx=None, name="ctxref")
+check("context check refused -> uncertain, nothing sent", rec["klass"] == "uncertain" and not gi)
+R, rec, gi, cc, st, u = run(dict(HIRE, budget_stated=40, budget_currency="USD"), name="budget")
+check("the customer's stated budget is stored as theirs (amount + currency)", rec["budget_stated"] == 40 and rec["budget_currency"] == "USD")
+check("uncertain stays switched off for outreach", KD.OUTREACH_UNCERTAIN is False)
+
+# _to_income keeps the three numbers apart (fake lead store, nothing written)
+import kino_income as KI          # noqa: E402
+import kino_catalogue as KC       # noqa: E402
+seen_lj, box = [], {"opps": {}, "stats": {}, "days": {}, "totals": {}}
+_m, _ls, _cg = KI._mut, KI._lead_state, KC.get
+KI._mut = lambda f: f(box)
+KI._lead_state = lambda o, v: (seen_lj.append((o, v)) or ("lead_act", {"ev_usd": 1.0}))
+KC.get = lambda k: {"eur": 60.0}
+try:
+    pp = post(90, 10, "synthetic", lang="en")
+    pp["fresh"] = "hot"
+    KD._to_income(pp, dict(HIRE, service="site_fix", budget_stated=30, budget_currency="EUR", minutes=60, _klass="confirmed_hot"), NOW)
+    o, lj = seen_lj[-1]
+    check("money: customer budget 30 EUR, catalogue 60 EUR, he bills 30 (never above their budget) - all kept apart",
+          o["extra"]["customer_budget"] == 30 and o["extra"]["catalogue_eur"] == 60 and abs(lj["budget_usd"] - 32.4) < 0.01
+          and lj["bill_basis"] == "customer_budget" and o["extra"]["klass"] == "confirmed_hot")
+    KD._to_income(dict(pp, url=pp["url"] + "b"), dict(HIRE, service="site_fix", budget_stated=0, minutes=60), NOW)
+    o, lj = seen_lj[-1]
+    check("money: no stated budget -> customer_budget empty, he bills his catalogue price (not 'their budget')",
+          o["extra"]["customer_budget"] is None and lj["bill_basis"] == "catalogue" and abs(lj["budget_usd"] - 64.8) < 0.01)
+finally:
+    KI._mut, KI._lead_state, KC.get = _m, _ls, _cg
 
 print("\n%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)
