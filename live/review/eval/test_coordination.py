@@ -160,6 +160,14 @@ check("doorbell 'once': exactly one ping for his message to dot, subject = tag +
 post("dot", to=["kino"], type_="question", subject="ring again?", body="?")
 KC.round_(now=NOW + 960, store=STORE, ask=ask, repo=KIN, opps={}, bell=lambda s, b: rang.append(s))
 check("doorbell off: no more pings", len(rang) == 1)
+json.dump({"release": True, "dot_doorbell": "on"}, open(CF.GATES, "w"))
+rang2, bf = [], os.path.join(T, "bell.json")
+ms = [{"id": "kino-a", "to": ["dot"], "type": "finding"}, {"id": "kino-b", "to": ["all"], "type": "acknowledgement"},
+      {"id": "kino-c", "to": ["muse"], "type": "finding"}]
+KC.doorbell(ms, send=lambda s_, b_: rang2.append((s_, b_)), rung_file=bf)
+KC.doorbell(ms, send=lambda s_, b_: rang2.append((s_, b_)), rung_file=bf)
+check("doorbell 'on': one empty ping per id ever, none for acknowledgements or others' messages",
+      rang2 == [("[KINO-BRIDGE-DOT] kino-a", "")] and json.load(open(CF.GATES))["dot_doorbell"] == "on")
 try:
     KC.write_files([dict(M[0])], KIN)
     check("a message file is never overwritten", False)

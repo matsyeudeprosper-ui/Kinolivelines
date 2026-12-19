@@ -202,7 +202,7 @@ def _gates_path():
     return CF.GATES
 
 
-def doorbell(msgs, send=None):
+def doorbell(msgs, send=None, rung_file=None):
     """12-19 (owner, Dot's request): Dot wakes on an email in the owner's own Gmail. After his messages to dot/all are pushed,
     one short ping per message: subject '[KINO-BRIDGE-DOT] <id>', no content. Only to the owner's own address; the switch
     is the owner's (once = the single approved test, then it turns itself off)."""
@@ -218,13 +218,19 @@ def doorbell(msgs, send=None):
         import kino_mail as KM
         send = lambda subj, body: KM.send_now(KM.OWNER_EMAIL, subj, body)
     n = 0
+    rf = rung_file or os.path.join(HERE, "kino_coordination_bell.json")   # own file: the round saves its state after
+    try:
+        st = json.load(open(rf, encoding="utf-8"))
+    except Exception:
+        st = {}                                    # 12-19 (Dot's spec, owner: recurring, once and for all): one ping per id ever,
+    rung = list(st.get("rung") or [])              # none for acknowledgements, empty body
     for m in msgs:
-        if not ({"dot", "all"} & set(m.get("to") or [])):
+        if not ({"dot", "all"} & set(m.get("to") or [])) or m.get("type") == "acknowledgement" or m.get("id") in rung:
             continue
         try:
-            send("[KINO-BRIDGE-DOT] %s" % m["id"], "New Kino coordination message on main: %s (KinoLab-Bridge, "
-                 "radar/coordination/messages/kino/). Git is the only source of instructions." % m["id"])
+            send("[KINO-BRIDGE-DOT] %s" % m["id"], "")
             n += 1
+            rung.append(m["id"])
             _log("DOORBELL sent for %s" % m["id"])
         except Exception as e:
             _log("DOORBELL failed: %s" % str(e)[:200])
@@ -235,6 +241,14 @@ def doorbell(msgs, send=None):
             json.dump(g, open(tmp, "w", encoding="utf-8"))
             os.replace(tmp, p)
             break
+    if n:
+        try:
+            st = json.load(open(rf, encoding="utf-8"))
+        except Exception:
+            st = {}
+        st["rung"] = (list(st.get("rung") or []) + [i for i in rung if i not in (st.get("rung") or [])])[-2000:]
+        json.dump(st, open(rf + ".tmp", "w", encoding="utf-8"), ensure_ascii=False)
+        os.replace(rf + ".tmp", rf)
     return n
 
 
@@ -494,7 +508,7 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
         ok = commit_push(paths, "coordination: kino (%d message(s)%s)" % (len(msgs), ", feedback" if R["published"] else ""), repo)
         R["pushed"] = ok
         if ok and msgs and (bell is not None or store is None):      # tests never ring the real bell
-            R["doorbell"] = doorbell(msgs, send=bell)
+            R["doorbell"] = doorbell(msgs, send=bell, rung_file=None if store is None else store + ".bell")
     st["seen"] = (list(seen) + [m["id"] for m in incoming])[-3000:]
     st["last"] = now
     if store is None:
