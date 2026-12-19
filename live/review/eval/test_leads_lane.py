@@ -79,7 +79,9 @@ KI._j = lambda: {"opps": OPPS}
 items = KI.act_items(now=T0)
 ids = [x["id"] for x in items]
 check("more than 3 offers a day", len(items) == KI.APPLY_PER_DAY - 1 and KI.APPLY_PER_DAY >= 20)
-check("one per person: the person's best request only", "o50" in ids and "o1" not in ids)
-check("no second offer to someone offered this week", "o52" not in ids)
+check("same person, several requests: all may go (no person limit)", KI.PERSON_DAYS == 0 and "o50" in ids and "o52" in ids)
+KI.PERSON_DAYS = 7
+ids7 = [x["id"] for x in KI.act_items(now=T0)]
+check("with a person limit set: their best request only", "o50" in ids7 and "o1" not in ids7 and "o52" not in ids7)
 print("%d/%d PASS" % (ok, ok + fail))
 sys.exit(1 if fail else 0)

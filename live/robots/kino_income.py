@@ -834,7 +834,9 @@ LEAD_FRESH_D = 10                                         # an unanswered public
 APPLY_PER_DAY = 30                                        # offers to public requests a day. 12-18 owner: "as many as possible. 3 is
                                                           # less, we need to go strong, we will slow down later. However not many
                                                           # offer per person" (was 3) - the person limit is PERSON_DAYS below
-PERSON_DAYS = 7                                           # one offer per person in this many days (any request of theirs)
+PERSON_DAYS = 0                                           # one offer per person in this many days; 0 = no person limit (12-18 late,
+                                                          # owner: "If there's capacity let Kino pick up more work from the same
+                                                          # user even.. in the end we need more money") - each request answered once
 LEAD_BATCH = 10
 
 
@@ -1062,8 +1064,8 @@ def act_items(n=APPLY_PER_DAY, now=None):
     _pk = lambda o: str((o.get("extra") or {}).get("contact") or (o.get("extra") or {}).get("author") or "").strip().lower()
     _had = {_pk(o) for o in d["opps"].values() if o.get("status") in ("applied", "answered", "won", "lost")
             and now - float(o.get("applied") or o.get("first") or 0) < PERSON_DAYS * 86400} - {""}
-    _pick = []
-    for o in rows:                                        # 12-18: not many offers per person - one per person per PERSON_DAYS
+    _pick = [] if PERSON_DAYS > 0 else list(rows)
+    for o in (rows if PERSON_DAYS > 0 else []):                                        # 12-18: not many offers per person - one per person per PERSON_DAYS
         k = _pk(o)
         if k and k in _had:
             continue

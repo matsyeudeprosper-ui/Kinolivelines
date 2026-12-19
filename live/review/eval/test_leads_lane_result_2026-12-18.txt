@@ -17,6 +17,6 @@ PASS not within the 2 min breath
 PASS leads own ceiling reached -> waits
 PASS daytime, room open: the lead is still first
 PASS more than 3 offers a day
-PASS one per person: the person's best request only
-PASS no second offer to someone offered this week
+PASS same person, several requests: all may go (no person limit)
+PASS with a person limit set: their best request only
 21/21 PASS
