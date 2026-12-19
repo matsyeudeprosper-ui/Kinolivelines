@@ -129,6 +129,15 @@ NS.update(_rc=lambda: types.SimpleNamespace(W=None), DIR=T)
 check("image teammate: found only when someone offers the realistic-image type",
       DL.image_mate({"muse": {"task_types": [{"type": DL.IMAGE_TYPE}]}}) and
       not DL.image_mate({"dot": {"task_types": [{"type": "visual_brief"}]}}))
+_c2 = {"muse": {"task_types": [{"type": "image_creation_editing", "est_turnaround_min": 10}], "workload": {"open": 0}, "max_parallel": 2},
+       "dot": {"task_types": [{"type": "image_generation", "est_turnaround_min": 10}], "workload": {"open": 0}, "max_parallel": 2}}
+_PK = os.path.join(T, "pick.json")
+_p1 = DL.image_pick(_c2, path=_PK)
+_orig_mut(lambda d: d["jobs"].setdefault("jx", {"to": _p1[0], "type": _p1[1], "t": time.time(), "status": "running"}), _PK)
+_p2 = DL.image_pick(_c2, path=_PK)
+check("picture maker: either name counts, a tie goes to whoever made fewer, with their own type name",
+      DL.image_mate({"dot": {"task_types": [{"type": "image_generation"}]}}) and _p1[0] != _p2[0]
+      and dict([_p1, _p2]) == {"muse": "image_creation_editing", "dot": "image_generation"})
 job("j5", status="running", t=time.time() - 1300)
 DL.set_fallback("j5", "a mug on a desk", "en")
 job("j7", status="running", t=time.time() - 60)

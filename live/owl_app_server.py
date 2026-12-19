@@ -18050,9 +18050,10 @@ def _team_image(cid, uid, subject, lang):
     try:
         import kino_delegate as _KDg
         import kino_coordination as _KCo
-        if not _KDg.image_mate(_KDg.capabilities(_KCo._bridge())):
+        _to, _tt = _KDg.image_pick(_KDg.capabilities(_KCo._bridge()))
+        if not _to:
             return False
-        r = _KCo.chat_job({"task_type": _KDg.IMAGE_TYPE, "deadline_hours": 1.0,
+        r = _KCo.chat_job({"task_type": _tt, "to": _to, "deadline_hours": 1.0,
                            "brief": "A photo-realistic image - it must look like a real photograph, not an illustration or a "
                                     "drawing (unless the scene itself says otherwise): %s. Deliver one finished image file "
                                     "(PNG or JPG), at least 1024 px." % subject}, cid, uid)

@@ -844,13 +844,32 @@ def chat_open(cid, path=None):
 
 
 IMAGE_TYPE = "image_creation_editing"
+IMAGE_TYPES = ("image_creation_editing", "image_generation")   # 12-19: Muse and Dot name it differently in their documents
 IMAGE_LATE_S = 1200                # 12-19 (owner: real image by default, his own drawing as the fallback): after 20 min, he draws
 
 
 def image_mate(caps):
     """the teammate types list for a realistic picture -> True when someone offers it"""
-    return any(IMAGE_TYPE in [t["type"] for t in c.get("task_types") or []] for a, c in caps.items()
+    return any(set(IMAGE_TYPES) & {t["type"] for t in c.get("task_types") or []} for a, c in caps.items()
                if a != ME and a not in CHAT_NOT and not c.get("why_not"))
+
+
+def image_pick(caps, now=None, path=None):
+    """-> (agent, their type name) for a realistic picture: the best MEASURED across everyone who makes them (completion,
+    quality, turnaround - route()), whatever each calls it; (None, why) when nobody can"""
+    caps = {a: c for a, c in caps.items() if a not in CHAT_NOT}
+    st = _load(path)
+    best, why = None, "nobody makes realistic pictures"
+    for tt in IMAGE_TYPES:
+        r = route(tt, caps, st, now, deadline_h=1.0)
+        for o in r["options"]:
+            if o.get("score") is not None and o["to"] != "local":
+                # a tie (nobody measured yet) goes to whoever made fewer pictures, so both get measured
+                n = sum(1 for j in st["jobs"].values() if j.get("to") == o["to"] and j.get("type") in IMAGE_TYPES)
+                k = (o["score"], -n)
+                if best is None or k > best[2]:
+                    best = (o["to"], tt, k)
+    return (best[0], best[1]) if best else (None, why)
 
 
 def set_fallback(jid, subject, lang, path=None):
