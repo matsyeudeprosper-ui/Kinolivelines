@@ -222,6 +222,8 @@ def _due(p, led, now):
     if not r:
         return True
     sc = r.get("source_check") or {}
+    if sc.get("status") == "unread":
+        return True                                  # 12-19: his reading was refused (hour full of people's work) - next round
     return (sc.get("status") in ("blocked", "error", "unread") and int(sc.get("tries") or 1) < RECHECK_TRIES
             and now - float(sc.get("at") or 0) > RECHECK_S)
 
@@ -233,7 +235,7 @@ def _settle(settled, now, store=None):
     def f(d):
         for p, kl, why, sc in settled:
             old = (d["leads"].get(p["url"]) or {}).get("source_check") or {}
-            sc["tries"] = int(old.get("tries") or 0) + 1
+            sc["tries"] = int(old.get("tries") or 0) + (sc.get("status") != "unread")   # a refusal is not the source's fault
             d["leads"][p["url"]] = {"url": p["url"], "src": p["src"], "where": p["where"], "who": p.get("who"), "q": p.get("q"),
                                     "text": str(p.get("text") or "")[:600], "posted": p.get("posted"), "found": now, "via": "radar",
                                     "lang": p.get("lang") or "", "radar_by": p["radar_by"], "radar_url": p.get("radar_url"),
