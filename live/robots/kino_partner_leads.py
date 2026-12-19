@@ -7,6 +7,9 @@
           careful read (intent, asks, can_pay, budget), context check, class. Deduplicated by the original post URL
           (Bluesky links become the at:// id the stream and the search use), across both files and against everything
           the hunt has already seen.
+  source: 12-19 (owner) every lead is first checked AT ITS SOURCE by kino_source_check (any public site, robots.txt obeyed,
+          no login): request, date, still open, contact way. Unreadable = never verified (uncertain, retried 3x / 6 h).
+          The radars' own evidence is kept as written (radar_evidence), apart from his check (source_check).
   send  : NONE. A radar lead is judged, classed and counted; it never reaches his agenda while RADAR_OUTREACH is False
           (kino_demand) - owner/Dot 12-19: "No outreach".
 """
@@ -116,6 +119,11 @@ def to_post(by, x, get=None):
          "radar_url": str(url0)}
     if email:
         p["contact"] = email
+    # 12-19 (owner): "preserve the evidence supplied by Dot and Muse" - kept as they wrote it, apart from Kino's own check
+    p["radar_evidence"] = {by: {k: (v if isinstance(v, (int, float, bool)) or v is None else str(v)[:600])
+                                for k, v in x.items() if k not in ("exact_request", "text")}}
+    p["claimed_date"] = str(x.get("published_at") or x.get("posted") or "")[:40]
+    p["claimed_contact"] = contact[:200]
     if str(x.get("priority") or "").upper() == "STILL_OPEN" or x.get("open_evidence"):
         p["open_board"] = True                     # a radar that checked it is still open: kept up to 3 days
     return p
@@ -138,6 +146,7 @@ def read(get=None):
                 continue
             if p["url"] in out:
                 out[p["url"]]["radar_by"] = sorted(set(out[p["url"]]["radar_by"] + [by]))
+                out[p["url"]]["radar_evidence"].update(p["radar_evidence"])
             else:
                 out[p["url"]] = p
     return list(out.values())
@@ -152,6 +161,8 @@ def verdicts(leads):
         out.append({"url": r.get("radar_url") or u, "found_by": r.get("radar_by") or [], "kino_class": r.get("klass") or
                     ("not a request (cheap read)" if r.get("scan") and not r.get("level") else "pending"),
                     "why": str(r.get("klass_why") or r.get("why") or "")[:160], "intent": r.get("intent"),
+                    "source": {k: (r.get("source_check") or {}).get(k) for k in ("status", "found", "published", "still_open",
+                                                                                   "contact_method", "contact_ok")},
                     "judged_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(float(r.get("found") or 0)))})
     return sorted(out, key=lambda v: v["judged_at"])
 
@@ -199,20 +210,77 @@ def _save(**kw):
     os.replace(tmp, STATE)
 
 
-def round_(now=None):
-    """pull, read both radars, judge the new ones through his hunt (no outreach), write his verdicts back"""
+CHECK_MAX = 12                   # pages checked at their source per round (one site is read at most every few seconds)
+RECHECK_S = 6 * 3600             # a source that could not be read is tried again after this, at most RECHECK_TRIES times
+RECHECK_TRIES = 3
+
+
+def _due(p, led, now):
+    """a radar lead not judged yet, or one whose source could not be read and may be tried again"""
+    r = led.get(p["url"])
+    if not r:
+        return True
+    sc = r.get("source_check") or {}
+    return (sc.get("status") in ("blocked", "error", "unread") and int(sc.get("tries") or 1) < RECHECK_TRIES
+            and now - float(sc.get("at") or 0) > RECHECK_S)
+
+
+def _settle(settled, now, store=None):
+    """leads his source check closed without a judgement (not readable / removed / not on the page) -> the ONE ledger"""
     import kino_demand as KD
+
+    def f(d):
+        for p, kl, why, sc in settled:
+            old = (d["leads"].get(p["url"]) or {}).get("source_check") or {}
+            sc["tries"] = int(old.get("tries") or 0) + 1
+            d["leads"][p["url"]] = {"url": p["url"], "src": p["src"], "where": p["where"], "who": p.get("who"), "q": p.get("q"),
+                                    "text": str(p.get("text") or "")[:600], "posted": p.get("posted"), "found": now, "via": "radar",
+                                    "lang": p.get("lang") or "", "radar_by": p["radar_by"], "radar_url": p.get("radar_url"),
+                                    "radar_evidence": p.get("radar_evidence") or {}, "source_check": sc, "klass": kl,
+                                    "klass_why": why, "qualified": False}
+            if sc.get("status") not in ("blocked", "error", "unread") or sc["tries"] >= RECHECK_TRIES:
+                d["seen"][p["url"]] = now                  # settled for good; an unreadable one waits for its retry
+    KD._mut(f, store)
+
+
+def _context(p):
+    """what the hunt's context check reads: the platform's own context where there is one + the source page he fetched"""
+    import kino_demand as KD
+    base = KD.context_of(p) if p.get("where") in ("bluesky", "mastodon", "n8n") else None
+    sc = p.get("_ctx")
+    if isinstance(base, dict) and isinstance(sc, dict):
+        base.update(page=sc.get("page"), source_check=sc.get("source_check"))
+        return base
+    return base if isinstance(base, dict) else sc
+
+
+def round_(now=None, brain=None, opener=None, store=None):
+    """pull, read both radars, check each new lead AT ITS SOURCE, judge the readable ones through his hunt (no outreach),
+    write his verdicts back"""
+    import kino_demand as KD
+    import kino_source_check as SC
     now = now or time.time()
     pull()
     posts = read()
-    R = {"radar_posts": len(posts)}
-    if posts:
-        R = KD.hunt(now=now, readers=[(lambda: list(posts), {"platform": "radar", "lang": "", "q": "radar"})], tag="radar")
-        _log("ROUND %d radar leads (dot %d, muse %d) -> new %s, classes %s" % (
-            len(posts), sum("dot" in p["radar_by"] for p in posts), sum("muse" in p["radar_by"] for p in posts),
-            R.get("new"), R.get("classes")))
+    led = KD._j(store).get("leads") or {}
+    due = [p for p in posts if _due(p, led, now)][:CHECK_MAX]
+    R = {"radar_posts": len(posts), "due": len(due)}
+    if due:
+        ready, settled = SC.check(due, brain=brain, opener=opener, now=now)
+        if settled:
+            _settle(settled, now, store)
+        for p in ready:                                    # a re-check may run the hunt again for this url
+            if p["url"] in (KD._j(store).get("seen") or {}):
+                KD._mut(lambda d, u=p["url"]: d["seen"].pop(u, None), store)
+        R["source"] = {"read": len(ready), "settled": [k for _, k, _, _ in settled]}
+        if ready:
+            R.update(KD.hunt(now=now, readers=[(lambda: list(ready), {"platform": "radar", "lang": "", "q": "radar"})],
+                             brain=brain, store=store, tag="radar", context=_context))
+        _log("ROUND %d radar leads (dot %d, muse %d), %d due -> at source: %d read, settled %s; judged new %s, classes %s" % (
+            len(posts), sum("dot" in p["radar_by"] for p in posts), sum("muse" in p["radar_by"] for p in posts), len(due),
+            len(ready), R["source"]["settled"], R.get("new"), R.get("classes")))
     try:
-        push_verdicts(KD._j().get("leads") or {}, now)
+        push_verdicts(KD._j(store).get("leads") or {}, now)
     except Exception as e:
         _log("verdicts: %s" % str(e)[:150])
     _save(last=now, last_n=len(posts))

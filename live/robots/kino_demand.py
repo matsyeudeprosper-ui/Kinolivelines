@@ -342,7 +342,9 @@ def check_context(cands, brain=None, fetch=None):
                          c.get("bio") or "-", c.get("followers"), c.get("posts"), " | topic CLOSED" if c.get("closed") else "",
                          "\n".join("- " + t for t in c.get("recent") or []) or "-",
                          "\n".join("- %s%s: %s" % (r["who"], " (the author)" if r.get("author") else "", r["text"])
-                                   for r in c.get("replies") or []) or "- none"))
+                                   for r in c.get("replies") or []) or "- none")
+                     + ("\nTHE SOURCE PAGE, FETCHED NOW (%s):\n%s" % (json.dumps(c.get("source_check") or {}, ensure_ascii=False)[:300],
+                                                                 str(c["page"])[:2500]) if c.get("page") else ""))
     if not items:
         return {}
     res = (brain or _ask)(CTX_SYS, "\n\n".join(items), "sonnet")
@@ -657,7 +659,8 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                           "scan": s.get("level"), "seller": bool(s.get("seller")), "lang": p.get("lang") or "",
                           "qid": p.get("qid") or ""}
         if p.get("radar_by"):
-            recs[p["url"]].update(radar_by=p["radar_by"], radar_url=p.get("radar_url") or p["url"])
+            recs[p["url"]].update(radar_by=p["radar_by"], radar_url=p.get("radar_url") or p["url"],
+                                  radar_evidence=p.get("radar_evidence") or {}, source_check=p.get("source_check") or {})
     if qv is None:
         _log("ROUND qualify got no answer - %d maybes kept unjudged" % len(maybe))
         R["note"] = "qualify refused"
@@ -708,6 +711,8 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                     rec["ctx_why"] = str(c.get("why") or "")[:200]
         for p, v, rec in judged:
             kl, why = classify(v, rec.get("ctx"), p["fresh"], p["channel"], p.get("contact"))
+            if p.get("cap_uncertain") and kl.startswith("confirmed"):
+                kl, why = "uncertain", p["cap_uncertain"]   # 12-19: a fact the source could not confirm is never 'verified'
             rec["klass"], rec["klass_why"] = kl, why
             R["classes"][kl] = R["classes"].get(kl, 0) + 1
             ok = kl.startswith("confirmed") or (OUTREACH_UNCERTAIN and kl == "uncertain")
