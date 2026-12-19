@@ -166,8 +166,8 @@ ms = [{"id": "kino-a", "to": ["dot"], "type": "finding"}, {"id": "kino-b", "to":
       {"id": "kino-c", "to": ["muse"], "type": "finding"}]
 KC.doorbell(ms, send=lambda s_, b_: rang2.append((s_, b_)), rung_file=bf)
 KC.doorbell(ms, send=lambda s_, b_: rang2.append((s_, b_)), rung_file=bf)
-check("doorbell 'on': one empty ping per id ever, none for acknowledgements or others' messages",
-      rang2 == [("[KINO-BRIDGE-DOT] kino-a", "")] and json.load(open(CF.GATES))["dot_doorbell"] == "on")
+check("doorbell 'on': one ping per id ever (body = the id only, so Resend takes it), none for acknowledgements or others' messages",
+      rang2 == [("[KINO-BRIDGE-DOT] kino-a", "kino-a")] and json.load(open(CF.GATES))["dot_doorbell"] == "on")
 try:
     KC.write_files([dict(M[0])], KIN)
     check("a message file is never overwritten", False)

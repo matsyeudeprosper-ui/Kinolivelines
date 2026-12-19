@@ -250,7 +250,8 @@ def doorbell(msgs, send=None, rung_file=None):
         if not ({"dot", "all"} & set(m.get("to") or [])) or m.get("type") == "acknowledgement" or m.get("id") in rung:
             continue
         try:
-            send("[KINO-BRIDGE-DOT] %s" % m["id"], "")
+            # 12-19 (Dot): an empty body is refused by Resend -> Gmail fallback -> wrong From; the id is the only content
+            send("[KINO-BRIDGE-DOT] %s" % m["id"], m["id"])
             n += 1
             rung.append(m["id"])
             _log("DOORBELL sent for %s" % m["id"])
