@@ -75,12 +75,21 @@ def immediate(r):
     ch = r.get("channel") or {"bluesky": "bsky_reply", "mastodon": "fedi_reply"}.get(r.get("where"), "")
     if ch in ("bsky_reply", "fedi_reply") and ctx.get("contact_ok") is True and r.get("where") in OWN_ACCOUNTS:
         return "public_reply", r.get("url")
-    if ch == "email" and "@" in str(r.get("contact") or ""):
-        return "email", r["contact"]                                   # printed in the post itself
-    if sc.get("status") == "ok" and sc.get("contact_ok") is True and sc.get("contact_method") in ("email", "form", "apply_link") \
-            and str(sc.get("contact_detail") or "").strip():
-        return sc["contact_method"], sc["contact_detail"]              # printed on the source page, checked there
+    if ch == "email" and "@" in str(r.get("contact") or "") and not r.get("radar_by"):
+        return "email", r["contact"]                                   # printed in the post itself (his own find)
+    det = str(sc.get("contact_detail") or "").strip()
+    if sc.get("status") == "ok" and sc.get("contact_ok") is True and (
+            (sc.get("contact_method") == "email" and "@" in det and " " not in det)
+            or (sc.get("contact_method") in ("form", "apply_link") and det.startswith(("http://", "https://"))
+                and _host(det) != _host(r.get("radar_url") or r.get("url")))):     # the board's own form needs an account there
+        return sc["contact_method"], det                               # printed on the source page, checked there
+    # 12-19: "log in and send a proposal" on a board where he has no account is not a door he can use -> research
     return None
+
+
+def _host(u):
+    h = (urllib.parse.urlparse(str(u or "")).hostname or "").lower()
+    return h[4:] if h.startswith("www.") else h
 
 
 def bucket(r):
@@ -206,10 +215,10 @@ def research(r, ask=None, opener=None, search=None):
                 if pg:
                     ev.append(pg)
                     trail.append(("read: " if pg["ok"] else "not readable: ") + u[:120])
-    return verify(done or {}, ev, n, trail)
+    return verify(done or {}, ev, n, trail, _host(r.get("radar_url") or r.get("url")))
 
 
-def verify(d, ev, n, trail):
+def verify(d, ev, n, trail, board=""):
     """the facts he states are checked against what was actually fetched - no printed proof, no door"""
     base = {"steps": n, "trail": trail[-12:], "business": str(d.get("business") or "")[:120],
             "evidence": str(d.get("same_buyer_evidence") or "")[:240], "why": str(d.get("why") or "")[:200]}
@@ -228,6 +237,8 @@ def verify(d, ev, n, trail):
         if mail not in page["raw"].lower():
             return dict(base, state="unreachable", why="that email is not printed on the page (never guessed)")
     elif ch in ("form", "apply_link"):
+        if board and _host(det) == board:
+            return dict(base, state="unreachable", why="the job board's own form needs an account there")
         if not det.startswith(("http://", "https://")) or not (det in page["raw"] or any(det in l for l in page["links"])
                                                               or det.rstrip("/") == page["url"].rstrip("/")):
             return dict(base, state="unreachable", why="that link is not on the page")
@@ -272,6 +283,9 @@ def round_(now=None, store=None, ask=None, opener=None, search=None, per_round=P
         if len(done) >= per_round:
             break
         rc = research(r, ask, opener, search)
+        if rc.get("retry"):                          # his reading was refused (hour full of people's work): next round
+            _log("REACH %s waits: reading refused" % u[:90])
+            continue
         rc.update(at=now, tries=int((r.get("reach") or {}).get("tries") or 0) + (0 if rc.pop("retry", False) else 1))
         marks[u] = rc
         done.append(u)

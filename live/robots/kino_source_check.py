@@ -349,6 +349,9 @@ def check(posts, brain=None, opener=None, now=None):
             sc["still_open"] = False
         if sc["contact_method"] == "email" and sc["contact_detail"] and "@" in sc["contact_detail"]:
             p["contact"], p["channel"] = sc["contact_detail"], "email"
+        elif p.get("channel") == "email":                  # the radar's address is not on the page: kept as its claim only
+            p.pop("contact", None)                         # (radar_evidence / claimed_contact) - contact discovery checks it
+            p["channel"] = ""
         p["_ctx"] = {"name": sc["author"] or p.get("who") or "?", "bio": "", "followers": None, "posts": None, "recent": [],
                      "replies": [], "closed": sc["still_open"] is False, "page": (f.get("text") or "")[:2500],
                      "source_check": {k2: sc[k2] for k2 in ("still_open", "contact_method", "contact_ok", "why")}}

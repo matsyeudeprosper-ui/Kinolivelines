@@ -133,5 +133,19 @@ CF.round_(now=NOW + 50 * 3600, store=STORE, ask=ask, opener=opener, search=searc
 D = KD._j(STORE)["leads"]
 check("unreachable retried at most twice", int(D["https://jobs.example/p/3"]["reach"]["tries"]) == 2)
 check("per-round cap respected", CF.round_(now=NOW, store=os.path.join(T, "empty.json"), ask=ask, opener=opener)["researched"] == 0)
+check("a radar's email (not seen on the page by him) is never 'contactable'", CF.immediate(L("u", radar_by=["muse"], channel="email",
+      contact="a@b.example", source_check={"status": "ok", "contact_ok": True, "contact_method": "apply_link",
+                                           "contact_detail": "Login to your account and send a proposal"})) is None)
+check("his own find with the email in the post stays contactable", CF.immediate(L("u", channel="email", contact="a@b.example"))
+      == ("email", "a@b.example"))
+check("the board's own apply page (needs an account there) is not 'contactable'", CF.immediate(L("https://jobs.example/p/9",
+      radar_url="https://www.jobs.example/p/9", source_check={"status": "ok", "contact_ok": True, "contact_method": "apply_link",
+                                                              "contact_detail": "https://jobs.example/p/9"})) is None)
+D0 = {"https://jobs.example/p/10": L("https://jobs.example/p/10", klass="confirmed_hot")}
+S2 = os.path.join(T, "s2.json")
+KD._mut(lambda d: d["leads"].update(D0), S2)
+CF.round_(now=NOW, store=S2, ask=lambda s, u: None, opener=opener, search=search)
+check("a refused reading leaves no verdict: retried next round", not KD._j(S2)["leads"]["https://jobs.example/p/10"].get("reach")
+      and CF.due(KD._j(S2)["leads"], NOW + 60))
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)
