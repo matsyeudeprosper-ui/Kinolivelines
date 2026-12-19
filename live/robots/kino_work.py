@@ -2542,6 +2542,16 @@ def _not_delegated(a, j):
     if not m:
         return "NOT SENT - no such mission (%s). Nothing goes out in anyone's name for a mission that does not exist." % ref[:40]
     who = _to_whom(a, j)
+    if a == "email" and str(m.get("uid") or "") in ("kino", "std", "expenses"):
+        # 2026-12-19 OWNER ("no more asking me for approval to send emails"): an email for one of the OWNER's own missions is
+        # his own business, under kino_mail's checks (pace, no owner name, review) - not a yes to record in his name. Members'
+        # missions keep their recorded authority.
+        try:
+            import kino_mail as _KMo
+            if _KMo.mail_free():
+                return ""
+        except Exception:
+            pass
     try:
         import kino_authority as _KAU
         eur = float(j.get("eur") or j.get("budget_eur") or j.get("price_eur") or 0)
