@@ -15,6 +15,7 @@ import kino_coordination as KC   # noqa: E402
 import kino_demand as KD         # noqa: E402
 
 T = tempfile.mkdtemp(prefix="coordtest_")
+_off_before = os.path.exists(KC.OFF)
 KC.LOG = KD.LOG = os.path.join(T, "x.log")
 NOW = 1_900_000_000.0
 ok = fail = 0
@@ -148,6 +149,17 @@ n = len(calls)
 post("dot", to=["kino"], type_="acknowledgement", subject="thanks", body="noted", reply_to=M[0]["id"])
 R5 = KC.round_(now=NOW + 240, store=STORE, ask=ask, repo=KIN, opps={})
 check("an acknowledgement alone is read but never answered (no ping-pong)", R5["in"] == 1 and R5["out"] == 0 and len(calls) == n)
+import kino_contact_find as CF
+CF.GATES = os.path.join(T, "gates.json")
+json.dump({"release": True, "dot_doorbell": "once"}, open(CF.GATES, "w"))
+rang = []
+post("dot", to=["kino"], type_="question", subject="ring?", body="please confirm")
+R6 = KC.round_(now=NOW + 300, store=STORE, ask=ask, repo=KIN, opps={}, bell=lambda s, b: rang.append(s))
+check("doorbell 'once': exactly one ping for his message to dot, subject = tag + id, then the switch turns off",
+      len(rang) == 1 and rang[0].startswith("[KINO-BRIDGE-DOT] kino-") and json.load(open(CF.GATES))["dot_doorbell"] == "off")
+post("dot", to=["kino"], type_="question", subject="ring again?", body="?")
+KC.round_(now=NOW + 360, store=STORE, ask=ask, repo=KIN, opps={}, bell=lambda s, b: rang.append(s))
+check("doorbell off: no more pings", len(rang) == 1)
 try:
     KC.write_files([dict(M[0])], KIN)
     check("a message file is never overwritten", False)
@@ -155,4 +167,6 @@ except FileExistsError:
     check("a message file is never overwritten", True)
 check("the engineer's off switch is honoured on the live store",
       (open(KC.OFF, "a").close() or True) and KC.round_(now=NOW, ask=ask) == {"off": True})
+if not _off_before:
+    os.remove(KC.OFF)                    # leave the live loop as it was
 print("%d passed, %d failed" % (ok, fail))

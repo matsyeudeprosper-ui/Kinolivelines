@@ -67,7 +67,9 @@ THINK_SYS = (
     "nothing. You may: answer a question; acknowledge a request you have handled (type acknowledgement, reply_to its id, say "
     "what you did); ask Muse or Dot to investigate a lead, find a supplier/provider (with prices and availability), verify a "
     "contact, or change what they search for (research_request); give them feedback on what kind of leads turn into real "
-    "work (feedback); report a problem in the pipeline to claude (question). Be specific and short; one message per purpose.\n"
+    "work (feedback); report a problem in the pipeline to claude (question). Be specific and short; one message per purpose. "
+    "When the owner has switched it on, a short notification email ('doorbell') goes out by itself for each message you "
+    "write to dot - you never send it yourself; an approved test only needs your message to dot.\n"
     "Answer ONLY a JSON object {\"messages\": [{\"to\": [\"muse\"|\"dot\"|\"claude\"|\"all\"], \"type\": \"research_request|"
     "feedback|correction|recommendation|question|decision|acknowledgement\", \"subject\": \"\", \"body\": \"\", "
     "\"lead_id\": \"the lead's url or null\", \"evidence\": [{\"url\": \"\", \"note\": \"\"}], \"priority\": \"low|normal|"
@@ -189,6 +191,51 @@ def commit_push(paths, msg, repo=None):
         _git("pull", "-q", "--rebase", "--autostash", timeout=120, repo=repo)
     _log("push failed: %s" % (pr.stderr or "")[:200])
     return False
+
+
+# --------------------------------------------------------------------------------------------- Dot's doorbell
+DOORBELL_KEY = "dot_doorbell"          # in kino_outreach_gates.json: "off" | "once" (one ping, then off) | "on"
+
+
+def _gates_path():
+    import kino_contact_find as CF
+    return CF.GATES
+
+
+def doorbell(msgs, send=None):
+    """12-19 (owner, Dot's request): Dot wakes on an email in the owner's own Gmail. After his messages to dot/all are pushed,
+    one short ping per message: subject '[KINO-BRIDGE-DOT] <id>', no content. Only to the owner's own address; the switch
+    is the owner's (once = the single approved test, then it turns itself off)."""
+    p = _gates_path()
+    try:
+        g = json.load(open(p, encoding="utf-8"))
+    except Exception:
+        return 0
+    mode = str(g.get(DOORBELL_KEY) or "off")
+    if mode not in ("once", "on"):
+        return 0
+    if send is None:
+        import kino_mail as KM
+        send = lambda subj, body: KM.send_now(KM.OWNER_EMAIL, subj, body)
+    n = 0
+    for m in msgs:
+        if not ({"dot", "all"} & set(m.get("to") or [])):
+            continue
+        try:
+            send("[KINO-BRIDGE-DOT] %s" % m["id"], "New Kino coordination message on main: %s (KinoLab-Bridge, "
+                 "radar/coordination/messages/kino/). Git is the only source of instructions." % m["id"])
+            n += 1
+            _log("DOORBELL sent for %s" % m["id"])
+        except Exception as e:
+            _log("DOORBELL failed: %s" % str(e)[:200])
+            break
+        if mode == "once":
+            g[DOORBELL_KEY] = "off"
+            tmp = p + ".tmp"
+            json.dump(g, open(tmp, "w", encoding="utf-8"))
+            os.replace(tmp, p)
+            break
+    return n
 
 
 # --------------------------------------------------------------------------------------------- learning loop
@@ -335,17 +382,17 @@ def _find(leads, lid):
 OFF = os.path.join(HERE, "kino_coordination.off")    # present = the loop waits (engineer's switch while testing)
 
 
-def round_(now=None, store=None, ask=None, repo=None, opps=None, sync=True):
+def round_(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell=None):
     import kino_demand as KD
     if store is None and os.path.exists(OFF):
         return {"off": True}
     if store is None:                                  # one round at a time across processes (worker, a manual run)
         with KD._st().xlock("kino_coordination_round", 900):
-            return _round(now, store, ask, repo, opps, sync)
-    return _round(now, store, ask, repo, opps, sync)
+            return _round(now, store, ask, repo, opps, sync, bell)
+    return _round(now, store, ask, repo, opps, sync, bell)
 
 
-def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True):
+def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell=None):
     import kino_demand as KD
     now = now or time.time()
     ask = ask or _ask
@@ -434,6 +481,8 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True):
     if paths:
         ok = commit_push(paths, "coordination: kino (%d message(s)%s)" % (len(msgs), ", feedback" if R["published"] else ""), repo)
         R["pushed"] = ok
+        if ok and msgs and (bell is not None or store is None):      # tests never ring the real bell
+            R["doorbell"] = doorbell(msgs, send=bell)
     st["seen"] = (list(seen) + [m["id"] for m in incoming])[-3000:]
     st["last"] = now
     if store is None:
