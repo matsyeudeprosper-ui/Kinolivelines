@@ -18,7 +18,7 @@ def main():
     if os.path.exists(KC.OFF):
         return
     repo = KC._bridge()
-    if KC._git("fetch", "-q", timeout=60, repo=repo).returncode:
+    if KC._git("fetch", "-q", "--no-write-fetch-head", "origin", timeout=60, repo=repo).returncode:
         return
     r = KC._git("ls-tree", "-r", "--name-only", "origin/main", "--", KC.ROOT + "/messages", repo=repo)
     seen = set(KC._state().get("seen") or [])

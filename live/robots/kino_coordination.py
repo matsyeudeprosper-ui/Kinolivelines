@@ -188,7 +188,7 @@ def commit_push(paths, msg, repo=None):
         pr = _git("push", "-q", timeout=120, repo=repo)
         if pr.returncode == 0:
             return True
-        _git("pull", "-q", "--rebase", "--autostash", timeout=120, repo=repo)
+        _git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=repo)
     _log("push failed: %s" % (pr.stderr or "")[:200])
     return False
 
@@ -407,7 +407,7 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
     repo = repo or _bridge()
     st = _state() if store is None else json.load(open(store + ".coord", encoding="utf-8")) if os.path.exists(store + ".coord") else {}
     if sync:
-        r = _git("pull", "-q", "--rebase", "--autostash", timeout=120, repo=repo)
+        r = _git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=repo)
         if r.returncode:
             _log("pull failed: %s" % (r.stderr or "")[:200])
     seen = set(st.get("seen") or [])
