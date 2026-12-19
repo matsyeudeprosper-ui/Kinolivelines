@@ -261,5 +261,33 @@ check("round: nothing new -> no model call (status checks are file reads)", len(
 check("round: the test log stayed in the test folder", not os.path.exists(os.path.join(os.path.dirname(DL.__file__), "kino_delegate.log"))
       or "q/1" not in open(os.path.join(os.path.dirname(DL.__file__), "kino_delegate.log"), encoding="utf-8").read())
 
+# --- 12-19: files in results (Muse's images) ---------------------------------------------------------------------------
+FR = os.path.join(T, "filerepo"); MD = os.path.join(T, "media")
+os.makedirs(os.path.join(FR, "radar", "assets", "alpha")); os.makedirs(os.path.join(FR, "radar", "assets", "beta"))
+def put(rel, data):
+    open(os.path.join(FR, rel), "wb").write(data)
+put("radar/assets/alpha/j1.png", b"\x89PNG\r\n\x1a\n" + b"0" * 100)
+put("radar/assets/alpha/j1.webp", b"RIFF1234WEBP" + b"0" * 50)
+put("radar/assets/alpha/fake.png", b"<svg onload=x>")
+put("radar/assets/alpha/big.jpg", b"\xff\xd8\xff" + b"0" * (DL.MEDIA_MAX + 10))
+put("radar/assets/alpha/x.svg", b"<svg/>")
+put("radar/assets/beta/other.png", b"\x89PNG" + b"0" * 10)
+fs = {"result": {"files": [{"path": "radar/assets/alpha/j1.png", "caption": "bottle"}, {"path": "radar/assets/alpha/j1.webp"},
+                           {"path": "radar/assets/alpha/fake.png"}, {"path": "radar/assets/alpha/big.jpg"},
+                           {"path": "radar/assets/alpha/x.svg"}, {"path": "radar/assets/beta/other.png"},
+                           {"path": "radar/assets/alpha/../beta/other.png"}, {"url": "https://example.org/v.mp4", "caption": "clip"},
+                           {"url": "http://example.org/v.mp4"}]}}
+out = DL.fetch_files(FR, "alpha", "kino-job/1", fs, media=MD)
+kinds = [o["kind"] for o in out]
+check("files: real png + webp copied to his media folder, caption kept",
+      kinds[:2] == ["file", "file"] and os.path.isfile(out[0]["local"]) and out[0]["caption"] == "bottle"
+      and os.path.dirname(out[0]["local"]) == MD and "/" not in os.path.basename(out[0]["local"]))
+check("files: capped at 6, fake content / >2 MB / svg / other agent's folder / ../ refused",
+      len(out) == 6 and kinds[2:] == ["refused"] * 4 and "real" in out[2]["why"] and "2 MB" in out[3]["why"]
+      and "not accepted" in out[4]["why"] and "assets/alpha" in out[5]["why"])
+out2 = DL.fetch_files(FR, "alpha", "j2", {"result": {"files": fs["result"]["files"][6:]}}, media=MD)
+check("files: ../ escape refused, https link kept, http link refused",
+      [o["kind"] for o in out2] == ["refused", "link", "refused"] and out2[1]["url"].startswith("https://"))
+
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

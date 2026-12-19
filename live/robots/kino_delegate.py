@@ -406,6 +406,56 @@ def _clean_result(s):
     return {"summary": summ[:SUMMARY_MAX], "findings": finds, "sources": srcs, "too_long": long_}
 
 
+MEDIA = os.path.join(HERE, "delegated_media")
+MEDIA_MAX = 2 * 1024 * 1024       # 12-19 (owner + Muse): one file in the repo stays small; bigger (video) = a link
+FILES_MAX = 6
+# the file's first bytes must match its name - a picture is a picture (no svg/html: they can carry script)
+MAGIC = {".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8\xff",), ".jpeg": (b"\xff\xd8\xff",), ".gif": (b"GIF8",),
+         ".webp": (b"RIFF",), ".pdf": (b"%PDF",)}
+
+
+def fetch_files(repo, agent, jid, s, media=None):
+    """2026-12-19 (owner: "image jobs actually deliver"): a result may carry files the assistant committed under
+    radar/assets/<agent>/ (pictures, PDFs, max 2 MB each) or links for big files. Each file is checked (its own folder, no
+    path tricks, known type, first bytes match, size) and copied to his own media folder; a link is kept as https only.
+    -> [{"kind": "file", "local", "name", "caption", "bytes"} | {"kind": "link", "url", "caption"} | {"kind": "refused", ...}]"""
+    res = s.get("result") if isinstance(s.get("result"), dict) else {}
+    out, media = [], media or MEDIA
+    base = os.path.realpath(os.path.join(repo, "radar", "assets", agent))
+    for i, x in enumerate((res.get("files") or [])[:FILES_MAX]):
+        if not isinstance(x, dict):
+            continue
+        cap = str(x.get("caption") or x.get("description") or "")[:200]
+        u = str(x.get("url") or "")
+        if u and not x.get("path"):
+            out.append({"kind": "link", "url": u[:400], "caption": cap} if u.startswith("https://")
+                       else {"kind": "refused", "what": u[:120], "why": "only https links"})
+            continue
+        rel = str(x.get("path") or "").replace("\\", "/").lstrip("/")
+        full = os.path.realpath(os.path.join(repo, rel))
+        ext = os.path.splitext(full)[1].lower()
+        why = ("not in radar/assets/%s/" % agent if not full.startswith(base + os.sep) else
+               "type %s not accepted" % (ext or "?") if ext not in MAGIC else
+               "file not found (not pushed?)" if not os.path.isfile(full) else
+               "bigger than 2 MB - send a link" if os.path.getsize(full) > MEDIA_MAX else "")
+        if not why:
+            head = open(full, "rb").read(12)
+            if not any(head.startswith(m) for m in MAGIC[ext]) or (ext == ".webp" and head[8:12] != b"WEBP"):
+                why = "content is not a real %s" % ext
+        if why:
+            out.append({"kind": "refused", "what": rel[:120], "why": why})
+            continue
+        os.makedirs(media, exist_ok=True)
+        dst = os.path.join(media, "%s_%d%s" % (re.sub(r"[^A-Za-z0-9_-]", "", jid)[:60], i, ext))
+        data = open(full, "rb").read()
+        open(dst, "wb").write(data)
+        out.append({"kind": "file", "local": dst, "name": os.path.basename(rel)[:80], "caption": cap, "bytes": len(data)})
+    if out:
+        _log("FILES %s from %s: %s" % (jid, agent, ", ".join("%s%s" % (o["kind"], (" (" + o["why"] + ")") if o.get("why") else "")
+                                                         for o in out)))
+    return out
+
+
 def auto_quality(r):
     """structural quality, no model: findings that carry a source are checkable; prose without sources is not"""
     if not r["findings"] and not r["summary"]:
@@ -435,6 +485,10 @@ def check(repo, now=None, path=None):
                 ch["ack_t"] = now
             if s["status"] in TERMINAL:
                 r = _clean_result(s)
+                try:
+                    r["files"] = fetch_files(repo, j["to"], jid, s)
+                except Exception as e:
+                    r["files"] = [{"kind": "refused", "what": "files", "why": str(e)[:120]}]
                 ch.update(end_t=now, result=r, evidence=[{"url": str(e.get("url") or "")[:400], "note": str(e.get("note") or "")[:200]}
                                                          for e in (s.get("evidence") or []) if isinstance(e, dict)][:8],
                           error=(s.get("error") or {}) if isinstance(s.get("error"), dict) else {"message": str(s.get("error"))[:200]},
