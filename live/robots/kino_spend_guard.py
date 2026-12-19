@@ -125,6 +125,9 @@ def lane_of(src="", tag="", job="", member=False):
     if job == "build":
         return "build"          # 2026-12-09 (owner: "we are building, we should not be limited by that - it's Kino who should"):
                                 # the engineer's evals - plan only, booked apart, never counted in Kino's room (nor limited by it)
+    if tag == "kino_validate.log":
+        return "build"          # 2026-12-19: the engineer's lead-validation runs (review/stream/validation) - they were booked to
+                                # "demand" and ate the live stream's paced share (stream silent 47 min); an eval is build
     if job == "edu":
         return "edu"
     if src.startswith("kino_board:think"):
