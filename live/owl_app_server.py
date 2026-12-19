@@ -18457,6 +18457,11 @@ def _reminder_tick():
                     threading.Thread(target=_reopen, daemon=True).start()   # outside the outbox lock (nested-lock rule)
 
                 def _put(cc, q=q, _gm=_gm, _gf=_gf):
+                    # 2026-12-19 (watch: the same agency report, one rid, landed twice 41 s apart in the owner's chat): a report
+                    # whose delivery id is already in the chat is not written again - it counts as landed, quietly
+                    if q.get("rid") and any(m.get("rid") == q["rid"] for m in (cc.get("msgs") or [])[-40:]):
+                        q["_quiet"] = True
+                        return True
                     _prev = next((m for m in reversed(cc.get("msgs") or []) if m.get("mission") == q["mid"]), None)
                     # 2026-11-22 (watch: the same two machine cards every 2 h): the same options already showing are not shown again
                     _lo = next((m for m in reversed(cc.get("msgs") or []) if m.get("role") == "opts"), None)
