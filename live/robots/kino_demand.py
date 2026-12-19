@@ -237,6 +237,7 @@ CTX_SYS = (
 NONCOM = ("advice", "donation", "complaint", "wish", "joke", "job_ad", "news", "other")
 CLASSES = ("confirmed_hot", "confirmed_warm", "uncertain", "noncommercial", "rejected")
 OUTREACH_UNCERTAIN = False     # 12-19 (owner): uncertain leads never trigger outreach for now - they are kept and counted
+RADAR_OUTREACH = False         # 12-19 (owner/Dot): leads from the partner radars (kino_partner_leads) are judged + counted, never contacted
 
 
 def level_of(v):
@@ -655,6 +656,8 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                           "text": str(p.get("text") or "")[:600], "posted": p.get("posted"), "found": now, "fresh": p["fresh"], "via": tag or "search",
                           "scan": s.get("level"), "seller": bool(s.get("seller")), "lang": p.get("lang") or "",
                           "qid": p.get("qid") or ""}
+        if p.get("radar_by"):
+            recs[p["url"]].update(radar_by=p["radar_by"], radar_url=p.get("radar_url") or p["url"])
     if qv is None:
         _log("ROUND qualify got no answer - %d maybes kept unjudged" % len(maybe))
         R["note"] = "qualify refused"
@@ -708,6 +711,8 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             rec["klass"], rec["klass_why"] = kl, why
             R["classes"][kl] = R["classes"].get(kl, 0) + 1
             ok = kl.startswith("confirmed") or (OUTREACH_UNCERTAIN and kl == "uncertain")
+            if tag == "radar" and not RADAR_OUTREACH:
+                ok = False                                 # a radar lead: his verdict is kept, nobody is contacted
             rec["qualified"] = bool(ok)                    # qualified = may reach his agenda (kino_friends.first reads it)
             if ok:
                 R["qualified"] += 1
@@ -750,7 +755,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         d["seen"] = {u: t for u, t in d["seen"].items() if now - float(t) < SEEN_KEEP_S}
         # 12-19 (the stream reads thousands a day): a post judged NOT a customer is kept only as long as `seen`;
         # qualified leads stay for good (the counts live in markets / rounds)
-        d["leads"] = {u: r for u, r in d["leads"].items() if r.get("qualified") or now - float(r.get("found") or now) < SEEN_KEEP_S}
+        d["leads"] = {u: r for u, r in d["leads"].items() if r.get("qualified") or r.get("radar_by") or now - float(r.get("found") or now) < SEEN_KEEP_S}
         d["rounds"] = (d["rounds"] + [R])[-800:]
     _mut(f, store)
     _log("%s %d searches, %d read, %d fresh, %d new, %d maybe, %d judged, %d qualified, %d to his agenda"
@@ -830,6 +835,11 @@ def loop(first_delay=300):
             sync()
         except Exception as e:
             _log("SYNC failed: %s" % str(e)[:200])
+        try:
+            import kino_partner_leads as PL                # 12-19: Dot + Muse radar files (private Bridge repo), judged, no outreach
+            PL.round_()
+        except Exception as e:
+            _log("RADAR failed: %s" % str(e)[:200])
     KS.periodic("demand", EVERY_S, go, lane="operations", first_delay=first_delay, skip=lambda: os.path.exists(OFF))
 
 
