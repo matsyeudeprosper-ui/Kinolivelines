@@ -59,7 +59,9 @@ def _apply_next(a):
     if a.get("channel") == "fedi_reply":
         return ("apply now: toot with \"url\" = %s (reply from your own server) - %s; ask for an email to send the full offer"
                 % (a.get("url"), who))
-    return "apply now: email to %s (subject = their request) - %s. Read the post first: %s" % (a.get("contact"), who, a.get("url"))
+    # 12-19 (owner yes): a cold email always ends with one plain line - they can reply stop and you will not write again
+    return ("apply now: email to %s (subject = their request) - %s; end with one plain line saying they can reply stop and you "
+            "will not write again. Read the post first: %s" % (a.get("contact"), who, a.get("url")))
 
 
 def _ago(t, now):

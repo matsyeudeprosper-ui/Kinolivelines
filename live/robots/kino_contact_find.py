@@ -14,8 +14,13 @@ links it shows), the request page, a few public web searches (kino_web.search: f
 Every page: plain GET, robots.txt obeyed, no login (kino_source_check.fetch). Research size follows the stakes: hot first,
 more steps for a bigger mission.
 NEVER: a guessed or pattern-built email (an address must be printed on a page he fetched), private-data harvesting (only
-contact points published for business/professional use), a private/direct message as the door, anything sent. The found
-door is recorded; outreach rules are unchanged (RADAR_OUTREACH False, nothing new reaches his agenda from here).
+contact points published for business/professional use), a private/direct message as the door, anything sent from here.
+release (12-19, owner yes to: "outreach on for confirmed hot leads only, through a door Kino verified himself; at most 5 new
+contacts a day, one message per lead, honest, a 'reply stop' line; no emailing clients found on a job board; the hunt's own
+budget"): a confirmed HOT lead whose door he verified (an email printed on the request page or on the business's own page,
+or a public reply where he has an account) goes to his agenda as ONE offer (kino_income lead -> act_items), at most
+RELEASE_PER_DAY a day. A door found off the board needs off_board_ok True (his reading of that site's rules). Forms and
+apply links stay recorded only (no tool of his fills them). He writes the message himself.
 """
 import json
 import os
@@ -31,6 +36,8 @@ TRIES = 2
 KEEP_S = 3 * 86400               # a lead older than this is not researched any more (the request has moved on)
 DOORS = ("email", "form", "apply_link", "public_reply")      # never "dm" / "phone": no unsolicited private messages
 OWN_ACCOUNTS = ("bluesky", "mastodon")                       # where a public reply is a door he can actually use
+RELEASE = True                   # 12-19 owner yes: verified-door hot leads may reach his agenda (False = record only)
+RELEASE_PER_DAY = 5              # new contacts a day from this step (rolling 24 h)
 
 STEP_SYS = (
     "You are Kino. A buyer posted a request you could fulfil, but there is no usable way to answer them yet. Find an "
@@ -46,7 +53,11 @@ STEP_SYS = (
     "{\"done\": {\"found\": true|false, \"channel\": \"email|form|apply_link|public_reply\", \"detail\": \"the address or "
     "link exactly as printed\", \"printed_on\": \"the page address where it is printed\", \"business\": \"who it belongs "
     "to\", \"same_buyer\": true|false|null, \"same_buyer_evidence\": \"what ties it to the author of the request\", "
-    "\"appropriate\": true|false|null, \"why\": \"one short line\"}}")
+    "\"appropriate\": true|false|null, \"off_board_ok\": true|false|null, \"why\": \"one short line\"}}\n"
+    "off_board_ok: may this buyer be contacted at that door about THIS request without breaking the rules of the site where "
+    "the request was posted? true when that site is the buyer's own page, or a public post/forum that does not forbid it; "
+    "false when it is a freelance marketplace or job board whose terms keep client contact on the platform; null if you "
+    "cannot tell.")
 
 
 def _log(line):
@@ -221,7 +232,8 @@ def research(r, ask=None, opener=None, search=None):
 def verify(d, ev, n, trail, board=""):
     """the facts he states are checked against what was actually fetched - no printed proof, no door"""
     base = {"steps": n, "trail": trail[-12:], "business": str(d.get("business") or "")[:120],
-            "evidence": str(d.get("same_buyer_evidence") or "")[:240], "why": str(d.get("why") or "")[:200]}
+            "evidence": str(d.get("same_buyer_evidence") or "")[:240], "why": str(d.get("why") or "")[:200],
+            "off_board_ok": d.get("off_board_ok") if d.get("off_board_ok") in (True, False) else None}
     if not d.get("found"):
         return dict(base, state="unreachable")
     ch, det, on = str(d.get("channel") or ""), str(d.get("detail") or "").strip(), str(d.get("printed_on") or "").strip()
@@ -309,3 +321,58 @@ def summary(leads, now=None):
             b = bucket(r) or ("unreachable" if now - float(r.get("found") or 0) > KEEP_S else "waiting")
             c[b] += 1
     return c
+
+
+# --------------------------------------------------------------------------------------------- release to his agenda
+def releasable(r, now):
+    """-> (channel, contact) when this lead may become ONE offer on his agenda, else None (see the module text)"""
+    if not RELEASE or r.get("klass") != "confirmed_hot" or r.get("qualified") or r.get("opp") or r.get("released"):
+        return None
+    if now - float(r.get("found") or 0) > KEEP_S:
+        return None
+    rc = r.get("reach") or {}
+    ch, det = rc.get("channel"), str(rc.get("detail") or "").strip()
+    if rc.get("state") == "contactable":
+        ch, det = immediate(r) or (None, "")         # re-checked now under today's rules, never a stored mark
+        det = str(det or "").strip()
+        if ch == "public_reply" and r.get("where") in OWN_ACCOUNTS:
+            return ({"bluesky": "bsky_reply", "mastodon": "fedi_reply"}[r["where"]], r.get("who") or "")
+        if ch == "email" and "@" in det and " " not in det:
+            return "email", det                      # printed on the request itself (checked at its source)
+        return None
+    if rc.get("state") == "discovered" and ch == "email" and "@" in det and rc.get("off_board_ok") is True:
+        return "email", det                          # printed on the business's own page; the board's rules allow it
+    return None
+
+
+def release(now=None, store=None, to_income=None, per_day=RELEASE_PER_DAY):
+    import kino_demand as KD
+    now = now or time.time()
+    leads = KD._j(store).get("leads") or {}
+    sent = sum(1 for r in leads.values() if now - float(r.get("released") or 0) < 86400)
+    room = max(0, per_day - sent)
+    cand = [(u, r, d) for u, r in leads.items() for d in [releasable(r, now)] if d]
+    cand.sort(key=lambda x: (-(float(x[1].get("budget_stated") or 0) or float(x[1].get("catalogue_eur") or 0)),
+                             -float(x[1].get("found") or 0)))
+    out = {}
+    for u, r, (ch, contact) in cand[:room]:
+        p = {k: r.get(k) for k in ("src", "where", "text", "who", "posted", "fresh", "lang", "country", "currency")}
+        p.update(url=r.get("radar_url") or r.get("url") or u, title=r.get("title") or "", channel=ch, contact=contact)
+        v = {k: r.get(k) for k in ("level", "buyer", "service", "budget_stated", "budget_currency", "intent", "can_pay",
+                                   "owner_needed", "minutes", "why")}
+        v["_klass"] = r.get("klass")
+        try:
+            oid, st, ev = (to_income or KD._to_income)(p, v, now)
+        except Exception as e:
+            _log("RELEASE %s failed: %s" % (u[:90], str(e)[:120]))
+            continue
+        out[u] = {"qualified": True, "released": now, "opp": oid, "income_status": st, "ev_usd": ev,
+                  "channel": ch, "contact": contact}
+        _log("RELEASE %s %s -> %s %s %s" % (r.get("via") or "", u[:90], ch, contact[:60], st))
+    if out:
+        def f(d):
+            for u, x in out.items():
+                if u in d["leads"]:
+                    d["leads"][u].update(x)
+        KD._mut(f, store)
+    return {"released": len(out), "room": room, "candidates": len(cand)}

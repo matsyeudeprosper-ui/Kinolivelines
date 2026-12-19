@@ -136,7 +136,9 @@ def lane_of(src="", tag="", job="", member=False):
         return "leads"             # 2026-12-18: answering leads - its own dedicated share (leads_usd_day)
     if job and job not in ("fairuse", "media"):
         return "jobs"
-    if src.startswith(("kino_demand:", "kino_jetstream:")):   # 12-19: the live stream (kino_jetstream) is the same hunt, same share
+    if src.startswith(("kino_demand:", "kino_jetstream:", "kino_partner_leads:", "kino_source_check:", "kino_contact_find:")):
+        # 12-19: the live stream, the radar source check and contact research are the same hunt, same share (owner yes 12-19:
+        # they were booked as inner life and refused all day behind the full total, so Muse's hot leads were never researched)
         return "demand"            # 2026-12-18: the commercial demand hunt - its own protected share (demand_usd_day)
     if src.startswith(LEARN):
         return "learn"             # 2026-12-18: his learning from what he lived - its own protected share (learn_usd_day)

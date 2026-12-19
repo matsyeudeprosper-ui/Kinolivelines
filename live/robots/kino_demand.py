@@ -237,7 +237,8 @@ CTX_SYS = (
 NONCOM = ("advice", "donation", "complaint", "wish", "joke", "job_ad", "news", "other")
 CLASSES = ("confirmed_hot", "confirmed_warm", "uncertain", "noncommercial", "rejected")
 OUTREACH_UNCERTAIN = False     # 12-19 (owner): uncertain leads never trigger outreach for now - they are kept and counted
-RADAR_OUTREACH = False         # 12-19 (owner/Dot): leads from the partner radars (kino_partner_leads) are judged + counted, never contacted
+RADAR_OUTREACH = False         # 12-19 (owner/Dot): a radar lead is never offered at judging time (no door he verified yet); since
+                               # 12-19 eve (owner yes) kino_contact_find.release offers a confirmed HOT one once its door is verified
 
 
 def level_of(v):
@@ -847,8 +848,9 @@ def loop(first_delay=300):
         except Exception as e:
             _log("RADAR failed: %s" % str(e)[:200])
         try:
-            import kino_contact_find as CF                 # 12-19 (owner): find an authorised door for confirmed leads (records only)
+            import kino_contact_find as CF                 # 12-19 (owner): find an authorised door for confirmed leads
             CF.round_()
+            CF.release()                                   # 12-19 owner yes: verified-door hot leads -> his agenda, 5/day
         except Exception as e:
             _log("REACH failed: %s" % str(e)[:200])
     KS.periodic("demand", EVERY_S, go, lane="operations", first_delay=first_delay, skip=lambda: os.path.exists(OFF))

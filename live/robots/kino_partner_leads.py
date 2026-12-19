@@ -10,7 +10,8 @@
   source: 12-19 (owner) every lead is first checked AT ITS SOURCE by kino_source_check (any public site, robots.txt obeyed,
           no login): request, date, still open, contact way. Unreadable = never verified (uncertain, retried 3x / 6 h).
           The radars' own evidence is kept as written (radar_evidence), apart from his check (source_check).
-  send  : NONE. A radar lead is judged, classed and counted; it never reaches his agenda while RADAR_OUTREACH is False
+  send  : NONE from here. A radar lead is judged, classed and counted; a confirmed hot one reaches his agenda only through
+          kino_contact_find.release (a door he verified himself, 5/day, never a job board's client off the board)
           (kino_demand) - owner/Dot 12-19: "No outreach".
 """
 import json

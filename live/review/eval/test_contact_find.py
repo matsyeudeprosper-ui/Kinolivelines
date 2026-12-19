@@ -147,5 +147,59 @@ KD._mut(lambda d: d["leads"].update(D0), S2)
 CF.round_(now=NOW, store=S2, ask=lambda s, u: None, opener=opener, search=search)
 check("a refused reading leaves no verdict: retried next round", not KD._j(S2)["leads"]["https://jobs.example/p/10"].get("reach")
       and CF.due(KD._j(S2)["leads"], NOW + 60))
+# ---- release (12-19 owner yes): hot + verified door -> ONE offer on his agenda, 5/day, never a job board's client off it
+def H(u, **kw):
+    return L(u, klass="confirmed_hot", **kw)
+DISC = lambda ok: {"state": "discovered", "channel": "email", "detail": "hi@shop.example", "off_board_ok": ok}   # noqa: E731
+REL = {"https://r.example/ok": H("https://r.example/ok", reach=DISC(True)),
+       "https://r.example/board": H("https://r.example/board", reach=DISC(False)),
+       "https://r.example/unknown": H("https://r.example/unknown", reach=DISC(None)),
+       "https://r.example/warm": L("https://r.example/warm", reach=DISC(True)),
+       "https://r.example/form": H("https://r.example/form", reach={"state": "discovered", "channel": "form",
+                                                                    "detail": "https://shop.example/contact", "off_board_ok": True}),
+       "https://r.example/page": H("https://r.example/page", reach={"state": "contactable", "channel": "email", "detail": "jobs@x.example"},
+                                   source_check={"status": "ok", "contact_ok": True, "contact_method": "email", "contact_detail": "jobs@x.example"}),
+       "https://r.example/stale": H("https://r.example/stale", radar_by=["muse"], channel="email", contact="m@x.example",
+                                    reach={"state": "contactable", "channel": "email", "detail": "m@x.example"}),
+       "at://did:plc:h/app.bsky.feed.post/9": H("at://did:plc:h/app.bsky.feed.post/9", where="bluesky", who="h.bsky.social", ctx={"contact_ok": True},
+                                                reach={"state": "contactable", "channel": "public_reply"}),
+       "https://r.example/old": H("https://r.example/old", found=NOW - 4 * 86400, reach=DISC(True))}
+for i in range(5):
+    REL["https://r.example/more%d" % i] = H("https://r.example/more%d" % i, reach=DISC(True), found=NOW - 900 - i)
+S3 = os.path.join(T, "s3.json")
+KD._mut(lambda d: d["leads"].update(json.loads(json.dumps(REL))), S3)
+offers = []
+inc = lambda p, v, now: (offers.append((p, v)) or ("demand:" + p["url"][-20:], "lead_act", 3.0))   # noqa: E731
+r1 = CF.release(now=NOW, store=S3, to_income=inc)
+got = {p["url"]: p for p, v in offers}
+check("release: at most 5 new contacts a day", r1["released"] == 5 and len(offers) == 5)
+check("release: a job board's client is never reached off the board (off_board_ok False / unknown)",
+      not any(u in got for u in ("https://r.example/board", "https://r.example/unknown")))
+check("release: warm, a form, a stale lead never released", not any(u in got for u in ("https://r.example/warm",
+      "https://r.example/form", "https://r.example/old")))
+check("release: an old 'contactable' mark on a radar's own email is re-checked and refused",
+      "https://r.example/stale" not in [p["url"] for p, v in offers])
+E = KD._j(S3)["leads"]
+check("release: the ledger records it (qualified, released, opp)", all(E[u].get("qualified") and E[u].get("released") == NOW
+      and E[u].get("opp") for u in got))
+r2 = CF.release(now=NOW + 3600, store=S3, to_income=inc)
+check("release: nothing more the same day", r2["released"] == 0 and len(offers) == 5)
+CF.release(now=NOW + 25 * 3600 - 86400 + 86400, store=S3, to_income=inc)
+allu = [p["url"] for p, v in offers]
+check("release: next day the rest go, each lead offered once only", len(allu) == len(set(allu)) == 8
+      and "https://r.example/stale" not in allu)
+got = {p["url"]: p for p, v in offers}
+check("release: a public reply where he has an account -> bsky_reply; an email printed on the page -> email",
+      got["at://did:plc:h/app.bsky.feed.post/9"]["channel"] == "bsky_reply"
+      and got["https://r.example/page"]["channel"] == "email" and got["https://r.example/page"]["contact"] == "jobs@x.example")
+check("research records his reading of the board's rules", CF.verify({"found": True, "channel": "email", "detail": "hello@rosa.example",
+      "printed_on": "https://rosa.example/contact", "same_buyer": True, "appropriate": True, "off_board_ok": False},
+      [{"ok": True, "url": "https://rosa.example/contact", "raw": "hello@rosa.example", "links": []}], 3, []).get("off_board_ok") is False)
+import kino_spend_guard as SG     # noqa: E402
+check("radar check + contact research are booked to the hunt's own budget",
+      all(SG.lane_of(s) == "demand" for s in ("kino_contact_find:_ask", "kino_source_check:read_pages", "kino_partner_leads:round_")))
+import kino_agenda as KA         # noqa: E402
+check("a cold email offer carries the 'reply stop' line", "reply stop" in KA._apply_next({"channel": "email", "contact": "a@b.example",
+                                                                                          "url": "https://x.example"}))
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)
