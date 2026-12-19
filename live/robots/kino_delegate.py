@@ -327,7 +327,9 @@ def new_job(to, task_type, brief, inputs=None, priority="normal", deadline_h=Non
                                                                      uuid.uuid4().hex[:6]),
             "from": frm, "to": to, "task_type": task_type, "priority": priority if priority in PRIORITIES else "normal",
             "created": _iso(now), "deadline": _iso(now + dh * 3600), "brief": str(brief or "")[:1500],
-            "inputs": {str(k)[:40]: (str(v)[:400] if not isinstance(v, list) else [str(x)[:400] for x in v[:10]])
+            "inputs": {str(k)[:40]: (str(v)[:400] if not isinstance(v, list) else
+                                     [({str(a)[:20]: str(b)[:400] for a, b in list(x.items())[:4]} if isinstance(x, dict)
+                                       else str(x)[:400]) for x in v[:10]])      # inputs.files stay {path, what} objects
                        for k, v in list((inputs or {}).items())[:10] if v},
             "result_format": {"summary": "at most %d characters" % SUMMARY_MAX,
                               "findings": "at most %d items {claim (<= %d chars), source (url), confidence 0-1}" % (FIND_MAX, CLAIM_MAX),
