@@ -63,8 +63,7 @@ rows = [("posts received (all new posts)", c.get("posts", 0)), ("new top-level p
 for k, v in rows:
     print("  %-40s %10d" % (k, v))
 if top:
-    print("  rate: %.1f top-level posts/s; %.3f%% reach his judgement" % (top / max(1, nh * 3600.0) if nh else 0,
-                                                                         100.0 * c.get("forwarded", 0) / top))
+    print("  %.3f%% of top-level posts reach his judgement" % (100.0 * c.get("forwarded", 0) / top))
 print("  cost (his demand share, model reads of stream posts): %.3f USD" % (c.get("cost_musd", 0) / 1000.0))
 print("  latency median / p95 (s): post -> scored %s / %s; post -> sent %s / %s; post -> judged %s / %s"
       % (med(lat.get("score_s", [])), p95(lat.get("score_s", [])), med(lat.get("forward_s", [])), p95(lat.get("forward_s", [])),

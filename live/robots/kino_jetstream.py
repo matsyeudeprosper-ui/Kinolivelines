@@ -572,7 +572,8 @@ def _score_loop(sc):
         sc.add_bg(Xs[[i for i in range(len(B)) if random.random() < 0.15]])
         if sc.F is not None and len(sc.bg_f) < sc.BG_F and random.random() < 0.2:
             sc.add_bg(texts_f=[B[random.randrange(len(B))]["text"]])
-        if time.time() - sc.trained_t > TRAIN_EVERY_S and len(sc.bg_s) >= 1000:
+        if len(sc.bg_s) >= 1000 and (time.time() - sc.trained_t > TRAIN_EVERY_S
+                                     or (sc.lr_f is None and sc.F is not None and len(sc.bg_f) >= 300)):   # fine ready: at once
             sc.train()
             _SCORES.clear()                                  # a new classifier: its own running threshold
             _LIVE["thr"] = None
