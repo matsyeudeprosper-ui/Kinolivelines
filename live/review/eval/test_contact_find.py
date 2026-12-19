@@ -166,6 +166,8 @@ REL = {"https://r.example/ok": H("https://r.example/ok", reach=DISC(True)),
        "https://r.example/old": H("https://r.example/old", found=NOW - 4 * 86400, reach=DISC(True))}
 for i in range(5):
     REL["https://r.example/more%d" % i] = H("https://r.example/more%d" % i, reach=DISC(True), found=NOW - 900 - i)
+CF.GATES = os.path.join(T, "gates.json")
+json.dump({"release": True, "partner_release": True, "off_board_with_email": False}, open(CF.GATES, "w"))
 S3 = os.path.join(T, "s3.json")
 KD._mut(lambda d: d["leads"].update(json.loads(json.dumps(REL))), S3)
 offers = []
@@ -201,5 +203,24 @@ check("radar check + contact research are booked to the hunt's own budget",
 import kino_agenda as KA         # noqa: E402
 check("a cold email offer carries the 'reply stop' line", "reply stop" in KA._apply_next({"channel": "email", "contact": "a@b.example",
                                                                                           "url": "https://x.example"}))
+# ---- the owner's switches (file, read every round)
+S4 = os.path.join(T, "s4.json")
+G4 = {"https://r.example/b2": H("https://r.example/b2", radar_url="https://www.board.example/p/2",
+                                reach=dict(DISC(False), printed_on="https://shop.example/contact")),
+      "https://own.example/q": H("https://own.example/q", via="search", reach=DISC(True))}
+KD._mut(lambda d: d["leads"].update(json.loads(json.dumps(G4))), S4)
+json.dump({"release": True, "partner_release": False, "off_board_with_email": False}, open(CF.GATES, "w"))
+o4 = []
+inc4 = lambda p, v, now: (o4.append((p, v)) or ("demand:x" + p["url"][-6:], "lead_act", 1.0))   # noqa: E731
+CF.release(now=NOW, store=S4, to_income=inc4)
+check("gates: partner leads not offered while partner_release is off (his own lead still is)",
+      [p["url"] for p, v in o4] == ["https://own.example/q"])
+json.dump({"release": True, "partner_release": True, "off_board_with_email": True}, open(CF.GATES, "w"))
+CF.release(now=NOW + 60, store=S4, to_income=inc4)
+b2 = [v for p, v in o4 if p["url"] == "https://www.board.example/p/2"]
+check("gates: owner's off-board rule on -> the board lead is offered at the email from their own site, and he is told",
+      len(b2) == 1 and "board.example" in b2[0]["why"] and "login platform" in b2[0]["why"])
+json.dump({"release": False, "partner_release": True, "off_board_with_email": True}, open(CF.GATES, "w"))
+check("gates: release off -> nothing offered", CF.releasable(H("z", reach=DISC(True)), NOW) is None)
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

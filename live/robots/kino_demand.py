@@ -848,11 +848,19 @@ def loop(first_delay=300):
         except Exception as e:
             _log("RADAR failed: %s" % str(e)[:200])
         try:
+            import importlib
             import kino_contact_find as CF                 # 12-19 (owner): find an authorised door for confirmed leads
+            CF = importlib.reload(CF)                      # 12-19 eve: always today's contact rules (no stale code between restarts)
             CF.round_()
             CF.release()                                   # 12-19 owner yes: verified-door hot leads -> his agenda, 5/day
         except Exception as e:
             _log("REACH failed: %s" % str(e)[:200])
+        try:
+            import importlib
+            import kino_coordination as KCo                # 12-19 eve (owner): the Muse / Dot / Kino message loop (Bridge repo)
+            importlib.reload(KCo).round_()
+        except Exception as e:
+            _log("COORD failed: %s" % str(e)[:200])
     KS.periodic("demand", EVERY_S, go, lane="operations", first_delay=first_delay, skip=lambda: os.path.exists(OFF))
 
 

@@ -38,6 +38,22 @@ DOORS = ("email", "form", "apply_link", "public_reply")      # never "dm" / "pho
 OWN_ACCOUNTS = ("bluesky", "mastodon")                       # where a public reply is a door he can actually use
 RELEASE = True                   # 12-19 owner yes: verified-door hot leads may reach his agenda (False = record only)
 RELEASE_PER_DAY = 5              # new contacts a day from this step (rolling 24 h)
+# 12-19 eve: the owner's switches live in a small file read every round (no restart to change them):
+#   release              - this step may put offers on his agenda at all
+#   partner_release      - leads brought by Muse / Dot (via radar) may be offered too
+#   off_board_with_email - a request seen on a login platform may be answered at the email he found printed on the buyer's own
+#                          site (owner 12-19: "okay to contact outside the platform, Kino just needs to be notified")
+GATES = os.path.join(HERE, "kino_outreach_gates.json")
+GATE_DEFAULTS = {"release": True, "partner_release": False, "off_board_with_email": False}
+
+
+def gates():
+    g = dict(GATE_DEFAULTS)
+    try:
+        g.update({k: v for k, v in json.load(open(GATES, encoding="utf-8")).items() if k in g and isinstance(v, bool)})
+    except Exception:
+        pass
+    return g
 
 STEP_SYS = (
     "You are Kino. A buyer posted a request you could fulfil, but there is no usable way to answer them yet. Find an "
@@ -324,9 +340,12 @@ def summary(leads, now=None):
 
 
 # --------------------------------------------------------------------------------------------- release to his agenda
-def releasable(r, now):
-    """-> (channel, contact) when this lead may become ONE offer on his agenda, else None (see the module text)"""
-    if not RELEASE or r.get("klass") != "confirmed_hot" or r.get("qualified") or r.get("opp") or r.get("released"):
+def releasable(r, now, g=None):
+    """-> (channel, contact, note) when this lead may become ONE offer on his agenda, else None (see the module text)"""
+    g = g or gates()
+    if not (RELEASE and g["release"]) or r.get("klass") != "confirmed_hot" or r.get("qualified") or r.get("opp") or r.get("released"):
+        return None
+    if r.get("via") == "radar" and not g["partner_release"]:
         return None
     if now - float(r.get("found") or 0) > KEEP_S:
         return None
@@ -336,12 +355,18 @@ def releasable(r, now):
         ch, det = immediate(r) or (None, "")         # re-checked now under today's rules, never a stored mark
         det = str(det or "").strip()
         if ch == "public_reply" and r.get("where") in OWN_ACCOUNTS:
-            return ({"bluesky": "bsky_reply", "mastodon": "fedi_reply"}[r["where"]], r.get("who") or "")
+            return ({"bluesky": "bsky_reply", "mastodon": "fedi_reply"}[r["where"]], r.get("who") or "", "")
         if ch == "email" and "@" in det and " " not in det:
-            return "email", det                      # printed on the request itself (checked at its source)
+            return "email", det, ""                  # printed on the request itself (checked at its source)
         return None
-    if rc.get("state") == "discovered" and ch == "email" and "@" in det and rc.get("off_board_ok") is True:
-        return "email", det                          # printed on the business's own page; the board's rules allow it
+    if rc.get("state") == "discovered" and ch == "email" and "@" in det and " " not in det:
+        if rc.get("off_board_ok") is True:
+            return "email", det, ""                  # printed on the business's own page; the board's rules allow it
+        if g["off_board_with_email"]:                # owner's rule: allowed, and he is told so
+            return "email", det, ("their request was seen on %s, a login platform where you have no account; you found this "
+                                  "address printed on their own site (%s); the owner allows writing to them there - say "
+                                  "honestly where you saw their request. " % (_host(r.get("radar_url") or r.get("url")),
+                                                                               rc.get("printed_on") or "their site"))
     return None
 
 
@@ -351,16 +376,19 @@ def release(now=None, store=None, to_income=None, per_day=RELEASE_PER_DAY):
     leads = KD._j(store).get("leads") or {}
     sent = sum(1 for r in leads.values() if now - float(r.get("released") or 0) < 86400)
     room = max(0, per_day - sent)
-    cand = [(u, r, d) for u, r in leads.items() for d in [releasable(r, now)] if d]
+    g = gates()
+    cand = [(u, r, d) for u, r in leads.items() for d in [releasable(r, now, g)] if d]
     cand.sort(key=lambda x: (-(float(x[1].get("budget_stated") or 0) or float(x[1].get("catalogue_eur") or 0)),
                              -float(x[1].get("found") or 0)))
     out = {}
-    for u, r, (ch, contact) in cand[:room]:
+    for u, r, (ch, contact, note) in cand[:room]:
         p = {k: r.get(k) for k in ("src", "where", "text", "who", "posted", "fresh", "lang", "country", "currency")}
         p.update(url=r.get("radar_url") or r.get("url") or u, title=r.get("title") or "", channel=ch, contact=contact)
         v = {k: r.get(k) for k in ("level", "buyer", "service", "budget_stated", "budget_currency", "intent", "can_pay",
                                    "owner_needed", "minutes", "why")}
         v["_klass"] = r.get("klass")
+        if note:
+            v["why"] = note + str(v.get("why") or "")
         try:
             oid, st, ev = (to_income or KD._to_income)(p, v, now)
         except Exception as e:
