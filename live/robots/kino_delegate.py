@@ -800,6 +800,37 @@ def team_line(caps):
     return "\n".join(L)
 
 
+IN_MAX = 3                         # pictures he hands a teammate with one errand
+IN_BYTES = 2 * 1024 * 1024
+
+
+def put_inputs(repo, files, now=None):
+    """12-19 (owner: "Kino can't send his exact existing profile image to Muse and Dot?"): pictures he hands over with an
+    errand -> copied (re-encoded, at most 1600 px, under 2 MB) to radar/assets/kino/in/ in the private Bridge.
+    files = [(local path, what it is)] -> [{"path": rel, "what"}]"""
+    now = now or time.time()
+    out = []
+    d = os.path.join(repo, "radar", "assets", ME, "in")          # beside theirs (radar/assets/<agent>/)
+    for i, (src, what) in enumerate(list(files or [])[:IN_MAX]):
+        try:
+            from PIL import Image
+            im = Image.open(src)
+            im = im.convert("RGBA") if im.mode in ("RGBA", "LA", "P") else im.convert("RGB")
+            im.thumbnail((1600, 1600))
+            os.makedirs(d, exist_ok=True)
+            nm = "%s_%d.png" % (time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(now)), i)
+            full = os.path.join(d, nm)
+            im.save(full, "PNG", optimize=True)
+            if os.path.getsize(full) > IN_BYTES:
+                im.convert("RGB").save(full[:-4] + ".jpg", "JPEG", quality=85)
+                os.remove(full)
+                nm = nm[:-4] + ".jpg"
+            out.append({"path": "radar/assets/%s/in/%s" % (ME, nm), "what": str(what)[:120]})
+        except Exception as e:
+            _log("INPUT FILE skipped %s: %s" % (os.path.basename(str(src)), str(e)[:120]))
+    return out
+
+
 def submit_chat(repo, spec, caps, cid, uid, now=None, path=None):
     """one task from a chat -> a high-priority job to the best teammate (never local, never the engineer). The brief is his;
     the person's chat id and account stay in his own state only. -> submit()'s answer"""
@@ -811,7 +842,19 @@ def submit_chat(repo, spec, caps, cid, uid, now=None, path=None):
                             "them, no greeting to them); files in your own assets folder as agreed"}}
     if str(sp["to"]).strip().lower() == "local":
         return {"to": None, "why": "a chat errand goes to a teammate - what you do yourself, you just do"}
+    ins = put_inputs(repo, spec.get("input_files"), now) if spec.get("input_files") else []
+    if ins:
+        sp["inputs"]["files"] = ins
+        sp["inputs"]["files_note"] = ("these pictures are in the Bridge at the paths given - use them as they are (the exact "
+                                      "image, not a re-drawing of it)")
     r = submit(repo, sp, caps, now, path)
+    r["extra_rels"] = [x["path"] for x in ins]
+    if not r.get("rel"):
+        for x in ins:
+            try:
+                os.remove(os.path.join(repo, x["path"]))
+            except Exception:
+                pass
     if not r.get("rel"):
         if r.get("to") == "local":           # routing chose his own queue: take it back, he does it himself in the chat
             jid = r["job"]["job_id"]

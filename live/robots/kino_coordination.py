@@ -235,7 +235,7 @@ def chat_job(spec, cid, uid, now=None, repo=None, dpath=None, bell=None, sync=Tr
         if not sj.get("rel"):
             return {"ok": False, "to": None, "why": sj.get("why") or "no teammate for this"}
         jid = sj["job"]["job_id"]
-        ok = commit_push([sj["rel"]], "coordination: kino (1 job)", repo) if sync else True
+        ok = commit_push([sj["rel"]] + list(sj.get("extra_rels") or []), "coordination: kino (1 job)", repo) if sync else True
     if ok and (bell is not None or dpath is None):
         try:
             doorbell([{"id": jid, "to": [sj["to"]], "type": "job"}], send=bell,

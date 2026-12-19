@@ -186,5 +186,21 @@ DL.chat_delivered("j7", "test")
 NS["_team_tick"]()
 check("failed after the drawing went: closed quietly", len(EVENTS) == n0 and DL._load()["jobs"]["j8"]["chat"]["delivered"])
 
+# 12-19 (owner: "Kino can't send his exact existing profile image to Muse and Dot?"): +moi / +photo hand over real pictures
+os.makedirs(os.path.join(T, "static"), exist_ok=True)
+Image.new("RGB", (64, 64), (0, 200, 120)).save(os.path.join(T, "static", "kino_avatar.png"))
+os.makedirs(IMG, exist_ok=True)
+Image.new("RGB", (30, 30), (1, 2, 3)).save(os.path.join(IMG, "their.jpg"))
+_chat_mut("c1", lambda c: c["msgs"].append({"role": "image", "t": time.time(), "file": "their.jpg", "text": ""}))
+_in = NS["_team_inputs"]("c1", ["+moi", "+photo"])
+check("inputs: +moi = his profile picture, +photo = the last picture they sent", len(_in) == 2
+      and _in[0][0].endswith("kino_avatar.png") and _in[1][0].endswith("their.jpg") and NS["_team_inputs"]("c1", []) == [])
+REPO = os.path.join(T, "repo")
+os.makedirs(REPO)
+_pi = DL.put_inputs(REPO, _in)
+check("inputs: copied into the Bridge beside the teammates' assets, re-encoded",
+      [x["path"].rsplit("/", 1)[0] for x in _pi] == ["radar/assets/kino/in"] * 2
+      and all(os.path.isfile(os.path.join(REPO, x["path"])) for x in _pi))
+
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

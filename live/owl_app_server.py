@@ -18071,7 +18071,26 @@ def _team_attach(cid, n0, media, cards, wait=None):
         time.sleep(3)
 
 
-def _team_image(cid, uid, subject, lang):
+def _team_inputs(cid, flags):
+    """+moi -> his profile picture; +photo -> the last picture the person sent in this chat. -> [(local path, what)]"""
+    out = []
+    fl = [str(t).lower() for t in flags or []]
+    if any(t in ("+moi", "+me", "+kino", "+avatar") for t in fl):
+        av = os.path.join(DIR, "static", "kino_avatar.png")
+        if os.path.isfile(av):
+            out.append((av, "Kino's own profile picture (his face: the glowing sphere) - use this exact image"))
+    if any(t in ("+photo", "+sa_photo", "+leur_photo", "+their_photo") for t in fl):
+        try:
+            c = json.load(open(_chat_path(cid), encoding="utf-8"))
+            m = next((x for x in reversed(c.get("msgs") or []) if x.get("role") == "image" and x.get("file")), None)
+            if m and os.path.isfile(os.path.join(CHAT_IMG, m["file"])):
+                out.append((os.path.join(CHAT_IMG, m["file"]), "the picture the person sent - work from this exact image"))
+        except Exception:
+            pass
+    return out
+
+
+def _team_image(cid, uid, subject, lang, files=None):
     """2026-12-19 (owner): a realistic picture asked to the teammate who makes them -> True when it went out (his own drawing
     comes instead if it fails or is still out after 20 min - _team_fallback)"""
     try:
@@ -18080,10 +18099,13 @@ def _team_image(cid, uid, subject, lang):
         _to, _tt = _KDg.image_pick(_KDg.capabilities(_KCo._bridge()))
         if not _to:
             return False
-        r = _KCo.chat_job({"task_type": _tt, "to": _to, "deadline_hours": 1.0,
+        r = _KCo.chat_job({"task_type": _tt, "to": _to, "deadline_hours": 1.0, "input_files": files or [],
                            "brief": "A photo-realistic image - it must look like a real photograph, not an illustration or a "
-                                    "drawing (unless the scene itself says otherwise): %s. Deliver one finished image file "
-                                    "(PNG or JPG), at least 1024 px." % subject}, cid, uid)
+                                    "drawing (unless the scene itself says otherwise): %s.%s Deliver one finished image file "
+                                    "(PNG or JPG), at least 1024 px." % (subject, (
+                                        " The attached picture(s) (inputs.files) must appear EXACTLY as they are - the "
+                                        "same image placed into the scene, never re-drawn or re-imagined." if files else ""))},
+                          cid, uid)
         import kino_one as _KO
         _KO._log(cid, "TEAM_IMAGE" if r.get("ok") else "TEAM_IMAGE_REFUSED", "%s -> %s %s" % (
             subject[:80], r.get("to") or "-", r.get("job_id") or r.get("why") or ""))
@@ -25455,10 +25477,17 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                             # 2026-12-19 (owner: "Make real image default please, and Kino own vector images as fallback - or
                             # if explicitly asked for non realistic"): the picture goes to the teammate who makes realistic
                             # images; "#illustre dessin | ..." (the person asked for a drawing) or no teammate -> his drawing
+                            # 12-19 (owner: "Kino can't send his exact existing profile image?"): +moi = his own profile
+                            # picture, +photo = the last picture the person sent - handed over as they are
                             _gp = _g.split("|", 1)
-                            if len(_gp) == 2 and _gp[0].strip().lower() in ("dessin", "drawing", "draw", "vector", "vectoriel"):
+                            _fl = _gp[0].strip().lower().split() if len(_gp) == 2 else []
+                            if _fl and all(t in ("dessin", "drawing", "draw", "vector", "vectoriel") or t.startswith("+") for t in _fl):
                                 _g = _gp[1].strip()
-                            elif _team_image(cid, uid, _g, lang):
+                            else:
+                                _fl = []
+                            if any(t in ("dessin", "drawing", "draw", "vector", "vectoriel") for t in _fl):
+                                pass
+                            elif _team_image(cid, uid, _g, lang, _team_inputs(cid, _fl)):
                                 continue
                             import kino_draw as _KDw
                             _dr = _KDw.make(_g, cid, lang, W=_rc().W, log=os.path.join(DIR, "robots", "kino_one.log"))
@@ -25864,11 +25893,14 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     pass
             elif k == "equipe" and v:                  # 2026-12-19 (owner): a teammate does it, the result comes back here
                 _pt = [x.strip() for x in v.split("|", 1)]
-                if len(_pt) == 2 and _pt[0] and _pt[1]:
-                    def _team_go(_pt=_pt):
+                _tf = _pt[0].split() if _pt and _pt[0] else []
+                if len(_pt) == 2 and _tf and _pt[1]:
+                    _pt[0] = _tf[0]
+                    def _team_go(_pt=_pt, _tf=_tf):
                         try:
                             import kino_coordination as _KCo
-                            _r = _KCo.chat_job({"task_type": _pt[0].lower(), "brief": _pt[1]}, cid, uid)
+                            _r = _KCo.chat_job({"task_type": _pt[0].lower(), "brief": _pt[1],
+                                                "input_files": _team_inputs(cid, _tf[1:])}, cid, uid)
                         except Exception as _e_t:
                             _r = {"ok": False, "why": str(_e_t)[:160]}
                         _KO._log(cid, "TEAM_JOB" if _r.get("ok") else "TEAM_JOB_REFUSED", "%s -> %s %s" % (
