@@ -112,5 +112,54 @@ n0 = len(EVENTS)
 NS["_team_deliver"](DL.chat_ready()[0])
 check("unknown person: closed, no message anywhere", len(EVENTS) == n0 and DL.chat_ready() == [])
 
+# 12-19 (owner: "real image default, Kino own vector images as fallback"): his drawing when the realistic one is late or fails
+import types   # noqa: E402
+DRAWS = []
+
+
+def _fake_make(subject, cid, lang="fr", W=None, log=None):
+    DRAWS.append(subject)
+    nm = "%s_draw_%d.png" % (cid, len(DRAWS))
+    Image.new("RGB", (20, 20), (9, 9, 9)).save(os.path.join(IMG, nm))
+    return {"kind": "drawn", "file": nm, "title": subject[:80], "w": 20, "h": 20}
+
+
+sys.modules["kino_draw"] = types.SimpleNamespace(make=_fake_make)
+NS.update(_rc=lambda: types.SimpleNamespace(W=None), DIR=T)
+check("image teammate: found only when someone offers the realistic-image type",
+      DL.image_mate({"muse": {"task_types": [{"type": DL.IMAGE_TYPE}]}}) and
+      not DL.image_mate({"dot": {"task_types": [{"type": "visual_brief"}]}}))
+job("j5", status="running", t=time.time() - 1300)
+DL.set_fallback("j5", "a mug on a desk", "en")
+job("j7", status="running", t=time.time() - 60)
+DL.set_fallback("j7", "a young one", "en")
+due = [j["job_id"] for j in DL.fallback_due()]
+check("late: due after 20 min, not before", due == ["j5"])
+n0 = len(EVENTS)
+NS["_team_fallback"](DL.fallback_due()[0])
+c = json.load(open(_chat_path("c1"), encoding="utf-8"))
+ai = [m for m in c["msgs"] if m["role"] == "ai"][-1]
+check("late: his own drawing rides on his message, he is told it is a drawing", DRAWS == ["a mug on a desk"]
+      and len(EVENTS) == n0 + 1 and "OWN DRAWING" in EVENTS[-1] and ai["media"][-1]["file"].endswith("_draw_1.png"))
+check("late: drawn once, the errand stays open for the real one", [j["job_id"] for j in DL.fallback_due()] == []
+      and DL._load()["jobs"]["j5"]["chat"]["delivered"] is False)
+DL._mut(lambda d: d["jobs"]["j5"].update(status="done", end_t=time.time(),
+                                         result={"summary": "mug", "files": [{"kind": "file", "local": pic, "name": "m.png"}]}))
+NS["_team_deliver"](DL.chat_ready()[0])
+check("late: the real one still comes after", "READY" in EVENTS[-1] and DL.chat_ready() == [])
+job("j6", status="expired", error={"message": "no"})
+DL.set_fallback("j6", "a bottle", "en")
+NS["_team_fallback"](DL.fallback_due()[0])
+check("failed: his drawing in its place, errand closed, no 'did not come back'", DRAWS[-1] == "a bottle"
+      and "DID NOT COME BACK" not in EVENTS[-1] and DL._load()["jobs"]["j6"]["chat"]["delivered"] is True)
+job("j8", status="failed")
+DL.set_fallback("j8", "x", "en")
+DL.fallback_taken("j8")
+n0 = len(EVENTS)
+DL._mut(lambda d: d["jobs"]["j7"].update(status="done", end_t=time.time()))   # keep the tick from starting threads on j7
+DL.chat_delivered("j7", "test")
+NS["_team_tick"]()
+check("failed after the drawing went: closed quietly", len(EVENTS) == n0 and DL._load()["jobs"]["j8"]["chat"]["delivered"])
+
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

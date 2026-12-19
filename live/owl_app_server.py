@@ -18044,12 +18044,102 @@ def _contracts_sweep():
 _TEAM_BUSY = set()
 
 
+def _team_image(cid, uid, subject, lang):
+    """2026-12-19 (owner): a realistic picture asked to the teammate who makes them -> True when it went out (his own drawing
+    comes instead if it fails or is still out after 20 min - _team_fallback)"""
+    try:
+        import kino_delegate as _KDg
+        import kino_coordination as _KCo
+        if not _KDg.image_mate(_KDg.capabilities(_KCo._bridge())):
+            return False
+        r = _KCo.chat_job({"task_type": _KDg.IMAGE_TYPE, "deadline_hours": 1.0,
+                           "brief": "A photo-realistic image - it must look like a real photograph, not an illustration or a "
+                                    "drawing (unless the scene itself says otherwise): %s. Deliver one finished image file "
+                                    "(PNG or JPG), at least 1024 px." % subject}, cid, uid)
+        import kino_one as _KO
+        _KO._log(cid, "TEAM_IMAGE" if r.get("ok") else "TEAM_IMAGE_REFUSED", "%s -> %s %s" % (
+            subject[:80], r.get("to") or "-", r.get("job_id") or r.get("why") or ""))
+        if r.get("ok") and r.get("job_id"):
+            _KDg.set_fallback(r["job_id"], subject, lang)
+            return True
+    except Exception as _e:
+        try:
+            import kino_one as _KO
+            _KO._log(cid, "TEAM_IMAGE_ERROR", str(_e)[:160])
+        except Exception:
+            pass
+    return False
+
+
+def _team_fallback(j):
+    """his own drawing in place of a realistic picture that failed or is late (made once; a late real one still comes after)"""
+    import kino_delegate as _KDg
+    jid, ch = j["job_id"], j.get("chat") or {}
+    cid, uid, fb = ch.get("cid"), ch.get("uid"), ch.get("fallback") or {}
+    try:
+        if not _KDg.fallback_taken(jid):
+            return
+        import kino_one as _KO
+        if j["status"] not in _KDg.OPEN:                # ended without a result: nothing more will come from this errand
+            _KDg.chat_delivered(jid, "fallback drawing")
+        user = _user_by_id(uid)
+        if not user or not cid or not os.path.isfile(_chat_path(cid)):
+            return
+        import kino_draw as _KDw
+        lg = os.path.join(DIR, "robots", "kino_one.log")
+        dr = _KDw.make(fb.get("subject") or j.get("brief") or "", cid, fb.get("lang") or "fr", W=_rc().W, log=lg)
+        if not dr.get("file") and "cap" not in str(dr.get("err") or ""):
+            time.sleep(240)
+            dr = _KDw.make(fb.get("subject") or j.get("brief") or "", cid, fb.get("lang") or "fr", W=_rc().W, log=lg)
+        _KO._log(cid, "TEAM_FALLBACK_DRAWN" if dr.get("file") else "TEAM_FALLBACK_NONE", "%s %s -> %s" % (
+            jid, j["status"], dr.get("file") or dr.get("err")))
+        if dr.get("file"):
+            ev = ("THE PICTURE YOU SAID YOU WOULD PREPARE (\"%s\"): the realistic version %s, so YOUR OWN DRAWING of it is "
+                  "ready - it appears with your next message. Give it simply, in your own words, as a drawing%s; no word "
+                  "about how it was made." % (str(fb.get("subject") or "")[:160],
+                                               "is late" if j["status"] in _KDg.OPEN else "could not be made",
+                                               " (and if the realistic one still comes, you will give it too)"
+                                               if j["status"] in _KDg.OPEN else ""))
+        else:
+            ev = ("THE PICTURE YOU SAID YOU WOULD PREPARE (\"%s\") DID NOT COME OUT. Tell them simply, in a few words, and "
+                  "offer to try again or another way." % str(fb.get("subject") or "")[:160])
+        try:
+            _n0 = len(json.load(open(_chat_path(cid), encoding="utf-8")).get("msgs") or [])
+        except Exception:
+            _n0 = 0
+        _chat_quick(cid, user, ev, notify=True, important=True)
+        if dr.get("file"):
+            def _att(cc):
+                mm = next((x for x in reversed((cc.get("msgs") or [])[_n0:]) if x.get("role") == "ai"), None)
+                if mm is not None:
+                    mm["media"] = list(mm.get("media") or []) + [dr]
+                else:                                  # he stayed silent: the drawing still reaches them
+                    cc.setdefault("msgs", []).append({"role": "ai", "text": "", "t": int(time.time()), "media": [dr]})
+            _chat_mut(cid, _att)
+    except Exception as _e:
+        try:
+            import kino_one as _KO
+            _KO._log(cid, "TEAM_FALLBACK_ERROR", "%s %s" % (jid, str(_e)[:160]))
+        except Exception:
+            pass
+    finally:
+        _TEAM_BUSY.discard(jid)
+
+
 def _team_tick():
     """2026-12-19 (owner: "kino gets them fast from them without disclosing to the user what's happening behind the scene"):
     a chat errand (#equipe) that ended -> back into its chat. He is told it is there and hands it over in his own words; the
     pictures ride on that message, other files follow it as cards. Nothing says who made it."""
     import kino_delegate as _KDg
+    for j in _KDg.fallback_due():
+        if j["job_id"] in _TEAM_BUSY:
+            continue
+        _TEAM_BUSY.add(j["job_id"])
+        threading.Thread(target=_team_fallback, args=(j,), daemon=True).start()
     for j in _KDg.chat_ready():
+        if j["status"] != "done" and ((j.get("chat") or {}).get("fallback") or {}).get("done"):
+            _KDg.chat_delivered(j["job_id"], "failed after the fallback drawing")   # the drawing already went in its place
+            continue
         if j["job_id"] in _TEAM_BUSY or time.time() - float((j.get("chat") or {}).get("try_t") or 0) < 600:
             continue
         _TEAM_BUSY.add(j["job_id"])
@@ -25346,6 +25436,14 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                                 for mm in (_c0.get("msgs") or []) for x in (mm.get("media") or []) if isinstance(x, dict) and x.get("kind") == "img"}
                     for _gk, _g in _gq:                # 2026-12-06 (multimodal step 3): his GIF (GIPHY, rating g) / photo (Wikimedia)
                         if _gk == "illustre":          # 2026-12-06 (owner): HIS drawing - Claude writes SVG, rendered to PNG
+                            # 2026-12-19 (owner: "Make real image default please, and Kino own vector images as fallback - or
+                            # if explicitly asked for non realistic"): the picture goes to the teammate who makes realistic
+                            # images; "#illustre dessin | ..." (the person asked for a drawing) or no teammate -> his drawing
+                            _gp = _g.split("|", 1)
+                            if len(_gp) == 2 and _gp[0].strip().lower() in ("dessin", "drawing", "draw", "vector", "vectoriel"):
+                                _g = _gp[1].strip()
+                            elif _team_image(cid, uid, _g, lang):
+                                continue
                             import kino_draw as _KDw
                             _dr = _KDw.make(_g, cid, lang, W=_rc().W, log=os.path.join(DIR, "robots", "kino_one.log"))
                             _KO._log(cid, "DRAWN" if _dr.get("file") else "DRAWN_NONE", "%s -> %s" % (_g[:80], _dr.get("file") or _dr.get("err")))

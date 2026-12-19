@@ -843,6 +843,50 @@ def chat_open(cid, path=None):
             if (j.get("chat") or {}).get("cid") == str(cid) and j["status"] in OPEN]
 
 
+IMAGE_TYPE = "image_creation_editing"
+IMAGE_LATE_S = 1200                # 12-19 (owner: real image by default, his own drawing as the fallback): after 20 min, he draws
+
+
+def image_mate(caps):
+    """the teammate types list for a realistic picture -> True when someone offers it"""
+    return any(IMAGE_TYPE in [t["type"] for t in c.get("task_types") or []] for a, c in caps.items()
+               if a != ME and a not in CHAT_NOT and not c.get("why_not"))
+
+
+def set_fallback(jid, subject, lang, path=None):
+    def f(d):
+        j = d["jobs"].get(jid)
+        if j and j.get("chat") is not None:
+            j["chat"]["fallback"] = {"subject": str(subject)[:600], "lang": str(lang or "fr")[:8], "done": False}
+    _mut(f, path)
+
+
+def fallback_due(now=None, late=IMAGE_LATE_S, path=None):
+    """picture errands whose own-drawing fallback is owed: still out after `late` s, or ended without a result"""
+    now = now or time.time()
+    st = _load(path)
+    out = []
+    for k, j in st["jobs"].items():
+        fb = (j.get("chat") or {}).get("fallback")
+        if not fb or fb.get("done") or j["chat"].get("delivered"):
+            continue
+        if (j["status"] in OPEN and now - float(j.get("created_t") or j.get("t") or now) >= late) or \
+                (j["status"] in TERMINAL and j["status"] != "done"):
+            out.append(dict(j, job_id=k))
+    return out
+
+
+def fallback_taken(jid, path=None):
+    """-> True for the one caller that takes it (the drawing is made once)"""
+    def f(d):
+        fb = ((d["jobs"].get(jid) or {}).get("chat") or {}).get("fallback")
+        if not fb or fb.get("done"):
+            return False
+        fb.update(done=True, t=time.time())
+        return True
+    return _mut(f, path)
+
+
 def chat_delivered(jid, how="", path=None):
     def f(d):
         j = d["jobs"].get(jid)
