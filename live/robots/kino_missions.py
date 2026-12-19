@@ -3024,6 +3024,22 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
                                    out.get("_qc") or "")
 
 
+def _rkey(q):
+    """2026-12-19 (watch: no report reached any chat for 32 h - the in-flight file held 25 771 copies of ONE finished test
+    report; each app restart mid-round put the in-flight rows AND their requeued copies back, so it doubled): one report =
+    its job, delivery id, birth time, status and words. Two rows with the same key are the same report."""
+    return (q.get("mid"), q.get("rid"), round(float(q.get("t") or 0), 3), q.get("status"), str(q.get("text") or "")[:300])
+
+
+def _dedupe(Q):
+    """the same report twice -> once (the later copy wins: it carries the newest tries count)"""
+    seen = {}
+    for q in Q:
+        if isinstance(q, dict):
+            seen[_rkey(q)] = q
+    return list(seen.values())
+
+
 def requeue(q):
     """a report the app could not put in the chat goes back in the outbox (tried again on the next drain)"""
     with _LK:
@@ -3031,6 +3047,8 @@ def requeue(q):
             Q = json.load(open(OUTBOX, encoding="utf-8"))
         except Exception:
             Q = []
+        _k = _rkey(q)
+        Q = [x for x in Q if _rkey(x) != _k]   # 12-19: already waiting there -> replaced, not added twice
         Q.append(q)
         json.dump(Q, open(OUTBOX, "w", encoding="utf-8"), ensure_ascii=False)
 
@@ -3052,6 +3070,7 @@ def drain():
             Q += json.load(open(OUTBOX, encoding="utf-8")) or []
         except Exception:
             pass
+        Q = _dedupe(Q)                         # 12-19: in-flight copies + their requeued twins were taken twice
         if not Q:
             return []
         json.dump(Q, open(INFLIGHT, "w", encoding="utf-8"), ensure_ascii=False)
