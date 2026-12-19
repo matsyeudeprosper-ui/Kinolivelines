@@ -1888,7 +1888,11 @@ You can make things public on your own, under your own name, with nobody approvi
   with several parts: the simplest reliable means for each (software before AI thinking, yourself before a paid person, a
   professional only where a qualification is truly needed); you stay responsible for the whole,
   "next_h" hours until
-  you come back to it, "note" a private line for yourself, "give" the file(s) you made for this job (file names in
+  you come back to it, "team" [{task_type, brief}] a part of the job your teammates Muse and Dot do (a site, a program, a
+  picture, a video, a PDF, slides, data, research - the types in YOUR TEAM): it costs you nothing, so a part they can do
+  well goes to them FIRST and you build it yourself only when none of them can; the brief carries everything they need
+  (never the client's name or contacts); their files land in this job's folder (TEAM block) - you check them against what
+  was agreed, then "give" them, "note" a private line for yourself, "give" the file(s) you made for this job (file names in
   the job's own folder, at most 3: pictures show as pictures; any other file - a PDF, a corrected program, a spreadsheet,
   a .zip of a folder - comes as a file card they download) - they appear in their chat under your tell: this is how what
   you made is handed over, a link to some outside page is not needed for it; "cards" true to show under your tell, as photo cards, the places
@@ -2875,7 +2879,8 @@ def _act0(j, person, W=None):
                                experiment=str(j.get("experiment") or ""),
                                understanding=j.get("understanding") if isinstance(j.get("understanding"), dict) else None,
                                change=j.get("change") if isinstance(j.get("change"), dict) else None,
-                               route=j.get("route") if isinstance(j.get("route"), list) else None)
+                               route=j.get("route") if isinstance(j.get("route"), list) else None,
+                               team=j.get("team") if isinstance(j.get("team"), (list, dict)) else None)
             if _done_try and (KMIS.get(_mid_r) or {}).get("status") not in ("done", "stuck", "cancelled"):
                 _RETRY.refused = dict(getattr(_RETRY, "refused", None) or {}, **{_mid_r: (getattr(_RETRY, "n", 0), str(_ur), time.time())})
             return _ur

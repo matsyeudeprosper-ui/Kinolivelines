@@ -18176,6 +18176,10 @@ def _team_tick():
     a chat errand (#equipe) that ended -> back into its chat. He is told it is there and hands it over in his own words; the
     pictures ride on that message, other files follow it as cards. Nothing says who made it."""
     import kino_delegate as _KDg
+    try:                                   # 12-19 (owner: "delegate client builds to Muse and Dot"): parts of a client's job
+        _KDg.mission_collect()
+    except Exception as e:
+        print("team: mission collect failed: %s" % str(e)[:200])
     for j in _KDg.fallback_due():
         if j["job_id"] in _TEAM_BUSY:
             continue

@@ -246,6 +246,35 @@ def chat_job(spec, cid, uid, now=None, repo=None, dpath=None, bell=None, sync=Tr
     return {"ok": bool(ok), "to": sj["to"], "job_id": jid, "why": sj.get("why")}
 
 
+def mission_job(spec, mid, uid, now=None, repo=None, dpath=None, bell=None, sync=True):
+    """12-19 (owner: "delegate client builds to Muse and Dot"): one part of a client's mission, out NOW (same way as
+    chat_job). -> {"ok", "to", "job_id", "why"}"""
+    import kino_demand as KD
+    DL = _dl()
+    if DL is None:
+        return {"ok": False, "why": "delegation is not available"}
+    now = now or time.time()
+    repo = repo or _bridge()
+    caps = DL.capabilities(repo, now)
+    lk = KD._st().xlock("kino_coordination_round", 900) if dpath is None else threading.RLock()
+    with lk:
+        if sync:
+            _git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=repo)
+        sj = DL.submit_mission(repo, spec, caps, mid, uid, now, dpath)
+        if not sj.get("rel"):
+            return {"ok": False, "to": None, "why": sj.get("why") or "no teammate for this"}
+        jid = sj["job"]["job_id"]
+        ok = commit_push([sj["rel"]] + list(sj.get("extra_rels") or []), "coordination: kino (1 job)", repo) if sync else True
+    if ok and (bell is not None or dpath is None):
+        try:
+            doorbell([{"id": jid, "to": [sj["to"]], "type": "job"}], send=bell,
+                     rung_file=None if dpath is None else dpath + ".bell")
+        except Exception as e:
+            _log("mission job doorbell failed: %s" % str(e)[:200])
+    _log("MISSION JOB %s -> %s pushed=%s" % (jid, sj["to"], ok))
+    return {"ok": bool(ok), "to": sj["to"], "job_id": jid, "why": sj.get("why")}
+
+
 # --------------------------------------------------------------------------------------------- Dot's doorbell
 DOORBELL_KEY = "dot_doorbell"          # in kino_outreach_gates.json: "off" | "once" (one ping, then off) | "on"
 

@@ -416,7 +416,24 @@ MAGIC = {".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8\xff",), ".jpeg": (b"\xff\xd8
          ".webp": (b"RIFF",), ".pdf": (b"%PDF",)}
 
 
-def fetch_files(repo, agent, jid, s, media=None):
+# 12-19 (owner: "delegate client builds to Muse and Dot"): a job for a client's mission may bring back work files too -
+# a site, a program, a sheet. They go to the job's folder and are only ever DOWNLOADED by the client (never rendered).
+WORK_MAGIC = {".zip": (b"PK\x03\x04",), ".docx": (b"PK\x03\x04",), ".xlsx": (b"PK\x03\x04",), ".pptx": (b"PK\x03\x04",)}
+WORK_TEXT = (".txt", ".md", ".csv", ".json", ".html", ".css", ".js", ".py")
+
+
+def _text_ok(full):
+    b = open(full, "rb").read()
+    if b"\x00" in b:
+        return False
+    try:
+        b.decode("utf-8")
+        return True
+    except Exception:
+        return False
+
+
+def fetch_files(repo, agent, jid, s, media=None, work=False):
     """2026-12-19 (owner: "image jobs actually deliver"): a result may carry files the assistant committed under
     radar/assets/<agent>/ (pictures, PDFs, max 2 MB each) or links for big files. Each file is checked (its own folder, no
     path tricks, known type, first bytes match, size) and copied to his own media folder; a link is kept as https only.
@@ -436,13 +453,17 @@ def fetch_files(repo, agent, jid, s, media=None):
         rel = str(x.get("path") or "").replace("\\", "/").lstrip("/")
         full = os.path.realpath(os.path.join(repo, rel))
         ext = os.path.splitext(full)[1].lower()
+        magic = dict(MAGIC, **WORK_MAGIC) if work else MAGIC
         why = ("not in radar/assets/%s/" % agent if not full.startswith(base + os.sep) else
-               "type %s not accepted" % (ext or "?") if ext not in MAGIC else
+               "type %s not accepted" % (ext or "?") if ext not in magic and not (work and ext in WORK_TEXT) else
                "file not found (not pushed?)" if not os.path.isfile(full) else
                "bigger than 2 MB - send a link" if os.path.getsize(full) > MEDIA_MAX else "")
         if not why:
             head = open(full, "rb").read(12)
-            if not any(head.startswith(m) for m in MAGIC[ext]) or (ext == ".webp" and head[8:12] != b"WEBP"):
+            if ext in WORK_TEXT:
+                if not _text_ok(full):
+                    why = "content is not plain text"
+            elif not any(head.startswith(m) for m in magic[ext]) or (ext == ".webp" and head[8:12] != b"WEBP"):
                 why = "content is not a real %s" % ext
         if why:
             out.append({"kind": "refused", "what": rel[:120], "why": why})
@@ -488,7 +509,7 @@ def check(repo, now=None, path=None):
             if s["status"] in TERMINAL:
                 r = _clean_result(s)
                 try:
-                    r["files"] = fetch_files(repo, j["to"], jid, s)
+                    r["files"] = fetch_files(repo, j["to"], jid, s, work=bool(j.get("mission")))
                 except Exception as e:
                     r["files"] = [{"kind": "refused", "what": "files", "why": str(e)[:120]}]
                 ch.update(end_t=now, result=r, evidence=[{"url": str(e.get("url") or "")[:400], "note": str(e.get("note") or "")[:200]}
@@ -870,6 +891,91 @@ def submit_chat(repo, spec, caps, cid, uid, now=None, path=None):
     _mut(f, path)
     _log("CHAT JOB %s -> %s (%s)" % (jid, r["to"], sp["task_type"]))
     return r
+
+
+def submit_mission(repo, spec, caps, mid, uid, now=None, path=None):
+    """12-19 (owner: "delegate client builds, pictures, documents, data to Muse and Dot"): one part of a client's mission ->
+    a job to the best teammate. The client's name and account stay in his own state; the brief is his. -> submit()'s answer"""
+    now = now or time.time()
+    caps = {a: c for a, c in caps.items() if a not in CHAT_NOT}
+    sp = {"task_type": spec.get("task_type"), "brief": spec.get("brief"), "to": spec.get("to") or "best", "priority": "high",
+          "deadline_hours": spec.get("deadline_hours") or DEFAULT_DEADLINE_H,
+          "inputs": {"for": "one part of a paid job Kino does for a client - Kino checks your work before it goes to them. "
+                            "Give the finished result itself; files (zip for a folder, max 2 MB each, a link for bigger) in "
+                            "your own assets folder as agreed"}}
+    if str(sp["to"]).strip().lower() == "local":
+        return {"to": None, "why": "a team part goes to a teammate - what you do yourself, you just do"}
+    ins = put_inputs(repo, spec.get("input_files"), now) if spec.get("input_files") else []
+    if ins:
+        sp["inputs"]["files"] = ins
+    r = submit(repo, sp, caps, now, path)
+    r["extra_rels"] = [x["path"] for x in ins]
+    if not r.get("rel"):
+        if r.get("to") == "local":
+            jid = r["job"]["job_id"]
+            _mut(lambda d: d["jobs"].pop(jid, None), path)
+            return {"to": None, "why": "you do this kind of task better yourself"}
+        return r
+    jid = r["job"]["job_id"]
+
+    def f(d):
+        d["jobs"][jid]["mission"] = {"mid": str(mid), "uid": str(uid), "copied": False}
+    _mut(f, path)
+    _log("MISSION JOB %s -> %s (%s) for %s" % (jid, r["to"], sp["task_type"], mid))
+    return r
+
+
+def mission_jobs(mid, path=None):
+    """his team parts for one mission, oldest first"""
+    st = _load(path)
+    return [dict(j, job_id=k) for k, j in sorted(st["jobs"].items(), key=lambda x: float(x[1].get("t") or 0))
+            if (j.get("mission") or {}).get("mid") == str(mid)]
+
+
+def mission_ready(path=None):
+    """mission parts that ended and whose files are not yet in the job's folder"""
+    st = _load(path)
+    return [dict(j, job_id=k) for k, j in st["jobs"].items()
+            if j.get("mission") and j["status"] in TERMINAL and not j["mission"].get("copied")]
+
+
+def mission_copied(jid, names, path=None):
+    def f(d):
+        if jid in d["jobs"] and d["jobs"][jid].get("mission"):
+            d["jobs"][jid]["mission"].update(copied=True, files=list(names)[:FILES_MAX])
+    _mut(f, path)
+
+
+def mission_collect(path=None, jobs_root=None, wake=None):
+    """ended mission parts -> their files copied into the job's own folder (so he can check them and "give" them), the
+    job woken to look. -> number collected"""
+    import shutil
+    n = 0
+    for j in mission_ready(path):
+        mid = j["mission"]["mid"]
+        if jobs_root is None:
+            import kino_work as _KW
+            d = _KW.job_dir(mid)
+        else:
+            d = os.path.join(jobs_root, mid)
+        names = []
+        if j["status"] == "done":
+            for f in ((j.get("result") or {}).get("files") or [])[:FILES_MAX]:
+                if f.get("kind") == "file" and os.path.isfile(str(f.get("local") or "")):
+                    os.makedirs(d, exist_ok=True)
+                    nm = "team_" + re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(str(f.get("name") or f["local"])))[:80]
+                    shutil.copyfile(f["local"], os.path.join(d, nm))
+                    names.append(nm)
+                elif f.get("kind") == "link":
+                    names.append("link " + str(f.get("url") or "")[:200])
+        mission_copied(j["job_id"], names, path)
+        try:
+            (wake or __import__("kino_missions").wake)(mid)
+        except Exception as e:
+            _log("mission wake failed %s: %s" % (mid, str(e)[:120]))
+        _log("MISSION PART %s %s -> %s (%d file(s))" % (j["job_id"], j["status"], mid, len(names)))
+        n += 1
+    return n
 
 
 def chat_ready(path=None):

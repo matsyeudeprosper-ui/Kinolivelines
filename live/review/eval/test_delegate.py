@@ -329,5 +329,39 @@ check("chat result: ready for its chat with the picture fetched; the lead decisi
 DL.chat_delivered(rc["job_id"], "media 1", CS)
 check("chat result: once delivered it is not brought again", DL.chat_ready(CS) == [])
 
+# 12-19 (owner: "delegate client builds to Muse and Dot"): a part of a client's mission -> a teammate -> files in the job folder
+pj(KIN, C + "dot.json", cap("dot", [("image_creation_editing", 30), ("prototype_build", 60)]))
+caps3 = DL.capabilities(KIN, NOW)
+rm = KC.mission_job({"task_type": "prototype_build", "brief": "a one-page site for a bakery, zip"}, "m_secret_9", "u_secret_7",
+                    NOW, repo=KIN, dpath=CS, sync=False)
+mj = DL._load(CS)["jobs"][rm["job_id"]]
+jf = open(os.path.join(KIN, DL.ROOT, "jobs", "kino", rm["job_id"] + ".json"), encoding="utf-8").read()
+check("mission part: to the teammate, mission kept local only", rm["ok"] and rm["to"] == "dot"
+      and mj["mission"]["mid"] == "m_secret_9" and "m_secret_9" not in jf and "u_secret_7" not in jf and "bakery" in jf)
+check("mission part: never the engineer, never local", KC.mission_job({"task_type": "code_change", "brief": "x"}, "m1", "u1", NOW,
+      repo=KIN, dpath=CS, sync=False)["ok"] is False)
+open(os.path.join(KIN, "radar", "assets", "dot", "site.zip"), "wb").write(b"PK\x03\x04" + b"0" * 40)
+open(os.path.join(KIN, "radar", "assets", "dot", "index.html"), "wb").write("<h1>Boulangerie</h1>".encode())
+open(os.path.join(KIN, "radar", "assets", "dot", "bad.html"), "wb").write(b"\x00\x01binary")
+open(os.path.join(KIN, "radar", "assets", "dot", "fake.zip"), "wb").write(b"not a zip")
+pj(KIN, DL.ROOT + "/jobs/status/dot/%s.json" % rm["job_id"],
+    {"job_id": rm["job_id"], "status": "done", "updated": DL._iso(NOW + 900), "finished": DL._iso(NOW + 900),
+     "result": {"summary": "site built", "files": [{"path": "radar/assets/dot/site.zip"}, {"path": "radar/assets/dot/index.html"},
+                                                   {"path": "radar/assets/dot/bad.html"}, {"path": "radar/assets/dot/fake.zip"}]}})
+DL.check(KIN, NOW + 1000, CS)
+fk = [f["kind"] for f in DL._load(CS)["jobs"][rm["job_id"]]["result"]["files"]]
+check("mission part: work files (zip, html) accepted, binary posing as text and fake zip refused",
+      fk == ["file", "file", "refused", "refused"])
+check("mission part: never handed to a chat", rm["job_id"] not in [x["job_id"] for x in DL.chat_ready(CS)])
+JR, woke = os.path.join(T, "jobs_root"), []
+n = DL.mission_collect(CS, jobs_root=JR, wake=woke.append)
+check("mission part: files copied into the job's folder, the job woken, then never again",
+      n == 1 and woke == ["m_secret_9"] and sorted(os.listdir(os.path.join(JR, "m_secret_9"))) == ["team_index.html", "team_site.zip"]
+      and DL.mission_collect(CS, jobs_root=JR, wake=woke.append) == 0
+      and DL.mission_jobs("m_secret_9", CS)[0]["mission"]["files"] == ["team_site.zip", "team_index.html"])
+check("chat errands still refuse work files (pictures/PDF only)",
+      [o["kind"] for o in DL.fetch_files(KIN, "dot", "j9", {"result": {"files": [{"path": "radar/assets/dot/site.zip"}]}},
+                                         media=MD)] == ["refused"])
+
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

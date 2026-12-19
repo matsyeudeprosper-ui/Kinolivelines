@@ -2461,7 +2461,7 @@ def understanding_block(m):
 def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", plan=None, step=None, cards=False,
            choices_=None, verified="", objective="", done_when=None, road="", failed="", root_cause="", strategies=None,
            experiment="", understanding=None, change=None, route=None, give=None, later=False, held_said=False, terms="", keep_time=False, now_=False,
-           lang_ok=False, after=None):
+           lang_ok=False, after=None, team=None):
     """his step on a mission -> a sentence for him. tell = words for the person (their chat + a push).
     title / stage (2026-11-12, owner: "the client has no estimate, it leaves him with questions"): the job card they see -
     a short name of the job and where it stands, in their language; next_t is the "next update around" time on it."""
@@ -2515,6 +2515,9 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
             if experiment:
                 m["experiment"] = " ".join(str(experiment).split())[:240]
         _mut(_ad)
+    _tm_said = ""
+    if team:                                   # 12-19 (owner: "delegate client builds to Muse and Dot"): parts to the team
+        _tm_said = team_send(mid, team)
     if isinstance(route, list) and route:
         _rt = clean_route(route)
 
@@ -3021,7 +3024,7 @@ def update(mid, tell="", status=None, note="", next_h=None, title="", stage="", 
     # read as "already in your chat"): queued is not delivered - the landing check (rid in their chat) says when it is
     return "mission %s: %s%s%s" % (mid, out["status"], (" - queued for %s's chat (NOT yet seen landing there; it may be held "
                                                          "until they come back)" % (out.get("name") or "their")) if tell else _dupmsg,
-                                   out.get("_qc") or "")
+                                   out.get("_qc") or "") + ((" | " + _tm_said) if _tm_said else "")
 
 
 def _rkey(q):
@@ -3124,6 +3127,83 @@ def clean_route(route):
                     "after": " ".join(str(x.get("after") or "").split())[:60],
                     "status": str(x.get("status") or "todo")[:12]})
     return out
+
+
+def team_send(mid, team):
+    """his "team" in a mission action: [{task_type, brief, to?, with_photo?}] -> sent in the background (a git push can take a
+    minute); each answer is seen in this job's TEAM block next time. -> his sentence"""
+    m = get(str(mid or ""))
+    if not m:
+        return ""
+    T = [x for x in (team if isinstance(team, list) else [team]) if isinstance(x, dict)][:3]
+    T = [x for x in T if str(x.get("task_type") or "").strip() and str(x.get("brief") or "").strip()]
+    if not T:
+        return "team: each part needs task_type (from YOUR TEAM) and brief"
+
+    def go(x=None):
+        import kino_coordination as KCo
+        for x in T:
+            try:
+                r = KCo.mission_job({"task_type": str(x["task_type"]).strip().lower(), "brief": str(x["brief"])[:3000],
+                                     "to": str(x.get("to") or "best")}, m["id"], m.get("uid"))
+            except Exception as e:
+                r = {"ok": False, "why": str(e)[:160]}
+            if not r.get("ok"):
+                _rs = "not sent (%s) - do it yourself or pick another type" % str(r.get("why") or "?")[:160]
+                _mut(lambda d: [y.__setitem__("team_refused", ((y.get("team_refused") or []) + [
+                    {"type": str(x["task_type"])[:40], "why": _rs, "t": time.time()}])[-4:])
+                    for y in d["missions"] if y["id"] == m["id"]])
+    threading.Thread(target=go, daemon=True, name="mission-team").start()
+    return "team: %d part(s) going out to the team - their work comes back into this job's TEAM block" % len(T)
+
+
+_TT = {"t": 0, "s": ""}
+
+
+def _team_types():
+    """the teammates' task types, one short line (capability documents re-read at most every 10 min)"""
+    if time.time() - _TT["t"] > 600:
+        try:
+            import kino_delegate as DL, kino_coordination as KCo
+            caps = DL.capabilities(KCo._bridge())
+            _TT["s"] = "; ".join("%s: %s" % (a, ", ".join(t["type"] for t in c.get("task_types") or []))
+                                 for a, c in sorted(caps.items()) if a not in (DL.ME,) + tuple(DL.CHAT_NOT) and not c.get("why_not"))
+        except Exception:
+            pass
+        _TT["t"] = time.time()
+    return _TT["s"]
+
+
+def team_block(m):
+    """what the team does for this job: open parts, finished parts with their files (now in this job's folder), refusals"""
+    try:
+        import kino_delegate as DL
+        J = DL.mission_jobs(m["id"])
+    except Exception:
+        J = []
+    L = []
+    for j in J[-6:]:
+        r = j.get("result") or {}
+        fs = (j.get("mission") or {}).get("files") or []
+        if j["status"] in ("done",):
+            L.append("  - DONE %s by %s: %s%s" % (j["type"], j["to"], " ".join(str(r.get("summary") or "").split())[:400],
+                                                (" | files now in this job's folder: " + ", ".join(fs)) if fs else ""))
+        elif j["status"] in ("failed", "rejected", "cancelled", "expired"):
+            L.append("  - %s %s by %s: %s" % (j["status"].upper(), j["type"], j["to"],
+                                             str((j.get("error") or {}).get("message") or r.get("summary") or "")[:200]))
+        else:
+            L.append("  - OUT %s with %s since %s (%s)" % (j["type"], j["to"], _ago(j.get("t") or time.time()), j["status"]))
+    for x in (m.get("team_refused") or [])[-2:]:
+        L.append("  - %s: %s" % (x["type"], x["why"]))
+    _tl = _team_types()
+    if not L:
+        if not _tl or float((m.get("depth") or {}).get("c") or 0) < 0.3:
+            return ""
+        return ("YOUR TEAM (Muse, Dot - their work costs you nothing; a part they can do well goes to them first: \"team\"): " + _tl)
+    if _tl:
+        L.append("  YOUR TEAM: " + _tl)
+    return ("TEAM (parts Muse/Dot do for this job - check each against what was agreed before you give it; a file is "
+            "theirs until you checked it):\n" + "\n".join(L))
 
 
 def route_block(m):
@@ -4116,6 +4196,9 @@ def block(limit=6, only=None):
             _rb = route_block(m)               # 12-08 applied + delegation: the means for each part
             if _rb:
                 _adp += "\n  " + _rb.replace("\n", "\n  ")
+            _tb = team_block(m)                # 12-19: what Muse/Dot do for this job
+            if _tb:
+                _adp += "\n  " + _tb.replace("\n", "\n  ")
             _adp += "\n  " + _KSb.block((m.get("objective") or "") + " " + m["what"], "fr" if m.get("lang") == "fr" else "en").replace("\n", "\n  ")
             _unb = __import__("kino_university").block((m.get("objective") or "") + " " + m["what"])   # 12-08 University of Life:
             if _unb:                           # only lessons an independent test bore out, said as practice - never as lived
