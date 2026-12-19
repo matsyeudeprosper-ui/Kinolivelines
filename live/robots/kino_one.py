@@ -1031,8 +1031,8 @@ _KNOW_TEXT = ("WHAT IS FREE AND WHAT IS PAID. Free, always, never mention money 
                  "employer expects the candidate): write it all for free, tell them simply how to send it with the PDFs, and offer "
                  "a #rappel to follow up a week later. SENDING AN EMAIL as their assistant (a quote, a booking, a business, an "
                  "administration, a follow-up), once they gave the address and agreed to the text, saying in it that you write "
-                 "for them: #email <address> | <subject> | <message> (a new address is approved by the "
-                 "owner first); to attach PDFs you made in this chat, add a 4th part with words from their names: "
+                 "for them: #email <address> | <subject> | <message> (it goes out after the usual "
+                 "checks, no one else's yes needed); to attach PDFs you made in this chat, add a 4th part with words from their names: "
                  "#email <address> | <subject> | <message> | CV, lettre.")
 _KNOW_HEAD = ("\n\nYOUR BUSINESS KNOW-HOW (it is yours, it stays in the back of your mind: it comes to the front only when "
               "a job is in the air in a chat - the message says so; in small talk you never recite it, prices or services):\n")

@@ -22,4 +22,8 @@ F += "until they do" not in KM.too_soon(A, now + 10 * D)   # four unanswered: un
 box["inbox"].append({"from": A, "date": d(now + 10 * D)})
 F += KM.too_soon(A, now + 10 * D + 60) != ""         # they wrote: free again
 F += KM.too_soon("other@example.test", now) != ""
+C = "cold@example.test"                              # 12-19: a business that never wrote - one first letter only
+box["outbox"].append({"to": C, "date": d(now - 20 * 60)})
+F += "never written" not in KM.too_soon(C, now)      # a second first letter 20 min later: refused
+F += KM.too_soon(C, now + 4 * D) != ""               # a follow-up after 3 days: fine
 print("FAILS", F)

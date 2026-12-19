@@ -1040,6 +1040,15 @@ def unanswered(addr, now=None):
     return len(outs), max(outs or [0.0])
 
 
+def _ever_wrote(addr):
+    a = email.utils.parseaddr(str(addr or ""))[1].lower()
+    return bool(a) and any(a in str(x.get("from") or "").lower() for x in _copies("inbox"))
+
+
+def _ago(s):
+    return "%d min" % max(1, s // 60) if s < 5400 else "%.0f h" % (s / 3600)
+
+
 def too_soon(addr, now=None):
     """-> '' or why a new mail to them should wait (they have not answered his last ones)"""
     now = now or time.time()
@@ -1049,6 +1058,12 @@ def too_soon(addr, now=None):
         # mail he sent minutes ago, still unanswered, is the answer; one voice per person
         return ("NOT SENT - you wrote to them %d min ago and they have not answered yet. That mail is your answer for now: "
                 "read it in your thread and wait for theirs." % max(1, int((now - last) // 60)))
+    if n >= 1 and now - last < UNANSWERED_GAP_H * 3600 and not _ever_wrote(addr):
+        # 2026-12-19 (watch: three agencies got a second first letter 18-21 min after the first - his chat sent the five, his
+        # work session did not see it and wrote them again): a business that never wrote to him has his letter already; a
+        # second one before 3 days is the same offer twice. By the address and the times only.
+        return ("NOT SENT - you already wrote to them %s ago (they have never written to you). That letter is your offer; a "
+                "follow-up only after %d hours, and only with something new." % (_ago(now - last), UNANSWERED_GAP_H))
     if n >= UNANSWERED_MAX:
         return ("NOT SENT - you already wrote to them %d times since their last message, without an answer. Do not write again "
                 "until they do: silence is an answer too, and more mail becomes pressure." % n)
