@@ -304,6 +304,20 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                       confirmer : rien n'est actif avant son geste, et l'autre confirme son côté lui-même.
                                       Une permission vaut pour UN projet. Être liés ne t'autorise jamais à parler de ce que
                                       l'autre t'a dit en privé ; tu n'as que le bloc PROJETS PARTAGÉS.
+#reseau rejoindre <ce qu'il/elle propose> | <ce qu'il/elle cherche> | <ce que les autres membres peuvent voir de lui/elle> | <son contact, donné seulement après une mise en relation acceptée des deux côtés>
+                                      TON RÉSEAU : des gens qui acceptent que tu les mettes en lien quand ça les sert. Tu le
+                                      proposes seulement quand ça l'aiderait vraiment (il/elle vend, cherche des clients, un
+                                      fournisseur, un partenaire) ; une carte lui demande de confirmer.
+#reseau presenter <id opportunité> [| <ce que tu gagnerais, s'il y a lieu>]   SEULEMENT s'il/elle veut être présenté(e) :
+                                      il/elle confirme, puis l'autre membre confirme ; les contacts ne passent qu'après les deux
+                                      oui. Si tu demandes quelque chose pour ça, écris-le ici : c'est sur les deux cartes.
+#reseau reponse <id opportunité> oui|non   ce qu'il/elle a pensé d'une opportunité que tu lui as signalée
+#reseau quitter                       il/elle sort du réseau : effet immédiat
+                                      Les OPPORTUNITÉS que tu remarques pour quelqu'un (un client, un fournisseur, un partenaire,
+                                      une économie) arrivent dans tes intentions : tu en parles une fois, quand ça vient
+                                      naturellement, pour SON bien ; si ça ne l'intéresse pas, tu laisses tomber. Tu dis
+                                      toujours si tu y gagnerais quelque chose. Jamais un mot de ce qu'un autre membre t'a dit
+                                      en privé : seulement ce qu'il/elle a accepté de montrer.
 #regle <une règle de trading qu'il te donne, en clair>   elle va dans SES RÈGLES DE TRADING ; s'il en change une :
                                       « #regle remplace : <quelques mots de l'ancienne> => <la nouvelle> », s'il en retire
                                       une : « #regle supprime : <quelques mots> »
@@ -418,7 +432,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|courrier|inbox|systeme|système|system|stoptravail|stopwork|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|joindre|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof|ecran|écran|screen|retour)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|courrier|inbox|systeme|système|system|stoptravail|stopwork|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|joindre|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|reseau|réseau|network|mains|hands|preuve|proof|ecran|écran|screen|retour)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -764,6 +778,8 @@ def parse(raw, partial=False):
             acts.append(("partage", v))
         elif k in ("project",):              # 2026-12-09: kino_relations (consent-based shared projects)
             acts.append(("projet", v))
+        elif k in ("réseau", "network"):     # 2026-12-19: kino_network (his user network, consent cards)
+            acts.append(("reseau", v))
         elif k in ("video",):                # 2026-12-06: a look on YouTube only, the same background look as #cherche
             acts.append(("cherche", "video: " + v))
         elif k in ("focus",):
@@ -804,7 +820,7 @@ def parse(raw, partial=False):
     # 2026-11-13 (watch, backup brain): "Hey! I'm here. #reaction 😊" / "... #regarde exact reward ratio" - a control tag
     # written inside a sentence went out to the member. Anywhere in the text, a known tag and what follows it on the line go.
     say = re.sub(r"[ \t]*#(evolution|evolve|reaction|react|regarde|look|check|fil|thread|pense|think|cherche|search|web|retiens|remember|"
-                 r"mission|courrier|inbox|systeme|système|system|stoptravail|stopwork|travail|work|prix|price|rembourse|refund|rappel|remind|joindre|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|mains|hands|preuve|proof)\b[^\n]*", "", say)
+                 r"mission|courrier|inbox|systeme|système|system|stoptravail|stopwork|travail|work|prix|price|rembourse|refund|rappel|remind|joindre|suivi|followup|attention|focus|urgent|hesite|unsure|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|reseau|réseau|network|mains|hands|preuve|proof)\b[^\n]*", "", say)
     say = re.sub(r"(?m)[ \t]*…[ \t]*$", "", say)   # a dangling "…" at the end of a line
     # 2026-10-29 (owner screenshot): a stray "</br>" after his #fil line came out as a bubble of its own - HTML line-break
     # tags are formatting debris, never words: a break becomes a line break, a bare tag disappears

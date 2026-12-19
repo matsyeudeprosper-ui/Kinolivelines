@@ -15952,6 +15952,13 @@ def _one_fresh(user, c, slim=False):
                     L.append(_bi)
         except Exception:
             pass
+        try:                                               # 2026-12-19 (kino_network): their place in his network and what he
+            if not slim:                                   # found for them - only theirs, never another member's
+                _bn = __import__("kino_network").mine(uid)
+                if _bn:
+                    L.append(_bn)
+        except Exception:
+            pass
         try:                                               # 2026-11-21 (kino_preocc): what is on his OWN mind these days - he
             if not slim:                                   # brings it in himself ("what's up with you?" had "not much")
                 _bp = __import__("kino_preocc").block(trading_ok=c.get("app") != "kinochat", person=_person(uid))
@@ -22677,6 +22684,79 @@ def _rel_tag(cid, user, uid, v, en, KR):
     _KO._log(cid, "REL_CARD", "%s %s" % (verb, q.get("key")))
 
 
+def _net_tag(cid, user, uid, v, en):
+    """#reseau <verb> ... (see kino_one's command list) - a card for the person; nothing is real before their own tap"""
+    import kino_network as KN
+    _KO = __import__("kino_one")
+    verb, _, rest = v.strip().partition(" ")
+    verb, P = verb.lower(), [x.strip() for x in rest.split("|")]
+    say = lambda t: _chat_mut(cid, lambda cc: _chat_msg(cc, "sys", text=t))
+    if verb == "rejoindre":
+        q = KN.propose_join(uid, *(P + ["", "", "", ""])[:4])
+    elif verb == "presenter":
+        q = KN.propose_intro(uid, P[0] if P else "", P[1] if len(P) > 1 else "")
+    elif verb == "reponse":
+        a = rest.split()
+        r = KN.answer(uid, a[0], a[1].lower() in ("oui", "yes", "interesse")) if len(a) >= 2 else {"err": "id"}
+        _KO._log(cid, "NET_ANSWER", json.dumps(r)[:200])
+        return
+    elif verb == "quitter":
+        r = KN.leave(uid)
+        if r.get("ok"):
+            say("Done: you have left Kino's network, from now on." if en else "C'est fait : tu as quitté le réseau de Kino, dès maintenant.")
+        _KO._log(cid, "NET_LEAVE", json.dumps(r)[:200])
+        return
+    else:
+        _KO._log(cid, "NET_UNKNOWN", v[:160])
+        return
+    if q.get("err"):
+        _KO._log(cid, "NET_REFUSED", "%s: %s" % (verb, q["err"]))
+        return
+    _rel_card(cid, q, en)
+    _KO._log(cid, "NET_CARD", "%s %s" % (verb, q.get("key")))
+
+
+def _net_tap(user, body, c, key, en):
+    """a tap on a network card (same card and route as shared projects; the key says which book it belongs to)"""
+    import kino_network as KN
+
+    def setst(stt, line=None):
+        def put(cc):
+            for x in cc.get("msgs") or []:
+                if x.get("role") == "card" and (x.get("args") or {}).get("key") == key:
+                    x["args"]["status"] = stt
+            if line:
+                _chat_msg(cc, "sys", text=line)
+        _chat_mut(c["id"], put)
+    if not body.get("ok"):
+        KN.decline(key, user.get("id"))
+        setst("no", "Nothing shared." if en else "Rien n'est partagé.")
+        return {"ok": True}
+    r = KN.confirm(key, user.get("id"), name=user.get("name") or "")
+    if r.get("err"):
+        setst("old" if r["err"] in ("old", "missing") else "no")
+        return {"ok": False, "err": r["err"]}
+    if r["kind"] == "join":
+        setst("done", "Done - you are in Kino's network. Leave any time." if en else
+              "C'est fait - tu es dans le réseau de Kino. Tu peux le quitter quand tu veux.")
+    elif r["kind"] == "intro_a":
+        setst("done", "Asked. The other member decides; you learn nothing more unless they say yes." if en else
+              "Demandé. L'autre membre décide ; tu n'en sauras pas plus s'il/elle ne dit pas oui.")
+        tc = _person_main(r["deliver"]["to"])
+        if tc:
+            _rel_card(tc, r["deliver"]["card"], False)
+    else:
+        setst("done")
+        for side in ("a", "b"):                         # each learns the other's contact, in their own main conversation
+            who, contact, show = r["done"][side]
+            tc = _person_main(who)
+            if tc:
+                _chat_mut(tc, lambda cc, contact=contact, show=show: _chat_msg(cc, "sys", text=(
+                    "Mise en relation acceptée des deux côtés / Introduction accepted on both sides - %s. Contact : %s" % (
+                    show or "?", contact or "(aucun / none - dis-le à Kino / tell Kino)"))))
+    return {"ok": True}
+
+
 def chat_relation(user, body):
     """the member taps Confirm / No on a sharing card - only the person the card is for can make it real"""
     import kino_relations as KR
@@ -22689,6 +22769,8 @@ def chat_relation(user, body):
     if mc is None or (mc.get("args") or {}).get("status") != "wait":
         return {"ok": False, "err": "done" if mc else "missing"}
     en = (c.get("lang") or "fr") == "en"
+    if key.startswith("net"):                           # 2026-12-19: a network card (kino_network), same tap
+        return _net_tap(user, body, c, key, en)
 
     def setst(stt, line=None):
         def put(cc):
@@ -25552,6 +25634,11 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         _KO._log(cid, "SHARED" if _ok else "SHARE_REFUSED", v[:200])
                 except Exception:
                     pass
+            elif k == "reseau" and v:                  # 2026-12-19 (owner): his user network - consent cards, double opt-in
+                try:
+                    _net_tag(cid, user, uid, v, en)
+                except Exception as _e_n:
+                    _KO._log(cid, "NET_ERROR", str(_e_n)[:200])
             elif k == "projet" and v:                  # 2026-12-09 (owner review point 8): consent-based shared projects
                 try:
                     import kino_relations as _KRl

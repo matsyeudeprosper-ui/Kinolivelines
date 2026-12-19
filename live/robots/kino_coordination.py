@@ -366,6 +366,21 @@ def business_view(sup_path=None, deal_path=None):
     return out
 
 
+def network_round(repo, now, ask, path=None):
+    """2026-12-19 (owner: proactive intelligence FOR his users): the slow look-out over each person's needs (kino_network,
+    reloaded here like the radars) + the anonymous network counts in the Bridge"""
+    try:
+        import importlib, kino_network as KN
+        importlib.reload(KN)
+        found = KN.round_(ask, now, path)
+        if found:
+            _log("NETWORK %d opportunity(ies) for people: %s" % (len(found), ", ".join("%s/%s" % (o["id"], o["kind"]) for o in found)))
+        return KN.publish(repo, now, path)
+    except Exception as e:
+        _log("network round failed: %s" % e)
+        return []
+
+
 def supply_round(repo, now, ask, sup_path=None, deal_path=None, fetch=None):
     """the supplier radar: Muse's and Dot's supplier files -> his own check of each business -> his registry; his registry
     and his deal book (no buyer names) published for them. -> changed Bridge paths"""
@@ -545,6 +560,7 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
     paths = write_files(msgs, repo) if msgs else []
     if store is None:                                   # tests call supply_round directly with temp stores
         paths += supply_round(repo, now, ask)
+        paths += network_round(repo, now, ask)
     R["out"] = len(msgs)
     if opps is None:
         try:
