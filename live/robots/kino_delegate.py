@@ -394,7 +394,7 @@ def new_job(to, task_type, brief, inputs=None, priority="normal", deadline_h=Non
             "reply_to_message": msg or None}
 
 
-def submit(repo, spec, caps, now=None, path=None):
+def submit(repo, spec, caps, now=None, path=None, fit=None):
     """spec from his decision: {to: agent|"best"|"local", task_type, brief, lead_id, inputs, priority, deadline_hours}.
     -> {"job": .., "rel": path or None, "to", "why"} ; a "local" job waits in his own queue (run_local), never blocks"""
     now = now or time.time()
@@ -410,6 +410,22 @@ def submit(repo, spec, caps, now=None, path=None):
     if not r["to"]:
         _log("NO ROUTE %s: %s" % (tt, r["why"]))
         return {"to": None, "why": r["why"]}
+    # 12-19 (owner: "read each assistant's capabilities, limits and permissions before delegating" - Dot refused an image job
+    # out_of_scope that its own rules already excluded): the chosen teammate's own rules are read against THIS job before it
+    # goes. "best" moves on to the next one whose rules allow it; a teammate he named is not swapped behind his back.
+    tried = []
+    while r["to"] not in (None, "local") and r["to"] in caps:
+        ok, why = fits(caps[r["to"]], tt, spec, fit)
+        if ok:
+            break
+        tried.append("%s: %s" % (r["to"], why))
+        _log("NOT FIT %s -> %s: %s" % (tt, r["to"], why[:160]))
+        if want not in ("best", ""):
+            return {"to": None, "why": "%s's own rules do not allow this job (%s)" % (r["to"], why[:200])}
+        caps = {a: c for a, c in caps.items() if a != r["to"]}
+        r = route(tt, caps, st, now, None, spec.get("deadline_hours"))
+    if not r["to"]:
+        return {"to": None, "why": "; ".join(tried) or r["why"]}
     inputs = dict(spec.get("inputs") or {})
     if spec.get("lead_id"):
         inputs["lead_id"] = spec["lead_id"]
@@ -430,6 +446,45 @@ def submit(repo, spec, caps, now=None, path=None):
     _mut(f, path)
     _log("SUBMIT %s -> %s (%s) %s" % (job["job_id"], r["to"], tt, r["why"][:120]))
     return {"job": job, "rel": rel, "to": r["to"], "why": r["why"]}
+
+
+FIT_SYS = ("You check one job against a teammate's OWN rules before it is sent, so it is not refused later. Read the rules "
+           "and limits as written (any language). Say no only when a rule clearly excludes this job as described; when the "
+           "rules are silent or it is unclear, say yes. Answer JSON only: {\"fits\": true|false, \"why\": \"one short sentence\"}")
+
+
+FIT_ASK = None          # tests: a scripted reader
+
+
+def _fit_ask(system, user):
+    import robot_warm as W
+    raw = W.ask_text(system, user, model="haiku", timeout=60, log=LOG, warm=False) or ""
+    i = raw.find("{")
+    try:
+        return json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else None
+    except Exception:
+        return None
+
+
+def fits(c, tt, spec, ask=None):
+    """-> (ok, why). Only an agent's documented restrictions/limits are read; no rules -> fits. A failed reading never blocks."""
+    rules = [x for x in (c.get("restrictions") or []) if x] + ([c["limits"]] if c.get("limits") else [])
+    if not rules:
+        return True, ""
+    ins = spec.get("inputs") or {}
+    files = spec.get("input_files") or ins.get("files") or []
+    job = {"task_type": tt, "brief": str(spec.get("brief") or "")[:1200],
+           "attached_files": ("%d picture(s)/file(s) sent by the person Kino is helping" % len(files)) if files else "none",
+           "for": str(ins.get("for") or "")[:200]}
+    user = "TEAMMATE %s - its rules and limits:\n- %s\n\nTHE JOB:\n%s" % (c.get("agent"), "\n- ".join(rules)[:2500],
+                                                                       json.dumps(job, ensure_ascii=False))
+    try:
+        r = (ask or FIT_ASK or _fit_ask)(FIT_SYS, user)
+    except Exception:
+        r = None
+    if not isinstance(r, dict) or not isinstance(r.get("fits"), bool):
+        return True, ""
+    return r["fits"], str(r.get("why") or "")[:240]
 
 
 def cancel(repo, job_id, why, now=None, path=None):
@@ -1183,7 +1238,7 @@ def view(caps, now=None, path=None, ended=None):
         team.append({"assistant": a, "usable_now": not c.get("why_not"), "why_not": c.get("why_not"),
                      "task_types": [t["type"] + (" (~%d min)" % t["est_turnaround_min"] if t["est_turnaround_min"] else "")
                                     for t in c["task_types"]],
-                     "restrictions": c["restrictions"][:5], "limits": c["limits"], "wake": c["wake"],
+                     "restrictions": c["restrictions"][:12], "limits": c["limits"], "wake": c["wake"],
                      "capacity_says": {k: v for k, v in (c.get("capacity") or {}).items() if v is not None} or None,
                      "with_you_now": sum(1 for j in st["jobs"].values() if j["to"] == a and j["status"] in OPEN),
                      "done_for_you_24h": sum(1 for j in st["jobs"].values() if j["to"] == a and j["status"] == "done"

@@ -19,6 +19,7 @@ import kino_demand as KD         # noqa: E402
 T = tempfile.mkdtemp(prefix="delegtest_")
 KC.LOG = KD.LOG = DL.LOG = os.path.join(T, "x.log")
 NOW = 1_900_000_000.0
+DL.FIT_ASK = lambda s, u: {"fits": True, "why": ""}     # the rule reader is scripted (never a real model in tests)
 ok = fail = 0
 
 
@@ -397,6 +398,31 @@ _s1 = DL._load(RS)["jobs"][q2["job"]["job_id"]]["status"]
 DL.check(KIN, NOW + 24 * 3600 + DL.STUCK_S + 60, RS)
 check("a job still 'running' 4 h past its deadline expires (not at the 30-min grace)",
       _s1 == "running" and DL._load(RS)["jobs"][q2["job"]["job_id"]]["status"] == "expired")
+
+# 12-19 owner pt 5: a teammate's own rules are read against the job before it goes
+_seen = []
+
+
+def _no_alpha(s, u):
+    _seen.append(u)
+    return {"fits": "TEAMMATE alpha" not in u, "why": "alpha: public sources only"}
+
+
+cF = DL.capabilities(KIN, NOW, RS)
+RF = os.path.join(T, "fit.json")
+fb = DL.submit(KIN, {"task_type": "contact_discovery", "brief": "find the door", "to": "best"}, cF, NOW, RF, fit=_no_alpha)
+check("best: a teammate whose own rules exclude the job is skipped for the next one", fb.get("to") == "beta")
+fn = DL.submit(KIN, {"task_type": "contact_discovery", "brief": "find the door", "to": "alpha"}, cF, NOW, RF, fit=_no_alpha)
+check("named teammate whose rules exclude it: not swapped, he is told why", fn.get("to") is None and "alpha" in fn["why"]
+      and not fn.get("rel"))
+check("the reader sees the teammate's rules and the job, attached person's files flagged",
+      "public sources only" in _seen[0] and "find the door" in _seen[0]
+      and "picture" in DL.fits({"agent": "z", "restrictions": ["r"]}, "x", {"brief": "b", "input_files": ["a"]},
+                               lambda s, u: _seen.append(u) or {"fits": True})[1] + _seen[-1])
+check("no rules -> fits without a model call; an unreadable answer never blocks",
+      DL.fits({"agent": "z"}, "x", {"brief": "b"}, lambda s, u: 1 / 0) == (True, "")
+      and DL.fits({"agent": "z", "restrictions": ["r"]}, "x", {"brief": "b"}, lambda s, u: "junk") == (True, "")
+      and DL.fits({"agent": "z", "restrictions": ["r"]}, "x", {"brief": "b"}, lambda s, u: 1 / 0) == (True, ""))
 
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)
