@@ -38,7 +38,23 @@ def main(show=False):
     now = time.time()
     rounds = [r for r in d.get("rounds") or [] if float(r.get("t") or 0) >= start]
     S = lambda k: sum(int(r.get(k) or 0) for r in rounds)
-    print("DEMAND TEST since %s UTC (%.1f h of 48)" % (time.strftime("%m-%d %H:%M", time.gmtime(start)), (now - start) / 3600))
+    print("DEMAND HUNT since %s UTC (%.1f h, runs 24/7)" % (time.strftime("%m-%d %H:%M", time.gmtime(start)), (now - start) / 3600))
+    P = d.get("plan") or {}
+    if P.get("q"):
+        print("search plan: %d searches in %d languages, written by %s %s UTC" % (len(P["q"]), len(set(x.get("lang") or "?" for x in P["q"])),
+              P.get("by", "?"), time.strftime("%m-%d %H:%M", time.gmtime(float(P.get("t") or 0)))))
+    M = d.get("markets") or {}
+    if M:
+        print("BY MARKET (platform|language): searches / read / maybe / qualified / answered")
+        for k, v in sorted(M.items(), key=lambda kv: (-kv[1].get("qualified", 0), -kv[1].get("read", 0)))[:40]:
+            print("  %-16s %5d %5d %4d %4d %4d" % (k, v.get("searches", 0), v.get("read", 0), v.get("maybe", 0), v.get("qualified", 0), v.get("answered", 0)))
+    _C = {}
+    for x in (d.get("leads") or {}).values():
+        if x.get("qualified"):
+            c = x.get("country") or "unknown"
+            _C[c] = _C.get(c, 0) + 1
+    if _C:
+        print("qualified by country (only when reliably shown): " + ", ".join("%s %d" % kv for kv in sorted(_C.items(), key=lambda kv: -kv[1])))
     print("rounds %d | searches %d (errors %d) | posts read %d | fresh under 3 h %d | gone cold %d | sent to the model %d"
           % (len(rounds), S("searches"), S("errors"), S("read"), S("fresh"), S("cold"), S("scanned")))
     print("refused rounds (budget/model): %d" % sum(1 for r in rounds if r.get("note")))
@@ -74,7 +90,7 @@ def main(show=False):
                 by[j.get("m")] = by.get(j.get("m"), 0) + 1
     except Exception:
         pass
-    print("cost (plan-equivalent) %.3f USD in %d calls (%s) = %.3f USD/day; budget 1.00/day"
+    print("cost (plan-equivalent) %.3f USD in %d calls (%s) = %.3f USD/day; budget 3.00/day"
           % (usd, n, ", ".join("%s %d" % kv for kv in by.items()), usd / max(1.0 / 24, (now - start) / 86400)))
     F = _rd("kino_friends.json", {})
     met = [m for m in F.get("met") or [] if float(m.get("t") or 0) >= start]
@@ -87,6 +103,8 @@ def main(show=False):
                   x.get("service"), x.get("url"), time.strftime("%m-%d %H:%M", time.gmtime(float(x["found"]))),
                   _min(float(x["found"]) - float(x["posted"])) if x.get("posted") else "?"))
             print("  request: %s" % str(x.get("text") or "")[:240].replace("\n", " "))
+            print("  language %s | country %s | currency %s | search: %s" % (x.get("lang") or "?", x.get("country") or "unknown",
+                                                                           x.get("currency") or "?", x.get("q") or x.get("qid") or "?"))
             print("  why: %s | status: %s" % (x.get("why"), x.get("income_status")))
             if x.get("reply"):
                 print("  his reply (%s after found): %s" % (_min(float(x["replied"]) - float(x["found"])), x["reply"][:300]))

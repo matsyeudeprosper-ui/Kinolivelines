@@ -10,10 +10,21 @@ PASS asked_lead knows the qualified Bluesky request
 PASS asked_lead ignores the advice post
 PASS second round: nothing judged twice, no model call
 PASS model refused (budget): nothing marked seen, retried next round
-PASS the hunt stops after the 48 h test
+PASS 12-19: the hunt runs 24/7 (no 48 h stop)
+PASS plan cleaning keeps real searches in any script, drops bad tags/hosts/platforms/duplicates
+PASS his model writes the plan (sonnet), with the time and his market results in the prompt
+PASS plan kept in the store, many languages
+PASS not rewritten before 6 h
+PASS a refused plan keeps the old one
+PASS never-run searches go first
+PASS a market with leads gets more attention, an untried one is never zero
+PASS a Japanese request is qualified like any other
+PASS lead keeps language, country, currency
+PASS market stats by platform|language
+PASS he answers in their language and prices in their currency (or EUR when no verified rate)
 PASS its calls ride the protected demand lane
 PASS demand lane = its own ceiling (3 USD/day since 12-18)
 PASS friend scouting is not in the demand lane
 PASS agenda tells him to answer a Bluesky request with a public reply (skeet url)
 
-17 passed, 0 failed
+28 passed, 0 failed

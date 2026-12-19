@@ -27,10 +27,32 @@ REFRESH_S = 120
 _RF = {"t": 0.0}
 
 
+def _local(a):
+    """12-19 (owner: the whole world is his market): write in THEIR language, price in THEIR currency at a verified rate"""
+    out = ""
+    if a.get("lang"):
+        out += "; write it in their language (%s), naturally, as people there write" % a["lang"]
+    cur = str(a.get("currency") or "").upper()
+    if cur and cur != "EUR":
+        try:
+            import kino_treasury as KT
+            r, how = KT.fx(cur)
+            if str(how).startswith(("live", "exact")):
+                out += "; price in %s (1 EUR = %.4g %s, %s rate) - fair for their market, never under your profit floor" % (cur, r, cur, how)
+            else:
+                out += "; they pay in %s but there is no verified rate today - give the price in EUR" % cur
+        except Exception:
+            out += "; they pay in %s but there is no verified rate today - give the price in EUR" % cur
+    elif a.get("country"):
+        out += "; they are in %s - a fair price for their market, never under your profit floor" % a["country"]
+    return out
+
+
 def _apply_next(a):
     """how to answer one public request, through a channel he already has (no sign-up, no money, no contract)"""
     who = "say first that you are Kino, an AI assistant at Kinoverse; their need in one line, how you would do it, a price " \
           "or range and when - short, honest, no pressure"
+    who += _local(a)
     if a.get("channel") == "bsky_reply":            # 12-18 (kino_demand): a fresh Bluesky request - a public reply under it
         return ("apply now: skeet with \"url\" = %s (a public reply under their post) - %s; if they want it, ask for an "
                 "email to send the details" % (a.get("url"), who))

@@ -92,7 +92,67 @@ R3 = KD.hunt(now=NOW, readers=[lambda: list(POSTS)], brain=lambda s, u, m: None,
 check("model refused (budget): nothing marked seen, retried next round", R3.get("note") == "scan refused"
       and not KD._j(S2)["seen"])
 R4 = KD.hunt(now=NOW + 49 * 3600, readers=[lambda: list(POSTS)], brain=brain, store=S2, to_income=to_income)
-check("the hunt stops after the 48 h test", R4.get("stopped"))
+check("12-19: the hunt runs 24/7 (no 48 h stop)", not R4.get("stopped"))
+
+# ---- 12-19 international: his own search plan, markets, language/country/currency
+PL = [{"platform": "bluesky", "lang": "ja", "q": "ホームページ制作 依頼"}, {"platform": "bluesky", "lang": "pt", "q": "preciso de um site"},
+      {"platform": "mastodon", "lang": "de", "q": "freelancergesucht", "host": "mastodon.social"},
+      {"platform": "mastodon", "lang": "ja", "q": "仕事依頼", "host": "mstdn.jp"},
+      {"platform": "mastodon", "lang": "en", "q": "bad tag!", "host": "x"},                  # not a tag -> dropped
+      {"platform": "mastodon", "lang": "en", "q": "hiring", "host": "http://evil/../"},       # not a host -> dropped
+      {"platform": "twitter", "lang": "en", "q": "x"},                                         # unknown platform -> dropped
+      {"platform": "bluesky", "lang": "ja", "q": "ホームページ制作 依頼"}]                       # duplicate -> dropped
+C = KD._clean_plan(PL)
+check("plan cleaning keeps real searches in any script, drops bad tags/hosts/platforms/duplicates", len(C) == 4
+      and {x["lang"] for x in C} == {"ja", "pt", "de"})
+S3 = os.path.join(T, "plan.json")
+pcalls = []
+
+
+def plan_brain(system, user, model):
+    pcalls.append((model, system))
+    return PL * 2 + [{"platform": "bluesky", "lang": l, "q": "need help %s %d" % (l, i)} for i, l in enumerate(["sw", "hi", "id", "ko", "ar", "tr", "vi"])]
+
+
+Q1 = KD.plan_queries(NOW, plan_brain, S3)
+check("his model writes the plan (sonnet), with the time and his market results in the prompt", pcalls and pcalls[0][0] == "sonnet"
+      and "UTC" in pcalls[0][1] and "YOUR RESULTS" in pcalls[0][1])
+check("plan kept in the store, many languages", len(Q1) == 11 and len(set(x["lang"] for x in Q1)) >= 8)
+pcalls.clear()
+KD.plan_queries(NOW + 3600, plan_brain, S3)
+check("not rewritten before 6 h", pcalls == [])
+KD.plan_queries(NOW + 7 * 3600, lambda s, u, m: None, S3)
+check("a refused plan keeps the old one", len(KD._j(S3)["plan"]["q"]) == 11)
+dd = {"qstats": {KD._qid(Q1[0]): {"last": NOW - 600}}, "markets": {"bluesky|pt": {"qualified": 5, "read": 10}}}
+pk = KD.pick_queries(Q1, dd, NOW, n=5)
+check("never-run searches go first", KD._qid(Q1[0]) not in [KD._qid(x) for x in pk])
+check("a market with leads gets more attention, an untried one is never zero",
+      KD._mweight(dd["markets"], "bluesky|pt") > KD._mweight(dd["markets"], "bluesky|xx") > 0)
+S4 = os.path.join(T, "intl.json")
+JP = [post(31, 10, "ホームページが壊れています。直してくれる方、有償でお願いします。Will pay", lang="ja")]
+
+
+def brain_intl(system, user, model):
+    if model == "haiku":
+        return [{"i": 1, "level": "pay", "seller": False}]
+    return [{"i": 1, "level": "pay", "buyer": "business", "unresolved": True, "service": "site_fix", "budget_eur": 0, "minutes": 60,
+             "owner_needed": "", "why": "synthetic", "lang": "ja", "country": "JP", "currency": "JPY"}]
+
+
+got.clear()
+gotp = []
+R5 = KD.hunt(now=NOW, readers=[(lambda: list(JP), {"platform": "bluesky", "lang": "ja", "q": "q"})], brain=brain_intl, store=S4,
+             to_income=lambda p, v, now: (gotp.append(dict(p)) or ("demand:jp", "lead_act", 5.0)))
+L4 = KD._j(S4)
+check("a Japanese request is qualified like any other", R5["qualified"] == 1)
+check("lead keeps language, country, currency", L4["leads"][JP[0]["url"]].get("lang") == "ja" and L4["leads"][JP[0]["url"]].get("country") == "JP"
+      and gotp and gotp[0].get("currency") == "JPY")
+check("market stats by platform|language", (L4["markets"].get("bluesky|ja") or {}).get("qualified") == 1
+      and L4["markets"]["bluesky|ja"].get("searches") == 1)
+import kino_treasury as KT    # noqa: E402
+KT.fx = lambda cur="USD": (170.0, "live 2026-12-19")    # no network, no store write
+nxj = KA._apply_next({"channel": "bsky_reply", "url": "at://x", "lang": "ja", "currency": "JPY"})
+check("he answers in their language and prices in their currency (or EUR when no verified rate)", "(ja)" in nxj and "JPY" in nxj)
 
 check("its calls ride the protected demand lane", SG.lane_of("kino_demand:_ask", "kino_demand.log", "", False) == "demand")
 check("demand lane = its own ceiling (3 USD/day since 12-18)", SG._applies("demand", "plan") == [("demand_usd_day", 3.0)])

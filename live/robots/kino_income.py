@@ -1060,7 +1060,10 @@ def act_items(n=APPLY_PER_DAY, now=None):
     room = max(0, min(n, APPLY_PER_DAY - sent_today))
     rows = [o for o in d["opps"].values() if o.get("status") == "lead_act"
             and now - float(o.get("first") or now) < LEAD_FRESH_D * 86400]
-    rows.sort(key=lambda o: -float((o.get("cash_ev") or {}).get("ev_usd") or 0))
+    # 12-19 (owner: "intent, freshness, feasibility and profit, not geographical location"): the money check already
+    # holds intent, feasibility and profit (cash_ev); a request cools fast, so a fresh one goes first at equal value
+    _age = lambda o: now - float(o.get("posted") or o.get("first") or now)
+    rows.sort(key=lambda o: -float((o.get("cash_ev") or {}).get("ev_usd") or 0) * (1.0 if _age(o) < 3600 else 0.7 if _age(o) < 3 * 3600 else 0.4))
     _pk = lambda o: str((o.get("extra") or {}).get("contact") or (o.get("extra") or {}).get("author") or "").strip().lower()
     _had = {_pk(o) for o in d["opps"].values() if o.get("status") in ("applied", "answered", "won", "lost")
             and now - float(o.get("applied") or o.get("first") or 0) < PERSON_DAYS * 86400} - {""}
@@ -1078,7 +1081,9 @@ def act_items(n=APPLY_PER_DAY, now=None):
                     "channel": ex.get("channel") or "email", "contact": ex.get("contact") or "",
                     "kind": o.get("work_kind") or "other", "ev": ce.get("ev_usd"), "budget": ce.get("budget_usd"),
                     "cash": ce.get("cash_usd"), "strategic": ce.get("strategic_usd"),
-                    "why": str((o.get("lj") or {}).get("why") or "")[:160], "first": o.get("first")})
+                    "why": str((o.get("lj") or {}).get("why") or "")[:160], "first": o.get("first"),
+                    "lang": ex.get("lang") or "", "country": ex.get("country") or "", "currency": ex.get("currency") or "",
+                    "service": ex.get("service") or ""})
     return out
 
 

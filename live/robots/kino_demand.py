@@ -9,7 +9,12 @@ sent from here.
 
 Contact: a public reply under the post (Bluesky / fediverse) or the email printed in a hiring post that asks for it. No DMs,
 no Reddit, no paid API. Its reading has its own protected 1 USD/day (spend-guard lane "demand").
-The test runs 48 h from the first round; after that the hunt stops and only the follow-up of leads in flight goes on.
+12-19 (owner: "The entire world is Kino's potential market"): no fixed list of languages or phrases. Every few hours his
+model writes the search plan himself (plan_queries): phrases and hashtags in the languages and ways people really ask for paid
+help, for the regions awake now and for the markets that worked, with some for every region. Each round runs the most
+promising searches (market = platform + language; more attention where leads came from, never zero for the others) and he
+reads the most promising fresh posts. Each lead keeps its language, country (only when reliably shown) and currency, so he
+answers in their language and quotes in their currency. Runs 24/7 (no end).
 Ledger (kino_demand.json): rounds (searches made, posts read, fresh, judged) + one record per post judged.
 Off switch: DEMAND_OFF.flag next to this file.
 """
@@ -27,12 +32,16 @@ OFF = os.path.join(HERE, "DEMAND_OFF.flag")
 UA = "KinoDemand/1.0 (+https://kinoverseai.com)"
 
 EVERY_S = 900                  # every 15 min
-TEST_H = 48                    # the owner's 48 h test
+TEST_H = 0                     # 12-19: continuous (the owner's 48 h test became the permanent hunt; 0 = no end)
+SEARCH_MAX = 48                # searches a round (reading is free; the model's reading is what costs - READ_MAX)
+PLAN_EVERY_S = 6 * 3600        # his model rewrites the search plan (time zones turn, markets learn)
+PLAN_MAX = 120                 # searches kept in the plan
+MASTO_HOSTS_MAX = 8            # fediverse servers read (any server his plan names, checked to be a public Mastodon API)
 HOT_S, WARM_S = 3600, 3 * 3600 # under 1 h = hot, under 3 h = warm; older = gone cold (not judged)
 OPEN_JOB_S = 72 * 3600         # a hiring post on a job board that is still OPEN (topic not closed) may be up to 3 days old
 READ_MAX = 24                  # posts read by the cheap model a round (newest first)
 SEEN_KEEP_S = 4 * 86400
-# discovery only (what to search for) - meaning is the model's job
+# discovery only (what to search for) - meaning is the model's job. 12-19: only the SEED until his own plan exists
 BSKY_Q = ["looking for someone to build a website", "need a website for my business", "need someone to fix my website",
           "looking for a web developer", "need a landing page", "website broken help", "need help with my wordpress site",
           "need someone to automate", "looking for a freelancer", "can anyone recommend a freelancer", "will pay someone to",
@@ -59,7 +68,7 @@ def _st():
 
 
 def _fix(d):
-    for k, v in (("rounds", []), ("leads", {}), ("seen", {})):
+    for k, v in (("rounds", []), ("leads", {}), ("seen", {}), ("markets", {}), ("qstats", {}), ("plan", {})):
         d.setdefault(k, v)
     return d
 
@@ -103,9 +112,10 @@ def _bsky_tok():
     return _TOK["tok"]
 
 
-def read_bsky(q, tok):
+def read_bsky(q, tok, lang=""):
     import kino_post as KP
-    r = KP._bsky("app.bsky.feed.searchPosts?q=%s&limit=25&sort=latest" % urllib.parse.quote(q), None, tok)
+    r = KP._bsky("app.bsky.feed.searchPosts?q=%s&limit=25&sort=latest%s" % (
+        urllib.parse.quote(q), ("&lang=" + urllib.parse.quote(lang)) if lang else ""), None, tok)
     out = []
     for p in r.get("posts") or []:
         rec = p.get("record") or {}
@@ -114,7 +124,8 @@ def read_bsky(q, tok):
         a = p.get("author") or {}
         out.append({"src": "demand_bsky", "where": "bluesky", "who": "@" + str(a.get("handle")), "name": a.get("displayName") or "",
                     "text": str(rec.get("text") or ""), "url": p.get("uri"), "posted": _ts(rec.get("createdAt") or p.get("indexedAt")),
-                    "replies": int(p.get("replyCount") or 0), "q": q, "channel": "bsky_reply"})
+                    "replies": int(p.get("replyCount") or 0), "q": q, "channel": "bsky_reply",
+                    "lang": str((rec.get("langs") or [lang or ""])[0] or "")[:8]})   # the post's own language tag
     return out
 
 
@@ -128,7 +139,7 @@ def read_masto(host, tag):
         out.append({"src": "demand_fedi", "where": "mastodon", "who": "@" + (acct if "@" in acct else acct + "@" + host),
                     "name": a.get("display_name") or "", "text": _plain(s.get("content")), "url": s.get("url") or s.get("uri"),
                     "posted": _ts(s.get("created_at")), "replies": int(s.get("replies_count") or 0), "q": "#" + tag,
-                    "channel": "fedi_reply"})
+                    "channel": "fedi_reply", "lang": str(s.get("language") or "")[:8]})
     return out
 
 
@@ -180,9 +191,12 @@ QUAL_SYS = (
     "'business' | 'agency' | 'seller' if they sell services themselves); unresolved (true unless the post or its context shows "
     "it is already solved/filled); service (the ONE key above you would deliver, or '' if none fits); budget_eur (stated, else "
     "0); minutes (your honest time to do it); owner_needed (a contract, a call, an ID, an account in a human's name, a "
-    "physical visit - else ''); why (one short line: why this is or is not a customer for you). Answer ONLY a JSON array: "
+    "physical visit - else ''); why (one short line: why this is or is not a customer for you); lang (the post's language, "
+    "ISO 639-1); country (ISO 3166 code ONLY if the post or profile clearly shows it, else ''); currency (ISO 4217 they would "
+    "pay in if it is clear, else ''). Any country, any language - where they are never makes them more or less of a customer. "
+    "Answer ONLY a JSON array: "
     "[{\"i\":1,\"level\":\"\",\"buyer\":\"\",\"unresolved\":true,\"service\":\"\",\"budget_eur\":0,\"minutes\":60,"
-    "\"owner_needed\":\"\",\"why\":\"\"}]")
+    "\"owner_needed\":\"\",\"why\":\"\",\"lang\":\"\",\"country\":\"\",\"currency\":\"\"}]")
 
 
 def _ask(system, user, model):
@@ -215,6 +229,116 @@ def qualify(posts, brain=None):
     return {int(v.get("i")): v for v in res or [] if isinstance(v, dict) and str(v.get("i", "")).isdigit()} if res else None
 
 
+# ------------------------------------------------------------------------------------------------ his search plan (12-19)
+PLAN_SYS = (
+    "You are Kino, an AI who sells small digital services to anyone in the world. Your services (key: what, price):\n%s\n\n"
+    "Write your SEARCH PLAN for finding people who, right now, want to PAY someone (or hire someone) for work like yours. "
+    "The whole world is your market: write in every language where people post on these platforms - not only the big ones "
+    "- the way people there really ask for paid help (their words, their culture, their usual phrasing; not translations "
+    "of English). Now it is %s UTC: put more searches where it is daytime now, and more where your results say leads came "
+    "from, but keep some for every region and language. Bluesky: short phrases (2-6 words) its search finds, with the "
+    "language code. Mastodon: hashtags people use there to hire or ask for paid help (no '#'), and the public server "
+    "where that language is used most (e.g. mastodon.social or a big local server). Avoid phrases that mostly find people "
+    "OFFERING services.\n\nYOUR RESULTS SO FAR (market = platform|language: searches, fresh posts read, maybe, qualified, "
+    "answered):\n%s\n\nAnswer ONLY a JSON array of %d to %d items: "
+    "[{\"platform\":\"bluesky\",\"lang\":\"ja\",\"q\":\"...\"}, {\"platform\":\"mastodon\",\"lang\":\"de\",\"q\":\"tag\","
+    "\"host\":\"mastodon.social\"}]")
+_HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")   # a host name's shape (safety, not meaning)
+
+
+def _mkey(platform, lang):
+    return "%s|%s" % (platform, (str(lang or "").lower()[:5] or "?"))
+
+
+def _seed():
+    return ([{"platform": "bluesky", "lang": "", "q": q} for q in BSKY_Q] +
+            [{"platform": "mastodon", "lang": "en", "q": t, "host": h} for h, t in MASTO])
+
+
+def _clean_plan(items):
+    out, seen, hosts = [], set(), set()
+    for x in items or []:
+        if not isinstance(x, dict):
+            continue
+        pf, q, lang = str(x.get("platform") or "").lower(), str(x.get("q") or "").strip().lstrip("#"), str(x.get("lang") or "").lower()[:5]
+        if pf not in ("bluesky", "mastodon") or not q or len(q) > 80:
+            continue
+        it = {"platform": pf, "lang": lang, "q": q}
+        if pf == "mastodon":
+            h = str(x.get("host") or "mastodon.social").lower().strip()
+            if not re.fullmatch(r"\w+", q) or not _HOST.match(h):
+                continue
+            if h not in hosts and len(hosts) >= MASTO_HOSTS_MAX:
+                h = "mastodon.social"
+            hosts.add(h)
+            it["host"] = h
+        k = (pf, it.get("host", ""), q.lower())
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(it)
+    return out
+
+
+def _qid(it):
+    return "%s|%s|%s" % (it["platform"], it.get("host", ""), it["q"].lower())
+
+
+def market_lines(d):
+    M = d.get("markets") or {}
+    rows = sorted(M.items(), key=lambda kv: (-int(kv[1].get("qualified", 0)), -int(kv[1].get("maybe", 0)), -int(kv[1].get("searches", 0))))
+    return "\n".join("%s: %d searches, %d read, %d maybe, %d qualified, %d answered" % (
+        k, v.get("searches", 0), v.get("read", 0), v.get("maybe", 0), v.get("qualified", 0), v.get("answered", 0))
+        for k, v in rows[:60]) or "(nothing yet - first plan)"
+
+
+def plan_queries(now=None, brain=None, store=None, force=False):
+    """his model writes the search plan (every PLAN_EVERY_S). Searches that brought qualified leads are kept."""
+    now = now or time.time()
+    d = _j(store)
+    P = d.get("plan") or {}
+    if not force and P.get("q") and now - float(P.get("t") or 0) < PLAN_EVERY_S:
+        return P["q"]
+    n_lo, n_hi = 60, 100
+    res = (brain or _ask)(PLAN_SYS % (_catalogue(), time.strftime("%H:%M", time.gmtime(now)), market_lines(d), n_lo, n_hi),
+                          "Write the plan now.", "sonnet")
+    items = _clean_plan(res)
+    if len(items) < 10:
+        _log("PLAN got no usable answer (%d items) - the old plan or the seed goes on" % len(items))
+        if not P.get("q"):
+            _mut(lambda dd: dd.update(plan={"t": now - PLAN_EVERY_S + 1800, "q": _seed(), "by": "seed"}), store)
+        return (P.get("q") or _seed())
+    Q = d.get("qstats") or {}
+    keep = [x for x in (P.get("q") or []) if int((Q.get(_qid(x)) or {}).get("qualified", 0)) > 0]
+    plan = _clean_plan(keep + items)[:PLAN_MAX]
+    _mut(lambda dd: dd.update(plan={"t": now, "q": plan, "by": "model"}), store)
+    langs = sorted(set(x["lang"] or "?" for x in plan))
+    _log("PLAN %d searches, %d languages (%s), %d kept for their results" % (len(plan), len(langs), ",".join(langs)[:300], len(keep)))
+    return plan
+
+
+def _mweight(M, key):
+    """attention a market gets: more where leads came from, never zero (1 = untried)"""
+    v = M.get(key) or {}
+    return (1.0 + 4.0 * float(v.get("qualified", 0)) + 6.0 * float(v.get("answered", 0)) + 0.5 * float(v.get("maybe", 0))) / \
+        (1.0 + float(v.get("read", 0)) / 40.0)
+
+
+def pick_queries(plan, d, now, n=SEARCH_MAX, rnd=None):
+    """the searches for this round: never-run ones first, then by market weight x time since last run (rotation)"""
+    import random
+    rnd = rnd or random.Random(int(now))
+    Q, M = d.get("qstats") or {}, d.get("markets") or {}
+
+    def score(it):
+        q = Q.get(_qid(it)) or {}
+        if not q.get("last"):
+            return 1e9 + rnd.random()
+        age_h = min(6.0, (now - float(q["last"])) / 3600.0)
+        return _mweight(M, _mkey(it["platform"], it["lang"])) * (0.25 + age_h) * rnd.uniform(0.8, 1.2)
+    return sorted(plan, key=lambda it: -score(it))[:n]
+
+
 # ------------------------------------------------------------------------------------------------ the round
 def _fresh_label(p, now):
     age = now - float(p.get("posted") or 0)
@@ -239,7 +363,8 @@ def _to_income(p, v, now):
          "pay_state": "to_agree", "grade": "", "lane": "agent", "accept": "client", "claims_open": True,
          "posted": p.get("posted"), "expires": None, "first": now, "status": "lead",
          "extra": {"contact": contact, "channel": p["channel"], "author": p.get("who"), "fresh": p.get("fresh"),
-                   "level": v.get("level"), "buyer": v.get("buyer"), "service": v.get("service")}}
+                   "level": v.get("level"), "buyer": v.get("buyer"), "service": v.get("service"),
+                   "lang": p.get("lang") or "", "country": p.get("country") or "", "currency": p.get("currency") or ""}}
     try:
         import kino_catalogue as C
         eur = float(v.get("budget_eur") or 0) or float((C.get(v.get("service")) or {}).get("eur") or 0)
@@ -272,26 +397,45 @@ def hunt(now=None, readers=None, brain=None, store=None, to_income=None):
     if not start:
         start = now
         _mut(lambda d: d.setdefault("start", now), store)
-    if now - start > TEST_H * 3600:
-        return {"stopped": "48 h test over"}
+    if TEST_H and now - start > TEST_H * 3600:
+        return {"stopped": "test over"}
     R = {"t": now, "searches": 0, "read": 0, "errors": 0, "fresh": 0, "cold": 0, "new": 0, "scanned": 0, "maybe": 0,
          "judged": 0, "qualified": 0, "acted": 0}
     posts = []
+    ran = []                                               # (search item, market key) for the stats
     if readers is None:
         tok = None
         try:
             tok = _bsky_tok()
         except Exception as e:
             _log("bsky login: %s" % str(e)[:120])
-        readers = ([(lambda q=q: read_bsky(q, tok)) for q in BSKY_Q] if tok else []) + \
-                  [(lambda h=h, t=t: read_masto(h, t)) for h, t in MASTO] + [read_n8n]
+        try:
+            plan = plan_queries(now, brain, store)
+        except Exception as e:
+            _log("PLAN failed: %s" % str(e)[:150])
+            plan = (d0.get("plan") or {}).get("q") or _seed()
+        readers = []
+        for it in pick_queries([x for x in plan if tok or x["platform"] != "bluesky"], d0, now):
+            if it["platform"] == "bluesky":
+                fn = (lambda it=it: read_bsky(it["q"], tok, it.get("lang") or ""))
+            else:
+                fn = (lambda it=it: read_masto(it.get("host") or "mastodon.social", it["q"]))
+            readers.append((fn, it))
+        readers.append((read_n8n, {"platform": "n8n", "lang": "", "q": "n8n jobs"}))
     for r in readers:
+        fn, it = r if isinstance(r, tuple) else (r, {"platform": "test", "lang": "", "q": "test"})
         R["searches"] += 1
         try:
-            posts += r()
+            got = fn()
+            for x in got:
+                x.setdefault("lang", "")
+                x["lang"] = x["lang"] or it.get("lang") or ""
+                x["qid"] = _qid(it) if it.get("platform") in ("bluesky", "mastodon") else ""
+            posts += got
+            ran.append((it, len(got)))
         except Exception as e:
             R["errors"] += 1
-            _log("read failed: %s" % str(e)[:150])
+            _log("read failed (%s %s): %s" % (it.get("platform"), it.get("q"), str(e)[:150]))
     R["read"] = len(posts)
     seen = d0.get("seen") or {}
     uniq, authors = {}, set()
@@ -307,7 +451,10 @@ def hunt(now=None, readers=None, brain=None, store=None, to_income=None):
         authors.add(p.get("who"))
         p["fresh"], p["age"] = lab, "%d min old" % (age // 60)
         uniq[p["url"]] = p
-    fresh = list(uniq.values())[:READ_MAX]
+    # 12-19: which fresh posts he reads - freshness x his market's results (never only one market: every market keeps weight)
+    _M = d0.get("markets") or {}
+    _fw = {"hot": 3.0, "warm": 1.5, "open": 1.0}
+    fresh = sorted(uniq.values(), key=lambda p: -(_fw.get(p["fresh"], 1.0) * _mweight(_M, _mkey(p["where"], p.get("lang")))))[:READ_MAX]
     R["fresh"] = len(uniq)
     for p in fresh:
         if p["src"] == "demand_n8n" and not p.get("text"):
@@ -330,7 +477,8 @@ def hunt(now=None, readers=None, brain=None, store=None, to_income=None):
         s = sv.get(k + 1) or {}
         recs[p["url"]] = {"url": p["url"], "src": p["src"], "where": p["where"], "who": p.get("who"), "q": p.get("q"),
                           "text": str(p.get("text") or "")[:600], "posted": p.get("posted"), "found": now, "fresh": p["fresh"],
-                          "scan": s.get("level"), "seller": bool(s.get("seller"))}
+                          "scan": s.get("level"), "seller": bool(s.get("seller")), "lang": p.get("lang") or "",
+                          "qid": p.get("qid") or ""}
     if qv is None:
         _log("ROUND qualify got no answer - %d maybes kept unjudged" % len(maybe))
         R["note"] = "qualify refused"
@@ -346,7 +494,10 @@ def hunt(now=None, readers=None, brain=None, store=None, to_income=None):
             rec = recs[p["url"]]
             rec.update({"level": v.get("level"), "buyer": v.get("buyer"), "unresolved": v.get("unresolved"),
                         "service": v.get("service"), "why": str(v.get("why") or "")[:200],
-                        "owner_needed": v.get("owner_needed") or "", "budget_eur": v.get("budget_eur")})
+                        "owner_needed": v.get("owner_needed") or "", "budget_eur": v.get("budget_eur"),
+                        "lang": str(v.get("lang") or p.get("lang") or "")[:5].lower(), "country": str(v.get("country") or "")[:3].upper(),
+                        "currency": str(v.get("currency") or "")[:3].upper()})
+            p["lang"], p["country"], p["currency"] = rec["lang"], rec["country"], rec["currency"]
             ok = (v.get("level") in ("help", "pay") and v.get("buyer") in ("person", "business", "agency")
                   and v.get("unresolved") is not False and v.get("service"))
             if p["channel"] == "email" and not p.get("contact"):
@@ -365,6 +516,25 @@ def hunt(now=None, readers=None, brain=None, store=None, to_income=None):
                 _log("LEAD %s %s %s -> %s | %s" % (p["fresh"], v.get("level"), p["url"], rec.get("income_status"), rec["why"][:90]))
 
     def f(d):
+        M, Q = d.setdefault("markets", {}), d.setdefault("qstats", {})
+        for it, n in ran:                                  # 12-19: results by market (platform|language) and by search
+            if it.get("platform") not in ("bluesky", "mastodon", "n8n"):
+                continue
+            m = M.setdefault(_mkey(it["platform"], it.get("lang")), {})
+            m["searches"] = int(m.get("searches", 0)) + 1
+            if it["platform"] != "n8n":
+                q = Q.setdefault(_qid(it), {})
+                q["last"], q["runs"], q["hits"] = now, int(q.get("runs", 0)) + 1, int(q.get("hits", 0)) + n
+        for u, rec in recs.items():
+            m = M.setdefault(_mkey(rec["where"], rec.get("lang")), {})
+            m["read"] = int(m.get("read", 0)) + 1
+            if rec.get("scan") in ("help", "pay") and not rec.get("seller"):
+                m["maybe"] = int(m.get("maybe", 0)) + 1
+            if rec.get("qualified"):
+                m["qualified"] = int(m.get("qualified", 0)) + 1
+                if rec.get("qid"):
+                    q = Q.setdefault(rec["qid"], {})
+                    q["qualified"] = int(q.get("qualified", 0)) + 1
         for u, rec in recs.items():
             d["seen"][u] = now
             d["leads"][u] = rec
@@ -428,6 +598,10 @@ def sync(now=None, store=None):
                 got = [x for x in p.get("said") or [] if x.get("dir") == "in" and float(x.get("t") or 0) > r["replied"]]
                 if got:
                     r["answered"], r["answer"] = float(got[0]["t"]), str(got[0].get("text") or "")[:400]
+            if r.get("answered") and not r.get("answer_counted"):   # 12-19: an answer is the market's best signal
+                r["answer_counted"] = True
+                m = d.setdefault("markets", {}).setdefault(_mkey(r.get("where"), r.get("lang")), {})
+                m["answered"] = int(m.get("answered", 0)) + 1
     _mut(f, store)
 
 
