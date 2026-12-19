@@ -37,7 +37,9 @@ SEARCH_MAX = 48                # searches a round (reading is free; the model's 
 PLAN_EVERY_S = 6 * 3600        # his model rewrites the search plan (time zones turn, markets learn)
 PLAN_MAX = 120                 # searches kept in the plan
 MASTO_HOSTS_MAX = 8            # fediverse servers read (any server his plan names, checked to be a public Mastodon API)
-HOT_S, WARM_S = 3600, 3 * 3600 # under 1 h = hot, under 3 h = warm; older = gone cold (not judged)
+HOT_S, WARM_S = 3600, 3 * 3600 # under 1 h = hot, under 3 h = warm
+DAY_S = 24 * 3600              # 12-19 (first rounds: 354 read, 2 under 3 h): a request under a day old with no answer yet is
+                               # still open somewhere in the world - read last, after the hot and warm ones; older = cold
 OPEN_JOB_S = 72 * 3600         # a hiring post on a job board that is still OPEN (topic not closed) may be up to 3 days old
 READ_MAX = 24                  # posts read by the cheap model a round (newest first)
 SEEN_KEEP_S = 4 * 86400
@@ -131,7 +133,11 @@ def read_bsky(q, tok, lang=""):
 
 def read_masto(host, tag):
     out = []
-    for s in _get("https://%s/api/v1/timelines/tag/%s?limit=30" % (host, tag)) or []:
+    try:
+        got = _get("https://%s/api/v1/timelines/tag/%s?limit=30" % (host, urllib.parse.quote(tag)))
+    except Exception as e:
+        raise RuntimeError("%s #%s: %s" % (host, tag, str(e)[:80]))
+    for s in got or []:
         a = s.get("account") or {}
         if a.get("bot") or s.get("in_reply_to_id") or s.get("reblog"):
             continue
@@ -348,6 +354,8 @@ def _fresh_label(p, now):
         return "hot", age
     if age < WARM_S:
         return "warm", age
+    if age < DAY_S and not int(p.get("replies") or 0):
+        return "day", age                                  # no one answered it yet
     if p.get("open_board") and age < OPEN_JOB_S:
         return "open", age                                 # a job-board post still open (not closed by its board)
     return None, age
@@ -453,7 +461,7 @@ def hunt(now=None, readers=None, brain=None, store=None, to_income=None):
         uniq[p["url"]] = p
     # 12-19: which fresh posts he reads - freshness x his market's results (never only one market: every market keeps weight)
     _M = d0.get("markets") or {}
-    _fw = {"hot": 3.0, "warm": 1.5, "open": 1.0}
+    _fw = {"hot": 3.0, "warm": 1.5, "open": 1.0, "day": 0.6}
     fresh = sorted(uniq.values(), key=lambda p: -(_fw.get(p["fresh"], 1.0) * _mweight(_M, _mkey(p["where"], p.get("lang")))))[:READ_MAX]
     R["fresh"] = len(uniq)
     for p in fresh:

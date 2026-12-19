@@ -1,5 +1,5 @@
-PASS one search, 6 read
-PASS the 6 h old post is cold (not judged)
+PASS one search, 7 read
+PASS 6 h old and already answered = cold; 10 h old with no answer = still open ('day')
 PASS cheap read first (haiku), real judgement only on maybes (sonnet)
 PASS seller + advice never reach the judgement
 PASS the hot paying bakery and the n8n post with an email are qualified

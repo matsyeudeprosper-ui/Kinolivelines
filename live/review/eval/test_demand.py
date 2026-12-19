@@ -33,11 +33,12 @@ def post(i, mins_old, text, where="bluesky", ch="bsky_reply", **kw):
 
 POSTS = [post(1, 20, "Need someone to fix my bakery website, the menu page is broken. Will pay."),       # hot, pay
          post(2, 150, "Anyone know a good tool for invoices? just curious"),                             # warm, advice
-         post(3, 400, "Looking for a web developer for my shop"),                                         # cold (6 h+)
+         post(3, 400, "Looking for a web developer for my shop", replies=2),                              # cold (6 h+, answered by others)
          post(4, 30, "I build websites for small businesses, DM me"),                                     # seller
          post(5, 45, "Hiring: freelancer for an n8n automation, apply at jobs@example.test", where="n8n", ch="email",
               contact="jobs@example.test", open_board=True),
-         post(6, 50, "We need a small automation for our CSV exports, any help?", where="n8n", ch="email", open_board=True)]
+         post(6, 50, "We need a small automation for our CSV exports, any help?", where="n8n", ch="email", open_board=True),
+         post(7, 600, "Need a logo for my cafe, paying", replies=0)]                                      # 10 h, no answer yet: "day"
 calls = []
 
 
@@ -69,8 +70,9 @@ def to_income(p, v, now):
 
 
 R = KD.hunt(now=NOW, readers=[lambda: list(POSTS)], brain=brain, store=STORE, to_income=to_income)
-check("one search, 6 read", R["searches"] == 1 and R["read"] == 6)
-check("the 6 h old post is cold (not judged)", R["cold"] == 1 and R["fresh"] == 5)
+check("one search, 7 read", R["searches"] == 1 and R["read"] == 7)
+check("6 h old and already answered = cold; 10 h old with no answer = still open ('day')", R["cold"] == 1 and R["fresh"] == 6
+      and KD._j(STORE)["leads"][POSTS[6]["url"]]["fresh"] == "day")
 check("cheap read first (haiku), real judgement only on maybes (sonnet)", calls == ["haiku", "sonnet"])
 check("seller + advice never reach the judgement", R["maybe"] == 3)
 check("the hot paying bakery and the n8n post with an email are qualified", R["qualified"] == 2 and len(got) == 2)
