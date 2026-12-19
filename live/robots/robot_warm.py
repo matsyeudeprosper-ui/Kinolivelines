@@ -366,6 +366,10 @@ def call_class(log=None):
             return "inner"
         if job.startswith("com:"):             # 12-16: his own search for new customers - nobody is waiting on it yet
             return "hunt"
+        # 2026-12-19 (watch: 00:15-01:46 Paris every demand round was refused "budget, inner" - his inner engines had filled
+        # the inner share): the commercial demand hunt (search) and the live stream are the same search for customers
+        if tag in ("kino_demand.log", "kino_jetstream.log"):
+            return "hunt"
         t = tag[:-4] if tag.endswith(".log") else tag
         if job or tag in ("kino_work.log", "kino_read.log", "kino_missions.log") or ("_" in t and t.rsplit("_", 1)[1].isdigit() and len(t.rsplit("_", 1)[1]) >= 10):
             return "work"

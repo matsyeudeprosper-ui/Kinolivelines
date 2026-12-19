@@ -397,8 +397,17 @@ def _to_income(p, v, now):
     return oid, st, (ce or {}).get("ev_usd")
 
 
-def hunt(now=None, readers=None, brain=None, store=None, to_income=None):
-    """one round. readers/brain/store/to_income are for tests (synthetic posts, no network, no model)."""
+def hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""):
+    """one round. readers/brain/store/to_income are for tests (synthetic posts, no network, no model). tag: "stream" when the
+    live stream (kino_jetstream) brings its best candidates. 12-19: one round at a time across processes (the search hunt in the
+    operations worker, the stream in its own) - the same post is never judged twice at once, never offered twice."""
+    if store is None or os.path.abspath(store) == os.path.abspath(STORE):
+        with _st().xlock("kino_demand_round", 900):
+            return _hunt(now, readers, brain, store, to_income, tag)
+    return _hunt(now, readers, brain, store, to_income, tag)
+
+
+def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""):
     now = now or time.time()
     d0 = _j(store)
     start = float(d0.get("start") or 0)
@@ -407,7 +416,7 @@ def hunt(now=None, readers=None, brain=None, store=None, to_income=None):
         _mut(lambda d: d.setdefault("start", now), store)
     if TEST_H and now - start > TEST_H * 3600:
         return {"stopped": "test over"}
-    R = {"t": now, "searches": 0, "read": 0, "errors": 0, "fresh": 0, "cold": 0, "new": 0, "scanned": 0, "maybe": 0,
+    R = {"t": now, "src": tag or "search", "searches": 0, "read": 0, "errors": 0, "fresh": 0, "cold": 0, "new": 0, "scanned": 0, "maybe": 0,
          "judged": 0, "qualified": 0, "acted": 0}
     posts = []
     ran = []                                               # (search item, market key) for the stats
@@ -484,7 +493,7 @@ def hunt(now=None, readers=None, brain=None, store=None, to_income=None):
     for k, p in enumerate(fresh):
         s = sv.get(k + 1) or {}
         recs[p["url"]] = {"url": p["url"], "src": p["src"], "where": p["where"], "who": p.get("who"), "q": p.get("q"),
-                          "text": str(p.get("text") or "")[:600], "posted": p.get("posted"), "found": now, "fresh": p["fresh"],
+                          "text": str(p.get("text") or "")[:600], "posted": p.get("posted"), "found": now, "fresh": p["fresh"], "via": tag or "search",
                           "scan": s.get("level"), "seller": bool(s.get("seller")), "lang": p.get("lang") or "",
                           "qid": p.get("qid") or ""}
     if qv is None:
@@ -547,10 +556,13 @@ def hunt(now=None, readers=None, brain=None, store=None, to_income=None):
             d["seen"][u] = now
             d["leads"][u] = rec
         d["seen"] = {u: t for u, t in d["seen"].items() if now - float(t) < SEEN_KEEP_S}
+        # 12-19 (the stream reads thousands a day): a post judged NOT a customer is kept only as long as `seen`;
+        # qualified leads stay for good (the counts live in markets / rounds)
+        d["leads"] = {u: r for u, r in d["leads"].items() if r.get("qualified") or now - float(r.get("found") or now) < SEEN_KEEP_S}
         d["rounds"] = (d["rounds"] + [R])[-800:]
     _mut(f, store)
-    _log("ROUND %d searches, %d read, %d fresh, %d new, %d maybe, %d judged, %d qualified, %d to his agenda"
-         % (R["searches"], R["read"], R["fresh"], R["new"], R["maybe"], R["judged"], R["qualified"], R["acted"]))
+    _log("%s %d searches, %d read, %d fresh, %d new, %d maybe, %d judged, %d qualified, %d to his agenda"
+         % ("STREAM ROUND" if tag == "stream" else "ROUND", R["searches"], R["read"], R["fresh"], R["new"], R["maybe"], R["judged"], R["qualified"], R["acted"]))
     return R
 
 

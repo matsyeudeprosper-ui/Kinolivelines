@@ -23441,6 +23441,9 @@ def chat_order(user, body):
 KINO_LANE = os.environ.get("KINO_LANE") or ""
 WORKERS_DIR = os.path.join(DIR, "robots", "workers")
 LANES = ("cognition", "operations", "trading")
+# 2026-12-19 (owner: continuous worldwide demand detection): services the supervisor keeps alive the same way (switch file
+# robots/workers/<name>.on, crash backoff, <name>.stop when switched off) - name: (lease the service holds, its command)
+SERVICES = {"jetstream": ("svc_jetstream", [os.path.join(DIR, "robots", "kino_jetstream.py"), "run"])}
 _LEASES, _LANE_SEEN = {}, {}
 
 
@@ -23575,10 +23578,11 @@ def _lane_supervisor():
     while True:
         if _lane_any_worker():
             _lane_app_services()
-        for lane in LANES:
+        for lane in LANES + tuple(SERVICES):
             try:
                 on = os.path.exists(os.path.join(WORKERS_DIR, lane + ".on"))
-                L = _LEASES.get(lane) or _LEASES.setdefault(lane, __import__("kino_state").lease("lane_" + lane))
+                L = _LEASES.get(lane) or _LEASES.setdefault(lane, __import__("kino_state").lease(
+                    SERVICES[lane][0] if lane in SERVICES else "lane_" + lane))
                 held = L.held_elsewhere()
                 st = _SUP.setdefault(lane, {"starts": [], "last": 0})
                 stopf = os.path.join(WORKERS_DIR, lane + ".stop")
@@ -23601,7 +23605,8 @@ def _lane_supervisor():
                 st["starts"].append(now)
                 lg = open(os.path.join(WORKERS_DIR, lane + ".out.log"), "a", encoding="utf-8")
                 pw = sys.executable.replace("pythonw.exe", "python.exe")
-                p = subprocess.Popen([pw, os.path.join(DIR, "kino_worker.py"), lane], cwd=DIR, stdout=lg, stderr=lg,
+                cmd = [pw] + SERVICES[lane][1] if lane in SERVICES else [pw, os.path.join(DIR, "kino_worker.py"), lane]
+                p = subprocess.Popen(cmd, cwd=DIR, stdout=lg, stderr=lg,
                                      stdin=subprocess.DEVNULL, close_fds=True,
                                      creationflags=0x00000008 | 0x00000200 | 0x08000000)   # detached, own group, no window
                 _lane_log("SUP %s started pid %d (start %d in 30 min)" % (lane, p.pid, len(st["starts"])))
