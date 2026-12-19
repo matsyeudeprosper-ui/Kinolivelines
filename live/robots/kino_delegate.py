@@ -47,6 +47,7 @@ CAP_STALE_H = 48                  # a capability document not re-verified for 48
 CAP_REFRESH_S = 6 * 3600          # Kino re-verifies (re-publishes) his own document at least this often
 METRICS_EVERY_S = 3600
 DEFAULT_DEADLINE_H = 24
+STUCK_S = 4 * 3600                # Dot's review 12-19: still "running" 4 h after its deadline = expired too
 GRACE_S = 1800                    # a job with no final status 30 min after its deadline has expired
 ACK_WAIT_S = 45 * 60              # 12-19 (owner: "Kino knows when not to waste time contacting him when he is off"): a teammate
                                   # that has not picked up a job in time is resting for routing. 45 min only when its document
@@ -593,7 +594,8 @@ def check(repo, now=None, path=None):
         elif j["status"] == "submitted" and now - float(j.get("t") or now) > _cw.get(j["to"], ACK_WAIT_S):
             away.setdefault(j["to"], {"since": now, "until": None,
                                       "why": "%s has not picked up a job for %d min" % (j["to"], (now - float(j["t"])) // 60)})
-        if not okst and j.get("deadline") and now > float(j["deadline"]) + GRACE_S:
+        if j.get("deadline") and now > float(j["deadline"]) + (GRACE_S if not okst else STUCK_S) and \
+                not (okst and s["status"] in TERMINAL):
             upd[jid] = {"status": "expired", "end_t": now, "error": {"message": "no final status %s after the deadline"
                                                                      % _dur(now - float(j["deadline"]))}}
     old = st.get("away") or {}
@@ -1035,6 +1037,13 @@ def mission_collect(path=None, jobs_root=None, wake=None):
     job woken to look. -> number collected"""
     import shutil
     n = 0
+    for k, j in list(_load(path)["jobs"].items()):
+        if (j.get("mission") or {}).get("woke") is False:
+            try:
+                (wake or __import__("kino_missions").wake)(j["mission"]["mid"])
+                _mut(lambda d: d["jobs"][k]["mission"].pop("woke", None), path)
+            except Exception:
+                pass
     for j in mission_ready(path):
         mid = j["mission"]["mid"]
         if jobs_root is None:
@@ -1057,8 +1066,9 @@ def mission_collect(path=None, jobs_root=None, wake=None):
         mission_copied(j["job_id"], names, path)
         try:
             (wake or __import__("kino_missions").wake)(mid)
-        except Exception as e:
+        except Exception as e:                # Dot's review 12-19: the job is woken again on the next pass
             _log("mission wake failed %s: %s" % (mid, str(e)[:120]))
+            _mut(lambda d: d["jobs"][j["job_id"]]["mission"].update(woke=False), path)
         _log("MISSION PART %s %s -> %s (%d file(s))" % (j["job_id"], j["status"], mid, len(names)))
         n += 1
     return n

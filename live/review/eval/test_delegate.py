@@ -390,5 +390,13 @@ check("off until back_at, back after it; no capacity left -> not usable until th
       and not DL._clean_cap({"agent": "x", "capacity": {"left_today": 0, "resets_at": DL._iso(NOW + 3600)},
                              "last_verified": DL._iso(NOW)}, "x", NOW + 3700).get("why_not"))
 
+q2 = DL.submit(KIN, {"task_type": "contact_discovery", "brief": "y", "to": "beta"}, DL.capabilities(KIN, NOW, RS), NOW, RS)
+pj(KIN, DL.ROOT + "/jobs/status/%s/%s.json" % (q2["to"], q2["job"]["job_id"]), {"job_id": q2["job"]["job_id"], "status": "running"})
+DL.check(KIN, NOW + 24 * 3600 + 1800 + 60, RS)
+_s1 = DL._load(RS)["jobs"][q2["job"]["job_id"]]["status"]
+DL.check(KIN, NOW + 24 * 3600 + DL.STUCK_S + 60, RS)
+check("a job still 'running' 4 h past its deadline expires (not at the 30-min grace)",
+      _s1 == "running" and DL._load(RS)["jobs"][q2["job"]["job_id"]]["status"] == "expired")
+
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

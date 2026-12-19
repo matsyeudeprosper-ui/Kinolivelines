@@ -3137,14 +3137,26 @@ def team_send(mid, team):
         return ""
     T = [x for x in (team if isinstance(team, list) else [team]) if isinstance(x, dict)][:3]
     T = [x for x in T if str(x.get("task_type") or "").strip() and str(x.get("brief") or "").strip()]
-    try:                                       # the same part asked twice (a retried step) goes out once
-        import kino_delegate as _DLt
-        _op = {(j["type"], str(j.get("brief") or "")[:200]) for j in _DLt.mission_jobs(m["id"]) if j["status"] in _DLt.OPEN}
-        T = [x for x in T if (str(x["task_type"]).strip().lower(), str(x["brief"])[:200]) not in _op]
-        if not T:
+    # the same part asked twice (a retried step, two steps at once, twice in one list) goes out once - Dot's review 12-19:
+    # the check and the send must be one step, so parts still being sent count as out
+    _k = lambda x: (m["id"], str(x["task_type"]).strip().lower(), str(x["brief"])[:200])
+    with _TEAM_LK:
+        try:
+            import kino_delegate as _DLt
+            _op = {(m["id"], j["type"], str(j.get("brief") or "")[:200]) for j in _DLt.mission_jobs(m["id"])
+                   if j["status"] in _DLt.OPEN}
+        except Exception:
+            _op = set()
+        _op |= _TEAM_SENDING
+        U = []
+        for x in T:
+            if _k(x) not in _op:
+                _op.add(_k(x))
+                U.append(x)
+        if T and not U:
             return "team: already out with the team - its result comes back into this job's TEAM block"
-    except Exception:
-        pass
+        T = U
+        _TEAM_SENDING.update(_k(x) for x in T)
     if not T:
         return "team: each part needs task_type (from YOUR TEAM) and brief"
 
@@ -3157,6 +3169,8 @@ def team_send(mid, team):
                                     m["id"], m.get("uid"))
             except Exception as e:
                 r = {"ok": False, "why": str(e)[:160]}
+            with _TEAM_LK:
+                _TEAM_SENDING.discard(_k(x))
             if not r.get("ok"):
                 _rs = "not sent (%s) - do it yourself or pick another type" % str(r.get("why") or "?")[:160]
                 _mut(lambda d: [y.__setitem__("team_refused", ((y.get("team_refused") or []) + [
@@ -3167,6 +3181,8 @@ def team_send(mid, team):
 
 
 _TT = {"t": 0, "s": ""}
+_TEAM_LK = threading.Lock()
+_TEAM_SENDING = set()
 
 
 def _team_types():
