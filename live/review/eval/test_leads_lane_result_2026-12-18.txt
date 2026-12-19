@@ -16,4 +16,7 @@ PASS lead goes with jobs+desk closed, no room, day full, night, 3 min gap
 PASS not within the 2 min breath
 PASS leads own ceiling reached -> waits
 PASS daytime, room open: the lead is still first
-18/18 PASS
+PASS more than 3 offers a day
+PASS one per person: the person's best request only
+PASS no second offer to someone offered this week
+21/21 PASS

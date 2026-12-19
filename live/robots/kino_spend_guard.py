@@ -56,12 +56,12 @@ DEFAULT_CEILINGS = {
     "learn_usd_day": 1.5,
     # 2026-12-18 (owner: "a protected $1/day plan-equivalent reading budget for the 48-hour demand acquisition test, within
     # our existing overall budget"): kino_demand reads public requests every 15 min - its own share, taken OUT of inner.
-    "demand_usd_day": 1.0,
+    "demand_usd_day": 3.0,         # 12-18 owner: "go strong" - more reading so more leads are found (was 1)
     # 2026-12-18 (owner: "Answering leads should be highest priority right now. So allocate enough budget for it, dedicated
     # budget even so we are not interrupted at all"): the sittings where he answers a public request (agenda apply:) and
     # carries on with a lead who answered (lead:) - their own ceiling, NOT waiting for the day's total or the jobs room.
     # Measured: a work sitting ~0.5-1.5 USD; 10 USD = 7+ sittings a day, far above the 3 offers/day he may send.
-    "leads_usd_day": 10.0,
+    "leads_usd_day": 30.0,         # 12-18 owner: "as many as possible" - 30 offers/day at ~1 USD a sitting (was 10)
     # 2026-12-08 (owner, after a member's gallery promised "before 18 h" sat blocked at the ceiling): "A promise must be
     # done, don't let the ceiling break that rule for any user." Work a member is waiting for (the jobs lane) may go this
     # far past the point where the engines stop. Members' replies keep their own reserve ABOVE it (they never pay for it).
@@ -362,15 +362,15 @@ def _applies(lane, payer):
         tot = float(C.get("total_usd_day") or 0)
         pro = float(C.get("promise_usd_day") or 0)
         eng = max(0.0, tot - float(C.get("talk_reserve_usd") or 0))       # where the engines stop
-        edu = float(C.get("edu_usd_day") or 0) + float(C.get("planner_usd_day", 1.0) or 0) + float(C.get("learn_usd_day", 1.5) or 0) + float(C.get("demand_usd_day", 1.0) or 0)   # these shares come out of inner
+        edu = float(C.get("edu_usd_day") or 0) + float(C.get("planner_usd_day", 1.0) or 0) + float(C.get("learn_usd_day", 1.5) or 0) + min(1.0, float(C.get("demand_usd_day", 1.0) or 0))   # these shares come out of inner
         if lane == "learn":      # 2026-12-18: its own ceiling only (see learn_usd_day) - the day's total is what starved it
             keys.append(("learn_usd_day", float(C.get("learn_usd_day", 1.5) or 0)))
             return keys
         if lane == "leads":      # 2026-12-18: owner's dedicated budget for answering leads - its own ceiling only
-            keys.append(("leads_usd_day", float(C.get("leads_usd_day", 10.0) or 0)))
+            keys.append(("leads_usd_day", float(C.get("leads_usd_day", 30.0) or 0)))
             return keys
         if lane == "demand":     # 2026-12-18: same rule - its own ceiling only (+ the cash one), the owner's protected 1 USD/day
-            keys.append(("demand_usd_day", float(C.get("demand_usd_day", 1.0) or 0)))
+            keys.append(("demand_usd_day", float(C.get("demand_usd_day", 3.0) or 0)))   # 12-18: 1 USD of it from inner, the rest on top
             return keys
         # education's share is PROTECTED: a busy day of other engines cannot use it up before he has studied - it runs to
         # the same line as work for people; its own small ceiling, and owed work first (reserve), keep it in its place

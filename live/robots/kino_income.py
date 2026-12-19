@@ -831,7 +831,10 @@ RISK_P = {"low": 0.45, "medium": 0.25, "high": 0.08}      # chance of being paid
 LEAD_P = {"high": 0.25, "medium": 0.12, "low": 0.04}      # chance a cold, honest offer to a public request is accepted
 LEAD_DEFAULT_USD = 150.0                                  # no budget stated: the studio's smallest offer (150 EUR floor ~)
 LEAD_FRESH_D = 10                                         # an unanswered public request older than this is stale
-APPLY_PER_DAY = 3                                         # offers to public requests a day (quality over volume)
+APPLY_PER_DAY = 30                                        # offers to public requests a day. 12-18 owner: "as many as possible. 3 is
+                                                          # less, we need to go strong, we will slow down later. However not many
+                                                          # offer per person" (was 3) - the person limit is PERSON_DAYS below
+PERSON_DAYS = 7                                           # one offer per person in this many days (any request of theirs)
 LEAD_BATCH = 10
 
 
@@ -1056,8 +1059,18 @@ def act_items(n=APPLY_PER_DAY, now=None):
     rows = [o for o in d["opps"].values() if o.get("status") == "lead_act"
             and now - float(o.get("first") or now) < LEAD_FRESH_D * 86400]
     rows.sort(key=lambda o: -float((o.get("cash_ev") or {}).get("ev_usd") or 0))
+    _pk = lambda o: str((o.get("extra") or {}).get("contact") or (o.get("extra") or {}).get("author") or "").strip().lower()
+    _had = {_pk(o) for o in d["opps"].values() if o.get("status") in ("applied", "answered", "won", "lost")
+            and now - float(o.get("applied") or o.get("first") or 0) < PERSON_DAYS * 86400} - {""}
+    _pick = []
+    for o in rows:                                        # 12-18: not many offers per person - one per person per PERSON_DAYS
+        k = _pk(o)
+        if k and k in _had:
+            continue
+        _had.add(k)
+        _pick.append(o)
     out = []
-    for o in rows[:room]:
+    for o in _pick[:room]:
         ex, ce = o.get("extra") or {}, o.get("cash_ev") or {}
         out.append({"id": o["id"], "title": o.get("title", "")[:90], "url": o.get("url", ""), "src": o.get("src"),
                     "channel": ex.get("channel") or "email", "contact": ex.get("contact") or "",

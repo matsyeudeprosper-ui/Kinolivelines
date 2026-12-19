@@ -63,5 +63,23 @@ W._last_main = lambda dd: NIGHT - 3 * 3600
 DAY = NIGHT + 10 * 3600
 p2 = W.agenda_pick(DAY, d2)
 check("daytime, room open: the lead is still first", bool(p2) and p2.get("agenda_key") == "apply:demand:at://x")
+# 5. many offers a day, but one per person (12-18 owner: "as many as possible ... not many offer per person")
+import kino_income as KI      # noqa: E402
+T0 = 1_900_000_000.0
+
+
+def opp(i, who, status="lead_act", ev=1.0, applied=0.0):
+    return {"id": "o%d" % i, "status": status, "first": T0 - 600, "applied": applied, "title": "req %d" % i, "url": "u%d" % i,
+            "src": "demand_bsky", "extra": {"contact": who, "channel": "bsky_reply"}, "cash_ev": {"ev_usd": ev}}
+
+
+OPPS = {o["id"]: o for o in [opp(i, "@p%d.test" % i, ev=i) for i in range(1, 41)]
+        + [opp(50, "@p1.test", ev=99), opp(51, "@old.test", status="applied", applied=T0 - 3600), opp(52, "@old.test", ev=50)]}
+KI._j = lambda: {"opps": OPPS}
+items = KI.act_items(now=T0)
+ids = [x["id"] for x in items]
+check("more than 3 offers a day", len(items) == KI.APPLY_PER_DAY - 1 and KI.APPLY_PER_DAY >= 20)
+check("one per person: the person's best request only", "o50" in ids and "o1" not in ids)
+check("no second offer to someone offered this week", "o52" not in ids)
 print("%d/%d PASS" % (ok, ok + fail))
 sys.exit(1 if fail else 0)

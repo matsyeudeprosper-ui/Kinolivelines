@@ -12,7 +12,7 @@ PASS second round: nothing judged twice, no model call
 PASS model refused (budget): nothing marked seen, retried next round
 PASS the hunt stops after the 48 h test
 PASS its calls ride the protected demand lane
-PASS demand lane = its own 1 USD/day ceiling
+PASS demand lane = its own ceiling (3 USD/day since 12-18)
 PASS friend scouting is not in the demand lane
 PASS agenda tells him to answer a Bluesky request with a public reply (skeet url)
 

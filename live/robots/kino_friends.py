@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_friends.json")
 LOG = os.path.join(HERE, "kino_friends.log")
 _LK = __import__("kino_state").xlock("kino_friends")
-HELP_PER_DAY = 15                   # 2026-11-12 (owner: "maximise chance, lots of activity"): answers to people who ASKED, apart
+HELP_PER_DAY = 40                   # 12-18 owner "as many as possible" (was 15); 2026-11-12 (owner: "maximise chance, lots of activity"): answers to people who ASKED, apart
 HELP_Q = ["need help writing a letter", "can anyone help me with", "looking for someone to fix", "need a cv", "help with my resume",
           "anyone know a good plumber", "need a translator", "help me find a", "je cherche quelqu'un pour", "besoin d'aide pour",
           "qui peut m'aider", "aide pour un courrier", "cherche un artisan", "busco a alguien que", "necesito ayuda con",

@@ -95,7 +95,7 @@ R4 = KD.hunt(now=NOW + 49 * 3600, readers=[lambda: list(POSTS)], brain=brain, st
 check("the hunt stops after the 48 h test", R4.get("stopped"))
 
 check("its calls ride the protected demand lane", SG.lane_of("kino_demand:_ask", "kino_demand.log", "", False) == "demand")
-check("demand lane = its own 1 USD/day ceiling", SG._applies("demand", "plan") == [("demand_usd_day", 1.0)])
+check("demand lane = its own ceiling (3 USD/day since 12-18)", SG._applies("demand", "plan") == [("demand_usd_day", 3.0)])
 check("friend scouting is not in the demand lane", SG.lane_of("kino_friends:scout", "", "", False) != "demand")
 nx = KA._apply_next({"channel": "bsky_reply", "url": "at://x/app.bsky.feed.post/1"})
 check("agenda tells him to answer a Bluesky request with a public reply (skeet url)", nx.startswith("apply now: skeet") and "AI" in nx)
