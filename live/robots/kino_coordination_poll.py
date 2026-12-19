@@ -24,9 +24,19 @@ def main():
     seen = set(KC._state().get("seen") or [])
     new = [p for p in r.stdout.split() if p.endswith(".json") and "/messages/%s/" % KC.ME not in p
            and os.path.basename(p)[:-5] not in seen]
-    if not new:
+    # 12-19 delegation: a job for him, a status on one of his jobs, a new or changed capability document -> a round too
+    # (the round itself is file reads unless something new needs his decision)
+    sig = " ".join(KC._git("rev-parse", "origin/main:%s/%s" % (KC.ROOT, d), repo=repo).stdout.strip()
+                   for d in ("jobs", "capabilities"))
+    st0 = KC._state()
+    moved = sig.strip() and sig != st0.get("deleg_sig")
+    if not new and not moved:
         return
     res = KC.round_()
+    if moved:
+        st0 = KC._state()
+        st0["deleg_sig"] = sig
+        KC._save(st0)
     # messages between the others (not to kino/all) would wake him every 2 min forever: note them as looked at
     import json
     other = []
@@ -41,7 +51,7 @@ def main():
         st = KC._state()
         st["seen"] = (list(st.get("seen") or []) + other)[-3000:]
         KC._save(st)
-    if res.get("in") or res.get("out"):
+    if res.get("in") or res.get("out") or res.get("jobs"):
         KC._log("POLL %d new file(s) -> %s" % (len(new), res))
 
 

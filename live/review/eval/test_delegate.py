@@ -1,0 +1,265 @@
+"""test_delegate.py - kino_delegate offline (2026-12-19): capability registry + asynchronous jobs through a throwaway git repo
+(bare + Kino's clone + a partner clone), synthetic leads and costs in temp files, a scripted model. Checks discovery
+(own-name files only, stale / unavailable flagged), routing by measurements (no hardcoded assistant), explicit choices
+honoured only when capable, unique append-only job files, status checks with no model call, bounded results, automatic and
+Kino's own quality, timeouts, cancel, jobs to Kino answered from his records, his own queue, measured local cost, metrics
+and savings, his capability document published only on change, and the full coordination round (a job given, a result
+coming back to his next decision, never waiting)."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "robots"))
+import kino_delegate as DL       # noqa: E402
+import kino_coordination as KC   # noqa: E402
+import kino_demand as KD         # noqa: E402
+
+T = tempfile.mkdtemp(prefix="delegtest_")
+KC.LOG = KD.LOG = DL.LOG = os.path.join(T, "x.log")
+NOW = 1_900_000_000.0
+ok = fail = 0
+
+
+def check(name, cond):
+    global ok, fail
+    print(("PASS " if cond else "FAIL ") + name)
+    ok, fail = ok + bool(cond), fail + (not cond)
+
+
+def g(repo, *a):
+    return subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t.example"] + list(a),
+                          capture_output=True, text=True)
+
+
+BARE, KIN, PAR = (os.path.join(T, x) for x in ("bare.git", "kino", "partner"))
+subprocess.run(["git", "init", "-q", "--bare", "-b", "main", BARE])
+subprocess.run(["git", "clone", "-q", BARE, KIN])
+g(KIN, "commit", "-q", "--allow-empty", "-m", "init")
+g(KIN, "push", "-q", "-u", "origin", "main")
+subprocess.run(["git", "clone", "-q", BARE, PAR])
+
+
+def put(repo, rel, body):
+    p = os.path.join(repo, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    json.dump(body, open(p, "w", encoding="utf-8"))
+
+
+def cap(agent, types, verified=NOW - 600, **kw):
+    d = {"schema_version": 1, "agent": agent, "kind": "assistant", "available": True, "last_verified": DL._iso(verified),
+         "task_types": [{"type": t, "description": "x", "est_turnaround_min": m} for t, m in types],
+         "concurrency": {"max_parallel": 3}, "workload": {"open": 0}, "restrictions": ["public sources only"]}
+    d.update(kw)
+    return d
+
+
+C = DL.ROOT + "/capabilities/"
+put(KIN, C + "alpha.json", cap("alpha", [("contact_discovery", 30), ("supplier_search", 60)]))
+put(KIN, C + "beta.json", cap("beta", [("contact_discovery", 20)]))
+put(KIN, C + "gamma.json", cap("gamma", [("contact_discovery", 10)], verified=NOW - 72 * 3600))       # stale
+put(KIN, C + "delta.json", cap("delta", [("supplier_search", 10)], available=False, availability="usage limit until 18:00"))
+put(KIN, C + "fake.json", cap("alpha", [("contact_discovery", 1)]))                                  # another's name
+caps = DL.capabilities(KIN, NOW)
+check("discovery: every own-name document read, a file under another's name ignored", sorted(caps) == ["alpha", "beta", "delta", "gamma"])
+check("discovery: stale document flagged, not usable", caps["gamma"]["fresh"] is False and "verified" in caps["gamma"]["why_not"])
+check("discovery: unavailable flagged with its reason", "usage limit" in caps["delta"]["why_not"])
+
+ST = os.path.join(T, "deleg.json")
+r = DL.route("contact_discovery", caps, DL._load(ST), NOW)
+check("route: nobody measured yet -> a usable assistant, never the stale one", r["to"] in ("alpha", "beta"))
+r = DL.route("contact_discovery", caps, DL._load(ST), NOW, prefer="gamma")
+check("route: his explicit choice of a stale assistant is not honoured, the reason is given",
+      r["to"] in ("alpha", "beta") and "not verified" in r["why"])
+r = DL.route("supplier_search", caps, DL._load(ST), NOW, prefer="alpha")
+check("route: his explicit choice honoured when capable and fresh", r["to"] == "alpha" and r["why"].startswith("his choice"))
+check("route: nobody usable for a task type -> no route, said why",
+      DL.route("translation", caps, DL._load(ST), NOW)["to"] is None)
+check("route: an unavailable assistant is never chosen", DL.route("supplier_search", {"delta": caps["delta"]}, DL._load(ST), NOW)["to"] is None)
+
+# measurements decide: beta failed 4 times, alpha delivered well 4 times
+def seed(d):
+    for i in range(4):
+        d["jobs"]["jb%d" % i] = {"to": "beta", "type": "contact_discovery", "t": NOW - 9000, "status": "expired"}
+        d["jobs"]["ja%d" % i] = {"to": "alpha", "type": "contact_discovery", "t": NOW - 9000, "status": "done",
+                                 "done_t": NOW - 8000, "quality": 0.8}
+DL._mut(seed, ST)
+check("route: measured completion and quality pick the assistant that delivers",
+      DL.route("contact_discovery", caps, DL._load(ST), NOW)["to"] == "alpha")
+
+# a job given: unique, append-only, in his own directory; a local job writes no file
+sj = DL.submit(KIN, {"to": "best", "task_type": "contact_discovery", "brief": "find a public contact for lead p/1",
+                     "lead_id": "https://board.example/p/1", "priority": "high", "deadline_hours": 2}, caps, NOW, ST)
+p = os.path.join(KIN, sj["rel"])
+job = json.load(open(p, encoding="utf-8"))
+check("submit: job file in jobs/kino/ with id, assignee, type, priority, deadline, brief, result format, rules",
+      sj["to"] == "alpha" and job["job_id"].startswith("job-kino-") and job["priority"] == "high" and job["deadline"]
+      and job["inputs"]["lead_id"] == "https://board.example/p/1" and "summary" in job["result_format"] and "private" in job["rules"])
+sj2 = DL.submit(KIN, {"to": "best", "task_type": "contact_discovery", "brief": "again"}, caps, NOW, ST)
+check("submit: two jobs at the same second get two ids", sj2["job"]["job_id"] != job["job_id"])
+check("submit: a job without a type or brief is refused", DL.submit(KIN, {"to": "alpha", "brief": ""}, caps, NOW, ST)["to"] is None)
+JID = job["job_id"]
+
+# statuses: file reads, no model
+S = DL.ROOT + "/jobs/status/alpha/%s.json" % JID
+put(KIN, S, {"job_id": JID, "status": "running", "updated": DL._iso(NOW + 60)})
+check("check: running -> nothing ended yet", DL.check(KIN, NOW + 120, ST) == [] and DL._load(ST)["jobs"][JID]["status"] == "running")
+long_ = "word " * 400
+put(KIN, S, {"job_id": JID, "status": "done", "updated": DL._iso(NOW + 900), "finished": DL._iso(NOW + 900),
+             "result": {"summary": long_, "findings": [{"claim": "contact form on the buyer's own site",
+                                                         "source": "https://buyer.example/contact", "confidence": 0.9}] * 12,
+                        "history": "x" * 50000},
+             "cost": {"tokens": 4000, "usd": 0.02}})
+ended = DL.check(KIN, NOW + 960, ST)
+res = ended and ended[0]["result"]
+check("check: done -> result kept short (summary capped, at most 8 findings, history dropped)",
+      len(ended) == 1 and len(res["summary"]) <= DL.SUMMARY_MAX and len(res["findings"]) == DL.FIND_MAX
+      and "history" not in json.dumps(res) and res["too_long"])
+check("check: automatic quality from sourced findings, lowered for an over-long answer", 0.5 <= ended[0]["quality"] < 1)
+check("check: turnaround from the assistant's finished time", abs(ended[0]["done_t"] - (NOW + 900)) < 2)
+check("rate: his own rating replaces the automatic one", DL.rate(JID, 0.3, "contact was the board's form", ST)
+      and DL._load(ST)["jobs"][JID]["quality"] == 0.3 and DL._load(ST)["jobs"][JID]["quality_by"] == "kino")
+check("check: a status file for another job id is ignored",
+      put(KIN, DL.ROOT + "/jobs/status/alpha/%s.json" % sj2["job"]["job_id"], {"job_id": "other", "status": "done"})
+      or DL.check(KIN, NOW + 1000, ST) == [])
+e2 = DL.check(KIN, NOW + DL.DEFAULT_DEADLINE_H * 3600 + DL.GRACE_S + 60, ST)
+check("check: no final status after deadline + grace -> expired", [x["status"] for x in e2] == ["expired"])
+sj3 = DL.submit(KIN, {"to": "alpha", "task_type": "supplier_search", "brief": "3 printers in Lyon"}, caps, NOW, ST)
+rel = DL.cancel(KIN, sj3["job"]["job_id"], "the buyer found one", NOW, ST)
+check("cancel: a cancel file next to the job, status cancelled", rel.endswith(".cancel.json") and os.path.exists(os.path.join(KIN, rel))
+      and DL._load(ST)["jobs"][sj3["job"]["job_id"]]["status"] == "cancelled")
+
+# jobs to Kino, answered from his records
+STORE = os.path.join(T, "kino_demand.json")
+KD._mut(lambda d: d["leads"].update({"https://board.example/p/1": {"radar_url": "https://board.example/p/1", "klass": "confirmed_hot",
+                                                                     "klass_why": "confirmed", "where": "web", "text": "need 500 tote bags",
+                                                                     "found": NOW - 3600}}), STORE)
+for jid, tt, inp in (("job-muse-1", "lead_verdict", {"lead_id": "https://board.example/p/1"}),
+                     ("job-muse-2", "write_essay", {}), ("job-muse-3", "lead_verdict", {"lead_id": "https://nowhere.example"})):
+    put(KIN, DL.ROOT + "/jobs/muse/%s.json" % jid, {"job_id": jid, "from": "muse", "to": "kino", "task_type": tt, "inputs": inp})
+put(KIN, DL.ROOT + "/jobs/muse/job-muse-4.json", {"job_id": "job-muse-4", "from": "muse", "to": "beta", "task_type": "lead_verdict"})
+put(KIN, DL.ROOT + "/jobs/dot/job-muse-5.json", {"job_id": "job-muse-5", "from": "muse", "to": "kino", "task_type": "lead_verdict"})
+rels = DL.answer_incoming(KIN, NOW, ST, STORE)
+st_ = {os.path.basename(x)[:-5]: json.load(open(os.path.join(KIN, x), encoding="utf-8")) for x in rels}
+check("incoming: his verdict answered from his records, no model cost",
+      st_["job-muse-1"]["status"] == "done" and "confirmed_hot" in st_["job-muse-1"]["result"]["summary"]
+      and st_["job-muse-1"]["cost"]["usd"] == 0)
+check("incoming: an unsupported type is rejected with what he accepts", st_["job-muse-2"]["status"] == "rejected"
+      and "lead_verdict" in st_["job-muse-2"]["error"]["message"])
+check("incoming: nothing on record -> failed, said so", st_["job-muse-3"]["status"] == "failed")
+check("incoming: a job to someone else, or under another's directory, is not his", set(st_) == {"job-muse-1", "job-muse-2", "job-muse-3"})
+check("incoming: each job answered once", DL.answer_incoming(KIN, NOW + 60, ST, STORE) == [])
+
+# measured local cost
+COSTS = os.path.join(T, "costs.jsonl")
+with open(COSTS, "w") as f:
+    for t, src, usd in ((NOW + 1, "kino_contact_find:_ask", 0.03), (NOW + 5, "kino_contact_find:_ask", 0.02),
+                        (NOW + 3, "kino_work:_step", 1.0), (NOW + 500, "kino_contact_find:_ask", 0.5)):
+        f.write(json.dumps({"t": t, "src": src, "usd": usd, "tin": 1000, "tout": 200}) + "\n")
+usd, tok, n = DL.local_cost(NOW, NOW + 10, ("kino_contact_find:",), COSTS)
+check("local cost: only his calls for that work, only in its time window", (round(usd, 3), tok, n) == (0.05, 2400, 2))
+rec = DL.record_local("intermediary_assessment", NOW, NOW + 10, True, ST, COSTS, units=5)
+check("local cost: one call covering 5 leads is booked per lead", rec["usd"] == 0.01 and rec["tokens"] == 480)
+DL.record_local("contact_discovery", NOW, NOW + 10, True, ST, COSTS)
+
+# his own queue: one per round, highest priority first, the work kept on the lead
+def fake_research(r, ask):
+    return {"state": "discovered", "channel": "form", "detail": "https://buyer.example/contact",
+            "printed_on": "https://buyer.example/contact", "why": "printed on the buyer's site"}
+lo = DL.submit(KIN, {"to": "local", "task_type": "contact_discovery", "brief": "low", "lead_id": "https://board.example/p/1",
+                     "priority": "low"}, caps, NOW, ST)
+hi = DL.submit(KIN, {"to": "local", "task_type": "contact_discovery", "brief": "high", "lead_id": "https://board.example/p/1",
+                     "priority": "high"}, caps, NOW, ST)
+check("local: a job for himself writes nothing to the Bridge", lo["rel"] is None and lo["to"] == "local")
+done = DL.run_local(NOW, ST, STORE, None, research=fake_research)
+check("local: one per round, high priority first", [x["job_id"] for x in done] == [hi["job"]["job_id"]]
+      and DL._load(ST)["jobs"][lo["job"]["job_id"]]["status"] == "queued")
+check("local: result with its source, the door kept on the lead",
+      done[0]["result"]["findings"][0]["source"] == "https://buyer.example/contact"
+      and KD._j(STORE)["leads"]["https://board.example/p/1"]["reach"]["state"] == "discovered")
+check("local: a task he cannot do himself -> no local route",
+      DL.submit(KIN, {"to": "local", "task_type": "translation", "brief": "x"}, caps, NOW, ST)["to"] is None)
+
+# metrics
+m = DL.metrics(NOW + 2000, ST)
+a = next(x for x in m["per_assistant"] if x["assistant"] == "alpha" and x["task_type"] == "contact_discovery")
+check("metrics: completion, quality, turnaround, their reported cost", a["done"] == 5 and a["completion_rate"] == round(5 / 6, 2)
+      and a["their_reported_cost"]["usd"] == 0.02 and a["median_turnaround_min"] is not None)
+check("metrics: savings only from measured local cost (no guess)", m["saved"]["usd"] > 0 and "unmeasured" in json.dumps(m["saved"]))
+
+# his document: published on change, refreshed after 6 h, not every round
+t1 = DL.tick(KIN, NOW + 3000, ST, STORE)
+t2 = DL.tick(KIN, NOW + 3100, ST, STORE)
+t3 = DL.tick(KIN, NOW + 3000 + DL.CAP_REFRESH_S + 10, ST, STORE)
+cp = DL.ROOT + "/capabilities/kino.json"
+check("tick: his capability document written, then not rewritten every round, then re-verified after 6 h",
+      cp in t1["paths"] and cp not in t2["paths"] and cp in t3["paths"])
+kd = json.load(open(os.path.join(KIN, cp), encoding="utf-8"))
+check("his document: own name, task types, restrictions, concurrency, workload, last verification",
+      kd["agent"] == "kino" and {t["type"] for t in kd["task_types"]} == set(DL.ACCEPTS) and kd["restrictions"]
+      and kd["concurrency"]["max_parallel"] and "workload" in kd and kd["last_verified"])
+check("his document is read back like anyone's (and never offered to himself)", "kino" in DL.capabilities(KIN, NOW + 3100)
+      and DL.route("lead_verdict", DL.capabilities(KIN, NOW + 3100), DL._load(ST), NOW)["to"] is None)
+check("no Bridge file names a real person or a key", all("@" not in open(os.path.join(dp, f), encoding="utf-8").read()
+      for dp, _, fs in os.walk(os.path.join(KIN, DL.ROOT)) for f in fs))
+
+# the full coordination round: a job given by his decision, a result back to a later decision, no waiting
+g(KIN, "add", "-A")
+g(KIN, "commit", "-q", "-m", "setup")
+g(KIN, "push", "-q")
+CST = os.path.join(T, "round_demand.json")
+KD._mut(lambda d: d["leads"].update({"https://board.example/q/1": {"radar_url": "https://board.example/q/1", "klass": "confirmed_hot",
+                                                                     "klass_why": "confirmed", "where": "web", "text": "need a logo",
+                                                                     "found": NOW - 600, "reach": {"state": "unreachable"}}}), CST)
+seen_prompts = []
+
+
+def ask(system, user):
+    seen_prompts.append(user)
+    if "Answer ONLY a JSON object {\"messages\"" not in system:
+        return {"items": []}
+    if len(seen_prompts) < 3:
+        return {"messages": [], "lead_notes": [], "jobs": [{"to": "best", "task_type": "contact_discovery",
+                                                            "brief": "public contact of the q/1 buyer", "lead_id": "https://board.example/q/1",
+                                                            "deadline_hours": 3}], "job_ratings": []}
+    return {"messages": [], "lead_notes": [], "jobs": [], "job_ratings": [{"job_id": "*", "quality": 0.9}]}
+
+
+# the round thinks when something needs him; give it one message to read
+m = KC.new_msg(["kino"], "question", "q/1?", "can someone find their contact?", lead_id="https://board.example/q/1", now=NOW - 30, frm="muse")
+put(PAR, KC.ROOT + "/messages/muse/%s.json" % m["id"], m)
+g(PAR, "pull", "-q", "--rebase")
+g(PAR, "add", "-A")
+g(PAR, "commit", "-q", "-m", "q")
+g(PAR, "push", "-q")
+R1 = KC.round_(now=NOW, store=CST, ask=ask, repo=KIN, opps={})
+DPATH = CST + ".deleg"
+dj = DL._load(DPATH)["jobs"]
+check("round: the team came from the documents (no assistant named in his prompt's rules)",
+      "THE TEAM" in seen_prompts[0] and "\"alpha\"" in seen_prompts[0] and "Muse and Dot are research" not in KC.THINK_SYS)
+check("round: his decision gave a job, pushed, nothing waited", R1.get("jobs") == 1 and R1.get("pushed") and len(dj) == 1)
+jid = list(dj)[0]
+to = dj[jid]["to"]
+g(PAR, "pull", "-q", "--rebase")
+check("round: the job file reached the other side", os.path.exists(os.path.join(PAR, DL.ROOT, "jobs", "kino", jid + ".json")))
+put(PAR, DL.ROOT + "/jobs/status/%s/%s.json" % (to, jid),
+    {"job_id": jid, "status": "done", "finished": DL._iso(NOW + 1200), "updated": DL._iso(NOW + 1200),
+     "result": {"summary": "contact form on their site", "findings": [{"claim": "form", "source": "https://q1.example/contact"}]}})
+g(PAR, "add", "-A")
+g(PAR, "commit", "-q", "-m", "status")
+g(PAR, "push", "-q")
+n0 = len(seen_prompts)
+R2 = KC.round_(now=NOW + KC.THINK_EVERY_S + 100, store=CST, ask=ask, repo=KIN, opps={})
+check("round: a result coming back is a new event for his decision, shown once",
+      len(seen_prompts) > n0 and "RESULTS THAT JUST CAME BACK" in seen_prompts[-1] and "q1.example" in seen_prompts[-1])
+check("round: the result is kept on the lead", any(x.get("type") == "job_result" for x in
+      KD._j(CST)["leads"]["https://board.example/q/1"].get("partner_notes") or []))
+n1 = len(seen_prompts)
+KC.round_(now=NOW + KC.THINK_EVERY_S + 200, store=CST, ask=ask, repo=KIN, opps={})
+check("round: nothing new -> no model call (status checks are file reads)", len(seen_prompts) == n1)
+check("round: the test log stayed in the test folder", not os.path.exists(os.path.join(os.path.dirname(DL.__file__), "kino_delegate.log"))
+      or "q/1" not in open(os.path.join(os.path.dirname(DL.__file__), "kino_delegate.log"), encoding="utf-8").read())
+
+print("%d passed, %d failed" % (ok, fail))
+sys.exit(1 if fail else 0)

@@ -326,10 +326,17 @@ def round_(now=None, store=None, ask=None, opener=None, search=None, per_round=P
             continue
         if len(done) >= per_round:
             break
+        t0 = time.time()
         rc = research(r, ask, opener, search)
         if rc.get("retry"):                          # his reading was refused (hour full of people's work): next round
             _log("REACH %s waits: reading refused" % u[:90])
             continue
+        if store is None:                            # 12-19: his own cost of this work, measured (delegation compares it)
+            try:
+                import kino_delegate as DL
+                DL.note_local("contact_discovery", t0, True, ref=u[:120])
+            except Exception:
+                pass
         rc.update(at=now, tries=int((r.get("reach") or {}).get("tries") or 0) + (0 if rc.pop("retry", False) else 1))
         marks[u] = rc
         done.append(u)
