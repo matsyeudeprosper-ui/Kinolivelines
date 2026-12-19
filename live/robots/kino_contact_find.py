@@ -276,10 +276,24 @@ def verify(d, ev, n, trail, board=""):
 
 
 # --------------------------------------------------------------------------------------------- the round
+def inter(r):
+    """12-19 (owner pt 1: "make direct execution, supplier matchmaking and managed subcontracting first-class commercial
+    opportunity types"): a request rejected ONLY because nothing he sells himself fits, that his own reading
+    (kino_coordination.reconsider) judged viable as intermediary work -> that reading, else None"""
+    im = r.get("intermediary") or {}
+    if r.get("klass") == "rejected" and im.get("viable") is True and str(im.get("mode") or "none") != "none":
+        return im
+    return None
+
+
+def wanted(r):
+    return str(r.get("klass") or "").startswith("confirmed") or bool(inter(r))
+
+
 def due(leads, now):
     out = []
     for u, r in leads.items():
-        if not str(r.get("klass") or "").startswith("confirmed") or now - float(r.get("found") or 0) > KEEP_S:
+        if not wanted(r) or now - float(r.get("found") or 0) > KEEP_S:
             continue
         rc = r.get("reach") or {}
         if rc.get("state") in ("contactable", "discovered"):
@@ -292,7 +306,9 @@ def due(leads, now):
             return float(r.get("budget_stated") or 0) or float(r.get("catalogue_eur") or 0)
         except Exception:
             return 0.0
-    return sorted(out, key=lambda x: (x[1].get("klass") != "confirmed_hot", -vk(x[1]), -float(x[1].get("found") or 0)))
+    # the buyer's door first (owner pt 3): a hot request of his own, then intermediary work, then the rest
+    return sorted(out, key=lambda x: (x[1].get("klass") != "confirmed_hot", not inter(x[1]), -vk(x[1]),
+                                      -float(x[1].get("found") or 0)))
 
 
 def round_(now=None, store=None, ask=None, opener=None, search=None, per_round=PER_ROUND):
@@ -301,7 +317,7 @@ def round_(now=None, store=None, ask=None, opener=None, search=None, per_round=P
     leads = KD._j(store).get("leads") or {}
     marks, done = {}, []
     for u, r in leads.items():                       # the doors already there: recorded, no research, no cost
-        if str(r.get("klass") or "").startswith("confirmed") and not r.get("reach"):
+        if wanted(r) and not r.get("reach"):
             im = immediate(r)
             if im:
                 marks[u] = {"state": "contactable", "channel": im[0], "detail": str(im[1])[:200], "at": now}
@@ -343,7 +359,8 @@ def summary(leads, now=None):
 def releasable(r, now, g=None):
     """-> (channel, contact, note) when this lead may become ONE offer on his agenda, else None (see the module text)"""
     g = g or gates()
-    if not (RELEASE and g["release"]) or r.get("klass") != "confirmed_hot" or r.get("qualified") or r.get("opp") or r.get("released"):
+    if not (RELEASE and g["release"]) or (r.get("klass") != "confirmed_hot" and not inter(r)) or r.get("qualified") \
+            or r.get("opp") or r.get("released"):
         return None
     if r.get("via") == "radar" and not g["partner_release"]:
         return None
@@ -370,7 +387,24 @@ def releasable(r, now, g=None):
     return None
 
 
-def release(now=None, store=None, to_income=None, per_day=RELEASE_PER_DAY):
+def shortlist(r, match=None):
+    """verified suppliers from his registry for this request (no model call when the registry is empty)"""
+    try:
+        import importlib
+        import kino_suppliers as KS
+        KS = importlib.reload(KS)
+        m = (match or KS.match)(str(r.get("text") or ""), where=str(r.get("where") or ""))
+        if not m.get("ranked"):
+            return "Suppliers on record: none yet (%s)." % m.get("gap")
+        return "Suppliers on record (ranked for the buyer): " + "; ".join(
+            "%s [%s] %s%s" % (x["name"], x["id"], x.get("why") or "", (" - " + x["disclose"]) if x.get("disclose") else "")
+            for x in m["ranked"]) + "."
+    except Exception as e:
+        _log("shortlist failed: %s" % str(e)[:120])
+        return ""
+
+
+def release(now=None, store=None, to_income=None, per_day=RELEASE_PER_DAY, match=None):
     import kino_demand as KD
     now = now or time.time()
     leads = KD._j(store).get("leads") or {}
@@ -387,6 +421,14 @@ def release(now=None, store=None, to_income=None, per_day=RELEASE_PER_DAY):
         v = {k: r.get(k) for k in ("level", "buyer", "service", "budget_stated", "budget_currency", "intent", "can_pay",
                                    "owner_needed", "minutes", "why")}
         v["_klass"] = r.get("klass")
+        im = inter(r)
+        if im:                                       # intermediary work: same doors and limits, his book is the deal
+            v["service"] = "intermediary"           # (no catalogue price: the money check uses his smallest offer)
+            v["_klass"] = "intermediary_" + str(im.get("mode"))
+            sl = shortlist(r, match)
+            note = ("INTERMEDIARY (%s), not your own work: %s. Earn by: %s. Buyer first; a supplier must confirm before you "
+                    "promise anything; tell the buyer if a supplier pays you; keep the book with the deal action. %s"
+                    % (im.get("mode"), im.get("provider_needed"), im.get("margin_view"), sl) + note)
         if note:
             v["why"] = note + str(v.get("why") or "")
         try:

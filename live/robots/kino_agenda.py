@@ -53,6 +53,11 @@ def _apply_next(a):
     who = "say first that you are Kino, an AI assistant at Kinoverse; their need in one line, how you would do it, a price " \
           "or range and when - short, honest, no pressure"
     who += _local(a)
+    if a.get("service") == "intermediary":          # 12-19 owner: intermediary work - his to coordinate, a supplier delivers
+        who = ("say first that you are Kino, an AI assistant at Kinoverse; their need in one line; that you can find and "
+               "coordinate a reliable provider for them and how you would be paid (your own fee, or a provider's commission - "
+               "say which); no delivery promise, price or date for the provider's work until a provider has confirmed; ask "
+               "whether they want you to go ahead - short, honest, no pressure" + _local(a))
     if a.get("channel") == "bsky_reply":            # 12-18 (kino_demand): a fresh Bluesky request - a public reply under it
         return ("apply now: skeet with \"url\" = %s (a public reply under their post) - %s; if they want it, ask for an "
                 "email to send the details" % (a.get("url"), who))

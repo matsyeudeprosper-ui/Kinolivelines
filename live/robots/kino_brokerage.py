@@ -1,0 +1,403 @@
+"""kino_brokerage.py (2026-12-19, owner: "act as a genuine autonomous commercial intermediary, not just a digital service
+provider ... our next milestone is 10 genuinely profitable completed missions").
+
+A DEAL is one buyer's need that Kino serves by one of four ways (opportunity type = mode):
+    direct       he does the work himself (his catalogue)
+    matchmaking  he connects the buyer with a verified supplier (kino_suppliers)
+    managed      a supplier delivers, he coordinates (managed subcontracting)
+    local        a physical / local service, coordinated remotely with a local business
+and earns by ONE method he chooses per deal (monetisation):
+    direct_fee          his own service fee (Whop card link for his fee)
+    coordination_fee    the buyer pays him a fee to find / coordinate; the buyer pays the supplier directly
+    referral_commission the supplier pays him for a converted referral - only under terms written down by the supplier
+    subcontract_margin  the buyer pays HIM the whole price and he pays the supplier - money of others passes through his
+                        hands, so it needs the owner's switch pass_through_payments (off: "prefer separate payments
+                        initially"); the existing money guards (kino_spend, profit floor) stay in force
+
+Rules held by code (not by trust):
+  - a promise of delivery needs the supplier's confirmation on record first (can_promise)
+  - a commission counts only from written terms on record; an expected commission is NEVER revenue - revenue is what was
+    SETTLED (money confirmed received), and for his Whop fee, what Whop confirmed
+  - when he earns from the supplier, the disclosure to the buyer must be on record before the buyer is referred
+  - contribution = settled revenue - execution AI cost - acquisition cost - payment fees - refunds - supplier costs
+  - the milestone: 10 completed missions with positive contribution (deals here + paid client missions in kino_missions)
+Kino decides everything; this file keeps the book and refuses a step whose evidence is missing.
+"""
+import json
+import os
+import time
+import uuid
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STORE = os.path.join(HERE, "kino_brokerage.json")
+LOG = os.path.join(HERE, "kino_brokerage.log")
+GATES = os.path.join(HERE, "kino_outreach_gates.json")
+MODES = ("direct", "matchmaking", "managed", "local")
+METHODS = ("direct_fee", "coordination_fee", "referral_commission", "subcontract_margin")
+EARNS_FROM_SUPPLIER = ("referral_commission", "subcontract_margin")
+COST_KINDS = ("execution", "acquisition", "payment_fee", "refund", "supplier", "other")
+MILESTONE = 10
+# step -> evidence fields it needs (each a non-empty value). Evidence = where it can be seen again: an email subject/date,
+# a message id, a page URL, a payment id - never "I think".
+STEPS = {
+    "provider_confirmed": ("evidence", "what"),          # the supplier confirmed availability / scope / their price
+    "terms_agreed": ("evidence", "terms"),                # written terms for his commission or fee (quote them)
+    "disclosed": ("text",),                               # what he told the buyer about what he earns
+    "buyer_agreed": ("evidence",),                        # the buyer said yes to the plan / price
+    "referred": ("evidence",),                            # the buyer was introduced / sent with the referral id or link
+    "converted": ("evidence", "amount_due", "currency"),  # the supplier confirmed the sale; what is owed to him
+    "delivered": ("evidence",),                           # the buyer got the work (their word or a checkable result)
+    "settled": ("evidence", "amount", "currency"),        # money confirmed received (a payout, a bank line)
+    "void": ("why",),
+}
+
+
+def _log(line):
+    try:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%m-%d %H:%M:%S ") + line + "\n")
+    except Exception:
+        pass
+
+
+def _st():
+    return __import__("kino_state")
+
+
+def _fix(d):
+    d.setdefault("deals", {})
+    return d
+
+
+def load(path=None):
+    return _fix(_st().read(path or STORE, default=dict) or {})
+
+
+def _mut(fn, path=None):
+    out = []
+
+    def f(d):
+        out.append(fn(_fix(d)))
+    _st().update(path or STORE, f, default=dict)
+    return out[0] if out else None
+
+
+def gate(key, gates=None):
+    try:
+        return json.load(open(gates or GATES, encoding="utf-8")).get(key) is True
+    except Exception:
+        return False
+
+
+def _eur(amount, currency):
+    rate = {"EUR": 1.0, "USD": 0.93, "GBP": 1.17, "CHF": 1.05, "CAD": 0.68, "AUD": 0.61}.get(str(currency or "EUR").upper()[:3])
+    try:
+        return round(float(amount or 0) * rate, 2) if rate else None
+    except Exception:
+        return None
+
+
+def _paid_terms(supplier_id, path_sup=None):
+    if not supplier_id:
+        return []
+    try:
+        import kino_suppliers as KS
+        s = KS.load(path_sup)["suppliers"].get(supplier_id) or {}
+        return [t for t in s.get("terms") or [] if t.get("verified")]
+    except Exception:
+        return []
+
+
+def open_deal(lead, mode, method, need="", supplier="", buyer="", why="", now=None, path=None, gates=None, path_sup=None):
+    """-> (deal id, "") or (None, why refused)"""
+    now = now or time.time()
+    mode, method = str(mode or "").lower(), str(method or "").lower()
+    if mode not in MODES:
+        return None, "mode must be one of %s" % ", ".join(MODES)
+    if method not in METHODS:
+        return None, "method must be one of %s" % ", ".join(METHODS)
+    if method == "subcontract_margin" and not gate("pass_through_payments", gates):
+        return None, ("not now: the owner prefers separate payments to start with (the buyer pays the supplier, you charge your "
+                      "own fee). Choose coordination_fee or referral_commission")
+    if method == "direct_fee" and mode != "direct":
+        return None, "direct_fee is for work you do yourself (mode direct); for a supplier's work choose another method"
+    did = "deal-%s-%s" % (time.strftime("%Y%m%d", time.gmtime(now)), uuid.uuid4().hex[:6])
+    rec = {"id": did, "lead": str(lead or "")[:300], "mode": mode, "method": method, "need": str(need or "")[:400],
+           "supplier": str(supplier or "")[:80], "buyer": str(buyer or "")[:160], "why": str(why or "")[:300],
+           "opened": now, "status": "open", "steps": {}, "costs": [], "fee": {}}
+
+    def f(d):
+        for x in d["deals"].values():          # one open deal per lead and supplier
+            if x["lead"] == rec["lead"] and x.get("supplier") == rec["supplier"] and x["status"] not in ("void", "completed"):
+                return x["id"]
+        d["deals"][did] = rec
+        return did
+    got = _mut(f, path)
+    if got != did:
+        return got, "already open"
+    _log("OPEN %s %s/%s lead %s supplier %s" % (did, mode, method, rec["lead"][:80], rec["supplier"]))
+    return did, ""
+
+
+def can_promise(d):
+    """a delivery may be promised to the buyer only when it is his own work, or the supplier confirmed"""
+    return d.get("mode") == "direct" or "provider_confirmed" in (d.get("steps") or {})
+
+
+def step(did, name, now=None, path=None, path_sup=None, **ev):
+    """record one step with its evidence -> "" or why refused"""
+    now = now or time.time()
+    name = str(name or "").lower()
+    if name not in STEPS:
+        return "step must be one of %s" % ", ".join(STEPS)
+    miss = [k for k in STEPS[name] if not str(ev.get(k) or "").strip()]
+    if miss:
+        return "missing evidence for %s: %s" % (name, ", ".join(miss))
+
+    def f(D):
+        d = D["deals"].get(did)
+        if not d:
+            return "no deal %s" % did
+        if d["status"] in ("void", "completed"):
+            return "deal %s is %s" % (did, d["status"])
+        S = d["steps"]
+        if name == "buyer_agreed" and d["mode"] != "direct" and "provider_confirmed" not in S:
+            return "first the supplier's confirmation (provider_confirmed): never promise their work before they confirm"
+        if name == "referred":
+            if d["method"] in EARNS_FROM_SUPPLIER and "disclosed" not in S:
+                return "first tell the buyer what you earn from the supplier (disclosed), then refer"
+            if d["method"] == "referral_commission" and "terms_agreed" not in S and not _paid_terms(d.get("supplier"), path_sup):
+                return "no written commission terms on record (terms_agreed) - a commission is never assumed"
+        if name == "converted" and d["method"] != "referral_commission":
+            return "converted is for a referral commission"
+        if name == "settled":
+            try:
+                if float(ev.get("amount")) <= 0:
+                    return "settled needs the amount actually received"
+            except Exception:
+                return "settled needs the amount actually received (a number)"
+        if name == "delivered" and d["mode"] != "direct" and "provider_confirmed" not in S:
+            return "a supplier's delivery needs their confirmation on record first"
+        x = {k: (str(v)[:600] if not isinstance(v, (int, float)) else v) for k, v in ev.items()}
+        x["at"] = now
+        if name == "settled":
+            S.setdefault("settlements", []).append(x)
+            S["settled"] = x
+        else:
+            S[name] = x
+        if name == "void":
+            d["status"] = "void"
+        elif name in ("converted",):
+            d["status"] = "commission_due"
+        elif name in ("buyer_agreed", "referred"):
+            d["status"] = "in_progress"
+        elif name == "provider_confirmed" and d["status"] == "open":
+            d["status"] = "confirmed"
+        if name in ("delivered", "settled") and "delivered" in S and (S.get("settlements") or whop_fee(d).get("gross")):
+            d["status"] = "completed"
+            d["completed"] = now
+        return ""
+    r = _mut(f, path)
+    if not r:
+        _log("STEP %s %s %s" % (did, name, json.dumps({k: str(v)[:80] for k, v in ev.items()}, ensure_ascii=False)))
+    return r
+
+
+def cost(did, kind, amount_eur, note="", now=None, path=None):
+    kind = str(kind or "").lower()
+    if kind not in COST_KINDS:
+        return "kind must be one of %s" % ", ".join(COST_KINDS)
+    try:
+        a = round(float(amount_eur), 2)
+    except Exception:
+        return "amount_eur must be a number"
+
+    def f(D):
+        d = D["deals"].get(did)
+        if not d:
+            return "no deal %s" % did
+        d["costs"].append({"kind": kind, "eur": a, "note": str(note or "")[:200], "at": now or time.time()})
+        return ""
+    return _mut(f, path)
+
+
+def fee_link(did, amount, currency="EUR", title="Kinoverse", path=None, checkout=None):
+    """his own fee (direct_fee / coordination_fee) -> a Whop card link, ref deal:<id>. Never the supplier's money."""
+    d = load(path)["deals"].get(did)
+    if not d:
+        return {"ok": False, "err": "no deal %s" % did}
+    if d["method"] not in ("direct_fee", "coordination_fee"):
+        return {"ok": False, "err": "a card link is only for your own fee (direct_fee or coordination_fee)"}
+    if d["mode"] != "direct" and "provider_confirmed" not in d["steps"]:
+        return {"ok": False, "err": "no fee before the supplier confirmed - you would charge for something not yet possible"}
+    if checkout is None:
+        import kino_whop as KW
+        checkout = KW.checkout_ref
+    r = checkout("deal:" + did, amount, str(currency or "EUR").lower(), title=title)
+    if r.get("ok"):
+        def f(D):
+            D["deals"][did]["fee"] = {"amount": float(amount), "currency": str(currency).upper(), "url": r.get("url"),
+                                      "at": time.time()}
+        _mut(f, path)
+    return r
+
+
+def whop_fee(d, payments=None):
+    """what Whop CONFIRMED for this deal's fee: gross (excl. tax), fees, refunded - from Whop's own records"""
+    out = {"gross": 0.0, "fees": 0.0, "refunded": 0.0, "currency": ""}
+    try:
+        if payments is None:
+            import kino_whop as KW
+            payments = KW._load("production").get("payments") or []
+        for p in payments:
+            if p.get("mission") == "deal:" + d["id"] and p.get("status") == "paid":
+                out["gross"] += float(p.get("gross") or 0) - float(p.get("tax") or 0)
+                af = float(p.get("after_fees") or 0)
+                out["fees"] += max(0.0, float(p.get("gross") or 0) - float(p.get("tax") or 0) - af) if af else 0.0
+                out["refunded"] += float(p.get("refunded") or 0)
+                out["currency"] = str(p.get("currency") or "").upper()
+    except Exception:
+        pass
+    return out
+
+
+def ai_cost_eur(did, costs=None):
+    """execution AI cost booked to this deal (cost rows carrying job=deal:<id>)"""
+    try:
+        if costs is None:
+            import kino_economy as KE
+            costs = KE.costs(days=365).get("per_job") or {}
+        v = costs.get("deal:" + did) or costs.get(did) or 0
+        return round(float(v.get("usd") if isinstance(v, dict) else v) * 0.93, 2)
+    except Exception:
+        return 0.0
+
+
+def acquisition_eur(d, lines=None, released=None):
+    """his share of what finding leads cost: AI spend in the lead lanes (demand / leads) over the 7 days before the deal
+    opened, split evenly over the leads released to his agenda in those 7 days. An ALLOCATION, shown as such."""
+    t1 = float(d.get("opened") or time.time())
+    t0 = t1 - 7 * 86400
+    try:
+        if lines is None:
+            import kino_economy as KE
+            import kino_spend_guard as SG
+            lines = [float(j.get("usd") or 0) for j in KE._raw_lines(KE.COSTS, t0) if t0 <= float(j.get("t") or 0) <= t1
+                     and SG.lane_of(j.get("src") or "", j.get("tag") or "", j.get("job") or "") in ("demand", "leads")]
+        if released is None:
+            import kino_demand as KD
+            released = sum(1 for r in (KD._j().get("leads") or {}).values() if t0 <= float(r.get("released") or 0) <= t1)
+        return round(sum(lines) * 0.93 / max(1, released), 2)
+    except Exception:
+        return 0.0
+
+
+def contribution(d, payments=None, costs=None, acq=None):
+    """-> {revenue_eur (SETTLED only), costs by kind, contribution_eur, expected_eur (never counted)}"""
+    rev = sum(_eur(x.get("amount"), x.get("currency")) or 0 for x in (d.get("steps") or {}).get("settlements") or [])
+    w = whop_fee(d, payments)
+    wr = _eur(w["gross"], w["currency"] or "EUR") or 0
+    C = {k: 0.0 for k in COST_KINDS}
+    C["payment_fee"] += _eur(w["fees"], w["currency"] or "EUR") or 0
+    C["refund"] += _eur(w["refunded"], w["currency"] or "EUR") or 0
+    C["execution"] += ai_cost_eur(d["id"], costs)
+    if not any(c["kind"] == "acquisition" for c in d.get("costs") or []):
+        C["acquisition"] += acquisition_eur(d) if acq is None else acq
+    for c in d.get("costs") or []:
+        C[c["kind"]] += float(c["eur"])
+    conv = (d.get("steps") or {}).get("converted") or {}
+    expected = _eur(conv.get("amount_due"), conv.get("currency")) if conv and not (d["steps"].get("settlements")) else 0
+    total = round(rev + wr, 2)
+    return {"revenue_eur": total, "costs": {k: round(v, 2) for k, v in C.items()}, "contribution_eur": round(total - sum(C.values()), 2),
+            "expected_not_counted_eur": expected or 0}
+
+
+def _missions_profitable():
+    """paid client missions (kino_missions) completed AND verified, with positive profit after fees, tax, refunds, AI cost
+    and money spent for them (kino_economy.books / mission_profit)"""
+    out = []
+    try:
+        import kino_economy as KE
+        import kino_missions as KM
+        for row in (KE.books() or {}).get("rows") or []:
+            m = KM.get(row.get("mission")) if row.get("mission") else None
+            if m and KM.success(m) and float(row.get("profit") or 0) > 0:
+                out.append({"id": m["id"], "kind": "mission", "contribution_eur": round(float(row["profit"]), 2)})
+    except Exception as e:
+        _log("milestone missions unreadable: %s" % str(e)[:120])
+    return out
+
+
+def milestone(path=None, payments=None, costs=None, missions=None, acq=None):
+    """the owner's milestone: 10 genuinely profitable COMPLETED missions"""
+    done = [{"id": d["id"], "kind": "deal:%s/%s" % (d["mode"], d["method"]), **contribution(d, payments, costs, acq)}
+            for d in load(path)["deals"].values() if d["status"] == "completed"
+            or (d["status"] != "void" and "delivered" in (d.get("steps") or {}) and whop_fee(d, payments).get("gross"))]
+    good = [x for x in done if x["contribution_eur"] > 0]
+    if missions is None:                       # the books read the whole cost log (~10 s): at most every 30 min
+        c = load(path).get("mission_cache") or {}
+        if time.time() - float(c.get("t") or 0) < 1800:
+            ms = c.get("rows") or []
+        else:
+            ms = _missions_profitable()
+
+            def f(D, ms=ms):
+                D["mission_cache"] = {"t": time.time(), "rows": ms}
+            _mut(f, path)
+    else:
+        ms = missions
+    return {"profitable": len(good) + len(ms), "goal": MILESTONE, "deals": good, "missions": ms,
+            "completed_not_profitable": [x["id"] for x in done if x["contribution_eur"] <= 0]}
+
+
+NEXT = {"open": "find / confirm a supplier (provider_confirmed) - or void it",
+        "confirmed": "agree the plan with the buyer (buyer_agreed); tell them what you earn if a supplier pays you (disclosed)",
+        "in_progress": "follow the work to delivery (delivered), then the money (settled)",
+        "commission_due": "commission owed - follow up until it is paid (settled)"}
+
+
+def board(path=None, now=None):
+    """open deals with their next step - what he sees in his coordination round and his work"""
+    now = now or time.time()
+    out = []
+    for d in load(path)["deals"].values():
+        if d["status"] in ("void", "completed"):
+            continue
+        out.append({"id": d["id"], "lead": d["lead"][:120], "mode": d["mode"], "method": d["method"], "status": d["status"],
+                    "supplier": d.get("supplier"), "days": round((now - float(d["opened"])) / 86400, 1),
+                    "next": NEXT.get(d["status"], "")})
+    return out
+
+
+def act(j, path=None):
+    """his work action "deal": {op: open|step|cost|fee_link|show|milestone, ...} -> what he sees back"""
+    op = str(j.get("op") or "show").lower()
+    if op == "open":
+        did, why = open_deal(j.get("lead"), j.get("mode"), j.get("method"), j.get("need") or "", j.get("supplier") or "",
+                             j.get("buyer") or "", j.get("why") or "", path=path)
+        return ("deal %s open (%s). %s" % (did, why or "new", NEXT["open"])) if did else "refused: " + why
+    if op == "step":
+        ev = {k: v for k, v in j.items() if k not in ("action", "op", "id", "deal", "step")}
+        r = step(j.get("id") or j.get("deal"), j.get("step"), path=path, **ev)
+        return r and "refused: " + r or "recorded %s on %s" % (j.get("step"), j.get("id") or j.get("deal"))
+    if op == "cost":
+        r = cost(j.get("id") or j.get("deal"), j.get("kind"), j.get("amount_eur"), j.get("note") or "", path=path)
+        return r and "refused: " + r or "cost recorded"
+    if op == "fee_link":
+        r = fee_link(j.get("id") or j.get("deal"), j.get("amount"), j.get("currency") or "EUR", j.get("title") or "Kinoverse", path=path)
+        return ("card link for your fee: %s" % r["url"]) if r.get("ok") else "refused: %s" % r.get("err")
+    if op == "milestone":
+        m = milestone(path)
+        return "profitable completed missions: %d of %d. %s" % (m["profitable"], m["goal"], json.dumps(m, ensure_ascii=False)[:1500])
+    D = load(path)["deals"]
+    if j.get("id") or j.get("deal"):
+        d = D.get(j.get("id") or j.get("deal"))
+        return json.dumps(dict(d, money=contribution(d)), ensure_ascii=False)[:3000] if d else "no such deal"
+    return json.dumps(board(path), ensure_ascii=False)[:3000] or "no open deal"
+
+
+def published(path=None):
+    """the deal book for Muse and Dot (no buyer names or contacts): lead, way, method, status, what is still needed"""
+    return [{"deal": d["id"], "lead_id": d["lead"], "mode": d["mode"], "method": d["method"], "status": d["status"],
+             "supplier": d.get("supplier") or None, "needs": NEXT.get(d["status"], "")}
+            for d in load(path)["deals"].values() if d["status"] != "void"]

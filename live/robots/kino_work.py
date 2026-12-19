@@ -1793,7 +1793,7 @@ can get), tidying and looking after your world, answering mail, writing. Small a
 result you did not see.
 
 Answer ONE JSON object per step and nothing else:
-{"thought": "one short sentence", "action": "run|write|read|files|site_ask|site_publish|system|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|touch|hear|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
+{"thought": "one short sentence", "action": "run|write|read|files|site_ask|site_publish|system|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|touch|hear|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|deal|supplier|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
  "cmd": "PowerShell command (run)", "path": "file path in your world (write/read/download) / the folder to look in (files)",
  "name": "files: a file-name pattern like *.html or invoice*", "has": "files: exact text to find inside the files (like Ctrl+F) -
          much faster than a PowerShell search; it answers in seconds with the file and line numbers",
@@ -1854,6 +1854,7 @@ You can make things public on your own, under your own name, with nobody approvi
   live only if the staging copy is still what they said yes to; the app then checks the public page byte for byte.
 - friend_link ("who" @handle of a friend, "contact" their email): a friend who now writes to you by email - link them so you always know who it is.
 - friend_note ("who" @handle as in MY FRIENDS, "about" what you learned: what they do, what they care about, a thread to come back to) - your memory of a person.
+- DEALS (12-19, owner: you are also an intermediary - you may do the work yourself, connect a buyer with a supplier, or have a supplier deliver under your coordination; goal: 10 missions COMPLETED with real profit). deal ("op" open|step|cost|fee_link|show|milestone). open: "lead" (the request url), "mode" direct|matchmaking|managed|local, "method" how YOU earn - direct_fee (your own work) | coordination_fee (the buyer pays you a fee and pays the supplier directly) | referral_commission (the supplier pays you, only under their WRITTEN terms) | subcontract_margin (not allowed for now: separate payments first), "supplier" (registry id, if any), "buyer", "need", "why". step: "id", "step" provider_confirmed ("evidence", "what") | terms_agreed ("evidence", "terms" quoted) | disclosed ("text" what you told the buyer you earn) | buyer_agreed ("evidence") | referred ("evidence") | converted ("evidence", "amount_due", "currency") | delivered ("evidence") | settled ("evidence", "amount", "currency": money actually received) | void ("why"). cost: "id", "kind" execution|acquisition|payment_fee|refund|supplier|other, "amount_eur", "note". fee_link: "id", "amount", "currency" -> a card link for YOUR fee only. Choose the supplier for the buyer (fit, quality, price), never for your commission; never promise a supplier's work before they confirm; an expected commission is never money until it is settled. supplier ("op" add|show|find): add "name", "website", "services", "coverage", "terms_url", "notes" -> checked on its public pages before it counts; find "text" (the request) -> verified suppliers ranked for the buyer.
 - HELPER BENCH (people ready before a mission needs them): bench_add ("name", "skill" repair|moving|cleaning|delivery|photo|translation|design|writing|typing|web|legal|accounting|tutoring|errands|phone|community|other, "kind" provider = a business you book FOR a client | operator = a person who works FOR YOU on small paid tasks (calls, errands, a client's social media), "city", "contact" public email/form/profile/phone, "email" their public professional email, "price" if shown, "source" where you found them, "about" one line, "ok" true only after a good test); bench_find ("skill", "city") - look here FIRST when a mission needs a person.
 - RECRUITING OPERATORS: recruit ("name" as on your bench, "subject", "text" in their language: who you are - Kino, the AI of Kinoverse, with a person behind it -, the kind of small paid tasks (calling a shop or a craftsman for a client, an errand in their city, posting for a client's page), ask their rate and when they are free; short, warm, no pressure; the STOP line is added) - 5 a day at most, a first email only once; bench_status ("name", "status" interested|tested|ok|no, "price" their rate, "note" hours/languages) when they answer or after a first task (help_task with the mission).
 - BEING KNOWN: market_note ("kind" answer|post|lead|sale, "channel", "text") after each thing you do to be known (posts in a MARKET TIME session are counted for you); market_boost ("post", "account", "ad_account", "budget_eur" per day, "days") - a paid boost of Kinoverse's own best post, refused while ads are OFF.
@@ -3342,6 +3343,31 @@ def _act0(j, person, W=None):
                     "the person it is being ordered - never that someone else does it" % r["id"])
         except Exception as e:
             return "buy request failed: %s" % e
+    if a in ("deal", "supplier"):                  # 2026-12-19 (owner: genuine intermediary; 10 profitable completed missions)
+        import importlib
+        import kino_brokerage as KBk
+        import kino_suppliers as KSu
+        try:
+            if a == "deal":
+                return importlib.reload(KBk).act(j)
+            KSu = importlib.reload(KSu)
+            op = str(j.get("op") or "show").lower()
+            if op == "add":
+                r = KSu.add({k: j.get(k) for k in ("name", "website", "services", "coverage", "terms_url", "contact", "notes",
+                                                    "lead_id")}, by="kino")
+                return ("added as a candidate - it counts once its public pages are checked (next rounds)" if r else
+                        "already known (your note was kept)" if r is False else "refused: a supplier needs a website")
+            if op == "find":
+                m = KSu.match(j.get("text") or j.get("need") or "", where=str(j.get("where") or ""))
+                return json.dumps(m, ensure_ascii=False)[:3000]
+            S = KSu.load()["suppliers"]
+            if j.get("id"):
+                return json.dumps(KSu._public(S.get(j["id"]) or {}), ensure_ascii=False)[:3000] or "no such supplier"
+            return json.dumps({"counts": KSu.summary(), "verified": [KSu._public(x) for x in S.values()
+                                                                    if x.get("status") == "verified"][:20]},
+                              ensure_ascii=False)[:3000]
+        except Exception as e:
+            return "%s failed: %s" % (a, str(e)[:200])
     if a in ("bench_add", "bench_find", "market_note", "market_boost", "recruit", "bench_status"):   # 2026-11-12: being known + his bench
         import kino_market as KMK
         if a == "bench_add":

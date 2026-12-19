@@ -52,7 +52,11 @@ INTER_SYS = (
     "manage it for a fee or margin; (c) a physical/local service coordinated remotely with a reliable local business. Be "
     "realistic: is the buyer genuine and able to pay, could a provider plausibly be found, would there be room for a margin "
     "after the provider's price, is it legal and safe. You never promise delivery before a provider confirms, never assume a "
-    "commission before it is agreed, never commit money.\n"
+    "commission before it is agreed, never commit money. The buyer's interest comes first: you would choose a provider for "
+    "fit, quality and price for the buyer, never for your commission, and you would tell the buyer if a provider pays you. "
+    "How you would earn is yours to choose per case: a coordination fee the buyer pays you (they pay the provider directly), "
+    "a referral commission under the provider's written terms, or - only if the owner allows it later - a subcontracting "
+    "margin.\n"
     "Answer ONLY a JSON object {\"items\": [{\"n\": <number>, \"viable\": true|false, \"mode\": \"matchmaking|managed|local|"
     "none\", \"provider_needed\": \"what kind of provider, where\", \"margin_view\": \"how money could be made, or why not\", "
     "\"risks\": \"short\", \"next_step\": \"what would have to be found or verified first\", \"why\": \"one short line\"}]}")
@@ -68,6 +72,11 @@ THINK_SYS = (
     "what you did); ask Muse or Dot to investigate a lead, find a supplier/provider (with prices and availability), verify a "
     "contact, or change what they search for (research_request); give them feedback on what kind of leads turn into real "
     "work (feedback); report a problem in the pipeline to claude (question). Be specific and short; one message per purpose. "
+    "SUPPLIER RADAR: Muse and Dot can also look for reliable providers, public partner / referral / reseller programmes, "
+    "wholesale prices and recurring commissions, and put them in their supplier files (radar/suppliers-<name>.json, format in "
+    "the Bridge README); you check each one yourself on its public pages before it enters your registry. Ask for supplier "
+    "research only for a request whose BUYER you can already reach - the buyer first, then the supplier. Your goal now: 10 "
+    "missions completed with real profit, not more leads.\n"
     "When the owner has switched it on, a short notification email ('doorbell') goes out by itself for each message you "
     "write to dot - you never send it yourself; an approved test only needs your message to dot.\n"
     "Answer ONLY a JSON object {\"messages\": [{\"to\": [\"muse\"|\"dot\"|\"claude\"|\"all\"], \"type\": \"research_request|"
@@ -338,8 +347,64 @@ def reconsider(leads, ask, now):
     return out
 
 
+# --------------------------------------------------------------------------------------------- his business (12-19 owner)
+def business_view(sup_path=None, deal_path=None):
+    """his supplier registry, his open deals and the milestone (10 profitable completed missions) - read, never decided here"""
+    out = ""
+    try:
+        import kino_suppliers as KS
+        out += "\nYOUR SUPPLIER REGISTRY (status counts): %s\n" % json.dumps(KS.summary(sup_path))
+    except Exception as e:
+        out += "\nYOUR SUPPLIER REGISTRY: unreadable (%s)\n" % str(e)[:80]
+    try:
+        import kino_brokerage as KB
+        m = KB.milestone(deal_path)
+        out += ("YOUR OPEN DEALS: %s\nMILESTONE: %d of %d missions completed with real profit (settled money only).\n"
+                % (json.dumps(KB.board(deal_path), ensure_ascii=False)[:2500], m["profitable"], m["goal"]))
+    except Exception as e:
+        out += "YOUR DEALS: unreadable (%s)\n" % str(e)[:80]
+    return out
+
+
+def supply_round(repo, now, ask, sup_path=None, deal_path=None, fetch=None):
+    """the supplier radar: Muse's and Dot's supplier files -> his own check of each business -> his registry; his registry
+    and his deal book (no buyer names) published for them. -> changed Bridge paths"""
+    import importlib
+    import kino_brokerage as KB
+    import kino_suppliers as KS
+    KS, KB = importlib.reload(KS), importlib.reload(KB)       # today's rules without a restart (this module is reloaded too)
+    paths = []
+    try:
+        KS.round_(now, path=sup_path, ask=ask, fetch=fetch, bridge=repo)
+        if KS.publish(repo, path=sup_path):
+            paths.append(KS.PUBLISH)
+    except Exception as e:
+        _log("supplier round failed: %s" % str(e)[:160])
+    try:
+        rel = ROOT + "/state/kino-deals.json"
+        m = KB.milestone(deal_path)
+        body = json.dumps({"schema_version": 1, "written_by": ME, "note": "Kino's deals (intermediary and direct): way, how he "
+                           "earns, status, what is still needed. Revenue counts only when settled. Milestone: profitable "
+                           "completed missions.", "milestone": {"profitable": m["profitable"], "goal": m["goal"]},
+                           "deals": KB.published(deal_path)}, ensure_ascii=False, indent=1)
+        p = os.path.join(repo, rel)
+        try:
+            same = open(p, encoding="utf-8").read() == body
+        except Exception:
+            same = False
+        if not same:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(body)
+            paths.append(rel)
+    except Exception as e:
+        _log("deal book publish failed: %s" % str(e)[:160])
+    return paths
+
+
 # --------------------------------------------------------------------------------------------- his decision
 def _needs_help(leads, now):
+
     out = []
     for u, r in leads.items():
         if now - float(r.get("found") or 0) > 7 * 86400:
@@ -348,9 +413,13 @@ def _needs_help(leads, now):
         if r.get("klass") == "confirmed_hot" and rc.get("state") == "unreachable":
             out.append({"lead_id": r.get("radar_url") or u, "need": "no authorised contact found", "why": rc.get("why"),
                         "by": r.get("radar_by") or "him"})
-        elif im.get("viable"):
-            out.append({"lead_id": r.get("radar_url") or u, "need": "intermediary (%s): %s" % (im.get("mode"), im.get("provider_needed")),
-                        "next": im.get("next_step"), "by": r.get("radar_by") or "him"})
+        elif im.get("viable") and rc.get("state") in ("contactable", "discovered"):
+            # 12-19 owner pt 3: supplier research only once the buyer can be reached (buyer first, then the supplier)
+            out.append({"lead_id": r.get("radar_url") or u, "need": "supplier for intermediary work (%s): %s" % (im.get("mode"), im.get("provider_needed")),
+                        "next": im.get("next_step"), "buyer_door": rc.get("channel"), "by": r.get("radar_by") or "him"})
+        elif im.get("viable") and rc.get("state") == "unreachable":
+            out.append({"lead_id": r.get("radar_url") or u, "need": "intermediary work, but no authorised way to reach the "
+                        "buyer found - a buyer contact first (no supplier research before that)", "by": r.get("radar_by") or "him"})
     return out[-12:]
 
 
@@ -362,6 +431,7 @@ def think(incoming, leads, ask, now, cats):
     user = ("NEW MESSAGES TO YOU:\n%s\n\nLEADS WHERE HELP COULD MATTER:\n%s\n\nWHAT HAPPENED TO THE RADAR LEADS (category counts): "
             "%s\n" % (json.dumps(show, ensure_ascii=False, indent=1) if show else "(none)",
                       json.dumps(_needs_help(leads, now), ensure_ascii=False, indent=1), json.dumps(cats)))
+    user += business_view()
     try:                                       # 12-19: the owner's own switch, read from his config file (not from the board)
         bell = str(json.load(open(_gates_path(), encoding="utf-8")).get(DOORBELL_KEY) or "off")
     except Exception:
@@ -473,6 +543,8 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
         leads = KD._j(store).get("leads") or {}
 
     paths = write_files(msgs, repo) if msgs else []
+    if store is None:                                   # tests call supply_round directly with temp stores
+        paths += supply_round(repo, now, ask)
     R["out"] = len(msgs)
     if opps is None:
         try:

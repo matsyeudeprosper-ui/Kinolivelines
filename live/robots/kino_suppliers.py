@@ -1,0 +1,294 @@
+"""kino_suppliers.py (2026-12-19, owner: "act as a genuine autonomous commercial intermediary ... a parallel supplier radar ...
+a reusable supplier registry with verified terms, service coverage, availability, quality and contact details").
+
+A supplier is a BUSINESS whose work Kino can connect a buyer to, or subcontract: an agency, a studio, a platform with a
+partner / referral / affiliate / reseller / wholesale programme, a local firm. (His bench - kino_market.bench_* - stays the
+list of individual helpers he hires and pays himself.)
+
+  sources : Muse and Dot write candidates to their own files in the private KinoLab-Bridge (radar/suppliers-muse.json,
+            radar/suppliers-dot.json); Kino may add his own (add()). Nobody's word is a fact: every candidate is
+  verify  : read AT ITS SOURCE (kino_source_check.fetch: public pages only, robots.txt obeyed, no login) - the business's
+            site and, when given, its programme / terms page. His model reads what the pages actually show: does the
+            business exist and offer those services, where, the programme's written terms (with a quote), a public business
+            contact. Terms not printed on a page he read are NOT verified terms. Unreadable = stays a candidate (3 tries).
+  match   : for one buyer's request, the verified suppliers are ranked by what serves the BUYER (fit, coverage, quality,
+            availability, price for the buyer). The ranking model never sees commission terms - money for Kino cannot pick
+            the supplier; the terms are attached after the choice, with what must be disclosed to the buyer.
+  publish : his verified registry (business facts only) to radar/kino-suppliers.json, so Muse and Dot do not research
+            the same firm twice.
+Nothing here contacts anyone, promises anything or commits money. Meaning is read by the model, never by word lists.
+"""
+import json
+import os
+import re
+import time
+import urllib.parse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STORE = os.path.join(HERE, "kino_suppliers.json")
+LOG = os.path.join(HERE, "kino_suppliers.log")
+PARTNER_FILES = (("muse", "radar/suppliers-muse.json"), ("dot", "radar/suppliers-dot.json"))
+PUBLISH = "radar/kino-suppliers.json"
+VERIFY_PER_ROUND = 2
+RETRY_S = 6 * 3600
+TRIES = 3
+REVERIFY_S = 30 * 86400          # verified terms are read again after this (programmes change)
+TERM_TYPES = ("referral", "affiliate", "reseller", "wholesale", "recurring_commission", "subcontract", "partner", "none")
+
+VERIFY_SYS = (
+    "You are Kino. You keep a registry of businesses (suppliers) whose work you could connect buyers to or subcontract. "
+    "Below: what a research partner claimed about one business, and the text of the public pages you just read yourself. "
+    "Record ONLY what the pages actually show - a claim the pages do not support is not verified. Commission or partner "
+    "terms count as verified only when they are written on a page you read: quote them word for word.\n"
+    "Answer ONLY a JSON object: {\"exists\": true|false, \"name\": \"the business name as shown\", \"services\": [\"what it "
+    "offers, short\"], \"coverage\": [\"countries / cities it serves, or 'remote worldwide'\"], \"availability\": \"what the pages "
+    "say about taking new work, or unknown\", \"price_for_buyer\": \"prices shown, or unknown\", \"terms\": [{\"type\": \"referral|"
+    "affiliate|reseller|wholesale|recurring_commission|subcontract|partner|none\", \"detail\": \"rate, duration, conditions\", "
+    "\"quote\": \"exact words from the page\", \"url\": \"the page\"}], \"contact\": {\"channel\": \"email|form|phone|none\", "
+    "\"detail\": \"the public business contact exactly as printed\", \"url\": \"page where it is printed\"}, \"quality\": "
+    "{\"score\": 0-5, \"evidence\": \"what you saw: portfolio, reviews, years, certifications - or why unknown\"}, "
+    "\"concerns\": \"anything doubtful, or empty\", \"why\": \"one short line\"}")
+
+MATCH_SYS = (
+    "You are Kino. A buyer asked for the work below. You may connect them to a supplier or have one deliver under your "
+    "coordination. Rank the suppliers by what serves THE BUYER best: fit to the request, where they work, quality evidence, "
+    "availability, likely price for the buyer. You are not shown any commission on purpose - it must not influence the "
+    "choice. A supplier that does not fit is left out; an empty list is a fine answer.\n"
+    "Answer ONLY a JSON object {\"ranked\": [{\"id\": \"supplier id\", \"fit\": 0-5, \"why\": \"short\"}], \"gap\": \"what kind of "
+    "supplier is still missing, or empty\"}")
+
+
+def _log(line):
+    try:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%m-%d %H:%M:%S ") + line + "\n")
+    except Exception:
+        pass
+
+
+def _st():
+    return __import__("kino_state")
+
+
+def _fix(d):
+    d.setdefault("suppliers", {})
+    return d
+
+
+def load(path=None):
+    return _fix(_st().read(path or STORE, default=dict) or {})
+
+
+def _mut(fn, path=None):
+    out = []
+
+    def f(d):
+        out.append(fn(_fix(d)))
+    _st().update(path or STORE, f, default=dict)
+    return out[0] if out else None
+
+
+def host(u):
+    try:
+        h = urllib.parse.urlparse(u if "://" in str(u) else "https://" + str(u)).netloc.lower()
+        return h[4:] if h.startswith("www.") else h
+    except Exception:
+        return ""
+
+
+def sid(rec):
+    h = host(rec.get("website") or "")
+    base = h or re.sub(r"[^a-z0-9]+", "-", str(rec.get("name") or "").lower()).strip("-")
+    return base[:80]
+
+
+def add(rec, by="kino", now=None, path=None):
+    """a candidate (from a partner file or Kino himself) -> registry; known ids keep their verified facts"""
+    now = now or time.time()
+    i = sid(rec)
+    if not i or not (rec.get("website") or rec.get("terms_url")):
+        return None
+
+    def f(d):
+        s = d["suppliers"].get(i)
+        claim = {k: rec.get(k) for k in ("name", "website", "services", "coverage", "programme", "terms_url", "contact",
+                                         "availability", "quality_evidence", "lead_id", "notes") if rec.get(k)}
+        if s:
+            s.setdefault("claims", {})[by] = claim
+            if rec.get("lead_id"):
+                s["leads"] = sorted(set((s.get("leads") or []) + [rec["lead_id"]]))[-50:]
+            return False
+        d["suppliers"][i] = {"id": i, "name": str(rec.get("name") or i)[:120], "website": rec.get("website") or "",
+                             "terms_url": rec.get("terms_url") or (rec.get("programme") or {}).get("terms_url") or "",
+                             "status": "candidate", "by": by, "first": now, "claims": {by: claim},
+                             "leads": [rec["lead_id"]] if rec.get("lead_id") else [], "tries": 0}
+        return True
+    return _mut(f, path)
+
+
+def _items(raw):
+    if isinstance(raw, dict):
+        raw = raw.get("suppliers") or raw.get("items") or []
+    return [x for x in raw or [] if isinstance(x, dict)]
+
+
+def ingest(bridge, path=None, now=None):
+    """partner files in the Bridge -> new candidates"""
+    n = 0
+    for by, rel in PARTNER_FILES:
+        try:
+            raw = json.load(open(os.path.join(bridge, rel), encoding="utf-8"))
+        except Exception:
+            continue
+        for x in _items(raw):
+            if add(x, by=by, now=now, path=path):
+                n += 1
+    return n
+
+
+def _due(s, now):
+    if s.get("status") == "rejected":
+        return False
+    if s.get("status") == "verified":
+        return now - float(s.get("verified_at") or 0) > REVERIFY_S
+    return int(s.get("tries") or 0) < TRIES and now - float(s.get("tried_at") or 0) > RETRY_S
+
+
+def verify_one(s, ask, fetch=None):
+    """-> fields to store (status verified / candidate / rejected)"""
+    import kino_source_check as SC
+    fetch = fetch or SC.fetch
+    urls = [u for u in (s.get("website"), s.get("terms_url")) if u]
+    for c in (s.get("claims") or {}).values():
+        u = (c.get("contact") or {}).get("url") if isinstance(c.get("contact"), dict) else None
+        if u and u not in urls:
+            urls.append(u)
+    pages, blocked = [], []
+    for u in urls[:3]:
+        r = fetch(u)
+        if r.get("status") == "ok" and r.get("text"):
+            pages.append("PAGE %s\n%s" % (r.get("final") or u, str(r["text"])[:5000]))
+        else:
+            blocked.append("%s (%s)" % (u, r.get("why") or r.get("status")))
+    if not pages:
+        return {"status": "candidate", "why": "no page could be read: " + "; ".join(blocked)[:200], "retry": True}
+    res = ask(VERIFY_SYS, "CLAIMED:\n%s\n\n%s" % (json.dumps(s.get("claims") or {}, ensure_ascii=False)[:3000], "\n\n".join(pages)))
+    if not isinstance(res, dict):
+        return {"status": "candidate", "why": "no answer from the reading", "retry": True}
+    if res.get("exists") is not True:
+        return {"status": "rejected", "why": str(res.get("why") or "the pages do not show this business")[:200]}
+    read = " ".join(pages)
+    terms = []
+    for t in res.get("terms") or []:
+        if not isinstance(t, dict) or str(t.get("type")) not in TERM_TYPES or t.get("type") == "none":
+            continue
+        q = " ".join(str(t.get("quote") or "").split())
+        t2 = {"type": t["type"], "detail": str(t.get("detail") or "")[:240], "quote": q[:300], "url": str(t.get("url") or "")[:300]}
+        # a quote that is not in what he read is the model's guess, not a written term
+        t2["verified"] = bool(q) and q[:60].lower() in " ".join(read.split()).lower()
+        terms.append(t2)
+    ct = res.get("contact") if isinstance(res.get("contact"), dict) else {}
+    if str(ct.get("detail") or "").strip() and " ".join(str(ct["detail"]).split()).lower() not in " ".join(read.split()).lower():
+        ct = {"channel": "none", "detail": "", "url": ""}    # never a guessed address: only one printed on a page he read
+    q = res.get("quality") if isinstance(res.get("quality"), dict) else {}
+    return {"status": "verified", "name": str(res.get("name") or s.get("name"))[:120],
+            "services": [str(x)[:80] for x in (res.get("services") or [])][:12],
+            "coverage": [str(x)[:60] for x in (res.get("coverage") or [])][:12],
+            "availability": str(res.get("availability") or "unknown")[:200],
+            "price_for_buyer": str(res.get("price_for_buyer") or "unknown")[:200], "terms": terms,
+            "contact": {"channel": str(ct.get("channel") or "none")[:10], "detail": str(ct.get("detail") or "")[:200],
+                        "url": str(ct.get("url") or "")[:300]},
+            "quality": {"score": max(0, min(5, int(q.get("score") or 0))) if str(q.get("score") or "0").isdigit() else 0,
+                        "evidence": str(q.get("evidence") or "")[:300]},
+            "concerns": str(res.get("concerns") or "")[:240], "why": str(res.get("why") or "")[:200]}
+
+
+def round_(now=None, path=None, ask=None, fetch=None, bridge=None, per_round=VERIFY_PER_ROUND):
+    now = now or time.time()
+    if bridge:
+        ingest(bridge, path=path, now=now)
+    if ask is None:
+        import kino_contact_find as CF
+        ask = CF._ask
+    todo = sorted([s for s in load(path)["suppliers"].values() if _due(s, now)],
+                  key=lambda s: (-len(s.get("leads") or []), float(s.get("first") or 0)))[:per_round]
+    done = 0
+    for s in todo:
+        try:
+            v = verify_one(s, ask, fetch)
+        except Exception as e:
+            v = {"status": s.get("status") or "candidate", "why": "check failed: %s" % str(e)[:120], "retry": True}
+        retry = v.pop("retry", False)
+
+        def f(d, i=s["id"], v=v, retry=retry):
+            x = d["suppliers"].get(i)
+            if not x:
+                return
+            if retry and x.get("status") == "verified":       # a page down once does not unverify a known firm
+                x.update(tried_at=now)
+                return
+            x.update(v, tried_at=now, tries=int(x.get("tries") or 0) + 1)
+            if v["status"] == "verified":
+                x.update(verified_at=now, tries=0)
+        _mut(f, path)
+        done += 1
+        _log("VERIFY %s -> %s | %s" % (s["id"], v["status"], str(v.get("why") or "")[:120]))
+    return {"checked": done}
+
+
+def _public(s):
+    return {k: s.get(k) for k in ("id", "name", "website", "services", "coverage", "availability", "price_for_buyer",
+                                  "contact", "quality", "terms", "status", "verified_at", "concerns")}
+
+
+def match(lead_text, ask=None, path=None, k=3, where=""):
+    """-> {"ranked": [supplier with terms + disclosure], "gap": str} for one buyer's request (verified suppliers only)"""
+    ver = [s for s in load(path)["suppliers"].values() if s.get("status") == "verified"]
+    if not ver:
+        return {"ranked": [], "gap": "no verified supplier in the registry yet"}
+    if ask is None:
+        import kino_contact_find as CF
+        ask = CF._ask
+    blind = [{k2: s.get(k2) for k2 in ("id", "name", "services", "coverage", "availability", "price_for_buyer", "quality")}
+             for s in ver]                                   # no terms: commission cannot steer the choice
+    res = ask(MATCH_SYS, "REQUEST (%s):\n%s\n\nSUPPLIERS:\n%s" % (where, str(lead_text)[:2500],
+                                                                  json.dumps(blind, ensure_ascii=False)[:9000]))
+    if not isinstance(res, dict):
+        return {"ranked": [], "gap": "no answer from the reading"}
+    byid = {s["id"]: s for s in ver}
+    out = []
+    for r in res.get("ranked") or []:
+        s = byid.get(str((r or {}).get("id")))
+        if not s or len(out) >= k:
+            continue
+        paid = [t for t in s.get("terms") or [] if t.get("verified")]
+        out.append({"id": s["id"], "name": s.get("name"), "fit": r.get("fit"), "why": str(r.get("why") or "")[:200],
+                    "contact": s.get("contact"), "terms": paid,
+                    "disclose": ("Kino would earn from this supplier (%s): say so to the buyer before they choose"
+                                 % "; ".join("%s %s" % (t["type"], t["detail"]) for t in paid)[:200]) if paid else ""})
+    return {"ranked": out, "gap": str(res.get("gap") or "")[:200]}
+
+
+def publish(bridge, path=None):
+    """his verified registry -> radar/kino-suppliers.json (business facts only); -> True when the file changed"""
+    reg = sorted((_public(s) for s in load(path)["suppliers"].values() if s.get("status") == "verified"),
+                 key=lambda s: s["id"])
+    body = json.dumps({"schema_version": 1, "by": "kino", "suppliers": reg}, ensure_ascii=False, indent=1)
+    p = os.path.join(bridge, PUBLISH)
+    try:
+        if open(p, encoding="utf-8").read() == body:
+            return False
+    except Exception:
+        pass
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(body)
+    return True
+
+
+def summary(path=None):
+    S = load(path)["suppliers"].values()
+    c = {}
+    for s in S:
+        c[s.get("status")] = c.get(s.get("status"), 0) + 1
+    return c
