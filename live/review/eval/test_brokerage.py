@@ -123,4 +123,18 @@ check("release: intermediary goes as service 'intermediary' with the supplier sh
       and got[0]["_klass"] == "intermediary_local")
 import kino_demand as KD
 check("release recorded on the lead", KD._j(ST)["leads"]["https://x.example/p1"].get("opp") == "demand:x")
+# 12-19: contacts printed past what the model reads (footer) still count; a wordy answer keeps only the printed address
+import kino_suppliers as SUP, kino_source_check as SCK
+_pg = "<html><body><p>Partner programme 10%.</p>" + "x " * 6000 + "<footer><a href='mailto:hello@acme.example'>hello@acme.example</a></footer><form></form></body></html>"
+check("page_contacts reads the whole page", SCK.page_contacts(_pg, "") == {"emails": ["hello@acme.example"], "forms": 1})
+_ff = lambda u: {"status": "ok", "text": "Partner programme 10%.", "final": u, "facts": {"contacts": SCK.page_contacts(_pg, "")}}
+_ans = lambda c: (lambda a, b: {"exists": True, "name": "Acme", "contact": c, "terms": []})
+_v = SUP.verify_one({"website": "https://acme.example/p"}, _ans({"channel": "email", "detail": "hello@acme.example (also a phone)", "url": "https://acme.example/p"}), _ff)
+check("footer email kept, words around it dropped", _v["contact"]["detail"] == "hello@acme.example")
+_v = SUP.verify_one({"website": "https://acme.example/p"}, _ans({"channel": "email", "detail": "boss@acme.example", "url": ""}), _ff)
+check("an address not printed anywhere is still refused", _v["contact"]["channel"] == "none")
+_v = SUP.verify_one({"website": "https://acme.example/p"}, _ans({"channel": "form", "detail": "partner form", "url": "https://acme.example/p"}), _ff)
+check("a form on a page he read counts", _v["contact"]["channel"] == "form")
+_v = SUP.verify_one({"website": "https://acme.example/p"}, _ans({"channel": "form", "detail": "partner form", "url": "https://other.example/f"}), _ff)
+check("a form on a page he did not read does not", _v["contact"]["channel"] == "none")
 print("%d passed, %d failed" % (P, F))

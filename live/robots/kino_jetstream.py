@@ -705,8 +705,24 @@ def _handle(did):
         return "", ""
 
 
-def _room(now=None):
-    """how many posts his budget allows now: the stream paces itself to STREAM_SHARE of the demand ceiling over the day"""
+def _own_today(now=None):
+    """what the stream ITSELF spent today (USD): its hourly cost counters + the hour not flushed yet"""
+    day = time.strftime("%Y-%m-%d", time.gmtime(now or time.time()))
+    try:
+        H = (json.load(open(STATS, encoding="utf-8")).get("hours") or {})
+    except Exception:
+        H = {}
+    m = sum(int((v.get("c") or {}).get("cost_musd") or 0) for k, v in H.items() if k.startswith(day))
+    with _LOCK:
+        m += int(_C.get("cost_musd") or 0)
+    return m / 1000.0
+
+
+def _room(now=None, own=None):
+    """how many posts his budget allows now: the stream paces ITS OWN spend to STREAM_SHARE of the demand ceiling over the
+    day. 2026-12-19 (owner: "judgements stuck at 2,009 for hours"): it used to compare the WHOLE lane's spend (the search hunt
+    and supplier checks too) with its own share - a busy hunt starved the stream from 13:00 UTC on. The lane ceiling itself
+    still holds (the guard refuses past it; the posts then wait)."""
     try:
         import kino_spend_guard as SG
         C = SG.cfg()
@@ -714,10 +730,11 @@ def _room(now=None):
         used = SG._used(SG._load(), "demand_usd_day")
     except Exception:
         return FORWARD_MAX, None, None
+    mine = _own_today(now) if own is None else own
     t = time.gmtime(now or time.time())
     frac = (t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec) / 86400.0
     allow = cap * STREAM_SHARE * max(frac, 1 / 24.0) + 0.10          # a little ahead of the clock, never ahead of the day
-    return (FORWARD_MAX if used < allow else 0), used, cap
+    return (FORWARD_MAX if mine < allow and used < cap else 0), used, cap
 
 
 def forward_once(now=None, hunt=None, handle=None, room=None, sc=None):

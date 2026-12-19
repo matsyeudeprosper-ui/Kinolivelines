@@ -164,9 +164,14 @@ SG.cfg = lambda: {"ceilings": {"demand_usd_day": 3.0}}
 SG._load = lambda: {}
 SG._used = lambda L, k: 0.5
 noon = time.mktime((2026, 12, 19, 12, 0, 0, 0, 0, 0)) - time.timezone
-check("at noon with 0.50 USD used of 3.00: room to forward", KS._room(noon)[0] == KS.FORWARD_MAX)
+check("at noon with 0.50 USD used of 3.00: room to forward", KS._room(noon, own=0.5)[0] == KS.FORWARD_MAX)
 SG._used = lambda L, k: 1.2
-check("at noon with 1.20 USD used: waits (stream keeps to 70% of the share, spread over the day)", KS._room(noon)[0] == 0)
+check("at noon, the stream itself spent 1.20: waits (stream keeps to 70% of the share, spread over the day)", KS._room(noon, own=1.2)[0] == 0)
+SG._used = lambda L, k: 2.4
+check("at noon, others spent the lane to 2.40 but the stream only 0.50: the stream still forwards", KS._room(noon, own=0.5)[0] == KS.FORWARD_MAX)
+SG._used = lambda L, k: 3.0
+check("the lane ceiling itself still stops it", KS._room(noon, own=0.1)[0] == 0)
+SG._used = lambda L, k: 0.5
 check("the stream books to the demand lane", SG.lane_of("kino_jetstream:_ask_anchors") == "demand")
 
 # ---------------------------------------------------------------- 6. counters -> hourly stats

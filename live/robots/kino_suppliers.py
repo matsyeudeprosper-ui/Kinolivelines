@@ -158,16 +158,21 @@ def verify_one(s, ask, fetch=None):
     """-> fields to store (status verified / candidate / rejected)"""
     import kino_source_check as SC
     fetch = fetch or SC.fetch
-    urls = [u for u in (s.get("website"), s.get("terms_url")) if u]
+    urls = list(dict.fromkeys(u for u in (s.get("website"), s.get("terms_url")) if u))
     for c in (s.get("claims") or {}).values():
         u = (c.get("contact") or {}).get("url") if isinstance(c.get("contact"), dict) else None
         if u and u not in urls:
             urls.append(u)
-    pages, blocked = [], []
+    pages, blocked, found = [], [], {}
     for u in urls[:3]:
         r = fetch(u)
         if r.get("status") == "ok" and r.get("text"):
-            pages.append("PAGE %s\n%s" % (r.get("final") or u, str(r["text"])[:5000]))
+            cts = (r.get("facts") or {}).get("contacts") or {}
+            found[r.get("final") or u] = cts
+            found.setdefault(u, cts)
+            pages.append("PAGE %s\n%s%s" % (r.get("final") or u, str(r["text"])[:5000], (
+                "\n[contacts printed on this page (whole page, footer included): emails %s; forms on the page: %d]"
+                % (", ".join(cts.get("emails") or []) or "none", int(cts.get("forms") or 0))) if cts else ""))
         else:
             blocked.append("%s (%s)" % (u, r.get("why") or r.get("status")))
     if not pages:
@@ -188,8 +193,19 @@ def verify_one(s, ask, fetch=None):
         t2["verified"] = bool(q) and q[:60].lower() in " ".join(read.split()).lower()
         terms.append(t2)
     ct = res.get("contact") if isinstance(res.get("contact"), dict) else {}
-    if str(ct.get("detail") or "").strip() and " ".join(str(ct["detail"]).split()).lower() not in " ".join(read.split()).lower():
+    printed = {e for c in found.values() for e in (c.get("emails") or [])}
+    formed = {u for u, c in found.items() if int(c.get("forms") or 0)}
+    det = " ".join(str(ct.get("detail") or "").split()).lower()
+    hit = [e for e in printed if e in det]
+    if str(ct.get("channel")) == "email" and hit:           # the address itself, without the words around it
+        det = hit[0]
+        ct = dict(ct, detail=hit[0])
+    ok = (not det or det in " ".join(read.split()).lower() or det in printed      # an address printed on a page he read
+          or str(ct.get("channel")) == "form" and (str(ct.get("url") or "") in formed or not ct.get("url") and formed))
+    if not ok:
         ct = {"channel": "none", "detail": "", "url": ""}    # never a guessed address: only one printed on a page he read
+    elif str(ct.get("channel")) == "form" and not ct.get("url") and formed:
+        ct = dict(ct, url=sorted(formed)[0])
     q = res.get("quality") if isinstance(res.get("quality"), dict) else {}
     return {"status": "verified", "name": str(res.get("name") or s.get("name"))[:120],
             "services": [str(x)[:80] for x in (res.get("services") or [])][:12],

@@ -179,6 +179,20 @@ def page_facts(h):
     return facts
 
 
+def page_contacts(h, text=""):
+    """2026-12-19 (owner: suppliers with no usable contact): the page's own printed business contacts, read from the WHOLE page
+    - a footer address sits far past what the model reads (PAGE_CHARS). Address shapes only (mailto links, printed
+    addresses) and whether the page carries a form; nothing is guessed or built."""
+    import re
+    em = []
+    for a in re.findall(r"mailto:([^\"'?<>\s]+)", h[:1_500_000], flags=re.I) + \
+            re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", str(text or "")):
+        a = urllib.parse.unquote(a).strip().strip(".").lower()
+        if "@" in a and a not in em and not a.endswith((".png", ".jpg", ".webp", ".svg", ".gif")):
+            em.append(a)
+    return {"emails": em[:8], "forms": h.lower().count("<form")}
+
+
 def _discourse(url, opener):
     """a Discourse forum's own public topic JSON (the same topic, machine-readable) -> text + facts, or None"""
     u = url.split("?")[0].rstrip("/")
@@ -256,6 +270,8 @@ def fetch(url, opener=None):
             if d:
                 return dict(out, status="ok", text=d[0][:PAGE_CHARS], facts=d[1], final=final)
         text = W._text(h) if facts or "html" in ct else h
+        if facts or "html" in ct:
+            facts["contacts"] = page_contacts(h, text)
         return dict(out, status="ok", code=200, text=text[:PAGE_CHARS], facts=facts, final=final)
     except urllib.error.HTTPError as e:
         st = "gone" if e.code in GONE_CODES else "blocked" if e.code in BLOCK_CODES else "error"
