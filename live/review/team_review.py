@@ -37,7 +37,7 @@ def send(commits, to="best", note=""):
     KC._git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=bridge)
     diff = ""
     for c in commits:
-        r = subprocess.run(["git", "show", "--stat", "--patch", c], cwd=REPO, capture_output=True, text=True,
+        r = subprocess.run(["git", "diff" if ".." in c else "show", "--stat", "--patch", c], cwd=REPO, capture_output=True, text=True,
                            encoding="utf-8", errors="replace")
         if r.returncode != 0:
             sys.exit("no commit %s" % c)
