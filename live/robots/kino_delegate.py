@@ -49,7 +49,9 @@ METRICS_EVERY_S = 3600
 DEFAULT_DEADLINE_H = 24
 GRACE_S = 1800                    # a job with no final status 30 min after its deadline has expired
 ACK_WAIT_S = 45 * 60              # 12-19 (owner: "Kino knows when not to waste time contacting him when he is off"): a teammate
-                                  # that has not picked up a job in 45 min (Dot's backup check is 30 min) is resting for routing
+                                  # that has not picked up a job in time is resting for routing. 45 min only when its document
+                                  # says nothing; ack_wait() uses how it wakes (owner: 45 min is too long a wait)
+ACK_WAIT_MIN_S = 10 * 60          # email doorbell (Dot wakes in seconds) / fast poll -> 10 min; poll every N min -> 2N + 5
 LIMIT_REST_S = 5 * 3600           # a teammate that says its usage limit is reached rests this long unless it gives back_at
 LIMIT_CODES = ("limit", "usage_limit", "rate_limit", "quota", "quota_exceeded", "capacity")
 MAX_OPEN_PER_AGENT = 8            # never more outstanding with one assistant than this (on top of its own limit)
@@ -203,6 +205,15 @@ def capabilities(repo, now=None, path=None):
     except Exception:
         pass
     return out
+
+
+def ack_wait(c):
+    """how long a job may sit unseen before this teammate counts as resting, from how its own document says it wakes"""
+    w = (c or {}).get("wake") or {}
+    if str(w.get("method") or "").startswith("doorbell"):
+        return ACK_WAIT_MIN_S
+    n = _num(w.get("interval_min"))
+    return max(ACK_WAIT_MIN_S, min(ACK_WAIT_S, (2 * n + 5) * 60)) if n else ACK_WAIT_S
 
 
 def resting(st, a, c=None, now=None):
@@ -539,6 +550,10 @@ def check(repo, now=None, path=None):
     st = _load(path)
     ended, upd = [], {}
     heard, away = set(), {}
+    try:
+        _cw = {a: ack_wait(c) for a, c in capabilities(repo, now, path).items()}
+    except Exception:
+        _cw = {}
     for jid, j in st["jobs"].items():
         if j["status"] in TERMINAL or j["to"] == "local":
             continue
@@ -575,7 +590,7 @@ def check(repo, now=None, path=None):
                     ch["quality_by"] = "auto"
             if ch["status"] != j["status"] or ch["status"] in TERMINAL:
                 upd[jid] = ch
-        elif j["status"] == "submitted" and now - float(j.get("t") or now) > ACK_WAIT_S:
+        elif j["status"] == "submitted" and now - float(j.get("t") or now) > _cw.get(j["to"], ACK_WAIT_S):
             away.setdefault(j["to"], {"since": now, "until": None,
                                       "why": "%s has not picked up a job for %d min" % (j["to"], (now - float(j["t"])) // 60)})
         if not okst and j.get("deadline") and now > float(j["deadline"]) + GRACE_S:

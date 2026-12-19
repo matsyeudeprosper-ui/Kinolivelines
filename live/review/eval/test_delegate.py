@@ -382,6 +382,9 @@ check("limit reached: resting about 5 h, then back by itself",
       and not DL.capabilities(KIN, NOW + 7200 + DL.LIMIT_REST_S + 10, RS)["alpha"].get("why_not"))
 cp = DL._clean_cap({"agent": "x", "available": False, "back_at": DL._iso(NOW + 600), "last_verified": DL._iso(NOW)}, "x", NOW + 700)
 cz = DL._clean_cap({"agent": "x", "capacity": {"left_today": 0, "resets_at": DL._iso(NOW + 3600)}, "last_verified": DL._iso(NOW)}, "x", NOW)
+check("pick-up wait follows how a teammate wakes: email ping 10 min, poll 5 min -> 15 min, unknown 45 min",
+      DL.ack_wait({"wake": {"method": "doorbell_email", "interval_min": 30}}) == 600
+      and DL.ack_wait({"wake": {"method": "poll", "interval_min": 5}}) == 900 and DL.ack_wait({}) == DL.ACK_WAIT_S)
 check("off until back_at, back after it; no capacity left -> not usable until the reset",
       cp["available"] and not cp.get("why_not") and "no capacity" in cz.get("why_not", "")
       and not DL._clean_cap({"agent": "x", "capacity": {"left_today": 0, "resets_at": DL._iso(NOW + 3600)},
