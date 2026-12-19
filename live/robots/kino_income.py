@@ -878,8 +878,9 @@ LEAD_SYS = (
     "(no = the post refuses agencies, AI or automated applicants), \"budget_usd\": number or null, \"minutes\": realistic "
     "minutes to deliver it well, \"odds\": \"low|medium|high\" (chance they hire you after a good, honest offer), "
     "\"recurring\": true/false, \"external_usd\": real money the job itself would need (domain, paid API) or 0, "
-    "\"owner_needed\": \"\" or what only a human owner may do (a contract to sign, a deposit, a paid account, an identity "
-    "check, a call), \"why\": \"one short sentence\"}. Any language. Never invent a need the post does not show.")
+    "\"owner_needed\": \"\" or what only YOUR OWN human owner (the person behind Kinoverse, not the client) would have to do "
+    "before you could start (a contract to sign, a deposit, a paid account, an identity check, a call) - what the CLIENT "
+    "normally provides (logins, access to their site, their content, their prices) is ordinary work, not this, \"why\": \"one short sentence\"}. Any language. Never invent a need the post does not show.")
 
 
 def _brain_json(system, user):
@@ -922,6 +923,16 @@ def _lead_state(o, v):
     return ("lead_act" if ce["ev_usd"] > 0 else "lead_skip"), ce
 
 
+def _reply_way(o):
+    """12-19: the judge saw only the post, so a platform post reached by a published email was judged 'needs an account in
+    a human's name' (Hookways). Tell it how the reply actually goes."""
+    ex = o.get("extra") or {}
+    if ex.get("channel") == "email" and ex.get("contact"):
+        return " [you would reply by email directly to the address the buyer published (%s); no account on the site " \
+               "where the post appeared is needed]" % ex.get("contact")
+    return ""
+
+
 def judge_leads(n=30, brain=None, now=None, batch=LEAD_BATCH):
     """fresh, unjudged leads (status 'lead') -> one model call per batch -> lead_act / lead_skip / lead_owner.
     One contact = one lead (a company that posts twice is written to once)."""
@@ -941,8 +952,8 @@ def judge_leads(n=30, brain=None, now=None, batch=LEAD_BATCH):
     done = 0
     for i in range(0, len(todo), batch):
         part = todo[i:i + batch]
-        user = "\n\n".join("POST %d (from %s, %s):\n%s" % (k + 1, o["src"], o.get("url", ""), str(o.get("text") or "")[:1200])
-                           for k, o in enumerate(part))
+        user = "\n\n".join("POST %d (from %s, %s)%s:\n%s" % (k + 1, o["src"], o.get("url", ""), _reply_way(o),
+                                                             str(o.get("text") or "")[:1200]) for k, o in enumerate(part))
         try:
             res = brain(LEAD_SYS, user)
         except Exception as e:
