@@ -196,12 +196,13 @@ QUAL_SYS = (
     "For EACH post answer: level ('advice' | 'help' | 'pay' - read the author's real intent, not keywords); buyer ('person' | "
     "'business' | 'agency' | 'seller' if they sell services themselves); unresolved (true unless the post or its context shows "
     "it is already solved/filled); service (the ONE key above you would deliver, or '' if none fits); budget_eur (stated, else "
-    "0); minutes (your honest time to do it); owner_needed (a contract, a call, an ID, an account in a human's name, a "
+    "0); asks (true ONLY if the author is asking others to help, do it or be hired for it - false if they are venting, "
+    "wishing aloud, telling a story or only complaining); minutes (your honest time to do it); owner_needed (a contract, a call, an ID, an account in a human's name, a "
     "physical visit - else ''); why (one short line: why this is or is not a customer for you); lang (the post's language, "
     "ISO 639-1); country (ISO 3166 code ONLY if the post or profile clearly shows it, else ''); currency (ISO 4217 they would "
     "pay in if it is clear, else ''). Any country, any language - where they are never makes them more or less of a customer. "
     "Answer ONLY a JSON array: "
-    "[{\"i\":1,\"level\":\"\",\"buyer\":\"\",\"unresolved\":true,\"service\":\"\",\"budget_eur\":0,\"minutes\":60,"
+    "[{\"i\":1,\"level\":\"\",\"buyer\":\"\",\"asks\":false,\"unresolved\":true,\"service\":\"\",\"budget_eur\":0,\"minutes\":60,"
     "\"owner_needed\":\"\",\"why\":\"\",\"lang\":\"\",\"country\":\"\",\"currency\":\"\"}]")
 
 
@@ -509,14 +510,15 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                 continue
             R["judged"] += 1
             rec = recs[p["url"]]
-            rec.update({"level": v.get("level"), "buyer": v.get("buyer"), "unresolved": v.get("unresolved"),
+            rec.update({"level": v.get("level"), "buyer": v.get("buyer"), "unresolved": v.get("unresolved"), "asks": v.get("asks"),
                         "service": v.get("service"), "why": str(v.get("why") or "")[:200],
                         "owner_needed": v.get("owner_needed") or "", "budget_eur": v.get("budget_eur"),
                         "lang": str(v.get("lang") or p.get("lang") or "")[:5].lower(), "country": str(v.get("country") or "")[:3].upper(),
                         "currency": str(v.get("currency") or "")[:3].upper()})
             p["lang"], p["country"], p["currency"] = rec["lang"], rec["country"], rec["currency"]
             ok = (v.get("level") in ("help", "pay") and v.get("buyer") in ("person", "business", "agency")
-                  and v.get("unresolved") is not False and v.get("service"))
+                  and v.get("unresolved") is not False and v.get("service")
+                  and v.get("asks") is not False)                  # 12-19: a vent is not a request (first stream lead)
             if p["channel"] == "email" and not p.get("contact"):
                 ok, rec["why"] = False, ("no email printed in the post - " + rec["why"])[:200]
             rec["qualified"] = bool(ok)

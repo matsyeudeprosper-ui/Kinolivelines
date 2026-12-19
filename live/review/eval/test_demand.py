@@ -162,5 +162,22 @@ check("friend scouting is not in the demand lane", SG.lane_of("kino_friends:scou
 nx = KA._apply_next({"channel": "bsky_reply", "url": "at://x/app.bsky.feed.post/1"})
 check("agenda tells him to answer a Bluesky request with a public reply (skeet url)", nx.startswith("apply now: skeet") and "AI" in nx)
 
+S5 = os.path.join(T, "vent.json")
+VENT = [post(41, 5, "Lost parcel again, I just want my refund or a redelivery...")]
+
+
+def brain_vent(system, user, model):
+    if model == "haiku":
+        return [{"i": 1, "level": "help", "seller": False}]
+    return [{"i": 1, "level": "help", "buyer": "person", "asks": False, "unresolved": True, "service": "complaint",
+             "budget_eur": 0, "minutes": 30, "owner_needed": "", "why": "synthetic vent", "lang": "en", "country": "", "currency": ""}]
+
+
+gotv = []
+R6 = KD.hunt(now=NOW, readers=[(lambda: list(VENT), {"platform": "bluesky", "lang": "en", "q": "q"})], brain=brain_vent, store=S5,
+             to_income=lambda p, v, now: (gotv.append(1) or ("demand:v", "lead_act", 1.0)))
+check("12-19: a vent (asks false) is judged but never qualified, never on his agenda",
+      R6["judged"] == 1 and R6["qualified"] == 0 and not gotv and KD._j(S5)["leads"][VENT[0]["url"]].get("asks") is False)
+
 print("\n%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)
