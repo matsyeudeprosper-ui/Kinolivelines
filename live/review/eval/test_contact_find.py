@@ -1,0 +1,137 @@
+"""test_contact_find.py - kino_contact_find offline (2026-12-19): synthetic ledger + synthetic pages via a fake opener, a fake
+search and a scripted model (no network, no model, no live store). Checks the three buckets, hot first, research size by
+stakes, every door proven printed on a fetched page (never a guessed email), DMs refused, robots.txt obeyed, nothing sent."""
+import json
+import os
+import sys
+import tempfile
+import urllib.error
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "robots"))
+import kino_contact_find as CF    # noqa: E402
+import kino_demand as KD          # noqa: E402
+import kino_source_check as SC    # noqa: E402
+
+T = tempfile.mkdtemp(prefix="reachtest_")
+CF.LOG, KD.LOG, SC.LOG = (os.path.join(T, x) for x in ("cf.log", "kd.log", "sc.log"))
+SC.HOST_GAP_S = 0
+STORE = os.path.join(T, "kino_demand.json")
+NOW = 1_900_000_000.0
+ok = fail = 0
+sent = []
+KD._to_income = lambda *a: sent.append(a)
+
+
+def check(name, cond):
+    global ok, fail
+    print(("PASS " if cond else "FAIL ") + name)
+    ok, fail = ok + bool(cond), fail + (not cond)
+
+
+def L(url, **kw):
+    r = {"url": url, "where": "web", "who": "x", "text": "need a website, paying", "found": NOW - 600, "via": "radar",
+         "klass": "confirmed_warm", "catalogue_eur": 59}
+    r.update(kw)
+    return r
+
+
+LEADS = {
+    "at://did:plc:a/app.bsky.feed.post/1": L("at://did:plc:a/app.bsky.feed.post/1", where="bluesky", channel="bsky_reply",
+                                             ctx={"contact_ok": True}, via="stream"),
+    "https://jobs.example/p/1": L("https://jobs.example/p/1", source_check={"status": "ok", "contact_ok": True,
+                                  "contact_method": "email", "contact_detail": "jobs@bakery.example"}),
+    "https://jobs.example/p/2": L("https://jobs.example/p/2", klass="confirmed_hot", budget_stated=500, who="Rosa Bakery"),
+    "https://jobs.example/p/3": L("https://jobs.example/p/3", who="Guess Co"),
+    "https://jobs.example/p/4": L("https://jobs.example/p/4", who="DM Co"),
+    "https://jobs.example/p/5": L("https://jobs.example/p/5", who="Hidden Co"),
+    "https://jobs.example/p/6": L("https://jobs.example/p/6", klass="uncertain"),
+    "https://jobs.example/p/7": L("https://jobs.example/p/7", found=NOW - 5 * 86400),
+}
+KD._mut(lambda d: d["leads"].update(json.loads(json.dumps(LEADS))), STORE)
+
+PAGES = {
+    "https://jobs.example/robots.txt": (404, ""), "https://rosa.example/robots.txt": (404, ""), "https://guess.example/robots.txt": (404, ""),
+    "https://hidden.example/robots.txt": (200, "User-agent: *\nDisallow: /\n"),
+    "https://jobs.example/p/2": (200, '<p>Rosa Bakery needs a new site</p><a href="https://rosa.example/">our site</a>'),
+    "https://rosa.example/": (200, '<p>Rosa Bakery, Lyon</p><a href="/contact">Contact</a>'),
+    "https://rosa.example/contact": (200, '<p>Business enquiries: <a href="mailto:hello@rosa.example">hello@rosa.example</a></p>'),
+    "https://jobs.example/p/3": (200, '<p>Guess Co needs a site</p><a href="https://guess.example/">site</a>'),
+    "https://guess.example/": (200, "<p>Guess Co. No contact details here.</p>"),
+    "https://jobs.example/p/4": (200, "<p>DM Co needs a site, message me</p>"),
+    "https://jobs.example/p/5": (200, '<p>Hidden Co</p><a href="https://hidden.example/contact">x</a>'),
+}
+fetched, searched, asked = [], [], {}
+
+
+def opener(url, **kw):
+    fetched.append(url)
+    st, body = PAGES.get(url, (404, ""))
+    if st != 200:
+        raise urllib.error.HTTPError(url, st, "x", {}, None)
+    return body, "text/plain" if url.endswith(".txt") else "text/html", url
+
+
+def search(q, n=8):
+    searched.append(q)
+    return [{"title": "Rosa Bakery Lyon", "url": "https://rosa.example/", "snippet": "bakery"}]
+
+
+def ask(system, user):
+    req = user.split("REQUEST")[1][:200]
+    step = int(user.split("STEP ")[1].split(" ")[0])
+    key = next(k for k in ("Rosa", "Guess", "DM Co", "Hidden") if k in user.split("WHAT WAS KNOWN")[0] or k in req) \
+        if any(k in user for k in ("Rosa", "Guess", "DM Co", "Hidden")) else "?"
+    asked[key] = asked.get(key, 0) + 1
+    if key == "Rosa":
+        if step == 1:
+            return {"next": {"fetch": ["https://rosa.example/"], "search": ["Rosa Bakery Lyon"]}}
+        if step == 2:
+            return {"next": {"fetch": ["https://rosa.example/contact"]}}
+        return {"done": {"found": True, "channel": "email", "detail": "hello@rosa.example", "printed_on": "https://rosa.example/contact",
+                         "business": "Rosa Bakery", "same_buyer": True, "same_buyer_evidence": "linked from the request", "appropriate": True}}
+    if key == "Guess":
+        if step == 1:
+            return {"next": {"fetch": ["https://guess.example/"]}}
+        return {"done": {"found": True, "channel": "email", "detail": "contact@guess.example", "printed_on": "https://guess.example/",
+                         "business": "Guess Co", "same_buyer": True, "appropriate": True}}
+    if key == "DM Co":
+        return {"done": {"found": True, "channel": "dm", "detail": "@dmco", "printed_on": "https://jobs.example/p/4",
+                         "same_buyer": True, "appropriate": True}}
+    if key == "Hidden":
+        if step == 1:
+            return {"next": {"fetch": ["https://hidden.example/contact"]}}
+        return {"done": {"found": False, "why": "nothing readable"}}
+    return {"done": {"found": False}}
+
+
+R = CF.round_(now=NOW, store=STORE, ask=ask, opener=opener, search=search, per_round=10)
+D = KD._j(STORE)["leads"]
+rc = lambda u: D[u].get("reach") or {}   # noqa: E731
+check("Bluesky lead with a welcome public reply -> immediately contactable, no research",
+      rc("at://did:plc:a/app.bsky.feed.post/1").get("state") == "contactable" and rc("at://did:plc:a/app.bsky.feed.post/1").get("steps") is None)
+check("email printed on the checked source page -> immediately contactable",
+      rc("https://jobs.example/p/1").get("state") == "contactable" and rc("https://jobs.example/p/1").get("detail") == "jobs@bakery.example")
+r2 = rc("https://jobs.example/p/2")
+check("hot lead: researched official site -> contact discovered and verified (printed on the contact page)",
+      r2.get("state") == "discovered" and r2.get("detail") == "hello@rosa.example" and r2.get("printed_on") == "https://rosa.example/contact")
+check("research size follows the stakes (hot 500 EUR: 5 steps; warm 59 EUR: 2)",
+      CF.steps_for(D["https://jobs.example/p/2"]) == 5 and CF.steps_for(D["https://jobs.example/p/3"]) == 2)
+check("guessed email (not printed anywhere) -> refused, unreachable",
+      rc("https://jobs.example/p/3").get("state") == "unreachable" and "never guessed" in rc("https://jobs.example/p/3").get("why", ""))
+check("a private/direct message is never a door", rc("https://jobs.example/p/4").get("state") == "unreachable")
+check("robots.txt forbids -> that page never fetched, unreachable",
+      "https://hidden.example/contact" not in fetched and rc("https://jobs.example/p/5").get("state") == "unreachable")
+check("not confirmed / too old -> not researched", not rc("https://jobs.example/p/6") and not rc("https://jobs.example/p/7"))
+check("hot lead researched first", CF.due(json.loads(json.dumps(LEADS)), NOW)[0][0] in ("https://jobs.example/p/2",))
+check("three buckets counted", CF.summary(D, NOW) == {"contactable": 2, "discovered": 1, "unreachable": 4, "waiting": 0})
+check("nothing sent to anyone", not sent)
+n0 = dict(asked)
+CF.round_(now=NOW + 60, store=STORE, ask=ask, opener=opener, search=search, per_round=10)
+check("no re-research within a day", asked == n0)
+CF.round_(now=NOW + 25 * 3600, store=STORE, ask=ask, opener=opener, search=search, per_round=10)
+CF.round_(now=NOW + 50 * 3600, store=STORE, ask=ask, opener=opener, search=search, per_round=10)
+D = KD._j(STORE)["leads"]
+check("unreachable retried at most twice", int(D["https://jobs.example/p/3"]["reach"]["tries"]) == 2)
+check("per-round cap respected", CF.round_(now=NOW, store=os.path.join(T, "empty.json"), ask=ask, opener=opener)["researched"] == 0)
+print("%d passed, %d failed" % (ok, fail))
+sys.exit(1 if fail else 0)

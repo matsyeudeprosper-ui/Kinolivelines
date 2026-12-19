@@ -163,6 +163,7 @@ def verdicts(leads):
                     "why": str(r.get("klass_why") or r.get("why") or "")[:160], "intent": r.get("intent"),
                     "source": {k: (r.get("source_check") or {}).get(k) for k in ("status", "found", "published", "still_open",
                                                                                    "contact_method", "contact_ok")},
+                    "reach": (r.get("reach") or {}).get("state"),
                     "judged_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(float(r.get("found") or 0)))})
     return sorted(out, key=lambda v: v["judged_at"])
 

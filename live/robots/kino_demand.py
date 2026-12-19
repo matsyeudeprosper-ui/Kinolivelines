@@ -657,7 +657,8 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         recs[p["url"]] = {"url": p["url"], "src": p["src"], "where": p["where"], "who": p.get("who"), "q": p.get("q"),
                           "text": str(p.get("text") or "")[:600], "posted": p.get("posted"), "found": now, "fresh": p["fresh"], "via": tag or "search",
                           "scan": s.get("level"), "seller": bool(s.get("seller")), "lang": p.get("lang") or "",
-                          "qid": p.get("qid") or ""}
+                          "qid": p.get("qid") or "", "channel": p.get("channel") or "",
+                          "contact": p.get("contact") if p.get("channel") == "email" else None}
         if p.get("radar_by"):
             recs[p["url"]].update(radar_by=p["radar_by"], radar_url=p.get("radar_url") or p["url"],
                                   radar_evidence=p.get("radar_evidence") or {}, source_check=p.get("source_check") or {})
@@ -845,6 +846,11 @@ def loop(first_delay=300):
             PL.round_()
         except Exception as e:
             _log("RADAR failed: %s" % str(e)[:200])
+        try:
+            import kino_contact_find as CF                 # 12-19 (owner): find an authorised door for confirmed leads (records only)
+            CF.round_()
+        except Exception as e:
+            _log("REACH failed: %s" % str(e)[:200])
     KS.periodic("demand", EVERY_S, go, lane="operations", first_delay=first_delay, skip=lambda: os.path.exists(OFF))
 
 
