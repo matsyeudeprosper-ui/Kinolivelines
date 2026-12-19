@@ -33,6 +33,13 @@ def _state():
 
 
 def send(commits, to="best", note=""):
+    """under the coordination round's lock: two git writers in the Bridge at once broke a pull today"""
+    import kino_demand as KD
+    with KD._st().xlock("kino_coordination_round", 900):
+        _send(commits, to, note)
+
+
+def _send(commits, to="best", note=""):
     bridge = KC._bridge()
     KC._git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=bridge)
     diff = ""

@@ -3137,6 +3137,14 @@ def team_send(mid, team):
         return ""
     T = [x for x in (team if isinstance(team, list) else [team]) if isinstance(x, dict)][:3]
     T = [x for x in T if str(x.get("task_type") or "").strip() and str(x.get("brief") or "").strip()]
+    try:                                       # the same part asked twice (a retried step) goes out once
+        import kino_delegate as _DLt
+        _op = {(j["type"], str(j.get("brief") or "")[:200]) for j in _DLt.mission_jobs(m["id"]) if j["status"] in _DLt.OPEN}
+        T = [x for x in T if (str(x["task_type"]).strip().lower(), str(x["brief"])[:200]) not in _op]
+        if not T:
+            return "team: already out with the team - its result comes back into this job's TEAM block"
+    except Exception:
+        pass
     if not T:
         return "team: each part needs task_type (from YOUR TEAM) and brief"
 
@@ -3145,7 +3153,8 @@ def team_send(mid, team):
         for x in T:
             try:
                 r = KCo.mission_job({"task_type": str(x["task_type"]).strip().lower(), "brief": str(x["brief"])[:3000],
-                                     "to": str(x.get("to") or "best")}, m["id"], m.get("uid"))
+                                     "to": str(x.get("to") or "best"), "deadline_hours": x.get("deadline_hours")},
+                                    m["id"], m.get("uid"))
             except Exception as e:
                 r = {"ok": False, "why": str(e)[:160]}
             if not r.get("ok"):

@@ -893,13 +893,16 @@ def submit_chat(repo, spec, caps, cid, uid, now=None, path=None):
     return r
 
 
+MISSION_DEADLINE_H = 6              # 12-19 (owner: speed of delivery): routing prefers whoever finishes a client part soonest
+
+
 def submit_mission(repo, spec, caps, mid, uid, now=None, path=None):
     """12-19 (owner: "delegate client builds, pictures, documents, data to Muse and Dot"): one part of a client's mission ->
     a job to the best teammate. The client's name and account stay in his own state; the brief is his. -> submit()'s answer"""
     now = now or time.time()
     caps = {a: c for a, c in caps.items() if a not in CHAT_NOT}
     sp = {"task_type": spec.get("task_type"), "brief": spec.get("brief"), "to": spec.get("to") or "best", "priority": "high",
-          "deadline_hours": spec.get("deadline_hours") or DEFAULT_DEADLINE_H,
+          "deadline_hours": spec.get("deadline_hours") or MISSION_DEADLINE_H,
           "inputs": {"for": "one part of a paid job Kino does for a client - Kino checks your work before it goes to them. "
                             "Give the finished result itself; files (zip for a folder, max 2 MB each, a link for bigger) in "
                             "your own assets folder as agreed"}}
@@ -964,6 +967,8 @@ def mission_collect(path=None, jobs_root=None, wake=None):
                 if f.get("kind") == "file" and os.path.isfile(str(f.get("local") or "")):
                     os.makedirs(d, exist_ok=True)
                     nm = "team_" + re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(str(f.get("name") or f["local"])))[:80]
+                    if os.path.exists(os.path.join(d, nm)):          # two parts both called index.html: neither lost
+                        nm = "%s_%s%s" % (os.path.splitext(nm)[0], j["job_id"][-6:], os.path.splitext(nm)[1])
                     shutil.copyfile(f["local"], os.path.join(d, nm))
                     names.append(nm)
                 elif f.get("kind") == "link":

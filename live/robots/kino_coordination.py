@@ -114,8 +114,18 @@ def _bridge():
 
 
 def _git(*a, timeout=60, repo=None):
-    return subprocess.run(["git", "-C", repo or _bridge()] + list(IDENT) + list(a), capture_output=True, text=True,
-                          timeout=timeout)
+    r = None
+    for i in range(3 if a[:1] == ("pull",) else 1):
+        # 12-19 (owner: "speed of communication with the team at its best"): a pull failed 4 times today ("Cannot rebase
+        # onto multiple branches" - two git processes writing FETCH_HEAD at once) and that round's news waited 15 min.
+        # A pull that fails is tried again a few seconds later.
+        if i:
+            time.sleep(3 * i)
+        r = subprocess.run(["git", "-C", repo or _bridge()] + list(IDENT) + list(a), capture_output=True, text=True,
+                           timeout=timeout)
+        if r.returncode == 0:
+            break
+    return r
 
 
 def _iso(t):
