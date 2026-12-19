@@ -48,6 +48,10 @@ CAP_REFRESH_S = 6 * 3600          # Kino re-verifies (re-publishes) his own docu
 METRICS_EVERY_S = 3600
 DEFAULT_DEADLINE_H = 24
 GRACE_S = 1800                    # a job with no final status 30 min after its deadline has expired
+ACK_WAIT_S = 45 * 60              # 12-19 (owner: "Kino knows when not to waste time contacting him when he is off"): a teammate
+                                  # that has not picked up a job in 45 min (Dot's backup check is 30 min) is resting for routing
+LIMIT_REST_S = 5 * 3600           # a teammate that says its usage limit is reached rests this long unless it gives back_at
+LIMIT_CODES = ("limit", "usage_limit", "rate_limit", "quota", "quota_exceeded", "capacity")
 MAX_OPEN_PER_AGENT = 8            # never more outstanding with one assistant than this (on top of its own limit)
 LOCAL_PER_ROUND = 1
 SUMMARY_MAX, FIND_MAX, CLAIM_MAX = 600, 8, 300
@@ -135,7 +139,11 @@ def _clean_cap(d, agent, now):
     conc = d.get("concurrency") or {}
     wl = d.get("workload") or {}
     ver = _ts(d.get("last_verified") or d.get("updated"))
-    out = {"agent": agent, "kind": str(d.get("kind") or "assistant")[:30], "available": d.get("available") is not False,
+    back = _ts(d.get("back_at"))                    # 12-19: "off until" - past it, the teammate counts as back by itself
+    avail = d.get("available") is not False
+    if back:
+        avail = now >= back
+    out = {"agent": agent, "kind": str(d.get("kind") or "assistant")[:30], "available": avail, "back_at": back,
            "availability": str(d.get("availability") or "")[:200], "wake": d.get("wake") if isinstance(d.get("wake"), dict) else {},
            "task_types": types[:30], "tools": [str(x)[:40] for x in (d.get("tools") or [])][:30],
            "restrictions": [str(x)[:160] for x in (d.get("restrictions") or [])][:20],
@@ -143,6 +151,11 @@ def _clean_cap(d, agent, now):
            "queue": str(conc.get("queue") or "priority")[:20],
            "workload": {k: int(_num(wl.get(k)) or 0) for k in ("open", "queued", "running")},
            "limits": str(d.get("limits") or d.get("usage_limits") or "")[:200],
+           # 12-19 (owner: "how much they can do, so Kino can plan"): {jobs_per_day, done_today, left_today, state ok|low|off,
+           # resets_at} - whatever the teammate can honestly count; unknown stays None
+           "capacity": {k: (_num(cp.get(k)) if k not in ("state", "resets_at") else str(cp.get(k) or "")[:30] or None)
+                        for k in ("jobs_per_day", "done_today", "left_today", "state", "resets_at")}
+                       if isinstance((cp := d.get("capacity")), dict) else {},
            "cost_model": str(d.get("cost_model") or "")[:200], "last_verified": d.get("last_verified") or d.get("updated"),
            "extra": [{"skill": str(x.get("skill") or "")[:40], "what": str(x.get("what") or x.get("what you can do") or "")[:160]}
                      for x in (d.get("extra_skills") or []) if isinstance(x, dict) and x.get("skill")][:16],
@@ -151,6 +164,9 @@ def _clean_cap(d, agent, now):
         out["why_not"] = "capability document not verified for %s" % ("ever" if not ver else "%.0f h" % ((now - ver) / 3600))
     elif not out["available"]:
         out["why_not"] = "marked unavailable: %s" % out["availability"][:80]
+    elif (out["capacity"].get("state") == "off" or out["capacity"].get("left_today") == 0) and not (
+            _ts(out["capacity"].get("resets_at")) and now >= _ts(out["capacity"].get("resets_at"))):
+        out["why_not"] = "no capacity left%s" % (" until %s" % out["capacity"]["resets_at"] if out["capacity"].get("resets_at") else " today")
     return out
 
 
@@ -161,8 +177,9 @@ def _num(x):
         return None
 
 
-def capabilities(repo, now=None):
-    """every assistant's own document, read from the Bridge -> {agent: cleaned doc}. A file must sit under its own name."""
+def capabilities(repo, now=None, path=None):
+    """every assistant's own document, read from the Bridge -> {agent: cleaned doc}. A file must sit under its own name.
+    A teammate he has seen go quiet or hit its limit (resting(), from his own job records) is not usable either."""
     now = now or time.time()
     out = {}
     d = os.path.join(repo, ROOT, "capabilities")
@@ -177,7 +194,30 @@ def capabilities(repo, now=None):
         if not AGENT_RE.match(agent) or str(doc.get("agent") or "") != agent:
             continue
         out[agent] = _clean_cap(doc, agent, now)
+    try:
+        st = _load(path)
+        for a, c in out.items():
+            w = resting(st, a, c, now)
+            if w and not c.get("why_not"):
+                c["why_not"] = w
+    except Exception:
+        pass
     return out
+
+
+def resting(st, a, c=None, now=None):
+    """why a teammate is resting now, or None. Ends by itself: any word from it (a job status, a refreshed capability
+    document) or the time it gave / the rest period."""
+    now = now or time.time()
+    w = (st.get("away") or {}).get(a)
+    if not w:
+        return None
+    if w.get("until") and now >= float(w["until"]):
+        return None
+    if c and (_ts(c.get("last_verified")) or 0) > float(w.get("since") or 0) + 60:
+        return None
+    return "resting: %s%s" % (w.get("why") or "", " - back about %s" % _iso(float(w["until"])) if w.get("until") else
+                              " - until it answers")
 
 
 # --------------------------------------------------------------------------------------------- measurements
@@ -246,7 +286,10 @@ def route(task_type, caps, st, now=None, prefer=None, deadline_h=None):
         q = _med(s["q"]) if s["q"] else 0.6
         turn = _med(s["tt"]) if s["tt"] else ((tt["est_turnaround_min"] or 120) * 60)
         load = (max(c["workload"]["open"], mine_open)) / float(c["max_parallel"])
-        score = succ * q - (0.35 if turn > deadline_s else 0) - 0.1 * max(0.0, load - 1) + (0.08 if s["done"] + s["failed"] < 3 else 0)
+        cap = c.get("capacity") or {}
+        low = cap.get("state") == "low" or (cap.get("left_today") is not None and cap["left_today"] <= 2)
+        score = (succ * q - (0.35 if turn > deadline_s else 0) - 0.1 * max(0.0, load - 1) + (0.08 if s["done"] + s["failed"] < 3 else 0)
+                 - (0.15 if low else 0))       # a teammate near its limit keeps what is left for what only it can do
         opts.append({"to": a, "score": round(score, 3),
                      "why": "done %d/%d, quality %.2f, turnaround %s, load %.1f" % (s["done"], s["done"] + s["failed"], q,
                                                                                     _dur(turn), load)})
@@ -495,6 +538,7 @@ def check(repo, now=None, path=None):
     now = now or time.time()
     st = _load(path)
     ended, upd = [], {}
+    heard, away = set(), {}
     for jid, j in st["jobs"].items():
         if j["status"] in TERMINAL or j["to"] == "local":
             continue
@@ -504,7 +548,14 @@ def check(repo, now=None, path=None):
             s = json.load(open(p, encoding="utf-8"))
         except Exception:
             s = None
-        if s and s.get("job_id") == jid and s.get("status") in STATUSES:
+        okst = bool(s and s.get("job_id") == jid and s.get("status") in STATUSES)
+        if okst:
+            err = s.get("error") if isinstance(s.get("error"), dict) else {}
+            if s["status"] in ("failed", "rejected") and str(err.get("code") or "").strip().lower() in LIMIT_CODES:
+                until = _ts(err.get("retry_at") or err.get("back_at")) or now + LIMIT_REST_S
+                away[j["to"]] = {"since": now, "until": until, "why": "%s said its usage limit is reached" % j["to"]}
+            else:
+                heard.add(j["to"])
             ch = {"status": s["status"], "seen_t": now, "assignee_updated": s.get("updated")}
             if s["status"] in ("accepted", "queued", "running") and not j.get("ack_t"):
                 ch["ack_t"] = now
@@ -524,13 +575,26 @@ def check(repo, now=None, path=None):
                     ch["quality_by"] = "auto"
             if ch["status"] != j["status"] or ch["status"] in TERMINAL:
                 upd[jid] = ch
-        elif j.get("deadline") and now > float(j["deadline"]) + GRACE_S:
+        elif j["status"] == "submitted" and now - float(j.get("t") or now) > ACK_WAIT_S:
+            away.setdefault(j["to"], {"since": now, "until": None,
+                                      "why": "%s has not picked up a job for %d min" % (j["to"], (now - float(j["t"])) // 60)})
+        if not okst and j.get("deadline") and now > float(j["deadline"]) + GRACE_S:
             upd[jid] = {"status": "expired", "end_t": now, "error": {"message": "no final status %s after the deadline"
                                                                      % _dur(now - float(j["deadline"]))}}
-    if upd:
+    old = st.get("away") or {}
+    new = {a: w for a, w in old.items() if a not in heard and not (w.get("until") and now >= float(w["until"]))}
+    for a, w in away.items():
+        if w.get("until") or (a not in heard and a not in new):
+            new[a] = w
+            if a not in old:
+                _log("RESTING %s: %s" % (a, w["why"]))
+    for a in set(old) - set(new):
+        _log("BACK %s" % a)
+    if upd or new != old:
         def f(d):
             for jid, ch in upd.items():
                 d["jobs"][jid].update(ch)
+            d["away"] = new
         _mut(f, path)
         st = _load(path)
         for jid, ch in upd.items():
@@ -1095,6 +1159,10 @@ def view(caps, now=None, path=None, ended=None):
                      "task_types": [t["type"] + (" (~%d min)" % t["est_turnaround_min"] if t["est_turnaround_min"] else "")
                                     for t in c["task_types"]],
                      "restrictions": c["restrictions"][:5], "limits": c["limits"], "wake": c["wake"],
+                     "capacity_says": {k: v for k, v in (c.get("capacity") or {}).items() if v is not None} or None,
+                     "with_you_now": sum(1 for j in st["jobs"].values() if j["to"] == a and j["status"] in OPEN),
+                     "done_for_you_24h": sum(1 for j in st["jobs"].values() if j["to"] == a and j["status"] == "done"
+                                             and now - float(j.get("end_t") or 0) < 86400),
                      "measured": {t: {"done": s["done"], "failed": s["failed"], "open": s["open"],
                                       "quality": round(_med(s["q"]), 2) if s["q"] else None}
                                   for (aa, t), s in S.items() if aa == a}})

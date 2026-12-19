@@ -363,5 +363,29 @@ check("chat errands still refuse work files (pictures/PDF only)",
       [o["kind"] for o in DL.fetch_files(KIN, "dot", "j9", {"result": {"files": [{"path": "radar/assets/dot/site.zip"}]}},
                                          media=MD)] == ["refused"])
 
+# 12-19 owner: Kino knows when a teammate is off / near its limit, and stops sending to it until it is back
+RS = os.path.join(T, "rest_state.json")
+q1 = DL.submit(KIN, {"task_type": "supplier_search", "brief": "x", "to": "alpha"}, DL.capabilities(KIN, NOW, RS), NOW, RS)
+DL.check(KIN, NOW + DL.ACK_WAIT_S + 60, RS)
+c1 = DL.capabilities(KIN, NOW + DL.ACK_WAIT_S + 61, RS)
+check("silent teammate: resting after 45 min with no pick-up, nothing new routed to it",
+      q1.get("to") == "alpha" and str(c1["alpha"].get("why_not", "")).startswith("resting")
+      and DL.route("supplier_search", c1, DL._load(RS), NOW + DL.ACK_WAIT_S + 61, "alpha")["to"] != "alpha")
+pj(KIN, DL.ROOT + "/jobs/status/alpha/%s.json" % q1["job"]["job_id"], {"job_id": q1["job"]["job_id"], "status": "accepted"})
+DL.check(KIN, NOW + DL.ACK_WAIT_S + 120, RS)
+check("silent teammate: back as soon as it answers", not DL.capabilities(KIN, NOW + DL.ACK_WAIT_S + 121, RS)["alpha"].get("why_not"))
+pj(KIN, DL.ROOT + "/jobs/status/alpha/%s.json" % q1["job"]["job_id"],
+   {"job_id": q1["job"]["job_id"], "status": "failed", "error": {"code": "usage_limit", "message": "daily limit"}})
+DL.check(KIN, NOW + 7200, RS)
+check("limit reached: resting about 5 h, then back by itself",
+      str(DL.capabilities(KIN, NOW + 7300, RS)["alpha"].get("why_not", "")).startswith("resting")
+      and not DL.capabilities(KIN, NOW + 7200 + DL.LIMIT_REST_S + 10, RS)["alpha"].get("why_not"))
+cp = DL._clean_cap({"agent": "x", "available": False, "back_at": DL._iso(NOW + 600), "last_verified": DL._iso(NOW)}, "x", NOW + 700)
+cz = DL._clean_cap({"agent": "x", "capacity": {"left_today": 0, "resets_at": DL._iso(NOW + 3600)}, "last_verified": DL._iso(NOW)}, "x", NOW)
+check("off until back_at, back after it; no capacity left -> not usable until the reset",
+      cp["available"] and not cp.get("why_not") and "no capacity" in cz.get("why_not", "")
+      and not DL._clean_cap({"agent": "x", "capacity": {"left_today": 0, "resets_at": DL._iso(NOW + 3600)},
+                             "last_verified": DL._iso(NOW)}, "x", NOW + 3700).get("why_not"))
+
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

@@ -3177,6 +3177,12 @@ def _team_types():
             caps = DL.capabilities(KCo._bridge())
             _TT["s"] = "; ".join("%s: %s" % (a, ", ".join(t["type"] for t in c.get("task_types") or []))
                                  for a, c in sorted(caps.items()) if a not in (DL.ME,) + tuple(DL.CHAT_NOT) and not c.get("why_not"))
+            # 12-19 (owner: Kino knows when a teammate is off and how much it can still take, so he plans)
+            _off = ["%s (%s)" % (a, c["why_not"][:90]) for a, c in sorted(caps.items())
+                    if a not in (DL.ME,) + tuple(DL.CHAT_NOT) and c.get("why_not")]
+            _low = ["%s %d left today" % (a, c["capacity"]["left_today"]) for a, c in sorted(caps.items())
+                    if not c.get("why_not") and (c.get("capacity") or {}).get("left_today") is not None and a != DL.ME]
+            _TT["s"] += ("; NOT NOW: " + "; ".join(_off) if _off else "") + ("; capacity: " + ", ".join(_low) if _low else "")
         except Exception:
             pass
         _TT["t"] = time.time()
