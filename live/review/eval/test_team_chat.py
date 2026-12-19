@@ -57,6 +57,7 @@ def _chat_quick(cid, user, event=None, notify=False, important=False):
 NS = {"os": os, "time": time, "json": json, "threading": threading, "re": re, "CHAT_IMG": IMG, "_chat_path": _chat_path,
       "_chat_mut": _chat_mut, "_chat_quick": _chat_quick, "_user_by_id": lambda u: {"id": u} if u == "u1" else None}
 exec(code, NS)
+NS["TEAM_ATTACH_WAIT"] = 0
 
 # a finished errand with a picture, a pdf and a video link
 from PIL import Image   # noqa: E402
@@ -101,6 +102,21 @@ check("silent: the 30-s tick does not re-run it inside the pause", len(EVENTS) =
 for n in range(2):
     NS["_team_deliver"](DL.chat_ready()[0])
 check("silent: after 3 tries it is closed, not looped forever", DL.chat_ready() == [] and DL._load()["jobs"]["j2"]["chat"]["how"] == "silent")
+SPEAK["on"] = True
+
+# 12-19 (watch): his reply lands AFTER the delivery step returned -> the next round puts the picture on that reply, no
+# new announcement
+SPEAK["on"] = False
+job("j9", files=[{"kind": "file", "local": pic, "name": "fox.png"}])
+NS["_team_deliver"](DL.chat_ready()[0])
+_chat_mut("c1", lambda c: c["msgs"].append({"role": "ai", "t": time.time(), "text": "the real one is here"}))
+n0 = len(EVENTS)
+DL._mut(lambda d: d["jobs"]["j9"]["chat"].update(try_t=0))
+NS["_team_deliver"](DL.chat_ready()[0])
+c = json.load(open(_chat_path("c1"), encoding="utf-8"))
+late = [m for m in c["msgs"] if m.get("text") == "the real one is here"][0]
+check("late reply: the picture goes on the reply he wrote meanwhile, no second announcement",
+      len(EVENTS) == n0 and late.get("media") and DL._load()["jobs"]["j9"]["chat"]["delivered"])
 SPEAK["on"] = True
 
 # failed errand -> he is told to do it another way; a chat that is gone -> closed quietly

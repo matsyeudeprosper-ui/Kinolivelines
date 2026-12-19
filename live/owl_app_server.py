@@ -18044,6 +18044,33 @@ def _contracts_sweep():
 _TEAM_BUSY = set()
 
 
+TEAM_ATTACH_WAIT = 180
+
+
+def _team_attach(cid, n0, media, cards, wait=None):
+    """2026-12-19 (watch: Muse's mug photo came back, he said "here it is" twice and no picture was on either message - his
+    reply is written seconds to minutes AFTER _chat_quick returns): put the pictures on his first message written after
+    position n0, waiting for it up to `wait` s. -> True when attached"""
+    wait = TEAM_ATTACH_WAIT if wait is None else wait
+    put = {"n": 0}
+
+    def _att(cc):
+        mm = next((x for x in (cc.get("msgs") or [])[n0:] if x.get("role") == "ai" and str(x.get("text") or "").strip()), None)
+        if mm is None:
+            return
+        if media:
+            mm["media"] = list(mm.get("media") or []) + list(media)
+        for c1 in cards:
+            cc.setdefault("msgs", []).append(dict(c1, t=int(time.time())))
+        put["n"] = 1
+    t_end = time.time() + wait
+    while True:
+        _chat_mut(cid, _att)
+        if put["n"] or time.time() >= t_end:
+            return bool(put["n"])
+        time.sleep(3)
+
+
 def _team_image(cid, uid, subject, lang):
     """2026-12-19 (owner): a realistic picture asked to the teammate who makes them -> True when it went out (his own drawing
     comes instead if it fails or is still out after 20 min - _team_fallback)"""
@@ -18109,14 +18136,9 @@ def _team_fallback(j):
         except Exception:
             _n0 = 0
         _chat_quick(cid, user, ev, notify=True, important=True)
-        if dr.get("file"):
-            def _att(cc):
-                mm = next((x for x in reversed((cc.get("msgs") or [])[_n0:]) if x.get("role") == "ai"), None)
-                if mm is not None:
-                    mm["media"] = list(mm.get("media") or []) + [dr]
-                else:                                  # he stayed silent: the drawing still reaches them
-                    cc.setdefault("msgs", []).append({"role": "ai", "text": "", "t": int(time.time()), "media": [dr]})
-            _chat_mut(cid, _att)
+        if dr.get("file") and not _team_attach(cid, _n0, [dr], []):
+            _chat_mut(cid, lambda cc: cc.setdefault("msgs", []).append(       # he stayed silent: the drawing still reaches them
+                {"role": "ai", "text": "", "t": int(time.time()), "media": [dr]}))
     except Exception as _e:
         try:
             import kino_one as _KO
@@ -18204,32 +18226,25 @@ def _team_deliver(j):
             ev = ("WHAT YOU WERE PREPARING FOR THEM DID NOT COME BACK (the task: \"%s\" - %s). Do it yourself now another way if "
                   "you can (#illustre for a drawing), or tell them simply, in a few words, and offer another way."
                   % (str(j.get("brief") or "")[:200], str((j.get("error") or {}).get("message") or j["status"])[:160]))
-        try:                                            # his answer = an ai message written after this point
-            _n0 = len(json.load(open(_chat_path(cid), encoding="utf-8")).get("msgs") or [])
-        except Exception:
-            _n0 = 0
-        _chat_quick(cid, user, ev, notify=True, important=True)
         put = {"n": 0}
-
-        def _att(cc):
-            mm = next((x for x in reversed((cc.get("msgs") or [])[_n0:]) if x.get("role") == "ai"), None)
-            if mm is None:
-                return
-            if media:
-                mm["media"] = list(mm.get("media") or []) + media
-            for c1 in cards:
-                cc.setdefault("msgs", []).append(dict(c1, t=int(time.time())))
-            put["n"] = 1
-        if media or cards:
-            _chat_mut(cid, _att)
-            if not put["n"]:                            # he stayed silent: the next round brings it again (3 times at most)
-                n = int(ch.get("tries") or 0) + 1
-                if n < 3:
-                    def _again(d, n=n):
-                        d["jobs"][jid]["chat"].update(tries=n, try_t=time.time())
-                    _KDg._mut(_again)
-                    _KO._log(cid, "TEAM_RESULT_WAITS", "%s try %d" % (jid, n))
-                    return
+        if (media or cards) and ch.get("n0") is not None and _team_attach(cid, int(ch["n0"]), media, cards, wait=0):
+            put["n"] = 1                                # he already announced it since the last try: it goes on that message
+        else:
+            try:                                        # his answer = an ai message written after this point
+                _n0 = len(json.load(open(_chat_path(cid), encoding="utf-8")).get("msgs") or [])
+            except Exception:
+                _n0 = 0
+            _chat_quick(cid, user, ev, notify=True, important=True)
+            if media or cards:
+                put["n"] = int(_team_attach(cid, _n0, media, cards))
+                if not put["n"]:                        # he stayed silent: the next round brings it again (3 times at most)
+                    n = int(ch.get("tries") or 0) + 1
+                    if n < 3:
+                        def _again(d, n=n, _n0=_n0):
+                            d["jobs"][jid]["chat"].update(tries=n, try_t=time.time(), n0=ch.get("n0", _n0))
+                        _KDg._mut(_again)
+                        _KO._log(cid, "TEAM_RESULT_WAITS", "%s try %d" % (jid, n))
+                        return
         _KDg.chat_delivered(jid, "media %d files %d links %d" % (len(media), len(cards), len(links)) if put["n"] or not (media or cards) else "silent")
         _KO._log(cid, "TEAM_RESULT", "%s %s media=%d files=%d links=%d" % (jid, j["status"], len(media), len(cards), len(links)))
     except Exception as _e:
@@ -25859,7 +25874,8 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         _KO._log(cid, "TEAM_JOB" if _r.get("ok") else "TEAM_JOB_REFUSED", "%s -> %s %s" % (
                             _pt[0][:40], _r.get("to") or "-", _r.get("job_id") or _r.get("why") or ""))
                         if not _r.get("ok"):
-                            _chat_quick(cid, user, "YOUR TEAM DID NOT TAKE THE TASK \"%s\" (%s). Do it yourself another way "
+                            _chat_quick(cid, user, "YOUR TEAM DID NOT TAKE THE TASK \"%s\" (%s). The part before | is one of the TYPES listed in "
+                                        "YOUR TEAM, never a teammate's name - a picture is simply #illustre. Do it yourself another way "
                                         "if you can (#illustre for a drawing), or tell them simply, in a few words, and offer "
                                         "another way." % (_pt[1][:120], _r.get("why") or "no teammate for it"))
                     threading.Thread(target=_team_go, daemon=True).start()
