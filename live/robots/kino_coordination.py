@@ -371,9 +371,11 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True):
     cats = {}
     for f in feedback(leads):
         cats[f["category"]] = cats.get(f["category"], 0) + 1
-    new_events = bool(inter) or bool(incoming)
+    # an acknowledgement alone asks nothing: kept, never answered (no thank-you ping-pong between the agents)
+    asks = [m for m in incoming if m.get("type") != "acknowledgement"]
+    new_events = bool(inter) or bool(asks)
     msgs, notes = [], []
-    if (incoming or (new_events and now - float(st.get("thought") or 0) > THINK_EVERY_S)) or \
+    if (asks or (new_events and now - float(st.get("thought") or 0) > THINK_EVERY_S)) or \
             (_needs_help(leads, now) and now - float(st.get("thought") or 0) > 6 * 3600):
         t = think(incoming, dict(leads, **{u: dict(leads[u], intermediary=v) for u, v in inter.items()}), ask, now, cats)
         if t is None:

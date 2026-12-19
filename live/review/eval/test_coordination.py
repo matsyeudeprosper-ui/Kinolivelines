@@ -144,6 +144,10 @@ check("he commits only his own paths (an unrelated local file stays uncommitted)
 g(PAR, "pull", "-q", "--rebase")
 check("concurrent pushes from both sides: nothing lost", len(os.listdir(os.path.join(PAR, KC.ROOT, "messages", "kino"))) == 6
       and g(PAR, "log", "--oneline").stdout.count("\n") >= 6)
+n = len(calls)
+post("dot", to=["kino"], type_="acknowledgement", subject="thanks", body="noted", reply_to=M[0]["id"])
+R5 = KC.round_(now=NOW + 240, store=STORE, ask=ask, repo=KIN, opps={})
+check("an acknowledgement alone is read but never answered (no ping-pong)", R5["in"] == 1 and R5["out"] == 0 and len(calls) == n)
 try:
     KC.write_files([dict(M[0])], KIN)
     check("a message file is never overwritten", False)
