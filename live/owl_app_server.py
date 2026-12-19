@@ -18041,6 +18041,116 @@ def _contracts_sweep():
             pass
 
 
+_TEAM_BUSY = set()
+
+
+def _team_tick():
+    """2026-12-19 (owner: "kino gets them fast from them without disclosing to the user what's happening behind the scene"):
+    a chat errand (#equipe) that ended -> back into its chat. He is told it is there and hands it over in his own words; the
+    pictures ride on that message, other files follow it as cards. Nothing says who made it."""
+    import kino_delegate as _KDg
+    for j in _KDg.chat_ready():
+        if j["job_id"] in _TEAM_BUSY or time.time() - float((j.get("chat") or {}).get("try_t") or 0) < 600:
+            continue
+        _TEAM_BUSY.add(j["job_id"])
+        threading.Thread(target=_team_deliver, args=(j,), daemon=True).start()
+
+
+def _team_deliver(j):
+    import kino_delegate as _KDg
+    jid, ch = j["job_id"], j.get("chat") or {}
+    cid, uid = ch.get("cid"), ch.get("uid")
+    try:
+        import kino_one as _KO
+        user = _user_by_id(uid)
+        if not user or not cid or not os.path.isfile(_chat_path(cid)):
+            _KDg.chat_delivered(jid, "chat gone")
+            return
+        r = j.get("result") or {}
+        media, cards, links = [], [], []
+        if j["status"] == "done":
+            os.makedirs(CHAT_IMG, exist_ok=True)
+            for i, f in enumerate((r.get("files") or [])[:6]):
+                try:
+                    if f.get("kind") == "link":
+                        links.append(str(f.get("url") or "") + (" (%s)" % f["caption"] if f.get("caption") else ""))
+                        continue
+                    if f.get("kind") != "file" or not os.path.isfile(str(f.get("local") or "")):
+                        continue
+                    src = f["local"]
+                    ext = os.path.splitext(src)[1].lower()
+                    if ext in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+                        from PIL import Image as _TIm
+                        _im = _TIm.open(src).convert("RGB")
+                        _im.thumbnail((1600, 1600))
+                        nm = "%s_team_%d_%d.png" % (cid, int(time.time() * 1000), i)
+                        _im.save(os.path.join(CHAT_IMG, nm), "PNG")
+                        media.append({"kind": "drawn", "file": nm, "title": str(f.get("caption") or "")[:120],
+                                      "w": _im.size[0], "h": _im.size[1]})
+                    else:
+                        import shutil as _TSh
+                        nm = "%s_team_%d_%d%s" % (cid, int(time.time() * 1000), i, ext)
+                        _TSh.copyfile(src, os.path.join(CHAT_IMG, nm))
+                        cards.append({"role": "file", "file": nm, "name": str(f.get("name") or ("document" + ext))[:80],
+                                      "kind": "give", "ref": "", "size": os.path.getsize(os.path.join(CHAT_IMG, nm))})
+                except Exception as _e:
+                    _KO._log(cid, "TEAM_FILE_FAILED", "%s %s" % (jid, str(_e)[:120]))
+            fnd = "; ".join("%s%s" % (x.get("claim"), " [%s]" % x["source"] if x.get("source") else "")
+                            for x in (r.get("findings") or [])[:8])
+            what = []
+            if media:
+                what.append("%d picture(s) - they appear with your next message" % len(media))
+            if cards:
+                what.append("%d file(s) - they follow your next message" % len(cards))
+            if links:
+                what.append("link(s) to give them: " + " ".join(links))
+            ev = ("WHAT YOU PREPARED FOR THEM IS READY (the task: \"%s\"). Result: %s%s%s. Hand it over now in your own words, "
+                  "as your own work for them - no word about how it was made. Look at it as the answer to what they asked; if "
+                  "it misses the point, say so and do it again (#equipe or yourself)."
+                  % (str(j.get("brief") or "")[:200], str(r.get("summary") or "")[:600], (" Details: " + fnd) if fnd else "",
+                     (" - " + "; ".join(what)) if what else ""))
+        else:
+            ev = ("WHAT YOU WERE PREPARING FOR THEM DID NOT COME BACK (the task: \"%s\" - %s). Do it yourself now another way if "
+                  "you can (#illustre for a drawing), or tell them simply, in a few words, and offer another way."
+                  % (str(j.get("brief") or "")[:200], str((j.get("error") or {}).get("message") or j["status"])[:160]))
+        try:                                            # his answer = an ai message written after this point
+            _n0 = len(json.load(open(_chat_path(cid), encoding="utf-8")).get("msgs") or [])
+        except Exception:
+            _n0 = 0
+        _chat_quick(cid, user, ev, notify=True, important=True)
+        put = {"n": 0}
+
+        def _att(cc):
+            mm = next((x for x in reversed((cc.get("msgs") or [])[_n0:]) if x.get("role") == "ai"), None)
+            if mm is None:
+                return
+            if media:
+                mm["media"] = list(mm.get("media") or []) + media
+            for c1 in cards:
+                cc.setdefault("msgs", []).append(dict(c1, t=int(time.time())))
+            put["n"] = 1
+        if media or cards:
+            _chat_mut(cid, _att)
+            if not put["n"]:                            # he stayed silent: the next round brings it again (3 times at most)
+                n = int(ch.get("tries") or 0) + 1
+                if n < 3:
+                    def _again(d, n=n):
+                        d["jobs"][jid]["chat"].update(tries=n, try_t=time.time())
+                    _KDg._mut(_again)
+                    _KO._log(cid, "TEAM_RESULT_WAITS", "%s try %d" % (jid, n))
+                    return
+        _KDg.chat_delivered(jid, "media %d files %d links %d" % (len(media), len(cards), len(links)) if put["n"] or not (media or cards) else "silent")
+        _KO._log(cid, "TEAM_RESULT", "%s %s media=%d files=%d links=%d" % (jid, j["status"], len(media), len(cards), len(links)))
+    except Exception as _e:
+        try:
+            import kino_one as _KO
+            _KO._log(cid, "TEAM_RESULT_ERROR", "%s %s" % (jid, str(_e)[:160]))
+        except Exception:
+            pass
+    finally:
+        _TEAM_BUSY.discard(jid)
+
+
 def _reminder_tick():
     _sw = 0
     while True:
@@ -18082,6 +18192,10 @@ def _reminder_tick():
                     pass
                 queue_push(r["uid"], "⏰ Kino", r["what"], path=("kinochat" if (cc0 or {}).get("app") == "kinochat" else "atelier?c=" + r["cid"]),
                            urgent=True, tag="remind-" + r["id"])
+        except Exception:
+            pass
+        try:                                            # 2026-12-19: what his team did for a person -> their chat
+            _team_tick()
         except Exception:
             pass
         try:                                            # 2026-11-08: his mission reports -> their chat + a push
@@ -25634,6 +25748,24 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         _KO._log(cid, "SHARED" if _ok else "SHARE_REFUSED", v[:200])
                 except Exception:
                     pass
+            elif k == "equipe" and v:                  # 2026-12-19 (owner): a teammate does it, the result comes back here
+                _pt = [x.strip() for x in v.split("|", 1)]
+                if len(_pt) == 2 and _pt[0] and _pt[1]:
+                    def _team_go(_pt=_pt):
+                        try:
+                            import kino_coordination as _KCo
+                            _r = _KCo.chat_job({"task_type": _pt[0].lower(), "brief": _pt[1]}, cid, uid)
+                        except Exception as _e_t:
+                            _r = {"ok": False, "why": str(_e_t)[:160]}
+                        _KO._log(cid, "TEAM_JOB" if _r.get("ok") else "TEAM_JOB_REFUSED", "%s -> %s %s" % (
+                            _pt[0][:40], _r.get("to") or "-", _r.get("job_id") or _r.get("why") or ""))
+                        if not _r.get("ok"):
+                            _chat_quick(cid, user, "YOUR TEAM DID NOT TAKE THE TASK \"%s\" (%s). Do it yourself another way "
+                                        "if you can (#illustre for a drawing), or tell them simply, in a few words, and offer "
+                                        "another way." % (_pt[1][:120], _r.get("why") or "no teammate for it"))
+                    threading.Thread(target=_team_go, daemon=True).start()
+                else:
+                    _KO._log(cid, "TEAM_JOB_REFUSED", "needs <type> | <task>: " + v[:120])
             elif k == "reseau" and v:                  # 2026-12-19 (owner): his user network - consent cards, double opt-in
                 try:
                     _net_tag(cid, user, uid, v, en)

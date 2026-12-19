@@ -289,5 +289,45 @@ out2 = DL.fetch_files(FR, "alpha", "j2", {"result": {"files": fs["result"]["file
 check("files: ../ escape refused, https link kept, http link refused",
       [o["kind"] for o in out2] == ["refused", "link", "refused"] and out2[1]["url"].startswith("https://"))
 
+# 12-19 (owner): errands from a person's chat (#equipe) - task only on the Bridge, chat kept local, result back to the chat
+def pj(repo, rel, body):
+    q = os.path.join(repo, rel)
+    os.makedirs(os.path.dirname(q), exist_ok=True)
+    json.dump(body, open(q, "w", encoding="utf-8"))
+
+
+pj(KIN, C + "dot.json", cap("dot", [("image_creation_editing", 30)]))
+pj(KIN, C + "claude.json", cap("claude", [("image_creation_editing", 1), ("code_change", 5)]))
+CS = os.path.join(T, "deleg_chat.json")
+caps2 = DL.capabilities(KIN, NOW)
+tl = DL.team_line(caps2)
+check("team line: usable teammates with their types; engineer, stale, unavailable and Kino left out",
+      "- dot: image_creation_editing" in tl and "claude" not in tl and "gamma" not in tl and "delta" not in tl and "kino" not in tl)
+rc = KC.chat_job({"task_type": "image_creation_editing", "brief": "a photo-like red fox in snow, square"}, "c_secret_42",
+                 "u_secret_7", NOW, repo=KIN, dpath=CS, sync=False)
+cj = DL._load(CS)["jobs"][rc["job_id"]]
+jf = open(os.path.join(KIN, DL.ROOT, "jobs", "kino", rc["job_id"] + ".json"), encoding="utf-8").read()
+check("chat job: goes to the teammate who takes the type (never the engineer), high priority, short deadline",
+      rc["ok"] and rc["to"] == "dot" and cj["priority"] == "high" and cj["deadline"] - NOW <= 2 * 3600 + 1)
+check("chat job: the chat and the person stay local - not in the Bridge file", cj["chat"]["cid"] == "c_secret_42"
+      and "c_secret_42" not in jf and "u_secret_7" not in jf and "red fox" in jf)
+check("chat job: a type nobody takes is refused with a reason (he is told, does it another way)",
+      KC.chat_job({"task_type": "teleportation", "brief": "x"}, "c1", "u1", NOW, repo=KIN, dpath=CS, sync=False)["ok"] is False)
+check("chat job: 'local' is refused (what he does himself, he just does)",
+      DL.submit_chat(KIN, {"task_type": "contact_discovery", "brief": "x", "to": "local"}, caps2, "c1", "u1", NOW, CS)["to"] is None)
+os.makedirs(os.path.join(KIN, "radar", "assets", "dot"), exist_ok=True)
+open(os.path.join(KIN, "radar", "assets", "dot", "fox.png"), "wb").write(b"\x89PNG\r\n\x1a\n" + b"0" * 50)
+DL.MEDIA = os.path.join(T, "media_chat")
+pj(KIN, DL.ROOT + "/jobs/status/dot/%s.json" % rc["job_id"],
+    {"job_id": rc["job_id"], "status": "done", "updated": DL._iso(NOW + 600), "finished": DL._iso(NOW + 600),
+     "result": {"summary": "fox picture made", "files": [{"path": "radar/assets/dot/fox.png", "caption": "fox"}]}})
+DL.check(KIN, NOW + 700, CS)
+rd = DL.chat_ready(CS)
+check("chat result: ready for its chat with the picture fetched; the lead decision never sees it",
+      [x["job_id"] for x in rd] == [rc["job_id"]] and rd[0]["result"]["files"][0]["kind"] == "file"
+      and os.path.isfile(rd[0]["result"]["files"][0]["local"]) and rc["job_id"] not in [x["job_id"] for x in DL.unshown(CS)])
+DL.chat_delivered(rc["job_id"], "media 1", CS)
+check("chat result: once delivered it is not brought again", DL.chat_ready(CS) == [])
+
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

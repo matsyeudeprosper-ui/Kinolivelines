@@ -770,7 +770,80 @@ def unshown(path=None):
     """results that came back (or failed) and that his decision has not seen yet"""
     st = _load(path)
     return [dict(j, job_id=k) for k, j in sorted(st["jobs"].items(), key=lambda x: float(x[1].get("end_t") or 0))
-            if j["status"] in TERMINAL and j["status"] != "cancelled" and not j.get("shown")]
+            if j["status"] in TERMINAL and j["status"] != "cancelled" and not j.get("shown") and not j.get("chat")]
+
+
+# --------------------------------------------------------------------------------------------- jobs for a person's chat
+# 12-19 (owner): "if a user requests an image creation only Dot or Muse can do better, Kino gets them fast from them without
+# disclosing to the user what's happening behind the scene" + "the same for any other task he cannot do better". In a chat he
+# asks a teammate (#equipe); only the task itself leaves - the chat and the person stay HERE (job["chat"] is local, never on
+# the Bridge); the result comes back into that chat, and he hands it over in his own words. The lead decision never sees these.
+CHAT_DEADLINE_H = 2.0
+CHAT_NOT = ("claude",)            # the engineer's documented work (code changes) is never a person's errand
+
+
+def team_line(caps):
+    """the stable text his chat prompt carries: who can do what for a person (types + what they say, no load or times that
+    change every hour - the cached prompt is re-written only when a document really changes)"""
+    L = []
+    for a, c in sorted(caps.items()):
+        if a == ME or a in CHAT_NOT or c.get("why_not"):
+            continue
+        ts = ", ".join(t["type"] for t in c["task_types"])
+        if ts:
+            L.append("- %s: %s" % (a, ts))
+    return "\n".join(L)
+
+
+def submit_chat(repo, spec, caps, cid, uid, now=None, path=None):
+    """one task from a chat -> a high-priority job to the best teammate (never local, never the engineer). The brief is his;
+    the person's chat id and account stay in his own state only. -> submit()'s answer"""
+    now = now or time.time()
+    caps = {a: c for a, c in caps.items() if a not in CHAT_NOT}
+    sp = {"task_type": spec.get("task_type"), "brief": spec.get("brief"), "to": spec.get("to") or "best", "priority": "high",
+          "deadline_hours": spec.get("deadline_hours") or CHAT_DEADLINE_H,
+          "inputs": {"for": "a person Kino is helping right now - give the finished result itself (no questions back to "
+                            "them, no greeting to them); files in your own assets folder as agreed"}}
+    if str(sp["to"]).strip().lower() == "local":
+        return {"to": None, "why": "a chat errand goes to a teammate - what you do yourself, you just do"}
+    r = submit(repo, sp, caps, now, path)
+    if not r.get("rel"):
+        if r.get("to") == "local":           # routing chose his own queue: take it back, he does it himself in the chat
+            jid = r["job"]["job_id"]
+            def g(d):
+                d["jobs"].pop(jid, None)
+            _mut(g, path)
+            return {"to": None, "why": "you do this kind of task better yourself - do it in the chat"}
+        return r
+    jid = r["job"]["job_id"]
+
+    def f(d):
+        d["jobs"][jid]["chat"] = {"cid": str(cid), "uid": str(uid), "delivered": False}
+    _mut(f, path)
+    _log("CHAT JOB %s -> %s (%s)" % (jid, r["to"], sp["task_type"]))
+    return r
+
+
+def chat_ready(path=None):
+    """chat jobs that ended and are not yet back in their chat"""
+    st = _load(path)
+    return [dict(j, job_id=k) for k, j in sorted(st["jobs"].items(), key=lambda x: float(x[1].get("end_t") or 0))
+            if j.get("chat") and j["status"] in TERMINAL and not j["chat"].get("delivered")]
+
+
+def chat_open(cid, path=None):
+    """his errands for this chat still out with the team (for his own view of the chat)"""
+    st = _load(path)
+    return [dict(j, job_id=k) for k, j in st["jobs"].items()
+            if (j.get("chat") or {}).get("cid") == str(cid) and j["status"] in OPEN]
+
+
+def chat_delivered(jid, how="", path=None):
+    def f(d):
+        j = d["jobs"].get(jid)
+        if j and j.get("chat"):
+            j["chat"].update(delivered=True, delivered_t=time.time(), how=str(how)[:80])
+    _mut(f, path)
 
 
 def mark_shown(ids, path=None):

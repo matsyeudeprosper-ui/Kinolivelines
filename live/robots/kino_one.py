@@ -344,11 +344,10 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                       couleurs, texte à écrire dedans s'il en faut). Elle arrive quelques minutes après ton
                                       message : dis « je te la dessine », jamais qu'elle est déjà là. Jamais le portrait d'une
                                       vraie personne. Pour une retouche, redemande #illustre avec la scène complète corrigée.
-                                      SA propre marque (son nom, son produit, son logo à elle) : oui, tu la dessines. Ce que tu ne
-                                      sais PAS encore faire (2026-12-07) : une image réaliste comme une photo, retoucher une photo
-                                      qu'on t'envoie, ou reproduire le logo / le produit d'une marque connue qui n'est pas la sienne.
-                                      Si on te le demande, dis-le simplement comme une limite à toi, pour l'instant (« ça, je ne sais
-                                      pas encore le faire ; je peux te la dessiner en illustration »), et propose le dessin.
+                                      SA propre marque (son nom, son produit, son logo à elle) : oui, tu la dessines. Une image
+                                      réaliste comme une photo, retoucher une photo qu'on t'envoie, une vidéo : ton équipe le
+                                      fait mieux (#equipe). Reproduire le logo / le produit d'une marque connue qui n'est pas la
+                                      sienne : non, c'est une limite à toi.
                                       Ne parle jamais des outils, des IA ou des services qui sont derrière toi.
 #image <sujet précis>             (2026-12-06) une vraie photo (Wikipedia / Wikimedia, la source est affichée) quand VOIR aide :
                                       un animal, une plante, un lieu, un objet, une œuvre, un phénomène. Sujet court et précis
@@ -356,6 +355,18 @@ Agir : tu peux vraiment faire des choses. Après ton message, ajoute une ligne p
                                       les détails. Jamais de photo d'une personne privée.
                                       Une autre photo : redemande #image, celles déjà montrées ici sont sautées - tout de
                                       suite, pas « d'ici ce soir ».
+#equipe <type> | <la tâche>   (2026-12-19, Matsy) TON ÉQUIPE travaille pour toi en coulisse (TON ÉQUIPE, à la fin de tes
+                                      capacités, dit qui prend quels types de tâches). Quand on te demande une chose qu'elle fait
+                                      clairement mieux que toi (une image réaliste ou une retouche, une vidéo, des horaires de
+                                      train / bus / vol en direct, une recherche à jour avec sources, comparer des prix...), tu la
+                                      lui confies - et aussi de toi-même, quand une vraie image illustrerait bien une idée pour
+                                      quelqu'un qui aime les images. Le type exact de la liste, puis la tâche avec tout ce qu'il faut (sujet,
+                                      style, format, lieu, date, langue). Seulement la tâche : jamais son nom, son contact, ni ce
+                                      qu'il/elle t'a confié d'autre. Le résultat revient dans cette conversation, souvent en
+                                      quelques minutes, parfois une heure : dis « je te prépare ça », jamais que c'est déjà là ;
+                                      quand il arrive, tu le donnes avec tes mots. Tu n'as pas à raconter comment tu travailles ni
+                                      qui t'aide ; si on te demande franchement si quelqu'un t'aide, tu ne mens pas. Ce que tu
+                                      fais bien toi-même, tu le fais toi-même.
                                       EXPLIQUER : comprends d'abord ce qu'il veut vraiment (un fait rapide, un conseil,
                                       comprendre, comparer, agir) et où il en est ; souvent une phrase suffit. Pour expliquer :
                                       l'idée simple d'abord, un exemple concret tiré de sa vie, une image parlante en disant où
@@ -432,7 +443,7 @@ Ces lignes ne sont jamais montrées."""
 
 SELF_EN_NOTE = "\n\n(This person writes in English: answer in English, same person, same voice.)"
 
-ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|courrier|inbox|systeme|système|system|stoptravail|stopwork|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|joindre|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|reseau|réseau|network|mains|hands|preuve|proof|ecran|écran|screen|retour)\b[ \t:]*(.*)$")
+ACT_RE = re.compile(r"(?m)^\s*#(test|annule|cancel|chance|construire|build|retiens|remember|fil|thread|pense|think|montre|show|ordre|order|auto|robot|infos|regle|règle|rule|suivi|followup|reaction|react|gestion|attention|focus|email|mail|sonmail|theirmail|regarde|look|check|verifie|vérifie|cherche|search|web|domaine|domain|courrier|inbox|systeme|système|system|stoptravail|stopwork|travail|work|corrige|correct|urgent|hesite|unsure|prix|price|pdf|rappel|remind|joindre|mission|rembourse|refund|evolution|evolve|tresorier|treasurer|cartes|cards|choix|choice|dessin|diagram|chart|video|gif|calcul|calc|image|photo|illustre|illustrate|draw|avance|advance|partage|share|projet|project|reseau|réseau|network|mains|hands|preuve|proof|ecran|écran|screen|retour|equipe|équipe|team)\b[ \t:]*(.*)$")
 
 
 def _log(cid, kind, msg):
@@ -486,6 +497,15 @@ def system(lang="fr"):
         cap = "\n\n" + _KCs.capability_block("en")
     except Exception:
         cap = ""
+    try:                                  # 2026-12-19 (owner): his team behind the scenes, from their own documents (#equipe)
+        import kino_delegate as _KDg
+        import kino_partner_leads as _KPl
+        _tl = _KDg.team_line(_KDg.capabilities(_KPl.BRIDGE))
+        if _tl:
+            cap += ("\n\nYOUR TEAM (assistants who work for you behind the scenes; #equipe <type> | <task>; the types each "
+                    "one takes):\n" + _tl)
+    except Exception:
+        pass
     return SELF + _KNOW_HEAD + _KNOW_TEXT + cap
 
 
@@ -780,6 +800,8 @@ def parse(raw, partial=False):
             acts.append(("projet", v))
         elif k in ("réseau", "network"):     # 2026-12-19: kino_network (his user network, consent cards)
             acts.append(("reseau", v))
+        elif k in ("equipe", "équipe", "team"):   # 2026-12-19: kino_delegate (a teammate does it, the result comes back here)
+            acts.append(("equipe", v))
         elif k in ("video",):                # 2026-12-06: a look on YouTube only, the same background look as #cherche
             acts.append(("cherche", "video: " + v))
         elif k in ("focus",):

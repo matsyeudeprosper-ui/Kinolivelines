@@ -21,6 +21,7 @@ import glob
 import json
 import os
 import subprocess
+import threading
 import time
 import uuid
 
@@ -213,6 +214,36 @@ def commit_push(paths, msg, repo=None):
         _git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=repo)
     _log("push failed: %s" % (pr.stderr or "")[:200])
     return False
+
+
+def chat_job(spec, cid, uid, now=None, repo=None, dpath=None, bell=None, sync=True):
+    """12-19 (owner): a teammate's task asked from a person's chat (#equipe) - out NOW, not at the next round: the job file
+    is pushed at once (under the round's lock, so two git writers never meet) and Dot's doorbell rings when it is Dot's.
+    -> {"ok", "to", "job_id", "why"}"""
+    import kino_demand as KD
+    DL = _dl()
+    if DL is None:
+        return {"ok": False, "why": "delegation is not available"}
+    now = now or time.time()
+    repo = repo or _bridge()
+    caps = DL.capabilities(repo, now)
+    lk = KD._st().xlock("kino_coordination_round", 900) if dpath is None else threading.RLock()
+    with lk:
+        if sync:
+            _git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=repo)
+        sj = DL.submit_chat(repo, spec, caps, cid, uid, now, dpath)
+        if not sj.get("rel"):
+            return {"ok": False, "to": None, "why": sj.get("why") or "no teammate for this"}
+        jid = sj["job"]["job_id"]
+        ok = commit_push([sj["rel"]], "coordination: kino (1 job)", repo) if sync else True
+    if ok and (bell is not None or dpath is None):
+        try:
+            doorbell([{"id": jid, "to": [sj["to"]], "type": "job"}], send=bell,
+                     rung_file=None if dpath is None else dpath + ".bell")
+        except Exception as e:
+            _log("chat job doorbell failed: %s" % str(e)[:200])
+    _log("CHAT JOB %s -> %s pushed=%s" % (jid, sj["to"], ok))
+    return {"ok": bool(ok), "to": sj["to"], "job_id": jid, "why": sj.get("why")}
 
 
 # --------------------------------------------------------------------------------------------- Dot's doorbell
