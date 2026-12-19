@@ -40,7 +40,9 @@ def _log(line):
 
 
 def _git(*a, timeout=60):
-    return subprocess.run(["git", "-C", BRIDGE] + list(a), capture_output=True, text=True, timeout=timeout)
+    # explicit identity: the Bridge clone has none, and a commit without one fails (12-19: verdicts never left the machine)
+    return subprocess.run(["git", "-C", BRIDGE, "-c", "user.name=Kino", "-c", "user.email=matsyeudeprosper@gmail.com"] + list(a),
+                          capture_output=True, text=True, timeout=timeout)
 
 
 def pull():
@@ -185,6 +187,9 @@ def push_verdicts(leads, now=None):
             f.write(body)
         _git("add", "--", VERDICTS)
         r = _git("commit", "-q", "-m", "radar: Kino verdicts (%d)" % len(v), "--", VERDICTS)
+        if r.returncode and "nothing" not in (r.stdout + r.stderr):
+            _log("verdicts commit failed: %s" % (r.stderr or r.stdout)[:200])
+            return False
         if r.returncode == 0:
             pr = _git("push", "-q", timeout=120)
             if pr.returncode:
