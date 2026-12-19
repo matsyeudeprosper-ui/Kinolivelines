@@ -135,6 +135,20 @@ try:
 except Exception:
     pass
 
+# 6 12-19 (owner: Kino mails without cards, "you Claude review his e-mails for some days"): every letter since the last look
+try:
+    sys.path.insert(0, ROB)
+    import kino_mail as _KM
+    _S = [x for x in (_KM._load().get("sent") or []) if float(x.get("t") or 0) > since
+          and "[KINO-BRIDGE" not in str(x.get("subject") or "")]
+    if _S:
+        print("\n== emails he sent (review each: right person, true claims, honest price, no owner name):")
+        for x in _S[-8:]:
+            print("  -- %s  to %s | %s\n%s" % (hm(x.get("t")), x.get("to"), x.get("subject"),
+                                              "\n".join("     " + l for l in str(x.get("text") or "").splitlines()[:40])))
+except Exception as e:
+    print("\n== emails: could not read (%s)" % str(e)[:80])
+
 if "--all" not in sys.argv and "--peek" not in sys.argv:
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     json.dump({"t": now, "ran": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))}, open(STATE, "w", encoding="utf-8"))

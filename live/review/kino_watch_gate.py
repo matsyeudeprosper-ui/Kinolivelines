@@ -78,6 +78,22 @@ try:
 except Exception:
     pass
 
+# 2b. 12-19 (owner: Kino mails people without cards, "you Claude review his e-mails for some days"): every letter he sent
+# since the last look is read by the watch (kino_watch.py prints them)
+try:
+    n = 0
+    for _l in open(os.path.join(ROB, "kino_mail.log"), encoding="utf-8", errors="replace").readlines()[-400:]:
+        try:
+            t = time.mktime(time.strptime(time.strftime("%Y") + "-" + _l[:14], "%Y-%m-%d %H:%M:%S"))   # this log is local time
+        except Exception:
+            continue
+        if t > since and " OUT to " in _l and "[KINO-BRIDGE" not in _l:
+            n += 1
+    if n:
+        why.append("%d email(s) he sent to review" % n)
+except Exception:
+    pass
+
 # 3. the heartbeat: a long silence is looked at too
 if now - since >= HEARTBEAT_H * 3600:
     why.append("%.1f h since the last look" % ((now - since) / 3600))

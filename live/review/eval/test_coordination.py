@@ -138,8 +138,8 @@ post("muse", to=["kino"], type_="recommendation", subject="search more in Spanis
 open(os.path.join(KIN, "local_note.txt"), "w").write("not his business")
 R3 = KC.round_(now=NOW + 120, store=STORE, ask=lambda s, u: None, repo=KIN, opps={})
 check("a refused decision leaves the message unread for next round", R3["in"] == 1 and R3["out"] == 0)
-R4 = KC.round_(now=NOW + 180, store=STORE, ask=ask, repo=KIN, opps={})
-check("next round it is read", R4["in"] == 1 and R4["out"] == 3)
+R4 = KC.round_(now=NOW + 780, store=STORE, ask=ask, repo=KIN, opps={})
+check("next round it is read (after the 10-min pause that follows a failed decision)", R4["in"] == 1 and R4["out"] == 3)
 st = g(KIN, "status", "--porcelain").stdout
 check("he commits only his own paths (an unrelated local file stays uncommitted)", "local_note.txt" in st)
 g(PAR, "pull", "-q", "--rebase")
@@ -147,18 +147,18 @@ check("concurrent pushes from both sides: nothing lost", len(os.listdir(os.path.
       and g(PAR, "log", "--oneline").stdout.count("\n") >= 6)
 n = len(calls)
 post("dot", to=["kino"], type_="acknowledgement", subject="thanks", body="noted", reply_to=M[0]["id"])
-R5 = KC.round_(now=NOW + 240, store=STORE, ask=ask, repo=KIN, opps={})
+R5 = KC.round_(now=NOW + 840, store=STORE, ask=ask, repo=KIN, opps={})
 check("an acknowledgement alone is read but never answered (no ping-pong)", R5["in"] == 1 and R5["out"] == 0 and len(calls) == n)
 import kino_contact_find as CF
 CF.GATES = os.path.join(T, "gates.json")
 json.dump({"release": True, "dot_doorbell": "once"}, open(CF.GATES, "w"))
 rang = []
 post("dot", to=["kino"], type_="question", subject="ring?", body="please confirm")
-R6 = KC.round_(now=NOW + 300, store=STORE, ask=ask, repo=KIN, opps={}, bell=lambda s, b: rang.append(s))
+R6 = KC.round_(now=NOW + 900, store=STORE, ask=ask, repo=KIN, opps={}, bell=lambda s, b: rang.append(s))
 check("doorbell 'once': exactly one ping for his message to dot, subject = tag + id, then the switch turns off",
       len(rang) == 1 and rang[0].startswith("[KINO-BRIDGE-DOT] kino-") and json.load(open(CF.GATES))["dot_doorbell"] == "off")
 post("dot", to=["kino"], type_="question", subject="ring again?", body="?")
-KC.round_(now=NOW + 360, store=STORE, ask=ask, repo=KIN, opps={}, bell=lambda s, b: rang.append(s))
+KC.round_(now=NOW + 960, store=STORE, ask=ask, repo=KIN, opps={}, bell=lambda s, b: rang.append(s))
 check("doorbell off: no more pings", len(rang) == 1)
 try:
     KC.write_files([dict(M[0])], KIN)

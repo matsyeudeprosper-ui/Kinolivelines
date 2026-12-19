@@ -46,6 +46,15 @@ def main():
 
 
 if __name__ == "__main__":
+    try:                                   # 12-19: the same 2-minute beat lets Kino's letters to someone new leave (owner's word)
+        import kino_mail_autoapprove as KMA
+        KMA.run()
+    except Exception as e:
+        try:
+            import kino_mail_autoapprove as KMA
+            KMA._log("failed: %s" % str(e)[:200])
+        except Exception:
+            pass
     try:
         main()
     except Exception as e:

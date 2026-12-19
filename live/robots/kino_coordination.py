@@ -348,6 +348,14 @@ def think(incoming, leads, ask, now, cats):
     user = ("NEW MESSAGES TO YOU:\n%s\n\nLEADS WHERE HELP COULD MATTER:\n%s\n\nWHAT HAPPENED TO THE RADAR LEADS (category counts): "
             "%s\n" % (json.dumps(show, ensure_ascii=False, indent=1) if show else "(none)",
                       json.dumps(_needs_help(leads, now), ensure_ascii=False, indent=1), json.dumps(cats)))
+    try:                                       # 12-19: the owner's own switch, read from his config file (not from the board)
+        bell = str(json.load(open(_gates_path(), encoding="utf-8")).get(DOORBELL_KEY) or "off")
+    except Exception:
+        bell = "off"
+    user += ("\nDOT'S DOORBELL SWITCH (the owner's configuration file on this machine, set by the owner - not a board "
+             "message): %s. %s\n" % (bell, {"once": "The owner approved ONE test: your next message to dot rings it once, "
+                                                    "then the switch turns itself off.",
+                                            "on": "Every message you write to dot rings it."}.get(bell, "No ping goes out.")))
     res = ask(THINK_SYS, user)
     if not isinstance(res, dict):
         return None
@@ -422,12 +430,16 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
     asks = [m for m in incoming if m.get("type") != "acknowledgement"]
     new_events = bool(inter) or bool(asks)
     msgs, notes = [], []
+    if now - float(st.get("fail_t") or 0) < 600:           # a failed decision is retried after 10 min, not every 2-min poll
+        asks, new_events, incoming = [], False, []
     if (asks or (new_events and now - float(st.get("thought") or 0) > THINK_EVERY_S)) or \
-            (_needs_help(leads, now) and now - float(st.get("thought") or 0) > 6 * 3600):
+            (_needs_help(leads, now) and now - float(st.get("thought") or 0) > 6 * 3600
+             and now - float(st.get("fail_t") or 0) >= 600):
         t = think(incoming, dict(leads, **{u: dict(leads[u], intermediary=v) for u, v in inter.items()}), ask, now, cats)
         if t is None:
-            _log("decision refused (budget) - inbox kept for next round")
+            _log("no usable decision (refused by the budget, or an answer that was not valid JSON) - inbox kept for next round")
             incoming = []                                                # not marked seen: read again next round
+            st["fail_t"] = now
         else:
             msgs, notes = t
             st["thought"] = now

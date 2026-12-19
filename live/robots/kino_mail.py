@@ -561,6 +561,29 @@ def unclaim_send(k):
         pass
 
 
+GATES = os.path.join(HERE, "kino_outreach_gates.json")
+REVIEW = os.path.join(HERE, "kino_mail_review.jsonl")
+
+
+def mail_free():
+    """2026-12-19 (owner: "Kino can send emails without my approval going forward ... Claude review his emails for some days"):
+    the owner's switch mail_without_card in kino_outreach_gates.json - on: a letter to someone new goes out after the same
+    checks as to a known contact (second mind, owner-name guard, spacing, blocked addresses) instead of waiting on a card"""
+    try:
+        return json.load(open(GATES, encoding="utf-8")).get("mail_without_card") is True
+    except Exception:
+        return False
+
+
+def review_note(to, subject, body, why=""):
+    try:
+        with open(REVIEW, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": time.time(), "to": to, "subject": str(subject or "")[:200], "body": str(body or "")[:6000],
+                                "why": str(why or "")[:200]}, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
 def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=True, owner_asked_t=0.0):
     """he writes: to an allowed contact it goes now; to someone new it waits for the owner's yes"""
     a = email.utils.parseaddr(to)[1].lower()
@@ -623,7 +646,8 @@ def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=Tru
             subject = "Re: " + _ts0
     except Exception:
         pass
-    if a in contacts():
+    _free = a not in contacts() and mail_free()
+    if a in contacts() or _free:
         if a != OWNER_EMAIL:                       # 2026-11-01: a mail to a client goes through the same second mind as his posts
             try:
                 ok, why2 = (_check_asked if why == "asked in the conversation" else _check)("EMAIL to %s\nSubject: %s\n\n%s" % (a, subject, body))
@@ -655,6 +679,9 @@ def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=Tru
                 op.fail(str(e)[:200])          # refused or never connected: confirmed not sent
                 raise
             op.ok("handed to the mail service for %s" % a)
+        if _free:                                  # 12-19 (owner): someone new, written to without a card - allowed from now on,
+            allow(a)                               # and kept for Claude's review
+            review_note(a, subject, body, why)
         try:                                       # 2026-11-05: a mail to a client with a running job is news for them
             import kino_sales as KSL
             KSL.client_wrote(a)
