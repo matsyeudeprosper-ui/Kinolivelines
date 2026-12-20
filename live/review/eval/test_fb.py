@@ -170,6 +170,21 @@ n0 = len(CALLS)
 rnd()
 check("each prospect is matched to its own client", '"cakes"' in CALLS[-1][1] and "braids" not in CALLS[-1][1])
 
+# 2026-12-20 (owner): Kino knows his cards; an answer in words counts; a card can be shown again
+T[0] += 1
+KF._mut(lambda d: d["clients"].__setitem__("memberwords", {"uid": "memberwords", "consent": "asked"}), store)
+KF._mut(lambda d: d["cards"].__setitem__("fbcwords1", {"kind": "consent", "uid": "memberwords", "who": "memberwords", "fr": "Je peux te trouver des clients ?",
+                                                      "en": "x", "t": T[0] - 7200, "delivered": T[0], "status": "wait"}), store)
+m = KF.mine("memberwords", store)
+check("mine(): he sees the card, its words and that it waits", "fbcwords1" in m and "Je peux te trouver des clients" in m and "WAITING" in m)
+check("mine(): he is told how to record a spoken answer and re-show the card", "#clients reponse" in m and "#clients carte" in m)
+check("card(): a waiting card of theirs can be shown again", (KF.card("fbcwords1", "memberwords", store) or {}).get("key") == "fbcwords1")
+check("card(): never someone else's card", KF.card("fbcwords1", "memberbaker", store) is None)
+r = KF.tap("fbcwords1", "memberwords", True, store, via="words")
+check("an answer in words counts like the button", r.get("status") == "yes" and KF.load(store)["clients"]["memberwords"]["consent"] == "yes")
+check("mine(): the answer shows as given by words", "by words" in KF.mine("memberwords", store))
+check("card(): an answered card is not shown again", KF.card("fbcwords1", "memberwords", store) is None)
+
 # lane: his Facebook talk is the leads share
 import kino_spend_guard as SG
 check("lane: kino_fb = leads", SG.lane_of("kino_fb:_ask", "kino_fb.log") == "leads")

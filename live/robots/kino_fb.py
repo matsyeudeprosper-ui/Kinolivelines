@@ -113,11 +113,16 @@ def undelivered(path=None):
             if not c.get("delivered") and c.get("status") == "wait" and now - float(c.get("t") or 0) < CARD_TTL]
 
 
-def delivered(key, path=None):
-    _mut(lambda d: d["cards"].get(key, {}).__setitem__("delivered", CLOCK()) if key in d["cards"] else None, path)
+def delivered(key, path=None, cid=None):
+    def f(d):
+        if key in d["cards"]:
+            d["cards"][key]["delivered"] = CLOCK()
+            if cid:
+                d["cards"][key]["cid"] = cid
+    _mut(f, path)
 
 
-def tap(key, uid, ok, path=None):
+def tap(key, uid, ok, path=None, via="tap"):
     """the member's own tap -> {"ok", "kind"} or {"err"}. Only the person the card is for can answer it."""
     p = _person(uid)
 
@@ -130,7 +135,7 @@ def tap(key, uid, ok, path=None):
             return {"err": "not yours"}
         if c.get("status") != "wait":
             return {"err": "old"}
-        c["status"], c["answered"] = ("yes" if ok else "no"), CLOCK()
+        c["status"], c["answered"], c["via"] = ("yes" if ok else "no"), CLOCK(), via
         if c["kind"] == "consent":
             d["clients"].setdefault(p, {})["consent"] = c["status"]
             if ok:
@@ -146,18 +151,37 @@ def tap(key, uid, ok, path=None):
 
 
 def mine(uid, path=None):
-    """what Kino knows about his Facebook search for this member - for his conversation with them (theirs only)"""
+    """what Kino knows about his Facebook search for this member - for his conversation with them (theirs only).
+    2026-12-20 (owner): he knows every card he sent them and what it said, so he can answer questions about it; their answer
+    in words counts as much as the button (#clients reponse); a card gone far up comes back down (#clients carte)."""
     d = load(path)
     p = _person(uid)
     c = d["clients"].get(p)
     if not c:
         return ""
-    L = ["FACEBOOK CLIENTS FOR THEM (you run it; Muse only posts your words): their yes to being looked for: %s." %
-         {"yes": "given", "no": "refused - you do not look", "asked": "asked on a card, not answered yet"}.get(c.get("consent"), "not asked")]
+    now = CLOCK()
+    L = ["FACEBOOK CLIENTS FOR THEM (you run it yourself; Muse, a research partner, only posts your words): their yes to "
+         "being looked for: %s." % {"yes": "given", "no": "refused - you do not look", "asked": "asked on a card, not answered yet"}.get(
+             c.get("consent"), "not asked")]
+    cards = sorted(((k, x) for k, x in d["cards"].items() if x.get("who") == p), key=lambda kv: float(kv[1].get("t") or 0))[-6:]
+    for k, x in cards:
+        st = {"wait": "WAITING for their answer", "yes": "they said yes", "no": "they said no"}.get(x.get("status"), x.get("status"))
+        L.append("- card %s (%s, sent %d h ago, %s%s): \"%s\"" % (
+            k, "their yes to being looked for" if x.get("kind") == "consent" else "a customer you proposed", (now - float(x.get("t") or now)) // 3600,
+            st, " by words" if x.get("via") == "words" else "", (x.get("fr") or "")[:400]))
     for e, pr in list(d["props"].items())[-6:]:
         if pr.get("who") == p:
             L.append("- prospect %s: %s -> their answer: %s" % (e, pr.get("summary", "")[:200], pr.get("status", "waiting")))
+    if any(x.get("status") == "wait" for _, x in cards):
+        L.append("A card still waits: if they answer it in words, clearly, write #clients reponse <card> oui|non; if they look for it "
+                 "or it is far up in the conversation, #clients carte <card> shows it again at the bottom.")
     return "\n".join(L)
+
+
+def card(key, uid, path=None):
+    """a card of this person's, still waiting -> its record (to show it again), or None"""
+    c = load(path)["cards"].get(key)
+    return dict(c, key=key) if c and c.get("who") == _person(uid) and c.get("status") == "wait" else None
 
 
 # ------------------------------------------------------------------ the brief Muse searches with

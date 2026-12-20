@@ -23026,8 +23026,8 @@ def _fb_tap(user, body, c, key, en):
     elif r["kind"] == "consent":
         stt = "done" if ok else "no"
         line = (("Thanks - I start looking. Each serious customer comes here; you only accept or refuse." if en else
-                 "Merci - je commence à chercher. Chaque cliente sérieuse arrive ici ; tu n'as qu'à accepter ou refuser.") if ok else
-                ("OK, I do not look for customers for you." if en else "D'accord, je ne cherche pas de clientes pour toi."))
+                 "Merci - je commence à chercher. Chaque client sérieux arrive ici ; tu n'as qu'à accepter ou refuser.") if ok else
+                ("OK, I do not look for customers for you." if en else "D'accord, je ne cherche pas de clients pour toi."))
     else:
         stt = "done" if ok else "no"
         line = (("Noted - I confirm with them and give them your page to book." if en else
@@ -23042,6 +23042,48 @@ def _fb_tap(user, body, c, key, en):
             _chat_msg(cc, "sys", text=line)
     _chat_mut(c["id"], put)
     return {"ok": not r.get("err"), **({"err": r["err"]} if r.get("err") else {})}
+
+
+def _fb_card_msg(q, en):
+    """one Facebook card as a chat message (kind relation, tapped through chat_relation)"""
+    txt = q.get("en" if en else "fr") or ""
+    title = ("📣 " + ("Facebook customers" if en else "Clients Facebook")) if q.get("kind") == "consent" else \
+        ("📣 " + ("A customer for you" if en else "Un client pour toi"))
+    return txt, title
+
+
+def _fb_tag(cid, user, uid, v, en):
+    """2026-12-20 (owner): #clients reponse <card> oui|non - their answer given in words counts like the button;
+    #clients carte <card> - the card shown again at the bottom of the conversation"""
+    import kino_fb as KF
+    _KO = __import__("kino_one")
+    verb, _, rest = v.strip().partition(" ")
+    a = rest.split()
+    verb = verb.lower()
+    if verb in ("reponse", "réponse", "answer") and len(a) >= 2:
+        ok = a[1].lower().strip(".,!") in ("oui", "yes")
+        r = KF.tap(a[0], uid, ok, via="words")
+        _KO._log(cid, "FB_ANSWER", "%s %s -> %s" % (a[0], "yes" if ok else "no", json.dumps(r)[:160]))
+        if not r.get("err"):
+            stt = "done" if ok else "no"
+            for tc in {cid, (KF.load()["cards"].get(a[0]) or {}).get("cid")} - {None}:
+                def put(cc, key=a[0], stt=stt):
+                    for x in cc.get("msgs") or []:
+                        if x.get("role") == "card" and (x.get("args") or {}).get("key") == key:
+                            x["args"]["status"] = stt
+                _chat_mut(tc, put)
+    elif verb in ("carte", "card") and a:
+        q = KF.card(a[0], uid)
+        if not q:
+            _KO._log(cid, "FB_CARD_GONE", a[0])
+            return
+        txt, title = _fb_card_msg(q, en)
+        _chat_mut(cid, lambda cc: _chat_msg(cc, "card", kind="relation", text=(
+            "Facebook card: %s - waiting for a tap" if en else "carte Facebook : %s - attend un geste") % txt,
+            args={"key": q["key"], "txt": txt, "status": "wait", "t": int(time.time()), "title": title}))
+        _KO._log(cid, "FB_CARD_AGAIN", a[0])
+    else:
+        _KO._log(cid, "FB_UNKNOWN", v[:160])
 
 
 def _fb_last_chat(uid):
@@ -23079,13 +23121,11 @@ def _fb_card_loop():
                     en = (json.load(open(_chat_path(cid), encoding="utf-8")).get("lang") or "fr") == "en"
                 except Exception:
                     pass
-                txt = q.get("en" if en else "fr") or ""
-                title = ("📣 " + ("Facebook customers" if en else "Clientes Facebook")) if q.get("kind") == "consent" else \
-                    ("📣 " + ("A customer for you" if en else "Une cliente pour toi"))
+                txt, title = _fb_card_msg(q, en)
                 _chat_mut(cid, lambda cc, q=q, txt=txt, title=title: _chat_msg(cc, "card", kind="relation", text=(
                     "Facebook card: %s - waiting for a tap" if en else "carte Facebook : %s - attend un geste") % txt,
                     args={"key": q["key"], "txt": txt, "status": "wait", "t": int(time.time()), "title": title}))
-                KF.delivered(q["key"])
+                KF.delivered(q["key"], cid=cid)
         except Exception as e:
             try:
                 _lane_log("FB_CARD_ERR %s" % e)
@@ -26037,6 +26077,11 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                     threading.Thread(target=_team_go, daemon=True).start()
                 else:
                     _KO._log(cid, "TEAM_JOB_REFUSED", "needs <type> | <task>: " + v[:120])
+            elif k == "clients" and v:                 # 2026-12-20 (owner): Facebook customer cards - answer in words, show again
+                try:
+                    _fb_tag(cid, user, uid, v, en)
+                except Exception as _e_f:
+                    _KO._log(cid, "FB_ERROR", str(_e_f)[:200])
             elif k == "reseau" and v:                  # 2026-12-19 (owner): his user network - consent cards, double opt-in
                 try:
                     _net_tag(cid, user, uid, v, en)
