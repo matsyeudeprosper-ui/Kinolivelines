@@ -37,6 +37,36 @@ Each connector may require one-time owner/business authorization and platform ap
 - Pass positive tests with test accounts: correctly scoped content draft/publish (where authorized), inbound inquiry, booking, audit and revocation. Verify end-to-end live action only on authorized assets; record actual capabilities and failures. Observe a 7-day pilot; assess results against real conversions, not synthetic claims.
 - Preserve the existing spending guards, demand/supplier loops, agent capacity limits, consent-based introductions, verified supplier/commission gates, Whop decision and final operational judgement by Kino. No new daily task for Mike except unavoidable one-time setup or genuine authorization blockers.
 
+## 5. Owner-approved positioning, distribution and landing-page content (2026-12-20)
+
+**Priority: NEXT — alongside the acquisition pilot.** Kinoverse should not compete as another general-purpose chatbot. Sell tangible outcomes, not model intelligence or access to a chat interface. Kino is a personal and commercial AI agent ("Rainmaker" as an internal positioning concept): acquire customers and jobs, source providers, connect complementary needs, execute or coordinate work, and continually identify opportunities to grow members' businesses. Muse, Dot and other available tools are teammates, not separate products the customer needs to learn.
+
+### Market focus and offer
+
+- Initial audience: small businesses and independent professionals seeking new customers, alongside the digital jobs Kino can already deliver. Keep the broader concierge and supplier-matching offer for relevant requests; do not promise unverified capabilities or guaranteed sales.
+- Four customer entry points: "Need more customers?", "Need something done?", "Looking for something?", and "Looking for work?". Each must route into the same Kino with a clear, relevant next step. A business should be able to request customer acquisition through Kino alone, without opening social accounts or managing daily campaigns. Obtain the necessary business facts and authorization before acting; only use client-owned accounts if the client explicitly wants and authorizes that optional mode.
+- Demand-first distribution: find genuine buyer requests in permitted public communities and job sources; find relevant business needs and mutually beneficial partnership opportunities; publish useful, approved organic content from authorized channels. Give relevant prospects a direct continuation into Kino chat with context where appropriate. No bulk spam, guessed contacts, group-rule violations, forced account creation, paid prospecting services or paid ads in the initial pilot. Do not treat a shared chat link as identity verification or expose private data to its holder.
+- Market outcomes rather than a list of AI features: appointments and qualified inquiries, completed digital jobs, sourced providers and suitable projects. Use the existing partner pipeline, supplier registry, deal book, agent delegation and consent controls. Respect the current authorization and capacity limits; no new daily work for Mike.
+
+### Landing pages — content refresh before scaling distribution
+
+Apply this value proposition across the main Kinoverse website, relevant service/offer pages, campaign-specific entry pages and onboarding. Audit the existing public copy and implement consistent, uncluttered messaging; preserve current visual identity, functionality, links and navigation unless separately approved. The owner-approved direction for primary English copy is:
+
+- Brand headline: **Kino s'en occupe.**
+- Value proposition: **More customers. More opportunities. Less work.**
+- Descriptor: **Your personal and commercial AI agent.**
+- Supporting line: **Tell Kino what you need. Let him get to work.**
+- Primary CTA: **Meet Kino** / start the relevant conversation.
+- French-facing message: **Besoin de quelque chose ? Kino s'en occupe.** Translate/adapt the offer naturally to existing supported languages; do not restrict acquisition to a country or language.
+
+Use concrete, truthful service examples and a simple how-it-works flow (tell Kino the need → he assesses and proposes the next step → he executes or coordinates within authorization → user receives a result). Disclose Kino's AI identity clearly. Show verified work samples, transparent approved prices and actual case studies when available; never fabricate testimonials, customers, revenue, guarantees or completed work. If an offer is still in pilot, make that clear.
+
+### Commercial model and validation
+
+- Free conversation/initial assessment within the existing free allowance; agreed fixed-price digital work; agreed acquisition fee or success-based fee where measurable; agreed referral commission for brokered work; optional recurring assistance where justified. Confirm terms, authority, payment eligibility, provider availability and verification before commitments. Whop remains the sole approved Kino service payment gateway; no Stripe or PayPal. Do not introduce new prices or payment routes through marketing copy.
+- First validate the customer acquisition offer with a consenting business and a Kinoverse campaign; track actual qualified contacts, replies, booked appointments/orders, completed work, settled revenue, costs and repeat customers. Evaluate a 7-day pilot on real results rather than raw reach or number of posts.
+- Before publishing: review mobile and desktop pages, accurate service coverage/prices, translated copy, working CTAs and chat handoff, privacy and authorization, and no unsupported promises. Record the files changed, screenshots/test results and actual deployment status for review. Landing page changes must not silently expand outreach, permissions or spending.
+
 ## Engineering handoff
 
 Claude: implement in bounded phases. Begin with business identity, credential/asset scope and cross-tenant authorization tests, then organic campaign and inbox flows. Reuse existing coordination and delegated-task infrastructure; Muse and Dot contribute approved business-scoped research/media as their capabilities allow. Report code/test evidence, deployment status, remaining one-time account setup, and real pilot outcomes before claiming autonomy.
