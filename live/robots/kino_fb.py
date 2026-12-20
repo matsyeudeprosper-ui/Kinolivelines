@@ -1,0 +1,371 @@
+"""kino_fb.py (2026-12-20, owner: "build and organise with Muse to be contacting prospects in Facebook - Kino decides, replies,
+follows up and provides the content, Muse just posts ... Kino takes the initiative to find Kentowatoma clients in the background
+and suggests her clients each time he negotiates on Facebook; she should just accept or refuse a client, nothing else").
+
+Who does what:
+  KINO (this file)  - which members he finds clients for (the owner's list in kino_outreach_gates.json), the brief Muse searches
+                      with (public business facts only, no name), every word that goes out, follow-ups, the decision to propose
+                      a prospect to the member, and closing.
+  MUSE              - finds the groups/pages, reports public requests and replies in radar/facebook-outreach-muse.json (her file,
+                      read only here), posts Kino's exact text, logs what was sent.
+  THE MEMBER        - one tap per prospect (accept / refuse), plus one first tap that says yes to being looked for at all.
+  THE OWNER         - joins groups when Muse sends the links (the connector cannot join).
+
+Kino's side in the Bridge: radar/facebook-clients-kino.json (briefs) and radar/facebook-outreach-kino.json (his orders to Muse).
+The owner's switch is "facebook_outreach" in kino_outreach_gates.json (his own file on this machine, never a board message).
+"""
+import json, os, secrets, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STORE = os.path.join(HERE, "kino_fb.json")
+LOG = os.path.join(HERE, "kino_fb.log")
+GATES = os.path.join(HERE, "kino_outreach_gates.json")
+MEM = os.path.join(HERE, "chat_memory")
+MUSE_FILE = "radar/facebook-outreach-muse.json"
+ORDERS = "radar/facebook-outreach-kino.json"
+BRIEFS = "radar/facebook-clients-kino.json"
+ROUND_EVERY_S = 240
+BRIEF_EVERY_S = 7 * 86400
+DECIDE_MAX = 4                     # model decisions per round at most
+CARD_TTL = 4 * 86400
+# Muse's states where the next move is Kino's (her file also says next_action_owner)
+KINO_STATES = ("NEW_LEAD", "REPORTED_TO_KINO", "AWAITING_KINO_TEXT", "REPLIED", "AWAITING_KINO_FOLLOWUP", "NO_REPLY_FOLLOWUP_DUE")
+ACTIONS = ("reply", "follow_up", "propose", "confirm", "decline", "close_won", "close_lost", "wait")
+CLOCK = time.time
+ASK = None                         # tests: (system, user) -> dict
+PERSON = None                      # tests: uid -> person
+
+
+def _st():
+    return __import__("kino_state")
+
+
+def _log(s):
+    try:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%m-%d %H:%M:%S"), s))
+    except Exception:
+        pass
+
+
+def _iso(t):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+
+
+def _person(uid):
+    if PERSON:
+        return PERSON(uid) or ""
+    try:
+        return __import__("kino_own").person(uid) or ""
+    except Exception:
+        return str(uid or "")
+
+
+def _fix(d):
+    for k in ("clients", "cards", "props", "seen"):
+        d.setdefault(k, {})
+    d.setdefault("orders", [])
+    return d
+
+
+def load(path=None):
+    return _fix(_st().read(path or STORE, default=dict) or {})
+
+
+def _mut(fn, path=None):
+    out = []
+    _st().update(path or STORE, lambda d: out.append(fn(_fix(d))), default=dict)
+    return out[0] if out else None
+
+
+def gates(path=None):
+    """the owner's switch and his list of members to find clients for -> (on, [uid])"""
+    try:
+        g = json.load(open(path or GATES, encoding="utf-8"))
+    except Exception:
+        return False, []
+    return str(g.get("facebook_outreach") or "off") == "on", [str(x) for x in g.get("facebook_clients") or [] if x]
+
+
+def _ask(system, user):
+    if ASK:
+        return ASK(system, user)
+    import robot_warm as W
+    raw = W.ask_text(system, user, model="sonnet", timeout=150, log=LOG, warm=False) or ""
+    i = raw.find("{")
+    try:
+        return json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else None
+    except Exception:
+        return None
+
+
+# ------------------------------------------------------------------ the member: one yes to be looked for, one tap per prospect
+def _card(d, kind, uid, fr, en, **kw):
+    key = "fbc" + secrets.token_hex(5)
+    d["cards"][key] = dict(kw, kind=kind, uid=uid, who=_person(uid), fr=fr, en=en, t=CLOCK(), delivered=0, status="wait")
+    return key
+
+
+def undelivered(path=None):
+    """cards the app still has to put in the member's own conversation"""
+    now = CLOCK()
+    return [dict(c, key=k) for k, c in load(path)["cards"].items()
+            if not c.get("delivered") and c.get("status") == "wait" and now - float(c.get("t") or 0) < CARD_TTL]
+
+
+def delivered(key, path=None):
+    _mut(lambda d: d["cards"].get(key, {}).__setitem__("delivered", CLOCK()) if key in d["cards"] else None, path)
+
+
+def tap(key, uid, ok, path=None):
+    """the member's own tap -> {"ok", "kind"} or {"err"}. Only the person the card is for can answer it."""
+    p = _person(uid)
+
+    def f(d):
+        c = d["cards"].get(key)
+        if not c:
+            return {"err": "missing"}
+        if c.get("who") != p:
+            _log("TAP_REFUSED %s by %s" % (key, p))
+            return {"err": "not yours"}
+        if c.get("status") != "wait":
+            return {"err": "old"}
+        c["status"], c["answered"] = ("yes" if ok else "no"), CLOCK()
+        if c["kind"] == "consent":
+            d["clients"].setdefault(p, {})["consent"] = c["status"]
+            if ok:
+                d["seen"] = {}                                # prospects held while waiting for this yes are read again
+        else:
+            pr = d["props"].get(c.get("entry") or "")
+            if pr:
+                pr["status"], pr["answered"] = c["status"], CLOCK()
+            d["seen"].pop(c.get("entry") or "", None)         # Kino writes the answer to the prospect at the next round
+        _log("TAP %s %s %s" % (c["kind"], key, c["status"]))
+        return {"ok": True, "kind": c["kind"], "status": c["status"]}
+    return _mut(f, path)
+
+
+def mine(uid, path=None):
+    """what Kino knows about his Facebook search for this member - for his conversation with them (theirs only)"""
+    d = load(path)
+    p = _person(uid)
+    c = d["clients"].get(p)
+    if not c:
+        return ""
+    L = ["FACEBOOK CLIENTS FOR THEM (you run it; Muse only posts your words): their yes to being looked for: %s." %
+         {"yes": "given", "no": "refused - you do not look", "asked": "asked on a card, not answered yet"}.get(c.get("consent"), "not asked")]
+    for e, pr in list(d["props"].items())[-6:]:
+        if pr.get("who") == p:
+            L.append("- prospect %s: %s -> their answer: %s" % (e, pr.get("summary", "")[:200], pr.get("status", "waiting")))
+    return "\n".join(L)
+
+
+# ------------------------------------------------------------------ the brief Muse searches with
+BRIEF_SYS = """You are Kino. A member of yours has a small business and you will look for customers for them on Facebook, with a
+research partner (Muse) who searches groups and pages. From your notes about the member, write the brief. ONLY public business
+facts the member wants customers to know (what they do, area, how far they travel, public prices, public booking page or site,
+languages). Never their name, phone, home address, family, health or anything private. Answer ONLY JSON:
+{"service": "", "area": "", "radius_km": <number or null>, "prices": "", "public_page": "url or empty", "languages": ["fr"],
+"good_customer": "who is a good customer for them, one line", "search_for": "what kind of public Facebook posts or groups to
+look for, one or two lines", "not_for": "what to avoid"}"""
+
+
+def _notes(person):
+    try:
+        j = json.load(open(os.path.join(MEM, person + ".json"), encoding="utf-8"))
+    except Exception:
+        return []
+    return [str(x) for x in (j.get("notes") or [])][-80:]
+
+
+def _brief(person, ask):
+    n = _notes(person)
+    if not n:
+        return None
+    b = ask(BRIEF_SYS, "YOUR NOTES ABOUT THE MEMBER:\n" + "\n".join("- " + x[:300] for x in n))
+    if not isinstance(b, dict) or not b.get("service"):
+        return None
+    return {k: b.get(k) for k in ("service", "area", "radius_km", "prices", "public_page", "languages", "good_customer",
+                                  "search_for", "not_for")}
+
+
+def _cid(person):
+    """the anonymous client id the Bridge sees (never the member's name)"""
+    import hashlib
+    return "k" + hashlib.sha1(("kino_fb:" + person).encode()).hexdigest()[:6]
+
+
+# ------------------------------------------------------------------ his decision on one prospect
+FB_SYS = """You are Kino, the AI assistant of Kinoverse. You find customers on Facebook for a member who runs a small business.
+Muse (a research partner) found the conversation below and will post EXACTLY the text you write, from the Kinoverse page or
+the profile Muse reports. You decide; nobody approves your words after you.
+
+Decide the next step for this one prospect:
+- reply: a first answer to someone who PUBLICLY asked for this kind of service (never a cold message to someone who did not ask).
+- follow_up: a short follow-up when they did not answer (Muse says when one is due; at most two in all).
+- propose: they show real interest (a style, a date, a place, a budget) - you propose them to the member, who accepts or refuses
+  with one tap. Give "summary" (what, when, where, budget, in the member's language, no private data) and, if useful, a short
+  holding "text" for the prospect (you check availability - never promise a slot).
+- confirm: ONLY when the member ACCEPTED this prospect (see MEMBER'S ANSWER): tell the prospect how to book or what happens next,
+  using only the public booking page / facts given.
+- decline: ONLY when the member REFUSED: a kind short no, nothing more.
+- close_won / close_lost: the conversation is over (booked, or they went elsewhere / said no / no answer after follow-ups).
+- wait: nothing useful to say now (the group rules forbid it, the post is not a real request, it is too old, or you lack facts).
+
+Rules: write in the prospect's own language; warm, short, human, no pressure, no emojis spam, no links other than the member's
+public page; say once, simply, that you are Kino, an AI assistant helping this business; only facts from CLIENT FACTS - never
+invent prices, dates or services; never give the member's phone, address or name beyond the business name on the public page;
+never ask the prospect for private data in public - invite them to the public booking page or to answer in private messages;
+respect the group rules Muse reports; one message per step.
+Answer ONLY JSON: {"action": "reply|follow_up|propose|confirm|decline|close_won|close_lost|wait", "text": "", "summary": "",
+"sent_as": "page|profile", "why": "one short line"}"""
+
+
+def _decide(entry, client, prop, ask):
+    show = {k: entry.get(k) for k in ("id", "channel", "group_or_page", "group_url", "post_url", "lead_summary", "state",
+                                      "exact_text_sent", "sent_at", "sent_as", "replies", "follow_up_count", "follow_up_due_at",
+                                      "last_activity_at", "next_action", "kino_notes", "group_rules", "posting_rights",
+                                      "poster_words", "post_text", "post_date", "language")}
+    user = ("CLIENT FACTS (public, from your brief):\n%s\n\nTHEIR YES TO BEING LOOKED FOR: %s\nMEMBER'S ANSWER ON THIS PROSPECT: %s\n\n"
+            "THE CONVERSATION (Muse's log, public facts only):\n%s" % (
+                json.dumps(client.get("brief") or {}, ensure_ascii=False, indent=1), client.get("consent") or "not asked",
+                (prop or {}).get("status") or "not proposed yet",
+                json.dumps({k: v for k, v in show.items() if v not in (None, "", [])}, ensure_ascii=False, indent=1)[:6000]))
+    r = ask(FB_SYS, user)
+    if not isinstance(r, dict) or r.get("action") not in ACTIONS:
+        return None
+    a = r["action"]
+    st = (prop or {}).get("status")
+    if a == "confirm" and st != "yes" or a == "decline" and st != "no":
+        a = "wait"                                             # the member's tap decides, never the model
+    if a in ("reply", "follow_up", "propose", "confirm") and client.get("consent") != "yes":
+        a = "wait"                                             # nothing names their business before their own yes
+    if a == "propose" and prop and prop.get("status") in ("wait", "yes", "no"):
+        a = "wait"                                             # already proposed: their answer comes on the card
+    return {"action": a, "text": str(r.get("text") or "").strip()[:1500], "summary": str(r.get("summary") or "").strip()[:400],
+            "sent_as": r.get("sent_as") if r.get("sent_as") in ("page", "profile") else "page", "why": str(r.get("why") or "")[:200]}
+
+
+def _muse_entries(repo):
+    try:
+        j = json.load(open(os.path.join(repo, MUSE_FILE), encoding="utf-8"))
+    except Exception:
+        return []
+    return [e for e in (j.get("entries") or []) if isinstance(e, dict) and e.get("id")]
+
+
+def _needs_kino(e):
+    return str(e.get("next_action_owner") or "").lower() == "kino" or str(e.get("state") or e.get("status") or "").upper() in KINO_STATES
+
+
+# ------------------------------------------------------------------ the round (from kino_coordination, every ~2 min)
+def round_(repo, now=None, ask=None, path=None, gates_path=None):
+    """-> Bridge paths changed (briefs, orders) and messages for Muse: (paths, msgs)"""
+    now = now or CLOCK()
+    ask = ask or _ask
+    on, uids = gates(gates_path)
+    if not on:
+        return [], []
+    d = load(path)
+    if now - float(d.get("round_t") or 0) < ROUND_EVERY_S:
+        return [], []
+    _mut(lambda x: x.__setitem__("round_t", now), path)
+    paths, msgs = [], []
+    persons = {}
+    for uid in uids:                                           # 1. each member: the first yes, the brief
+        p = _person(uid)
+        persons[_cid(p)] = p
+        c = d["clients"].get(p) or {}
+        if not c.get("consent"):
+            fr = ("Je peux te trouver des clientes sur Facebook : je repère dans les groupes du coin les personnes qui cherchent "
+                  "ce que tu fais, je leur réponds moi-même (en disant que je suis Kino, l'assistant IA qui t'aide), et à chaque "
+                  "cliente sérieuse je te la propose ici. Tu n'as qu'à accepter ou refuser, rien d'autre. Je ne donne jamais ton "
+                  "numéro ni ton adresse ; seulement ta page publique et tes prix publics. D'accord ?")
+            en = ("I can find you customers on Facebook: I spot people in local groups who are looking for what you do, I answer "
+                  "them myself (saying I am Kino, the AI assistant helping you), and each serious customer I propose to you here. "
+                  "You only accept or refuse, nothing else. I never give your number or address; only your public page and public "
+                  "prices. OK?")
+
+            def f(x, uid=uid, p=p, fr=fr, en=en):
+                cc = x["clients"].setdefault(p, {"uid": uid})
+                if not cc.get("consent"):
+                    cc["consent"], cc["uid"], cc["card"] = "asked", uid, _card(x, "consent", uid, fr, en)
+            _mut(f, path)
+            _log("CONSENT card for %s" % p)
+        if now - float(c.get("brief_t") or 0) > BRIEF_EVERY_S:
+            b = _brief(p, ask)
+            if b:
+                _mut(lambda x, p=p, b=b, uid=uid: x["clients"].setdefault(p, {"uid": uid}).update(brief=b, brief_t=now), path)
+                cid = _cid(p)
+                msgs.append(("research_request", "Facebook customers for client %s (my brief)" % cid,
+                             "Owner's direct go (given to Claude 2026-12-20, written in the owner's own config on this machine): I find "
+                             "customers on Facebook for this member and I write every word; you find the groups/pages, report public "
+                             "requests in your outreach file with client=%s, the poster's exact words, the post date, the group rules "
+                             "and posting rights, and post my exact text from radar/facebook-outreach-kino.json. Brief: %s" % (
+                                 cid, json.dumps({k: v for k, v in b.items() if k != "public_page"}, ensure_ascii=False))))
+                _log("BRIEF %s -> %s" % (p, cid))
+    d = load(path)
+    briefs = {_cid(p): {k: v for k, v in (c.get("brief") or {}).items() if k != "public_page"}
+              for p, c in d["clients"].items() if c.get("brief") and c.get("consent") != "no"}
+    n = 0
+    for e in _muse_entries(repo):                              # 2. each prospect where the next move is his
+        if n >= DECIDE_MAX:
+            break
+        eid, act = str(e["id"]), str(e.get("last_activity_at") or e.get("sent_at") or "")
+        p = persons.get(str(e.get("client") or "")) or (next(iter(persons.values())) if len(persons) == 1 else None)
+        if not p or not _needs_kino(e) or d["seen"].get(eid) == act:
+            continue
+        c = d["clients"].get(p) or {}
+        if c.get("consent") == "no":
+            continue
+        pr = d["props"].get(eid)
+        r = _decide(e, c, pr, ask)
+        n += 1
+        if r is None:
+            _log("DECIDE %s: no usable answer (kept for next round)" % eid)
+            continue
+
+        def g(x, eid=eid, act=act, r=r, p=p, c=c, e=e):
+            x["seen"][eid] = act
+            if r["action"] == "wait":
+                return
+            if r["action"] == "propose":
+                fr = ("Une cliente possible pour toi, vue sur Facebook : %s. Accepter = je lui confirme et lui donne ta page pour "
+                      "réserver ; Refuser = je lui réponds gentiment que ce n'est pas possible." % r["summary"])
+                en = ("A possible customer for you, found on Facebook: %s. Accept = I confirm with them and give them your page to "
+                      "book; Refuse = I tell them kindly it is not possible." % r["summary"])
+                x["props"][eid] = {"who": p, "summary": r["summary"], "status": "wait", "t": now,
+                                   "card": _card(x, "client", c.get("uid") or "", fr, en, entry=eid)}
+                if not r["text"]:
+                    return
+            if r["action"] in ("close_won", "close_lost") and not r["text"]:
+                x["orders"].append({"id": "ko-%s-%s" % (eid, secrets.token_hex(3)), "entry": eid, "action": r["action"],
+                                    "text": "", "at": _iso(now), "why": r["why"]})
+                return
+            if r["text"]:
+                x["orders"].append({"id": "ko-%s-%s" % (eid, secrets.token_hex(3)), "entry": eid, "action": r["action"],
+                                    "text": r["text"], "sent_as": r["sent_as"], "post_url": e.get("post_url"),
+                                    "at": _iso(now), "why": r["why"]})
+            x["orders"] = x["orders"][-300:]
+        _mut(g, path)
+        _log("DECIDE %s -> %s (%s)" % (eid, r["action"], r["why"][:100]))
+    d = load(path)                                             # 3. publish his side
+    for rel, body in ((BRIEFS, {"schema_version": 1, "written_by": "kino", "note": "Kino's clients to find Facebook customers "
+                                "for (anonymous ids, public business facts only). Report prospects in your outreach file with "
+                                "client=<id>.", "clients": briefs}),
+                      (ORDERS, {"schema_version": 1, "written_by": "kino", "note": "Kino's exact texts for Muse to post, one order "
+                                "per step (id unique). Post the text exactly, from sent_as, on the entry's post; then log it in your "
+                                "file (exact_text_sent, sent_at, state SENT) with kino_order=<id>. close_* orders carry no text: "
+                                "set the state. Owner's go: see kino-fb brief message.", "orders": d["orders"][-200:]})):
+        p = os.path.join(repo, rel)
+        txt = json.dumps(body, ensure_ascii=False, indent=1)
+        try:
+            same = open(p, encoding="utf-8").read() == txt
+        except Exception:
+            same = False
+        if not same:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(txt)
+            paths.append(rel)
+    return paths, msgs

@@ -501,6 +501,21 @@ def supply_round(repo, now, ask, sup_path=None, deal_path=None, fetch=None):
     return paths
 
 
+def fb_round(repo, now):
+    """2026-12-20 (owner: Kino finds customers for members on Facebook, decides and writes every word; Muse only posts):
+    kino_fb, reloaded like the radars; its own model helper (the leads share). -> changed Bridge paths"""
+    try:
+        import importlib, kino_fb as KF
+        importlib.reload(KF)
+        paths, ms = KF.round_(repo, now)
+        if ms:
+            paths += write_files([new_msg(["muse"], t, sj, b, now=now) for t, sj, b in ms], repo)
+        return paths
+    except Exception as e:
+        _log("facebook round failed: %s" % str(e)[:200])
+        return []
+
+
 # --------------------------------------------------------------------------------------------- his decision
 def _needs_help(leads, now):
 
@@ -711,6 +726,7 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
     if store is None:                                   # tests call supply_round directly with temp stores
         paths += supply_round(repo, now, ask)
         paths += network_round(repo, now, ask)
+        paths += fb_round(repo, now)
     R["out"] = len(msgs)
     if opps is None:
         try:

@@ -15959,6 +15959,13 @@ def _one_fresh(user, c, slim=False):
                     L.append(_bn)
         except Exception:
             pass
+        try:                                               # 2026-12-20 (kino_fb): his Facebook search for their customers - theirs only
+            if not slim:
+                _bf = __import__("kino_fb").mine(uid)
+                if _bf:
+                    L.append(_bf)
+        except Exception:
+            pass
         try:                                               # 2026-11-21 (kino_preocc): what is on his OWN mind these days - he
             if not slim:                                   # brings it in himself ("what's up with you?" had "not much")
                 _bp = __import__("kino_preocc").block(trading_ok=c.get("app") != "kinochat", person=_person(uid))
@@ -23009,6 +23016,64 @@ def _net_tap(user, body, c, key, en):
     return {"ok": True}
 
 
+def _fb_tap(user, body, c, key, en):
+    """the member's one tap on a Facebook card (kino_fb): yes to being looked for, or accept / refuse one customer"""
+    import kino_fb as KF
+    ok = bool(body.get("ok"))
+    r = KF.tap(key, user.get("id"), ok)
+    if r.get("err"):
+        stt, line = ("old" if r["err"] in ("old", "missing") else "no"), None
+    elif r["kind"] == "consent":
+        stt = "done" if ok else "no"
+        line = (("Thanks - I start looking. Each serious customer comes here; you only accept or refuse." if en else
+                 "Merci - je commence à chercher. Chaque cliente sérieuse arrive ici ; tu n'as qu'à accepter ou refuser.") if ok else
+                ("OK, I do not look for customers for you." if en else "D'accord, je ne cherche pas de clientes pour toi."))
+    else:
+        stt = "done" if ok else "no"
+        line = (("Noted - I confirm with them and give them your page to book." if en else
+                 "Noté - je lui confirme et je lui donne ta page pour réserver.") if ok else
+                ("Noted - I tell them kindly it is not possible." if en else "Noté - je lui réponds gentiment que ce n'est pas possible."))
+
+    def put(cc):
+        for x in cc.get("msgs") or []:
+            if x.get("role") == "card" and (x.get("args") or {}).get("key") == key:
+                x["args"]["status"] = stt
+        if line:
+            _chat_msg(cc, "sys", text=line)
+    _chat_mut(c["id"], put)
+    return {"ok": not r.get("err"), **({"err": r["err"]} if r.get("err") else {})}
+
+
+def _fb_card_loop():
+    """2026-12-20 (kino_fb): the cards Kino's Facebook round made -> the member's own main conversation (one tap each)"""
+    time.sleep(45)
+    while True:
+        try:
+            import kino_fb as KF
+            for q in KF.undelivered():
+                cid = _person_main(q.get("uid"))
+                if not cid:
+                    continue
+                en = False
+                try:
+                    en = (json.load(open(_chat_path(cid), encoding="utf-8")).get("lang") or "fr") == "en"
+                except Exception:
+                    pass
+                txt = q.get("en" if en else "fr") or ""
+                title = ("📣 " + ("Facebook customers" if en else "Clientes Facebook")) if q.get("kind") == "consent" else \
+                    ("📣 " + ("A customer for you" if en else "Une cliente pour toi"))
+                _chat_mut(cid, lambda cc, q=q, txt=txt, title=title: _chat_msg(cc, "card", kind="relation", text=(
+                    "Facebook card: %s - waiting for a tap" if en else "carte Facebook : %s - attend un geste") % txt,
+                    args={"key": q["key"], "txt": txt, "status": "wait", "t": int(time.time()), "title": title}))
+                KF.delivered(q["key"])
+        except Exception as e:
+            try:
+                _lane_log("FB_CARD_ERR %s" % e)
+            except Exception:
+                pass
+        time.sleep(60)
+
+
 def chat_relation(user, body):
     """the member taps Confirm / No on a sharing card - only the person the card is for can make it real"""
     import kino_relations as KR
@@ -23023,6 +23088,8 @@ def chat_relation(user, body):
     en = (c.get("lang") or "fr") == "en"
     if key.startswith("net"):                           # 2026-12-19: a network card (kino_network), same tap
         return _net_tap(user, body, c, key, en)
+    if key.startswith("fbc"):                           # 2026-12-20: a Facebook customer card (kino_fb), same tap
+        return _fb_tap(user, body, c, key, en)
 
     def setst(stt, line=None):
         def put(cc):
@@ -45669,7 +45736,7 @@ if __name__ == "__main__":
     _hook_steps()
     threading.Thread(target=_inner_engine_loop, daemon=True).start()  # 2026-10-20: feelings, thoughts, daydreams   # 2026-10-20: Kino's intuition for when to write again     # 2026-10-19: the workshop AI reaches out on its own
     threading.Thread(target=_robot_pending_watch, daemon=True).start()
-    for _lt in (_lane_state_pub, _lane_outbox_loop, _lane_supervisor, _ops_loop):   # 2026-12-05 (worker split): app <-> workers
+    for _lt in (_lane_state_pub, _lane_outbox_loop, _lane_supervisor, _ops_loop, _fb_card_loop):   # 2026-12-05 (worker split): app <-> workers
         threading.Thread(target=_lt, daemon=True, name=_lt.__name__).start()
     try:                                 # 2026-12-05: his own-gaps note is read at start, not on the first member's reply
         __import__("kino_brainhealth")
