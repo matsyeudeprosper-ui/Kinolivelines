@@ -190,6 +190,12 @@ def elsewhere(uid, n=14):
         pass
     for key in keys_of(uid):
         try:
+            if key.startswith("fb:"):                   # 12-20: the link Kino gave someone on Facebook
+                import kino_fb
+                t = kino_fb.thread_for(key[3:])
+                if t:
+                    out.append(t)
+                continue
             if key.startswith(("telegram:", "whatsapp:")):
                 import kino_clients as KC
                 tg = key.split(":", 1)[1] if key.startswith("telegram:") else "wa:" + key.split(":", 1)[1]

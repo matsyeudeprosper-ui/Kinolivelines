@@ -50,6 +50,39 @@ SOCIAL = ("facebook.com", "fb.com", "instagram.com", "tiktok.com", "m.facebook.c
 DL = None                          # tests: the delegation module stand-in
 SUP_PATH = None                    # tests: the supplier registry
 DEAL_PATH = None                   # tests: the deal book
+CHATLINK = None                    # tests: the personal Kino Chat link maker
+
+
+def _chat_link(eid):
+    """this Facebook person's own Kino Chat link (owner 12-20: "if the user comes to the Kino chat, will he recognise him?")"""
+    try:
+        if CHATLINK is not None:
+            return CHATLINK(eid)
+        import kino_chatapp as KCA
+        return KCA.invite_link("fb:" + eid)
+    except Exception:
+        return ""
+
+
+def thread_for(eid, path=None):
+    """for Kino Chat: someone came in through the link given on Facebook -> what Kino knows of that thread (public facts)"""
+    d = load(path)
+    t = (d.get("threads") or {}).get(eid)
+    if not t:
+        return ""
+    mine_ = [o for o in d["orders"] if o.get("entry") == eid and o.get("text") and not o.get("void")]
+    pub = any(o.get("chat_link") and o.get("channel") != "message" for o in mine_)
+    L = ["THIS PERSON CAME THROUGH THE KINO CHAT LINK YOU GAVE ON FACEBOOK (%s). %s" % (
+        t.get("where") or "a Facebook post",
+        "You left that link in a PUBLIC comment: it is probably the person of that post, but anyone could have clicked it - "
+        "find out gently who they are before talking as if you know them." if pub else
+        "You gave it in a private message: this is that person."),
+        "THE POST: %s" % json.dumps({k: v for k, v in t.items() if k != "where" and v not in (None, "", [])},
+                                    ensure_ascii=False)[:1500]]
+    for o in mine_[-3:]:
+        L.append("- what you wrote them (%s, %s): \"%s\"" % (o.get("at", "")[:16], "private message" if o.get("channel") ==
+                                                                  "message" else "public comment", o["text"][:500]))
+    return "\n".join(L)
 
 
 def _st():
@@ -400,7 +433,7 @@ def _open_orders(orders, entry):
             and o.get("id") not in gone]
 
 
-def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=None):
+def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=None, link=""):
     show = {k: entry.get(k) for k in ("id", "channel", "group_or_page", "group_url", "post_url", "lead_summary", "state",
                                       "exact_text_sent", "sent_at", "sent_as", "replies", "follow_up_count", "follow_up_due_at",
                                       "last_activity_at", "next_action", "kino_notes", "group_rules", "posting_rights",
@@ -431,6 +464,9 @@ def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=No
                  "why = it stands. A new text REPLACES the last of them (it becomes void)." % json.dumps(
                      [{k: o.get(k) for k in ("id", "at", "action", "channel", "sent_as", "text", "why")} for o in open_orders[-2:]],
                      ensure_ascii=False)[:2500])
+    if link:
+        user += ("\n\nTHIS PERSON'S OWN KINO CHAT LINK: %s - when you invite them to talk to you, give this one rather than the "
+                 "bare site: if they come through it you will know who they are and this thread." % link)
     if biz:
         user += ("\n\n(To a business: a private message; a public comment only under THEIR OWN post and only when Muse says a "
                  "private message cannot reach them.)")
@@ -763,7 +799,7 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
         pr = d["props"].get(eid)
         r = _decide(e, c, pr, ask, members=[cc.get("brief") or {} for q, cc in d["clients"].items()
                                             if q != HOUSE and cc.get("brief") and cc.get("consent") == "yes"], partner=prec,
-                    open_orders=_open_orders(d["orders"], e))
+                    open_orders=_open_orders(d["orders"], e), link=_chat_link(eid))
         n += 1
         if r is None:
             _log("DECIDE %s: no usable answer (kept for next round)" % eid)
@@ -776,6 +812,10 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
         def g(x, eid=eid, act=act, r=r, p=p, c=c, e=e):
             nonlocal want
             x["seen"][eid] = act
+            x.setdefault("threads", {})[eid] = {               # public facts, for the day they come to Kino Chat
+                "where": str(e.get("group_or_page") or "")[:120], "post_url": e.get("post_url"),
+                "lead": str(e.get("lead_summary") or "")[:300], "post": str(e.get("post_text") or e.get("poster_words") or "")[:600],
+                "offer": str(e.get("offer_words") or "")[:300], "replies": (e.get("replies") or [])[-4:]}
             if piped:                                          # the business stays in his pipeline, whatever he decided now
                 rec = x["partners"].setdefault(eid, {"first": now, "verdicts": [], "evidence": [], "research_n": 0})
                 rec.update(name=str(e.get("business") or e.get("group_or_page") or "")[:120],
@@ -829,6 +869,7 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                     old[-1]["void"] = True                     # one standing order per post: the new one replaces it
                 x["orders"].append({"id": "ko-%s-%s" % (eid, secrets.token_hex(3)), "entry": eid, "action": r["action"],
                                     "replaces": old[-1]["id"] if old else "",
+                                    "chat_link": "/kinochat?k=" in r["text"],
                                     "text": r["text"], "sent_as": r["sent_as"], "post_url": e.get("post_url"),
                                     "photo": r.get("photo") or "", "channel": r.get("channel") or "comment",
                                     "at": _iso(now), "why": r["why"]})

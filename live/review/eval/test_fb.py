@@ -40,6 +40,7 @@ def ask(system, user):
 
 
 KF.ASK = ask
+KF.CHATLINK = lambda eid: "https://chat.example.test/kinochat?k=T" + eid    # never the live links file
 
 
 def sent(orders):
@@ -144,6 +145,21 @@ muse([{"id": "fb1", "client": cid, "state": "SENT", "kino_order": o[-1]["id"], "
 NEXT.update(action="follow_up", text="Merci !", why="after sent")
 rnd()
 check("an order Muse logged as sent is not voided by the next one", not KF.load(store)["orders"][-1]["replaces"])
+# 12-20 owner: "if the user comes to the Kino chat, will he recognise him?" - a personal link per Facebook person
+check("his prompt carries this person's own Kino Chat link", "kinochat?k=Tfb1" in CALLS[-1][1])
+muse([{"id": "fb1", "client": cid, "state": "REPLIED", "next_action_owner": "kino", "post_text": "Qui fait des tresses ?",
+       "last_activity_at": "2026-12-20T02:50:00Z"}])
+NEXT.update(action="follow_up", text="On en parle ici : https://chat.example.test/kinochat?k=Tfb1", channel="comment", why="x")
+rnd()
+o = KF.load(store)["orders"]
+check("an order giving the link is marked chat_link", o[-1].get("chat_link") is True)
+th = KF.thread_for("fb1", store)
+check("Kino Chat: the thread is known, with what he wrote", "Qui fait des tresses" in th and "kinochat?k=Tfb1" in th)
+check("Kino Chat: link from a public comment -> probably them, check gently", "PUBLIC comment" in th)
+KF._mut(lambda d: d["orders"][-1].update(channel="message"), store)
+check("Kino Chat: link from a private message -> this is that person", "private message: this is that person" in KF.thread_for("fb1", store))
+check("Kino Chat: an unknown Facebook entry gives nothing", KF.thread_for("nope", store) == "")
+NEXT.update(channel="")
 check("mine(): her conversation knows the prospect and her answer", "yes" in KF.mine("kctestfb1", store) and "fb1" in KF.mine("kctestfb1", store))
 check("mine(): another member sees nothing", KF.mine("kctestother", store) == "")
 
