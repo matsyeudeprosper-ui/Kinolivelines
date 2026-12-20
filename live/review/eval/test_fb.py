@@ -122,6 +122,54 @@ check("after her accept: the confirmation is ordered", o[-1]["action"] == "confi
 check("mine(): her conversation knows the prospect and her answer", "yes" in KF.mine("kctestfb1", store) and "fb1" in KF.mine("kctestfb1", store))
 check("mine(): another member sees nothing", KF.mine("kctestother", store) == "")
 
+# Kino spots on his own who needs customers (several clients at once)
+KF.USERS = os.path.join(tmp, "users.json")
+json.dump([{"id": "kctestfb1"}, {"id": "memberbaker"}, {"id": "memberchat"}, {"id": "kino"}, {"id": "kctestzzz"}], open(KF.USERS, "w"))
+KF.PERSON = lambda uid: uid
+for who, notes in (("memberbaker", ["Bakes wedding cakes at home, sells to order.", "Wants more orders this winter.", "Area: Testtown."]),
+                   ("memberchat", ["Likes films.", "Talks about her cat.", "Works as a nurse in a hospital."])):
+    json.dump({"notes": notes}, open(os.path.join(KF.MEM, who + ".json"), "w"))
+check("members(): never tests, the owner or system chats", sorted(KF.members()) == ["memberbaker", "memberchat"])
+JUDGED = []
+
+
+def ask2(system, user):
+    if system == KF.DETECT_SYS:
+        JUDGED.append(user)
+        return {"needs": "cakes" in user, "why": "sells cakes to order" if "cakes" in user else "no business"}
+    return ask(system, user)
+
+
+KF.ASK = ask2
+paths, msgs = rnd()
+d = KF.load(store)
+check("he judged both members himself", len(JUDGED) == 2)
+check("the baker is taken on by Kino (nobody asked)", d["clients"].get("memberbaker", {}).get("by") == "kino")
+check("the baker gets her consent card", any(c["kind"] == "consent" and c["who"] == "memberbaker" for c in d["cards"].values()))
+check("the nurse who only chats is left alone", "memberchat" not in d["clients"])
+check("a second brief goes to Muse under its own id", any(KF._cid("memberbaker") in m[2] for m in msgs))
+check("both clients in the briefs file", {KF._cid("kctestfb1"), KF._cid("memberbaker")} <= set(json.load(open(os.path.join(repo, KF.BRIEFS)))["clients"]))
+rnd()
+check("same notes: not judged again", len(JUDGED) == 2)
+json.dump({"notes": ["Likes films.", "Talks about her cat.", "Works as a nurse.", "Starting to sell her cakes too."]},
+          open(os.path.join(KF.MEM, "memberchat.json"), "w"))
+T[0] += KF.DETECT_EVERY_S
+rnd()
+check("notes changed + a day later: judged again, and now taken on", len(JUDGED) == 3 and KF.load(store)["clients"]["memberchat"]["by"] == "kino")
+bk = next(k for k, c in KF.load(store)["cards"].items() if c["kind"] == "consent" and c["who"] == "memberbaker")
+KF.tap(bk, "memberbaker", False, store)
+T[0] += KF.DETECT_EVERY_S
+paths, msgs = rnd()
+check("her no is final: no new card, no brief", sum(1 for c in KF.load(store)["cards"].values() if c["who"] == "memberbaker") == 1
+      and KF._cid("memberbaker") not in json.load(open(os.path.join(repo, KF.BRIEFS)))["clients"])
+# a prospect tagged for one client is decided with THAT client's facts
+muse([{"id": "fb9", "client": KF._cid("memberchat"), "state": "REPORTED_TO_KINO", "next_action_owner": "kino", "last_activity_at": "x"}])
+KF._mut(lambda d: d["clients"]["memberchat"].update(consent="yes", brief={"service": "cakes"}), store)
+NEXT.clear(); NEXT.update(action="reply", text="Bonjour, je suis Kino...", why="x")
+n0 = len(CALLS)
+rnd()
+check("each prospect is matched to its own client", '"cakes"' in CALLS[-1][1] and "braids" not in CALLS[-1][1])
+
 # lane: his Facebook talk is the leads share
 import kino_spend_guard as SG
 check("lane: kino_fb = leads", SG.lane_of("kino_fb:_ask", "kino_fb.log") == "leads")

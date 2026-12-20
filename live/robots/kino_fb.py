@@ -258,6 +258,72 @@ def _needs_kino(e):
     return str(e.get("next_action_owner") or "").lower() == "kino" or str(e.get("state") or e.get("status") or "").upper() in KINO_STATES
 
 
+# ------------------------------------------------------------------ Kino spots who needs customers (nobody has to ask)
+USERS = os.path.join(os.path.dirname(HERE), "owl_nest_users.json")
+NOT_MEMBERS = ("kino", "std", "bos", "expenses", "fresh", "infinity", "pekos")   # owner + system chats
+DETECT_EVERY_S = 86400
+DETECT_MAX = 2                     # members judged per round at most
+DETECT_SYS = """You are Kino. You can find customers on Facebook for a member who sells something (a craft, a service, a small
+shop, freelance work, a local trade): you spot public posts of people looking for exactly that, answer them yourself, and
+propose each serious one to the member, who only accepts or refuses. From your notes about this member, judge whether this
+would really help them NOW: do they offer something people could buy or book, and would more customers be welcome (not
+already overbooked, not a hobby they do not sell, not someone who said no to this kind of help)? Do not stretch: a member who
+only chats with you, or only mentions a job as an employee, is "no". Answer ONLY JSON: {"needs": true|false, "why": "one short line"}"""
+
+
+def members():
+    """real members (never tests, the owner or system chats) -> [uid]"""
+    try:
+        us = json.load(open(USERS, encoding="utf-8"))
+    except Exception:
+        return []
+    out = []
+    for u in us if isinstance(us, list) else []:
+        uid = str((u or {}).get("id") or "")
+        if uid and not uid.startswith("kctest") and uid not in NOT_MEMBERS and _person(uid) not in NOT_MEMBERS:
+            out.append(uid)
+    return out
+
+
+def detect(now, ask, path=None):
+    """Kino's own judgement, member by member (notes changed or a day passed): who would gain from customers found on
+    Facebook. -> the uids he chose (they then get the one consent card; a no on that card is final)."""
+    import hashlib
+    d = load(path)
+    seen = d.setdefault("detect", {})
+    chosen, n = [], 0
+    for uid in members():
+        p = _person(uid)
+        c = d["clients"].get(p) or {}
+        if c.get("by") in ("owner", "kino") or c.get("consent"):
+            if c.get("by") == "kino" and c.get("consent") != "no":
+                chosen.append(uid)
+            continue
+        notes = _notes(p)
+        if len(notes) < 3:
+            continue
+        h = hashlib.sha1("\n".join(notes).encode("utf-8")).hexdigest()[:12]
+        old = seen.get(p) or {}
+        if old.get("h") == h or now - float(old.get("t") or 0) < DETECT_EVERY_S:
+            continue
+        if n >= DETECT_MAX:
+            break
+        n += 1
+        r = ask(DETECT_SYS, "YOUR NOTES ABOUT THE MEMBER:\n" + "\n".join("- " + x[:300] for x in notes))
+        yes = isinstance(r, dict) and r.get("needs") is True
+        why = str((r or {}).get("why") or "")[:200] if isinstance(r, dict) else ""
+
+        def f(x, p=p, uid=uid, h=h, yes=yes, why=why):
+            x.setdefault("detect", {})[p] = {"h": h, "t": now, "needs": yes, "why": why}
+            if yes:
+                x["clients"].setdefault(p, {}).update(uid=uid, by="kino", why=why)
+        _mut(f, path)
+        _log("DETECT %s -> %s (%s)" % (p, "needs" if yes else "no", why[:100]))
+        if yes:
+            chosen.append(uid)
+    return chosen
+
+
 # ------------------------------------------------------------------ the round (from kino_coordination, every ~2 min)
 def round_(repo, now=None, ask=None, path=None, gates_path=None):
     """-> Bridge paths changed (briefs, orders) and messages for Muse: (paths, msgs)"""
@@ -271,15 +337,17 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
         return [], []
     _mut(lambda x: x.__setitem__("round_t", now), path)
     paths, msgs = [], []
+    uids = list(dict.fromkeys(uids + detect(now, ask, path)))   # the owner's names + the members Kino spotted himself
+    d = load(path)
     persons = {}
     for uid in uids:                                           # 1. each member: the first yes, the brief
         p = _person(uid)
         persons[_cid(p)] = p
         c = d["clients"].get(p) or {}
         if not c.get("consent"):
-            fr = ("Je peux te trouver des clientes sur Facebook : je repère dans les groupes du coin les personnes qui cherchent "
+            fr = ("Je peux te trouver des clients sur Facebook : je repère dans les groupes du coin les personnes qui cherchent "
                   "ce que tu fais, je leur réponds moi-même (en disant que je suis Kino, l'assistant IA qui t'aide), et à chaque "
-                  "cliente sérieuse je te la propose ici. Tu n'as qu'à accepter ou refuser, rien d'autre. Je ne donne jamais ton "
+                  "client sérieux je te le propose ici. Tu n'as qu'à accepter ou refuser, rien d'autre. Je ne donne jamais ton "
                   "numéro ni ton adresse ; seulement ta page publique et tes prix publics. D'accord ?")
             en = ("I can find you customers on Facebook: I spot people in local groups who are looking for what you do, I answer "
                   "them myself (saying I am Kino, the AI assistant helping you), and each serious customer I propose to you here. "
@@ -330,7 +398,7 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
             if r["action"] == "wait":
                 return
             if r["action"] == "propose":
-                fr = ("Une cliente possible pour toi, vue sur Facebook : %s. Accepter = je lui confirme et lui donne ta page pour "
+                fr = ("Un client possible pour toi, vu sur Facebook : %s. Accepter = je lui confirme et lui donne ta page pour "
                       "réserver ; Refuser = je lui réponds gentiment que ce n'est pas possible." % r["summary"])
                 en = ("A possible customer for you, found on Facebook: %s. Accept = I confirm with them and give them your page to "
                       "book; Refuse = I tell them kindly it is not possible." % r["summary"])
