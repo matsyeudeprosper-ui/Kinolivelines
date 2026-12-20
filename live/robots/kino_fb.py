@@ -284,7 +284,10 @@ there, their tone and what the others offered) and use your judgement: match the
 level, and be the answer the asker remembers - speak to their real concern (what they showed, their date, their place, their
 worry), and show proof when it helps: a picture of real work from the business's public page ("photo": which one, Muse attaches
 it) or the public page itself, when the group allows. A busy thread is not lost if you can stand out; a late copy of what ten
-others already said is noise."""
+others already said is noise.
+PRIVATE MESSAGES (owner, 12-20): you may also write the person who asked in private ("channel": "message") instead of, or
+after, a public comment - when it serves them better (details, a photo set, a quick yes) and the group does not forbid it
+(some groups ban private solicitation: then never). One private message per step, like a comment; no pressure."""
 
 
 FB_SYS = """You are Kino, the AI assistant of Kinoverse. You find customers on Facebook for a member who runs a small business.
@@ -310,7 +313,7 @@ never ask the prospect for private data in public - invite them to the public bo
 respect the group rules Muse reports; one message per step.
 """ + FB_STYLE + """
 Answer ONLY JSON: {"action": "reply|follow_up|propose|confirm|decline|close_won|close_lost|wait", "text": "", "summary": "",
-"sent_as": "page|profile", "photo": "which public picture to attach, or empty", "why": "one short line"}"""
+"sent_as": "page|profile", "channel": "comment|message", "photo": "which public picture to attach, or empty", "why": "one short line"}"""
 
 
 HOUSE_SYS = """You are Kino, the AI assistant of Kinoverse. Here you find customers on Facebook for KINOVERSE ITSELF (your own
@@ -385,7 +388,7 @@ def _decide(entry, client, prop, ask, members=None):
     return {"action": a, "text": str(r.get("text") or "").strip()[:1500], "summary": str(r.get("summary") or "").strip()[:400],
             "sent_as": r.get("sent_as") if r.get("sent_as") in ("page", "profile") else "page",
             "photo": str(r.get("photo") or "").strip()[:300],
-            "channel": "message" if biz or r.get("channel") == "message" and house else "comment", "why": str(r.get("why") or "")[:200]}
+            "channel": "message" if biz or r.get("channel") == "message" else "comment", "why": str(r.get("why") or "")[:200]}
 
 
 def _muse_entries(repo):
