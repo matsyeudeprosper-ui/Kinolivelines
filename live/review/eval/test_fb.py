@@ -339,6 +339,12 @@ check("pipeline: a watch is not judged again before its date", len(CALLS) == n0)
 T[0] += 6 * 86400
 rnd()
 check("pipeline: after the date he looks again", any("fb-p-2" in c[1] for c in CALLS[n0:]))
+# a seller Muse did not tag: his own reading (a road + a stage) puts it in the pipeline; a plain lead never
+muse([{"id": "fb-p-3", "client": hid, "state": "REPORTED_TO_KINO", "post_text": "I build sites", "last_activity_at": "r1"},
+      {"id": "fb-p-4", "client": hid, "state": "REPORTED_TO_KINO", "post_text": "need a logo", "last_activity_at": "r1"}])
+NEXT.clear(); NEXT.update(action="wait", track="partner", stage="watch", recheck_days=3, why="a seller, later")
+rnd()
+check("pipeline: his own reading of an untagged seller counts", (KF.load(store)["partners"].get("fb-p-3") or {}).get("stage") == "watch")
 KF.DL = None
 
 # lane: his Facebook talk is the leads share

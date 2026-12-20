@@ -729,12 +729,12 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
         prec = d["partners"].get(eid)
         biz = str(e.get("kind") or "").lower() == "business"
         fresh = _needs_kino(e) and d["seen"].get(eid) != act
-        if not p or not (fresh or biz and partner_due(prec, now)):
+        if not p or not (fresh or (biz or prec) and partner_due(prec, now)):
             continue
         c = d["clients"].get(p) or {}
         if c.get("consent") == "no":
             continue
-        if biz and prec and prec.get("job_open") and not fresh:
+        if prec and prec.get("job_open") and not fresh:
             continue                                           # his question is still with Muse/Dot
         pr = d["props"].get(eid)
         r = _decide(e, c, pr, ask, members=[cc.get("brief") or {} for q, cc in d["clients"].items()
@@ -744,7 +744,8 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
             _log("DECIDE %s: no usable answer (kept for next round)" % eid)
             continue
 
-        piped = biz and c.get("house") and c.get("business")
+        # a business = Muse's kind, or his own reading (he gave it a road and a stage) - never a word match
+        piped = bool(c.get("house") and c.get("business") and (biz or prec or r.get("stage") and r.get("track")))
         want = ""
 
         def g(x, eid=eid, act=act, r=r, p=p, c=c, e=e):
