@@ -185,6 +185,53 @@ check("an answer in words counts like the button", r.get("status") == "yes" and 
 check("mine(): the answer shows as given by words", "by words" in KF.mine("memberwords", store))
 check("card(): an answered card is not shown again", KF.card("fbcwords1", "memberwords", store) is None)
 
+# 2026-12-20 (owner): Kinoverse itself is a client - warm leads for its own services and for anything a provider can do
+KF.CATALOGUE = lambda: "YOUR SERVICES: website 59 EUR; flyer 10 EUR"
+KF.PERSON = lambda uid: {"kctestfb1": "kctestfb1", "kctestother": "kctestother", "kino": "kino"}.get(uid, uid)
+HB = []
+_old_ask = ask
+
+
+def ask_h(system, user):
+    if system == KF.HOUSE_BRIEF_SYS:
+        HB.append(user)
+        return {"service": "websites, flyers, and a provider for other needs", "area": "worldwide", "prices": "site 59 EUR",
+                "languages": ["fr", "en"], "good_customer": "x", "search_for": "y", "not_for": "z"}
+    return _old_ask(system, user)
+
+
+KF.ASK = ask_h
+g = json.load(open(gates))
+json.dump(dict(g, facebook_outreach="on", facebook_house="off"), open(gates, "w"))
+rnd()
+check("house: off by default, no Kinoverse client", "kinoverse" not in KF.load(store)["clients"])
+json.dump(dict(g, facebook_outreach="on", facebook_house="on"), open(gates, "w"))
+paths, msgs = rnd()
+hc = KF.load(store)["clients"].get("kinoverse") or {}
+hid = KF._cid("kinoverse")
+check("house: the owner's go = yes, no consent card", hc.get("consent") == "yes" and hc.get("house") and
+      not any(c.get("who") == "kinoverse" for c in KF.load(store)["cards"].values()))
+check("house: brief built from the catalogue, with the public site", HB and "website 59 EUR" in HB[0] and
+      hc.get("brief", {}).get("public_page") == "https://kinoverseai.com")
+check("house: Muse gets the Kinoverse brief (warm only, any provider)", any(hid in m[2] and "No cold messages" in m[2] for m in msgs))
+check("house: the brief file carries it", hid in json.load(open(os.path.join(repo, KF.BRIEFS), encoding="utf-8"))["clients"])
+muse([{"id": "fb-h-1", "client": hid, "state": "REPORTED_TO_KINO", "post_text": "Who can make me a logo and a site?",
+       "last_activity_at": "a1"}])
+NEXT.clear(); NEXT.update(action="propose", text="Hello, I am Kino...", summary="wants a logo and a site, budget 100", why="hot")
+rnd()
+d = KF.load(store)
+check("house: a hot lead is kept as a lead, no member card", (d["props"].get("fb-h-1") or {}).get("status") == "lead" and
+      not any(c.get("entry") == "fb-h-1" for c in d["cards"].values()))
+check("house: his words go out", any(o.get("entry") == "fb-h-1" and o.get("text") for o in d["orders"]))
+check("house: the lead shows in the owner's chat context", "wants a logo and a site" in KF.mine("kino", store))
+check("house: a member never sees Kinoverse's leads", "logo" not in KF.mine("kctestfb1", store))
+muse([{"id": "fb-h-2", "client": hid, "state": "REPORTED_TO_KINO", "post_text": "x", "last_activity_at": "a1"}])
+NEXT.clear(); NEXT.update(action="confirm", text="booked!", why="x")
+rnd()
+check("house: confirm/decline do not exist for Kinoverse (no member tap)",
+      not any(o.get("entry") == "fb-h-2" for o in KF.load(store)["orders"]))
+check("house: its own system prompt", any(c[0] == KF.HOUSE_SYS[:30] for c in CALLS))
+
 # lane: his Facebook talk is the leads share
 import kino_spend_guard as SG
 check("lane: kino_fb = leads", SG.lane_of("kino_fb:_ask", "kino_fb.log") == "leads")

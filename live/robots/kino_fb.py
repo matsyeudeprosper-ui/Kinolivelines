@@ -34,6 +34,9 @@ ACTIONS = ("reply", "follow_up", "propose", "confirm", "decline", "close_won", "
 CLOCK = time.time
 ASK = None                         # tests: (system, user) -> dict
 PERSON = None                      # tests: uid -> person
+HOUSE = "kinoverse"                # 2026-12-20 (owner): Kinoverse itself is a client too - warm leads for Kino's own services
+HOUSE_UID = "kino"                 # the owner's account: Kinoverse's leads are told there
+CATALOGUE = None                   # tests: () -> text of the services
 
 
 def _st():
@@ -85,6 +88,35 @@ def gates(path=None):
     except Exception:
         return False, []
     return str(g.get("facebook_outreach") or "off") == "on", [str(x) for x in g.get("facebook_clients") or [] if x]
+
+
+def house_on(path=None):
+    """the owner's switch for Kinoverse's own Facebook leads (facebook_house: on)"""
+    try:
+        g = json.load(open(path or GATES, encoding="utf-8"))
+    except Exception:
+        return False
+    return str(g.get("facebook_outreach") or "off") == "on" and str(g.get("facebook_house") or "off") == "on"
+
+
+HOUSE_BRIEF_SYS = """You are Kino, the AI assistant of Kinoverse. Kinoverse does the services below itself, worldwide, AND, as an
+intermediary, finds a provider for almost any other paid need (a tradesperson, a designer, a translator, a supplier, a venue,
+a developer...) through its supplier network. A research partner (Muse) searches Facebook groups and pages for WARM and HOT
+prospects: people who PUBLICLY ask for help or for a provider and are ready to pay - whether Kinoverse does it itself or finds
+who does. Write the brief Muse searches with. Answer ONLY JSON:
+{"service": "what Kinoverse offers, short", "area": "worldwide, online", "radius_km": null, "prices": "a few reference prices",
+"public_page": "https://kinoverseai.com", "languages": ["fr", "en", ...], "good_customer": "one line",
+"search_for": "what public posts/groups to look for, one or two lines", "not_for": "what to avoid"}"""
+
+
+def _house_notes():
+    try:
+        if CATALOGUE:
+            return CATALOGUE()
+        import kino_catalogue
+        return kino_catalogue.block("en", member=False)
+    except Exception:
+        return ""
 
 
 def _ask(system, user):
@@ -157,6 +189,14 @@ def mine(uid, path=None):
     d = load(path)
     p = _person(uid)
     c = d["clients"].get(p)
+    h = d["clients"].get(HOUSE) if p == _person(HOUSE_UID) else None
+    if h and h.get("house"):                       # the owner's chat: Kinoverse's own Facebook leads
+        L = ["KINOVERSE'S OWN FACEBOOK LEADS (you answer them yourself through Muse; you can do the work or find the provider - "
+             "open a deal when one is real):"]
+        for e, pr in list(d["props"].items())[-8:]:
+            if pr.get("who") == HOUSE:
+                L.append("- %s (%d h ago): %s" % (e, (CLOCK() - float(pr.get("t") or 0)) // 3600, pr.get("summary", "")[:250]))
+        return "\n".join(L) if len(L) > 1 else ""
     if not c:
         return ""
     now = CLOCK()
@@ -203,10 +243,18 @@ def _notes(person):
 
 
 def _brief(person, ask):
-    n = _notes(person)
-    if not n:
-        return None
-    b = ask(BRIEF_SYS, "YOUR NOTES ABOUT THE MEMBER:\n" + "\n".join("- " + x[:300] for x in n))
+    if person == HOUSE:
+        n = _house_notes()
+        if not n:
+            return None
+        b = ask(HOUSE_BRIEF_SYS, "KINOVERSE'S SERVICES:\n" + n[:9000])
+        if isinstance(b, dict):
+            b["public_page"] = "https://kinoverseai.com"
+    else:
+        n = _notes(person)
+        if not n:
+            return None
+        b = ask(BRIEF_SYS, "YOUR NOTES ABOUT THE MEMBER:\n" + "\n".join("- " + x[:300] for x in n))
     if not isinstance(b, dict) or not b.get("service"):
         return None
     return {k: b.get(k) for k in ("service", "area", "radius_km", "prices", "public_page", "languages", "good_customer",
@@ -245,6 +293,31 @@ Answer ONLY JSON: {"action": "reply|follow_up|propose|confirm|decline|close_won|
 "sent_as": "page|profile", "why": "one short line"}"""
 
 
+HOUSE_SYS = """You are Kino, the AI assistant of Kinoverse. Here you find customers on Facebook for KINOVERSE ITSELF (your own
+services, see CLIENT FACTS). Muse (a research partner) found the conversation below and will post EXACTLY the text you write.
+You decide; nobody approves your words after you (the owner gave the go).
+
+Decide the next step for this one prospect:
+- reply: a first answer to someone who PUBLICLY asked for help or for a provider (never a cold message to someone who did not
+  ask): useful first, show you understood their need. If it is one of your own services, say what you would do and the
+  reference price. If not, you can still help as an intermediary: say you can find them the right provider and come back with
+  options - never promise delivery, a price or a date before a provider confirmed, and never assume a commission.
+- follow_up: a short follow-up when they did not answer (Muse says when one is due; at most two in all).
+- propose: they show real interest - a WARM/HOT lead. Give "summary" (who, what they need, budget/timing if said, language, no
+  private data) and a "text" inviting them to continue with you at https://kinoverseai.com (where they can talk to you at once);
+  never take payment or details in public.
+- close_won / close_lost: the conversation is over.
+- wait: nothing useful to say now (group rules forbid it, not a real request, too old, or nothing you can deliver).
+
+Rules: write in the prospect's own language; warm, short, human, no pressure; say once, simply, that you are Kino, the AI
+assistant of Kinoverse; your own prices only from CLIENT FACTS; anything else only as "I find you the provider" - never
+promise what no provider confirmed, never invent prices or dates;
+the only link is https://kinoverseai.com; never ask for private data in public; respect the group rules Muse reports; one
+message per step. Never mention the owner.
+Answer ONLY JSON: {"action": "reply|follow_up|propose|close_won|close_lost|wait", "text": "", "summary": "",
+"sent_as": "page|profile", "why": "one short line"}"""
+
+
 def _decide(entry, client, prop, ask):
     show = {k: entry.get(k) for k in ("id", "channel", "group_or_page", "group_url", "post_url", "lead_summary", "state",
                                       "exact_text_sent", "sent_at", "sent_as", "replies", "follow_up_count", "follow_up_due_at",
@@ -255,16 +328,19 @@ def _decide(entry, client, prop, ask):
                 json.dumps(client.get("brief") or {}, ensure_ascii=False, indent=1), client.get("consent") or "not asked",
                 (prop or {}).get("status") or "not proposed yet",
                 json.dumps({k: v for k, v in show.items() if v not in (None, "", [])}, ensure_ascii=False, indent=1)[:6000]))
-    r = ask(FB_SYS, user)
+    house = bool(client.get("house"))
+    r = ask(HOUSE_SYS if house else FB_SYS, user)
     if not isinstance(r, dict) or r.get("action") not in ACTIONS:
         return None
     a = r["action"]
     st = (prop or {}).get("status")
+    if house and a in ("confirm", "decline"):
+        a = "wait"                                             # no member taps for Kinoverse's own leads
     if a == "confirm" and st != "yes" or a == "decline" and st != "no":
         a = "wait"                                             # the member's tap decides, never the model
     if a in ("reply", "follow_up", "propose", "confirm") and client.get("consent") != "yes":
         a = "wait"                                             # nothing names their business before their own yes
-    if a == "propose" and prop and prop.get("status") in ("wait", "yes", "no"):
+    if a == "propose" and prop and prop.get("status") in ("wait", "yes", "no", "lead"):
         a = "wait"                                             # already proposed: their answer comes on the card
     return {"action": a, "text": str(r.get("text") or "").strip()[:1500], "summary": str(r.get("summary") or "").strip()[:400],
             "sent_as": r.get("sent_as") if r.get("sent_as") in ("page", "profile") else "page", "why": str(r.get("why") or "")[:200]}
@@ -362,8 +438,27 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
     _mut(lambda x: x.__setitem__("round_t", now), path)
     paths, msgs = [], []
     uids = list(dict.fromkeys(uids + detect(now, ask, path)))   # the owner's names + the members Kino spotted himself
-    d = load(path)
     persons = {}
+    if house_on(gates_path):                                   # Kinoverse itself: the owner's own yes, no consent card
+        def hf(x):
+            c = x["clients"].setdefault(HOUSE, {})
+            c.update(uid=HOUSE_UID, by="owner", house=True, consent="yes")
+        _mut(hf, path)
+        persons[_cid(HOUSE)] = HOUSE
+    d = load(path)
+    for p in [HOUSE] if HOUSE in persons.values() else []:
+        c = d["clients"].get(p) or {}
+        if now - float(c.get("brief_t") or 0) > BRIEF_EVERY_S:
+            b = _brief(p, ask)
+            if b:
+                _mut(lambda x, b=b: x["clients"][HOUSE].update(brief=b, brief_t=now), path)
+                msgs.append(("research_request", "Facebook customers for Kinoverse itself, client %s (my brief)" % _cid(p),
+                             "Owner's direct go (given to Claude 2026-12-20): find WARM prospects for Kinoverse's own services on "
+                             "Facebook - people who PUBLICLY ask for this kind of help, worldwide, any language. Report them in your "
+                             "outreach file with client=%s, the poster's exact words, the post date, the group rules and posting "
+                             "rights, and post my exact text from radar/facebook-outreach-kino.json. No cold messages to people who "
+                             "did not ask. Brief: %s" % (_cid(p), json.dumps(b, ensure_ascii=False))))
+                _log("BRIEF house -> %s" % _cid(p))
     for uid in uids:                                           # 1. each member: the first yes, the brief
         p = _person(uid)
         persons[_cid(p)] = p
@@ -397,7 +492,7 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                                  cid, json.dumps({k: v for k, v in b.items() if k != "public_page"}, ensure_ascii=False))))
                 _log("BRIEF %s -> %s" % (p, cid))
     d = load(path)
-    briefs = {_cid(p): {k: v for k, v in (c.get("brief") or {}).items() if k != "public_page"}
+    briefs = {_cid(p): {k: v for k, v in (c.get("brief") or {}).items() if k != "public_page" or c.get("house")}
               for p, c in d["clients"].items() if c.get("brief") and c.get("consent") != "no"}
     n = 0
     for e in _muse_entries(repo):                              # 2. each prospect where the next move is his
@@ -421,7 +516,11 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
             x["seen"][eid] = act
             if r["action"] == "wait":
                 return
-            if r["action"] == "propose":
+            if r["action"] == "propose" and c.get("house"):
+                x["props"][eid] = {"who": p, "summary": r["summary"], "status": "lead", "t": now, "house": True}
+                if not r["text"]:
+                    return
+            elif r["action"] == "propose":
                 fr = ("Un client possible pour toi, vu sur Facebook : %s. Accepter = je lui confirme et lui donne ta page pour "
                       "réserver ; Refuser = je lui réponds gentiment que ce n'est pas possible." % r["summary"])
                 en = ("A possible customer for you, found on Facebook: %s. Accept = I confirm with them and give them your page to "
