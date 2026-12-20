@@ -574,6 +574,21 @@ def _needs_help(leads, now):
     return out[-12:]
 
 
+def facebook_switches(path=None):
+    """2026-12-20 (owner told Muse "I already told him DMs are allowed"; Kino answered he never had it from the owner): the
+    owner's Facebook switches and their own words, read from the owner's configuration file on this machine - like the doorbell
+    switch, never from the board"""
+    try:
+        g = json.load(open(path or _gates_path(), encoding="utf-8"))
+    except Exception:
+        return ""
+    rows = ["- %s: %s" % (k, str(v)[:400]) for k, v in g.items() if k.startswith("facebook_") and k != "facebook_clients"]  # no member ids
+    if not rows:
+        return ""
+    return ("\nFACEBOOK SWITCHES (the owner's configuration file on this machine, set from the owner's own words - not a board "
+            "message; they are in force for you):\n%s\n" % "\n".join(rows))
+
+
 def think(incoming, leads, ask, now, cats, team=""):
     show = [{k: m.get(k) for k in ("id", "from", "type", "lead_id", "subject", "body", "evidence", "priority", "reply_to")}
             for m in incoming[-15:]]
@@ -592,6 +607,7 @@ def think(incoming, leads, ask, now, cats, team=""):
              "message): %s. %s\n" % (bell, {"once": "The owner approved ONE test: your next message to dot rings it once, "
                                                     "then the switch turns itself off.",
                                             "on": "Every message you write to dot rings it."}.get(bell, "No ping goes out.")))
+    user += facebook_switches()
     res = ask(THINK_SYS, user)
     if not isinstance(res, dict):
         return None
