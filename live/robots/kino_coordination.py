@@ -30,6 +30,9 @@ STATE = os.path.join(HERE, "kino_coordination.json")
 LOG = os.path.join(HERE, "kino_coordination.log")
 ROOT = "radar/coordination"
 ME = "kino"
+# 12-20: files only Kino writes in the Bridge (a stale lock stranded them for hours: a later round, seeing them unchanged,
+# never re-sent them) - every push also takes any of them still uncommitted
+MINE = ("radar/facebook-clients-kino.json", "radar/facebook-outreach-kino.json")
 PARTIES = ("kino", "muse", "dot", "claude")
 TYPES = ("research_request", "finding", "feedback", "correction", "recommendation", "question", "decision", "acknowledgement")
 PRIORITIES = ("low", "normal", "high")
@@ -232,8 +235,18 @@ def write_files(msgs, repo=None):
     return rel
 
 
+def _stranded(repo=None):
+    """12-20: his own files a failed round left uncommitted (his message folder and MINE only)"""
+    try:
+        st = _git("status", "--porcelain", "-uall", "--", ROOT + "/messages/" + ME, *MINE, repo=repo)
+        return [ln[3:].strip().strip('"') for ln in (st.stdout or "").splitlines() if ln[3:].strip()]
+    except Exception:
+        return []
+
+
 def commit_push(paths, msg, repo=None):
     """his paths only; a rejected push -> rebase on theirs and push again (they never touch his files)"""
+    paths = list(dict.fromkeys(list(paths) + _stranded(repo)))
     if not paths:
         return True
     _git("add", "--", *paths, repo=repo)
@@ -782,6 +795,8 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
         paths += list(files)
         st["pub_sig"], st["published"] = sig, now
         R["published"] = True
+    if store is None:
+        paths += _stranded(repo)                         # a failed round's own files go out with this one
     if paths:
         ok = commit_push(paths, "coordination: kino (%d message(s)%s%s)" % (len(msgs), ", %d job(s)" % len(bells) if bells else "",
                                                                          ", feedback" if R["published"] else ""), repo)
