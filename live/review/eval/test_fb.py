@@ -127,6 +127,21 @@ NEXT.update(action="confirm", text="C'est bon ! Réservez ici : https://example.
 rnd()
 o = KF.load(store)["orders"]
 check("after her accept: the confirmation is ordered", o[-1]["action"] == "confirm")
+# 12-20 Ryder: a second order for the same post while the first still waited -> it replaces it, and he saw it first
+first = o[-1]["id"]
+muse([{"id": "fb1", "client": cid, "state": "REPLIED", "next_action_owner": "kino", "last_activity_at": "2026-12-20T02:30:00Z"}])
+NEXT.update(action="follow_up", text="Petit rappel : le lien pour réserver est toujours là.", why="new fact")
+rnd()
+o = KF.load(store)["orders"]
+check("his prompt shows the unsent order for this post", first in CALLS[-1][1] and "NOT SENT YET" in CALLS[-1][1])
+check("the new order replaces the unsent one (void, replaces=id)",
+      o[-1]["replaces"] == first and next(x for x in o if x["id"] == first).get("void") is True)
+check("only one standing order for the post", len(KF._open_orders(o, {"id": "fb1"})) == 1)
+muse([{"id": "fb1", "client": cid, "state": "SENT", "kino_order": o[-1]["id"], "next_action_owner": "kino",
+       "last_activity_at": "2026-12-20T02:40:00Z"}])
+NEXT.update(action="follow_up", text="Merci !", why="after sent")
+rnd()
+check("an order Muse logged as sent is not voided by the next one", not KF.load(store)["orders"][-1]["replaces"])
 check("mine(): her conversation knows the prospect and her answer", "yes" in KF.mine("kctestfb1", store) and "fb1" in KF.mine("kctestfb1", store))
 check("mine(): another member sees nothing", KF.mine("kctestother", store) == "")
 

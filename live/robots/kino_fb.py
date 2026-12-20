@@ -388,7 +388,15 @@ Answer ONLY JSON: {"action": "reply|follow_up|propose|close_won|close_lost|wait"
 "research": "what to find out (stage investigating)", "recheck_days": 0, "website": "their own site if known, or empty"}"""
 
 
-def _decide(entry, client, prop, ask, members=None, partner=None):
+def _open_orders(orders, entry):
+    """his text orders for this entry that Muse has not logged as sent and that nothing replaced"""
+    eid, done = entry.get("id"), str(entry.get("kino_order") or "")
+    gone = {o.get("replaces") for o in orders if o.get("entry") == eid}
+    return [o for o in orders if o.get("entry") == eid and o.get("text") and not o.get("void") and o.get("id") != done
+            and o.get("id") not in gone]
+
+
+def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=None):
     show = {k: entry.get(k) for k in ("id", "channel", "group_or_page", "group_url", "post_url", "lead_summary", "state",
                                       "exact_text_sent", "sent_at", "sent_as", "replies", "follow_up_count", "follow_up_due_at",
                                       "last_activity_at", "next_action", "kino_notes", "group_rules", "posting_rights",
@@ -413,6 +421,14 @@ def _decide(entry, client, prop, ask, members=None, partner=None):
             json.dumps({k: partner.get(k) for k in ("track", "stage", "verdicts", "evidence", "research_n", "website")
                         if partner.get(k) not in (None, "", [])}, ensure_ascii=False, indent=1)[:5000])
         user += "\n(research jobs used: %d of %d)" % (int(partner.get("research_n") or 0), RESEARCH_MAX)
+    if open_orders:
+        # 12-20: he wrote a second, contradicting order for Ryder 5 min after the first, not seeing it was still waiting
+        user += ("\n\nYOUR ORDERS FOR THIS POST NOT SENT YET (Muse holds them): %s\nIf one still stands, answer \"wait\" with "
+                 "why = it stands. A new text REPLACES the last of them (it becomes void)." % json.dumps(
+                     [{k: o.get(k) for k in ("id", "at", "action", "channel", "sent_as", "text", "why")} for o in open_orders[-2:]],
+                     ensure_ascii=False)[:2500])
+    if biz:
+        user += "\n\n(To a business you write only by private message - channel is always \"message\" here.)"
     r = ask(HOUSE_SYS if house else FB_SYS, user)
     if not isinstance(r, dict) or r.get("action") not in ACTIONS:
         return None
@@ -741,7 +757,8 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
             continue                                           # his question is still with Muse/Dot
         pr = d["props"].get(eid)
         r = _decide(e, c, pr, ask, members=[cc.get("brief") or {} for q, cc in d["clients"].items()
-                                            if q != HOUSE and cc.get("brief") and cc.get("consent") == "yes"], partner=prec)
+                                            if q != HOUSE and cc.get("brief") and cc.get("consent") == "yes"], partner=prec,
+                    open_orders=_open_orders(d["orders"], e))
         n += 1
         if r is None:
             _log("DECIDE %s: no usable answer (kept for next round)" % eid)
@@ -802,7 +819,11 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                                     "text": "", "at": _iso(now), "why": r["why"]})
                 return
             if r["text"]:
+                old = _open_orders(x["orders"], e)
+                if old:
+                    old[-1]["void"] = True                     # one standing order per post: the new one replaces it
                 x["orders"].append({"id": "ko-%s-%s" % (eid, secrets.token_hex(3)), "entry": eid, "action": r["action"],
+                                    "replaces": old[-1]["id"] if old else "",
                                     "text": r["text"], "sent_as": r["sent_as"], "post_url": e.get("post_url"),
                                     "photo": r.get("photo") or "", "channel": r.get("channel") or "comment",
                                     "at": _iso(now), "why": r["why"]})
@@ -843,7 +864,7 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                                 "file (exact_text_sent, sent_at, state SENT) with kino_order=<id>. photo (when not empty) = the public picture "
                                 "to attach from the business's public page. close_* and wait orders carry no text: wait = "
                                 "nothing is sent, 'why' is my reason (a new fact from you may change it). close_* orders: "
-                                "set the state. Owner's go: see kino-fb brief message.", "orders": d["orders"][-200:]}),
+                                "set the state. replaces=<id>: that older order is void, never send it (void=true marks it). Owner's go: see kino-fb brief message.", "orders": d["orders"][-200:]}),
                       (PARTNERS, {"schema_version": 1, "written_by": "kino", "note": "Businesses met on Facebook that Kino keeps in "
                                   "his pipeline (public facts only): track customer|supplier|partner, stage investigating|watch|"
                                   "qualified|contact|agreed|not_a_fit. Do not log them again as new; a NEW public fact about one "
