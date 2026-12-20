@@ -23044,6 +23044,26 @@ def _fb_tap(user, body, c, key, en):
     return {"ok": not r.get("err"), **({"err": r["err"]} if r.get("err") else {})}
 
 
+def _fb_last_chat(uid):
+    """2026-12-20: a member who never opened the chart panel has no main thread in chart_chat.json -> the card goes to
+    their most recent conversation (any of their logins)"""
+    try:
+        us = set(_person_uids(uid)) | {uid}
+        best = (0, None)
+        for fn in os.listdir(CHAT_DIR):
+            if not fn.endswith(".json") or not any(fn.startswith(u + "_") for u in us):
+                continue
+            fp = os.path.join(CHAT_DIR, fn)
+            try:
+                if json.load(open(fp, encoding="utf-8")).get("uid") in us and os.path.getmtime(fp) > best[0]:
+                    best = (os.path.getmtime(fp), fn[:-5])
+            except Exception:
+                pass
+        return best[1]
+    except Exception:
+        return None
+
+
 def _fb_card_loop():
     """2026-12-20 (kino_fb): the cards Kino's Facebook round made -> the member's own main conversation (one tap each)"""
     time.sleep(45)
@@ -23051,7 +23071,7 @@ def _fb_card_loop():
         try:
             import kino_fb as KF
             for q in KF.undelivered():
-                cid = _person_main(q.get("uid"))
+                cid = _person_main(q.get("uid")) or _fb_last_chat(q.get("uid"))
                 if not cid:
                     continue
                 en = False
@@ -25421,7 +25441,31 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
         if _held_keep:
             _held_arm(cid, user, 310)
 
+    _dup_put = []
+
+    def _dup_check(cc):
+        _M8 = cc.get("msgs") or []
+        _nz8 = lambda x: " ".join(str(x or "").split())
+        if any(x.get("role") == "ai" and _nz8(x.get("text")) == _nz8(say) for x in _M8[-8:]):
+            return "same words"
+        _lu8 = max([float(x.get("t") or 0) for x in _M8 if x.get("role") in ("user", "show", "image", "doc")] or [0])
+        if (not event and not _partial and _lu8 <= _seen_t and
+                any(x.get("role") == "ai" and not x.get("event") and not x.get("mission") and not x.get("partial")
+                    and float(x.get("t") or 0) >= _seen_t and x.get("text") for x in _M8[-6:])):
+            return "already answered"
+        return None
+
     def put(cc):
+        # 2026-12-20 (watch, a member's 12-19 17:01): 4 turns ran for ONE message; two passed the DUP_TURN check above before
+        # either had posted (the checks between take seconds) and both went out, then the same correction went out twice.
+        # The same test again here, under the chat's own lock, at the moment of posting: nothing can slip between.
+        try:
+            _dup8 = _dup_check(cc) if say else None
+        except Exception:
+            _dup8 = None                               # never lose a message to this check
+        if _dup8:
+            _dup_put.append(_dup8)
+            return
         if say and _held_cut and cc.get("held"):      # 2026-12-06: what he held back was in front of him - said or let go now
             cc["held"] = [h for h in cc.get("held") or [] if float(h.get("t") or 0) > _held_cut or
                           float(h.get("t") or 0) in _held_keep]
@@ -25535,6 +25579,9 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
     try:
         _stg("checks done")
         _chat_mut(cid, put)
+        if _dup_put:
+            _KO._log(cid, "DUP_PUT", "%s - dropped at posting: %s" % (_dup_put[0], str(say)[:120]))
+            return
         _stg("shown")
         if _put_t:                                     # 2026-12-06 (roadmap: multimodal step 1): his links, checked, become cards
             def _cards(_t=_put_t[0][0], _say=_put_t[0][1], _gq=_put_t[0][2]):
