@@ -268,6 +268,15 @@ def _cid(person):
 
 
 # ------------------------------------------------------------------ his decision on one prospect
+FB_STYLE = """HOW FACEBOOK WORKS (owner, 12-20): people there talk informally and the thread is a race - several sellers answer
+the same post and the asker picks who stands out. Read the whole thread Muse gives you (the post, its photo, the comments already
+there, their tone and what the others offered) and use your judgement: match the way people talk in that thread and its language
+level, and be the answer the asker remembers - speak to their real concern (what they showed, their date, their place, their
+worry), and show proof when it helps: a picture of real work from the business's public page ("photo": which one, Muse attaches
+it) or the public page itself, when the group allows. A busy thread is not lost if you can stand out; a late copy of what ten
+others already said is noise."""
+
+
 FB_SYS = """You are Kino, the AI assistant of Kinoverse. You find customers on Facebook for a member who runs a small business.
 Muse (a research partner) found the conversation below and will post EXACTLY the text you write, from the Kinoverse page or
 the profile Muse reports. You decide; nobody approves your words after you.
@@ -289,8 +298,9 @@ public page; say once, simply, that you are Kino, an AI assistant helping this b
 invent prices, dates or services; never give the member's phone, address or name beyond the business name on the public page;
 never ask the prospect for private data in public - invite them to the public booking page or to answer in private messages;
 respect the group rules Muse reports; one message per step.
+""" + FB_STYLE + """
 Answer ONLY JSON: {"action": "reply|follow_up|propose|confirm|decline|close_won|close_lost|wait", "text": "", "summary": "",
-"sent_as": "page|profile", "why": "one short line"}"""
+"sent_as": "page|profile", "photo": "which public picture to attach, or empty", "why": "one short line"}"""
 
 
 HOUSE_SYS = """You are Kino, the AI assistant of Kinoverse. Here you find customers on Facebook for KINOVERSE ITSELF (your own
@@ -314,15 +324,17 @@ assistant of Kinoverse; your own prices only from CLIENT FACTS; anything else on
 promise what no provider confirmed, never invent prices or dates;
 the only link is https://kinoverseai.com; never ask for private data in public; respect the group rules Muse reports; one
 message per step. Never mention the owner.
+""" + FB_STYLE + """
 Answer ONLY JSON: {"action": "reply|follow_up|propose|close_won|close_lost|wait", "text": "", "summary": "",
-"sent_as": "page|profile", "why": "one short line"}"""
+"sent_as": "page|profile", "photo": "which public picture to attach, or empty", "why": "one short line"}"""
 
 
 def _decide(entry, client, prop, ask):
     show = {k: entry.get(k) for k in ("id", "channel", "group_or_page", "group_url", "post_url", "lead_summary", "state",
                                       "exact_text_sent", "sent_at", "sent_as", "replies", "follow_up_count", "follow_up_due_at",
                                       "last_activity_at", "next_action", "kino_notes", "group_rules", "posting_rights",
-                                      "poster_words", "post_text", "post_date", "language")}
+                                      "poster_words", "post_text", "post_date", "language",
+                                      "post_photo", "comments", "comment_count", "thread")}
     user = ("CLIENT FACTS (public, from your brief):\n%s\n\nTHEIR YES TO BEING LOOKED FOR: %s\nMEMBER'S ANSWER ON THIS PROSPECT: %s\n\n"
             "THE CONVERSATION (Muse's log, public facts only):\n%s" % (
                 json.dumps(client.get("brief") or {}, ensure_ascii=False, indent=1), client.get("consent") or "not asked",
@@ -343,7 +355,8 @@ def _decide(entry, client, prop, ask):
     if a == "propose" and prop and prop.get("status") in ("wait", "yes", "no", "lead"):
         a = "wait"                                             # already proposed: their answer comes on the card
     return {"action": a, "text": str(r.get("text") or "").strip()[:1500], "summary": str(r.get("summary") or "").strip()[:400],
-            "sent_as": r.get("sent_as") if r.get("sent_as") in ("page", "profile") else "page", "why": str(r.get("why") or "")[:200]}
+            "sent_as": r.get("sent_as") if r.get("sent_as") in ("page", "profile") else "page",
+            "photo": str(r.get("photo") or "").strip()[:300], "why": str(r.get("why") or "")[:200]}
 
 
 def _muse_entries(repo):
@@ -538,6 +551,7 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
             if r["text"]:
                 x["orders"].append({"id": "ko-%s-%s" % (eid, secrets.token_hex(3)), "entry": eid, "action": r["action"],
                                     "text": r["text"], "sent_as": r["sent_as"], "post_url": e.get("post_url"),
+                                    "photo": r.get("photo") or "",
                                     "at": _iso(now), "why": r["why"]})
             x["orders"] = x["orders"][-300:]
         _mut(g, path)
@@ -548,7 +562,8 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                                 "client=<id>.", "clients": briefs}),
                       (ORDERS, {"schema_version": 1, "written_by": "kino", "note": "Kino's exact texts for Muse to post, one order "
                                 "per step (id unique). Post the text exactly, from sent_as, on the entry's post; then log it in your "
-                                "file (exact_text_sent, sent_at, state SENT) with kino_order=<id>. close_* orders carry no text: "
+                                "file (exact_text_sent, sent_at, state SENT) with kino_order=<id>. photo (when not empty) = the public picture "
+                                "to attach from the business's public page. close_* orders carry no text: "
                                 "set the state. Owner's go: see kino-fb brief message.", "orders": d["orders"][-200:]})):
         p = os.path.join(repo, rel)
         txt = json.dumps(body, ensure_ascii=False, indent=1)
