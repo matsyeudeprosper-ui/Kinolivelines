@@ -392,7 +392,9 @@ Answer ONLY JSON: {"action": "reply|follow_up|propose|close_won|close_lost|wait"
 
 def _open_orders(orders, entry):
     """his text orders for this entry that Muse has not logged as sent and that nothing replaced"""
-    eid, done = entry.get("id"), str(entry.get("kino_order") or "")
+    eid = entry.get("id")
+    # Muse also writes kino_order on an order she is only holding (Ryder, 12-20): it counts as sent only once she logged a send
+    done = str(entry.get("kino_order") or "") if entry.get("sent_at") or entry.get("exact_text_sent") else ""
     gone = {o.get("replaces") for o in orders if o.get("entry") == eid}
     return [o for o in orders if o.get("entry") == eid and o.get("text") and not o.get("void") and o.get("id") != done
             and o.get("id") not in gone]

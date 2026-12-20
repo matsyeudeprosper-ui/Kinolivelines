@@ -137,7 +137,9 @@ check("his prompt shows the unsent order for this post", first in CALLS[-1][1] a
 check("the new order replaces the unsent one (void, replaces=id)",
       o[-1]["replaces"] == first and next(x for x in o if x["id"] == first).get("void") is True)
 check("only one standing order for the post", len(KF._open_orders(o, {"id": "fb1"})) == 1)
-muse([{"id": "fb1", "client": cid, "state": "SENT", "kino_order": o[-1]["id"], "next_action_owner": "kino",
+check("an order Muse only holds (kino_order, no send logged) is still open",
+      len(KF._open_orders(o, {"id": "fb1", "kino_order": o[-1]["id"]})) == 1)
+muse([{"id": "fb1", "client": cid, "state": "SENT", "kino_order": o[-1]["id"], "sent_at": "2026-12-20T02:39:00Z", "next_action_owner": "kino",
        "last_activity_at": "2026-12-20T02:40:00Z"}])
 NEXT.update(action="follow_up", text="Merci !", why="after sent")
 rnd()
