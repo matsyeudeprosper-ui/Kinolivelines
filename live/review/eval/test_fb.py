@@ -259,6 +259,88 @@ check("business: the house prompt knows partners and members first", "win-win pa
       "YOUR MEMBERS" in KF.HOUSE_SYS)
 check("business: Muse is asked to log sellers in threads", any("kind=business" in m[2] for m in msgs))
 
+# the partnership pipeline (owner 12-20): investigate via Muse/Dot, judge again on evidence, registry + deal book reused
+class FakeDL:
+    TERMINAL = ("done", "failed", "rejected", "cancelled", "expired")
+    def __init__(self):
+        self.st, self.sent = {"jobs": {}}, []
+    def _load(self, path=None):
+        return self.st
+    def capabilities(self, repo, now=None, path=None):
+        return {"muse": {}, "dot": {}}
+    def route(self, tt, caps, st, now=None, prefer=None, deadline_h=None):
+        return {"to": "local", "why": "x", "options": [{"to": "local", "score": 0.9}, {"to": "dot", "score": 0.5},
+                                                       {"to": "muse", "score": 0.6}]}
+    def submit(self, repo, sp, caps, now=None, path=None, fit=None):
+        jid = "job-kino-t-%d" % len(self.sent)
+        self.sent.append(sp)
+        self.st["jobs"][jid] = {"to": sp["to"], "type": sp["task_type"], "status": "submitted", "lead_id": sp["lead_id"]}
+        return {"job": {"job_id": jid}, "rel": "radar/coordination/jobs/kino/%s.json" % jid, "to": sp["to"], "why": "x"}
+
+
+FD = FakeDL()
+KF.DL = FD
+KF.SUP_PATH = os.path.join(tmp, "sup.json")
+KF.DEAL_PATH = os.path.join(tmp, "deals.json")
+import kino_suppliers as KS, kino_brokerage as BR
+KS.LOG, BR.LOG = os.path.join(tmp, "sup.log"), os.path.join(tmp, "br.log")
+P = {"id": "fb-p-1", "client": hid, "kind": "business", "state": "REPORTED_TO_KINO", "offer_words": "Sites web pas chers",
+     "business": "Studio Test", "business_page": "https://facebook.com/studiotest", "last_activity_at": "p1"}
+muse([P])
+NEXT.clear(); NEXT.update(action="wait", track="partner", stage="investigating", research="is their work good, what do they charge?",
+                          why="unknown quality, could take overflow")
+paths, _ = rnd()
+pr = KF.load(store)["partners"].get("fb-p-1") or {}
+check("pipeline: an unknown seller is kept, investigating, not dropped", pr.get("stage") == "investigating" and pr.get("track") == "partner")
+check("pipeline: his question goes to a teammate (never his own queue), linked to the business",
+      FD.sent and FD.sent[-1]["to"] == "muse" and FD.sent[-1]["lead_id"] == "fbp:fb-p-1" and "what do they charge" in FD.sent[-1]["brief"])
+check("pipeline: the job file is committed with his round", any("jobs/kino" in x for x in paths))
+check("pipeline: Muse sees it on his partners board", any(x["entry"] == "fb-p-1" and x["stage"] == "investigating" for x in
+      json.load(open(os.path.join(repo, KF.PARTNERS), encoding="utf-8"))["partners"]))
+n0 = len(CALLS)
+rnd()
+check("pipeline: no new judgement while his question is out", len(CALLS) == n0)
+jid = list(FD.st["jobs"])[-1]
+FD.st["jobs"][jid].update(status="done", result={"summary": "good portfolio, 20 sites, prices 300-600 EUR, no own leads",
+                                                  "findings": [{"claim": "12 reviews 4.8", "source": "https://x.test"}]})
+NEXT.clear(); NEXT.update(action="wait", track="partner", stage="qualified", website="https://studiotest.example",
+                          why="solid work, needs clients: partner for overflow")
+rnd()
+pr = KF.load(store)["partners"]["fb-p-1"]
+check("pipeline: the research result comes back to him and he judges again", "20 sites" in CALLS[-1][1] and
+      pr.get("stage") == "qualified" and not pr.get("due"))
+check("pipeline: he sees his own past verdicts", "unknown quality" in CALLS[-1][1])
+check("pipeline: qualified with its own site -> supplier registry (checked at source there)",
+      pr.get("supplier_id") == "studiotest.example" and
+      (KS.load(KF.SUP_PATH)["suppliers"].get("studiotest.example") or {}).get("status") == "candidate")
+muse([dict(P, last_activity_at="p2", replies=["Oui intéressé, on en parle"])])
+NEXT.clear(); NEXT.update(action="propose", track="partner", stage="contact", text="Super, voici...", summary="partner: overflow sites, share to agree",
+                          why="interested")
+rnd()
+pr = KF.load(store)["partners"]["fb-p-1"]
+dl = BR.load(KF.DEAL_PATH)["deals"].get(pr.get("deal") or "") or {}
+check("pipeline: interest -> one deal in his deal book, commission still to agree", dl.get("lead") == "fbp:fb-p-1" and
+      dl.get("method") == "referral_commission" and dl.get("supplier") == "studiotest.example" and not dl.get("steps"))
+check("pipeline: the house prompt says commission agreed first, Whop, no pretending", "agreed by both BEFORE" in KF.HOUSE_SYS and
+      "Whop" in KF.HOUSE_SYS and "never pretend you have one" in KF.HOUSE_SYS)
+# a second business: research budget used up -> watch, rechecked later, not every round
+P2 = dict(P, id="fb-p-2", business_page="https://facebook.com/other", last_activity_at="q1")
+muse([P2])
+KF._mut(lambda x: x["partners"].__setitem__("fb-p-2", {"research_n": KF.RESEARCH_MAX, "verdicts": [], "evidence": []}), store)
+NEXT.clear(); NEXT.update(action="wait", track="supplier", stage="investigating", research="more?", recheck_days=5, why="x")
+k0 = len(FD.sent)
+rnd()
+pr2 = KF.load(store)["partners"]["fb-p-2"]
+check("pipeline: research capped -> watch with a recheck date", len(FD.sent) == k0 and pr2.get("stage") == "watch" and
+      abs(pr2.get("next_look", 0) - (T[0] + 5 * 86400)) < 5)
+n0 = len(CALLS)
+rnd()
+check("pipeline: a watch is not judged again before its date", len(CALLS) == n0)
+T[0] += 6 * 86400
+rnd()
+check("pipeline: after the date he looks again", any("fb-p-2" in c[1] for c in CALLS[n0:]))
+KF.DL = None
+
 # lane: his Facebook talk is the leads share
 import kino_spend_guard as SG
 check("lane: kino_fb = leads", SG.lane_of("kino_fb:_ask", "kino_fb.log") == "leads")

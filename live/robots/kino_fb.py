@@ -37,6 +37,19 @@ PERSON = None                      # tests: uid -> person
 HOUSE = "kinoverse"                # 2026-12-20 (owner): Kinoverse itself is a client too - warm leads for Kino's own services
 HOUSE_UID = "kino"                 # the owner's account: Kinoverse's leads are told there
 CATALOGUE = None                   # tests: () -> text of the services
+# 2026-12-20 (owner: "a step between discovering a potential business partner and deciding whether to contact them ... a
+# persistent partnership pipeline ... reuse the supplier registry, delegation system and deal book"): businesses seen on Facebook
+# stay in his pipeline (radar/facebook-partners-kino.json), researched by Muse/Dot on his request, judged again on new evidence.
+PARTNERS = "radar/facebook-partners-kino.json"
+TRACKS = ("customer", "supplier", "partner")     # they buy from Kinoverse / a provider in his network / commission-referral-reseller
+STAGES = ("investigating", "watch", "qualified", "contact", "agreed", "not_a_fit")
+RESEARCH_MAX = 2                   # research jobs per business at most (then he decides with what he has)
+RECHECK_D = (2, 30)                # a "watch" looks again after 2-30 days (his choice), sooner on a new fact
+RESEARCH_TYPE = "intermediary_assessment"
+SOCIAL = ("facebook.com", "fb.com", "instagram.com", "tiktok.com", "m.facebook.com")
+DL = None                          # tests: the delegation module stand-in
+SUP_PATH = None                    # tests: the supplier registry
+DEAL_PATH = None                   # tests: the deal book
 
 
 def _st():
@@ -65,7 +78,7 @@ def _person(uid):
 
 
 def _fix(d):
-    for k in ("clients", "cards", "props", "seen"):
+    for k in ("clients", "cards", "props", "seen", "partners"):
         d.setdefault(k, {})
     d.setdefault("orders", [])
     return d
@@ -343,6 +356,20 @@ Selling the same thing as Kinoverse does not make them only a competitor (owner,
 ways two businesses both gain - a provider in your network for needs you pass on (another language, country, budget, overflow),
 clients you find for them against a share you agree, a reseller of your services to their own clients, a swap of referrals.
 You do not need a customer waiting first: finding them customers can be the offer. Judge if THIS one fits one of these for real.
+PARTNERSHIP PIPELINE (businesses only; owner 12-20: "the goal is not more messages, it is more profitable business
+relationships"). With a business there are three separate roads ("track"), judge which is real: customer (they buy a Kinoverse
+service), supplier (a provider in your network you pass buyers' needs to), partner (a share on customers you find them, a
+reseller of your services, a swap of referrals). Finding customers for a business IS an offer: you need no customer waiting -
+but never pretend you have one. Not knowing their quality yet, or having no buyer yet, is a reason to LEARN, not to stop:
+"stage": "investigating" with "research" = what Muse or Dot should find out from public pages (their real work and portfolio,
+services and capacity, prices, reviews and reputation, what their business visibly lacks, their own website, whether the group
+allows private messages) - the answer comes back to you and you judge again. "watch" = promising, not now: "recheck_days" (2-30);
+a new fact from Muse or a research result brings it back sooner. "qualified" = a real fit you keep (give "website" if they have
+their own site: it goes into your supplier registry, checked at its source like every supplier). "contact" = you write them now
+(action and text as above). "not_a_fit" = closed unless they come back themselves. YOUR PIPELINE RECORD (below, when there is
+one) shows what you already decided and learned: never give the same verdict for the same reason again - say what is new, or decide.
+Money: a commission or share is written and agreed by both BEFORE any customer is passed or work starts (your deal book keeps
+it); what Kinoverse charges goes through its Whop invoice as always; never take or promise money any other way.
 YOUR MEMBERS (below) come first: never recruit someone to take the customers a member of yours serves in the same area; a
 partner is for demand your members cannot take (another area, date, style or trade) - you judge.
 
@@ -353,10 +380,12 @@ the only link is https://kinoverseai.com; never ask for private data in public; 
 message per step. Never mention the owner.
 """ + FB_STYLE + """
 Answer ONLY JSON: {"action": "reply|follow_up|propose|close_won|close_lost|wait", "text": "", "summary": "",
-"sent_as": "page|profile", "channel": "comment|message", "photo": "which public picture to attach, or empty", "why": "one short line"}"""
+"sent_as": "page|profile", "channel": "comment|message", "photo": "which public picture to attach, or empty", "why": "one short line",
+"track": "customer|supplier|partner (businesses only)", "stage": "investigating|watch|qualified|contact|not_a_fit (businesses only)",
+"research": "what to find out (stage investigating)", "recheck_days": 0, "website": "their own site if known, or empty"}"""
 
 
-def _decide(entry, client, prop, ask, members=None):
+def _decide(entry, client, prop, ask, members=None, partner=None):
     show = {k: entry.get(k) for k in ("id", "channel", "group_or_page", "group_url", "post_url", "lead_summary", "state",
                                       "exact_text_sent", "sent_at", "sent_as", "replies", "follow_up_count", "follow_up_due_at",
                                       "last_activity_at", "next_action", "kino_notes", "group_rules", "posting_rights",
@@ -376,6 +405,11 @@ def _decide(entry, client, prop, ask, members=None):
     if house:
         user += "\n\nYOUR MEMBERS FINDING CUSTOMERS ON FACEBOOK (service, area):\n%s" % (
             "\n".join("- %s | %s" % (m.get("service"), m.get("area")) for m in (members or [])) or "- none")
+    if biz and partner:
+        user += "\n\nYOUR PIPELINE RECORD FOR THIS BUSINESS (your past verdicts, and what research brought back):\n%s" % (
+            json.dumps({k: partner.get(k) for k in ("track", "stage", "verdicts", "evidence", "research_n", "website")
+                        if partner.get(k) not in (None, "", [])}, ensure_ascii=False, indent=1)[:5000])
+        user += "\n(research jobs used: %d of %d)" % (int(partner.get("research_n") or 0), RESEARCH_MAX)
     r = ask(HOUSE_SYS if house else FB_SYS, user)
     if not isinstance(r, dict) or r.get("action") not in ACTIONS:
         return None
@@ -392,7 +426,142 @@ def _decide(entry, client, prop, ask, members=None):
     return {"action": a, "text": str(r.get("text") or "").strip()[:1500], "summary": str(r.get("summary") or "").strip()[:400],
             "sent_as": r.get("sent_as") if r.get("sent_as") in ("page", "profile") else "page",
             "photo": str(r.get("photo") or "").strip()[:300],
-            "channel": "message" if biz or r.get("channel") == "message" else "comment", "why": str(r.get("why") or "")[:200]}
+            "channel": "message" if biz or r.get("channel") == "message" else "comment", "why": str(r.get("why") or "")[:200],
+            "track": r.get("track") if r.get("track") in TRACKS else "", "stage": r.get("stage") if r.get("stage") in STAGES else "",
+            "research": str(r.get("research") or "").strip()[:800], "website": str(r.get("website") or "").strip()[:300],
+            "recheck_days": r.get("recheck_days")}
+
+
+# ------------------------------------------------------------------ the partnership pipeline (businesses he met on Facebook)
+def _dl():
+    if DL is not None:
+        return DL
+    import importlib, kino_delegate
+    return importlib.reload(kino_delegate)
+
+
+def _days(x):
+    try:
+        v = float(x)
+    except Exception:
+        v = 7.0
+    return max(RECHECK_D[0], min(RECHECK_D[1], v or 7.0))
+
+
+def _social(u):
+    h = str(u or "").lower().split("://")[-1].split("/")[0]
+    h = h[4:] if h.startswith("www.") else h
+    return not h or any(h == s or h.endswith("." + s) for s in SOCIAL)
+
+
+def partner_due(rec, now):
+    """a research result or a recheck date brings a business back to his judgement"""
+    if not rec or rec.get("stage") in ("not_a_fit", "agreed"):
+        return bool(rec and rec.get("due"))
+    return bool(rec.get("due")) or rec.get("stage") == "watch" and now >= float(rec.get("next_look") or 9e18)
+
+
+def absorb(now, path=None):
+    """research results of Muse/Dot about a business -> on its record, and it comes back to him. -> how many"""
+    try:
+        st = _dl()._load()
+        term = _dl().TERMINAL
+    except Exception:
+        return 0
+    got = []
+    for jid, j in (st.get("jobs") or {}).items():
+        lid = str(j.get("lead_id") or (j.get("inputs") or {}).get("lead_id") or "")
+        if lid.startswith("fbp:") and j.get("status") in term:
+            got.append((lid[4:], jid, j))
+    if not got:
+        return 0
+
+    def f(x):
+        n = 0
+        for key, jid, j in got:
+            rec = x["partners"].get(key)
+            if not rec or jid in (rec.get("jobs_seen") or []):
+                continue
+            res = j.get("result") or {}
+            rec.setdefault("evidence", []).append({
+                "at": _iso(now), "from": j.get("to"), "status": j.get("status"),
+                "summary": str(res.get("summary") or (j.get("error") or {}).get("message") or "")[:700],
+                "findings": [{"claim": str(f_.get("claim") or "")[:240], "source": str(f_.get("source") or "")[:200]}
+                             for f_ in (res.get("findings") or [])[:6] if isinstance(f_, dict)]})
+            rec["evidence"] = rec["evidence"][-6:]
+            rec["jobs_seen"] = (rec.get("jobs_seen") or []) + [jid]
+            rec["due"], rec["job_open"] = True, False
+            n += 1
+        return n
+    n = _mut(f, path) or 0
+    if n:
+        _log("PARTNER research back: %d" % n)
+    return n
+
+
+def _research(repo, key, rec, what, now, path=None):
+    """his question about one business -> a job to the teammate best measured for it (never his own queue: he asked others)"""
+    D = _dl()
+    try:
+        caps = D.capabilities(repo, now)
+        r = D.route(RESEARCH_TYPE, caps, D._load(), now)
+        opts = [o for o in r.get("options") or [] if o.get("score") is not None and o["to"] != "local"]
+        if not opts:
+            return None, "nobody available for research: %s" % r.get("why")
+        to = max(opts, key=lambda o: o["score"])["to"]
+        brief = ("Kino's question about a business he met on Facebook (a possible customer, supplier or partner of Kinoverse): %s\n"
+                 "Assess from PUBLIC pages only: their real work/portfolio, services and capacity, prices, reviews and reputation, "
+                 "what their business visibly lacks, their own website, and anything that shows a partnership could pay for both "
+                 "(referrals, a share on customers, reselling). Do NOT contact them. Findings with source links." % what)
+        sp = {"to": to, "task_type": RESEARCH_TYPE, "brief": brief, "lead_id": "fbp:" + key, "priority": "normal",
+              "deadline_hours": 48, "inputs": {"business": rec.get("name") or "", "business_page": rec.get("page") or "",
+                                               "offer_words": rec.get("offer") or "", "post_url": rec.get("post_url") or ""}}
+        s = D.submit(repo, sp, caps, now)
+    except Exception as e:
+        return None, "research not sent: %s" % str(e)[:160]
+    if not s.get("rel"):
+        return None, "research not sent: %s" % str(s.get("why") or "")[:160]
+    return s, ""
+
+
+def _to_registry(key, rec, now):
+    """a qualified business with its OWN site -> his supplier registry (checked at its source there, like every supplier)"""
+    w = rec.get("website") or ("" if _social(rec.get("page")) else rec.get("page"))
+    if not w or _social(w):
+        return ""
+    try:
+        import kino_suppliers as KS
+        r = {"name": rec.get("name") or key, "website": w, "services": [rec.get("offer")] if rec.get("offer") else [],
+             "lead_id": "fbp:" + key, "notes": "met on Facebook; %s" % (rec.get("why") or "")[:200]}
+        KS.add(r, by="kino", now=now, path=SUP_PATH)
+        return KS.sid(r)
+    except Exception as e:
+        _log("PARTNER registry failed %s: %s" % (key, str(e)[:120]))
+        return ""
+
+
+def _deal(key, rec, summary, why, now):
+    """they are interested in a supplier / partner road -> one deal in his deal book (terms agreed there before anything)"""
+    try:
+        import kino_brokerage as BR
+        did, err = BR.open_deal("fbp:" + key, "matchmaking", "referral_commission", need=summary,
+                                supplier=rec.get("supplier_id") or "", why=why, now=now, path=DEAL_PATH)
+        return did or ""
+    except Exception as e:
+        _log("PARTNER deal failed %s: %s" % (key, str(e)[:120]))
+        return ""
+
+
+def pipeline_board(path=None):
+    """public business facts only: what he is looking into, so Muse and Dot neither re-log nor re-research it"""
+    d = load(path)
+    out = []
+    for k, r in sorted(d["partners"].items(), key=lambda kv: -float(kv[1].get("t") or 0))[:100]:
+        v = (r.get("verdicts") or [{}])[-1]
+        out.append({"entry": k, "business": r.get("name") or "", "page": r.get("page") or "", "track": r.get("track") or "",
+                    "stage": r.get("stage") or "", "next_look": _iso(r["next_look"]) if r.get("next_look") else "",
+                    "research_open": bool(r.get("job_open")), "why": v.get("why") or ""})
+    return out
 
 
 def _muse_entries(repo):
@@ -549,26 +718,63 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
     briefs = {_cid(p): {k: v for k, v in (c.get("brief") or {}).items() if k != "public_page" or c.get("house")}
               for p, c in d["clients"].items() if c.get("brief") and c.get("consent") != "no"}
     n = 0
+    if (d.get("clients", {}).get(HOUSE) or {}).get("business"):
+        absorb(now, path)                                      # research about businesses came back -> judged again below
+    d = load(path)
     for e in _muse_entries(repo):                              # 2. each prospect where the next move is his
         if n >= DECIDE_MAX:
             break
         eid, act = str(e["id"]), str(e.get("last_activity_at") or e.get("sent_at") or "")
         p = persons.get(str(e.get("client") or "")) or (next(iter(persons.values())) if len(persons) == 1 else None)
-        if not p or not _needs_kino(e) or d["seen"].get(eid) == act:
+        prec = d["partners"].get(eid)
+        biz = str(e.get("kind") or "").lower() == "business"
+        fresh = _needs_kino(e) and d["seen"].get(eid) != act
+        if not p or not (fresh or biz and partner_due(prec, now)):
             continue
         c = d["clients"].get(p) or {}
         if c.get("consent") == "no":
             continue
+        if biz and prec and prec.get("job_open") and not fresh:
+            continue                                           # his question is still with Muse/Dot
         pr = d["props"].get(eid)
         r = _decide(e, c, pr, ask, members=[cc.get("brief") or {} for q, cc in d["clients"].items()
-                                            if q != HOUSE and cc.get("brief") and cc.get("consent") == "yes"])
+                                            if q != HOUSE and cc.get("brief") and cc.get("consent") == "yes"], partner=prec)
         n += 1
         if r is None:
             _log("DECIDE %s: no usable answer (kept for next round)" % eid)
             continue
 
+        piped = biz and c.get("house") and c.get("business")
+        want = ""
+
         def g(x, eid=eid, act=act, r=r, p=p, c=c, e=e):
+            nonlocal want
             x["seen"][eid] = act
+            if piped:                                          # the business stays in his pipeline, whatever he decided now
+                rec = x["partners"].setdefault(eid, {"first": now, "verdicts": [], "evidence": [], "research_n": 0})
+                rec.update(name=str(e.get("business") or e.get("group_or_page") or "")[:120],
+                           page=str(e.get("business_page") or "")[:300], offer=str(e.get("offer_words") or "")[:300],
+                           post_url=str(e.get("post_url") or "")[:300], t=now, due=False)
+                stage = r.get("stage") or ("contact" if r["action"] in ("reply", "follow_up", "propose") else
+                                           "not_a_fit" if r["action"] == "close_lost" else "watch")
+                if r["action"] == "close_won":
+                    stage = "agreed"
+                if stage == "investigating" and (not r.get("research") or int(rec.get("research_n") or 0) >= RESEARCH_MAX):
+                    stage = "watch"                            # no question, or his research budget for it is used: look again later
+                rec["stage"], rec["why"] = stage, r["why"]
+                if r.get("track"):
+                    rec["track"] = r["track"]
+                if r.get("website") and not _social(r["website"]):
+                    rec["website"] = r["website"]
+                rec["verdicts"] = (rec.get("verdicts") or [])[-7:] + [{"at": _iso(now), "action": r["action"], "stage": stage,
+                                                                      "track": rec.get("track") or "", "why": r["why"]}]
+                if stage == "watch":
+                    rec["next_look"] = now + _days(r.get("recheck_days")) * 86400
+                else:
+                    rec.pop("next_look", None)
+                if stage == "investigating":
+                    want = r["research"]
+                    rec["job_open"] = True
             if r["action"] == "wait":                          # 12-20: Muse waited hours for verdicts she never got
                 x["orders"].append({"id": "ko-%s-%s" % (eid, secrets.token_hex(3)), "entry": eid, "action": "wait",
                                     "text": "", "at": _iso(now), "why": r["why"]})
@@ -598,7 +804,32 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                                     "at": _iso(now), "why": r["why"]})
             x["orders"] = x["orders"][-300:]
         _mut(g, path)
-        _log("DECIDE %s -> %s (%s)" % (eid, r["action"], r["why"][:100]))
+        _log("DECIDE %s -> %s%s (%s)" % (eid, r["action"], " [%s %s]" % (r.get("track"), r.get("stage")) if piped else "",
+                                         r["why"][:100]))
+        if piped:
+            rec = load(path)["partners"].get(eid) or {}
+            ch = {}
+            if want:
+                s_, err = _research(repo, eid, rec, want, now, path)
+                if s_:
+                    paths.append(s_["rel"])
+                    ch = {"research_n": int(rec.get("research_n") or 0) + 1, "job_id": s_["job"]["job_id"], "research": want[:400]}
+                    _log("PARTNER research %s -> %s (%s)" % (eid, s_["to"], s_["job"]["job_id"]))
+                else:                                          # could not ask anyone: he looks again in 2 days
+                    ch = {"job_open": False, "stage": "watch", "next_look": now + RECHECK_D[0] * 86400, "research_fail": err}
+                    _log("PARTNER research %s not sent: %s" % (eid, err))
+            if rec.get("stage") == "qualified" and not rec.get("supplier_id"):
+                sid_ = _to_registry(eid, rec, now)
+                if sid_:
+                    ch["supplier_id"] = sid_
+                    _log("PARTNER %s -> supplier registry %s" % (eid, sid_))
+            if r["action"] == "propose" and rec.get("track") in ("supplier", "partner") and not rec.get("deal"):
+                did = _deal(eid, dict(rec, **ch), r["summary"], r["why"], now)
+                if did:
+                    ch["deal"] = did
+                    _log("PARTNER %s -> deal %s" % (eid, did))
+            if ch:
+                _mut(lambda x, eid=eid, ch=ch: x["partners"].setdefault(eid, {}).update(ch), path)
     d = load(path)                                             # 3. publish his side
     for rel, body in ((BRIEFS, {"schema_version": 1, "written_by": "kino", "note": "Kino's clients to find Facebook customers "
                                 "for (anonymous ids, public business facts only). Report prospects in your outreach file with "
@@ -608,7 +839,13 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                                 "file (exact_text_sent, sent_at, state SENT) with kino_order=<id>. photo (when not empty) = the public picture "
                                 "to attach from the business's public page. close_* and wait orders carry no text: wait = "
                                 "nothing is sent, 'why' is my reason (a new fact from you may change it). close_* orders: "
-                                "set the state. Owner's go: see kino-fb brief message.", "orders": d["orders"][-200:]})):
+                                "set the state. Owner's go: see kino-fb brief message.", "orders": d["orders"][-200:]}),
+                      (PARTNERS, {"schema_version": 1, "written_by": "kino", "note": "Businesses met on Facebook that Kino keeps in "
+                                  "his pipeline (public facts only): track customer|supplier|partner, stage investigating|watch|"
+                                  "qualified|contact|agreed|not_a_fit. Do not log them again as new; a NEW public fact about one "
+                                  "(their reply, their site, reviews) goes on its entry in your outreach file and he judges again. "
+                                  "Research he asks for comes as a job (task intermediary_assessment, lead_id fbp:<entry>).",
+                                  "partners": pipeline_board(path)})):
         p = os.path.join(repo, rel)
         txt = json.dumps(body, ensure_ascii=False, indent=1)
         try:

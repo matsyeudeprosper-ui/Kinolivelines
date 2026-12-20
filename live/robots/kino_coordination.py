@@ -32,7 +32,7 @@ ROOT = "radar/coordination"
 ME = "kino"
 # 12-20: files only Kino writes in the Bridge (a stale lock stranded them for hours: a later round, seeing them unchanged,
 # never re-sent them) - every push also takes any of them still uncommitted
-MINE = ("radar/facebook-clients-kino.json", "radar/facebook-outreach-kino.json")
+MINE = ("radar/facebook-clients-kino.json", "radar/facebook-outreach-kino.json", "radar/facebook-partners-kino.json")
 PARTIES = ("kino", "muse", "dot", "claude")
 TYPES = ("research_request", "finding", "feedback", "correction", "recommendation", "question", "decision", "acknowledgement")
 PRIORITIES = ("low", "normal", "high")
@@ -238,7 +238,7 @@ def write_files(msgs, repo=None):
 def _stranded(repo=None):
     """12-20: his own files a failed round left uncommitted (his message folder and MINE only)"""
     try:
-        st = _git("status", "--porcelain", "-uall", "--", ROOT + "/messages/" + ME, *MINE, repo=repo)
+        st = _git("status", "--porcelain", "-uall", "--", ROOT + "/messages/" + ME, ROOT + "/jobs/" + ME, *MINE, repo=repo)
         return [ln[3:].strip().strip('"') for ln in (st.stdout or "").splitlines() if ln[3:].strip()]
     except Exception:
         return []
