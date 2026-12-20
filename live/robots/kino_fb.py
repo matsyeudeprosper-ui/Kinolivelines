@@ -350,7 +350,9 @@ customer's post), or a small business page. They are prospects too: they may nee
 visuals, posts, more customers...), or a win-win partnership - you bring them customers, they do the work, and a share you
 PROPOSE and agree with them (never assume one). Be smart and targeted: only when you see something real you can do for THIS
 business (what their comment, photos or page show), one message that shows you looked at their work - a private message to their
-business page/profile ("channel": "message"), never under the customer's post, never if the group forbids it; at most one
+business page/profile ("channel": "message"), never under the customer's post, never if the group forbids it. Only when a
+private message cannot reach them (Muse says it cannot be delivered) and the post is THEIR OWN offer inviting answers (owner
+12-20, Ryder): one short public comment under their own post ("channel": "comment") is allowed instead. At most one
 follow-up; their first no ends it. When they are interested -> propose (summary: who, what they want, the deal idea).
 Selling the same thing as Kinoverse does not make them only a competitor (owner, 12-20: "no win-win case?"): think of the
 ways two businesses both gain - a provider in your network for needs you pass on (another language, country, budget, overflow),
@@ -428,7 +430,8 @@ def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=No
                      [{k: o.get(k) for k in ("id", "at", "action", "channel", "sent_as", "text", "why")} for o in open_orders[-2:]],
                      ensure_ascii=False)[:2500])
     if biz:
-        user += "\n\n(To a business you write only by private message - channel is always \"message\" here.)"
+        user += ("\n\n(To a business: a private message; a public comment only under THEIR OWN post and only when Muse says a "
+                 "private message cannot reach them.)")
     r = ask(HOUSE_SYS if house else FB_SYS, user)
     if not isinstance(r, dict) or r.get("action") not in ACTIONS:
         return None
@@ -445,7 +448,7 @@ def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=No
     return {"action": a, "text": str(r.get("text") or "").strip()[:1500], "summary": str(r.get("summary") or "").strip()[:400],
             "sent_as": r.get("sent_as") if r.get("sent_as") in ("page", "profile") else "page",
             "photo": str(r.get("photo") or "").strip()[:300],
-            "channel": "message" if biz or r.get("channel") == "message" else "comment", "why": str(r.get("why") or "")[:200],
+            "channel": "message" if r.get("channel") == "message" or biz and r.get("channel") != "comment" else "comment", "why": str(r.get("why") or "")[:200],
             "track": r.get("track") if r.get("track") in TRACKS else "", "stage": r.get("stage") if r.get("stage") in STAGES else "",
             "research": str(r.get("research") or "").strip()[:800], "website": str(r.get("website") or "").strip()[:300],
             "recheck_days": r.get("recheck_days")}

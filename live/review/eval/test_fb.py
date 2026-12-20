@@ -259,7 +259,7 @@ check("house: its own system prompt", any(c[0] == KF.HOUSE_SYS[:30] for c in CAL
 BIZ = {"id": "fb-b-1", "client": hid, "kind": "business", "state": "REPORTED_TO_KINO", "offer_words": "Dispo lundi",
        "business_page": "https://example.test/salon", "last_activity_at": "b1"}
 muse([BIZ])
-NEXT.clear(); NEXT.update(action="reply", text="Hello, Kino here...", channel="comment", why="x")
+NEXT.clear(); NEXT.update(action="reply", text="Hello, Kino here...", channel="", why="x")
 n0 = len(CALLS)
 rnd()
 check("business: switch off -> no model call, no order", len(CALLS) == n0 and
@@ -270,6 +270,14 @@ rnd()
 o = [o for o in KF.load(store)["orders"] if o.get("entry") == "fb-b-1"]
 check("business: switch on -> his message goes as a private message", o and o[-1].get("channel") == "message")
 check("business: he sees his members (service, area) to protect them", "braids and locs | Testville" in CALLS[-1][1])
+check("business: the prompt allows a public comment only under their own post when a DM cannot reach them",
+      "THEIR OWN post" in CALLS[-1][1])
+muse([dict(BIZ, last_activity_at="b2c", next_action="DM cannot be delivered")])
+NEXT.update(channel="comment", text="Nice offer - Kino here")
+rnd()
+o = [o for o in KF.load(store)["orders"] if o.get("entry") == "fb-b-1"]
+check("business: his chosen public comment stays a comment (owner 12-20 Ryder)", o[-1].get("channel") == "comment")
+NEXT.update(channel="")
 check("business: the house prompt knows partners and members first", "win-win partnership" in KF.HOUSE_SYS and
       "YOUR MEMBERS" in KF.HOUSE_SYS)
 check("business: Muse is asked to log sellers in threads", any("kind=business" in m[2] for m in msgs))
