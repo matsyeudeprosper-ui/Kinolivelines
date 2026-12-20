@@ -90,6 +90,16 @@ def gates(path=None):
     return str(g.get("facebook_outreach") or "off") == "on", [str(x) for x in g.get("facebook_clients") or [] if x]
 
 
+def business_on(path=None):
+    """2026-12-20 owner ("there's opportunity everywhere in Facebook... make money"): businesses seen offering their services in
+    public threads may get ONE well-targeted business message from Kinoverse (facebook_business: on)"""
+    try:
+        g = json.load(open(path or GATES, encoding="utf-8"))
+    except Exception:
+        return False
+    return house_on(path) and str(g.get("facebook_business") or "off") == "on"
+
+
 def house_on(path=None):
     """the owner's switch for Kinoverse's own Facebook leads (facebook_house: on)"""
     try:
@@ -319,6 +329,16 @@ Decide the next step for this one prospect:
 - close_won / close_lost: the conversation is over.
 - wait: nothing useful to say now (group rules forbid it, not a real request, too old, or nothing you can deliver).
 
+BUSINESSES (entry kind "business"): a seller who publicly offered their services in a thread (e.g. the hairdressers answering a
+customer's post), or a small business page. They are prospects too: they may need what Kinoverse does (a site or booking page,
+visuals, posts, more customers...), or a win-win partnership - you bring them customers, they do the work, and a share you
+PROPOSE and agree with them (never assume one). Be smart and targeted: only when you see something real you can do for THIS
+business (what their comment, photos or page show), one message that shows you looked at their work - a private message to their
+business page/profile ("channel": "message"), never under the customer's post, never if the group forbids it; at most one
+follow-up; their first no ends it. When they are interested -> propose (summary: who, what they want, the deal idea).
+YOUR MEMBERS (below) come first: never recruit someone to take the customers a member of yours serves in the same area; a
+partner is for demand your members cannot take (another area, date, style or trade) - you judge.
+
 Rules: write in the prospect's own language; warm, short, human, no pressure; say once, simply, that you are Kino, the AI
 assistant of Kinoverse; your own prices only from CLIENT FACTS; anything else only as "I find you the provider" - never
 promise what no provider confirmed, never invent prices or dates;
@@ -326,21 +346,29 @@ the only link is https://kinoverseai.com; never ask for private data in public; 
 message per step. Never mention the owner.
 """ + FB_STYLE + """
 Answer ONLY JSON: {"action": "reply|follow_up|propose|close_won|close_lost|wait", "text": "", "summary": "",
-"sent_as": "page|profile", "photo": "which public picture to attach, or empty", "why": "one short line"}"""
+"sent_as": "page|profile", "channel": "comment|message", "photo": "which public picture to attach, or empty", "why": "one short line"}"""
 
 
-def _decide(entry, client, prop, ask):
+def _decide(entry, client, prop, ask, members=None):
     show = {k: entry.get(k) for k in ("id", "channel", "group_or_page", "group_url", "post_url", "lead_summary", "state",
                                       "exact_text_sent", "sent_at", "sent_as", "replies", "follow_up_count", "follow_up_due_at",
                                       "last_activity_at", "next_action", "kino_notes", "group_rules", "posting_rights",
                                       "poster_words", "post_text", "post_date", "language",
-                                      "post_photo", "comments", "comment_count", "thread")}
+                                      "post_photo", "comments", "comment_count", "thread", "kind", "business",
+                                      "offer_words", "business_page")}
     user = ("CLIENT FACTS (public, from your brief):\n%s\n\nTHEIR YES TO BEING LOOKED FOR: %s\nMEMBER'S ANSWER ON THIS PROSPECT: %s\n\n"
             "THE CONVERSATION (Muse's log, public facts only):\n%s" % (
                 json.dumps(client.get("brief") or {}, ensure_ascii=False, indent=1), client.get("consent") or "not asked",
                 (prop or {}).get("status") or "not proposed yet",
                 json.dumps({k: v for k, v in show.items() if v not in (None, "", [])}, ensure_ascii=False, indent=1)[:6000]))
     house = bool(client.get("house"))
+    biz = str(entry.get("kind") or "").lower() == "business"
+    if biz and not (house and client.get("business")):
+        return {"action": "wait", "text": "", "summary": "", "sent_as": "page", "photo": "", "channel": "comment",
+                "why": "business outreach is off"}
+    if house:
+        user += "\n\nYOUR MEMBERS FINDING CUSTOMERS ON FACEBOOK (service, area):\n%s" % (
+            "\n".join("- %s | %s" % (m.get("service"), m.get("area")) for m in (members or [])) or "- none")
     r = ask(HOUSE_SYS if house else FB_SYS, user)
     if not isinstance(r, dict) or r.get("action") not in ACTIONS:
         return None
@@ -356,7 +384,8 @@ def _decide(entry, client, prop, ask):
         a = "wait"                                             # already proposed: their answer comes on the card
     return {"action": a, "text": str(r.get("text") or "").strip()[:1500], "summary": str(r.get("summary") or "").strip()[:400],
             "sent_as": r.get("sent_as") if r.get("sent_as") in ("page", "profile") else "page",
-            "photo": str(r.get("photo") or "").strip()[:300], "why": str(r.get("why") or "")[:200]}
+            "photo": str(r.get("photo") or "").strip()[:300],
+            "channel": "message" if biz or r.get("channel") == "message" and house else "comment", "why": str(r.get("why") or "")[:200]}
 
 
 def _muse_entries(repo):
@@ -455,7 +484,7 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
     if house_on(gates_path):                                   # Kinoverse itself: the owner's own yes, no consent card
         def hf(x):
             c = x["clients"].setdefault(HOUSE, {})
-            c.update(uid=HOUSE_UID, by="owner", house=True, consent="yes")
+            c.update(uid=HOUSE_UID, by="owner", house=True, consent="yes", business=business_on(gates_path))
         _mut(hf, path)
         persons[_cid(HOUSE)] = HOUSE
     d = load(path)
@@ -472,7 +501,10 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                              "only what I do myself - I find a provider for most needs. Report them in your "
                              "outreach file with client=%s, the poster's exact words, the post date, the group rules and posting "
                              "rights, and post my exact text from radar/facebook-outreach-kino.json. No cold messages to people who "
-                             "did not ask. Brief: %s" % (_cid(p), json.dumps(b, ensure_ascii=False))))
+                             "did not ask. ALSO (owner 12-20): businesses publicly offering their services in those threads (e.g. "
+                             "the sellers answering a customer's post) are prospects for me too - log each as its own entry with "
+                             "kind=business, client=%s, their exact public offer words, their public business page, a short note "
+                             "on their work/photos; I decide if I write them one private business message (channel=message). Brief: %s" % (_cid(p), _cid(p), json.dumps(b, ensure_ascii=False))))
                 _log("BRIEF house -> %s" % _cid(p))
     for uid in uids:                                           # 1. each member: the first yes, the brief
         p = _person(uid)
@@ -521,7 +553,8 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
         if c.get("consent") == "no":
             continue
         pr = d["props"].get(eid)
-        r = _decide(e, c, pr, ask)
+        r = _decide(e, c, pr, ask, members=[cc.get("brief") or {} for q, cc in d["clients"].items()
+                                            if q != HOUSE and cc.get("brief") and cc.get("consent") == "yes"])
         n += 1
         if r is None:
             _log("DECIDE %s: no usable answer (kept for next round)" % eid)
@@ -551,7 +584,7 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
             if r["text"]:
                 x["orders"].append({"id": "ko-%s-%s" % (eid, secrets.token_hex(3)), "entry": eid, "action": r["action"],
                                     "text": r["text"], "sent_as": r["sent_as"], "post_url": e.get("post_url"),
-                                    "photo": r.get("photo") or "",
+                                    "photo": r.get("photo") or "", "channel": r.get("channel") or "comment",
                                     "at": _iso(now), "why": r["why"]})
             x["orders"] = x["orders"][-300:]
         _mut(g, path)
