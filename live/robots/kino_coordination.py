@@ -148,8 +148,17 @@ def _git(*a, timeout=60, repo=None):
         # A pull that fails is tried again a few seconds later.
         if i:
             time.sleep(3 * i)
-        r = subprocess.run(["git", "-C", repo or _bridge()] + list(IDENT) + list(a), capture_output=True, text=True,
-                           timeout=timeout)
+        try:
+            r = subprocess.run(["git", "-C", repo or _bridge()] + list(IDENT) + list(a), capture_output=True, text=True,
+                               timeout=timeout)
+        except subprocess.TimeoutExpired:
+            # 12-20: fetches hung 60 s three times in 25 min while a fresh one took 1.5 s - a stuck connection, not the
+            # network. The network verbs get one fresh try; anything else (and a second hang) fails the round as before.
+            if a[:1] not in (("fetch",), ("pull",), ("push",)):
+                raise
+            _log("git %s hung %ds - one fresh try" % (a[0], timeout))
+            r = subprocess.run(["git", "-C", repo or _bridge()] + list(IDENT) + list(a), capture_output=True, text=True,
+                               timeout=timeout)
         if r.returncode == 0:
             break
     return r
