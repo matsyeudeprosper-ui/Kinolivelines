@@ -56,7 +56,14 @@ DEFAULT_CEILINGS = {
     "learn_usd_day": 1.5,
     # 2026-12-18 (owner: "a protected $1/day plan-equivalent reading budget for the 48-hour demand acquisition test, within
     # our existing overall budget"): kino_demand reads public requests every 15 min - its own share, taken OUT of inner.
-    "demand_usd_day": 3.0,         # 12-18 owner: "go strong" - more reading so more leads are found (was 1)
+    "demand_usd_day": 8.0,         # 12-18 owner: "go strong" - more reading so more leads are found (was 1)
+    # 2026-12-19 (owner: "Split please. And more budget to finding demand"): one activity of the hunt can no longer eat the
+    # others' room (the search hunt + contact research spent 2.7 of 3.0 and the live stream stopped judging from 13:00 UTC).
+    # Each part has its own ceiling inside demand_usd_day (= their sum, raised from 3.0). Which part = demand_part(caller).
+    "demand_stream_usd_day": 2.5,      # the live Bluesky stream's judgement of its best posts
+    "demand_hunt_usd_day": 2.5,        # the search hunt (plan, scan, qualify, context) - finding customers
+    "demand_contacts_usd_day": 2.0,    # checking a lead's source page and finding its public contact
+    "demand_suppliers_usd_day": 1.0,   # supplier development: verifying suppliers, their terms and contacts
     # 2026-12-18 (owner: "Answering leads should be highest priority right now. So allocate enough budget for it, dedicated
     # budget even so we are not interrupted at all"): the sittings where he answers a public request (agenda apply:) and
     # carries on with a lead who answered (lead:) - their own ceiling, NOT waiting for the day's total or the jobs room.
@@ -118,6 +125,19 @@ MEMORY = ("kino_commit:", "kino_said:", "kino_episodes:", "kino_life:story", "ki
           # ... and the two readers that run INSIDE a reply (meaning, feeling): ~0.80 USD/day together; capping them would make
           # him misread a person mid-conversation
           "kino_read:", "kino_psyche:appraise")
+
+
+DEMAND_PARTS = (("stream", ("kino_jetstream:",)), ("suppliers", ("kino_suppliers:",)),
+                ("contacts", ("kino_contact_find:", "kino_partner_leads:", "kino_source_check:")))
+
+
+def demand_part(src):
+    """which part of the demand lane a call belongs to, by its caller (file:function) -> stream|suppliers|contacts|hunt"""
+    src = str(src or "")
+    for part, pre in DEMAND_PARTS:
+        if src.startswith(pre):
+            return part
+    return "hunt"
 
 
 def lane_of(src="", tag="", job="", member=False):
@@ -288,7 +308,8 @@ def _add(st, j):
     ln = lane_of(j.get("src"), j.get("tag"), j.get("job"))
     py = payer_of(j.get("m"), j.get("api"))
     S = st.setdefault("hours", {}).setdefault(_hour(j.get("t") or time.time()), {})
-    for k in (ln, py if ln != "build" else None, "total" if py != "free" and ln != "build" else None):
+    for k in (ln, py if ln != "build" else None, "total" if py != "free" and ln != "build" else None,
+              "demand_" + demand_part(j.get("src")) if ln == "demand" else None):
         if k:
             S[k] = round(float(S.get(k, 0.0)) + u, 6)
     st["spent"] = _sum_window(st)
@@ -360,7 +381,7 @@ def account_test(line):
         pass
 
 
-def _applies(lane, payer):
+def _applies(lane, payer, part=None):
     keys = []                    # (ceiling key, how much of it this lane may use)
     C = cfg()["ceilings"]
     if payer == "cash":
@@ -378,6 +399,8 @@ def _applies(lane, payer):
             return keys
         if lane == "demand":     # 2026-12-18: same rule - its own ceiling only (+ the cash one), the owner's protected 1 USD/day
             keys.append(("demand_usd_day", float(C.get("demand_usd_day", 3.0) or 0)))   # 12-18: 1 USD of it from inner, the rest on top
+            if part and C.get("demand_%s_usd_day" % part):          # 12-19: and its own part's ceiling
+                keys.append(("demand_%s_usd_day" % part, float(C["demand_%s_usd_day" % part])))
             return keys
         # education's share is PROTECTED: a busy day of other engines cannot use it up before he has studied - it runs to
         # the same line as work for people; its own small ceiling, and owed work first (reserve), keep it in its place
@@ -396,7 +419,8 @@ def _used(st, key):
     spent = float(st["spent"].get(k, 0.0))
     res = 0.0
     for v in st["res"].values():
-        if k == "total" and v["payer"] != "free" or k == "cash" and v["payer"] == "cash" or k == v["lane"] and v["payer"] != "free":
+        if k == "total" and v["payer"] != "free" or k == "cash" and v["payer"] == "cash" or k == v["lane"] and v["payer"] != "free" \
+                or v.get("part") and k == "demand_" + v["part"] and v["payer"] != "free":
             res += float(v["usd"])
     return spent + res
 
@@ -472,7 +496,8 @@ def _reserve(lane, model, api=False, usd=None, job=None, provider=None, purpose=
         except Exception:
             pass
         return rid, why
-    rid, why = _reserve_old(lane, payer, est)
+    # 12-19: a demand call's part, from its caller (robot_warm's purpose = "file:function:hash")
+    rid, why = _reserve_old(lane, payer, est, demand_part(purpose) if lane == "demand" and purpose else None)
     if mode in ("shadow", "on"):
         try:
             n_ok, n_why = decide_new(lane, payer, est, job, provider=pv, purpose=purpose)
@@ -484,11 +509,11 @@ def _reserve(lane, model, api=False, usd=None, job=None, provider=None, purpose=
     return rid, why
 
 
-def _old_why(st, lane, payer, est):
+def _old_why(st, lane, payer, est, part=None):
     """the old guard's decision on a loaded ledger -> None (may run) or why not. Pure (saves nothing)."""
     if st.get("blind"):
         return "ledger blind (%s)" % st["blind"]
-    for key, cap in _applies(lane, payer):
+    for key, cap in _applies(lane, payer, part):
         if cap and _used(st, key) + est > cap:
             # 2026-12-11 (watch: he read "62.64/60.00" and told the owner "it resets at 1am" - it is a rolling 24 h window and
             # room came back 30 min later): the why carries WHEN room is back, measured, so nobody guesses a reset time
@@ -519,17 +544,18 @@ def _old_check(lane, payer, est):
         return "guard error (%s)" % str(e)[:80]
 
 
-def _reserve_old(lane, payer, est):
+def _reserve_old(lane, payer, est, part=None):
     try:
         with _lock():
             st = _load()
-            why = _old_why(st, lane, payer, est)
+            why = _old_why(st, lane, payer, est, part)
             if why:
                 if not st.get("blind"):
                     _save(st)
                 return None, why
             rid = uuid.uuid4().hex[:12]
-            st["res"][rid] = {"t": time.time(), "lane": lane, "payer": payer, "usd": est, "pid": os.getpid()}
+            st["res"][rid] = {"t": time.time(), "lane": lane, "payer": payer, "usd": est, "pid": os.getpid(),
+                              **({"part": part} if part else {})}
             _save(st)
             return rid, None
     except Exception as e:

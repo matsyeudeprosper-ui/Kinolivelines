@@ -140,6 +140,22 @@ def main():
         time.sleep(0.05)
     check("reservation released after the call", json.load(open(SG.STATE))["res"] == {})
 
+
+    # 12-19 (owner: "Split please"): the demand lane's parts - one part full never stops another
+    SGd = setup(tempfile.mkdtemp(), {"demand_usd_day": 4.0, "demand_hunt_usd_day": 1.0, "demand_stream_usd_day": 1.0,
+                                      "demand_contacts_usd_day": 1.0, "demand_suppliers_usd_day": 1.0, "total_usd_day": 99.0})
+    check("part: jetstream caller = stream", SGd.demand_part("kino_jetstream:_judge_ask:ab12") == "stream")
+    check("part: source check = contacts", SGd.demand_part("kino_source_check:_src_ask:x") == "contacts")
+    check("part: suppliers = suppliers", SGd.demand_part("kino_suppliers:_sup_ask:x") == "suppliers")
+    check("part: search hunt = hunt", SGd.demand_part("kino_demand:_ask:x") == "hunt")
+    got = sum(1 for _ in range(5) if SGd.reserve("demand", "sonnet", usd=0.5, purpose="kino_demand:_ask:h")[0])
+    check("hunt stops at its own share (2 x 0.5 of 1.0)", got == 2)
+    rid, why = SGd.reserve("demand", "sonnet", usd=0.5, purpose="kino_jetstream:_judge_ask:s")
+    check("stream still has its room while the hunt is full", bool(rid))
+    rid2, why2 = SGd.reserve("demand", "sonnet", usd=0.5, purpose="kino_suppliers:_sup_ask:s")
+    check("suppliers still have their room", bool(rid2))
+    print("    (why hunt full:", SGd.reserve("demand", "sonnet", usd=0.5, purpose="kino_demand:_ask:h")[1], ")")
+
     # engine tiers
     ms, rate = W._engine_models("kino_depth:simulate", ("opus", "sonnet"))
     check("tier: kino_depth:simulate asks sonnet first, opus fallback", ms == ("sonnet", "opus"))

@@ -726,15 +726,31 @@ def _room(now=None, own=None):
     try:
         import kino_spend_guard as SG
         C = SG.cfg()
-        cap = float((C.get("ceilings") or {}).get("demand_usd_day") or C.get("demand_usd_day") or 3.0)
-        used = SG._used(SG._load(), "demand_usd_day")
+        CE = C.get("ceilings") or {}
+        cap = float(CE.get("demand_usd_day") or C.get("demand_usd_day") or 3.0)
+        st = SG._load()
+        used = SG._used(st, "demand_usd_day")
+        # 12-19 (owner: "Split please"): the stream has its own share of the lane now - pace on it, check it
+        scap = float(CE.get("demand_stream_usd_day") or 0)
+        sused = SG._used(st, "demand_stream_usd_day") if scap else None
     except Exception:
         return FORWARD_MAX, None, None
     mine = _own_today(now) if own is None else own
     t = time.gmtime(now or time.time())
     frac = (t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec) / 86400.0
+    if scap:
+        allow = scap * max(frac, 1 / 24.0) + 0.10                      # a little ahead of the clock, never ahead of the day
+        return (FORWARD_MAX if mine < allow and sused < scap and used < cap else 0), sused, scap
     allow = cap * STREAM_SHARE * max(frac, 1 / 24.0) + 0.10          # a little ahead of the clock, never ahead of the day
     return (FORWARD_MAX if mine < allow and used < cap else 0), used, cap
+
+
+def _judge_ask(system, user, model):
+    """12-19 (owner: "split" the demand budget): his judgement of the stream's posts, asked under the stream's own name so
+    it is booked to the stream's own share (demand_stream_usd_day), not the search hunt's"""
+    import kino_demand as KD
+    import robot_warm as W
+    return KD.parse_list(W.ask_text(system, user, model=model, timeout=120, log=KD.LOG, warm=False) or "")
 
 
 def forward_once(now=None, hunt=None, handle=None, room=None, sc=None):
@@ -769,7 +785,7 @@ def forward_once(now=None, hunt=None, handle=None, room=None, sc=None):
         for p in posts:
             _LANG_C[(p.get("lang") or "?")[:2]] += 1
             _LAT["forward_s"].append(round(now - p["posted"], 1))
-    R = (hunt or (lambda **kw: KD.hunt(**kw)))(now=now, readers=[(lambda P=list(posts): P, {"platform": "jetstream", "lang": "", "q": "jetstream"})],
+    R = (hunt or (lambda **kw: KD.hunt(brain=_judge_ask, **kw)))(now=now, readers=[(lambda P=list(posts): P, {"platform": "jetstream", "lang": "", "q": "jetstream"})],
                                               tag="stream")
     R = R or {}
     if R.get("note") == "scan refused":                      # budget or model said no: they wait for the next round

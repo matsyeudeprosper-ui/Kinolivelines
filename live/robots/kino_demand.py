@@ -357,7 +357,11 @@ def check_context(cands, brain=None, fetch=None):
 def _ask(system, user, model):
     """his model, booked to the 'demand' lane (lane_of maps kino_demand:*). None = refused or no answer."""
     import robot_warm as W
-    raw = W.ask_text(system, user, model=model, timeout=120, log=LOG, warm=False) or ""
+    return parse_list(W.ask_text(system, user, model=model, timeout=120, log=LOG, warm=False) or "")
+
+
+def parse_list(raw):
+    """12-19: shared by the parts of the hunt that ask with their own name (their own share of the demand lane)"""
     m = re.search(r"\[.*\]", raw, re.S)
     try:
         return json.loads(m.group(0)) if m else None

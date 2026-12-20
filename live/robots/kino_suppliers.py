@@ -219,13 +219,26 @@ def verify_one(s, ask, fetch=None):
             "concerns": str(res.get("concerns") or "")[:240], "why": str(res.get("why") or "")[:200]}
 
 
+def _sup_ask(system, user):
+    """12-19 (owner: "split" the demand budget): supplier work asked under its own name -> its own share
+    (demand_suppliers_usd_day), never the customer hunt's or contact research's"""
+    import kino_demand as KD
+    import robot_warm as W
+    raw = W.ask_text(system, user, model="sonnet", timeout=120, log=KD.LOG, warm=False) or ""
+    i = raw.find("{")
+    try:
+        return json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else None
+    except Exception:
+        return None
+
+
 def round_(now=None, path=None, ask=None, fetch=None, bridge=None, per_round=VERIFY_PER_ROUND):
     now = now or time.time()
     if bridge:
         ingest(bridge, path=path, now=now)
     if ask is None:
         import kino_contact_find as CF
-        ask = CF._ask
+        ask = _sup_ask
     todo = sorted([s for s in load(path)["suppliers"].values() if _due(s, now)],
                   key=lambda s: (-len(s.get("leads") or []), float(s.get("first") or 0)))[:per_round]
     done = 0
@@ -264,7 +277,7 @@ def match(lead_text, ask=None, path=None, k=3, where=""):
         return {"ranked": [], "gap": "no verified supplier in the registry yet"}
     if ask is None:
         import kino_contact_find as CF
-        ask = CF._ask
+        ask = _sup_ask
     blind = [{k2: s.get(k2) for k2 in ("id", "name", "services", "coverage", "availability", "price_for_buyer", "quality")}
              for s in ver]                                   # no terms: commission cannot steer the choice
     res = ask(MATCH_SYS, "REQUEST (%s):\n%s\n\nSUPPLIERS:\n%s" % (where, str(lead_text)[:2500],

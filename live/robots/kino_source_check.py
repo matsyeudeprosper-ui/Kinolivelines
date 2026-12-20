@@ -179,6 +179,13 @@ def page_facts(h):
     return facts
 
 
+def _src_ask(system, user, model):
+    """12-19: asked under the source check's own name -> booked to the contacts share of the demand lane"""
+    import kino_demand as KD
+    import robot_warm as W
+    return KD.parse_list(W.ask_text(system, user, model=model, timeout=120, log=KD.LOG, warm=False) or "")
+
+
 def page_contacts(h, text=""):
     """2026-12-19 (owner: suppliers with no usable contact): the page's own printed business contacts, read from the WHOLE page
     - a footer address sits far past what the model reads (PAGE_CHARS). Address shapes only (mailto links, printed
@@ -294,7 +301,7 @@ def read_pages(items, brain=None):
                 c.get("claimed_author") or "-", c.get("claimed_contact") or "-", f.get("final"),
                 json.dumps(f.get("facts") or {}, ensure_ascii=False)[:800], f.get("text") or "")
             for k, (c, f) in enumerate(part))
-        res = (brain or KD._ask)(SRC_SYS, user, "sonnet")
+        res = (brain or _src_ask)(SRC_SYS, user, "sonnet")
         if not res:
             return None if not out else out
         for v in res:
