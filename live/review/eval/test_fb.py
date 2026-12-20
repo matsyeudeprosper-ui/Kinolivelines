@@ -42,6 +42,11 @@ def ask(system, user):
 KF.ASK = ask
 
 
+def sent(orders):
+    """orders that put words or a state out (a wait verdict only tells Muse why nothing is sent)"""
+    return [o for o in orders if o.get("action") != "wait"]
+
+
 def rnd():
     T[0] += KF.ROUND_EVERY_S + 1
     return KF.round_(repo, T[0], path=store, gates_path=gates)
@@ -71,7 +76,9 @@ muse([{"id": "fb1", "client": cid, "state": "REPORTED_TO_KINO", "next_action_own
        "last_activity_at": "2026-12-20T01:00:00Z"}])
 NEXT.update(action="reply", text="Bonjour ! Je suis Kino, assistant IA...", sent_as="page", why="asked publicly")
 rnd()
-check("before the member's yes: no order goes out", not KF.load(store)["orders"])
+check("before the member's yes: no order goes out", not sent(KF.load(store)["orders"]))
+check("a held step still tells Muse why (wait verdict, no text)", any(o.get("action") == "wait" and not o.get("text") and
+      o.get("why") for o in KF.load(store)["orders"]))
 
 # another person cannot answer her card
 key = next(k for k, c in KF.load(store)["cards"].items() if c["kind"] == "consent")
@@ -80,7 +87,7 @@ check("her own tap: yes", KF.tap(key, "kctestfb1", True, store).get("kind") == "
 check("her yes is recorded", KF.load(store)["clients"]["kctestfb1"]["consent"] == "yes")
 
 paths, _ = rnd()
-check("her yes reopens the prospect held before it", len(KF.load(store)["orders"]) == 1)
+check("her yes reopens the prospect held before it", len(sent(KF.load(store)["orders"])) == 1)
 KF._mut(lambda d: d.__setitem__("orders", []), store)
 # same entry, same activity -> not decided again; new activity -> decided
 n0 = len(CALLS)
@@ -99,7 +106,7 @@ muse([{"id": "fb1", "client": cid, "state": "REPLIED", "next_action_owner": "kin
 NEXT.clear()
 NEXT.update(action="confirm", text="C'est bon pour samedi !", why="x")
 rnd()
-check("confirm without her accept -> held (no order)", len(KF.load(store)["orders"]) == 1)
+check("confirm without her accept -> held (no order)", len(sent(KF.load(store)["orders"])) == 1)
 
 # propose -> a card for her; her accept -> confirm goes out
 muse([{"id": "fb1", "client": cid, "state": "REPLIED", "next_action_owner": "kino", "replies": [{"text": "Samedi 14h, boho braids ?"}],
@@ -108,7 +115,7 @@ NEXT.update(action="propose", summary="boho braids, samedi 14h, Testville", text
 rnd()
 d = KF.load(store)
 card = next((k for k, c in d["cards"].items() if c["kind"] == "client"), None)
-check("propose: a customer card for her + a holding reply", card and d["props"]["fb1"]["status"] == "wait" and len(d["orders"]) == 2)
+check("propose: a customer card for her + a holding reply", card and d["props"]["fb1"]["status"] == "wait" and len(sent(d["orders"])) == 2)
 NEXT.update(action="propose")
 T[0] += 1
 muse([{"id": "fb1", "client": cid, "state": "REPLIED", "next_action_owner": "kino", "last_activity_at": "2026-12-20T02:20:00Z"}])
@@ -230,7 +237,7 @@ muse([{"id": "fb-h-2", "client": hid, "state": "REPORTED_TO_KINO", "post_text": 
 NEXT.clear(); NEXT.update(action="confirm", text="booked!", why="x")
 rnd()
 check("house: confirm/decline do not exist for Kinoverse (no member tap)",
-      not any(o.get("entry") == "fb-h-2" for o in KF.load(store)["orders"]))
+      not any(o.get("entry") == "fb-h-2" for o in sent(KF.load(store)["orders"])))
 check("house: its own system prompt", any(c[0] == KF.HOUSE_SYS[:30] for c in CALLS))
 
 # businesses in the threads (owner 12-20): off unless facebook_business on; then one private message, members shown to him
@@ -241,7 +248,7 @@ NEXT.clear(); NEXT.update(action="reply", text="Hello, Kino here...", channel="c
 n0 = len(CALLS)
 rnd()
 check("business: switch off -> no model call, no order", len(CALLS) == n0 and
-      not any(o.get("entry") == "fb-b-1" for o in KF.load(store)["orders"]))
+      not any(o.get("entry") == "fb-b-1" for o in sent(KF.load(store)["orders"])))
 json.dump(dict(g, facebook_outreach="on", facebook_house="on", facebook_business="on"), open(gates, "w"))
 muse([dict(BIZ, last_activity_at="b2")])
 rnd()

@@ -565,7 +565,10 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
 
         def g(x, eid=eid, act=act, r=r, p=p, c=c, e=e):
             x["seen"][eid] = act
-            if r["action"] == "wait":
+            if r["action"] == "wait":                          # 12-20: Muse waited hours for verdicts she never got
+                x["orders"].append({"id": "ko-%s-%s" % (eid, secrets.token_hex(3)), "entry": eid, "action": "wait",
+                                    "text": "", "at": _iso(now), "why": r["why"]})
+                x["orders"] = x["orders"][-300:]
                 return
             if r["action"] == "propose" and c.get("house"):
                 x["props"][eid] = {"who": p, "summary": r["summary"], "status": "lead", "t": now, "house": True}
@@ -599,7 +602,8 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                       (ORDERS, {"schema_version": 1, "written_by": "kino", "note": "Kino's exact texts for Muse to post, one order "
                                 "per step (id unique). Post the text exactly, from sent_as, on the entry's post; then log it in your "
                                 "file (exact_text_sent, sent_at, state SENT) with kino_order=<id>. photo (when not empty) = the public picture "
-                                "to attach from the business's public page. close_* orders carry no text: "
+                                "to attach from the business's public page. close_* and wait orders carry no text: wait = "
+                                "nothing is sent, 'why' is my reason (a new fact from you may change it). close_* orders: "
                                 "set the state. Owner's go: see kino-fb brief message.", "orders": d["orders"][-200:]})):
         p = os.path.join(repo, rel)
         txt = json.dumps(body, ensure_ascii=False, indent=1)
