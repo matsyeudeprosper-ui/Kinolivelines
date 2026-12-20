@@ -339,6 +339,10 @@ PROPOSE and agree with them (never assume one). Be smart and targeted: only when
 business (what their comment, photos or page show), one message that shows you looked at their work - a private message to their
 business page/profile ("channel": "message"), never under the customer's post, never if the group forbids it; at most one
 follow-up; their first no ends it. When they are interested -> propose (summary: who, what they want, the deal idea).
+Selling the same thing as Kinoverse does not make them only a competitor (owner, 12-20: "no win-win case?"): think of the
+ways two businesses both gain - a provider in your network for needs you pass on (another language, country, budget, overflow),
+clients you find for them against a share you agree, a reseller of your services to their own clients, a swap of referrals.
+You do not need a customer waiting first: finding them customers can be the offer. Judge if THIS one fits one of these for real.
 YOUR MEMBERS (below) come first: never recruit someone to take the customers a member of yours serves in the same area; a
 partner is for demand your members cannot take (another area, date, style or trade) - you judge.
 
