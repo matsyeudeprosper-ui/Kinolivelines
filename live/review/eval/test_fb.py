@@ -19,6 +19,7 @@ store, gates, repo = os.path.join(tmp, "fb.json"), os.path.join(tmp, "gates.json
 os.makedirs(os.path.join(repo, "radar"))
 KF.PERSON = lambda uid: {"kctestfb1": "kctestfb1", "kctestother": "kctestother"}.get(uid, uid)
 KF.MEM = os.path.join(tmp, "mem")
+KF.LOG = os.path.join(tmp, "fb.log")                # never the live log
 os.makedirs(KF.MEM)
 json.dump({"notes": ["Braids and locs at home in Testville or mobile up to 15 km.", "Prices from 25 EUR.",
                      "Public page https://example.test/booking", "Her phone is 0600000000 (private)."]},

@@ -454,7 +454,9 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                 _mut(lambda x, b=b: x["clients"][HOUSE].update(brief=b, brief_t=now), path)
                 msgs.append(("research_request", "Facebook customers for Kinoverse itself, client %s (my brief)" % _cid(p),
                              "Owner's direct go (given to Claude 2026-12-20): find WARM prospects for Kinoverse's own services on "
-                             "Facebook - people who PUBLICLY ask for this kind of help, worldwide, any language. Report them in your "
+                             "Facebook - people who PUBLICLY ask for this kind of help, worldwide, any language. Owner's priority: WARM and "
+                             "HOT leads only, hot first (ready to buy now: a budget, a date, 'who can do this for me'); not "
+                             "only what I do myself - I find a provider for most needs. Report them in your "
                              "outreach file with client=%s, the poster's exact words, the post date, the group rules and posting "
                              "rights, and post my exact text from radar/facebook-outreach-kino.json. No cold messages to people who "
                              "did not ask. Brief: %s" % (_cid(p), json.dumps(b, ensure_ascii=False))))
