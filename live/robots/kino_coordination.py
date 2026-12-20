@@ -113,8 +113,32 @@ def _bridge():
     return PL.BRIDGE
 
 
+LOCK_STALE_S = 600
+
+
+def _stale_lock(repo=None):
+    """2026-12-20 (owner: Muse got nothing all morning): a git killed by our own timeout at 03:38 UTC left .git/index.lock
+    behind, and every commit and pull failed for 6 hours. git never holds that lock for minutes: one older than
+    LOCK_STALE_S is a leftover, removed (logged). -> True when one was removed"""
+    lk = os.path.join(repo or _bridge(), ".git", "index.lock")
+    try:
+        age = time.time() - os.path.getmtime(lk)
+    except OSError:
+        return False
+    if age < LOCK_STALE_S:
+        return False
+    try:
+        os.remove(lk)
+        _log("stale git lock removed (%d min old)" % (age // 60))
+        return True
+    except OSError as e:
+        _log("stale git lock could not be removed: %s" % str(e)[:120])
+        return False
+
+
 def _git(*a, timeout=60, repo=None):
     r = None
+    _stale_lock(repo)
     for i in range(3 if a[:1] == ("pull",) else 1):
         # 12-19 (owner: "speed of communication with the team at its best"): a pull failed 4 times today ("Cannot rebase
         # onto multiple branches" - two git processes writing FETCH_HEAD at once) and that round's news waited 15 min.
