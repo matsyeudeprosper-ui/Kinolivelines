@@ -103,6 +103,10 @@ t("side: direct", KD.opportunity({"klass": "confirmed_warm", "service": "website
 t("side: customer seeking a supplier", KD.opportunity({"klass": "rejected", "klass_why": "nothing he sells fits"}) == "customer_seeking_supplier")
 t("side: supplier seeking customers", KD.opportunity({"klass": "provider"}) == "supplier_seeking_customers")
 fb = {f["lead_id"]: f for f in KC.feedback(L)}
+_L2 = {k: dict(v, released=now - 600, replied=now - 300, shortlist="Suppliers on record: YASH EDITS [x]") for k, v in L.items()}
+_f2 = KC.feedback(_L2)[0]
+t("feedback tells the teammate when he wrote and which suppliers he holds (StoryFlex)",
+  _f2.get("wrote_to_buyer_at") and _f2.get("handed_to_agenda_at") and "YASH" in (_f2.get("suppliers_in_hand") or ""))
 t("feedback: intermediary class, contactable by Muse's door, evidence named", fb[URL]["kino_class"] == "intermediary"
   and fb[URL]["side"] == "intermediary" and fb[URL]["contact"]["state"] == "contactable"
   and fb[URL]["evidence_used"]["read_by"] == "muse" and fb[URL]["evidence_used"]["contact_by"] == "muse")

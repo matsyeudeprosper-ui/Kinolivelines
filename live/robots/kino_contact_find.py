@@ -505,6 +505,8 @@ def release(now=None, store=None, to_income=None, per_day=RELEASE_PER_DAY, match
             continue
         out[u] = {"qualified": True, "released": now, "opp": oid, "income_status": st, "ev_usd": ev,
                   "channel": ch, "contact": contact}
+        if im:                                       # 12-22 (owner, StoryFlex): the teammate sees which of her suppliers he holds
+            out[u]["shortlist"] = sl[:600]
         _log("RELEASE %s %s -> %s %s %s" % (r.get("via") or "", u[:90], ch, contact[:60], st))
     if out:
         def f(d):

@@ -436,6 +436,11 @@ def feedback(leads):
                     "feasibility": {"service": r.get("service"), "intermediary": {k: im.get(k) for k in
                                     ("viable", "mode", "provider_needed", "next_step")} if im else None},
                     "outcome": r.get("income_status") or None, "offered": bool(r.get("released")),
+                    # 12-22 (owner, StoryFlex: Muse could not tell he had written): when it went to his agenda, when he
+                    # wrote to the buyer, and the suppliers he had in hand
+                    "handed_to_agenda_at": _iso(float(r["released"])) if r.get("released") else None,
+                    "wrote_to_buyer_at": _iso(float(r["replied"])) if r.get("replied") else None,
+                    "suppliers_in_hand": str(r.get("shortlist") or "")[:600] or None,
                     "partner_notes": (r.get("partner_notes") or [])[-3:],
                     "first_seen": _iso(float(r.get("first_found") or r.get("found") or 0)),
                     "judged_at": _iso(float(r.get("found") or 0))})
