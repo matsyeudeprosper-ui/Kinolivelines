@@ -177,11 +177,35 @@ def items(now=None):
         import kino_income as KI
         for oid, o in (KI._j().get("opps") or {}).items():
             c = str((o.get("extra") or {}).get("contact") or "").lower()
+            mt = (o.get("extra") or {}).get("match") if isinstance((o.get("extra") or {}).get("match"), dict) else None
+            if mt and o.get("status") == "applied" and c and c not in _warm_mail:
+                # 12-22 night (owner pt 5, audit gap 5): a matchmaking letter with no answer sat until the 30-day mark -
+                # one short follow-up after FOLLOW_DAYS, once (his own later letter = done), then he leaves them in peace
+                th, we = _T.get(c, (0.0, 0.0))
+                ap = float(o.get("applied") or 0)
+                if ap and th < ap and now - ap >= FOLLOW_DAYS * 86400 and we <= ap + 3600:
+                    _row(R, "follow", "%s (matchmaking, %s)" % (str(o.get("title") or oid)[:80], mt.get("role") or "?"), ap,
+                         "you wrote %s ago about %s, no answer" % (_ago(ap, now), mt.get("other")),
+                         "one short friendly follow-up (once) - is it still useful to them; if not, let it go", True,
+                         "lead:" + oid, "matchfollow:%d" % int(ap))
+                continue
             if o.get("status") != "answered" or not c or c in _warm_mail:
                 continue
             th, we = _T.get(c, (0.0, 0.0))
             title = str(o.get("title") or oid)[:80]
-            if th > we:
+            if th > we and mt:
+                # 12-22 night (owner pt 5, audit gap 1): their answer to a MATCHMAKING offer showed the direct-service text
+                # and lost the other side - now the matchmaking steps, with the deal's lead tied to this item
+                first = "provider_confirmed" if mt.get("role") == "provider" else "buyer_agreed (after the provider confirmed)"
+                _row(R, "customer", "%s (matchmaking - they are the %s)" % (title, mt.get("role") or "?"), th,
+                     "they answered your matchmaking offer %s ago; the other side: %s%s" % (
+                         _ago(th, now), mt.get("other"), (" - " + str(mt.get("other_url"))) if mt.get("other_url") else ""),
+                     "read their answer; agree availability, price and how you are paid - openly, in writing, before any "
+                     "introduction; when they say yes: deal op open with lead \"%s\", mode matchmaking, method coordination_fee "
+                     "or referral_commission, then step %s with their own words; then write to the other side through its "
+                     "permitted door - never promise the provider's work before they confirm; your earning idea: %s"
+                     % (oid, first, str(mt.get("earn") or "")[:200]), True, "lead:" + oid, "matchans:%d" % int(th))
+            elif th > we:
                 _row(R, "customer", "%s (public request, %s)" % (title, o.get("src")), th,
                      "they answered your offer %s ago" % _ago(th, now),
                      "read their answer and reply: scope, price, what you need from them, when it will be ready; if they say yes, "
@@ -192,6 +216,16 @@ def items(now=None):
                      "you answered them %s ago, their move" % _ago(we, now),
                      "one short friendly follow-up" if quiet else "wait - answer at once when they write",
                      quiet, "lead:" + oid, "leadwait:%d:%s" % (int(we), quiet))
+        try:                               # 12-22 night (owner pt 5, audit gap 3): an open deal never reached his agenda -
+            import kino_brokerage as KBk   # it could sit forever with nothing waking him
+            for dl in KBk.board(now=now):
+                stale = float(dl.get("days") or 0) >= 3
+                _row(R, "customer", "deal %s (%s, %s) - %s" % (dl["id"], dl.get("mode"), dl.get("status"), str(dl.get("lead"))[:80]),
+                     now - float(dl.get("days") or 0) * 86400, "open %s days%s" % (dl.get("days"), ", no step for a while" if stale else ""),
+                     "next: %s (deal op step / show id %s)" % (dl.get("next"), dl["id"]), True, "deal:" + dl["id"],
+                     "brk:%s:%s:%s" % (dl["id"], dl.get("status"), stale))
+        except Exception as e:
+            blind.append("deal book (%s)" % str(e)[:60])
         _ol = KI.owner_leads(5)
         if _ol:                            # 2026-12-09 gap: owner_leads() was read by nothing - leads only Matsy can take
             _row(R, "owner", "%d lead(s) only Matsy can take: %s" % (len(_ol), "; ".join(str(o.get("title") or "")[:50] for o in _ol[:3])),

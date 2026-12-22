@@ -656,6 +656,8 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
             upd[m["id"]] = {"skip": bad[0], "skip_final": bad[1], "checked": now}
             continue
         order = {"provider": [sup, dem], "customer": [dem, sup]}.get(m.get("approach"), [dem, sup])
+        if m.get("after_provider"):
+            order = [dem]                   # the provider already said yes: this one is for the customer only
         target = None
         for t in order:
             dr = door(t, leads)
@@ -1245,7 +1247,7 @@ def track(now, path=None, opps=None, deals=None, met=None, leads=None):
     d = load(path)
     P = d["profiles"]
     upd = {}
-    claimed = {m.get("deal") for m in d["matches"].values() if m.get("deal")}   # one deal belongs to one match only
+    claimed = {m.get("deal") for m in d["matches"].values() if m.get("deal") and not m.get("after_provider")}   # one deal belongs to one match only
     for k, m in sorted(d["matches"].items(), key=lambda kv: (not kv[1].get("offered"), kv[1].get("found") or 0)):
         if not m.get("agenda"):
             continue
@@ -1282,6 +1284,19 @@ def track(now, path=None, opps=None, deals=None, met=None, leads=None):
                 if (dl.get("steps") or {}).get("settled") and not m.get("settled"):
                     s = dl["steps"]["settled"]
                     x["settled"] = {"amount": s.get("amount"), "currency": s.get("currency"), "at": s.get("at") or now}
+                elif not m.get("settled"):
+                    # 12-22 night (audit gap 4): his fee paid through his Whop card link never wrote steps.settled -
+                    # Whop's own record of the payment counts as money received
+                    try:
+                        wf = __import__("kino_brokerage").whop_fee(dl)
+                        if float(wf.get("gross") or 0) > 0:
+                            x["settled"] = {"amount": round(wf["gross"] - wf.get("refunded", 0), 2), "currency": wf.get("currency"),
+                                            "at": now, "by": "whop"}
+                    except Exception:
+                        pass
+                st_ = dl.get("steps") or {}
+                if "provider_confirmed" in st_ and not m.get("provider_ok"):
+                    x["provider_ok"] = float((st_["provider_confirmed"] or {}).get("at") or now)
         if x:
             upd[k] = x
     if upd:
@@ -1289,6 +1304,15 @@ def track(now, path=None, opps=None, deals=None, met=None, leads=None):
             for k, x in upd.items():
                 if k in dd["matches"]:
                     dd["matches"][k].update(x)
+                    m = dd["matches"][k]
+                    # 12-22 night (owner pt 5, audit gap 2): the provider confirmed - nothing moved the customer side. Now
+                    # the customer gets their own offer (only them, through their own permitted door, all gates as usual)
+                    if x.get("provider_ok") and m.get("to") == "provider" and k + "-c" not in dd["matches"]:
+                        dd["matches"][k + "-c"] = {kk: m[kk] for kk in ("demand", "supply", "fit", "why", "earn", "evidence")
+                                                   if kk in m}
+                        dd["matches"][k + "-c"].update(id=k + "-c", found=now, approach="customer", after_provider=k,
+                                                       deal=m.get("deal"))
+                        _log("PROVIDER OK %s -> the customer side is offered next (%s)" % (k, k + "-c"))
         _mut(f, path)
     return len(upd)
 

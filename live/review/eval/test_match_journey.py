@@ -1,0 +1,62 @@
+"""12-22 night (owner pt 5 + audit gaps 1-5): the commercial journey after the first message - synthetic data, temp stores,
+never the live books"""
+import os, sys, tempfile, time, json
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
+import kino_match as M, kino_agenda as KA, kino_income as KI, kino_register as KR, kino_brokerage as KB
+ok = fail = 0
+def check(name, cond):
+    global ok, fail
+    if cond: ok += 1; print("ok   ", name)
+    else: fail += 1; print("FAIL ", name)
+
+now = time.time()
+D = 86400
+mt = {"role": "provider", "other": "a café owner who needs a logo", "other_url": "https://bsky.test/cafe", "earn": "10% referral, agreed first"}
+OPPS = {
+  "o_ans": {"title": "Logo studio", "status": "answered", "src": "match", "extra": {"contact": "studio@x.test", "match": mt}},
+  "o_quiet": {"title": "Web dev", "status": "applied", "applied": now - 5 * D, "src": "match", "extra": {"contact": "dev@x.test", "match": mt}},
+  "o_fresh": {"title": "Painter", "status": "applied", "applied": now - 1 * D, "src": "match", "extra": {"contact": "paint@x.test", "match": mt}},
+  "o_done": {"title": "Printer", "status": "applied", "applied": now - 9 * D, "src": "match", "extra": {"contact": "print@x.test", "match": mt}},
+}
+T = {"studio@x.test": (now - 3600, now - 2 * D), "dev@x.test": (0.0, now - 5 * D), "print@x.test": (0.0, now - 4 * D)}
+KA._turns = lambda: T
+KR.warm = lambda *a, **k: []
+KR._deals = lambda: {"deals": []}
+KI._j = lambda: {"opps": OPPS}
+KI.owner_leads = lambda n=5: []
+KB.board = lambda path=None, now=None: [{"id": "deal-1", "lead": "o_ans", "mode": "matchmaking", "method": "coordination_fee",
+                                         "status": "open", "days": 4.0, "next": KB.NEXT["open"]}]
+rows, blind = KA.items(now)
+by = {r["key"]: r for r in rows}
+a = by.get("lead:o_ans") or {}
+check("answer to a matchmaking offer: matchmaking steps, not the direct-service text", "matchmaking" in a.get("what", "") and "deal op open" in a.get("next", ""))
+check("... the deal is tied to this agenda item and the other side is named", '"o_ans"' in a.get("next", "") and "café owner" in a.get("why", ""))
+check("... provider answers -> first step provider_confirmed; no promise before it", "provider_confirmed" in a.get("next", "") and "never promise" in a.get("next", ""))
+check("silent matchmaking letter after 4 days -> one follow-up", (by.get("lead:o_quiet") or {}).get("kind") == "follow")
+check("... not before 4 days", "lead:o_fresh" not in by)
+check("... once: his own later letter means it was done", "lead:o_done" not in by)
+dr = by.get("deal:deal-1") or {}
+check("open deal on his agenda with its next step", dr.get("act") and "provider_confirmed" in dr.get("next", "") and "no step" in dr.get("why", ""))
+
+# ---- track: provider yes -> customer side offered; Whop payment -> settled
+S = os.path.join(tempfile.mkdtemp(), "m.json")
+dem = {"id": "pd", "url": "https://bsky.test/cafe", "side": "demand", "state": "open"}
+sup = {"id": "ps", "url": "https://studio.test", "side": "supply", "state": "open"}
+M._mut(lambda d: (d["profiles"].update({"pd": dem, "ps": sup}), d["matches"].update({"m1": {
+    "id": "m1", "demand": "pd", "supply": "ps", "fit": "strong", "why": "logos", "earn": "10%", "evidence": {"capability": "portfolio"},
+    "found": now - D, "offered": now - D, "to": "provider", "agenda": "o_ans", "sent": now - D}})), S)
+deal = {"id": "deal-1", "lead": "o_ans", "steps": {"provider_confirmed": {"at": now, "evidence": "yes I can, 200 EUR"}}}
+KB.whop_fee = lambda d, payments=None: {"gross": 0.0, "refunded": 0.0, "currency": ""}
+M.track(now, S, opps={"o_ans": {"status": "answered"}}, deals={"deal-1": deal}, met={}, leads={})
+d = M.load(S)
+check("deal tied to the match by its agenda id", d["matches"]["m1"].get("deal") == "deal-1")
+c = d["matches"].get("m1-c") or {}
+check("provider confirmed -> the customer side gets its own offer", c.get("approach") == "customer" and c.get("after_provider") == "m1" and not c.get("offered"))
+M.track(now + 60, S, opps={"o_ans": {"status": "answered"}}, deals={"deal-1": deal}, met={}, leads={})
+check("... only once", sum(1 for k in M.load(S)["matches"] if k.startswith("m1-c")) == 1)
+KB.whop_fee = lambda d, payments=None: {"gross": 20.0, "refunded": 0.0, "currency": "EUR"}
+M.track(now + 120, S, opps={"o_ans": {"status": "answered"}}, deals={"deal-1": deal}, met={}, leads={})
+st = M.load(S)["matches"]["m1"].get("settled") or {}
+check("fee paid through his Whop link -> the match is settled with the amount", st.get("amount") == 20.0 and st.get("currency") == "EUR")
+check("scoreboard counts the money received", (M.scoreboard(S).get("revenue_received") or {}).get("EUR") == 20.0)
+print("\n%d ok, %d failed" % (ok, fail))
