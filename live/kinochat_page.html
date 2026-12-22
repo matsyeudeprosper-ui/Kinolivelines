@@ -746,6 +746,20 @@ function jobDots(){var b=$('jobsb'),d=$('jobdots');if(!b||!d)return;var n=b.chil
 function jobPanel(){if(JOBSH&&$('sh').classList.contains('on')){var b=$('jobsb'),nh=jobCards();if(b&&nh!==JOBLAST){var x=b.scrollLeft;b.innerHTML=nh;b.scrollLeft=x;JOBLAST=nh;jobDots()}}else JOBSH=false}
 function jobOpen(){JOBSH=true;JOBLAST=jobCards();shOpen('<h3>'+T('Ce que je fais pour toi','What I am doing for you')+'</h3><div id="jobsb" class="car">'+JOBLAST+'</div><div id="jobdots"></div>');
  var b=$('jobsb');if(b)b.addEventListener('scroll',function(){clearTimeout(b._t);b._t=setTimeout(jobDots,60)},{passive:true});jobDots()}
+// 2026-12-22 (owner: "it flashes, especially on first load, texts are shaking, like refreshing many times"): every poll
+// (1.5-12 s, and once a minute anyway) threw the whole chat away and drew it again - every picture reloaded, every bubble
+// replayed its entrance, heights jumped. Now only the bubbles whose content really changed are replaced; the rest stay as
+// they are (the "new message" mark alone is not a change).
+// Each bubble remembers the HTML it was drawn from (_k), so later touches by other code (the sphere, reactions) never
+// count as a change.
+function morph(ch,h){var tmp=document.createElement('div');tmp.innerHTML=h;var nn=[].slice.call(tmp.children),i;
+ function key(e){return e.outerHTML.replace(/ nw(?=[" ])/g,'')}
+ var bs=$('bootst');if(bs)bs.remove();
+ var old=[].slice.call(ch.children);
+ for(i=0;i<nn.length;i++){var o=old[i],n=nn[i],k=key(n);
+  if(!o){n._k=k;ch.appendChild(n);continue}
+  if(o._k!==k){n._k=k;ch.replaceChild(n,o)}}
+ for(;i<old.length;i++)old[i].remove()}
 function paint(force){try{jobDock();quickDock();ordDock()}catch(e){}if(GID)return paintG(force);var ch=$('chat'),M=(C&&C.msgs||[]).filter(shown).filter(function(m){return !(C.kc_clear_t&&m.t<=C.kc_clear_t)}),sig=M.length+'|'+(C&&C.status)+'|'+(C&&C.draft||'').length+'|'+PEND.length+'|'+QRY+'|'+M.map(function(m){return (m.mreact||'')+(m.edited?'e':'')+(m.pay?m.pay.status:'')+(m.file?'f':'')+(m.media?'M'+m.media.length:'')+(m.greact||'')+(m.charts?'D':'')+(m.items&&m.items.some(function(o){return (o.img||[]).length})?'P':'')}).join('')+'|'+JSON.stringify(C&&C.pins||[])+'|'+JSON.stringify(C&&C.doing||'')+JSON.stringify(C&&C.jobs||'')+'|'+Math.floor(Date.now()/60000);
  if(!force&&sig===SIG)return;SIG=sig;LASTAI=0;(C&&C.msgs||[]).forEach(function(m){if(m.role==='ai'&&m.t>LASTAI)LASTAI=m.t});var atEnd=ch.scrollHeight-ch.scrollTop-ch.clientHeight<120,h='',lastDay='',prev=null;
  var list=QRY?M.filter(function(m){return ((m.text||'')+' '+(m.name||'')).toLowerCase().indexOf(QRY.toLowerCase())>=0}):M;
@@ -755,7 +769,7 @@ function paint(force){try{jobDock();quickDock();ordDock()}catch(e){}if(GID)retur
  if(!QRY&&th)h+='<div class="m gap"><div class="b">'+(C.draft?md(C.draft)+' ':'')+'<span class="dots"><span></span><span></span><span></span></span>'+(C.draft?'':'<span class="thk">'+THK[Math.floor(Date.now()/4000)%THK.length]+'</span>')+'</div></div>';
  if(!h)h='<div class="empty">'+(QRY?T('Rien trouvé.','Nothing found.'):'')+'</div>';
  var nAi=(C&&C.msgs||[]).filter(function(m){return m.role==='ai'}).length;if(!atEnd&&!force&&nAi>NAI0&&NAI0)NEWN+=nAi-NAI0;NAI0=nAi;
- ch.innerHTML=h;pinPaint();downPaint();afterPaint(M,th);$('st').textContent=th?T('écrit…','typing…'):(C&&{happy:T('de bonne humeur ☀️','in a good mood ☀️'),sleepy:T('somnole 😴','half asleep 😴'),worried:T('un peu soucieux','a bit worried')}[C.km])||T('en ligne','online');$('st').className=th?'typ':'';
+ morph(ch,h);pinPaint();downPaint();afterPaint(M,th);$('st').textContent=th?T('écrit…','typing…'):(C&&{happy:T('de bonne humeur ☀️','in a good mood ☀️'),sleepy:T('somnole 😴','half asleep 😴'),worried:T('un peu soucieux','a bit worried')}[C.km])||T('en ligne','online');$('st').className=th?'typ':'';
  if(atEnd||force)ch.scrollTop=ch.scrollHeight}
 function load(force){if(!CID)return Promise.resolve();return getJ('chat_get?id='+encodeURIComponent(CID)+'&ui='+(EN?'en':'fr')).then(function(j){if(j&&!j.err){C=j;
   if(PEND.length){var mine=(C.msgs||[]).filter(function(m){return m.role==='user'}).map(function(m){return (m.text||'').trim()});PEND=PEND.filter(function(p){return mine.indexOf(p.trim())<0})}
@@ -955,7 +969,7 @@ function afterPaint(M,th){document.body.classList.toggle('th',!!th);var last=M[M
  var fresh=ANIM_T>=0&&mx>ANIM_T&&last&&last.role==='ai';if(mx>ANIM_T)ANIM_T=mx;chipsPaint(last,th);if(fresh)setTimeout(nOffer,1500)}
 function chipsPaint(last,th){var box=$('chips'),L=(!th&&!GID&&!QRY&&last&&last.role==='ai'&&last.chips)||[],key=last?String(last.t):'';
  if(!L.length||CHIPOFF===key||tx.value.trim()){box.innerHTML='';return}
- box.innerHTML=L.slice(0,4).map(function(c){return '<button>'+esc(c)+'</button>'}).join('');
+ var hc=L.slice(0,4).map(function(c){return '<button>'+esc(c)+'</button>'}).join('');if(box.innerHTML!==hc)box.innerHTML=hc;
  box.onclick=function(e){var b=e.target.closest('button');if(!b)return;CHIPOFF=key;box.innerHTML='';tx.value=b.textContent;auto();send()}}
 tx.addEventListener('input',function(){if(tx.value.trim())$('chips').innerHTML=''});
 // copy a code block
@@ -1416,7 +1430,7 @@ function paintG(force){if(!G)return;var ch=$('chat'),sig=G.msgs.length+'|'+G.kin
  if(!QRY)GPEND.forEach(function(p){h+='<div class="m me gap"><div class="b">'+md(p)+'<span class="t">🕓</span></div></div>'});
  if(!QRY&&G.kino)h+='<div class="m gap"><div class="b"><span class="nm" style="color:var(--acc)">Kino</span><span class="dots"><span></span><span></span><span></span></span></div></div>';
  if(!h)h='<div class="empty">'+T('Dites bonjour ! Kino est là aussi.','Say hello! Kino is here too.')+'</div>';
- ch.innerHTML=h;if(atEnd||force)ch.scrollTop=ch.scrollHeight}
+ morph(ch,h);if(atEnd||force)ch.scrollTop=ch.scrollHeight}
 function grpSend(){var t=tx.value.trim();if(!t||!GID)return;tx.value='';auto();GPEND.push(t);var RP=REPLY&&REPLY.g?REPLY:null;replyClear();paintG(true);
  post('grp_send',{id:GID,text:t,reply:RP}).then(function(j){if(!j||!j.ok){GPEND=GPEND.filter(function(p){return p!==t});tx.value=t;auto();toast(T('Pas parti, réessaie.','Not sent, try again.'))}grpLoad().then(loop)})
  .catch(function(){GPEND=GPEND.filter(function(p){return p!==t});tx.value=t;auto();paintG(true);toast(T('Hors ligne.','Offline.'))})}
