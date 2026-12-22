@@ -42,16 +42,16 @@ SUPPLY_KEEP_S = 21 * 86400       # an offer stays relevant longer
 READ_PER_ROUND = 45              # profiles read per round (batched: READ_BATCH per model call)
 READ_BATCH = 15
 AGED_S = 12 * 3600               # 12-22 (owner pt 2): an offer waiting this long to be read goes before fresher ones
-MATCH_PER_ROUND = 8              # profiles put in front of the other side per round (one model call each)
-SUPPLY_SLOTS = 3                 # of those, kept for providers (owner pt 2: providers never neglected indefinitely)
+MATCH_PER_ROUND = 12             # profiles put in front of the other side per round (one model call each)
+SUPPLY_SLOTS = 5                 # of those, kept for providers (owner pt 2: providers never neglected indefinitely)
 REMATCH_S = 24 * 3600            # an open profile is matched again after a day when the other side grew
 # 2026-12-22 (owner pt 1: "remove unnecessary commercial bottlenecks ... managed according to opportunity quality, workload,
 # costs and platform restrictions. Do not remove anti-spam safeguards"): no flat daily number any more -
 OFFER_BASE = 10                  # any match may use this many agenda places a day (cancelled-before-contact ones give theirs back)
 OFFER_MAX = 25                   # strong matches on a hot / warm request may go up to this
 WAIT_MAX = 8                     # workload: while this many match items wait on his agenda untouched, no new one is added
-ASK_BASE = 6                     # research requests a day; up to ASK_MAX for hot requests / verified providers
-ASK_MAX = 12
+ASK_BASE = 12                    # research requests a day; up to ASK_MAX for hot requests / verified providers
+ASK_MAX = 20
 ASK_OPEN_PER_MATE = 4            # unanswered requests one teammate may hold at once (anti-spam towards teammates)
 ASK_TRIES = 2                    # owner pt 3: a profile may be researched again when circumstances changed (at most twice)
 ASK_DEDUP_S = 48 * 3600
@@ -606,7 +606,7 @@ def offer_room(d, now, opps, strong_hot=False):
     return max(0, (OFFER_MAX if strong_hot else OFFER_BASE) - used)
 
 
-CTX_PER_ROUND = 4
+CTX_PER_ROUND = 10   # 12-22 night: 13 matches waited on the context check at 4 a round
 
 
 def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain=None, context=None, suppliers=None):
