@@ -41,13 +41,13 @@ def read_ask(sys_, user):
     for line in user.split("\n\n"):
         n0, txt = int(line.split(".")[0]), line
         if "coiffeuse à domicile à Lyon samedi" in txt:
-            out.append({"n": n0, "commercial": True, "side": "demand", "service": "home hairdresser", "sector": "hairdressing", "city": "Lyon", "country": "fr", "remote": "no", "amount": 40, "currency": "EUR", "urgency": "now", "contact_ok": True})
+            out.append({"n": n0, "commercial": True, "privacy": "ok", "side": "demand", "service": "home hairdresser", "sector": "hairdressing", "city": "Lyon", "country": "fr", "remote": "no", "amount": 40, "currency": "EUR", "urgency": "now", "contact_ok": True})
         elif "nouvelles clientes" in txt:
-            out.append({"n": n0, "commercial": True, "side": "supply", "service": "home hairdressing", "sector": "hairdressing", "city": "Lyon", "country": "FR", "remote": "no", "contact_ok": True, "reliability": "own page"})
+            out.append({"n": n0, "commercial": True, "privacy": "ok", "side": "supply", "service": "home hairdressing", "sector": "hairdressing", "city": "Lyon", "country": "FR", "remote": "no", "contact_ok": True, "reliability": "own page"})
         elif "Brooklyn" in txt:
-            out.append({"n": n0, "commercial": True, "side": "supply", "service": "mobile hairstylist", "sector": "hairdressing", "city": "New York", "country": "US", "remote": "no", "contact_ok": True})
+            out.append({"n": n0, "commercial": True, "privacy": "ok", "side": "supply", "service": "mobile hairstylist", "sector": "hairdressing", "city": "New York", "country": "US", "remote": "no", "contact_ok": True})
         elif "Edits Co" in txt:
-            out.append({"n": n0, "commercial": True, "side": "supply", "service": "video editing", "sector": "video", "country": "", "remote": "yes"})
+            out.append({"n": n0, "commercial": True, "privacy": "ok", "side": "supply", "service": "video editing", "sector": "video", "country": "", "remote": "yes"})
         else:
             out.append({"n": n0, "commercial": False, "side": "none"})
     return {"items": out}

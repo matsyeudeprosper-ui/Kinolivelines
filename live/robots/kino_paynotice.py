@@ -438,10 +438,10 @@ def handle(n):
     st, why2, res = _apply(n, r, c, how)
     r["target"] = c["id"]
     if st in ("matched", "matched_order", "corroborates") and r.get("payer_email") and c.get("email") \
-            and r["payer_email"] != c["email"]:            # 12-23 (owner pt 4): a verified payment joins payer and customer
-        try:
-            __import__("kino_commerce").link_verified("mail:" + c["email"], "mail:" + r["payer_email"],
-                                                      "payment %s matched %s" % (r.get("txn") or n["id"], c["id"]))
+            and r["payer_email"] != c["email"]:            # 12-23 (owner pt 3): payer and customer may be two people (a parent,
+        try:                                                # a company) - recorded as who paid, never merged into one person
+            __import__("kino_commerce").note_payer("mail:" + c["email"], "mail:" + r["payer_email"],
+                                                   "payment %s matched %s" % (r.get("txn") or n["id"], c["id"]))
         except Exception:
             pass
     return st, why2, r

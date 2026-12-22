@@ -50,7 +50,7 @@ leads = {
                               "found": now - 7000, "fresh": "hot", "seller": True},
 }
 def prof(url, side="demand"):
-    return {"id": M.pid(url), "url": url, "src": "lead", "side": side, "state": "open", "who": leads[url]["who"],
+    return {"id": M.pid(url), "url": url, "src": "lead", "side": side, "state": "open", "privacy": "ok", "who": leads[url]["who"],
             "where": "bluesky", "fresh": "hot", "text": leads[url]["text"], "read": {"service": "logo", "country": "GB"}}
 
 # ---------------------------------------------------------------- pt 4: eligibility = the same checks as every lead
@@ -362,7 +362,7 @@ check("wake: backlog -> round after 5 min", w4.startswith("backlog"))
 import kino_spend_guard as G
 check("spend: matchmaking calls are their own part of the demand lane", G.lane_of("kino_match:_ask") == "demand" and G.demand_part("kino_match:_ask") == "match"
       and G.demand_part("kino_match:_ctx_brain") == "match" and G.demand_part("kino_demand:_ask") == "hunt")
-check("spend: the match part has its own ceiling", ("demand_match_usd_day", 5.0) in G._applies("demand", "plan", "match")
+check("spend: the match part has its own ceiling", ("demand_match_usd_day", 7.5) in G._applies("demand", "plan", "match")
       and not any(k == "demand_match_usd_day" for k, _ in G._applies("demand", "plan", "hunt")))
 import importlib.util as _iu
 _sp = _iu.spec_from_file_location("robot_warm_real", os.path.join(os.path.dirname(M.__file__), "robot_warm.py"))

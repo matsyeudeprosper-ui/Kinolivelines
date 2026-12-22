@@ -527,8 +527,8 @@ def settle(e, pid, hint=""):
         _save(e, d)
     pem = str(((p.get("user") or {}).get("email")) or "").strip().lower()
     if rec["status"] == "paid" and e != "sandbox" and pem and (rec["local"] or {}).get("uid"):
-        try:                                   # 12-23 (owner pt 4): the person who paid this chat's card = that chat account
-            __import__("kino_commerce").link_verified("chat:%s" % rec["local"]["uid"], "mail:" + pem, "Whop payment %s" % pid)
+        try:                                   # 12-23 (owner pt 3): who paid this chat's card is recorded, never merged - the payer
+            __import__("kino_commerce").note_payer("chat:%s" % rec["local"]["uid"], "mail:" + pem, "Whop payment %s" % pid)
         except Exception:
             pass
     _book(e, old, hint)

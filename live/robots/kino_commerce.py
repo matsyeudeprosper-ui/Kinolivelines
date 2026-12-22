@@ -83,7 +83,12 @@ def _mut(fn, path=None):
         r = fn(d)
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False, indent=1)
-        os.replace(path + ".tmp", path)
+        for i in range(20):                 # Windows refuses the swap while another thread reads the file - retry briefly
+            try:
+                os.replace(path + ".tmp", path)
+                break
+            except PermissionError:
+                time.sleep(0.02)
         return r
 
 
@@ -146,6 +151,8 @@ def link(a, b, path=None):
                 if fk and not pa.get("replied_t"):         # they may have answered him on the other channel
                     pa["replied_t"] = min([x["t"] for x in pa["lines"] if x.get("who") == "them" and x["t"] >= fk] or [0]) or None
                 pa["dirty"] = True
+        if d["packs_used"].get(rb):                 # 12-23 (owner pt 1): a verified merge keeps the person's pack credits
+            d["packs_used"].setdefault(ra, []).extend(d["packs_used"].pop(rb))
         d["aliases"][rb] = ra
     _mut(f, path)
 
@@ -176,6 +183,25 @@ def link_verified(a, b, why, path=None):
     except Exception as e:
         _log("LINK failed %s: %s" % (why, str(e)[:100]))
         return False
+
+
+def note_payer(customer, payer, ref, path=None, now=None):
+    """12-23 (owner pt 3): someone else paid this customer's invoice - kept on the customer as who paid, NOT a merge (a parent,
+    a friend, a company can pay; payer and customer stay two people unless the person proves it on their own channel)"""
+    if not customer or not payer or customer == payer:
+        return
+
+    def f(d):
+        p = d["people"].setdefault(resolve(customer, d=d), {"stage": "cold", "lines": [], "channels": []})
+        L = p.setdefault("payers", [])
+        if not any(x.get("ref") == str(ref)[:80] for x in L):
+            L.append({"payer": str(payer)[:120], "ref": str(ref)[:80], "t": now or time.time()})
+            del L[:-LIST_MAX]
+    try:
+        _mut(f, path)
+        _log("PAYER %s paid for %s (%s) - not merged" % (payer, customer, ref))
+    except Exception:
+        pass
 
 
 def _is_test(key):
@@ -468,30 +494,96 @@ def offers_of(key, path=None, earn=None, deals=None):
     return sorted(out, key=lambda o: float(o.get("t") or 0))
 
 
-def packs(key, path=None, earn=None):
-    """{bought, used, left} pack credits of this person (bought = PAID pack cards, used = recorded here)"""
-    d = load(path)
+# 2026-12-23 (owner pt 1): a credit is RESERVED when a deal is agreed on their pack, CONSUMED once the result is verified,
+# RELEASED when the deal fails or is cancelled. One entry per deal (calling twice changes nothing); the balance is checked
+# and the credit taken in the same locked write, so two deals can never both take the last credit.
+PACK_LIVE = ("reserved", "used")
+
+
+def _pack_state(e):
+    return e.get("state") or "used"          # entries written before 12-23 were taken at once = used
+
+
+def _bought(ids, earn=None):
+    return sum(PACK_SIZE[i.get("service")] for i in _invoices(earn)
+               if str(i.get("uid") or "") in ids and i.get("service") in PACK_SIZE and i.get("status") in PAID)
+
+
+def _pack_rows(d, key):
     k = resolve(key, d=d)
-    ids = _ids(_keys(key, d))
-    bought = sum(PACK_SIZE[i.get("service")] for i in _invoices(earn)
-                 if str(i.get("uid") or "") in ids and i.get("service") in PACK_SIZE and i.get("status") in PAID)
-    used = len(d["packs_used"].get(k) or [])
-    return {"bought": bought, "used": used, "left": max(0, bought - used)}
+    rows = []
+    for kk in _keys(key, d):                 # every key of the person, in case an old entry stayed under an alias
+        rows += d["packs_used"].get(kk) or []
+    return k, rows
+
+
+def packs(key, path=None, earn=None):
+    """{bought, reserved, used, left} pack credits of this person (bought = PAID pack cards)"""
+    d = load(path)
+    _k, rows = _pack_rows(d, key)
+    bought = _bought(_ids(_keys(key, d)), earn)
+    res = sum(1 for e in rows if _pack_state(e) == "reserved")
+    used = sum(1 for e in rows if _pack_state(e) == "used")
+    return {"bought": bought, "reserved": res, "used": used, "left": max(0, bought - res - used)}
+
+
+def pack_reserve(key, deal, what="", path=None, earn=None, now=None):
+    """hold one credit for this deal -> "" or why refused (no credit left = a new agreement, never a debt). Idempotent."""
+    if not key or not deal:
+        return "a pack credit needs the person and the deal"
+    deal = str(deal)[:60]
+    d0 = load(path)
+    bought = _bought(_ids(_keys(key, d0)), earn)   # read before the lock (no other store is read while it is held)
+
+    def f(d):
+        k, rows = _pack_rows(d, key)
+        for e in rows:
+            if e.get("deal") == deal and _pack_state(e) in PACK_LIVE:
+                return ""                                     # already held / used for this deal
+        live = sum(1 for e in rows if _pack_state(e) in PACK_LIVE)
+        if bought - live < 1:
+            return "no pack credit left for %s - agree a new fee or a new pack with them first" % key
+        d["packs_used"].setdefault(k, []).append({"deal": deal, "what": str(what)[:160], "state": "reserved",
+                                                  "t": now or time.time()})
+        return "+"
+    r = _mut(f, path)
+    if r == "+":
+        _log("PACK reserved %s deal=%s" % (key, deal))
+        return ""
+    return r or ""
+
+
+def _pack_move(deal, frm, to, why="", path=None, now=None):
+    deal = str(deal or "")[:60]
+
+    def f(d):
+        for rows in d["packs_used"].values():
+            for e in rows:
+                if e.get("deal") == deal and _pack_state(e) == frm:
+                    e["state"], e[to + "_t"] = to, now or time.time()
+                    if why:
+                        e["why"] = str(why)[:160]
+                    return True
+        return False
+    ok = bool(deal) and _mut(f, path)
+    if ok:
+        _log("PACK %s deal=%s %s" % (to, deal, str(why)[:80]))
+    return ok
+
+
+def pack_consume(deal, path=None, now=None):
+    """the verified result uses the held credit (once)"""
+    return _pack_move(deal, "reserved", "used", path=path, now=now)
+
+
+def pack_release(deal, why="", path=None, now=None):
+    """the deal failed / was cancelled before a verified result: the held credit goes back (once). A used one stays used."""
+    return _pack_move(deal, "reserved", "released", why, path=path, now=now)
 
 
 def pack_use(key, deal="", what="", path=None, earn=None, now=None):
-    """one credit of their pack for one introduction -> "" or why refused (no credit left = a new agreement, never a debt)"""
-    if not key:
-        return "no person to take a credit from"
-    if packs(key, path, earn)["left"] < 1:
-        return "no pack credit left for %s - agree a new fee or a new pack with them first" % key
-
-    def f(d):
-        k = resolve(key, d=d)
-        d["packs_used"].setdefault(k, []).append({"deal": str(deal)[:60], "what": str(what)[:160], "t": now or time.time()})
-    _mut(f, path)
-    _log("PACK used %s deal=%s" % (key, deal))
-    return ""
+    """kept for older callers: = pack_reserve"""
+    return pack_reserve(key, deal or ("x%d" % int((now or time.time()) * 1000)), what, path, earn, now)
 
 
 def offers_line(key, path=None, earn=None, deals=None):
@@ -506,8 +598,9 @@ def offers_line(key, path=None, earn=None, deals=None):
                                    o["status"], (", saved them %s %s" % (o["saving"], o["cur"])) if o.get("saving") else "")
             for o in os_))
     if pk["bought"]:
-        L.append("their pack: %d introductions bought, %d used, %d left (a deal on their pack: fee_agreed basis pack_credit)"
-                 % (pk["bought"], pk["used"], pk["left"]))
+        L.append("their pack: %d introductions bought, %d used, %d held for a deal in progress, %d left (a deal on their "
+                 "pack: fee_agreed basis pack_credit; the credit is used only once the result is verified)"
+                 % (pk["bought"], pk["used"], pk["reserved"], pk["left"]))
     return L
 
 
@@ -725,10 +818,13 @@ def offer_numbers(now=None, days=90, path=None, earn=None, deals=None):
                 sav += float(S["negotiated"]["before"]) - float(S["negotiated"]["after"])
         except Exception:
             pass
-    used = sum(len(v) for k, v in load(path)["packs_used"].items() if not _is_test(k))
+    PU = [e for k, v in load(path)["packs_used"].items() if not _is_test(k) for e in v]
+    used = sum(1 for e in PU if _pack_state(e) == "used")
+    held = sum(1 for e in PU if _pack_state(e) == "reserved")
     return {"cards_shown": len(iv), "cards_paid": len(paid), "card_pay_rate": round(len(paid) / len(iv), 3) if iv else None,
             "avg_discount_pct": round(100 * sum(disc) / len(disc), 1) if disc else None,
             "packs_sold": sum(1 for i in paid if i.get("service") in PACK_SIZE), "pack_credits_used": used,
+            "pack_credits_held": held,
             "fees_agreed_by_basis": bases, "results_verified": sum(1 for x in D if "result_verified" in (x.get("steps") or {})),
             "saved_for_buyers_eur": round(sav, 2)}
 
@@ -781,4 +877,13 @@ def round_(now=None):
         learn(now)
     except Exception as e:
         _log("learn failed: %s" % str(e)[:160])
+    try:                         # 12-23 (owner pt 7): the worker shows it is alive - one line an hour, or when it read someone
+        hb = os.path.join(os.path.dirname(LOG), ".commerce_beat")
+        last = os.path.getmtime(hb) if os.path.exists(hb) else 0
+        if n or now - last >= 3600:
+            P = load()["people"]
+            _log("ROUND read=%d people=%d to_read=%d" % (n, len(P), sum(1 for p in P.values() if p.get("dirty"))))
+            open(hb, "w").close()
+    except Exception:
+        pass
     return n

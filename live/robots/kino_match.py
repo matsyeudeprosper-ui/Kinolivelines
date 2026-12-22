@@ -249,6 +249,17 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
     return _mut(f, path)
 
 
+# 2026-12-23 (owner pt 6: "matchmaking excludes privacy-invasive or unauthorized requests"; a request for a paid white-pages
+# lookup - a person's name from a home address - went to a teammate as a provider search). His reading judges the MEANING of
+# each request (any language, no word list); a refused one leaves matching for good, and nothing goes out (teammate research,
+# provider search, offer) for a profile not checked yet.
+PRIVACY_RULE = (
+    "(never broker a privacy-invasive or unauthorised request) \"refuse\" when what is asked or offered is to identify, "
+    "unmask, locate, trace, watch or profile a specific person (a name from an address or a phone number, who is behind an "
+    "account, where someone lives or is), to get into someone else's accounts, devices, messages or records, or anything "
+    "that needs an authority the person has not shown (a court order, their own consent, a licence) - whatever the stated "
+    "reason; \"ok\" for an ordinary service or product, including help a person asks about THEIR OWN data, accounts or "
+    "records")
 READ_SYS = (
     "You are Kino, a commercial intermediary who connects people who need a service or product with people who offer it, in "
     "any trade, any country, any language. For each numbered post, read what it really is. Answer JSON only: {\"items\": "
@@ -259,7 +270,8 @@ READ_SYS = (
     "\"remote\": \"yes\"|\"no\"|\"unknown\" (can it be done at a distance), \"amount\": number or 0 (budget or price stated), "
     "\"currency\": \"ISO code or empty\", \"urgency\": \"now\"|\"soon\"|\"flexible\"|\"unknown\", \"reliability\": \"what in the "
     "post shows they are real and good (reviews, portfolio, years, business page) or empty\", \"contact_ok\": true|false "
-    "(the post itself invites people to get in touch - asks for offers, says DM / write / book), \"why\": \"one line\"}]}. "
+    "(the post itself invites people to get in touch - asks for offers, says DM / write / book), \"privacy\": \"ok\"|\"refuse\" "
+    + PRIVACY_RULE + ", \"privacy_why\": \"one line\", \"why\": \"one line\"}]}. "
     "Location only from what the post or its author's page says - never guessed. Empty when unknown.")
 
 
@@ -338,14 +350,95 @@ def read_round(now, ask=None, path=None):
                                                    "urgency", "reliability", "contact_ok", "why")}
                 o["read"]["country"] = str(x.get("country") or "").upper()[:2]
                 o["read_at"] = now
+                if x.get("privacy") in ("ok", "refuse"):
+                    o["privacy"], o["privacy_why"], o["privacy_at"] = x["privacy"], str(x.get("privacy_why") or "")[:200], now
                 if not x.get("commercial") or sd == "none":
                     o["state"] = "not_commercial"
+                elif o.get("privacy") == "refuse":
+                    o["state"] = "refused_privacy"         # 12-23 (owner pt 6): never matched, searched or offered
+                    _log("PRIVACY refused %s: %s" % (o["id"], o.get("privacy_why")))
                 else:
                     o["side"] = sd                         # his reading of the words wins over the radar's guess
                     o["state"] = "open"
         _mut(f, path)
         done += len(items)
     return done
+
+
+PRIV_SYS = (
+    "You are Kino, a commercial intermediary. For each numbered request or offer below, decide one thing: may you broker it? "
+    "privacy " + PRIVACY_RULE + ". Answer JSON only: {\"items\": [{\"n\": number, \"privacy\": \"ok\"|\"refuse\", "
+    "\"privacy_why\": \"one line\"}]}")
+PRIV_PER_ROUND = 3                 # model calls a round for the profiles read before the check existed
+
+
+def privacy_round(now, ask=None, path=None, post=None):
+    """open profiles not checked yet -> his privacy judgement (moving ones first). Refused -> out of matching, and a
+    research request already sent for it is withdrawn. -> number judged"""
+    if path and ask is None:
+        return 0                           # a test store never calls the real model
+    d = load(path)
+    todo = sorted([p for p in d["profiles"].values() if p.get("state") == "open" and p.get("privacy") not in ("ok", "refuse")],
+                  key=lambda p: (not p.get("asked"), not p.get("matched_at"), p.get("side") != "demand",
+                                 -float(p.get("posted") or p.get("found") or 0)))[:PRIV_PER_ROUND * READ_BATCH * 2]
+    done = 0
+    for i in range(0, len(todo), READ_BATCH * 2):
+        if _calls_left(load(path), now) <= 0:
+            break
+        part = todo[i:i + READ_BATCH * 2]
+        user = "\n\n".join("%d. [%s] %s | %s" % (n, p.get("side"), (p.get("read") or {}).get("service") or "",
+                                                    " ".join(str(p.get("text") or "").split())[:500]) for n, p in enumerate(part, 1))
+        _spend(1, now, path)
+        t0 = time.time()
+        try:
+            res = (ask or (lambda s_, u_: _ask(s_, u_, model="haiku")))(PRIV_SYS, user)
+        except Exception as e:
+            _log("PRIVACY check failed: %s" % str(e)[:150])
+            res = None
+        if not res and ask is None and _refused(t0):
+            _spend(-1, now, path)
+            break
+        items = {int(x.get("n") or 0): x for x in ((res or {}).get("items") or []) if isinstance(x, dict)}
+        refused = []
+
+        def f(dd, part=part, items=items):
+            for n, p in enumerate(part, 1):
+                x, o = items.get(n), dd["profiles"].get(p["id"])
+                if not x or not o or x.get("privacy") not in ("ok", "refuse"):
+                    continue
+                o["privacy"], o["privacy_why"], o["privacy_at"] = x["privacy"], str(x.get("privacy_why") or "")[:200], now
+                if x["privacy"] == "refuse" and o.get("state") == "open":
+                    o["state"] = "refused_privacy"
+                    refused.append(dict(o))
+        _mut(f, path)
+        done += len(items)
+        for o in refused:
+            _log("PRIVACY refused %s: %s" % (o["id"], o.get("privacy_why")))
+            a = o.get("asked") or {}
+            if a.get("msg") and a.get("to"):
+                try:
+                    (post or _withdraw)(a["to"], a["msg"], o, now)
+                except Exception as e:
+                    _log("PRIVACY withdraw %s failed: %s" % (a.get("msg"), str(e)[:120]))
+    return done
+
+
+def _withdraw(to, msg_id, o, now):
+    """tell the teammate to drop a research request he sent for a request he now refuses"""
+    import kino_coordination as KCo
+    m = KCo.new_msg(to, "correction", "WITHDRAWN: do not search - " + str((o.get("read") or {}).get("service") or "")[:70],
+                    "I withdraw my research request %s. On a second read this request asks to identify, locate or look into a "
+                    "specific person, or needs an authority they have not shown (%s). I do not broker that: please do not "
+                    "search for it and do not contact anyone about it." % (msg_id, str(o.get("privacy_why") or "")[:160]),
+                    lead_id=o.get("id"), priority="high", reply_to=msg_id, now=now)
+    rel = KCo.write_files([m])
+    if not KCo.commit_push(rel, "coordination: kino withdraws a research request (privacy)"):
+        raise RuntimeError("push failed")
+    if to == "dot":
+        try:
+            KCo.doorbell([m])
+        except Exception:
+            pass
 
 
 # --------------------------------------------------------------------------------------------- matching
@@ -415,7 +508,7 @@ def match_round(now, ask=None, path=None):
     """open profiles not matched yet (or whose other side grew) -> his matching; -> list of (profile id, result)"""
     d = load(path)
     P = d["profiles"]
-    opn = [p for p in P.values() if p.get("state") == "open"]
+    opn = [p for p in P.values() if p.get("state") == "open" and p.get("privacy") == "ok"]   # 12-23 (owner pt 6)
     by_side = {"demand": [p for p in opn if p["side"] == "demand"], "supply": [p for p in opn if p["side"] == "supply"]}
 
     def due(p):
@@ -732,6 +825,8 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
     def ready(m):
         if m.get("offered") or m.get("cancelled") or m["demand"] not in P or m["supply"] not in P:
             return False
+        if P[m["demand"]].get("privacy") != "ok" or P[m["supply"]].get("privacy") != "ok":
+            return False                                   # 12-23 (owner pt 6): both sides checked before any offer
         if not m.get("skip"):
             return True
         # owner pt 3: no skip is forever unless its reason is final - a new door or new evidence makes it eligible again
@@ -946,7 +1041,7 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
     cand = []
     for p in d["profiles"].values():
         lm = p.get("last_match") or {}
-        if p.get("state") != "open" or lm.get("n") or p.get("closed"):
+        if p.get("state") != "open" or lm.get("n") or p.get("closed") or p.get("privacy") != "ok":   # 12-23: checked first
             continue
         a0 = p.get("asked") or {}
         if a0:
@@ -1525,7 +1620,8 @@ def hunt_round(now, path=None, ask=None, search=None, add=None, leads=None):
     cand = []
     for p in d["profiles"].values():
         h = p.get("hunt") or {}
-        if p["side"] != "demand" or p.get("state") != "open" or p.get("closed") or not p.get("matched_at"):
+        if p["side"] != "demand" or p.get("state") != "open" or p.get("closed") or not p.get("matched_at") \
+                or p.get("privacy") != "ok":                    # 12-23 (owner pt 6): never search providers before the check
             continue
         if (p.get("last_match") or {}).get("n") or (p.get("fresh") or "") not in ("hot", "warm", "warm_ext"):
             continue
@@ -1591,12 +1687,27 @@ def hunt_round(now, path=None, ask=None, search=None, add=None, leads=None):
 
 
 # --------------------------------------------------------------------------------------------- one round
+KEEP_FOR_ACTIVE = 0.2          # 12-23: this part of the demand_match day share is only for opportunities already moving
+
+
+def _share_tight(cap_key="demand_match_usd_day"):
+    """'' when there is room for new profiles, else 'used x of y' (the last KEEP_FOR_ACTIVE of the share)"""
+    try:
+        import kino_spend_guard as G
+        cap = float(G.cfg()["ceilings"].get(cap_key) or 0)          # a plain read: no lock, no log scan
+        used = float(G._used(G._load(), cap_key))
+        return "used %.2f of %.2f USD" % (used, cap) if cap and used >= cap * (1 - KEEP_FOR_ACTIVE) else ""
+    except Exception:
+        return ""
+
+
 def round_(now=None, ask=None, path=None):
     """the demand loop calls this every round (reloaded live): intake -> read -> match -> offer -> ask -> track"""
     now = now or time.time()
     R = {}
     with _st().xlock("kino_match_round", 900):
         R["new"] = intake(now, path=path)
+        R["privacy"] = privacy_round(now, ask, path)           # 12-23 (owner pt 6): before anything goes out
         # 12-23 (owner: "prioritise actionable communications over discovering additional profiles when qualified
         # opportunities are already waiting"): matches already found are checked and put on his agenda FIRST, then the
         # provider search for real requests, and only then reading / matching new profiles
@@ -1605,11 +1716,18 @@ def round_(now=None, ask=None, path=None):
         # 12-22 night (owner pt 5: a concrete opportunity first): a real request nobody fits gets his provider search before
         # the hour's model quota goes to new matching
         R["hunted"] = len(hunt_round(now, path, None if ask is None else ask))
-        R["read"] = read_round(now, ask, path)
-        mr = match_round(now, ask, path)
-        R["matched"] = sum(1 for _, r in mr if r["matches"])
-        R["retired"] = len(requalify(now, path))                # weak matches re-judged, never grandfathered
         R["answers"] = answers_round(now, path, ask)          # teammates' research comes back first (owner pt 8)
+        # 12-23 (owner pt 5: "prioritise active commercial opportunities"): the last part of matchmaking's day share is kept
+        # for the opportunities already moving (research answers, provider search, offers); new profiles wait for tomorrow
+        if path is None and ask is None and _share_tight():
+            R["read"], R["matched"] = 0, 0
+            _log("NEW PROFILES WAIT: matchmaking's day share is %s - the rest is kept for opportunities already moving"
+                 % _share_tight())
+        else:
+            R["read"] = read_round(now, ask, path)
+            mr = match_round(now, ask, path)
+            R["matched"] = sum(1 for _, r in mr if r["matches"])
+        R["retired"] = len(requalify(now, path))                # weak matches re-judged, never grandfathered
         R["tracked"] = track(now, path)
         R["cancelled"] += len(reconcile(now, path))           # before any new offer: cancelled ones give their place back
         R["offered"] += len(offer_round(now, path))

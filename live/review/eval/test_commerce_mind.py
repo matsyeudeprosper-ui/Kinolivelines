@@ -200,7 +200,7 @@ check("journey 8: he sees his offers, the basis and what he saved them", "YOUR O
 cards({"ref": "p1", "uid": "u-cust1", "usd": 9.99, "service": "match_pack_3", "status": "waiting"})
 check("pack: an unpaid pack gives no credit", C.packs(cu, path=P, earn=E)["left"] == 0)
 cards({"ref": "p1", "uid": "u-cust1", "usd": 9.99, "service": "match_pack_3", "status": "paid"})
-check("pack: a paid pack = 3 credits", C.packs(cu, path=P, earn=E) == {"bought": 3, "used": 0, "left": 3})
+check("pack: a paid pack = 3 credits", C.packs(cu, path=P, earn=E) == {"bought": 3, "reserved": 0, "used": 0, "left": 3})
 for i in range(3):
     C.pack_use(cu, "d%d" % i, "intro", path=P, earn=E)
 check("pack: 3 used, 0 left", C.packs(cu, path=P, earn=E)["left"] == 0)
@@ -210,7 +210,8 @@ USED = []
 KB.PACK = lambda buyer, did, what: (USED.append(buyer), "")[1]
 dk, _ = KB.open_deal("fb:lead-2", "direct", "coordination_fee", buyer="u-cust1", path=DP, gates=G)
 check("pack: a deal on their pack takes a credit", KB.step(dk, "fee_agreed", evidence="chat", amount=0, currency="EUR", basis="pack_credit", path=DP) == "" and USED == ["u-cust1"])
-check("pack: never twice on one deal", "already" in KB.step(dk, "fee_agreed", evidence="chat", amount=0, currency="EUR", basis="pack_credit", path=DP))
+check("pack: asked twice on one deal -> accepted again (the credit itself is held once, see the lifecycle tests)",
+      KB.step(dk, "fee_agreed", evidence="chat", amount=0, currency="EUR", basis="pack_credit", path=DP) == "")
 check("pack: no card link for a pack credit", not KB.fee_link(dk, 0, path=DP, checkout=lambda *a, **k: 1 / 0)["ok"])
 KB.PACK = lambda buyer, did, what: "no pack credit left"
 dk2, _ = KB.open_deal("fb:lead-3", "direct", "coordination_fee", buyer="u-cust1", path=DP, gates=G)
@@ -233,7 +234,8 @@ cards({"ref": "a1", "uid": "u-a", "usd": 3.99, "service": "find_local_provider",
 n = C.offer_numbers(now=now, path=P, earn=E, deals=DP)
 check("numbers: cards shown / paid", n["cards_shown"] == 3 and n["cards_paid"] == 2)
 check("numbers: real discount vs catalogue (3.99 on 9.99 = 60%, avg 20%)", n["avg_discount_pct"] == 20.0)
-check("numbers: packs sold, credits used", n["packs_sold"] == 1 and n["pack_credits_used"] == 3)
+check("numbers: packs sold, credits held (used only after a verified result)", n["packs_sold"] == 1
+      and n["pack_credits_held"] == 3 and n["pack_credits_used"] == 0)
 check("numbers: fees by basis", n["fees_agreed_by_basis"].get("provider_pays") == 1 and n["fees_agreed_by_basis"].get("on_result") == 1)
 check("numbers: saved for buyers", n["saved_for_buyers_eur"] == 15.0 and n["results_verified"] == 1)
 
@@ -299,6 +301,90 @@ check("cold: no closing ways pushed", "HOW THIS SALE CAN CLOSE" not in C.block(k
 import kino_spend_guard as SG
 check("capacity: commerce books to the leads share, matchmaking keeps demand",
       SG.lane_of("kino_commerce:_ask", "kino_commerce_calls.log") == "leads" and SG.lane_of("kino_match:_ask", "kino_match_calls.log") == "demand")
+
+# ---- 12-23 (owner pt 1): pack credits reserved atomically, consumed on a verified result, released on failure; kept on merge
+import threading
+PL = os.path.join(tmp, "kc_packlife.json")
+E2 = os.path.join(tmp, "earn_life.json")
+json.dump({"invoices": [{"kind": "chatjob", "cur": "EUR", "t": now - 60, "ref": "pk", "uid": "u-life", "usd": 9.99,
+                         "service": "match_pack_3", "status": "paid"}]}, open(E2, "w"))
+cl = C.key_of("chat", "u-life")
+C.note(cl, "chat", "them", "I bought the pack", t=now - 50, path=PL)
+check("life: reserve one", C.pack_reserve(cl, "D1", "intro", path=PL, earn=E2) == "")
+check("life: reserve the same deal again = no second credit", C.pack_reserve(cl, "D1", "intro", path=PL, earn=E2) == ""
+      and C.packs(cl, path=PL, earn=E2) == {"bought": 3, "reserved": 1, "used": 0, "left": 2})
+check("life: consume on the verified result", C.pack_consume("D1", path=PL) and C.packs(cl, path=PL, earn=E2)["used"] == 1)
+check("life: consume twice changes nothing", C.pack_consume("D1", path=PL) is False and C.packs(cl, path=PL, earn=E2)["used"] == 1)
+check("life: a used credit is not released by a later cancel", C.pack_release("D1", "late cancel", path=PL) is False
+      and C.packs(cl, path=PL, earn=E2)["left"] == 2)
+C.pack_reserve(cl, "D2", "intro", path=PL, earn=E2)
+check("life: a failed deal gives the credit back", C.pack_release("D2", "provider fell through", path=PL)
+      and C.packs(cl, path=PL, earn=E2) == {"bought": 3, "reserved": 0, "used": 1, "left": 2})
+check("life: released twice changes nothing", C.pack_release("D2", "again", path=PL) is False)
+C.pack_reserve(cl, "D3", "intro", path=PL, earn=E2)          # left 1
+res = []
+ths = [threading.Thread(target=lambda i=i: res.append(C.pack_reserve(cl, "R%d" % i, "race", path=PL, earn=E2))) for i in range(6)]
+[t.start() for t in ths]
+[t.join() for t in ths]
+check("life: six deals race for the last credit -> exactly one gets it", res.count("") == 1
+      and C.packs(cl, path=PL, earn=E2)["left"] == 0)
+cm = C.key_of("mail", "life@example.test")
+C.note(cm, "email", "them", "same person by mail", t=now - 40, path=PL)
+d_ = json.load(open(PL, encoding="utf-8"))                     # an old entry left under the other key before a merge
+d_["packs_used"][cm] = [{"deal": "OLD", "state": "used", "t": now - 30}]
+json.dump(d_, open(PL, "w", encoding="utf-8"))
+before = C.packs(cl, path=PL, earn=E2)
+C.link(cl, cm, path=PL)
+after = C.packs(cm, path=PL, earn=E2)
+check("life: a verified merge keeps every credit (held + used from both keys)",
+      after["used"] == before["used"] + 1 and after["reserved"] == before["reserved"] and C.packs(cl, path=PL, earn=E2) == after)
+# brokerage wiring: verified result -> consume, void -> release, refused step -> release
+EV = []
+KB.PACK = lambda buyer, did, what: ""
+KB.PACK_EVENT = lambda op, did, why="": EV.append((op, did))
+dA, _ = KB.open_deal("fb:lead-A", "direct", "coordination_fee", buyer="u-life", path=DP, gates=G)
+KB.step(dA, "fee_agreed", evidence="chat", amount=0, currency="EUR", basis="pack_credit", path=DP)
+KB.step(dA, "result_verified", evidence="booking mail", what="booked", path=DP)
+check("wire: a verified result consumes the held credit", ("consume", dA) in EV)
+dB, _ = KB.open_deal("fb:lead-B", "direct", "coordination_fee", buyer="u-life", path=DP, gates=G)
+KB.step(dB, "fee_agreed", evidence="chat", amount=0, currency="EUR", basis="pack_credit", path=DP)
+KB.step(dB, "void", why="the provider cancelled", path=DP)
+check("wire: a void deal releases it", ("release", dB) in EV)
+dC, _ = KB.open_deal("fb:lead-C", "direct", "coordination_fee", buyer="u-life", path=DP, gates=G)
+KB.step(dC, "fee_agreed", evidence="chat", amount=0, currency="EUR", basis="pack_credit", path=DP)
+KB.step(dC, "fee_agreed", evidence="chat", amount=4.99, currency="EUR", basis="on_result", path=DP)
+check("wire: re-agreed on another basis releases it", ("release", dC) in EV)
+dD, _ = KB.open_deal("fb:lead-D", "direct", "coordination_fee", buyer="u-life", path=DP, gates=G)
+EV.clear()
+KB.step(dD, "fee_agreed", evidence="chat", amount=4.99, currency="EUR", basis="on_result", path=DP)
+KB.step(dD, "result_verified", evidence="m", what="x", path=DP)
+check("wire: a deal not on a pack never touches credits", EV == [])
+KB.PACK = None
+KB.PACK_EVENT = None
+
+# ---- 12-23 (owner pt 2): a foreign fee is converted to EUR before the floor, never read as euros
+KB.FLOOR = lambda eur, service: (float(eur) >= 5.0, 5.0)
+dF, _ = KB.open_deal("fb:lead-F", "direct", "coordination_fee", buyer="u-fx", path=DP, gates=G)
+check("fx: 5 USD (= 4.65 EUR) is under a 5 EUR floor", "below" in KB.step(dF, "fee_agreed", evidence="m", amount=5, currency="USD", basis="upfront", path=DP))
+check("fx: 5 GBP (= 5.85 EUR) holds", KB.step(dF, "fee_agreed", evidence="m", amount=5, currency="GBP", basis="upfront", path=DP) == "")
+check("fx: an unknown currency is refused, never read as EUR", "convert" in KB.step(dF, "fee_agreed", evidence="m", amount=500, currency="XYZ", basis="upfront", path=DP))
+check("fx: the link checks the floor in EUR too", "below" in KB.fee_link(dF, 5, "GBP", path=DP, checkout=lambda *a, **k: {"ok": True}).get("err", "below")
+      or KB.fee_link(dF, 5, "GBP", path=DP, checkout=lambda *a, **k: {"ok": True})["ok"])
+KB.FLOOR = lambda eur, service: (float(eur) >= 6.0, 6.0)
+check("fx: link refused when the converted fee no longer holds", "EUR" in KB.fee_link(dF, 5, "GBP", path=DP, checkout=lambda *a, **k: {"ok": True}).get("err", ""))
+KB.FLOOR = lambda eur, service: (float(eur) >= 2.0, 2.0)
+
+# ---- 12-23 (owner pt 3): someone else paying is recorded, never a merge
+PY = os.path.join(tmp, "kc_payer.json")
+kc_ = C.key_of("mail", "child@example.test")
+C.note(kc_, "email", "them", "can you find me a tutor", t=now - 100, path=PY)
+C.note_payer(kc_, "mail:parent@example.test", "payment T1", path=PY)
+check("payer: recorded on the customer", (C.get(kc_, path=PY).get("payers") or [{}])[0].get("payer") == "mail:parent@example.test")
+check("payer: NOT merged - two people stay two", C.resolve("mail:parent@example.test", path=PY) == "mail:parent@example.test")
+C.note_payer(kc_, "mail:parent@example.test", "payment T1", path=PY)
+check("payer: same payment twice = one record", len(C.get(kc_, path=PY)["payers"]) == 1)
+import inspect, kino_paynotice as KPN, kino_whop as KWH
+check("payer: no payment path calls link_verified any more", "link_verified" not in inspect.getsource(KPN) and "link_verified" not in inspect.getsource(KWH))
 
 print("%d ok, %d failed" % (ok, bad))
 sys.exit(1 if bad else 0)

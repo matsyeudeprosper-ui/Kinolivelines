@@ -58,6 +58,18 @@ STEPS = {
 BASES = ("on_result", "upfront", "pack_credit", "provider_pays")
 FLOOR = None                        # tests: a scripted floor check (eur, service) -> (ok, floor)
 PACK = None                         # tests: a scripted pack credit (buyer, deal, what) -> "" or why refused
+PACK_EVENT = None                   # tests: a scripted (op "consume"|"release", deal, why) - else kino_commerce
+
+
+def _pack_event(op, did, why=""):
+    """12-23 (owner pt 1): a verified result uses the held credit; a failed / cancelled deal gives it back"""
+    try:
+        if PACK_EVENT is not None:
+            return PACK_EVENT(op, did, why)
+        import kino_commerce as KC
+        return KC.pack_consume(did) if op == "consume" else KC.pack_release(did, why)
+    except Exception as e:
+        _log("PACK %s %s failed: %s" % (op, did, str(e)[:120]))
 
 
 def floor_check(eur, service=None, uid=None):
@@ -177,18 +189,17 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
         d0 = load(path)["deals"].get(did)
         if not d0 or d0["status"] in ("void", "completed"):
             return "no open deal %s" % did
-        if (d0["steps"].get("fee_agreed") or {}).get("basis") == "pack_credit":
-            return "this deal already took a pack credit"
         try:
             if PACK is not None:
                 why = PACK(d0.get("buyer"), did, d0.get("need"))
             else:
                 import kino_commerce as KC
-                why = KC.pack_use(d0.get("buyer"), did, d0.get("need") or "")
+                why = KC.pack_reserve(d0.get("buyer"), did, d0.get("need") or "")   # held; used on result_verified
         except Exception as e:
             why = "their pack could not be read (%s)" % str(e)[:80]
         if why:
             return why
+    prev_basis = ((load(path)["deals"].get(did) or {}).get("steps", {}).get("fee_agreed") or {}).get("basis")
 
     def f(D):
         d = D["deals"].get(did)
@@ -224,10 +235,15 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
                 if not ("terms_agreed" in S or _paid_terms(d.get("supplier"), path_sup)):
                     return "a provider-funded fee needs their written terms first (terms_agreed) - never assumed"
             elif basis != "pack_credit" and amt > 0:
-                ok, floor = floor_check(amt, ev.get("service"), d.get("buyer"))
+                eur = _eur(amt, ev.get("currency"))          # 12-23 (owner pt 2): the floor is in EUR - convert first
+                if eur is None:
+                    return ("%s is a currency I cannot convert to EUR yet - agree the fee in EUR, USD, GBP, CHF, CAD or AUD"
+                            % str(ev.get("currency"))[:8])
+                ok, floor = floor_check(eur, ev.get("service"), d.get("buyer"))
                 if not ok:
-                    return ("%.2f is below your honest floor (%s EUR): change the scope or the price, never sell at a loss"
-                            % (amt, floor if floor is not None else "unknown - not checked"))
+                    return ("%.2f %s (= %.2f EUR) is below your honest floor (%s EUR): change the scope or the price, never "
+                            "sell at a loss" % (amt, str(ev.get("currency")).upper()[:3], eur,
+                                                floor if floor is not None else "unknown - not checked"))
             ev["basis"], ev["amount"] = basis, amt
         if name == "negotiated":
             try:
@@ -259,8 +275,18 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
             d["completed"] = now
         return ""
     r = _mut(f, path)
-    if not r:
-        _log("STEP %s %s %s" % (did, name, json.dumps({k: str(v)[:80] for k, v in ev.items()}, ensure_ascii=False)))
+    new_pack = name == "fee_agreed" and str(ev.get("basis") or "").lower() == "pack_credit"
+    if r:
+        if new_pack and prev_basis != "pack_credit":
+            _pack_event("release", did, "the step was refused: " + str(r)[:80])   # the credit held above goes back
+        return r
+    _log("STEP %s %s %s" % (did, name, json.dumps({k: str(v)[:80] for k, v in ev.items()}, ensure_ascii=False)))
+    if name == "result_verified" and prev_basis == "pack_credit":
+        _pack_event("consume", did)
+    elif name == "void" and prev_basis == "pack_credit":
+        _pack_event("release", did, str(ev.get("why") or "deal void"))
+    elif name == "fee_agreed" and prev_basis == "pack_credit" and not new_pack:
+        _pack_event("release", did, "fee re-agreed on another basis")
     return r
 
 
@@ -306,9 +332,12 @@ def fee_link(did, amount, currency="EUR", title="Kinoverse", path=None, checkout
         return {"ok": False, "err": "this one is paid from their pack - use their pack balance, no new link"}
     if fa["basis"] == "on_result" and "result_verified" not in d["steps"]:
         return {"ok": False, "err": "agreed on result: the link comes once the result is verified (step result_verified)"}
-    ok, floor = floor_check(amount, fa.get("service"), d.get("buyer"))
+    eur = _eur(amount, currency)                     # 12-23 (owner pt 2): the floor is in EUR
+    if eur is None:
+        return {"ok": False, "err": "cannot convert %s to EUR to check the floor" % str(currency)[:8]}
+    ok, floor = floor_check(eur, fa.get("service"), d.get("buyer"))
     if not ok:
-        return {"ok": False, "err": "%.2f is below your honest floor (%s EUR)" % (amount, floor)}
+        return {"ok": False, "err": "%.2f %s (= %.2f EUR) is below your honest floor (%s EUR)" % (amount, str(currency).upper()[:3], eur, floor)}
     if checkout is None:
         import kino_whop as KW
         checkout = KW.checkout_ref

@@ -3238,15 +3238,20 @@ def _act0(j, person, W=None):
             return (("the delivery check passed (opened on a phone and a computer)" if r["ok"] else
                      "the delivery check found - fix ALL of it before anyone sees the page: " + "; ".join(r["issues"])) +
                     ((" | also worth knowing: " + "; ".join(r.get("notes") or [])) if r.get("notes") else "") + _eye)
-        if j.get("price") not in (None, "") and str(j.get("currency") or "EUR").upper()[:3] == "EUR":
+        if j.get("price") not in (None, ""):
             try:                           # 2026-12-22 night (owner: "before reducing prices... calculate the full delivery costs
                 import kino_economy as KEj  # and remaining margin"): a job price is checked against the floor before it is set
-                _pe = float(str(j["price"]).replace(",", ".").strip())
+                import kino_brokerage as KBj   # 12-23 (owner pt 2): a foreign price is converted to EUR first, never read as EUR
+                _cj = str(j.get("currency") or "EUR").upper()[:3]
+                _pe = KBj._eur(float(str(j["price"]).replace(",", ".").strip()), _cj)
+                if _pe is None:
+                    return ("NOT SET - I cannot convert %s to EUR to check your floor; set the price in EUR, USD, GBP, CHF, CAD "
+                            "or AUD." % _cj)
                 _okj, _flj, _bj = KEj.check_quote_full(_pe, float(j.get("third_eur") or 0), kind=j.get("service") or j.get("kind"),
                                                       effort=j.get("effort"))
                 if not _okj:
-                    return ("NOT SET - %s EUR does not hold: %s. Change the scope or the price (above %s EUR), or trade something "
-                            "else - never below your floor." % (j["price"], (_bj or {}).get("error") or "below the floor",
+                    return ("NOT SET - %s (= %s EUR) does not hold: %s. Change the scope or the price (above %s EUR), or trade something "
+                            "else - never below your floor." % ("%s %s" % (j["price"], _cj), round(_pe, 2), (_bj or {}).get("error") or "below the floor",
                                                                  _flj if _flj is not None else "?"))
             except (TypeError, ValueError):
                 pass

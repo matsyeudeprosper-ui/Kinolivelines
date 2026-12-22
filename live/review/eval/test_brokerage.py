@@ -125,7 +125,7 @@ check("act: open via action", "open" in KB.act({"op": "open", "lead": "L5", "mod
 # ---------------------------------------------------------------- contact_find: intermediary leads enter the pipeline
 now = T
 hot = {"klass": "confirmed_hot", "found": now - 60}
-im = {"klass": "rejected", "klass_why": "nothing he sells fits", "found": now - 60,
+im = {"klass": "rejected", "klass_why": "nothing he sells fits", "found": now - 60, "posted": now - 3600,   # 12-22 gate audit: a release needs the post date
       "intermediary": {"viable": True, "mode": "local", "provider_needed": "movers in Lyon", "margin_view": "coordination fee"}}
 no = dict(im, intermediary={"viable": False, "mode": "none"})
 check("intermediary lead is wanted", CF.wanted(im) and not CF.wanted(no))

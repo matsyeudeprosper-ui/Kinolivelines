@@ -40,8 +40,8 @@ check("open deal on his agenda with its next step", dr.get("act") and "provider_
 
 # ---- track: provider yes -> customer side offered; Whop payment -> settled
 S = os.path.join(tempfile.mkdtemp(), "m.json")
-dem = {"id": "pd", "url": "https://bsky.test/cafe", "side": "demand", "state": "open"}
-sup = {"id": "ps", "url": "https://studio.test", "side": "supply", "state": "open"}
+dem = {"id": "pd", "url": "https://bsky.test/cafe", "side": "demand", "state": "open", "privacy": "ok"}
+sup = {"id": "ps", "url": "https://studio.test", "side": "supply", "state": "open", "privacy": "ok"}
 M._mut(lambda d: (d["profiles"].update({"pd": dem, "ps": sup}), d["matches"].update({"m1": {
     "id": "m1", "demand": "pd", "supply": "ps", "fit": "strong", "why": "logos", "earn": "10%", "evidence": {"capability": "portfolio"},
     "found": now - D, "offered": now - D, "to": "provider", "agenda": "o_ans", "sent": now - D}})), S)
@@ -86,11 +86,11 @@ check("unanswered client-finding offer after 2 days -> on his agenda; not before
 # ---- his own web search for providers (owner pt 4) - fake search/ask/registry, temp store
 H = os.path.join(tempfile.mkdtemp(), "h.json")
 M._mut(lambda d: d["profiles"].update({
-    "q1": {"id": "q1", "url": "https://bsky.test/q1", "side": "demand", "state": "open", "fresh": "hot", "matched_at": now - 60,
+    "q1": {"id": "q1", "url": "https://bsky.test/q1", "side": "demand", "state": "open", "privacy": "ok", "fresh": "hot", "matched_at": now - 60,
            "last_match": {"n": 0}, "read": {"service": "wedding hair", "country": "FR", "city": "Lyon"}, "text": "need a hairdresser"},
-    "q2": {"id": "q2", "url": "https://bsky.test/q2", "side": "demand", "state": "open", "fresh": "hot", "matched_at": now - 60,
+    "q2": {"id": "q2", "url": "https://bsky.test/q2", "side": "demand", "state": "open", "privacy": "ok", "fresh": "hot", "matched_at": now - 60,
            "last_match": {"n": 2}, "read": {}},
-    "q3": {"id": "q3", "url": "https://bsky.test/q3", "side": "demand", "state": "open", "fresh": "", "matched_at": now - 60,
+    "q3": {"id": "q3", "url": "https://bsky.test/q3", "side": "demand", "state": "open", "privacy": "ok", "fresh": "", "matched_at": now - 60,
            "last_match": {"n": 0}, "read": {}}}), H)
 calls, added = [], []
 def fask(sy, u):
