@@ -28901,7 +28901,9 @@ def _kino_night_mind():
                     pass
                 try:                                  # 2026-10-31 (kino_probe): does he notice a feeling slipped in without a cause
                     # 2026-11-04 (owner "go for all", cost): ~3-4 $ a run - every 3rd night, not every night
-                    if int(time.time() // 86400) % 3 == 0:
+                    # 2026-12-22 (watch: 300 "probe FAIL no answer" on 12-20 night): no probe while the backup brain answers
+                    import robot_warm as _RWpn
+                    if int(time.time() // 86400) % 3 == 0 and not _RWpn.in_fallback():
                         _kino_probe_night(_u, _p, _ch[0])
                 except Exception:
                     pass
