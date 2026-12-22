@@ -446,17 +446,74 @@ def first(who, where, url, text):
     # directly drop prices and links"): a first comment to a customer his matchmaking found carries no price either
     try:
         import kino_match as KMt
-        if KMt.asked_url(url) and re.search(r"[€$£¥]\s?\d|\d\s?(?:[€$£¥%]|eur|usd|gbp|chf|cad|aud)\b", str(text or ""), re.I):
-            return ("not sent - a first comment under their post says you can help and that they may contact you if "
-                    "interested; no price, no fee, no link - that comes once they write to you")
+        _mc = KMt.is_match_customer(url)
     except Exception:
-        pass
+        _mc = False
+    if _mc:
+        # 12-22 eve (owner pt 6: "no price, fees, commission, links or premature promises - all languages and currencies;
+        # test the actual sending gate"): formats seen as they are, the meaning read by a model; unreadable = not sent
+        why = match_comment_bad(text, who)
+        if why:
+            return ("not sent - %s. A first comment under their post only says you can help and that they may contact you "
+                    "if interested; no price, fee, commission, link or promise - that comes once they write to you" % why)
     if _asked(url) and re.search(r"https?://|www\.", str(text or "")):
         return "not sent - even to someone who asked, a first word carries no link; say what you do, they ask for more"
     if not _asked(url) and (_selling(text) if sense_on() else _SELL.search(str(text or ""))):
         return ("not sent - a first word to someone carries no link, no Kinoverse, no price, nothing for sale; answer what they "
                 "said, as a person")
     return None
+
+
+_ISO = ("EUR USD GBP CHF JPY CNY INR BRL CAD AUD NZD MXN ZAR NGN KES GHS XOF XAF MAD TND EGP AED SAR QAR TRY RUB UAH PLN "
+        "CZK HUF RON SEK NOK DKK ISK KRW IDR MYR PHP THB VND SGD HKD TWD PKR BDT LKR ARS CLP COP PEN UYU ILS").split()
+_LINKISH = re.compile(r"https?://|www\.|\b[a-z0-9-]{2,}\.(?:com|net|org|io|ai|co|fr|de|es|it|uk|me|app|shop|store|site|"
+                      r"online|dev|link|ly|gg|xyz|info|biz|eu|ca|us|be|ch|nl|pt|br|in|ng|ke|za)\b", re.I)
+
+
+def _money_format(t):
+    """an amount in any currency, written as it is written everywhere: a currency sign (Unicode Sc - €, $, ¥, ₹, ₦, R$...)
+    or an ISO code beside a number, or a percentage"""
+    import unicodedata
+    for i, c in enumerate(t):
+        if unicodedata.category(c) == "Sc" and re.search(r"\d", t[max(0, i - 4):i + 6]):
+            return True
+    iso = "|".join(_ISO)
+    if re.search(r"\d[\d.,\s]*\s?(?:%s)\b|\b(?:%s)\s?\d" % (iso, iso), t, re.I):
+        return True
+    return bool(re.search(r"\d\s?%|%\s?\d", t))
+
+
+MATCH_FIRST = """One short public comment Kino (an AI intermediary) is about to post as his FIRST word under a stranger's request for
+a service. Allowed: saying he can help or knows someone who can, and that they may contact him if interested; a question
+about what they need. NOT allowed, in any language: a price, a rate, a fee, a commission, a quote, "free", a discount, a
+payment method, a promise of a result, a date, a delivery, or a named provider. JSON only: {"ok": true or false, "why":
+"what is not allowed, a few words"}"""
+
+
+def match_comment_bad(text, target=None, W=None):
+    """-> None (a first comment fit to post under a matchmaking customer's request) or why not"""
+    t = str(text or "")
+    if _money_format(t):
+        return "it names an amount or a percentage"
+    if _LINKISH.search(t) or _has_link(t):
+        return "it carries a link or a site"
+    if re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", t):
+        return "it carries an email address"
+    tg = str(target or "").lstrip("@").split("@")[0].lower()
+    if any(h.rstrip(".").lower() != tg for h in re.findall(r"(?<![\w])@([\w.]+)", t)):
+        return "it names or tags someone else"
+    if re.search(r"(?:\+?\d[\s().-]?){8,}", t):
+        return "it carries a phone number"
+    try:
+        j = (W or __import__("robot_warm")).ask_json(MATCH_FIRST, "HIS COMMENT:\n<<<\n%s\n>>>\nJSON only." % t[:600],
+                                                    models=("haiku", "sonnet"), timeout=40, log=LOG, warm=False)
+    except Exception:
+        j = None
+    if isinstance(j, dict) and j.get("ok") is True:
+        return None
+    if isinstance(j, dict) and j.get("ok") is False:
+        return "it says %s" % str(j.get("why") or "something only for later")[:80]
+    return "it could not be checked just now"
 
 
 SELLING = """One short message Kino (an AI) is about to send as his FIRST word to a stranger online. Is he selling in it - in

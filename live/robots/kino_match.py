@@ -38,13 +38,26 @@ STORE = os.path.join(HERE, "kino_match.json")
 LOG = os.path.join(HERE, "kino_match.log")
 DEMAND_KEEP_S = 7 * 86400        # a request older than this is not matched any more (it has moved on)
 SUPPLY_KEEP_S = 21 * 86400       # an offer stays relevant longer
-READ_PER_ROUND = 30              # profiles read per round (batched: READ_BATCH per model call)
+READ_PER_ROUND = 45              # profiles read per round (batched: READ_BATCH per model call)
 READ_BATCH = 15
-MATCH_PER_ROUND = 6              # profiles put in front of the other side per round (one model call each)
+AGED_S = 12 * 3600               # 12-22 (owner pt 2): an offer waiting this long to be read goes before fresher ones
+MATCH_PER_ROUND = 8              # profiles put in front of the other side per round (one model call each)
+SUPPLY_SLOTS = 3                 # of those, kept for providers (owner pt 2: providers never neglected indefinitely)
 REMATCH_S = 24 * 3600            # an open profile is matched again after a day when the other side grew
-OFFERS_PER_DAY = 10              # matches put on his agenda a day (on top of the plain lead releases)
-ASKS_PER_DAY = 6                 # research requests to Muse / Dot a day
+# 2026-12-22 (owner pt 1: "remove unnecessary commercial bottlenecks ... managed according to opportunity quality, workload,
+# costs and platform restrictions. Do not remove anti-spam safeguards"): no flat daily number any more -
+OFFER_BASE = 10                  # any match may use this many agenda places a day (cancelled-before-contact ones give theirs back)
+OFFER_MAX = 25                   # strong matches on a hot / warm request may go up to this
+WAIT_MAX = 8                     # workload: while this many match items wait on his agenda untouched, no new one is added
+ASK_BASE = 6                     # research requests a day; up to ASK_MAX for hot requests / verified providers
+ASK_MAX = 12
+ASK_OPEN_PER_MATE = 4            # unanswered requests one teammate may hold at once (anti-spam towards teammates)
+ASK_TRIES = 2                    # owner pt 3: a profile may be researched again when circumstances changed (at most twice)
 ASK_DEDUP_S = 48 * 3600
+DOOR_RECHECK_S = 3600            # owner pt 3: a match with no permitted door is checked again (new contact evidence) hourly
+# the per-channel anti-spam limits stay where they are (kino_friends first words per day, mail guards, one item per person)
+CALLS_LOG = os.path.join(HERE, "kino_match_calls.log")   # robot_warm class "match": its own reserved slice of the hour
+CANCELLED = ("lead_skip", "dropped", "expired", "lead_stale", "declined", "gone", "rejected", "cancelled")
 CALLS_PER_DAY = 160              # model calls a day for this engine (reading + matching)
 POOL_MAX = 40                    # other-side profiles shown to one matching call
 OWN_ACCOUNTS = ("bluesky", "mastodon")
@@ -58,8 +71,10 @@ FEE_RULE = ("Owner 2026-12-22: you may negotiate a customer service fee, a provi
             "(action deal: mode matchmaking or local, method coordination_fee or referral_commission) and record each step. "
             "In a public reply, never name, tag or link the other person before they agree to be introduced. "
             "Owner 2026-12-22 evening: a first PUBLIC comment under a customer's post only says that you can help with what "
-            "they asked for and that they may contact you if they are interested - no price, no fee, no link. Fees and "
-            "details come once they write to you.")
+            "they asked for and that they may contact you if they are interested - no price, no fee, no commission, no link, "
+            "no name or tag of anyone, no promise of a result, date or provider. Fees and details come once they write to "
+            "you. Before you promise a customer anything, the provider has confirmed in writing that they do this exact work, "
+            "are available, and their price.")
 
 
 def _log(line):
@@ -195,9 +210,15 @@ READ_SYS = (
     "Location only from what the post or its author's page says - never guessed. Empty when unknown.")
 
 
-def _ask(system, user):
-    import kino_contact_find as CF
-    return CF._ask(system, user)
+def _ask(system, user, model="sonnet"):
+    """his model, booked to the demand dollar lane (kino_match:*), counted in the hour as class "match" (its own slice)"""
+    import robot_warm as W
+    raw = W.ask_text(system, user, model=model, timeout=120, log=CALLS_LOG, warm=False) or ""
+    i = raw.find("{")
+    try:
+        return json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else None
+    except Exception:
+        return None
 
 
 def _refused(t0):
@@ -225,7 +246,9 @@ def read_round(now, ask=None, path=None):
     """unread profiles -> his reading (hot / warm first, then the newest)"""
     d = load(path)
     todo = sorted([p for p in d["profiles"].values() if p.get("state") == "unread"],
-                  key=lambda p: (p.get("side") != "demand", p.get("src") != "registry", FRESH_RANK.get(p.get("fresh") or "", 3),
+                  key=lambda p: (p.get("side") != "demand", p.get("src") != "registry",
+                                 now - float(p.get("first") or now) < AGED_S,          # 12-22: nobody waits forever
+                                 FRESH_RANK.get(p.get("fresh") or "", 3),
                                  -float(p.get("posted") or p.get("found") or 0)))   # requests first: they are rarer
     todo = todo[:READ_PER_ROUND]
     done = 0
@@ -301,13 +324,17 @@ def _line(p):
 MATCH_SYS = (
     "You are Kino, a commercial intermediary. One %s is in front of you, and a list from the other side of the market. Pick "
     "the real matches only: the same need, a workable place (same area for a local service, or work at a distance), a budget "
-    "and a price that can meet, availability, urgency. Rank for the BUYER first: fit, quality and reliability, price for the "
+    "and a price that can meet, availability, urgency. The same trade is NOT enough: a provider fits only when their own words, "
+    "listed services or portfolio show they do THIS exact kind of work, they serve this place (or this work is done at a "
+    "distance), and nothing says they are closed, full or away; say for each what shows it, and leave empty what nothing "
+    "shows. Rank for the BUYER first: fit, quality and reliability, price for the "
     "buyer - never for what you could earn. Then say how you would make it happen: whom you write to first (the one you can "
     "reach and who gains most from hearing from you), and how you would earn - a fee the customer pays you, a referral fee or "
     "success commission the provider pays you - sized to the local economy and the deal's value; nothing is assumed, it is "
     "proposed openly and agreed in writing before anything. If nobody fits, say what kind of counterpart is missing and where "
     "it could be found. %s Answer JSON only: {\"matches\": [{\"id\": \"...\", \"fit\": \"strong\"|\"good\", \"why\": \"one "
-    "line\"}], \"approach\": \"customer\"|\"provider\"|\"both\"|\"none\", \"earn\": \"how and roughly how much, one line\", "
+    "line\", \"capability\": \"what shows they do this exact work\", \"place_ok\": \"what shows the place works\", "
+    "\"availability\": \"what shows they can take it, or empty\", \"experience\": \"reviews, years, portfolio, or empty\"}], \"approach\": \"customer\"|\"provider\"|\"both\"|\"none\", \"earn\": \"how and roughly how much, one line\", "
     "\"missing\": \"what counterpart to look for and where, if none fits, else empty\"}")
 
 
@@ -352,7 +379,13 @@ def match_round(now, ask=None, path=None):
                              -float(x[0].get("posted") or x[0].get("found") or 0)))
     out = []
     lessons = _lessons(d)
-    for p, pool in todo[:MATCH_PER_ROUND]:
+    # 12-22 (owner pt 2): requests first, but SUPPLY_SLOTS of every round are kept for providers (longest waiting first)
+    dem_t = [x for x in todo if x[0]["side"] == "demand"]
+    sup_t = sorted([x for x in todo if x[0]["side"] == "supply"],
+                   key=lambda x: (bool(x[0].get("matched_at")), float(x[0].get("matched_at") or x[0].get("read_at") or 0)))
+    todo = dem_t[:MATCH_PER_ROUND - min(SUPPLY_SLOTS, len(sup_t))]
+    todo += sup_t[:MATCH_PER_ROUND - len(todo)]
+    for p, pool in todo:
         if not pool:                                       # nobody on the other side: no model call, research instead
             res = {"matches": [], "approach": "none", "earn": "", "missing": "", "_empty": True}
         else:
@@ -377,8 +410,12 @@ def match_round(now, ask=None, path=None):
             if not isinstance(res, dict):
                 continue
         ids = {q["id"] for q in pool}
+        # 12-22 (owner pt 5): a match without shown capability is no match; "strong" needs place and availability shown too
         res["matches"] = [m for m in (res.get("matches") or []) if isinstance(m, dict) and m.get("id") in ids
-                          and m.get("fit") in ("strong", "good")][:3]
+                          and m.get("fit") in ("strong", "good") and str(m.get("capability") or "").strip()][:3]
+        for m in res["matches"]:
+            if m["fit"] == "strong" and not (str(m.get("place_ok") or "").strip() and str(m.get("availability") or "").strip()):
+                m["fit"] = "good"
         out.append((p["id"], res))
 
         def f(dd, p=p, res=res):
@@ -393,11 +430,111 @@ def match_round(now, ask=None, path=None):
                 if k in dd["matches"]:
                     continue
                 dd["matches"][k] = {"id": k, "demand": dem, "supply": sup, "fit": m["fit"], "why": str(m.get("why") or "")[:300],
+                                    "evidence": {x: str(m.get(x) or "")[:200] for x in ("capability", "place_ok", "availability",
+                                                                                         "experience")},
                                     "approach": res.get("approach") or "", "earn": str(res.get("earn") or "")[:300],
                                     "sector": ((o or {}).get("read") or {}).get("sector") or "", "found": now,
                                     "from": p["side"], "fresh": p.get("fresh") or ""}
         _mut(f, path)
     return out
+
+
+# --------------------------------------------------------------------------------------------- eligibility (owner pt 4)
+FINAL = ("expired", "already solved", "closed", "no longer open", "contact not welcome", "not a genuine buyer",
+         "no longer in his records", "no longer verified")
+
+
+def eligible(p, leads=None, now=None, sup=None):
+    """2026-12-22 (owner pt 4: "matchmaking cannot revive an expired, resolved or explicitly rejected request in a way that
+    bypasses the existing eligibility and permission checks"): -> (True|False|None, why). None = his context check of the
+    request has not been made yet (it is made before anything goes out). For a request the SAME classify() as every lead
+    decides - the only thing waived is "nothing HE sells fits", which is exactly what matchmaking is for."""
+    now = now or time.time()
+    if p.get("closed"):
+        return False, "closed: %s" % str((p["closed"] or {}).get("why") or "")[:120]
+    if p.get("src") == "registry":
+        try:
+            if sup is None:
+                import kino_suppliers as KS
+                sup = KS.load()["suppliers"]
+            s = sup.get(str(p.get("url") or "").split(":", 1)[-1]) or {}
+            if s.get("status") != "verified":
+                return False, "no longer verified"
+        except Exception:
+            return False, "registry unreadable"
+        return True, ""
+    import kino_demand as KD
+    leads = KD._j(None).get("leads") if leads is None else leads
+    r = (leads or {}).get(p.get("url"))
+    if not r:
+        return False, "no longer in his records"
+    t = float(r.get("posted") or r.get("found") or p.get("posted") or 0)
+    if now - t > (DEMAND_KEEP_S if p.get("side") == "demand" else SUPPLY_KEEP_S):
+        return False, "expired"
+    if r.get("unresolved") is False:
+        return False, "already solved"
+    ctx = r.get("ctx") if isinstance(r.get("ctx"), dict) else {}
+    if ctx.get("still_open") is False:
+        return False, "no longer open"
+    if ctx.get("contact_ok") is False:
+        return False, "contact not welcome"
+    if p.get("side") != "demand":
+        return True, ""
+    if ctx.get("genuine_buyer") is False:
+        return False, "not a genuine buyer"
+    v = dict(r)
+    v["service"] = v.get("service") or "matchmaking"
+    kl, why = KD.classify(v, r.get("ctx"), r.get("fresh") or "", r.get("channel") or "", r.get("contact"))
+    if kl.startswith("confirmed"):
+        return True, ""
+    if why in ("context not checked", "context unclear") and r.get("ctx_by") != "matchmaking" and not all(
+            ctx.get(k) is True for k in ("genuine_buyer", "still_open", "contact_ok")):
+        return None, why                                   # never fully checked: his check comes first (once)
+    return False, "%s: %s" % (kl, why)
+
+
+def _ctx_brain(system, user, model="sonnet"):
+    import kino_demand as KD
+    import robot_warm as W
+    return KD.parse_list(W.ask_text(system, user, model=model, timeout=120, log=CALLS_LOG, warm=False) or "")
+
+
+def check_requests(profiles, leads, now, brain=None, context=None, save=True):
+    """his context check (the same CTX check every lead gets: genuine buyer, still open, contact welcome) for requests that
+    never had one - written to the lead record, so every gate after reads the same verdict. -> number checked"""
+    import kino_demand as KD
+    cx = []
+    for p in profiles:
+        r = (leads or {}).get(p["url"])
+        if r:
+            cx.append((p["url"], r, (context or KD.context_of)(r)))
+    if not cx:
+        return 0
+    try:
+        cv = KD.check_context([(r, c) for _, r, c in cx], brain or _ctx_brain) or {}
+    except Exception as e:
+        _log("CTX failed: %s" % str(e)[:150])
+        return 0
+    got = {}
+    for k, (u, r, c) in enumerate(cx):
+        v = cv.get(k + 1)
+        if isinstance(v, dict):
+            got[u] = ({x: v.get(x) for x in ("genuine_buyer", "still_open", "contact_ok")}, str(v.get("why") or "")[:200])
+    if got:
+        def f(d):
+            for u, (c, why) in got.items():
+                if u in d["leads"]:
+                    d["leads"][u]["ctx"], d["leads"][u]["ctx_why"] = c, why
+                    d["leads"][u]["ctx_by"] = "matchmaking"
+        if save:
+            try:
+                KD._mut(f)
+            except Exception as e:
+                _log("CTX save failed: %s" % str(e)[:120])
+        for u, (c, why) in got.items():
+            leads[u]["ctx"], leads[u]["ctx_why"] = c, why
+            _log("CTX %s -> %s | %s" % (u[-40:], c, why[:120]))
+    return len(got)
 
 
 # --------------------------------------------------------------------------------------------- action
@@ -441,9 +578,38 @@ def _opp_id(url):
     return "demand:" + re.sub(r"[^A-Za-z0-9]+", "_", str(url))[-90:]
 
 
-def offer_round(now, path=None, leads=None, to_income=None, opps=None):
-    """new matches -> his agenda (one opportunity per person; never twice; a daily ceiling)"""
+def _waiting(opps):
+    """match items on his agenda not acted on yet (workload)"""
+    return sum(1 for o in (opps or {}).values() if "match" in (o.get("extra") or {}) and o.get("status") in ("lead_act", "lead_hold_match"))
+
+
+def offer_room(d, now, opps, strong_hot=False):
+    """2026-12-22 (owner pt 1): quality + workload instead of a flat number. An offer cancelled before any message gives its
+    place back (owner pt 7). -> places left today"""
+    if _waiting(opps) >= WAIT_MAX:
+        return 0
+    used = 0
+    for m in d["matches"].values():
+        if now - float(m.get("offered") or 0) >= 86400:
+            continue
+        if m.get("cancelled") and not m.get("sent"):
+            continue
+        st = str(((opps or {}).get(m.get("agenda") or "") or {}).get("status") or "")
+        if st in CANCELLED and not m.get("sent"):
+            continue
+        used += 1
+    return max(0, (OFFER_MAX if strong_hot else OFFER_BASE) - used)
+
+
+CTX_PER_ROUND = 4
+
+
+def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain=None, context=None, suppliers=None):
+    """new matches -> his agenda (one opportunity per person; never twice; quality + workload decide how many). Both sides are
+    revalidated first (owner pt 4); a request never context-checked gets that check before it can be offered."""
     import kino_demand as KD
+    live_leads = leads is None
+    leads = KD._j(None).get("leads") if leads is None else leads
     d = load(path)
     P = d["profiles"]
     if opps is None:
@@ -452,16 +618,43 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None):
             opps = json.load(open(KI.STORE, encoding="utf-8"))["opps"]
         except Exception:
             opps = {}
-    today = sum(1 for m in d["matches"].values() if now - float(m.get("offered") or 0) < 86400)
-    room = max(0, OFFERS_PER_DAY - today)
-    cand = [m for m in d["matches"].values() if not m.get("offered") and not m.get("skip")
-            and m["demand"] in P and m["supply"] in P]
+    sup_reg = suppliers
+    if sup_reg is None:
+        try:
+            import kino_suppliers as KS
+            sup_reg = KS.load()["suppliers"]
+        except Exception:
+            sup_reg = {}
+
+    def ready(m):
+        if m.get("offered") or m.get("cancelled") or m["demand"] not in P or m["supply"] not in P:
+            return False
+        if not m.get("skip"):
+            return True
+        # owner pt 3: no skip is forever unless its reason is final - a new door or new evidence makes it eligible again
+        return not m.get("skip_final") and now - float(m.get("checked") or 0) >= DOOR_RECHECK_S
+    cand = [m for m in d["matches"].values() if ready(m)]
     cand.sort(key=lambda m: (m["fit"] != "strong", FRESH_RANK.get(P[m["demand"]].get("fresh") or "", 3), -m["found"]))
-    done, upd, taken, attach = [], {}, set(), []
+    done, upd, taken, attach, need_ctx = [], {}, set(), [], []
     for m in cand:
-        if len(done) >= room:
-            break
         dem, sup = P[m["demand"]], P[m["supply"]]
+        hot = m["fit"] == "strong" and (dem.get("fresh") or "") in ("hot", "warm")
+        if offer_room(d, now, opps, hot) <= 0:      # counts what this round already offered (m and opps updated below)
+            continue
+        bad = None
+        for side in (dem, sup):
+            ok, why = eligible(side, leads, now, sup_reg)
+            if ok is None:
+                if side not in need_ctx and len(need_ctx) < CTX_PER_ROUND:
+                    need_ctx.append(side)
+                bad = ("waiting for his context check", False)
+                break
+            if ok is False:
+                bad = ("not eligible (%s): %s" % (side["side"], why), any(why.startswith(f) for f in FINAL))
+                break
+        if bad:
+            upd[m["id"]] = {"skip": bad[0], "skip_final": bad[1], "checked": now}
+            continue
         order = {"provider": [sup, dem], "customer": [dem, sup]}.get(m.get("approach"), [dem, sup])
         target = None
         for t in order:
@@ -472,23 +665,25 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None):
                 target = (t, dr)
                 break
         if not target:
-            upd[m["id"]] = {"skip": "no permitted door to either side yet", "checked": now}
+            upd[m["id"]] = {"skip": "no permitted door to either side yet", "skip_final": False, "checked": now}
             continue
         t, (ch, contact, dnote) = target
         other = sup if t is dem else dem
         if _opp_id(t["url"]) in (opps or {}) or _opp_id(t["url"]) in taken:
             # he already has this person on his agenda: the new match is attached to that item, never a second one
-            upd[m["id"]] = {"skip": "already on his agenda", "agenda": _opp_id(t["url"]), "checked": now}
+            upd[m["id"]] = {"skip": "already on his agenda", "skip_final": True, "agenda": _opp_id(t["url"]), "checked": now}
             attach.append((_opp_id(t["url"]), m, other))
             continue
         tr, orr = t.get("read") or {}, other.get("read") or {}
+        ev = m.get("evidence") or {}
         role = "CUSTOMER" if t is dem else "PROVIDER"
-        note = ("MATCHMAKING - %s side. You write to this %s; the other side: %s (%s, %s) - %s. Why they fit: %s. Your earning "
-                "idea: %s. %s %s" % (
+        note = ("MATCHMAKING - %s side. You write to this %s; the other side: %s (%s, %s) - %s. Why they fit: %s. What shows "
+                "it - capability: %s; place: %s; availability: %s; experience: %s. Your earning idea: %s. %s %s" % (
                     role.lower(), role.lower(), orr.get("service") or "?", _place(other),
                     "verified business" if other.get("verified") else "public post %s" % other.get("url"),
-                    " ".join(str(other.get("text") or "").split())[:300], m.get("why"), m.get("earn") or "to decide",
-                    FEE_RULE, dnote))
+                    " ".join(str(other.get("text") or "").split())[:300], m.get("why"), ev.get("capability") or "not shown",
+                    ev.get("place_ok") or "not shown", ev.get("availability") or "NOT SHOWN - ask the provider first",
+                    ev.get("experience") or "not shown", m.get("earn") or "to decide", FEE_RULE, dnote))
         p = {"src": "match", "where": t.get("where") if t.get("src") == "lead" else "registry", "text": t.get("text") or "",
              "who": t.get("who") or "", "posted": t.get("posted"), "fresh": t.get("fresh") or "", "lang": t.get("lang") or "",
              "country": tr.get("country") or "", "currency": tr.get("currency") or "", "url": t["url"],
@@ -498,7 +693,7 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None):
              "intent": "hire" if t is dem else "sell", "can_pay": "unknown", "owner_needed": "", "minutes": None,
              "why": note, "_klass": "match_" + (m.get("approach") or "")}
         try:
-            oid, st, ev = (to_income or KD._to_income)(p, v, now)
+            oid, st, evu = (to_income or KD._to_income)(p, v, now)
         except Exception as e:
             _log("OFFER %s failed: %s" % (m["id"], str(e)[:150]))
             continue
@@ -508,11 +703,15 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None):
                         "other_url": other["url"] if other.get("src") == "lead" else "",
                         "other_site": "" if other.get("src") == "lead" else str(other["url"]).split(":", 1)[-1],
                         "other_verified": bool(other.get("verified")), "other_text": " ".join(str(other.get("text") or "").split())[:400],
-                        "why": m.get("why"), "earn": m.get("earn"), "match": m["id"]})
+                        "why": m.get("why"), "earn": m.get("earn"), "match": m["id"], "evidence": ev})
         if to_income is None and os.path.exists(HOLD_FLAG):
             _hold(oid)
-        upd[m["id"]] = {"offered": now, "agenda": oid, "agenda_status": st, "to": "customer" if t is dem else "provider",
-                        "channel": ch}
+        x = {"offered": now, "agenda": oid, "agenda_status": st, "to": "customer" if t is dem else "provider", "channel": ch,
+             "skip": None, "skip_final": None}
+        upd[m["id"]] = x
+        m.update(x)                                     # counted at once by offer_room
+        opps = dict(opps or {})                         # a copy: the caller's dict is never changed
+        opps[oid] = {"status": st, "extra": {"match": {"match": m["id"]}}}
         done.append(m["id"])
         _log("OFFER %s -> %s %s via %s (%s)" % (m["id"], "customer" if t is dem else "provider", (tr.get("service") or "")[:60],
                                                ch, st))
@@ -525,6 +724,8 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None):
         _mut(f, path)
     if attach and to_income is None:
         _attach(attach, now)
+    if need_ctx:
+        check_requests(need_ctx, leads, now, ctx_brain, context, save=live_leads)
     return done
 
 
@@ -539,20 +740,34 @@ def _hold(oid):
     KI._mut(f)
 
 
-def asked_url(url, path=None):
+def asked_url(url, path=None, leads=None, now=None):
     """(who, where) when a matchmaking offer was made to the CUSTOMER who posted `url` (a person publicly asking for a
-    service) - owner 12-22: such a person counts as someone who asked, so a short first comment may say he can help"""
+    service) - owner 12-22: such a person counts as someone who asked, so a short first comment may say he can help.
+    Owner pt 4 (12-22 eve): only while the request is STILL eligible at sending time (not expired, not solved, context checked:
+    genuine buyer, still open, contact welcome) and the offer was not cancelled."""
     if not url:
         return None
     try:
         d = load(path)
         p = next((x for x in d["profiles"].values() if x.get("url") == url and x.get("side") == "demand"), None)
         if p and p.get("who") and p.get("where") in ("bluesky", "mastodon") and any(
-                m.get("demand") == p["id"] and m.get("offered") and m.get("to") == "customer" for m in d["matches"].values()):
+                m.get("demand") == p["id"] and m.get("offered") and m.get("to") == "customer" and not m.get("cancelled")
+                for m in d["matches"].values()) and eligible(p, leads, now)[0] is True:
             return p["who"], p["where"]
     except Exception:
         pass
     return None
+
+
+def is_match_customer(url, path=None):
+    """the url of a customer a matchmaking offer was made to (eligible or not) - the first-comment rules apply to it"""
+    try:
+        d = load(path)
+        ids = {x["id"] for x in d["profiles"].values() if x.get("url") == url and x.get("side") == "demand"}
+        return bool(ids) and any(m.get("demand") in ids and m.get("offered") and m.get("to") == "customer"
+                                 for m in d["matches"].values())
+    except Exception:
+        return False
 
 
 def release_held():
@@ -604,18 +819,34 @@ ASK_SYS_NOTE = ("Kino defines WHAT is needed; you decide HOW to search. Public s
                 "(leads for customers, suppliers for providers); nobody is contacted by you.")
 
 
-def ask_round(now, path=None, post=None, done=None):
+def ask_round(now, path=None, post=None, done=None, leads=None):
     """promising profiles with nobody on the other side -> research requests to Muse / Dot (bounded, deduplicated)"""
+    if leads is None and path is None:
+        import kino_demand as KD
+        leads = KD._j(None).get("leads") or {}
     d = load(path)
     sent_today = sum(1 for a in d["asks"].values() if now - float(a.get("t") or 0) < 86400)
-    room = max(0, ASKS_PER_DAY - sent_today)
-    if room <= 0:
+    if sent_today >= ASK_MAX:
         return []
+    open_by = {}
+    for a in d["asks"].values():
+        if not a.get("answered") and now - float(a.get("t") or 0) < ASK_DEDUP_S:
+            open_by[a.get("to")] = open_by.get(a.get("to"), 0) + 1
     cand = []
     for p in d["profiles"].values():
         lm = p.get("last_match") or {}
-        if p.get("state") != "open" or lm.get("n") or p.get("asked"):
+        if p.get("state") != "open" or lm.get("n") or p.get("closed"):
             continue
+        a0 = p.get("asked") or {}
+        if a0:
+            # owner pt 3: asked before -> again only when circumstances changed (new words, a place now known), the last
+            # one was answered or expired, at most ASK_TRIES times
+            if int(a0.get("tries") or 1) >= ASK_TRIES or now - float(a0.get("t") or 0) < ASK_DEDUP_S:
+                continue
+            if a0.get("fp") == p.get("fp") and a0.get("place") == _place(p):
+                continue
+        if p.get("src") == "lead" and leads is not None and eligible(p, leads, now)[0] is False:
+            continue                                       # an expired / solved / refused request is not researched
         if p["side"] == "demand" and (p.get("fresh") or "") not in ("hot", "warm", "warm_ext"):
             continue                                       # a stale request is not worth a teammate's search
         r = p.get("read") or {}
@@ -627,12 +858,17 @@ def ask_round(now, path=None, post=None, done=None):
         cand.append((p, key, lm.get("missing") or ""))
     cand.sort(key=lambda x: (x[0]["side"] != "demand", FRESH_RANK.get(x[0].get("fresh") or "", 3), not x[0].get("verified")))
     out = []
-    for p, key, missing in cand[:room]:
+    for p, key, missing in cand:
+        good = (p["side"] == "demand" and (p.get("fresh") or "") in ("hot", "warm")) or bool(p.get("verified"))
+        if sent_today + len(out) >= (ASK_MAX if good else ASK_BASE):
+            continue
         if key in {k for _, k in out}:
             continue
         r = p.get("read") or {}
         local = r.get("remote") != "yes"
         to = "muse" if (local or p.get("where") in ("facebook", "radar")) else "dot"
+        if open_by.get(to, 0) >= ASK_OPEN_PER_MATE:
+            continue                                       # she still has this many of his requests open
         want = "providers" if p["side"] == "demand" else "customers (open public requests)"
         subj = "FIND %s: %s - %s" % (want.split(" ")[0].upper(), r.get("service") or "?", _place(p))
         body = ("Matchmaking (owner 12-22: Kino connects both sides of every market). %s %s, %s.\nWhat I need: %s for this, "
@@ -650,10 +886,14 @@ def ask_round(now, path=None, post=None, done=None):
         out.append((p["id"], key))
         _log("ASK %s %s -> %s %s" % (p["side"], (r.get("service") or "")[:50], to, mid))
 
+        open_by[to] = open_by.get(to, 0) + 1
+
         def f(dd, p=p, key=key, to=to, mid=mid):
             dd["asks"][key] = {"t": now, "to": to, "msg": mid, "profile": p["id"]}
             if p["id"] in dd["profiles"]:
-                dd["profiles"][p["id"]]["asked"] = {"t": now, "to": to, "msg": mid}
+                tries = int((dd["profiles"][p["id"]].get("asked") or {}).get("tries") or 0) + 1
+                dd["profiles"][p["id"]]["asked"] = {"t": now, "to": to, "msg": mid, "tries": tries, "fp": p.get("fp"),
+                                                    "place": _place(p)}
         _mut(f, path)
     return out
 
@@ -672,9 +912,181 @@ def _post(to, subject, body, lead_id, now):
     return m["id"]
 
 
+# --------------------------------------------------------------------------------------------- research answers (owner pt 8)
+ANSWER_SYS = (
+    "You are Kino, a commercial intermediary. You asked a teammate to research one side of a match; read their answer. Answer "
+    "JSON only: {\"request_open\": \"yes\"|\"no\"|\"unknown\" (is the original request or offer still open, by what they "
+    "checked), \"counterparts\": [{\"name\": \"\", \"website\": \"their own site or public page URL, from the answer only\", "
+    "\"services\": \"\", \"coverage\": \"place / remote\", \"contact\": \"the route the source itself publishes\", "
+    "\"price\": \"\", \"availability\": \"\"}] (only ones the answer names with a public URL), \"next\": \"your next "
+    "permitted step, one line\"}. Never invent a URL or contact that is not in the answer.")
+
+
+def _answers(asks, repo=None):
+    """teammates' messages that answer his research requests (reply_to = his request id) -> list of (msg, ask key)"""
+    import glob
+    import kino_coordination as KCo
+    repo = repo or KCo._bridge()
+    by_msg = {a.get("msg"): k for k, a in asks.items() if a.get("msg") and not a.get("answered")}
+    out = []
+    for mate in ("muse", "dot"):
+        for fp in sorted(glob.glob(os.path.join(repo, KCo.ROOT, "messages", mate, "*.json"))):
+            try:
+                m = json.load(open(fp, encoding="utf-8"))
+            except Exception:
+                continue
+            if m.get("from") == mate and m.get("reply_to") in by_msg:
+                out.append((m, by_msg[m["reply_to"]]))
+    return out
+
+
+def answers_round(now, path=None, ask=None, repo=None, add_supplier=None, found=None):
+    """a teammate answered -> his model reads it -> the request is closed if it is no longer open, every named counterpart with a
+    public page goes to his supplier registry (his own check verifies it there, then it is read and matched like any
+    provider), and the profile is matched again. -> answers handled"""
+    d = load(path)
+    got = found if found is not None else _answers(d["asks"], repo)
+    n = 0
+    for m, key in got[:4]:
+        a = d["asks"].get(key) or {}
+        prof = d["profiles"].get(a.get("profile")) or {}
+        t0 = time.time()
+        _spend(1, now, path)
+        try:
+            res = (ask or _ask)(ANSWER_SYS, "YOUR REQUEST WAS ABOUT: %s\n\nTHEIR ANSWER (%s, %s): %s\n%s\nEVIDENCE: %s" % (
+                _line(prof) if prof else key, m.get("from"), m.get("type"), m.get("subject"), str(m.get("body") or "")[:3000],
+                json.dumps(m.get("evidence") or [], ensure_ascii=False)[:1500]))
+        except Exception as e:
+            _log("ANSWER read failed: %s" % str(e)[:150])
+            res = None
+        if not res and ask is None and _refused(t0):
+            _spend(-1, now, path)
+            break
+        if not isinstance(res, dict):
+            continue
+        added = 0
+        if prof.get("side") == "demand":
+            for c in (res.get("counterparts") or [])[:5]:
+                w = str((c or {}).get("website") or "")
+                if not w.startswith(("http://", "https://")) or w not in json.dumps(m, ensure_ascii=False):
+                    continue                               # a URL the answer itself does not carry is never used
+                rec = {"name": c.get("name"), "website": w, "services": c.get("services"), "coverage": c.get("coverage"),
+                       "contact": c.get("contact"), "availability": c.get("availability"), "lead_id": prof.get("url"),
+                       "notes": "found for a match on request; price seen: %s" % str(c.get("price") or "")[:80]}
+                try:
+                    if add_supplier:
+                        add_supplier(rec, m.get("from"))
+                    else:
+                        import kino_suppliers as KS
+                        KS.add(rec, by=m.get("from"), now=now)
+                    added += 1
+                except Exception as e:
+                    _log("ANSWER supplier add failed: %s" % str(e)[:120])
+        closed = res.get("request_open") == "no"
+
+        def f(dd, key=key, m=m, res=res, added=added, closed=closed, pid_=a.get("profile")):
+            x = dd["asks"].get(key)
+            if x is not None:
+                x.update(answered=now, answer=m.get("id"), by=m.get("from"), found=added, open=res.get("request_open"),
+                         next=str(res.get("next") or "")[:200])
+            o = dd["profiles"].get(pid_)
+            if o is not None:
+                if closed:
+                    o["closed"] = {"t": now, "why": "%s checked: no longer open" % m.get("from"), "msg": m.get("id")}
+                elif added:
+                    o.pop("matched_at", None)              # matched again once the new providers are verified and read
+        _mut(f, path)
+        n += 1
+        _log("ANSWER %s from %s: open=%s, %d counterpart(s) to verify | %s" % (key, m.get("from"), res.get("request_open"),
+                                                                             added, str(res.get("next") or "")[:120]))
+    return n
+
+
+# --------------------------------------------------------------------------------------------- reconcile (owner pt 7)
+def reconcile(now, path=None, opps=None, leads=None, cancel=None, ctx_brain=None, context=None):
+    """match items queued on his agenda, not acted on yet: still allowed? A public pitch to a provider, or a side that is no
+    longer eligible (expired, solved, closed, refused) -> the item is cancelled (lead_skip, kept as cancelled - it gives its
+    place back and can never be released by a restart: only lead_hold_match items are ever released). -> cancelled ids"""
+    if opps is None:
+        try:
+            import kino_income as KI
+            opps = json.load(open(KI.STORE, encoding="utf-8"))["opps"]
+        except Exception:
+            return []
+    live_leads = leads is None
+    if leads is None:
+        import kino_demand as KD
+        leads = KD._j(None).get("leads") or {}
+    d = load(path)
+    P = d["profiles"]
+    out, need_ctx = [], []
+    for m in d["matches"].values():
+        o = (opps or {}).get(m.get("agenda") or "") or {}
+        if not m.get("offered") or m.get("sent") or m.get("pursued") or m.get("cancelled"):
+            continue
+        st = str(o.get("status") or "")
+        why = None
+        if m.get("to") == "provider" and m.get("channel") != "email":
+            why = "public pitch to a stranger provider (not allowed)"
+        elif st in ("lead_act", "lead_hold_match"):
+            for side in (P.get(m["demand"]), P.get(m["supply"])):
+                if side:
+                    ok, w = eligible(side, leads, now)
+                    if ok is None and side not in need_ctx and len(need_ctx) < CTX_PER_ROUND:
+                        need_ctx.append(side)          # queued before his check existed: checked now, judged next round
+                    if ok is False:
+                        why = "no longer eligible (%s): %s" % (side.get("side"), w)
+                        break
+        elif st in CANCELLED:
+            why = "agenda item closed before any message (%s)" % st
+        if why:
+            out.append((m["id"], m.get("agenda"), why, st in ("lead_act", "lead_hold_match")))
+    if need_ctx:
+        check_requests(need_ctx, leads, now, ctx_brain, context, save=live_leads)
+    if not out:
+        return []
+    live = [(oid, why) for _, oid, why, act in out if act and oid]
+    if live:
+        if cancel:
+            cancel(live)
+        else:
+            import kino_income as KI
+
+            def g(dd):
+                for oid, why in live:
+                    oo = dd["opps"].get(oid)
+                    if oo and oo.get("status") in ("lead_act", "lead_hold_match"):
+                        oo["status"] = "lead_skip"
+                        oo.setdefault("extra", {})["skip_why"] = "matchmaking revalidation %s: %s" % (
+                            time.strftime("%m-%d %H:%M", time.gmtime(now)), why)
+            KI._mut(g)
+
+    def f(dd):
+        for mid, oid, why, _ in out:
+            if mid in dd["matches"]:
+                dd["matches"][mid]["cancelled"] = {"t": now, "why": why}
+    _mut(f, path)
+    for mid, oid, why, _ in out:
+        _log("CANCEL %s (%s): %s" % (mid, oid, why))
+    return [x[0] for x in out]
+
+
 # --------------------------------------------------------------------------------------------- tracking + learning
-def track(now, path=None, opps=None, deals=None):
-    """agenda + deal book -> each match's stage (pursued = he wrote; deal = opened in his book; settled = money confirmed)"""
+def track(now, path=None, opps=None, deals=None, met=None, leads=None):
+    """agenda + deal book -> each match's stage (sent = a message went out; replied; deal = opened in his book; settled =
+    money confirmed)"""
+    if met is None:
+        try:
+            import kino_friends as KFG
+            met = {x.get("url"): x for x in (KFG._load().get("met") or []) if x.get("url")}
+        except Exception:
+            met = {}
+    if leads is None:
+        try:
+            import kino_demand as KD
+            leads = KD._j(None).get("leads") or {}
+        except Exception:
+            leads = {}
     if opps is None:
         try:
             import kino_income as KI
@@ -697,11 +1109,24 @@ def track(now, path=None, opps=None, deals=None):
         o = (opps or {}).get(m["agenda"]) or {}
         x = {}
         st = str(o.get("status") or "")
-        if st in ("applied", "won", "done", "delivered", "paid") and not m.get("pursued") and m.get("offered"):
-            # only the match his letter was about (an option attached to the same item is not pursued by that letter)
-            x["pursued"] = float(o.get("applied") or now)
-        if st in ("lost", "lead_skip", "dropped", "expired") and not m.get("lost"):
-            x["lost"] = now
+        tu = (P.get(m["demand"] if m.get("to") == "customer" else m["supply"]) or {}).get("url")
+        if not m.get("sent") and m.get("offered"):
+            # owner pt 9: SENT = a message actually went out - his letter (agenda applied) or his public comment under the
+            # post (kino_friends met). Only the match his message was about (an attached option is not sent by it).
+            if st in ("applied", "answered", "won", "done", "delivered", "paid"):
+                x["sent"] = x["pursued"] = float(o.get("applied") or now)
+            elif tu and tu in (met or {}):
+                x["sent"] = x["pursued"] = float((met[tu] or {}).get("t") or now)
+        sent = m.get("sent") or x.get("sent")
+        if sent and not m.get("replied"):
+            lr = (leads or {}).get(tu) or {}
+            if st == "answered" or (lr.get("answered") and float(lr["answered"]) >= float(sent)):
+                x["replied"] = float(lr.get("answered") or now)
+        if st in CANCELLED and not m.get("lost") and not m.get("cancelled"):
+            if sent:
+                x["lost"] = now
+            else:
+                x["cancelled"] = {"t": now, "why": "agenda item %s before any message" % st}
         urls = {(P.get(m["demand"]) or {}).get("url"), (P.get(m["supply"]) or {}).get("url"), m["agenda"]} - {None}
         for dl in (deals or {}).values():
             mine = m.get("deal") == dl.get("id")
@@ -738,10 +1163,18 @@ def scoreboard(path=None, now=None):
             "supply_open": sum(1 for p in P if p.get("side") == "supply" and p.get("state") == "open"),
             "unread": sum(1 for p in P if p.get("state") == "unread"),
             "not_commercial": sum(1 for p in P if p.get("state") == "not_commercial"),
-            "matches": len(d["matches"]), "offered": sum(1 for m in M if m.get("offered")),
-            "pursued": sum(1 for m in M if m.get("pursued")), "deals": sum(1 for m in M if m.get("deal")),
-            "settled": sum(1 for m in M if m.get("settled")), "revenue": rev,
-            "research_asks": len(d["asks"]), "calls_today": int(d["calls"].get(_day(now)) or 0)}
+            # owner pt 9: each stage counted apart - found, queued on his agenda, cancelled before any message, a message
+            # actually sent, a reply received, a deal confirmed in his book, money received
+            "matches_found": len(d["matches"]),
+            "queued": sum(1 for m in M if m.get("offered") and not m.get("cancelled") and not (m.get("sent") or m.get("pursued"))),
+            "cancelled": sum(1 for m in M if m.get("cancelled") and not (m.get("sent") or m.get("pursued"))),
+            "sent": sum(1 for m in M if m.get("sent") or m.get("pursued")),
+            "replied": sum(1 for m in M if m.get("replied")),
+            "deals_confirmed": sum(1 for m in M if m.get("deal")),
+            "settled": sum(1 for m in M if m.get("settled")), "revenue_received": rev,
+            "waiting_skips": sum(1 for m in M if m.get("skip") and not m.get("skip_final") and not m.get("offered")),
+            "research_asks": len(d["asks"]), "research_answered": sum(1 for a in d["asks"].values() if a.get("answered")),
+            "calls_today": int(d["calls"].get(_day(now)) or 0)}
 
 
 def publish(bridge=None, path=None, now=None):
@@ -757,7 +1190,8 @@ def publish(bridge=None, path=None, now=None):
                 "source": p["url"] if p.get("src") == "lead" else "verified supplier registry", "fresh": p.get("fresh")}
     body = json.dumps({"schema_version": 1, "by": "kino", "scoreboard": scoreboard(path, now),
                        "matches": [dict({k: m.get(k) for k in ("fit", "why", "approach", "earn", "found", "offered", "to",
-                                                                "channel", "pursued", "deal", "settled", "skip")},
+                                                                "channel", "sent", "replied", "cancelled", "deal", "settled",
+                                                                "skip")},
                                         demand=pub(P[m["demand"]]) if m["demand"] in P else None,
                                         supply=pub(P[m["supply"]]) if m["supply"] in P else None)
                                    for m in sorted(d["matches"].values(), key=lambda m: -m["found"])[:60]]},
@@ -783,9 +1217,11 @@ def round_(now=None, ask=None, path=None):
         R["read"] = read_round(now, ask, path)
         mr = match_round(now, ask, path)
         R["matched"] = sum(1 for _, r in mr if r["matches"])
+        R["answers"] = answers_round(now, path, ask)          # teammates' research comes back first (owner pt 8)
+        R["tracked"] = track(now, path)
+        R["cancelled"] = len(reconcile(now, path))            # before any new offer: cancelled ones give their place back
         R["offered"] = len(offer_round(now, path))
         R["asked"] = len(ask_round(now, path))
-        R["tracked"] = track(now, path)
     if any(R.values()):
         _log("ROUND %s | %s" % (R, scoreboard(path, now)))
     return R

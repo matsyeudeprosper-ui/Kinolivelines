@@ -162,7 +162,7 @@ def lane_of(src="", tag="", job="", member=False):
         return "talk"              # 2026-12-20 (owner went with the recommendation): the check of a helper's own rules before a job
                                    # is part of answering - in the inner lane it was refused whenever the day was full, and then failed open
     if src.startswith(("kino_demand:", "kino_jetstream:", "kino_partner_leads:", "kino_source_check:", "kino_contact_find:",
-                       "kino_suppliers:")):
+                       "kino_suppliers:", "kino_match:")):   # 12-22: matchmaking is the same commercial hunt (its own _ask now)
         # 12-19: the live stream, the radar source check and contact research are the same hunt, same share (owner yes 12-19:
         # they were booked as inner life and refused all day behind the full total, so Muse's hot leads were never researched)
         return "demand"            # 2026-12-18: the commercial demand hunt - its own protected share (demand_usd_day)

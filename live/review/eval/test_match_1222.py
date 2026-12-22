@@ -15,7 +15,8 @@ M.LOG = os.path.join(tmp, "m.log")
 now = 1_800_000_000.0
 leads = {
  "https://bsky.test/cust-lyon": {"where": "bluesky", "who": "@ana.test", "text": "Je cherche une coiffeuse à domicile à Lyon samedi, budget 40 €", "posted": now - 3600, "found": now - 3500, "fresh": "hot", "lang": "fr",
-     "klass": "rejected", "klass_why": "nothing he sells fits", "asks": True, "intent": "hire", "ctx": {"contact_ok": True}},
+     "klass": "rejected", "klass_why": "nothing he sells fits", "asks": True, "intent": "hire", "can_pay": "likely", "buyer": "person",
+     "ctx": {"contact_ok": True, "still_open": True, "genuine_buyer": True}},
  "https://bsky.test/hair-lyon": {"where": "bluesky", "who": "@salon.test", "text": "Coiffeuse à domicile Lyon, nouvelles clientes bienvenues, écrivez-moi", "posted": now - 86400, "found": now - 86000, "fresh": "warm", "lang": "fr", "seller": True},
  "https://bsky.test/hair-nyc": {"where": "bluesky", "who": "@nyc.test", "text": "Mobile hairstylist in Brooklyn, booking now", "posted": now - 7200, "found": now - 7000, "fresh": "hot", "lang": "en", "seller": True},
  "https://bsky.test/spam": {"where": "bluesky", "who": "@x.test", "text": "click my app link", "posted": now - 600, "found": now - 500, "fresh": "hot", "seller": True},
@@ -64,7 +65,8 @@ def match_ask(sys_, user):
     pools[me] = other
     lyon_sup, lyon_dem = M.pid("https://bsky.test/hair-lyon"), M.pid("https://bsky.test/cust-lyon")
     if me == lyon_dem:
-        return {"matches": [{"id": lyon_sup, "fit": "strong", "why": "same trade, same city, home visits"}, {"id": "ghost", "fit": "strong"}],
+        return {"matches": [{"id": lyon_sup, "fit": "strong", "why": "same trade, same city, home visits", "capability": "her post: home hairdressing",
+                                 "place_ok": "both Lyon", "availability": "new clients welcome", "experience": "salon page"}, {"id": "ghost", "fit": "strong"}],
                 "approach": "customer", "earn": "small coordination fee ~5 EUR from the customer, agreed first", "missing": ""}
     return {"matches": [], "approach": "none", "earn": "", "missing": "Brooklyn customers on local groups"}
 out = dict(M.match_round(now, match_ask, S))
@@ -83,25 +85,25 @@ check("no rematch when the other side did not grow", len(pools) == n_calls and M
 got = []
 def to_income(p, v, t):
     got.append((p, v)); return "demand:x", "lead_act", 1.0
-done = M.offer_round(now, S, leads=leads, to_income=to_income, opps={})
+done = M.offer_round(now, S, leads=leads, to_income=to_income, suppliers=sup, opps={})
 check("match -> one agenda item to the customer (approach customer)", len(done) == 1 and got[0][0]["url"] == "https://bsky.test/cust-lyon"
       and got[0][0]["channel"] == "bsky_reply")
 check("agenda note carries the provider, the earning idea and the fee rule", "home hairdressing" in got[0][1]["why"]
       and "agreed in writing BEFORE" in got[0][1]["why"] and got[0][1]["service"] == "intermediary")
-check("never offered twice", M.offer_round(now + 60, S, leads=leads, to_income=to_income, opps={}) == [] and len(got) == 1)
+check("never offered twice", M.offer_round(now + 60, S, leads=leads, to_income=to_income, suppliers=sup, opps={}) == [] and len(got) == 1)
 
 # the other direction: provider first, and a person already on his agenda is not offered again
 M._mut(lambda d: d["matches"].update({"a~b": {"id": "a~b", "demand": dem, "supply": M.pid("https://bsky.test/hair-nyc"), "fit": "good",
         "approach": "provider", "found": now}}), S)
 got.clear()
-M.offer_round(now + 120, S, leads=leads, to_income=to_income, opps={})
+M.offer_round(now + 120, S, leads=leads, to_income=to_income, suppliers=sup, opps={})
 # owner 12-22: a public pitch to a stranger provider stays blocked -> his public post is skipped, the customer side is used
 check("approach provider, provider reachable only in public -> the customer is written instead", got and got[0][0]["url"] != "https://bsky.test/hair-nyc")
-check("first public comment rule (no price, no fee, no link) is in the note", "no price, no fee, no link" in M.FEE_RULE)
+check("first public comment rule (no price, no fee, no link) is in the note", "no price, no fee, no commission, no link" in M.FEE_RULE)
 M._mut(lambda d: d["matches"].update({"c~d": {"id": "c~d", "demand": dem, "supply": M.pid("supplier:edits-co"), "fit": "good",
         "approach": "customer", "found": now}}), S)
 got.clear()
-M.offer_round(now + 180, S, leads=leads, to_income=to_income, opps={M._opp_id("https://bsky.test/cust-lyon"): {}})
+M.offer_round(now + 180, S, leads=leads, to_income=to_income, suppliers=sup, opps={M._opp_id("https://bsky.test/cust-lyon"): {}})
 m_cd = M.load(S)["matches"]["c~d"]
 check("person already on his agenda: not a second item", not got and m_cd.get("skip") == "already on his agenda")
 check("verified supplier door = its published email", M.door(M.load(S)["profiles"][M.pid("supplier:edits-co")]) [:2] == ("email", "hello@edits.test"))
@@ -129,7 +131,8 @@ M._mut(lambda d: d["matches"][mid].update(agenda="demand:x"), S)
 M.track(now + 900, S, opps={"demand:x": {"status": "applied", "applied": now + 800}},
         deals={"deal-1": {"id": "deal-1", "lead": "https://bsky.test/cust-lyon", "steps": {"settled": {"amount": 5, "currency": "EUR", "at": now + 850}}}})
 sb = M.scoreboard(S, now + 900)
-check("tracking: pursued + deal + settled revenue counted ONCE (one deal = one match)", sb["deals"] == 1 and sb["revenue"].get("EUR") == 5)
+check("tracking: pursued + deal + settled revenue counted ONCE (one deal = one match)", sb["deals_confirmed"] == 1 and sb["revenue_received"].get("EUR") == 5
+      and sb["sent"] >= 1)
 check("lessons reach the next matching", "hairdressing/customer" in M._lessons(M.load(S)))
 check("daily call ceiling respected", M._calls_left(M.load(S), now) == M.CALLS_PER_DAY - M.load(S)["calls"][M._day(now)])
 print("\n%d ok, %d failed" % (ok, fail))

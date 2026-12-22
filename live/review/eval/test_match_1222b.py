@@ -1,0 +1,262 @@
+"""kino_match owner 9 points (12-22 eve): revalidation before contact, capacity by quality + workload, no permanent skips,
+research answers read back, reconcile of queued items, honest stage counts, and the REAL first-comment sending gate
+(kino_friends.first) in many languages and currencies. Synthetic data, temp stores, fake models, nothing sent."""
+import json, os, sys, tempfile, time, types
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
+
+# a fake robot_warm: the gate's model check answers from a table, never a real call
+_W = types.ModuleType("robot_warm")
+_VERDICT = {}
+def _ask_json(system, user, **kw):
+    for k, v in _VERDICT.items():
+        if k in user:
+            return v
+    return {"ok": True}
+_W.ask_json = _ask_json
+_W.ask_text = lambda *a, **k: ""
+sys.modules["robot_warm"] = _W
+
+import kino_match as M
+import kino_friends as KF
+import kino_online as KO
+
+ok = fail = 0
+def check(name, cond):
+    global ok, fail
+    ok, fail = ok + bool(cond), fail + (not cond)
+    print(("ok   " if cond else "FAIL ") + name)
+
+tmp = tempfile.mkdtemp()
+S = os.path.join(tmp, "m.json")
+M.LOG = os.path.join(tmp, "m.log")
+now = 1_800_000_000.0
+FULL = {"contact_ok": True, "still_open": True, "genuine_buyer": True}
+def lead(text, **kw):
+    r = {"where": "bluesky", "who": "@a.test", "text": text, "posted": now - 3600, "found": now - 3500, "fresh": "hot",
+         "lang": "en", "asks": True, "intent": "hire", "can_pay": "likely", "buyer": "person", "klass": "rejected",
+         "klass_why": "nothing he sells fits"}
+    r.update(kw)
+    return r
+leads = {
+ "https://bsky.test/ok": lead("need a logo for my bakery", ctx=FULL),
+ "https://bsky.test/old": lead("need a logo", posted=now - 9 * 86400, found=now - 9 * 86400, ctx=FULL),
+ "https://bsky.test/solved": lead("need a logo (found one, thanks)", unresolved=False, ctx=FULL),
+ "https://bsky.test/refused": lead("need a logo, no bots please", ctx=dict(FULL, contact_ok=False)),
+ "https://bsky.test/free": lead("anyone help me fix my CV for free?", intent="free_help", can_pay="unknown", ctx=FULL),
+ "https://bsky.test/nocheck": lead("need a bookkeeper in Leeds"),
+ "https://bsky.test/seller": {"where": "bluesky", "who": "@s.test", "text": "logo designer, open for work", "posted": now - 7200,
+                              "found": now - 7000, "fresh": "hot", "seller": True},
+}
+def prof(url, side="demand"):
+    return {"id": M.pid(url), "url": url, "src": "lead", "side": side, "state": "open", "who": leads[url]["who"],
+            "where": "bluesky", "fresh": "hot", "text": leads[url]["text"], "read": {"service": "logo", "country": "GB"}}
+
+# ---------------------------------------------------------------- pt 4: eligibility = the same checks as every lead
+E = lambda u, side="demand": M.eligible(prof(u, side), leads, now, {})
+check("eligible: open request, context all confirmed -> yes", E("https://bsky.test/ok")[0] is True)
+check("eligible: expired -> no (final)", E("https://bsky.test/old") == (False, "expired"))
+check("eligible: solved -> no", E("https://bsky.test/solved")[0] is False)
+check("eligible: contact refused -> no", E("https://bsky.test/refused")[0] is False)
+check("eligible: free help, no sign of payment -> no", E("https://bsky.test/free")[0] is False)
+check("eligible: never context-checked -> his check first (None)", E("https://bsky.test/nocheck")[0] is None)
+check("eligible: closed by a teammate's answer -> no", M.eligible(dict(prof("https://bsky.test/ok"), closed={"why": "canceled"}), leads, now)[0] is False)
+check("eligible: gone from his records -> no", M.eligible(dict(prof("https://bsky.test/ok"), url="https://bsky.test/x"), leads, now)[0] is False)
+check("eligible: registry supplier no longer verified -> no",
+      M.eligible({"src": "registry", "url": "supplier:z", "side": "supply"}, leads, now, {"z": {"status": "candidate"}})[0] is False)
+
+# ---------------------------------------------------------------- offers: revalidation, his context check, door recheck
+def seed(matches, profiles):
+    d = M._fix({})
+    for p in profiles:
+        d["profiles"][p["id"]] = p
+    for m in matches:
+        d["matches"][m["id"]] = m
+    json.dump(d, open(S, "w", encoding="utf-8"))
+sup = prof("https://bsky.test/seller", "supply")
+cases = ["ok", "old", "free", "nocheck"]
+seed([{"id": c, "demand": M.pid("https://bsky.test/" + c), "supply": sup["id"], "fit": "good", "approach": "customer",
+       "found": now} for c in cases], [prof("https://bsky.test/" + c) for c in cases] + [sup])
+got, ctx_seen = [], []
+def to_income(p, v, t):
+    got.append(p["url"]); return "demand:" + p["url"][-6:], "lead_act", 1.0
+def brain(system, user, model="sonnet"):
+    ctx_seen.append(user); return [{"i": 1, "genuine_buyer": True, "still_open": True, "contact_ok": True, "why": "real"}]
+lv = json.loads(json.dumps(leads))
+M.offer_round(now, S, leads=lv, to_income=to_income, opps={}, ctx_brain=brain, context=lambda r: {"replies": []}, suppliers={})
+mt = M.load(S)["matches"]
+check("offer: only the eligible request is offered", got == ["https://bsky.test/ok"])
+check("offer: expired request skipped for good", mt["old"]["skip_final"] is True and "expired" in mt["old"]["skip"])
+check("offer: free-help request skipped (not final - may change)", mt["free"]["skip_final"] is False)
+check("offer: never-checked request -> his context check runs", len(ctx_seen) == 1 and lv["https://bsky.test/nocheck"]["ctx"]["still_open"] is True)
+got.clear()
+M.offer_round(now + M.DOOR_RECHECK_S + 1, S, leads=lv, to_income=to_income, opps={}, suppliers={})
+check("offer: after his check confirms, the request comes back and is offered", got == ["https://bsky.test/nocheck"])
+
+# no door today -> eligible again when a door appears (pt 3)
+seed([{"id": "nd", "demand": M.pid("https://bsky.test/ok"), "supply": sup["id"], "fit": "good", "approach": "customer", "found": now}],
+     [dict(prof("https://bsky.test/ok"), where="web"), dict(sup, where="web")])
+nodoor = {u: dict(r, where="web") for u, r in leads.items()}
+got.clear()
+M.offer_round(now, S, leads=nodoor, to_income=to_income, opps={}, suppliers={})
+m = M.load(S)["matches"]["nd"]
+check("no permitted door -> skipped, NOT forever", not got and m["skip_final"] is False and "door" in m["skip"])
+M.offer_round(now + 60, S, leads=leads, to_income=to_income, opps={}, suppliers={})
+check("rechecked only after the wait (no hammering)", not got)
+M._mut(lambda d: d["profiles"][M.pid("https://bsky.test/ok")].update(where="bluesky"), S)
+M.offer_round(now + M.DOOR_RECHECK_S + 5, S, leads=leads, to_income=to_income, opps={}, suppliers={})
+check("a door appeared -> offered now, skip cleared", got == ["https://bsky.test/ok"] and not M.load(S)["matches"]["nd"].get("skip"))
+
+# ---------------------------------------------------------------- pt 1 + 7: room by quality and workload; cancelled gives back
+d = M._fix({})
+for i in range(12):
+    d["matches"]["m%d" % i] = {"id": "m%d" % i, "offered": now - 100, "agenda": "o%d" % i}
+opps = {"o%d" % i: {"status": "lead_skip" if i < 6 else "applied"} for i in range(12)}
+check("room: cancelled-before-contact offers give their place back", M.offer_room(d, now, opps) == M.OFFER_BASE - 6)
+check("room: a strong match on a hot request gets more room", M.offer_room(d, now, opps, True) == M.OFFER_MAX - 6)
+busy = {"w%d" % i: {"status": "lead_act", "extra": {"match": {}}} for i in range(M.WAIT_MAX)}
+check("room: none while he has WAIT_MAX untouched match items (workload)", M.offer_room(d, now, busy, True) == 0)
+
+# ---------------------------------------------------------------- pt 4: the sending gate revalidates (asked_url)
+def seed_offered(url):
+    p = prof(url)
+    seed([{"id": "x", "demand": p["id"], "supply": sup["id"], "offered": now, "to": "customer"}], [p, sup])
+seed_offered("https://bsky.test/ok")
+check("asked_url: eligible customer offered -> may get a first comment", M.asked_url("https://bsky.test/ok", S, leads, now) == ("@a.test", "bluesky"))
+seed_offered("https://bsky.test/free")
+check("asked_url: free-help customer -> NOT treated as asked", M.asked_url("https://bsky.test/free", S, leads, now) is None)
+seed_offered("https://bsky.test/nocheck")
+check("asked_url: never context-checked -> NOT treated as asked", M.asked_url("https://bsky.test/nocheck", S, leads, now) is None)
+check("is_match_customer still knows them (first-comment rules apply)", M.is_match_customer("https://bsky.test/nocheck", S))
+M._mut(lambda d: d["matches"]["x"].update(cancelled={"t": now}), S)
+seed_offered("https://bsky.test/ok"); M._mut(lambda d: d["matches"]["x"].update(cancelled={"t": now}), S)
+check("asked_url: a cancelled offer is never revived", M.asked_url("https://bsky.test/ok", S, leads, now) is None)
+
+# ---------------------------------------------------------------- pt 7: reconcile queued items
+pf, pc = prof("https://bsky.test/free"), prof("https://bsky.test/ok")
+seed([{"id": "a", "demand": pf["id"], "supply": sup["id"], "offered": now, "to": "customer", "channel": "bsky_reply", "agenda": "oa"},
+      {"id": "b", "demand": pc["id"], "supply": sup["id"], "offered": now, "to": "provider", "channel": "bsky_reply", "agenda": "ob"},
+      {"id": "c", "demand": pc["id"], "supply": sup["id"], "offered": now, "to": "customer", "channel": "bsky_reply", "agenda": "oc"},
+      {"id": "d", "demand": pc["id"], "supply": sup["id"], "offered": now, "to": "customer", "channel": "bsky_reply", "agenda": "od"}],
+     [pf, pc, sup])
+cut = []
+out = M.reconcile(now, S, opps={"oa": {"status": "lead_act"}, "ob": {"status": "lead_hold_match"}, "oc": {"status": "lead_act"},
+                                "od": {"status": "lead_stale"}}, leads=leads, cancel=lambda xs: cut.extend(xs))
+check("reconcile: ineligible customer + public provider pitch cancelled on his agenda", sorted(o for o, _ in cut) == ["oa", "ob"])
+check("reconcile: an eligible queued item stays", "c" not in out)
+check("reconcile: item closed before any message -> cancelled, not lost", "d" in out and M.load(S)["matches"]["d"]["cancelled"])
+check("reconcile is idempotent", M.reconcile(now + 60, S, opps={"oa": {"status": "lead_skip"}, "ob": {"status": "lead_skip"},
+      "oc": {"status": "lead_act"}, "od": {"status": "lead_stale"}}, leads=leads, cancel=lambda xs: cut.extend(xs)) == [] and len(cut) == 2)
+
+# a queued item whose request was never context-checked: his check runs in reconcile, verdict next round
+pn = prof("https://bsky.test/nocheck")
+seed([{"id": "q", "demand": pn["id"], "supply": sup["id"], "offered": now, "to": "customer", "channel": "bsky_reply", "agenda": "oq"}], [pn, sup])
+lv2 = json.loads(json.dumps(leads)); ctx_seen.clear()
+def brain_no(system, user, model="sonnet"):
+    ctx_seen.append(user); return [{"i": 1, "genuine_buyer": True, "still_open": False, "contact_ok": True, "why": "found someone"}]
+r0 = M.reconcile(now, S, opps={"oq": {"status": "lead_act"}}, leads=lv2, cancel=lambda xs: cut.extend(xs), ctx_brain=brain_no,
+                 context=lambda r: {"replies": []})
+r1 = M.reconcile(now + 60, S, opps={"oq": {"status": "lead_act"}}, leads=lv2, cancel=lambda xs: cut.extend(xs))
+check("reconcile: unchecked queued request -> checked, then cancelled when no longer open", r0 == [] and len(ctx_seen) == 1
+      and r1 == ["q"] and cut[-1][0] == "oq")
+
+# ---------------------------------------------------------------- pt 8: the research loop closes
+pb = prof("https://bsky.test/ok")
+seed([], [dict(pb, matched_at=now - 10), prof("https://bsky.test/free")])
+M._mut(lambda d: d["asks"].update({"k1": {"t": now - 600, "to": "dot", "msg": "kino-1", "profile": pb["id"]},
+                                   "k2": {"t": now - 600, "to": "muse", "msg": "kino-2", "profile": M.pid("https://bsky.test/free")}}), S)
+found = [({"id": "dot-1", "from": "dot", "reply_to": "kino-1", "subject": "2 logo studios", "body": "Studio A https://studio-a.test/ (logo, UK, from 90 GBP)",
+           "evidence": [{"url": "https://studio-a.test/"}]}, "k1"),
+         ({"id": "muse-1", "from": "muse", "reply_to": "kino-2", "subject": "HOLD", "body": "the request was deleted", "evidence": []}, "k2")]
+def read_answer(system, user):
+    if "studio-a" in user:
+        return {"request_open": "yes", "counterparts": [{"name": "Studio A", "website": "https://studio-a.test/", "services": "logo"},
+                                                        {"name": "Made up", "website": "https://invented.test/"}], "next": "verify, then offer"}
+    return {"request_open": "no", "counterparts": [], "next": "drop it"}
+added = []
+n = M.answers_round(now, S, ask=read_answer, found=found, add_supplier=lambda rec, by: added.append((rec["website"], by)))
+dd = M.load(S)
+check("answers: both answers read", n == 2 and dd["asks"]["k1"]["answered"] and dd["asks"]["k2"]["answered"])
+check("answers: named provider -> his supplier registry (verified there first), from Dot", added == [("https://studio-a.test/", "dot")])
+check("answers: a URL not in the answer is never used", all("invented" not in w for w, _ in added))
+check("answers: the asking request is matched again", "matched_at" not in dd["profiles"][pb["id"]])
+check("answers: 'no longer open' closes the request -> not eligible any more", dd["profiles"][M.pid("https://bsky.test/free")].get("closed")
+      and M.eligible(dd["profiles"][M.pid("https://bsky.test/free")], leads, now)[0] is False)
+check("answers: not read twice", M._answers.__name__ and M.answers_round(now + 60, S, ask=read_answer, found=[]) == 0)
+
+# ---------------------------------------------------------------- pt 3: research asked again only when things changed
+posts = []
+def post(to, subj, body, lead_id, t):
+    posts.append(to); return "kino-%d" % len(posts)
+p1 = dict(prof("https://bsky.test/ok"), fp="f1", last_match={"n": 0}, read={"service": "logo", "country": "GB", "remote": "yes"})
+seed([], [p1])
+M.ask_round(now, S, post=post, leads=leads)
+k = len(posts)
+M.ask_round(now + M.ASK_DEDUP_S + 10, S, post=post, leads=leads)
+check("research: nothing changed -> not asked again", len(posts) == k == 1)
+M._mut(lambda d: d["profiles"][p1["id"]].update(fp="f2"), S)
+M._mut(lambda d: d["asks"].clear(), S)
+M.ask_round(now + M.ASK_DEDUP_S + 20, S, post=post, leads=leads)
+check("research: new words in the request -> asked again", len(posts) == 2)
+M._mut(lambda d: (d["profiles"][p1["id"]].update(fp="f3"), d["asks"].clear()), S)
+M.ask_round(now + 3 * M.ASK_DEDUP_S, S, post=post, leads=leads)
+check("research: at most ASK_TRIES times", len(posts) == M.ASK_TRIES)
+
+# ---------------------------------------------------------------- pt 9: stages counted apart
+pc = prof("https://bsky.test/ok")
+seed([{"id": "s1", "demand": pc["id"], "supply": sup["id"], "offered": now, "to": "customer", "agenda": "o1", "found": now},
+      {"id": "s2", "demand": pc["id"], "supply": sup["id"], "offered": now, "to": "customer", "agenda": "o2", "found": now},
+      {"id": "s3", "demand": pc["id"], "supply": sup["id"], "offered": now, "to": "customer", "agenda": "o3", "found": now},
+      {"id": "s4", "demand": pc["id"], "supply": sup["id"], "found": now}], [pc, sup])
+lr = dict(leads, **{"https://bsky.test/ok": dict(leads["https://bsky.test/ok"], answered=now + 500)})
+M.track(now + 600, S, opps={"o1": {"status": "lead_act"}, "o2": {"status": "lead_skip"}, "o3": {"status": "lead_act"}}, deals={},
+        met={"https://bsky.test/ok": {"t": now + 100}}, leads=lr)
+sb = M.scoreboard(S, now + 600)
+check("stages: comment under the post counts as SENT", M.load(S)["matches"]["s1"].get("sent") == now + 100)
+check("stages: their answer after it counts as REPLIED", sb["replied"] >= 1)
+check("stages: found / sent / deals / revenue all separate keys", all(k in sb for k in ("matches_found", "queued", "cancelled",
+      "sent", "replied", "deals_confirmed", "settled", "revenue_received", "research_answered")))
+check("stages: nothing confirmed, no revenue invented", sb["deals_confirmed"] == 0 and sb["revenue_received"] == {})
+
+# ---------------------------------------------------------------- pt 6: the REAL sending gate, every language and currency
+bad = {
+    "Je peux vous aider, 40 € la coupe": "amount",
+    "Puedo ayudarte por 30 EUR": "amount",
+    "Posso ajudar, R$ 50": "amount",
+    "मैं मदद कर सकता हूँ, ₹500 में": "amount",
+    "お手伝いできます。¥3000です": "amount",
+    "I take only 10% commission": "amount",
+    "Ich kann helfen: 25 CHF": "amount",
+    "Check kinoverseai.com": "link",
+    "see www.example.test": "link",
+    "write to me at hello@shop.test": "email",
+    "my friend @baker.test does this": "tags",
+    "call +44 20 7946 0958": "phone",
+}
+for t, why in bad.items():
+    r = KF.match_comment_bad(t, "@a.test")
+    check("gate blocks (%s): %s" % (why, t[:30]), r is not None)
+_VERDICT.update({"gratuit": {"ok": False, "why": "free offer"}, "by Friday": {"ok": False, "why": "a date promise"},
+                 "Kommission": {"ok": False, "why": "commission"}})
+for t in ("Je peux le faire gratuitement", "I'll have it done by Friday guaranteed", "Keine Kommission, versprochen"):
+    check("gate: model reads a promise / fee in any language: %s" % t[:28], KF.match_comment_bad(t, "@a.test") is not None)
+check("gate: a plain 'I can help, contact me if interested' passes",
+      KF.match_comment_bad("I know someone who can help with this - message me if you're interested!", "@a.test") is None)
+check("gate: tagging the person himself is fine", KF.match_comment_bad("@a.test I can help with that, DM me if interested", "@a.test") is None)
+_W.ask_json = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("quota"))
+check("gate: model unavailable -> NOT sent (fail closed)", KF.match_comment_bad("I can help, DM me", "@a.test") is not None)
+_W.ask_json = _ask_json
+
+# and through first() itself, with temp stores
+KF.STORE = os.path.join(tmp, "friends.json")
+KO._load = lambda: {"people": {}}
+seed_offered("https://bsky.test/ok")
+_orig_mc = M.is_match_customer
+M.is_match_customer = lambda url, path=None: _orig_mc(url, S)
+KF._demand = lambda url: ("@a.test", "bluesky")
+r1 = KF.first("@a.test", "bluesky", "https://bsky.test/ok", "Je peux vous aider - 40 € tout compris")
+r2 = KF.first("@a.test", "bluesky", "https://bsky.test/ok", "I can help with that - message me if you're interested")
+check("first(): match customer + price -> not sent, with the reason", r1 and r1.startswith("not sent") and "amount" in r1)
+check("first(): match customer + plain offer of help -> goes", r2 is None)
+
+print("\n%d ok, %d failed" % (ok, fail))
+sys.exit(1 if fail else 0)

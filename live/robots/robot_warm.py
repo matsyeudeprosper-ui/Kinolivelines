@@ -51,6 +51,11 @@ BG_HUNT_SHARE = 0.6             # 2026-12-16 (owner: "her jobs get postponed aga
                                 # measured 24 h: his own customer hunt 15 of the 27 USD of work, a client's jobs 3, and 90
                                 # sittings "quota full"): his self-chosen hunt (com:* sittings) stops at this share of the hour,
                                 # so the last part of every hour is kept for work a person is waiting for. Nothing is raised.
+BG_MATCH_RESERVE = 30           # 2026-12-22 (owner: "reserve sufficient processing capacity for commercial matchmaking"; measured
+                                # 12-22: 394 profiles waited while every matchmaking round was refused "hourly quota full" by his
+                                # inner life): matchmaking calls (log kino_match_calls.log) have their own slice of the hour - they
+                                # give way to people's work only, never wait behind inner life or the hunt. Its own day ceiling
+                                # (kino_match.CALLS_PER_DAY) and the demand dollar lane are unchanged.
 BG_FAIL_PAUSE = (5, 600)         # limit was hit and 1 266 calls failed for 6 h - the member's chat included. Background
                                  # work stops at 150 calls/hour, and for 10 min after 5 failures in 10 min (API down or capped).
 
@@ -329,6 +334,10 @@ def _budget_ok(log=None):
     # stops at BG_INNER_SHARE; work (a desk sitting, a job, a real person's chat) may use the whole hour.
     _c = call_class(log)
     cap = BG_MAX_PER_HOUR * {"test": BG_TEST_SHARE, "inner": BG_INNER_SHARE, "hunt": BG_HUNT_SHARE}.get(_c, 1)
+    if _c == "match":
+        with _LOCK:
+            nm = sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2] and len(h) > 3 and h[3] == "match")
+        return nm < BG_MATCH_RESERVE and _n_work(now) < BG_MAX_PER_HOUR and fails < BG_FAIL_PAUSE[0]
     if _c == "hunt":
         return n < BG_MAX_PER_HOUR and _n_work(now) < cap and fails < BG_FAIL_PAUSE[0]
     if _c == "work":                         # 2026-12-18 (owner: "users will run back to where it can be done immediately";
@@ -350,7 +359,7 @@ def _n_work(now):
     inner life - psyche, mind, stream, ~200 calls an hour - filled the same count): the hunt's share is measured against
     work and hunt calls only, so it gives way to people's work, not to his own inner engines (they have their own cap)"""
     with _LOCK:
-        return sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2] and (h[3] if len(h) > 3 else "work") in ("work", "hunt"))
+        return sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2] and (h[3] if len(h) > 3 else "work") in ("work", "hunt", "match"))
 
 
 def call_class(log=None):
@@ -364,6 +373,8 @@ def call_class(log=None):
             return "test"
         if job in ("build", "eval", "edu"):    # the engineer's builds/evals and his own study are development, not work
             return "inner"
+        if tag == "kino_match_calls.log":      # 12-22 (owner): commercial matchmaking has its own reserved slice (whatever
+            return "match"                     # thread runs it - the demand round's own job would otherwise make it "hunt")
         if job.startswith("com:"):             # 12-16: his own search for new customers - nobody is waiting on it yet
             return "hunt"
         # 2026-12-19 (watch: 00:15-01:46 Paris every demand round was refused "budget, inner" - his inner engines had filled
