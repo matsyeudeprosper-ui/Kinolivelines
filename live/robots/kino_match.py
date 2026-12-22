@@ -549,6 +549,13 @@ def eligible(p, leads=None, now=None, sup=None):
     v = dict(r)
     v["service"] = v.get("service") or "matchmaking"
     # 12-23 (owner): FIRST-CONTACT eligibility, not transaction eligibility - an unknown budget is clarified in the conversation
+    if not hasattr(KD, "first_contact"):                   # the running process still has yesterday's kino_demand (until restart)
+        kl, why = KD.classify(v, r.get("ctx"), r.get("fresh") or "", r.get("channel") or "", r.get("contact"))
+        if kl.startswith("confirmed"):
+            return True, ""
+        if why in ("context not checked", "context unclear") and r.get("ctx_by") != "matchmaking":
+            return None, why
+        return False, "%s: %s" % (kl, why)
     ok, why = KD.first_contact(v, r.get("ctx"), r.get("fresh") or "", r.get("channel") or "", r.get("contact"))
     if ok:
         return True, "" if why == "confirmed" else why
@@ -588,7 +595,7 @@ def check_requests(profiles, leads, now, brain=None, context=None, save=True):
     for k, (u, r, c) in enumerate(cx):
         v = cv.get(k + 1)
         if isinstance(v, dict):
-            got[u] = ({x: v.get(x) for x in KD.CTX_KEYS}, str(v.get("why") or "")[:200])
+            got[u] = ({x: v.get(x) for x in getattr(KD, "CTX_KEYS", ("genuine_buyer", "still_open", "contact_ok"))}, str(v.get("why") or "")[:200])
     if got:
         def f(d):
             for u, (c, why) in got.items():
