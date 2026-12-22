@@ -450,6 +450,12 @@ def first(who, where, url, text):
     except Exception:
         _mc = False
     if _mc:
+        try:                                               # 12-22 night (owner): eligibility at the very sending gate
+            _sb = KMt.send_block(url=url)
+        except Exception:
+            _sb = "it could not be checked just now"
+        if _sb:
+            return "not sent - %s; matchmaking contact only while the offer stands and both sides are eligible" % _sb
         # 12-22 eve (owner pt 6: "no price, fees, commission, links or premature promises - all languages and currencies;
         # test the actual sending gate"): formats seen as they are, the meaning read by a model; unreadable = not sent
         why = match_comment_bad(text, who)

@@ -310,6 +310,13 @@ def outside_guard(to, subject="", body=""):
         _bl = ""
     if _bl:
         return "NOT SENT - %s" % _bl
+    try:                                           # 12-22 night (owner): every matchmaking email passes the same eligibility
+        import kino_match as _KMt                  # check at the moment it leaves (offer standing, both sides eligible)
+        _mb = _KMt.send_block(addr=a)
+    except Exception:
+        _mb = ""
+    if _mb:
+        return "NOT SENT - matchmaking: %s. Check the request again before writing." % _mb
     if _OWNER_NAME_RE.search("%s\n%s" % (subject or "", body or "")):
         try:
             _mem = member_uid(a)

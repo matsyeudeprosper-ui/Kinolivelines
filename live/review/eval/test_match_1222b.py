@@ -252,11 +252,78 @@ KO._load = lambda: {"people": {}}
 seed_offered("https://bsky.test/ok")
 _orig_mc = M.is_match_customer
 M.is_match_customer = lambda url, path=None: _orig_mc(url, S)
+_orig_sb = M.send_block
+M.send_block = lambda url=None, addr=None, now_=None, path=None, leads_=None: _orig_sb(url, addr, now, S, leads)
 KF._demand = lambda url: ("@a.test", "bluesky")
 r1 = KF.first("@a.test", "bluesky", "https://bsky.test/ok", "Je peux vous aider - 40 € tout compris")
 r2 = KF.first("@a.test", "bluesky", "https://bsky.test/ok", "I can help with that - message me if you're interested")
 check("first(): match customer + price -> not sent, with the reason", r1 and r1.startswith("not sent") and "amount" in r1)
 check("first(): match customer + plain offer of help -> goes", r2 is None)
+
+r3 = KF.first("@a.test", "bluesky", "https://bsky.test/free", "I can help with that - message me if you're interested")
+seed_offered("https://bsky.test/free")
+r3 = KF.first("@a.test", "bluesky", "https://bsky.test/free", "I can help with that - message me if you're interested")
+check("first(): ineligible match customer (free help) -> not sent, says why", r3 and "not eligible" in r3)
+
+M.send_block = _orig_sb
+# ---------------------------------------------------------------- night pt 2: the EMAIL gate uses the same check
+pe = dict(prof("https://bsky.test/free"))
+seed([{"id": "e", "demand": pe["id"], "supply": sup["id"], "offered": now, "to": "customer", "channel": "email",
+       "contact": "client@shop.test"}], [pe, sup])
+check("send_block(email): ineligible customer's address -> blocked", "not eligible" in M.send_block(addr="client@shop.test", now=now, path=S, leads=leads))
+check("send_block(email): an address with no matchmaking offer -> not concerned", M.send_block(addr="other@x.test", now=now, path=S, leads=leads) == "")
+pe = dict(prof("https://bsky.test/ok"))
+seed([{"id": "e", "demand": pe["id"], "supply": sup["id"], "offered": now, "to": "customer", "channel": "email",
+       "contact": "client@shop.test"}], [pe, sup])
+check("send_block(email): eligible -> may go", M.send_block(addr="client@shop.test", now=now, path=S, leads=leads) == "")
+M._mut(lambda d: d["matches"]["e"].update(cancelled={"t": now, "why": "x"}), S)
+check("send_block(email): cancelled offer -> blocked", "cancelled" in M.send_block(addr="client@shop.test", now=now, path=S, leads=leads))
+M._mut(lambda d: d["matches"]["e"].update(replied=now), S)
+check("send_block: once they answered him it is a conversation -> not concerned", M.send_block(addr="client@shop.test", now=now, path=S, leads=leads) == "")
+import kino_mail as KM
+_o = M.send_block
+M.send_block = lambda url=None, addr=None, **k: "the demand side is not eligible now (expired)" if addr == "client@shop.test" else ""
+check("kino_mail.outside_guard (every email path) refuses it", KM.outside_guard("client@shop.test", "hi", "hello").startswith("NOT SENT - matchmaking"))
+check("kino_mail.outside_guard lets other mail through", KM.outside_guard("other@x.test", "hi", "hello") == "")
+M.send_block = _o
+
+# ---------------------------------------------------------------- night pt 1: weak matches re-judged, not grandfathered
+pc, pf = prof("https://bsky.test/ok"), prof("https://bsky.test/free")
+seed([{"id": "w1", "demand": pc["id"], "supply": sup["id"], "fit": "strong", "found": now},
+      {"id": "w2", "demand": pf["id"], "supply": sup["id"], "fit": "good", "offered": now, "agenda": "ow2", "to": "customer"},
+      {"id": "w3", "demand": pf["id"], "supply": sup["id"], "fit": "good", "offered": now, "agenda": "ow3", "to": "customer", "sent": now},
+      {"id": "g1", "demand": pc["id"], "supply": sup["id"], "fit": "good", "found": now, "evidence": {"capability": "her portfolio: logos"}}],
+     [dict(pc, matched_at=now), dict(pf, matched_at=now), dict(sup, matched_at=now)])
+cut2 = []
+ids = M.requalify(now, S, opps={"ow2": {"status": "lead_act"}, "ow3": {"status": "applied"}}, cancel=lambda xs: cut2.extend(xs))
+dd = M.load(S)
+check("requalify: unsent matches without capability evidence retired", sorted(ids) == ["w1", "w2"] and "w1" in dd["retired"])
+check("requalify: their queued agenda item cancelled", [o for o, _ in cut2] == ["ow2"])
+check("requalify: a match already sent is kept for tracking, an evidenced one stays", "w3" in dd["matches"] and "g1" in dd["matches"])
+check("requalify: both sides matched again under today's rules", "matched_at" not in dd["profiles"][pc["id"]] and "matched_at" not in dd["profiles"][sup["id"]])
+check("requalify is idempotent", M.requalify(now + 60, S, opps={}, cancel=lambda xs: cut2.extend(xs)) == [])
+
+# ---------------------------------------------------------------- night pt 3: research both ways - customers FOR a provider
+ps = dict(sup, last_match={"n": 0})
+seed([], [ps])
+M._mut(lambda d: d["asks"].update({"k3": {"t": now, "to": "muse", "msg": "kino-3", "profile": ps["id"]}}), S)
+fm = [({"id": "muse-3", "from": "muse", "reply_to": "kino-3", "subject": "2 people asking for a logo",
+        "body": "https://bsky.test/need-logo-1 'anyone design logos? paying' (12-22) ; https://bsky.test/need-logo-2", "evidence": []}, "k3")]
+def read_cust(system, user):
+    return {"request_open": "yes", "counterparts": [
+        {"name": "@n1.test", "website": "https://bsky.test/need-logo-1", "request": "anyone design logos? paying", "posted": "2026-12-22"},
+        {"name": "@n2.test", "website": "https://bsky.test/need-logo-2", "request": ""},
+        {"name": "@n3.test", "website": "https://bsky.test/invented", "request": "x"}], "next": "check them"}
+M.answers_round(now, S, ask=read_cust, found=fm, add_supplier=lambda rec, by: added.append(("WRONG", by)))
+fl = json.load(open(S + ".found.json", encoding="utf-8"))["leads"]
+check("research for a provider: customers found -> his lead intake file", [x["source_url"] for x in fl] == ["https://bsky.test/need-logo-1"])
+check("research for a provider: customers are NOT put in the supplier registry", not any(w == "WRONG" for w, _ in added))
+check("research for a provider: request text + teammate + provider kept", fl[0]["exact_request"] and fl[0]["by"] == "muse" and fl[0]["for_provider"] == ps["url"])
+import kino_partner_leads as KPL
+pp = KPL.to_post(fl[0]["by"], fl[0], get=lambda *a, **k: None)
+check("lead intake reads it like a teammate's radar (then his own reading + context check)", pp and pp["src"] == "radar_muse"
+      and pp["url"].endswith("need-logo-1") and "anyone design logos" in pp["text"])
+check("answers loop: the provider's ask is marked answered", M.load(S)["asks"]["k3"].get("answered"))
 
 print("\n%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

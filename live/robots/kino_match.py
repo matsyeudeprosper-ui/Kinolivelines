@@ -707,7 +707,7 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
         if to_income is None and os.path.exists(HOLD_FLAG):
             _hold(oid)
         x = {"offered": now, "agenda": oid, "agenda_status": st, "to": "customer" if t is dem else "provider", "channel": ch,
-             "skip": None, "skip_final": None}
+             "contact": str(contact or "")[:200], "skip": None, "skip_final": None}
         upd[m["id"]] = x
         m.update(x)                                     # counted at once by offer_room
         opps = dict(opps or {})                         # a copy: the caller's dict is never changed
@@ -918,7 +918,9 @@ ANSWER_SYS = (
     "JSON only: {\"request_open\": \"yes\"|\"no\"|\"unknown\" (is the original request or offer still open, by what they "
     "checked), \"counterparts\": [{\"name\": \"\", \"website\": \"their own site or public page URL, from the answer only\", "
     "\"services\": \"\", \"coverage\": \"place / remote\", \"contact\": \"the route the source itself publishes\", "
-    "\"price\": \"\", \"availability\": \"\"}] (only ones the answer names with a public URL), \"next\": \"your next "
+    "\"price\": \"\", \"availability\": \"\", \"request\": \"when they are CUSTOMERS: their request, copied exactly\", \"posted\": \"when "
+    "they are customers: the date the request was published, as the answer gives it\"}] (only ones the answer names with a "
+    "public URL; for customers, website = the URL of their public request), \"next\": \"your next "
     "permitted step, one line\"}. Never invent a URL or contact that is not in the answer.")
 
 
@@ -938,6 +940,24 @@ def _answers(asks, repo=None):
             if m.get("from") == mate and m.get("reply_to") in by_msg:
                 out.append((m, by_msg[m["reply_to"]]))
     return out
+
+
+FOUND_LEADS = os.path.join(HERE, "kino_match_found_leads.json")   # customers teammates found for providers (lead intake reads it)
+
+
+def found_lead(x, now, path=None):
+    fp = FOUND_LEADS if path is None else path + ".found.json"
+    try:
+        d = json.load(open(fp, encoding="utf-8"))
+    except Exception:
+        d = {"leads": []}
+    if any(y.get("source_url") == x["source_url"] for y in d["leads"]):
+        return False
+    d["leads"] = (d["leads"] + [dict(x, found_at=now)])[-300:]
+    with open(fp + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(fp + ".tmp", fp)
+    return True
 
 
 def answers_round(now, path=None, ask=None, repo=None, add_supplier=None, found=None):
@@ -982,6 +1002,21 @@ def answers_round(now, path=None, ask=None, repo=None, add_supplier=None, found=
                     added += 1
                 except Exception as e:
                     _log("ANSWER supplier add failed: %s" % str(e)[:120])
+        if prof.get("side") == "supply":
+            # owner 12-22 night pt 3: customers a teammate found FOR a provider -> his normal lead intake (kino_partner_leads
+            # reads this file like the teammates' radars): his own reading + context check decide, then they are matched
+            for c in (res.get("counterparts") or [])[:5]:
+                w = str((c or {}).get("website") or "")
+                q = str((c or {}).get("request") or "").strip()
+                if not w.startswith(("http://", "https://")) or w not in json.dumps(m, ensure_ascii=False) or not q:
+                    continue
+                try:
+                    found_lead({"source_url": w, "exact_request": q, "requester": c.get("name") or "",
+                                "permitted_contact": c.get("contact") or "", "published_at": c.get("posted") or "",
+                                "for_provider": prof.get("url"), "by": m.get("from"), "msg": m.get("id")}, now, path)
+                    added += 1
+                except Exception as e:
+                    _log("ANSWER customer add failed: %s" % str(e)[:120])
         closed = res.get("request_open") == "no"
 
         def f(dd, key=key, m=m, res=res, added=added, closed=closed, pid_=a.get("profile")):
@@ -1000,6 +1035,110 @@ def answers_round(now, path=None, ask=None, repo=None, add_supplier=None, found=
         _log("ANSWER %s from %s: open=%s, %d counterpart(s) to verify | %s" % (key, m.get("from"), res.get("request_open"),
                                                                              added, str(res.get("next") or "")[:120]))
     return n
+
+
+# --------------------------------------------------------------------------------------------- the sending gate (owner 12-22 night)
+def send_block(url=None, addr=None, now=None, path=None, leads=None):
+    """every matchmaking message - public comment (url) or email (addr) - is checked HERE, at the moment it leaves: the offer
+    still stands and both sides are still eligible. -> "" (may go, or not a matchmaking contact) or why not. Once they have
+    answered him it is a conversation, not a cold contact."""
+    now = now or time.time()
+    try:
+        d = load(path)
+    except Exception:
+        return ""
+    P = d["profiles"]
+    a = str(addr or "").strip().lower()
+    rel = []
+    for m in d["matches"].values():
+        if not m.get("offered") or m.get("replied"):
+            continue
+        t = P.get(m["demand"] if m.get("to") == "customer" else m["supply"]) or {}
+        if url and t.get("url") == url:
+            rel.append((m, t))
+        elif a and m.get("channel") == "email":
+            c = str(m.get("contact") or "").lower()
+            if not c:
+                try:
+                    dr = door(t, leads)
+                    c = str(dr[1] if dr else "").lower()
+                except Exception:
+                    c = ""
+            if c and a in c:
+                rel.append((m, t))
+    if not rel:
+        return ""
+    if leads is None:
+        import kino_demand as KD
+        leads = KD._j(None).get("leads") or {}
+    why = ""
+    for m, t in rel:
+        if m.get("cancelled"):
+            why = why or "this matchmaking offer was cancelled (%s)" % str((m["cancelled"] or {}).get("why") or "")[:100]
+            continue
+        bad = ""
+        for side in (P.get(m["demand"]), P.get(m["supply"])):
+            ok, w = eligible(side, leads, now) if side else (False, "gone")
+            if ok is not True:
+                bad = "the %s side is not eligible now (%s)" % ((side or {}).get("side") or "?", w or "not checked yet")
+                break
+        if not bad:
+            return ""                                      # one standing, eligible offer is enough
+        why = why or bad
+    return why
+
+
+def requalify(now, path=None, opps=None, cancel=None):
+    """owner 12-22 night: "re-evaluate existing matches against the new quality and evidence requirements; don't grandfather
+    weak matches". A match with no shown capability that has not been sent is retired (kept in "retired" for the record),
+    its queued agenda item cancelled, and both people matched again under today's rules. -> retired ids"""
+    d = load(path)
+    weak = [m for m in d["matches"].values() if not str((m.get("evidence") or {}).get("capability") or "").strip()
+            and not (m.get("sent") or m.get("pursued"))]
+    if not weak:
+        return []
+    if opps is None:
+        try:
+            import kino_income as KI
+            opps = json.load(open(KI.STORE, encoding="utf-8"))["opps"]
+        except Exception:
+            opps = {}
+    live = []
+    for m in weak:
+        oid = m.get("agenda")
+        if oid and str(((opps or {}).get(oid) or {}).get("status") or "") in ("lead_act", "lead_hold_match"):
+            # only when no other (evidenced or sent) match still stands on that same agenda item
+            if not any(x.get("agenda") == oid and x not in weak for x in d["matches"].values()):
+                live.append((oid, "re-judged under the evidence rule (no capability shown)"))
+    if live:
+        if cancel:
+            cancel(live)
+        else:
+            import kino_income as KI
+
+            def g(dd):
+                for oid, why in live:
+                    oo = dd["opps"].get(oid)
+                    if oo and oo.get("status") in ("lead_act", "lead_hold_match"):
+                        oo["status"] = "lead_skip"
+                        oo.setdefault("extra", {})["skip_why"] = "matchmaking %s: %s" % (
+                            time.strftime("%m-%d %H:%M", time.gmtime(now)), why)
+            KI._mut(g)
+    ids = [m["id"] for m in weak]
+
+    def f(dd):
+        dd.setdefault("retired", {})
+        for k in ids:
+            m = dd["matches"].pop(k, None)
+            if not m:
+                continue
+            dd["retired"][k] = dict(m, retired={"t": now, "why": "no capability evidence - re-judged"})
+            for pid_ in (m.get("demand"), m.get("supply")):
+                if pid_ in dd["profiles"]:
+                    dd["profiles"][pid_].pop("matched_at", None)
+    _mut(f, path)
+    _log("REQUALIFY retired %d weak match(es), %d agenda item(s) cancelled; both sides matched again" % (len(ids), len(live)))
+    return ids
 
 
 # --------------------------------------------------------------------------------------------- reconcile (owner pt 7)
@@ -1217,6 +1356,7 @@ def round_(now=None, ask=None, path=None):
         R["read"] = read_round(now, ask, path)
         mr = match_round(now, ask, path)
         R["matched"] = sum(1 for _, r in mr if r["matches"])
+        R["retired"] = len(requalify(now, path))                # weak matches re-judged, never grandfathered
         R["answers"] = answers_round(now, path, ask)          # teammates' research comes back first (owner pt 8)
         R["tracked"] = track(now, path)
         R["cancelled"] = len(reconcile(now, path))            # before any new offer: cancelled ones give their place back

@@ -174,6 +174,19 @@ def read(get=None):
                 out[p["url"]]["radar_evidence"].update(p["radar_evidence"])
             else:
                 out[p["url"]] = p
+    # 2026-12-22 night (owner: the research loop both ways): customers Muse / Dot found FOR a provider, read back by his
+    # matchmaking from their answers - the same intake and the same checks as their radar files
+    try:
+        for x in json.load(open(os.path.join(HERE, "kino_match_found_leads.json"), encoding="utf-8")).get("leads") or []:
+            by = x.get("by") if x.get("by") in ("muse", "dot") else "muse"
+            p = to_post(by, x, get)
+            if p and p["url"] not in out:
+                p["for_provider"] = x.get("for_provider") or ""
+                out[p["url"]] = p
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        _log("read found leads failed: %s" % str(e)[:120])
     return list(out.values())
 
 
