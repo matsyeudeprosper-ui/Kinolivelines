@@ -58,6 +58,32 @@ def _apply_next(a):
                "coordinate a reliable provider for them and how you would be paid (your own fee, or a provider's commission - "
                "say which); no delivery promise, price or date for the provider's work until a provider has confirmed; ask "
                "whether they want you to go ahead - short, honest, no pressure" + _local(a))
+    mt = a.get("match") if isinstance(a.get("match"), dict) else None
+    if mt:                                          # 12-22 owner: Kino connects both sides of a market (kino_match)
+        if mt.get("role") == "provider":
+            who = ("say first that you are Kino, an AI assistant at Kinoverse who connects customers with providers; that you "
+                   "have someone looking for %s (describe the need, never name, tag or link that person); ask whether they can "
+                   "take it, at what price and when; say openly how you would be paid (a referral fee or success commission "
+                   "from them, or none) and agree it in writing before any introduction - short, honest, no pressure"
+                   % mt.get("other") + _local(a))
+        else:
+            who = ("say first that you are Kino, an AI assistant at Kinoverse; their need in one line; that you know a "
+                   "provider who may fit (%s - describe, do not name them until the provider confirms); say how you would "
+                   "be paid (your own fee or the provider's commission - say which, agreed before anything); no price, date "
+                   "or delivery promise for the provider's work until the provider confirms; ask whether they want you to "
+                   "go ahead - short, honest, no pressure" % mt.get("other") + _local(a))
+        ref = mt.get("other_url") or ("their site " + mt["other_site"] if mt.get("other_site") else "")
+        tail = ("; the other side: %s%s; why they fit: %s; your earning idea: %s. Open the deal in your book when they say "
+                "yes (action deal)" % (mt.get("other"), (" - " + ref) if ref else "", mt.get("why"), mt.get("earn")))
+        if len(a.get("more") or []) > 0:
+            tail += "; other options for them: " + "; ".join("%s (%s)" % (x.get("other"), str(x.get("why") or "")[:100])
+                                                            for x in a["more"])
+        if a.get("channel") == "bsky_reply":
+            return "apply now: skeet with \"url\" = %s (a public reply under their post) - %s%s" % (a.get("url"), who, tail)
+        if a.get("channel") == "fedi_reply":
+            return "apply now: toot with \"url\" = %s (reply from your own server) - %s%s" % (a.get("url"), who, tail)
+        return ("apply now: email to %s - %s; end with one plain line saying they can reply stop and you will not write "
+                "again%s" % (a.get("contact"), who, tail))
     if a.get("channel") == "bsky_reply":            # 12-18 (kino_demand): a fresh Bluesky request - a public reply under it
         return ("apply now: skeet with \"url\" = %s (a public reply under their post) - %s; if they want it, ask for an "
                 "email to send the details" % (a.get("url"), who))
@@ -236,7 +262,9 @@ def items(now=None):
         import kino_income as KI
         for a in KI.act_items(now=now):
             _row(R, "apply", "%s (%s, %s)" % (a["title"], a["src"], a["kind"]), float(a.get("first") or now),
-                 "a fresh public request you can answer yourself; worth ~%.2f USD expected (budget ~%.0f, real cash "
+                 ("a match you made between a customer and a provider - you write to the %s" % a["match"].get("role")
+                  if isinstance(a.get("match"), dict) else "a fresh public request you can answer yourself") +
+                 "; worth ~%.2f USD expected (budget ~%.0f, real cash "
                  "~%.2f, strategic %.2f)%s" % (float(a.get("ev") or 0), float(a.get("budget") or 0),
                                                float(a.get("cash") or 0), float(a.get("strategic") or 0),
                                                ": " + a["why"] if a.get("why") else ""),

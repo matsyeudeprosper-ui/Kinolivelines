@@ -361,5 +361,19 @@ def round_(now=None, brain=None, opener=None, store=None):
         push_verdicts(KD._j(store).get("leads") or {}, now)
     except Exception as e:
         _log("verdicts: %s" % str(e)[:150])
+    if store is None and brain is None:
+        # 2026-12-22 (owner: "Implement and activate the complete Kino Commercial Matchmaking Engine"): both sides of every
+        # market, matched both ways, every round - reloaded here so it runs without a restart
+        try:
+            import importlib
+            import kino_match as KMt
+            KMt = importlib.reload(KMt)
+            R["match"] = KMt.round_(now)
+            rel = KMt.publish(now=now)
+            if rel:
+                import kino_coordination as KCo
+                KCo.commit_push([rel], "radar: kino matchmaking scoreboard")
+        except Exception as e:
+            _log("matchmaking: %s" % str(e)[:200])
     _save(last=now, last_n=len(posts))
     return R

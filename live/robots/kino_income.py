@@ -1094,7 +1094,9 @@ def act_items(n=APPLY_PER_DAY, now=None):
                     "cash": ce.get("cash_usd"), "strategic": ce.get("strategic_usd"),
                     "why": str((o.get("lj") or {}).get("why") or "")[:160], "first": o.get("first"),
                     "lang": ex.get("lang") or "", "country": ex.get("country") or "", "currency": ex.get("currency") or "",
-                    "service": ex.get("service") or ""})
+                    "service": ex.get("service") or "",
+                    # 12-22 matchmaking (kino_match): the other side, his earning idea and the extra options, whole
+                    "match": ex.get("match") or None, "more": (ex.get("matches") or [])[:5]})
     return out
 
 

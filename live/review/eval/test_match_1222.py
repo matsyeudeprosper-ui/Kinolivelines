@@ -1,0 +1,134 @@
+"""kino_match (12-22 matchmaking engine): both directions, synthetic posts in two languages, temp store, no model, no send."""
+import json, os, sys, tempfile
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
+import kino_match as M
+
+ok = fail = 0
+def check(name, cond):
+    global ok, fail
+    ok, fail = ok + bool(cond), fail + (not cond)
+    print(("ok   " if cond else "FAIL ") + name)
+
+tmp = tempfile.mkdtemp()
+S = os.path.join(tmp, "m.json")
+M.LOG = os.path.join(tmp, "m.log")
+now = 1_800_000_000.0
+leads = {
+ "https://bsky.test/cust-lyon": {"where": "bluesky", "who": "@ana.test", "text": "Je cherche une coiffeuse à domicile à Lyon samedi, budget 40 €", "posted": now - 3600, "found": now - 3500, "fresh": "hot", "lang": "fr",
+     "klass": "rejected", "klass_why": "nothing he sells fits", "asks": True, "intent": "hire", "ctx": {"contact_ok": True}},
+ "https://bsky.test/hair-lyon": {"where": "bluesky", "who": "@salon.test", "text": "Coiffeuse à domicile Lyon, nouvelles clientes bienvenues, écrivez-moi", "posted": now - 86400, "found": now - 86000, "fresh": "warm", "lang": "fr", "seller": True},
+ "https://bsky.test/hair-nyc": {"where": "bluesky", "who": "@nyc.test", "text": "Mobile hairstylist in Brooklyn, booking now", "posted": now - 7200, "found": now - 7000, "fresh": "hot", "lang": "en", "seller": True},
+ "https://bsky.test/spam": {"where": "bluesky", "who": "@x.test", "text": "click my app link", "posted": now - 600, "found": now - 500, "fresh": "hot", "seller": True},
+ "https://bsky.test/old": {"where": "bluesky", "who": "@o.test", "text": "need a painter", "posted": now - 10 * 86400, "found": now - 10 * 86400, "fresh": "hot", "asks": True, "intent": "hire", "klass": "rejected", "klass_why": "nothing he sells fits"},
+ "https://bsky.test/chat": {"where": "bluesky", "who": "@c.test", "text": "lovely weather", "posted": now - 600, "found": now - 500, "klass": "noncommercial"},
+}
+sup = {"edits-co": {"status": "verified", "name": "Edits Co", "services": "video editing", "coverage": "worldwide, remote", "contact": {"channel": "email", "detail": "hello@edits.test"}, "verified_at": now - 86400, "first": now - 9 * 86400}}
+
+# intake
+n = M.intake(now, leads=leads, suppliers=sup, path=S)
+P = M.load(S)["profiles"]
+check("intake: 3 social posts + 1 verified supplier (old, chat skipped)", n == 5 and len(P) == 5)
+check("side from his verdicts: customer=demand, sellers=supply", {p["url"]: p["side"] for p in P.values()}["https://bsky.test/cust-lyon"] == "demand"
+      and P[M.pid("https://bsky.test/hair-lyon")]["side"] == "supply")
+check("intake is idempotent", M.intake(now + 60, leads=leads, suppliers=sup, path=S) == 0)
+
+# reading (his model, faked): hot first, spam read as not commercial
+seen = []
+def read_ask(sys_, user):
+    seen.append(user)
+    out = []
+    for line in user.split("\n\n"):
+        n0, txt = int(line.split(".")[0]), line
+        if "coiffeuse à domicile à Lyon samedi" in txt:
+            out.append({"n": n0, "commercial": True, "side": "demand", "service": "home hairdresser", "sector": "hairdressing", "city": "Lyon", "country": "fr", "remote": "no", "amount": 40, "currency": "EUR", "urgency": "now", "contact_ok": True})
+        elif "nouvelles clientes" in txt:
+            out.append({"n": n0, "commercial": True, "side": "supply", "service": "home hairdressing", "sector": "hairdressing", "city": "Lyon", "country": "FR", "remote": "no", "contact_ok": True, "reliability": "own page"})
+        elif "Brooklyn" in txt:
+            out.append({"n": n0, "commercial": True, "side": "supply", "service": "mobile hairstylist", "sector": "hairdressing", "city": "New York", "country": "US", "remote": "no", "contact_ok": True})
+        elif "Edits Co" in txt:
+            out.append({"n": n0, "commercial": True, "side": "supply", "service": "video editing", "sector": "video", "country": "", "remote": "yes"})
+        else:
+            out.append({"n": n0, "commercial": False, "side": "none"})
+    return {"items": out}
+M.read_round(now, read_ask, S)
+P = M.load(S)["profiles"]
+check("reading: 4 open, spam not commercial", sum(p["state"] == "open" for p in P.values()) == 4
+      and P[M.pid("https://bsky.test/spam")]["state"] == "not_commercial")
+check("country codes normalised", P[M.pid("https://bsky.test/cust-lyon")]["read"]["country"] == "FR")
+
+# matching: the Lyon customer sees only compatible providers (Lyon + remote supplier), never Brooklyn
+pools = {}
+def match_ask(sys_, user):
+    head, other = user.split("OTHER SIDE:")
+    me = head.split("[")[1].split("]")[0]
+    pools[me] = other
+    lyon_sup, lyon_dem = M.pid("https://bsky.test/hair-lyon"), M.pid("https://bsky.test/cust-lyon")
+    if me == lyon_dem:
+        return {"matches": [{"id": lyon_sup, "fit": "strong", "why": "same trade, same city, home visits"}, {"id": "ghost", "fit": "strong"}],
+                "approach": "customer", "earn": "small coordination fee ~5 EUR from the customer, agreed first", "missing": ""}
+    return {"matches": [], "approach": "none", "earn": "", "missing": "Brooklyn customers on local groups"}
+out = dict(M.match_round(now, match_ask, S))
+dem = M.pid("https://bsky.test/cust-lyon")
+check("Lyon customer pool: Lyon provider + remote supplier, not Brooklyn", "home hairdressing" in pools[dem] and "Brooklyn" not in pools[dem])
+check("a match is kept only with a real id from the pool", len(out[dem]["matches"]) == 1)
+check("Brooklyn provider: nobody on the other side -> no model call", M.pid("https://bsky.test/hair-nyc") not in pools
+      and out[M.pid("https://bsky.test/hair-nyc")]["matches"] == [])
+mt = M.load(S)["matches"]
+check("one match recorded demand~supply", list(mt) == ["%s~%s" % (dem, M.pid("https://bsky.test/hair-lyon"))])
+n_calls = len(pools)
+M.match_round(now + 600, match_ask, S)
+check("no rematch when the other side did not grow", len(pools) == n_calls and M.load(S)["calls"])
+
+# offer: one agenda item, to the side he can reach, with the other side + fee rule; never twice
+got = []
+def to_income(p, v, t):
+    got.append((p, v)); return "demand:x", "lead_act", 1.0
+done = M.offer_round(now, S, leads=leads, to_income=to_income, opps={})
+check("match -> one agenda item to the customer (approach customer)", len(done) == 1 and got[0][0]["url"] == "https://bsky.test/cust-lyon"
+      and got[0][0]["channel"] == "bsky_reply")
+check("agenda note carries the provider, the earning idea and the fee rule", "home hairdressing" in got[0][1]["why"]
+      and "agreed in writing BEFORE" in got[0][1]["why"] and got[0][1]["service"] == "intermediary")
+check("never offered twice", M.offer_round(now + 60, S, leads=leads, to_income=to_income, opps={}) == [] and len(got) == 1)
+
+# the other direction: provider first, and a person already on his agenda is not offered again
+M._mut(lambda d: d["matches"].update({"a~b": {"id": "a~b", "demand": dem, "supply": M.pid("https://bsky.test/hair-nyc"), "fit": "good",
+        "approach": "provider", "found": now}}), S)
+got.clear()
+M.offer_round(now + 120, S, leads=leads, to_income=to_income, opps={})
+check("approach provider -> written to the provider first", got and got[0][0]["url"] == "https://bsky.test/hair-nyc" and got[0][1]["intent"] == "sell")
+M._mut(lambda d: d["matches"].update({"c~d": {"id": "c~d", "demand": dem, "supply": M.pid("supplier:edits-co"), "fit": "good",
+        "approach": "customer", "found": now}}), S)
+got.clear()
+M.offer_round(now + 180, S, leads=leads, to_income=to_income, opps={M._opp_id("https://bsky.test/cust-lyon"): {}})
+m_cd = M.load(S)["matches"]["c~d"]
+check("person already on his agenda: not a second item", not got and m_cd.get("skip") == "already on his agenda")
+check("verified supplier door = its published email", M.door(M.load(S)["profiles"][M.pid("supplier:edits-co")]) [:2] == ("email", "hello@edits.test"))
+ph = dict(M.load(S)["profiles"][M.pid("supplier:edits-co")], contact={"channel": "form", "detail": "the only email printed, support@youragency.com, is a placeholder"})
+check("registry: an address merely mentioned in a note is never a door", M.door(ph) is None)
+nodoor = dict(leads["https://bsky.test/cust-lyon"], ctx={}, where="web")
+check("no permitted door -> None (no guessed contact)", M.door(M.load(S)["profiles"][dem], leads={"https://bsky.test/cust-lyon": nodoor}) is None)
+
+# missing side -> a research request (deduplicated)
+posts = []
+def post(to, subj, body, lead, t):
+    posts.append((to, subj, body)); return "kino-x-%d" % len(posts)
+M.ask_round(now, S, post=post)
+check("Brooklyn provider with nobody -> Muse asked to find customers there (local trade)", posts and posts[0][0] == "muse"
+      and "CUSTOMERS" in posts[0][1] and "New York" in posts[0][1] and "nobody is contacted by you" in posts[0][2])
+check("his own idea of where to look travels with the request", any("Brooklyn customers" in b for _, _, b in posts))
+check("work at a distance -> Dot (web)", any(to == "dot" and "video editing" in s_ for to, s_, _ in posts))
+k = len(posts)
+M.ask_round(now + 60, S, post=post)
+check("same what/where not asked twice in 48 h", len(posts) == k)
+
+# tracking: pursued, deal, settled -> scoreboard and lessons
+mid = list(M.load(S)["matches"])[0]
+M._mut(lambda d: d["matches"][mid].update(agenda="demand:x"), S)
+M.track(now + 900, S, opps={"demand:x": {"status": "applied", "applied": now + 800}},
+        deals={"deal-1": {"id": "deal-1", "lead": "https://bsky.test/cust-lyon", "steps": {"settled": {"amount": 5, "currency": "EUR", "at": now + 850}}}})
+sb = M.scoreboard(S, now + 900)
+check("tracking: pursued + deal + settled revenue counted ONCE (one deal = one match)", sb["deals"] == 1 and sb["revenue"].get("EUR") == 5)
+check("lessons reach the next matching", "hairdressing/customer" in M._lessons(M.load(S)))
+check("daily call ceiling respected", M._calls_left(M.load(S), now) == M.CALLS_PER_DAY - M.load(S)["calls"][M._day(now)])
+print("\n%d ok, %d failed" % (ok, fail))
+sys.exit(1 if fail else 0)
