@@ -944,4 +944,13 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
     if incoming or msgs or inter:
         _log("ROUND in %d out %d reconsidered %d (%s) published %s" % (len(incoming), len(msgs), len(inter),
              ", ".join("%s:%s" % (u[-40:], v["mode"] if v["viable"] else "no") for u, v in inter.items()), R["published"]))
+    if store is None:                                  # 12-22 owner: Dot reviews his first letters - her answers applied
+        try:
+            import importlib
+            import kino_review as KRV
+            sr = importlib.reload(KRV).settle(now)
+            if sr:
+                R["content_review"] = sr
+        except Exception as e:
+            _log("content review settle failed: %s" % str(e)[:150])
     return R

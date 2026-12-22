@@ -655,6 +655,17 @@ def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=Tru
                     return {"ok": False, "why": "not sent - the check said: %s" % why2}
             except Exception:
                 pass
+        if _free and a != OWNER_EMAIL and not files and not owner_asked_t:
+            # 12-22 (owner: "I have asked Dot to be Kino's content reviewer ... do it fast"): a first letter to someone new
+            # waits for Dot's review (kino_review); it leaves by itself on her PASS or after the wait, and he decides on notes
+            try:
+                import importlib
+                import kino_review as KRV
+                _g, _gw = importlib.reload(KRV).gate(a, subject, body, why)
+                if _g == "held":
+                    return {"ok": False, "why": _gw}
+            except Exception:
+                pass
         # 12-11 (owner point 4): one operation in the action ledger (kino_ops) - recipient, subject, words and attachments by
         # content; a letter that went is never sent twice, one that may have gone is checked before any new try
         import kino_ops as KO
