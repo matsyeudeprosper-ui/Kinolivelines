@@ -145,7 +145,46 @@ def side_of(r):
     return None
 
 
-def intake(now, leads=None, suppliers=None, path=None):
+def _fb_items(now, fb=None):
+    """2026-12-22 night (owner pt 1): what Muse found on Facebook enters the same matching as every other request. -> [profile].
+    Only public facts Muse logged; his reading decides what each one is (a group note is read as not commercial)."""
+    if fb is None:
+        try:
+            import kino_fb as KF
+            fb = KF.load()
+        except Exception:
+            return []
+    first = {}
+    for o in fb.get("orders") or []:
+        e = str(o.get("entry") or "")
+        try:
+            t = time.mktime(time.strptime(str(o.get("at") or "")[:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
+        except Exception:
+            continue
+        first[e] = min(first.get(e, t), t)
+    shut = {str(o.get("entry")) for o in fb.get("orders") or [] if o.get("action") in ("close_won", "close_lost")}
+    out = []
+    for eid, th in (fb.get("threads") or {}).items():
+        txt = " ".join(" ".join(str(th.get(k) or "") for k in ("lead", "post")).split())
+        if not txt or eid in shut:
+            continue
+        t = float(th.get("t") or first.get(eid) or now)
+        if now - t > DEMAND_KEEP_S:
+            continue
+        age = now - t
+        out.append({"id": pid("fb:" + eid), "src": "fb", "url": "fb:" + eid, "side": "demand", "where": "facebook",
+                    "who": str(th.get("where") or "")[:120], "text": txt[:900], "posted": t, "found": t,
+                    "fresh": "hot" if age < 2 * 86400 else "warm" if age < 7 * 86400 else "", "lang": "",
+                    "fp": pid(txt), "post_url": th.get("post_url") or ""})
+    return out
+
+
+def _pub_url(p):
+    """the public post behind a profile (a radar lead's url, a Facebook post Muse logged), else empty"""
+    return p["url"] if p.get("src") == "lead" else str(p.get("post_url") or "") if p.get("src") == "fb" else ""
+
+
+def intake(now, leads=None, suppliers=None, path=None, fb=None):
     """new demand / supply records -> profiles waiting to be read (never twice; a changed text is read again)"""
     import kino_demand as KD
     leads = KD._j(None).get("leads") if leads is None else leads
@@ -176,6 +215,8 @@ def intake(now, leads=None, suppliers=None, path=None):
                     "where": "registry", "who": s.get("name") or i, "text": txt[:900], "posted": s.get("verified_at"),
                     "found": s.get("first"), "fresh": "", "lang": "", "fp": pid(txt), "verified": True,
                     "contact": s.get("contact")})
+    if not (path and fb is None):                          # a test store never reads the live Facebook book
+        new += _fb_items(now, fb)
 
     def f(d):
         n = 0
@@ -191,7 +232,7 @@ def intake(now, leads=None, suppliers=None, path=None):
             n += 1
         for k, o in list(d["profiles"].items()):           # old ones leave the register (their matches stay)
             t = float(o.get("posted") or o.get("found") or o.get("first") or 0)
-            if o.get("src") == "lead" and now - t > (DEMAND_KEEP_S if o.get("side") == "demand" else SUPPLY_KEEP_S) + 86400:
+            if o.get("src") in ("lead", "fb") and now - t > (DEMAND_KEEP_S if o.get("side") == "demand" else SUPPLY_KEEP_S) + 86400:
                 d["profiles"].pop(k, None)
         return n
     return _mut(f, path)
@@ -468,6 +509,21 @@ def eligible(p, leads=None, now=None, sup=None):
         except Exception:
             return False, "registry unreadable"
         return True, ""
+    if p.get("src") == "fb":
+        # Muse's Facebook find: closed there = closed here; too old = moved on. Her report (a public request, rules checked)
+        # stands for the context check; the poster is only ever answered on Facebook, through kino_fb (see door)
+        if now - float(p.get("posted") or p.get("found") or 0) > DEMAND_KEEP_S:
+            return False, "expired"
+        try:
+            fb = sup if isinstance(sup, dict) and "threads" in sup else __import__("kino_fb").load()
+            eid = str(p.get("url") or "")[3:]
+            if eid not in (fb.get("threads") or {}):
+                return False, "no longer in his records"
+            if any(o.get("entry") == eid and o.get("action") in ("close_won", "close_lost") for o in fb.get("orders") or []):
+                return False, "closed on Facebook"
+        except Exception:
+            return None, "Facebook book unreadable"
+        return True, ""
     import kino_demand as KD
     leads = KD._j(None).get("leads") if leads is None else leads
     r = (leads or {}).get(p.get("url"))
@@ -554,6 +610,8 @@ def door(p, leads=None):
         if c.get("channel") == "email" and re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", det):
             return "email", det, "address published on their own site (verified at source)"
         return None
+    if p.get("src") == "fb":
+        return None                        # the poster is answered on Facebook only, by his order to Muse (kino_fb) - never here
     import kino_contact_find as CF
     import kino_demand as KD
     leads = KD._j(None).get("leads") if leads is None else leads
@@ -707,8 +765,8 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
         taken.add(oid)
         if to_income is None:
             _mark(oid, {"role": "customer" if t is dem else "provider", "other": "%s (%s)" % (orr.get("service") or "?", _place(other)),
-                        "other_url": other["url"] if other.get("src") == "lead" else "",
-                        "other_site": "" if other.get("src") == "lead" else str(other["url"]).split(":", 1)[-1],
+                        "other_url": _pub_url(other),
+                        "other_site": "" if other.get("src") in ("lead", "fb") else str(other["url"]).split(":", 1)[-1],
                         "other_verified": bool(other.get("verified")), "other_text": " ".join(str(other.get("text") or "").split())[:400],
                         "why": m.get("why"), "earn": m.get("earn"), "match": m["id"], "evidence": ev})
         if to_income is None and os.path.exists(HOLD_FLAG):
@@ -854,6 +912,8 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
                 continue
         if p.get("src") == "lead" and leads is not None and eligible(p, leads, now)[0] is False:
             continue                                       # an expired / solved / refused request is not researched
+        if p.get("src") == "fb" and not path and eligible(p, None, now)[0] is False:
+            continue
         if p["side"] == "demand" and (p.get("fresh") or "") not in ("hot", "warm", "warm_ext"):
             continue                                       # a stale request is not worth a teammate's search
         r = p.get("read") or {}
@@ -883,10 +943,10 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
                     "A customer needs" if p["side"] == "demand" else "A provider offers", r.get("service") or "?", _place(p),
                     want, "near " + _place(p) if local else "anywhere (work at a distance)", r.get("urgency") or "?",
                     (", budget %s %s" % (r.get("amount"), r.get("currency"))) if r.get("amount") else "",
-                    "request" if p["side"] == "demand" else "offer", p["url"] if p.get("src") == "lead" else p.get("who"),
+                    "request" if p["side"] == "demand" else "offer", _pub_url(p) or p.get("who"),
                     ("My own idea of where to look: " + missing) if missing else "", ASK_SYS_NOTE))
         try:
-            mid = (post or _post)(to, subj, body, p["url"] if p.get("src") == "lead" else None, now)
+            mid = (post or _post)(to, subj, body, _pub_url(p) or None, now)
         except Exception as e:
             _log("ASK failed %s: %s" % (p["id"], str(e)[:150]))
             continue
@@ -1360,7 +1420,7 @@ def publish(bridge=None, path=None, now=None):
     def pub(p):
         r = p.get("read") or {}
         return {"side": p.get("side"), "service": r.get("service"), "sector": r.get("sector"), "place": _place(p),
-                "source": p["url"] if p.get("src") == "lead" else "verified supplier registry", "fresh": p.get("fresh")}
+                "source": _pub_url(p) or "verified supplier registry", "fresh": p.get("fresh")}
     body = json.dumps({"schema_version": 1, "by": "kino", "scoreboard": scoreboard(path, now),
                        "matches": [dict({k: m.get(k) for k in ("fit", "why", "approach", "earn", "found", "offered", "to",
                                                                 "channel", "sent", "replied", "cancelled", "deal", "settled",
@@ -1424,6 +1484,8 @@ def hunt_round(now, path=None, ask=None, search=None, add=None, leads=None):
             continue
         if p.get("src") == "lead" and leads is not None and eligible(p, leads, now)[0] is False:
             continue
+        if p.get("src") == "fb" and not path and eligible(p, None, now)[0] is False:
+            continue
         cand.append(p)
     cand.sort(key=lambda p: (FRESH_RANK.get(p.get("fresh") or "", 3), -float(p.get("posted") or p.get("found") or 0)))
     ask = ask or _ask
@@ -1439,7 +1501,10 @@ def hunt_round(now, path=None, ask=None, search=None, add=None, leads=None):
         req = "Request: %s\nSector: %s\nPlace: %s (work at a distance: %s)\nBudget: %s %s\nTheir words: %s" % (
             r.get("service") or "?", r.get("sector") or "?", _place(p), r.get("remote") or "?", r.get("amount") or "?",
             r.get("currency") or "", " ".join(str(p.get("text") or "").split())[:500])
+        t0 = time.time()
         q = ask(HUNT_Q_SYS, req, model="haiku") if ask is _ask else ask(HUNT_Q_SYS, req)
+        if q is None and ask is _ask and _refused(t0):
+            break                          # 12-22 live: the hour's quota said no - not a try; the request waits for the next round
         query = str((q or {}).get("query") or "").strip()[:200]
         res = []
         if query:
@@ -1449,9 +1514,12 @@ def hunt_round(now, path=None, ask=None, search=None, add=None, leads=None):
                 res = []
         picks = []
         if res:
+            t0 = time.time()
             pk = ask(HUNT_PICK_SYS, req + "\n\nSearch results:\n" + "\n".join(
                 "- %s | %s | %s" % (x.get("title"), x.get("url"), x.get("snippet")) for x in res[:8]))
             urls = {x.get("url") for x in res}
+            if pk is None and ask is _ask and _refused(t0):
+                break                      # the results come again next round; nothing is counted
             picks = [x for x in ((pk or {}).get("picks") or []) if isinstance(x, dict) and x.get("website") in urls][:3]
         added = 0
         for x in picks:

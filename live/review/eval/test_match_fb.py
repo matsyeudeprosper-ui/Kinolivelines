@@ -1,0 +1,44 @@
+"""12-22 night (owner pt 1): Facebook finds (kino_fb threads) enter the universal matchmaking - synthetic data, temp store"""
+import os, sys, tempfile, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
+import kino_match as M
+ok = fail = 0
+def check(name, cond):
+    global ok, fail
+    if cond: ok += 1; print("ok   ", name)
+    else: fail += 1; print("FAIL ", name)
+
+now = time.time()
+D = 86400
+iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+FB = {"threads": {
+    "fb-t-post-1": {"t": now - 3600, "where": "Test group", "post_url": "https://facebook.test/groups/1/posts/1",
+                    "lead": "buyer wants a service in Testville Sat, budget 100 EUR", "post": "Qui peut faire X samedi ?"},
+    "fb-t-post-2": {"where": "Test group", "post_url": "https://facebook.test/groups/1/posts/2", "lead": "older buyer, no t"},
+    "fb-t-post-3": {"t": now - 9 * D, "where": "Test group", "lead": "too old"},
+    "fb-t-post-4": {"t": now - 3600, "where": "Test group", "lead": "closed one"},
+    "fb-t-group": {"t": now - 3600, "where": "Some group", "lead": ""}},
+    "orders": [{"entry": "fb-t-post-2", "action": "wait", "at": iso(now - 3 * D)},
+               {"entry": "fb-t-post-4", "action": "close_lost", "at": iso(now - 600)}]}
+items = {x["url"]: x for x in M._fb_items(now, FB)}
+check("a Facebook request becomes a demand profile", items.get("fb:fb-t-post-1", {}).get("side") == "demand"
+      and "100 EUR" in items["fb:fb-t-post-1"]["text"] and items["fb:fb-t-post-1"]["src"] == "fb")
+check("... fresh by the time Muse found it", items["fb:fb-t-post-1"]["fresh"] == "hot")
+check("... no first-seen time: his first order on it dates it", items.get("fb:fb-t-post-2", {}).get("fresh") == "warm")
+check("too old, closed on Facebook, or empty: not taken", not {"fb:fb-t-post-3", "fb:fb-t-post-4", "fb:fb-t-group"} & set(items))
+check("the public post stays the source", M._pub_url(items["fb:fb-t-post-1"]) == "https://facebook.test/groups/1/posts/1")
+
+tmp = tempfile.mkdtemp(); st = os.path.join(tmp, "m.json")
+n = M.intake(now, leads={}, suppliers={}, path=st, fb=FB)
+d = M.load(st)
+check("intake reads it into the same register as every lead", n == 2 and d["profiles"][M.pid("fb:fb-t-post-1")]["state"] == "unread")
+check("a test store never reads the live Facebook book", M.intake(now, leads={}, suppliers={}, path=os.path.join(tmp, "m2.json")) == 0)
+p = d["profiles"][M.pid("fb:fb-t-post-1")]
+check("eligible while open", M.eligible(p, None, now, FB)[0] is True)
+check("closed on Facebook -> not eligible", M.eligible(dict(p, url="fb:fb-t-post-4"), None, now, dict(FB, threads=dict(FB["threads"])))[0] is False)
+check("gone from the book -> not eligible", M.eligible(dict(p, url="fb:fb-x"), None, now, FB)[0] is False)
+check("expired -> not eligible", M.eligible(dict(p, posted=now - 8 * D), None, now, FB)[0] is False)
+check("the poster is never reached from here (only his order to Muse on Facebook)", M.door(p, {}) is None)
+check("intake again with the same words: not read twice", M.intake(now, leads={}, suppliers={}, path=st, fb=FB) == 0)
+print("\n%d ok, %d failed" % (ok, fail))
+sys.exit(1 if fail else 0)

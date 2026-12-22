@@ -369,7 +369,8 @@ never ask the prospect for private data in public - invite them to the public bo
 respect the group rules Muse reports; one message per step.
 """ + FB_STYLE + """
 Answer ONLY JSON: {"action": "reply|follow_up|propose|confirm|decline|close_won|close_lost|wait", "text": "", "summary": "",
-"sent_as": "page|profile", "channel": "comment|message", "photo": "which public picture to attach, or empty", "why": "one short line"}"""
+"sent_as": "page|profile", "channel": "comment|message", "photo": "which public picture to attach, or empty", "why": "one short line",
+"blocker": "if wait: what concretely blocks", "next": "if wait: the next concrete action and who does it", "review_hours": 24}"""
 
 
 HOUSE_SYS = """You are Kino, the AI assistant of Kinoverse. Here you find customers on Facebook for KINOVERSE ITSELF (your own
@@ -430,7 +431,8 @@ message per step. Never mention the owner.
 Answer ONLY JSON: {"action": "reply|follow_up|propose|close_won|close_lost|wait", "text": "", "summary": "",
 "sent_as": "page|profile", "channel": "comment|message", "photo": "which public picture to attach, or empty", "why": "one short line",
 "track": "customer|supplier|partner (businesses only)", "stage": "investigating|watch|qualified|contact|not_a_fit (businesses only)",
-"research": "what to find out (stage investigating)", "recheck_days": 0, "website": "their own site if known, or empty"}"""
+"research": "what to find out (stage investigating)", "recheck_days": 0, "website": "their own site if known, or empty",
+"blocker": "if wait: what concretely blocks", "next": "if wait: the next concrete action and who does it", "review_hours": 24}"""
 
 
 def _open_orders(orders, entry):
@@ -485,21 +487,40 @@ def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=No
         return None
     a = r["action"]
     st = (prop or {}).get("status")
+    hold = None                                                # 12-22 night (owner pt 2): every WAIT has a blocker, a next step, a review time
     if house and a in ("confirm", "decline"):
-        a = "wait"                                             # no member taps for Kinoverse's own leads
+        a, hold = "wait", ("no member tap exists for Kinoverse's own leads", "answer as Kinoverse (reply / propose)", 24)
     if a == "confirm" and st != "yes" or a == "decline" and st != "no":
-        a = "wait"                                             # the member's tap decides, never the model
+        a, hold = "wait", ("the member has not tapped accept/refuse on this prospect", "wait for the member's tap on the card", 12)
     if a in ("reply", "follow_up", "propose", "confirm") and client.get("consent") != "yes":
-        a = "wait"                                             # nothing names their business before their own yes
+        a, hold = "wait", ("the member has not said yes to being looked for (consent: %s)" % (client.get("consent") or "not asked"),
+                           "Kino reminds the member once; matchmaking looks for another provider for this request", 24)
     if a == "propose" and prop and prop.get("status") in ("wait", "yes", "no", "lead"):
-        a = "wait"                                             # already proposed: their answer comes on the card
+        a, hold = "wait", ("already proposed to the member (%s)" % prop.get("status"), "wait for the member's answer on the card", 12)
+    if a == "wait" and not hold:
+        hold = (str(r.get("blocker") or r.get("why") or "no reason given")[:200], str(r.get("next") or "look again")[:200],
+                r.get("review_hours"))
     return {"action": a, "text": str(r.get("text") or "").strip()[:1500], "summary": str(r.get("summary") or "").strip()[:400],
             "sent_as": r.get("sent_as") if r.get("sent_as") in ("page", "profile") else "page",
             "photo": str(r.get("photo") or "").strip()[:300],
             "channel": "message" if r.get("channel") == "message" or biz and r.get("channel") != "comment" else "comment", "why": str(r.get("why") or "")[:200],
             "track": r.get("track") if r.get("track") in TRACKS else "", "stage": r.get("stage") if r.get("stage") in STAGES else "",
             "research": str(r.get("research") or "").strip()[:800], "website": str(r.get("website") or "").strip()[:300],
-            "recheck_days": r.get("recheck_days")}
+            "recheck_days": r.get("recheck_days"), "hold": _hold(hold) if a == "wait" else None}
+
+
+def _hold(h):
+    """(blocker, next, review hours) -> the record Muse and the agenda see"""
+    try:
+        hrs = min(168.0, max(1.0, float(h[2] or 24)))
+    except Exception:
+        hrs = 24.0
+    return {"blocker": str(h[0])[:200], "next": str(h[1])[:200], "review_t": CLOCK() + hrs * 3600}
+
+
+def _hold_sig(c, pr, e):
+    """what would lift a hold: the member's yes, the member's tap, a new word in the conversation"""
+    return "%s|%s|%s|%s" % (c.get("consent"), (pr or {}).get("status"), len(e.get("replies") or []), e.get("comment_count"))
 
 
 # ------------------------------------------------------------------ the partnership pipeline (businesses he met on Facebook)
@@ -807,9 +828,20 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
         if prec and prec.get("job_open") and not fresh:
             continue                                           # his question is still with Muse/Dot
         pr = d["props"].get(eid)
-        r = _decide(e, c, pr, ask, members=[cc.get("brief") or {} for q, cc in d["clients"].items()
-                                            if q != HOUSE and cc.get("brief") and cc.get("consent") == "yes"], partner=prec,
-                    open_orders=_open_orders(d["orders"], e), link=_chat_link(eid))
+        hd = (d.get("holds") or {}).get(eid)
+        if hd and hd.get("consent_hold") and now < float(hd.get("review_t") or 0) and hd.get("sig") == _hold_sig(c, pr, e):
+            continue                                           # still no yes from the member, nothing new: no new decision or order
+        if not c.get("house") and c.get("consent") != "yes":
+            r = {"action": "wait", "text": "", "summary": "", "sent_as": "page", "photo": "", "channel": "comment", "track": "",
+                 "stage": "", "research": "", "website": "", "recheck_days": None,
+                 "why": "fresh request for %s, but the member has not said yes yet" % (c.get("uid") or p),
+                 "hold": _hold(("the member has not said yes to being looked for (consent: %s)" % (c.get("consent") or "not asked"),
+                                "Kino reminds the member once; matchmaking looks for another provider for this request", 24))}
+            r["hold"]["consent_hold"] = True
+        else:
+            r = _decide(e, c, pr, ask, members=[cc.get("brief") or {} for q, cc in d["clients"].items()
+                                                if q != HOUSE and cc.get("brief") and cc.get("consent") == "yes"], partner=prec,
+                        open_orders=_open_orders(d["orders"], e), link=_chat_link(eid))
         n += 1
         if r is None:
             _log("DECIDE %s: no usable answer (kept for next round)" % eid)
@@ -823,6 +855,7 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
             nonlocal want
             x["seen"][eid] = act
             x.setdefault("threads", {})[eid] = {               # public facts, for the day they come to Kino Chat
+                "t": ((x.get("threads") or {}).get(eid) or {}).get("t") or now,    # first seen (matchmaking freshness)
                 "where": str(e.get("group_or_page") or "")[:120], "post_url": e.get("post_url"),
                 "lead": str(e.get("lead_summary") or "")[:300], "post": str(e.get("post_text") or e.get("poster_words") or "")[:600],
                 "offer": str(e.get("offer_words") or "")[:300], "replies": (e.get("replies") or [])[-4:]}
@@ -852,10 +885,15 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                     want = r["research"]
                     rec["job_open"] = True
             if r["action"] == "wait":                          # 12-20: Muse waited hours for verdicts she never got
+                h = r.get("hold") or _hold((r["why"], "look again", 24))
+                x.setdefault("holds", {})[eid] = dict(h, sig=_hold_sig(c, x["props"].get(eid), e), at=now)
                 x["orders"].append({"id": "ko-%s-%s" % (eid, secrets.token_hex(3)), "entry": eid, "action": "wait",
-                                    "text": "", "at": _iso(now), "why": r["why"]})
+                                    "text": "", "at": _iso(now), "why": "WAIT - blocker: %s. Next: %s. Review: %s." % (
+                                        h["blocker"], h["next"], _iso(h["review_t"])),
+                                    "blocker": h["blocker"], "next": h["next"], "review_at": _iso(h["review_t"])})
                 x["orders"] = x["orders"][-300:]
                 return
+            (x.get("holds") or {}).pop(eid, None)
             if r["action"] == "propose" and c.get("house"):
                 x["props"][eid] = {"who": p, "summary": r["summary"], "status": "lead", "t": now, "house": True}
                 if not r["text"]:

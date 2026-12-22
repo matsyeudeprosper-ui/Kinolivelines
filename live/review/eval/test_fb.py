@@ -85,6 +85,18 @@ check("before the member's yes: no order goes out", not sent(KF.load(store)["ord
 check("a held step still tells Muse why (wait verdict, no text)", any(o.get("action") == "wait" and not o.get("text") and
       o.get("why") for o in KF.load(store)["orders"]))
 
+# 12-22 night (owner pt 2): every WAIT carries a concrete blocker, a next action and a review time; no re-deciding meanwhile
+w = [o for o in KF.load(store)["orders"] if o.get("action") == "wait"][-1]
+check("wait: a concrete blocker (her missing yes), a next action, a review time",
+      "not said yes" in w.get("blocker", "") and w.get("next") and w.get("review_at") and "blocker" in w["why"])
+check("wait: the hold is kept for the entry", "not said yes" in (KF.load(store).get("holds") or {}).get("fb1", {}).get("blocker", ""))
+check("wait before her yes: no model call wasted on it", not [c for c in CALLS if "fb1" in c[1]])
+nw = len([o for o in KF.load(store)["orders"] if o.get("action") == "wait"])
+muse([{"id": "fb1", "client": cid, "state": "REPORTED_TO_KINO", "next_action_owner": "kino", "post_text": "Qui fait des tresses vers Testville ?",
+       "last_activity_at": "2026-12-20T01:30:00Z"}])
+rnd()
+check("same blocker, nothing new from her: no second WAIT order", len([o for o in KF.load(store)["orders"] if o.get("action") == "wait"]) == nw)
+
 # another person cannot answer her card
 key = next(k for k, c in KF.load(store)["cards"].items() if c["kind"] == "consent")
 check("someone else's tap is refused", KF.tap(key, "kctestother", True, store).get("err") == "not yours")
