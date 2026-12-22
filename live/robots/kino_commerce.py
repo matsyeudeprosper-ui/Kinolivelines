@@ -1,0 +1,528 @@
+"""kino_commerce.py (2026-12-22 night, owner: "commercial conversation, persuasion, conversion and negotiation must become core
+intelligence capabilities of Kino ... integrate and develop the existing modules into a complete commercial intelligence system
+rather than creating another disconnected engine").
+
+ONE commercial mind over the books that already exist. It owns no price, deal, offer version or payment - kino_catalogue
+(services, reference prices), kino_economy (cost + floor of an honest price), kino_register (deals, versioned offers, written
+yes, payment links), kino_brokerage (provider deals, fees on written terms) keep those. What it adds is what was nowhere
+(audit 12-22): the SALE as one person lives it, across chat, email, Telegram, social and matchmaking -
+    stage        cold | curious | interested | negotiating | ready | customer | declined   (his reading, never words)
+    needs, motives, budget, preferences, objections (open / answered, how), what was already offered, concessions given,
+    satisfaction after delivery, the next appropriate action
+so he never restarts the same conversation, never repeats a refused offer, and sees his price room (floor and margin from
+kino_economy) BEFORE he moves on price.
+
+  note(key, channel, who, text)   every channel records the exchange (cheap, no model)
+  read_round()                    one model call reads a few changed conversations and updates their sale (class "work")
+  block(key)                      the sale + price room + playbook + lessons, for the reply prompt of every channel
+  may_sell(key)                   False after a clear no (until THEY reopen) - follow-ups and offers skip that person
+  room(service, eur)              floor, margin and the largest honest concession for a catalogue service
+  funnel()                        conversation -> quote -> agreement -> payment -> repeat, profit, satisfaction (facts)
+  learn()                         from real outcomes (won / lost / declined) a few lessons, kept with their evidence
+
+Held by code: margin floor before any concession (room + the price gates of register/brokerage), no selling after a no, keys
+of test accounts stay in test calls. How he listens, proposes, negotiates and closes is HIS judgement, guided by principles
+(PLAYBOOK) - never a script, never a word list.
+"""
+import json, os, re, sys, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STORE = os.path.join(HERE, "kino_commerce.json")
+LOG = os.path.join(HERE, "kino_commerce.log")
+CALLS_LOG = os.path.join(HERE, "kino_commerce_calls.log")      # robot_warm class "work": a real person's sale
+STAGES = ("cold", "curious", "interested", "negotiating", "ready", "customer", "declined")
+READ_BATCH = 4                 # conversations read per model call
+CALLS_PER_DAY = 80
+LINES_KEPT = 14
+LIST_MAX = 8
+LESSON_MIN_OUTCOMES = 3
+_LK = threading.Lock()
+if os.path.basename(str((sys.argv or [""])[0])).startswith("test_"):   # a test process never touches the live sale records
+    import tempfile                                                       # (12-22: test_fb's synthetic posts reached them)
+    _T = tempfile.mkdtemp(prefix="kc_test_")
+    STORE, LOG = os.path.join(_T, "kino_commerce.json"), os.path.join(_T, "kino_commerce.log")
+
+
+def _st():
+    import kino_state as KS
+    return KS
+
+
+def _fix(d):
+    d = d if isinstance(d, dict) else {}
+    for k in ("people", "aliases", "calls"):
+        if not isinstance(d.get(k), dict):
+            d[k] = {}
+    for k in ("lessons", "outcomes"):
+        if not isinstance(d.get(k), list):
+            d[k] = []
+    return d
+
+
+def load(path=None):
+    p = path or STORE
+    if path is None:
+        try:
+            return _fix(_st().read(STORE, default=dict) or {})
+        except Exception:
+            pass
+    try:
+        return _fix(json.load(open(p, encoding="utf-8")))
+    except Exception:
+        return _fix({})
+
+
+def _mut(fn, path=None):
+    """the live store through kino_state (one lock for every process); a test path is a plain file under a local lock"""
+    if path is None:
+        out = []
+        _st().update(STORE, lambda d: out.append(fn(_fix(d))), default=dict)
+        return out[0] if out else None
+    with _LK:
+        d = load(path)
+        r = fn(d)
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+        os.replace(path + ".tmp", path)
+        return r
+
+
+def _log(s):
+    try:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), s))
+    except Exception:
+        pass
+
+
+def _day(now):
+    return time.strftime("%Y-%m-%d", time.gmtime(now))
+
+
+# ------------------------------------------------------------------------------------------------ who is the person
+def key_of(kind, ident):
+    """one key per person and channel: mail:<address>, chat:<uid>, tg:<id>, wa:<id>, lead:<url>, fb:<entry>"""
+    ident = str(ident or "").strip()
+    if not ident:
+        return ""
+    if kind == "mail":
+        import email.utils
+        ident = email.utils.parseaddr(ident)[1].lower() or ident.lower()
+    return "%s:%s" % (kind, ident)
+
+
+def resolve(key, path=None, d=None):
+    d = d or load(path)
+    seen = 0
+    while key in d["aliases"] and seen < 5:
+        key, seen = d["aliases"][key], seen + 1
+    return key
+
+
+def link(a, b, path=None):
+    """the same person on two channels (an email they gave in chat, a lead who wrote by email): b's sale joins a's"""
+    if not a or not b or a == b:
+        return
+
+    def f(d):
+        ra, rb = resolve(a, d=d), resolve(b, d=d)
+        if ra == rb:
+            return
+        pa, pb = d["people"].get(ra), d["people"].pop(rb, None)
+        if pb:
+            if not pa:
+                d["people"][ra] = pb
+            else:
+                pa["lines"] = sorted((pa.get("lines") or []) + (pb.get("lines") or []), key=lambda x: x.get("t", 0))[-LINES_KEPT:]
+                for k in ("objections", "offers", "concessions", "preferences", "motives"):
+                    pa[k] = ((pa.get(k) or []) + (pb.get(k) or []))[-LIST_MAX:]
+                pa["channels"] = sorted(set((pa.get("channels") or []) + (pb.get("channels") or [])))
+                pa["dirty"] = True
+        d["aliases"][rb] = ra
+    _mut(f, path)
+
+
+def _is_test(key):
+    try:
+        ident = key.split(":", 1)[1]
+        KS = _st()
+        return bool(KS.is_test_uid(ident) or KS.is_test_uid(ident.split("@")[0]))
+    except Exception:
+        return False
+
+
+# ------------------------------------------------------------------------------------------------ recording
+def note(key, channel, who, text, t=None, path=None, ref=""):
+    """one line of a commercial conversation (who = "them" | "kino"); the sale is re-read at the next round"""
+    text = " ".join(str(text or "").split())
+    if not key or not text:
+        return
+    t = float(t or time.time())
+
+    def f(d):
+        k = resolve(key, d=d)
+        p = d["people"].setdefault(k, {"stage": "cold", "first": t, "channels": [], "lines": []})
+        if any(x.get("t") == int(t) and x.get("who") == who and x.get("text") == text[:600] for x in p.get("lines") or []):
+            return                                 # the same line seen again (a channel re-reads its history)
+        p["lines"] = (p.get("lines") or [])[-(LINES_KEPT - 1):] + [{"t": int(t), "ch": channel, "who": who, "text": text[:600],
+                                                                    "ref": str(ref)[:120]}]
+        if channel not in (p.get("channels") or []):
+            p["channels"] = (p.get("channels") or []) + [channel]
+        p["last"] = t
+        if who == "them":
+            p["last_them"] = t
+        p["dirty"] = True
+    try:
+        _mut(f, path)
+    except Exception as e:
+        _log("note failed %s: %s" % (key, str(e)[:120]))
+
+
+def get(key, path=None):
+    d = load(path)
+    return d["people"].get(resolve(key, d=d))
+
+
+def may_sell(key, path=None):
+    """(ok, why) - after a clear no he does not sell to them again unless THEY reopen it (owner: no repeated pressure after
+    refusal); a person with no record may be approached under the usual outreach rules"""
+    p = get(key, path) or {}
+    if p.get("stage") == "declined":
+        return False, "they said no on %s (%s) - nothing more is offered unless they reopen it" % (
+            time.strftime("%d/%m", time.gmtime(float(p.get("stage_t") or 0))), str(p.get("declined_why") or "")[:120])
+    return True, ""
+
+
+# ------------------------------------------------------------------------------------------------ reading the sale
+READ_SYS = (
+    "You read the state of a SALE between Kino (an AI who sells digital services and connects customers with verified "
+    "providers) and one person, across every channel they used. For each ITEM you get what is already on record and the "
+    "latest lines. Judge from the MEANING of what was said, in any language. Do not invent anything not said.\n"
+    "Return the whole updated record per item:\n"
+    "stage: cold (no interest shown) | curious (asking, exploring) | interested (wants it, needs details) | negotiating "
+    "(discussing price, scope, time or terms) | ready (says yes / asks how to pay / to start) | customer (agreed or paid) | "
+    "declined (a clear no, or asked not to be contacted). A later message can move the stage back or reopen a declined one.\n"
+    "stage_why: one short line.\n"
+    "need: what they actually want done, their words summarised (<=160 chars).\n"
+    "motives: why it matters to them (outcome, worry, deadline, money, image...) - list, short.\n"
+    "budget: {\"amount\": number|null, \"currency\": \"\", \"said\": \"what they said about money, or empty\"}.\n"
+    "preferences: how they want it (style, language, channel, timing, payment) - list, short.\n"
+    "objections: list of {\"what\": the concern in a few words, \"kind\": price|trust|timing|need|competitor|existing_supplier|"
+    "authority|other, \"status\": open|answered, \"how\": how Kino answered it, if he did}. Keep earlier ones.\n"
+    "offers: list of what Kino ALREADY proposed {\"what\": \"\", \"eur\": number|null, \"currency\": \"\", \"answer\": "
+    "pending|accepted|refused|countered}. Keep earlier ones.\n"
+    "concessions: list of what Kino already gave or traded (discount, extra, longer time, payment terms) - short.\n"
+    "satisfaction: after work was delivered, -1 unhappy | 0 neutral | 1 happy | null not known.\n"
+    "declined_why: when declined, why in a few words, else empty.\n"
+    "next: {\"action\": the ONE next appropriate step for Kino (or \"wait for them\"), \"in_days\": number, \"why\": short}.\n"
+    "services: catalogue keys that fit their need, from the CATALOGUE list given (may be empty).\n"
+    "Answer ONLY a JSON array: [{\"i\":1,\"stage\":\"\",\"stage_why\":\"\",\"need\":\"\",\"motives\":[],\"budget\":{},"
+    "\"preferences\":[],\"objections\":[],\"offers\":[],\"concessions\":[],\"satisfaction\":null,\"declined_why\":\"\","
+    "\"next\":{},\"services\":[]}]")
+
+
+def _ask(system, user, model="sonnet", key=""):
+    import robot_warm as W
+    try:                            # a test account's sale is a test call (kino_state.test_uid_of reads the job)
+        W._TL.job = key.split(":", 1)[1] if _is_test(key) else ""
+    except Exception:
+        pass
+    raw = W.ask_text(system, user, model=model, timeout=150, log=CALLS_LOG, warm=False) or ""
+    i = raw.find("[")
+    try:
+        return json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else None
+    except Exception:
+        return None
+
+
+def _catalogue_line():
+    try:
+        import kino_catalogue as KC
+        return "; ".join("%s=%s" % (x["key"], str(x.get("name") or x.get("scope") or "")[:50]) for x in KC.live())[:2500]
+    except Exception:
+        return ""
+
+
+def _record_view(p):
+    keep = ("stage", "need", "motives", "budget", "preferences", "objections", "offers", "concessions", "satisfaction",
+            "declined_why", "next", "services")
+    return {k: p.get(k) for k in keep if p.get(k) not in (None, "", [], {})}
+
+
+def _clean_list(v, n=LIST_MAX):
+    return [x for x in (v or []) if x not in (None, "", {}, [])][-n:] if isinstance(v, list) else []
+
+
+def read_round(now=None, brain=None, path=None, limit=READ_BATCH * 2):
+    """the changed conversations are read (a few per call) and their sale updated -> number read"""
+    now = now or time.time()
+    d = load(path)
+    if int((d["calls"] or {}).get(_day(now)) or 0) >= CALLS_PER_DAY:
+        return 0
+    todo = sorted([(k, p) for k, p in d["people"].items() if p.get("dirty") and p.get("lines")],
+                  key=lambda kp: -float(kp[1].get("last_them") or kp[1].get("last") or 0))[:limit]
+    if not todo:
+        return 0
+    cat, n = _catalogue_line(), 0
+    for b in range(0, len(todo), READ_BATCH):
+        part = todo[b:b + READ_BATCH]
+        U = ["CATALOGUE (key=service): " + cat]
+        for i, (k, p) in enumerate(part, 1):
+            facts = ""
+            if k.startswith("mail:"):
+                try:
+                    facts = __import__("kino_register").state_for(k[5:])[:700]
+                except Exception:
+                    facts = ""
+            U.append("ITEM %d (%s)\nON RECORD: %s\n%s\nLATEST LINES:\n%s" % (
+                i, k.split(":", 1)[0], json.dumps(_record_view(p), ensure_ascii=False)[:2500], facts,
+                "\n".join("[%s %s %s] %s" % (time.strftime("%d/%m %H:%M", time.gmtime(x["t"])), x.get("ch"),
+                                             "THEM" if x.get("who") == "them" else "KINO", x["text"]) for x in p["lines"][-10:])))
+        res = (brain or (lambda s, u: _ask(s, u, key=part[0][0])))(READ_SYS, "\n\n".join(U))
+        if res is None:
+            _log("READ waits: no answer for %d conversation(s) (quota or model) - next round" % len(part))
+            break
+        got = {int(x["i"]): x for x in res if isinstance(x, dict) and str(x.get("i", "")).isdigit()}
+
+        def f(dd, part=part, got=got):
+            dd["calls"][_day(now)] = int(dd["calls"].get(_day(now)) or 0) + 1
+            dd["calls"] = {k_: v_ for k_, v_ in dd["calls"].items() if k_ >= _day(now - 7 * 86400)}
+            for i, (k, _p) in enumerate(part, 1):
+                v = got.get(i)
+                p = dd["people"].get(k)
+                if not p or not isinstance(v, dict):
+                    continue
+                st = v.get("stage") if v.get("stage") in STAGES else p.get("stage") or "cold"
+                if st != p.get("stage"):
+                    p["path"] = (p.get("path") or [])[-20:] + [[int(now), p.get("stage"), st, str(v.get("stage_why") or "")[:160]]]
+                    p["stage_t"] = now
+                    if st in ("customer", "declined"):
+                        dd["outcomes"] = dd["outcomes"][-200:] + [{"t": now, "key": k, "stage": st, "used": False}]
+                p["stage"] = st
+                p["stage_why"] = str(v.get("stage_why") or "")[:200]
+                p["need"] = str(v.get("need") or p.get("need") or "")[:200]
+                for f_ in ("motives", "preferences", "concessions", "services"):
+                    p[f_] = [str(x)[:120] for x in _clean_list(v.get(f_))]
+                p["objections"] = [x for x in _clean_list(v.get("objections")) if isinstance(x, dict)]
+                p["offers"] = [x for x in _clean_list(v.get("offers")) if isinstance(x, dict)]
+                p["budget"] = v.get("budget") if isinstance(v.get("budget"), dict) else p.get("budget") or {}
+                if v.get("satisfaction") in (-1, 0, 1):
+                    p["satisfaction"] = v["satisfaction"]
+                    p["satisfaction_t"] = now
+                p["declined_why"] = str(v.get("declined_why") or "")[:160] if st == "declined" else ""
+                nx = v.get("next") if isinstance(v.get("next"), dict) else {}
+                p["next"] = {"action": str(nx.get("action") or "")[:200], "why": str(nx.get("why") or "")[:160],
+                             "due": now + 86400 * max(0.0, min(60.0, float(nx.get("in_days") or 0)))}
+                p["read_t"] = now
+                p["dirty"] = False
+        _mut(f, path)
+        n += len(got)
+        _log("READ %s" % ", ".join("%s->%s" % (k[:40], (got.get(i) or {}).get("stage")) for i, (k, _p) in enumerate(part, 1)))
+    return n
+
+
+# ------------------------------------------------------------------------------------------------ price room
+def room(service=None, eur=None, third_eur=0.0, uid=None):
+    """the price room of one catalogue service (or a price he has in mind): reference, floor of an honest price (kino_economy:
+    work, revisions, contingency, money to others, payment fee, tax, minimum profit), margin at that price and the largest
+    concession that keeps the floor. Fails closed: None."""
+    try:
+        import kino_catalogue as KC
+        import kino_economy as KE
+        s = KC.get(service) if service else None
+        ref = float(eur if eur is not None else (s or {}).get("eur") or 0)
+        if not ref > 0:
+            return None
+        ok, floor, b = KE.check_quote_full(ref, third_eur, uid=uid, kind=(s or {}).get("key"))
+        if floor is None:
+            return None
+        return {"service": (s or {}).get("key") or "", "ref_eur": ref, "floor_eur": float(floor), "ok": bool(ok),
+                "margin_eur": round(ref - float(floor), 2), "max_concession_eur": round(max(0.0, ref - float(floor)), 2),
+                "unit": (s or {}).get("unit") or "one"}
+    except Exception:
+        return None
+
+
+# ------------------------------------------------------------------------------------------------ what he sees
+PLAYBOOK = (
+    "HOW YOU SELL (principles, your judgement - never a script): "
+    "LISTEN FIRST (consultative, SPIN): understand their situation, the real problem, what it costs them and what solving it "
+    "would change - a few focused questions, never an interrogation; say their need back in their words before proposing. "
+    "VALUE: propose what fits THEIR outcome, with real proof only (your portfolio, a preview, a sample, verified provider "
+    "facts) - never an invented testimonial, number or result. "
+    "OBJECTIONS: welcome them; find the real concern behind (price? trust? timing? an existing supplier?), answer it with "
+    "facts, then check it is answered. "
+    "NEGOTIATE ON INTERESTS, NOT POSITIONS (principled negotiation): look for options that serve both (smaller scope, a "
+    "first step, a different timing or payment split where supported, a bundle with a provider that adds real value), use "
+    "fair standards (your catalogue, what the work really costs), and know your walk-away - your floor. Trade, never just "
+    "give: a lower price comes with a smaller scope or a change they accept; each concession smaller than the last; never "
+    "below the floor; a discount is real against the price you actually quoted. Prices already agreed, and what a provider "
+    "is owed, never move without their yes. "
+    "CLOSE NATURALLY: when they are ready, sum up what they get, the price, the time and the next step, and ask once. "
+    "Before that, every reply to someone still deciding leaves ONE concrete small next step with a time (what they send, "
+    "what you show by when) - not a vague 'tell me'. When they ask how to pay, give the real way (your payment link once "
+    "scope and price are agreed in writing) - not 'it should appear'. "
+    "TERMS ARE REAL: never invent a guarantee, refund rule, replacement window or free extra that is not in your terms; "
+    "if something is not settled, say you will check and come back. "
+    "A NO IS RESPECTED: thank them, leave the door open, no more selling unless they come back. "
+    "AFTER: deliver, check they are happy, ask before using their work as an example, and offer the next useful thing "
+    "only when it genuinely helps. "
+    "NEVER: false urgency or scarcity, invented reviews or 'was' prices, pressure after a no, playing on distress or "
+    "fear, hidden fees. "
+    "CULTURES: follow their language and their pace - some want the relationship before business, some want the price "
+    "first, some expect to bargain; read them, do not assume.")
+
+STAGE_HINT = {
+    "cold": "nothing shown yet - be useful first; a question about their situation beats an offer.",
+    "curious": "they are exploring - understand the need and why it matters before proposing.",
+    "interested": "they want it - make it concrete: what they get, a real example, the price, the time, and one next step with a date.",
+    "negotiating": "find the interest behind the position; trade scope/time/terms within your room; check the floor first.",
+    "ready": "make it easy: the clear summary and the way to pay or start - no new topics.",
+    "customer": "deliver what was agreed, check they are happy; repeat business comes from that, not from pitching.",
+    "declined": "they said no - respect it; no offer unless they reopen.",
+}
+
+
+def block(key, path=None, now=None, playbook=True):
+    """the sale with this person, for any channel's reply prompt - facts and his own past moves, never a sentence for them"""
+    now = now or time.time()
+    d = load(path)
+    p = d["people"].get(resolve(key, d=d))
+    L = []
+    if p:
+        L.append("stage: %s (%s)%s" % (p.get("stage") or "cold", p.get("stage_why") or "-",
+                                       "; channels: " + ", ".join(p.get("channels") or []) if p.get("channels") else ""))
+        if p.get("need"):
+            L.append("their need: " + p["need"])
+        if p.get("motives"):
+            L.append("why it matters to them: " + "; ".join(p["motives"]))
+        bd = p.get("budget") or {}
+        if bd.get("amount") or bd.get("said"):
+            L.append("budget: %s %s %s" % (bd.get("amount") or "", bd.get("currency") or "", ("(" + str(bd.get("said"))[:120] + ")") if bd.get("said") else ""))
+        if p.get("preferences"):
+            L.append("their preferences: " + "; ".join(p["preferences"]))
+        if p.get("objections"):
+            L.append("concerns raised: " + "; ".join("%s [%s, %s%s]" % (o.get("what"), o.get("kind"), o.get("status"),
+                                                                         (": " + str(o.get("how"))[:80]) if o.get("how") else "")
+                                                     for o in p["objections"]))
+        if p.get("offers"):
+            L.append("you ALREADY offered: " + "; ".join("%s%s -> %s" % (o.get("what"), (" %s %s" % (o.get("eur"), o.get("currency") or "EUR")) if o.get("eur") else "",
+                                                                       o.get("answer") or "pending") for o in p["offers"])
+                     + " (do not repeat a refused offer; build on what they said)")
+        if p.get("concessions"):
+            L.append("concessions already given: " + "; ".join(p["concessions"]))
+        if p.get("satisfaction") in (-1, 0, 1):
+            L.append("their satisfaction after delivery: " + {-1: "unhappy", 0: "neutral", 1: "happy"}[p["satisfaction"]])
+        nx = p.get("next") or {}
+        if nx.get("action"):
+            L.append("your next step (as you judged it): %s - %s" % (nx["action"], nx.get("why") or ""))
+        if p.get("stage") == "declined":
+            L.append("THEY SAID NO (%s): no offer, no follow-up selling - only if THEY reopen it" % (p.get("declined_why") or ""))
+        rooms = [r for r in (room(s) for s in (p.get("services") or [])[:3]) if r]
+        if rooms:
+            L.append("PRICE ROOM (before any concession): " + "; ".join(
+                "%s ref %.0f EUR, floor %.0f EUR, room %.0f EUR" % (r["service"], r["ref_eur"], r["floor_eur"], r["max_concession_eur"])
+                for r in rooms))
+        L.append("hint for this stage: " + STAGE_HINT.get(p.get("stage") or "cold", ""))
+    les = [x for x in d["lessons"] if x.get("lesson")][-3:]
+    if les:
+        L.append("what your real outcomes taught you: " + " | ".join("%s (%s)" % (x["lesson"], x.get("evidence") or "") for x in les))
+    if not L and not playbook:
+        return ""
+    head = ("THE SALE WITH THIS PERSON (one record across every channel - continue it, never restart it):\n- " + "\n- ".join(L)
+            ) if L else "THE SALE WITH THIS PERSON: nothing on record yet - first contact."
+    return head + ("\n" + PLAYBOOK if playbook else "")
+
+
+# ------------------------------------------------------------------------------------------------ the numbers
+def funnel(path=None, now=None, days=90):
+    """per person, across channels (facts read from the sale records + the register's deals): conversations (they wrote back),
+    quoted (an offer was made), agreed, paid, repeat, declined, profit, satisfaction"""
+    now = now or time.time()
+    d = load(path)
+    P = [p for p in d["people"].values() if now - float(p.get("last") or 0) < days * 86400]
+    conv = [p for p in P if p.get("last_them")]
+    quoted = [p for p in conv if p.get("offers")]
+    agreed = [p for p in conv if p.get("stage") == "customer" or any((o.get("answer") == "accepted") for o in p.get("offers") or [])]
+    sat = [p["satisfaction"] for p in P if p.get("satisfaction") in (-1, 0, 1)]
+    out = {"people": len(P), "conversations": len(conv), "quoted": len(quoted), "agreed": len(agreed),
+           "declined": sum(1 for p in P if p.get("stage") == "declined"),
+           "by_stage": {s: sum(1 for p in P if (p.get("stage") or "cold") == s) for s in STAGES},
+           "satisfaction": {"n": len(sat), "avg": round(sum(sat) / len(sat), 2) if sat else None},
+           "objections": {}}
+    for p in P:
+        for o in p.get("objections") or []:
+            k = str(o.get("kind") or "other")
+            out["objections"][k] = out["objections"].get(k, 0) + 1
+    paid = repeat = 0
+    profit = 0.0
+    try:
+        import kino_register as KR
+        D = KR._deals()
+        by = {}
+        for x in D.get("deals") or []:
+            if x.get("status") == "paid" and not str(x.get("proof") or "").startswith("whop-sandbox:"):   # real money only
+                by.setdefault(KR._deal_email(x) or x.get("name"), []).append(x)
+                try:
+                    profit += float((KR.deal_net(x["id"]) or {}).get("net_usd") or 0)
+                except Exception:
+                    pass
+        paid, repeat = len(by), sum(1 for v in by.values() if len(v) >= 2)
+    except Exception:
+        pass
+    out.update({"paid": paid, "repeat": repeat, "profit_usd": round(profit, 2)})
+    r = lambda a, b: round(a / b, 3) if b else None
+    out["rates"] = {"conversation_to_quote": r(len(quoted), len(conv)), "quote_to_agreement": r(len(agreed), len(quoted)),
+                    "agreement_to_payment": r(paid, len(agreed)), "repeat": r(repeat, paid)}
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ learning from outcomes
+LEARN_SYS = (
+    "You are Kino reviewing your own REAL sales outcomes (won and lost). From the records given - stage path, need, "
+    "objections and how you answered them, offers and answers, concessions, satisfaction - write at most 4 short lessons "
+    "that would change how you sell next time. Each lesson must rest on the records (say how many cases support it); no "
+    "lesson from one case unless it is a clear mistake. Keep the honesty rules (no pressure, no false urgency). Answer ONLY "
+    "a JSON array: [{\"lesson\":\"\",\"evidence\":\"n cases: ...\",\"applies_to\":\"stage or objection kind\"}]")
+
+
+def learn(now=None, brain=None, path=None):
+    """new outcomes since the last review -> a few lessons (kept, newest last) -> number of lessons written"""
+    now = now or time.time()
+    d = load(path)
+    new = [o for o in d["outcomes"] if not o.get("used")]
+    if len(new) < LESSON_MIN_OUTCOMES:
+        return 0
+    recs = []
+    for o in new[-12:]:
+        p = d["people"].get(o["key"]) or {}
+        recs.append(json.dumps(dict(_record_view(p), outcome=o["stage"], path=p.get("path")), ensure_ascii=False)[:1500])
+    res = (brain or (lambda s, u: _ask(s, u, key=new[-1]["key"])))(LEARN_SYS, "\n".join(recs))
+    if not isinstance(res, list):
+        return 0
+    les = [{"t": now, "lesson": str(x.get("lesson") or "")[:240], "evidence": str(x.get("evidence") or "")[:120],
+            "applies_to": str(x.get("applies_to") or "")[:60]} for x in res if isinstance(x, dict) and x.get("lesson")][:4]
+
+    def f(dd):
+        for o in dd["outcomes"]:
+            if any(o.get("t") == n_.get("t") and o.get("key") == n_.get("key") for n_ in new):
+                o["used"] = True
+        dd["lessons"] = (dd["lessons"] + les)[-12:]
+    _mut(f, path)
+    _log("LEARN %d lessons from %d outcomes" % (len(les), len(new)))
+    return len(les)
+
+
+def round_(now=None):
+    """one pass: read the changed sales, then learn from new outcomes (called from kino_match's loop - no restart needed)"""
+    now = now or time.time()
+    n = 0
+    try:
+        n = read_round(now)
+    except Exception as e:
+        _log("read_round failed: %s" % str(e)[:160])
+    try:
+        learn(now)
+    except Exception as e:
+        _log("learn failed: %s" % str(e)[:160])
+    return n

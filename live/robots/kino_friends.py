@@ -467,6 +467,23 @@ def first(who, where, url, text):
     if not _asked(url) and (_selling(text) if sense_on() else _SELL.search(str(text or ""))):
         return ("not sent - a first word to someone carries no link, no Kinoverse, no price, nothing for sale; answer what they "
                 "said, as a person")
+    if _mc or _asked(url):                                 # 2026-12-22 night (owner: sales as core intelligence): one sale record
+        try:                                               # per person across channels; after a clear no, no more selling
+            import kino_commerce as KCo
+            _ck = KCo.key_of(where, who)
+            _ok, _why = KCo.may_sell(_ck)
+            if not _ok:
+                return "not sent - " + _why
+            try:
+                import kino_demand as KDc
+                _their = ((KDc._j().get("leads") or {}).get(url) or {}).get("text") or ""
+            except Exception:
+                _their = ""
+            if _their:
+                KCo.note(_ck, where, "them", _their, ref=url)
+            KCo.note(_ck, where, "kino", text, ref=url)
+        except Exception:
+            pass
     return None
 
 

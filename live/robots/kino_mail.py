@@ -1474,6 +1474,11 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
                         _deal = "\n\n" + _KRg.state_for(a)
                     except Exception:
                         _deal = ""
+                    try:                           # 12-22 night (owner): the sale with them, one record across channels
+                        _deal += "\n\n" + __import__("kino_commerce").block(__import__("kino_commerce").key_of("mail", a),
+                                                                             playbook=False)
+                    except Exception:
+                        pass
                     return {"ok": False, "v": v, "why": "NOT SENT YET - read where you are with %s first:\n%s%s\n\nIf what "
                             "you say now (a price, a date, what is included, a promise) differs from what you told them, say so "
                             "openly and why. Then send it again (your reading counts now)." % (a, _keep_newest(th), _deal)}

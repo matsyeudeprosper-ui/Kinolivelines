@@ -484,6 +484,20 @@ def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=No
     if biz:
         user += ("\n\n(To a business: a private message; a public comment only under THEIR OWN post and only when Muse says a "
                  "private message cannot reach them.)")
+    try:                                                       # 2026-12-22 night (owner: sales as core intelligence): the
+        import kino_commerce as KCf                            # sale with this person, one record across every channel
+        _ck = KCf.key_of("facebook", entry.get("post_url") or entry.get("id"))
+        if entry.get("exact_text_sent"):
+            KCf.note(_ck, "facebook", "kino", entry.get("exact_text_sent"), t=entry.get("sent_at"), ref=entry.get("post_url"))
+        for _rp in (entry.get("replies") or [])[-3:]:
+            _rt = _rp.get("text") if isinstance(_rp, dict) else _rp
+            if _rt:
+                KCf.note(_ck, "facebook", "them", _rt, t=(_rp.get("at") if isinstance(_rp, dict) else None),
+                         ref=entry.get("post_url"))
+        _ok, _why = KCf.may_sell(_ck)
+        user += "\n\n" + KCf.block(_ck, playbook=False) + ("" if _ok else "\n" + _why)
+    except Exception:
+        pass
     r = ask(HOUSE_SYS if house else FB_SYS, user)
     if not isinstance(r, dict) or r.get("action") not in ACTIONS:
         return None

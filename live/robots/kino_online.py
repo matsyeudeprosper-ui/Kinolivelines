@@ -57,6 +57,29 @@ def note(who, where, text, direction="in", url="", kind="reply"):
             d["pending"] = [x for x in d["pending"] if x.get("url") != url][-30:] + [
                 {"t": time.time(), "who": who, "where": where, "text": str(text)[:400], "url": url}]
         _save(d)
+    try:
+        _commerce(who, where, text, direction, kind)
+    except Exception:
+        pass
+
+
+def _commerce(who, where, text, direction, kind):
+    """2026-12-22 night (owner: sales as core intelligence): a message with someone in a sale (a record exists, or an email
+    prospect / client of his) joins the one sale record - email, Bluesky, Mastodon - so every channel continues the same sale"""
+    if direction == "in" and kind not in ("reply", "mention", "quote"):
+        return
+    import kino_commerce as KCo
+    k = KCo.key_of("mail" if where == "email" else where, who)
+    if KCo.get(k) is None:
+        if where != "email":
+            return
+        try:
+            import kino_sales as KSo
+            if not KSo.find(k[5:]):
+                return
+        except Exception:
+            return
+    KCo.note(k, where, "them" if direction == "in" else "kino", text)
 
 
 def answered(url):

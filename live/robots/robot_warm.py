@@ -375,6 +375,8 @@ def call_class(log=None):
             return "test"
         if job in ("build", "eval", "edu"):    # the engineer's builds/evals and his own study are development, not work
             return "inner"
+        if tag in ("kino_match_calls.log", "kino_commerce_calls.log"):   # 12-22 night: + the commercial mind (same slice)
+            return "match"
         if tag == "kino_match_calls.log":      # 12-22 (owner): commercial matchmaking has its own reserved slice (whatever
             return "match"                     # thread runs it - the demand round's own job would otherwise make it "hunt")
         if job.startswith("com:"):             # 12-16: his own search for new customers - nobody is waiting on it yet

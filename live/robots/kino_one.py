@@ -1387,6 +1387,19 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
                 P.append(_eb)
     except Exception:
         pass
+    try:                                       # 2026-12-22 night (owner: sales and negotiation as core intelligence): the sale
+        import kino_commerce as _KCm           # with this person - one record across chat, email, social - so he continues it
+        _uidc = chat.get("uid") or ""          # and never restarts it; his price room before any concession; the principles
+        if _uidc and _uidc not in OWNER_UIDS and chat.get("app") == "kinochat":
+            _kk = _KCm.key_of("chat", _uidc)
+            _has = _KCm.get(_kk) is not None
+            if _has or work_in_air(chat, event):
+                for _m in [m for m in chat.get("msgs") or [] if m.get("role") in ("user", "ai")][-2:]:
+                    _KCm.note(_kk, "chat", "them" if _m.get("role") == "user" else "kino", _m.get("text") or "",
+                              t=_m.get("t"))
+                P.append(_KCm.block(_kk))
+    except Exception:
+        pass
     if (chat.get("uid") or "") in OWNER_UIDS:  # 2026-12-07 (owner: self-sufficiency): his own paid work, money, blockers
         try:
             import kino_income as _KIn

@@ -1704,6 +1704,12 @@ def loop(first_delay=90):
 
     def go():
         importlib.reload(__import__("kino_match")).wake()     # always today's rules, without a restart
+
+    def sale():                                                # 12-22 night (owner: sales as core intelligence): the sales
+        importlib.reload(__import__("kino_commerce")).round_()  # are re-read and his real outcomes learnt from
+    import threading                                           # its own thread: periodic() never returns
+    threading.Thread(target=KS.periodic, args=("commerce_round", 300, sale), kwargs={"lane": "operations",
+                     "first_delay": first_delay + 120}, daemon=True, name="commerce_round").start()
     KS.periodic("match_wake", 60, go, lane="operations", first_delay=first_delay)
 
 

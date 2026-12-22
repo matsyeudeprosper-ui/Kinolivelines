@@ -1,0 +1,28 @@
+"""Real commercial numbers (2026-12-22 night, owner: "measure real conversation-to-quote, quote-to-agreement,
+agreement-to-payment and repeat-customer conversion rates, alongside actual profit and customer satisfaction").
+Counts only - no names, no addresses (safe for the public repo).   python commerce_report.py [--days 90] [--json]"""
+import os, sys, json, argparse
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "robots"))
+import kino_commerce as KC
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--days", type=int, default=90)
+ap.add_argument("--json", action="store_true")
+a = ap.parse_args()
+f = KC.funnel(days=a.days)
+try:                                              # the matchmaking side, for one picture
+    import kino_match as KM
+    f["matchmaking"] = KM.funnel()
+except Exception as e:
+    f["matchmaking"] = {"error": str(e)[:120]}
+if a.json:
+    print(json.dumps(f, ensure_ascii=False, indent=1))
+    sys.exit(0)
+pct = lambda x: "-" if x is None else "%d%%" % round(100 * x)
+print("People in a sale (last %d days): %d | they wrote back: %d | quoted: %d | agreed: %d | paid: %d | repeat: %d | said no: %d"
+      % (a.days, f["people"], f["conversations"], f["quoted"], f["agreed"], f["paid"], f["repeat"], f["declined"]))
+print("Rates: conversation->quote %s, quote->agreement %s, agreement->payment %s, repeat %s" % tuple(
+    pct(f["rates"][k]) for k in ("conversation_to_quote", "quote_to_agreement", "agreement_to_payment", "repeat")))
+print("Profit (paid deals, net): %.2f USD | satisfaction: %s" % (f["profit_usd"], f["satisfaction"]))
+print("Stages: %s" % ", ".join("%s %d" % kv for kv in f["by_stage"].items() if kv[1]))
+print("Concerns raised: %s" % (", ".join("%s %d" % kv for kv in sorted(f["objections"].items(), key=lambda x: -x[1])) or "none"))

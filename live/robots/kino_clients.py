@@ -158,6 +158,13 @@ def reply(W, tg, name, username, lang, text):
                  "then talk about the task, the proof and the pay, not about selling a website):\n" + KHC.block())
     except Exception:
         pass
+    try:                                       # 2026-12-22 night (owner: sales as core intelligence): the sale with this person
+        import kino_commerce as _KCm           # across channels, his price room, the principles - continue it, never restart it
+        _kk = _KCm.key_of(key.split(":")[0] if ":" in key else "tg", key.split(":", 1)[-1])
+        _KCm.note(_kk, "whatsapp" if wa else "telegram", "them", text)
+        user += "\n\n" + _KCm.block(_kk)
+    except Exception:
+        _kk = ""
     try:
         with W.api_scope():                    # 2026-11-06 (owner): talking to clients runs on the API (claude.exe if it fails)
             out = W.ask_text(sysp, user, model="sonnet", timeout=120, log=LOG.replace(".log", "_calls.log"), warm=True) or ""
@@ -194,6 +201,11 @@ def reply(W, tg, name, username, lang, text):
         d = _load(tg)
         d["msgs"].append({"who": "kino", "t": time.time(), "text": out})
         _save(d)
+    try:
+        if _kk:
+            __import__("kino_commerce").note(_kk, "whatsapp" if wa else "telegram", "kino", out)
+    except Exception:
+        pass
     if note and rec.get("id"):
         KS.prospect(rec["name"], key=key, notes=((rec.get("notes") or "") + " | " + note)[-1500:])
         if rec.get("job"):
