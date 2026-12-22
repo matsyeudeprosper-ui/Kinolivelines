@@ -48,6 +48,7 @@ ASK_DEDUP_S = 48 * 3600
 CALLS_PER_DAY = 160              # model calls a day for this engine (reading + matching)
 POOL_MAX = 40                    # other-side profiles shown to one matching call
 OWN_ACCOUNTS = ("bluesky", "mastodon")
+HOLD_FLAG = os.path.join(HERE, "kino_match_hold.flag")   # present = new agenda items wait (the app runs an older agenda)
 FRESH_RANK = {"hot": 0, "warm": 1, "warm_ext": 2, "": 3}
 
 FEE_RULE = ("Owner 2026-12-22: you may negotiate a customer service fee, a provider referral fee or a success-based "
@@ -483,6 +484,8 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None):
                         "other_site": "" if other.get("src") == "lead" else str(other["url"]).split(":", 1)[-1],
                         "other_verified": bool(other.get("verified")), "other_text": " ".join(str(other.get("text") or "").split())[:400],
                         "why": m.get("why"), "earn": m.get("earn"), "match": m["id"]})
+        if to_income is None and os.path.exists(HOLD_FLAG):
+            _hold(oid)
         upd[m["id"]] = {"offered": now, "agenda": oid, "agenda_status": st, "to": "customer" if t is dem else "provider",
                         "channel": ch}
         done.append(m["id"])
@@ -498,6 +501,30 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None):
     if attach and to_income is None:
         _attach(attach, now)
     return done
+
+
+def _hold(oid):
+    """12-22: until the app runs the agenda that words a match per side, a new match item waits (status lead_hold_match)"""
+    import kino_income as KI
+
+    def f(d):
+        o = d["opps"].get(oid)
+        if o and o.get("status") == "lead_act":
+            o["status"] = "lead_hold_match"
+    KI._mut(f)
+
+
+def release_held():
+    import kino_income as KI
+    n = []
+
+    def f(d):
+        for o in d["opps"].values():
+            if o.get("status") == "lead_hold_match":
+                o["status"] = "lead_act"
+                n.append(o["id"])
+    KI._mut(f)
+    return n
 
 
 def _mark(oid, info):
