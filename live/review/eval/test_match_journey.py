@@ -71,4 +71,15 @@ F = M.funnel(now + 200, S, opps={"o_ans": {"status": "answered"}}, deals={"deal-
 check("funnel: every stage present", len(F["stages"]) == 9 and "5 reply" in F["stages"])
 check("funnel: the paid deal shows as money received", F["stages"]["8 money received"]["out"] == 1)
 check("funnel: the customer-side offer waits at eligibility, and is named", F["stages"]["3 eligibility + door (before any offer)"]["waiting"] >= 1 and F["bottleneck"])
+
+# ---- a member's "I find you clients" card unanswered 2+ days -> one row on his agenda (temp store)
+import kino_fb as KFb
+FS = os.path.join(tempfile.mkdtemp(), "fb.json")
+json.dump({"clients": {"m_a": {"consent": "asked", "card": "c1", "brief_t": now - 3 * D},
+                       "m_b": {"consent": "asked", "card": "c2", "brief_t": now - 1 * D},
+                       "m_c": {"consent": "yes", "card": "c3", "brief_t": now - 9 * D}}}, open(FS, "w"))
+KFb.STORE = FS
+keys = [r["key"] for r in KA.items(now)[0]]
+check("unanswered client-finding offer after 2 days -> on his agenda; not before, not after a yes",
+      "fbconsent:m_a" in keys and "fbconsent:m_b" not in keys and "fbconsent:m_c" not in keys)
 print("\n%d ok, %d failed" % (ok, fail))

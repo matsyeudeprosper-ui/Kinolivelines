@@ -226,6 +226,18 @@ def items(now=None):
                      "brk:%s:%s:%s" % (dl["id"], dl.get("status"), stale))
         except Exception as e:
             blind.append("deal book (%s)" % str(e)[:60])
+        try:                               # 12-22 night (owner): a member's "I find you clients" card left unanswered -
+            import kino_fb as KFb           # nothing reminded him; once, after 2 days, in his own words when it fits
+            for uid_, c_ in (json.load(open(KFb.STORE, encoding="utf-8")).get("clients") or {}).items():
+                t_ = float(c_.get("asked_t") or c_.get("brief_t") or 0)
+                if c_.get("consent") == "asked" and t_ and now - t_ >= 2 * 86400:
+                    _row(R, "customer", "%s: your offer to find them clients is still unanswered" % uid_, t_,
+                         "you offered %s ago; they have not said yes or no" % _ago(t_, now),
+                         "when it fits your talk with them, bring it up once in your own words (what it would bring "
+                         "them, that they choose); if they say no or stay silent after that, leave it", True,
+                         "fbconsent:" + uid_, "fbconsent:%s" % c_.get("card"))
+        except Exception as e:
+            blind.append("facebook clients (%s)" % str(e)[:60])
         _ol = KI.owner_leads(5)
         if _ol:                            # 2026-12-09 gap: owner_leads() was read by nothing - leads only Matsy can take
             _row(R, "owner", "%d lead(s) only Matsy can take: %s" % (len(_ol), "; ".join(str(o.get("title") or "")[:50] for o in _ol[:3])),
