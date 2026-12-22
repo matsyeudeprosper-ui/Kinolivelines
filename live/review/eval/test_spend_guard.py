@@ -38,7 +38,10 @@ def worker(tmp, n, q):
 def main():
     tmp = tempfile.mkdtemp()
     C = {"promise_usd_day": 0.0, "edu_usd_day": 0.0, "planner_usd_day": 0.0, "cash_usd_day": 1.0, "total_usd_day": 30.0, "talk_reserve_usd": 10.0, "analysers_usd_day": 5.0, "inner_usd_day": 8.0,
-         "desk_usd_day": 5.0}
+         "desk_usd_day": 5.0,
+         # 12-22: the learn (12-18) and demand (12-18) shares are taken OUT of inner; unset they fell back to their defaults
+         # (1.5 + 1.0) and the race test saw 5 grants, not 8 - a stale fixture, not a race (same 5 on every run)
+         "learn_usd_day": 0.0, "demand_usd_day": 0.0}
     SG = setup(tmp, C)
 
     check("lane: kino_one:turn on a member log = talk", SG.lane_of("kino_one:turn", "anna_1733550000000.log") == "talk")

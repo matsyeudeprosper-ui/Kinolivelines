@@ -381,7 +381,10 @@ def round_(now=None, brain=None, opener=None, store=None):
             import importlib
             import kino_match as KMt
             KMt = importlib.reload(KMt)
-            R["match"] = KMt.round_(now)
+            if KMt.loop_alive(now):                          # 12-22 night: its own 24/7 loop runs it (woken by arrivals)
+                R["match"] = "own loop"
+            else:                                            # recovery: that loop is not beating -> run it here as before
+                R["match"] = KMt.round_(now)
             rel = KMt.publish(now=now)
             if rel:
                 import kino_coordination as KCo

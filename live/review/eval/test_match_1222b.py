@@ -325,5 +325,50 @@ check("lead intake reads it like a teammate's radar (then his own reading + cont
       and pp["url"].endswith("need-logo-1") and "anyone design logos" in pp["text"])
 check("answers loop: the provider's ask is marked answered", M.load(S)["asks"]["k3"].get("answered"))
 
+# ---------------------------------------------------------------- 12-22 night: retired matches still meet the send gate
+pf2 = prof("https://bsky.test/free")
+seed([], [pf2, sup])
+M._mut(lambda d: d.setdefault("retired", {}).update({"r1": {"id": "r1", "demand": pf2["id"], "supply": sup["id"], "offered": now,
+       "to": "customer", "channel": "email", "contact": "old@shop.test", "retired": {"t": now}}}), S)
+check("retired match: its draft email is blocked at the gate", "retired" in M.send_block(addr="old@shop.test", now=now, path=S, leads=leads))
+check("retired match: its draft comment is blocked at the gate", "retired" in M.send_block(url="https://bsky.test/free", now=now, path=S, leads=leads))
+check("retired match: still counts as a matchmaking customer (first-comment rules)", M.is_match_customer("https://bsky.test/free", S))
+
+# ---------------------------------------------------------------- 12-22 night: woken by arrivals, not by the clock only
+runs = []
+fake_run = lambda now_, path=None: runs.append(now_) or {}
+for f in (S + ".wake.json",):
+    if os.path.exists(f): os.remove(f)
+w1 = M.wake(now, S, run=fake_run)
+check("wake: first look runs a round", w1 and len(runs) == 1)
+M._mut(lambda d: [p_.update(state="read") for p_ in d["profiles"].values()], S)
+w0a = M.wake(now + 60, S, run=fake_run); w0 = M.wake(now + 120, S, run=fake_run)
+check("wake: nothing new, no backlog, before the floor -> stays asleep", w0a == w0 == "" and len(runs) == 1)
+M._mut(lambda d: d["profiles"].update({"pz": dict(prof("https://bsky.test/ok"), id="pz", state="unread")}), S)
+w2 = M.wake(now + 180, S, run=fake_run)
+check("wake: a new profile arrived -> round at once", w2.startswith("new:") and "profiles" in w2 and len(runs) == 2)
+w3 = M.wake(now + 240, S, run=fake_run)
+check("wake: unread backlog waits the backlog pace (5 min), not the 15-min floor", w3 == "")
+w4 = M.wake(now + 180 + M.WAKE_BACKLOG_S, S, run=fake_run)
+check("wake: backlog -> round after 5 min", w4.startswith("backlog"))
+
+# ---------------------------------------------------------------- 12-22 night: its own protected allocation
+import kino_spend_guard as G
+check("spend: matchmaking calls are their own part of the demand lane", G.lane_of("kino_match:_ask") == "demand" and G.demand_part("kino_match:_ask") == "match"
+      and G.demand_part("kino_match:_ctx_brain") == "match" and G.demand_part("kino_demand:_ask") == "hunt")
+check("spend: the match part has its own ceiling", ("demand_match_usd_day", 5.0) in G._applies("demand", "plan", "match")
+      and not any(k == "demand_match_usd_day" for k, _ in G._applies("demand", "plan", "hunt")))
+import importlib.util as _iu
+_sp = _iu.spec_from_file_location("robot_warm_real", os.path.join(os.path.dirname(M.__file__), "robot_warm.py"))
+RW = _iu.module_from_spec(_sp); _sp.loader.exec_module(RW)
+_h = list(RW._HIST)
+t_ = time.time()
+RW._HIST[:] = [(t_, True, False, "work")] * RW.BG_MAX_PER_HOUR
+check("hour: other work filling the hour cannot block matchmaking", RW._budget_ok("kino_match_calls.log"))
+RW._HIST[:] = [(t_, True, False, "match")] * RW.BG_MATCH_RESERVE
+check("hour: matchmaking stops at its own slice", not RW._budget_ok("kino_match_calls.log"))
+check("hour: and its calls are not counted against hunt/work", RW._n_work(t_) == 0)
+RW._HIST[:] = _h
+
 print("\n%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

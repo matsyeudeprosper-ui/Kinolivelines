@@ -39,7 +39,7 @@ DEFAULT_CEILINGS = {
     "talk_reserve_usd": 20.0,    # the last 20 USD under total_usd_day are for members' replies only - engines stop before it
     "analysers_usd_day": 18.0,   # measured 12-07: 25 USD with the readers on Opus; ~13 expected after the tiering
     "inner_usd_day": 14.0,       # measured 12-07: 18.5 USD; ~11 expected after the tiering
-    "desk_usd_day": 20.0,        # measured 12-07: 19 USD; 30 d avg 9.8
+    "desk_usd_day": 15.0,        # 12-22 night: 5 of it moved to matchmaking (desk measured 7.7 USD in the last 24 h)        # measured 12-07: 19 USD; 30 d avg 9.8
     # 2026-12-08 (owner review, point 3: "Education must receive meaningful, protected capacity within the existing authorised
     # resources"; measured: 0 experiences - study only ran when the WHOLE day had room, and the day was full by 09:39 UTC).
     # Education's own share, TAKEN OUT of the inner lane (inner may use inner_usd_day minus this): no ceiling is raised.
@@ -56,14 +56,16 @@ DEFAULT_CEILINGS = {
     "learn_usd_day": 1.5,
     # 2026-12-18 (owner: "a protected $1/day plan-equivalent reading budget for the 48-hour demand acquisition test, within
     # our existing overall budget"): kino_demand reads public requests every 15 min - its own share, taken OUT of inner.
-    "demand_usd_day": 8.0,         # 12-18 owner: "go strong" - more reading so more leads are found (was 1)
+    "demand_usd_day": 13.0,        # 12-22 night: + the matchmaking part (5.0), taken from desk_usd_day (20 -> 15): rebalanced, no total raised         # 12-18 owner: "go strong" - more reading so more leads are found (was 1)
     # 2026-12-19 (owner: "Split please. And more budget to finding demand"): one activity of the hunt can no longer eat the
     # others' room (the search hunt + contact research spent 2.7 of 3.0 and the live stream stopped judging from 13:00 UTC).
     # Each part has its own ceiling inside demand_usd_day (= their sum, raised from 3.0). Which part = demand_part(caller).
     "demand_stream_usd_day": 2.5,      # the live Bluesky stream's judgement of its best posts
     "demand_hunt_usd_day": 2.5,        # the search hunt (plan, scan, qualify, context) - finding customers
     "demand_contacts_usd_day": 2.0,    # checking a lead's source page and finding its public contact
-    "demand_suppliers_usd_day": 1.0,   # supplier development: verifying suppliers, their terms and contacts
+    "demand_suppliers_usd_day": 1.0,
+    "demand_match_usd_day": 5.0,       # 12-22 night: matchmaking (read, match, context, research answers) - measured 0.93 USD/24 h
+                                       # while starved by the hourly quota; 5 = room for the 300-profile backlog + 24/7 rounds   # supplier development: verifying suppliers, their terms and contacts
     # 2026-12-18 (owner: "Answering leads should be highest priority right now. So allocate enough budget for it, dedicated
     # budget even so we are not interrupted at all"): the sittings where he answers a public request (agenda apply:) and
     # carries on with a lead who answered (lead:) - their own ceiling, NOT waiting for the day's total or the jobs room.
@@ -128,6 +130,9 @@ MEMORY = ("kino_commit:", "kino_said:", "kino_episodes:", "kino_life:story", "ki
 
 
 DEMAND_PARTS = (("stream", ("kino_jetstream:",)), ("suppliers", ("kino_suppliers:",)),
+                # 12-22 night (owner: "give matchmaking its own protected allocation ... hunting, matching, verification and
+                # commercial conversations cannot exhaust each other's"): it was booked as "hunt" and shared its 2.5 USD
+                ("match", ("kino_match:",)),
                 ("contacts", ("kino_contact_find:", "kino_partner_leads:", "kino_source_check:")))
 
 

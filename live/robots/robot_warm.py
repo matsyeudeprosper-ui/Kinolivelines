@@ -51,7 +51,7 @@ BG_HUNT_SHARE = 0.6             # 2026-12-16 (owner: "her jobs get postponed aga
                                 # measured 24 h: his own customer hunt 15 of the 27 USD of work, a client's jobs 3, and 90
                                 # sittings "quota full"): his self-chosen hunt (com:* sittings) stops at this share of the hour,
                                 # so the last part of every hour is kept for work a person is waiting for. Nothing is raised.
-BG_MATCH_RESERVE = 30           # 2026-12-22 (owner: "reserve sufficient processing capacity for commercial matchmaking"; measured
+BG_MATCH_RESERVE = 60           # 2026-12-22 (owner: "reserve sufficient processing capacity for commercial matchmaking"; measured
                                 # 12-22: 394 profiles waited while every matchmaking round was refused "hourly quota full" by his
                                 # inner life): matchmaking calls (log kino_match_calls.log) have their own slice of the hour - they
                                 # give way to people's work only, never wait behind inner life or the hunt. Its own day ceiling
@@ -327,7 +327,7 @@ def _budget_ok(log=None):
         # 2026-11-02 15:02 UTC (watch): the owner's own chat made 60 of the hour's 150 calls, so Kino's replies to his
         # robot switch and test result were refused 3x ("no answer"). The member's turns are exempt - now they also stop
         # eating the background's hourly quota. Failures still count from every call (they say the API is down).
-        n = sum(1 for h in _HIST if not h[2])
+        n = sum(1 for h in _HIST if not h[2] and not (len(h) > 3 and h[3] == "match"))
         fails = sum(1 for h in _HIST if not h[1] and now - h[0] < BG_FAIL_PAUSE[1])
     # 2026-12-15 (watch): six proactive test accounts filled the hour's background quota and a real client's own turns
     # were refused - a test account's background call stops at half the quota. 2026-12-16 (owner B pt3): his inner life
@@ -337,7 +337,9 @@ def _budget_ok(log=None):
     if _c == "match":
         with _LOCK:
             nm = sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2] and len(h) > 3 and h[3] == "match")
-        return nm < BG_MATCH_RESERVE and _n_work(now) < BG_MAX_PER_HOUR and fails < BG_FAIL_PAUSE[0]
+        # 12-22 night (owner: protected allocation): its own slice only - other work can no longer fill it, and it is
+        # not counted in theirs (_n_work / n leave "match" out); the failure pause still applies to everyone
+        return nm < BG_MATCH_RESERVE and fails < BG_FAIL_PAUSE[0]
     if _c == "hunt":
         return n < BG_MAX_PER_HOUR and _n_work(now) < cap and fails < BG_FAIL_PAUSE[0]
     if _c == "work":                         # 2026-12-18 (owner: "users will run back to where it can be done immediately";
@@ -359,7 +361,7 @@ def _n_work(now):
     inner life - psyche, mind, stream, ~200 calls an hour - filled the same count): the hunt's share is measured against
     work and hunt calls only, so it gives way to people's work, not to his own inner engines (they have their own cap)"""
     with _LOCK:
-        return sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2] and (h[3] if len(h) > 3 else "work") in ("work", "hunt", "match"))
+        return sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2] and (h[3] if len(h) > 3 else "work") in ("work", "hunt"))
 
 
 def call_class(log=None):

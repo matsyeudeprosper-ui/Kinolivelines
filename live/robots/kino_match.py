@@ -58,7 +58,7 @@ DOOR_RECHECK_S = 3600            # owner pt 3: a match with no permitted door is
 # the per-channel anti-spam limits stay where they are (kino_friends first words per day, mail guards, one item per person)
 CALLS_LOG = os.path.join(HERE, "kino_match_calls.log")   # robot_warm class "match": its own reserved slice of the hour
 CANCELLED = ("lead_skip", "dropped", "expired", "lead_stale", "declined", "gone", "rejected", "cancelled")
-CALLS_PER_DAY = 160              # model calls a day for this engine (reading + matching)
+CALLS_PER_DAY = 1500             # model calls a day for this engine (reading + matching)
 POOL_MAX = 40                    # other-side profiles shown to one matching call
 OWN_ACCOUNTS = ("bluesky", "mastodon")
 HOLD_FLAG = os.path.join(HERE, "kino_match_hold.flag")   # present = new agenda items wait (the app runs an older agenda)
@@ -262,7 +262,7 @@ def read_round(now, ask=None, path=None):
         _spend(1, now, path)
         t0 = time.time()
         try:
-            res = (ask or _ask)(READ_SYS, user)
+            res = (ask or (lambda s_, u_: _ask(s_, u_, model="haiku")))(READ_SYS, user)   # 12-22 night: routine reading = cheap model
         except Exception as e:
             _log("READ failed: %s" % str(e)[:150])
             res = None
@@ -765,7 +765,7 @@ def is_match_customer(url, path=None):
         d = load(path)
         ids = {x["id"] for x in d["profiles"].values() if x.get("url") == url and x.get("side") == "demand"}
         return bool(ids) and any(m.get("demand") in ids and m.get("offered") and m.get("to") == "customer"
-                                 for m in d["matches"].values())
+                                 for m in list(d["matches"].values()) + list((d.get("retired") or {}).values()))
     except Exception:
         return False
 
@@ -1050,7 +1050,11 @@ def send_block(url=None, addr=None, now=None, path=None, leads=None):
     P = d["profiles"]
     a = str(addr or "").strip().lower()
     rel = []
-    for m in d["matches"].values():
+    # 12-22 night (owner pt 3): a match retired by the re-judging leaves d["matches"] - a draft already written for it must
+    # still meet this gate, as a cancelled offer (else it would pass as "not a matchmaking contact")
+    _ret = [dict(m, cancelled=m.get("cancelled") or {"why": "retired: re-judged under the evidence rule"})
+            for m in (d.get("retired") or {}).values()]
+    for m in list(d["matches"].values()) + _ret:
         if not m.get("offered") or m.get("replied"):
             continue
         t = P.get(m["demand"] if m.get("to") == "customer" else m["supply"]) or {}
@@ -1365,3 +1369,94 @@ def round_(now=None, ask=None, path=None):
     if any(R.values()):
         _log("ROUND %s | %s" % (R, scoreboard(path, now)))
     return R
+
+
+# ---------------------------------------------------------------- 12-22 night (owner pt 3): 24/7, woken by what arrives
+# "New demand, new providers, new research evidence and incoming replies should wake the appropriate workflow." The demand
+# loop ran matchmaking once per 15-min round, AFTER the hunt, radar and contact research. Now its own loop looks every
+# minute at what feeds it; anything new -> a round at once. With profiles still unread it keeps going every 5 min; the
+# 15-min round is the floor. The radar round still runs it if this loop's heartbeat goes stale (recovery).
+WAKE = os.path.join(HERE, "kino_match_wake.json")
+WAKE_IDLE_S, WAKE_BACKLOG_S, WAKE_STALE_S = 900, 300, 900
+
+
+def _mt(p):
+    try:
+        return int(os.path.getmtime(p))
+    except Exception:
+        return 0
+
+
+def wake_sig(path=None):
+    """what feeds matchmaking, as one comparable fingerprint (cheap: file times, counts) -> (dict, unread)"""
+    d = load(path)
+    unread = sum(1 for x in d["profiles"].values() if x.get("state") == "unread")
+    if path:                                       # a test store: its own feeds only, never the live files
+        return {"profiles": len(d["profiles"]), "found": _mt(path + ".found.json")}, unread
+    sig = {"demand": _mt(os.path.join(HERE, "kino_demand.json")), "found": _mt(FOUND_LEADS),
+           "suppliers": _mt(os.path.join(HERE, "kino_suppliers.json"))}
+    try:
+        import kino_coordination as KCo
+        root = os.path.join(KCo._bridge(), KCo.ROOT, "messages")
+        sig["answers"] = sum(len(fs) for _, _, fs in os.walk(root))
+    except Exception:
+        sig["answers"] = -1
+    try:
+        import kino_income as KI
+        o = json.load(open(KI.STORE, encoding="utf-8")).get("opps") or {}
+        sig["replies"] = sum(1 for x in o.values() if "match" in (x.get("extra") or {}) and x.get("status") == "answered")
+    except Exception:
+        sig["replies"] = -1
+    sig["profiles"] = len(d["profiles"])
+    return sig, unread
+
+
+def wake(now=None, path=None, run=None):
+    """one look: run a round when something new arrived, the backlog is waiting, or the floor is reached -> why or "" """
+    now = now or time.time()
+    wf = (path + ".wake.json") if path else WAKE
+    try:
+        st = json.load(open(wf, encoding="utf-8"))
+    except Exception:
+        st = {}
+    sig, unread = wake_sig(path)
+    last = float(st.get("last") or 0)
+    old = st.get("sig") or {}
+    new = sorted(k for k in sig if old and sig[k] != old.get(k))
+    why = ("new: " + ",".join(new)) if new else "backlog %d unread" % unread if unread and now - last >= WAKE_BACKLOG_S \
+        else "floor" if now - last >= WAKE_IDLE_S else ""
+    st.update(beat=now, sig=sig)
+    if why:
+        st["last"] = now
+    tmp = wf + ".tmp"
+    json.dump(st, open(tmp, "w", encoding="utf-8"))
+    os.replace(tmp, wf)
+    if why:
+        R = (run or round_)(now, path=path) if run or path else round_(now)
+        if not path:
+            _log("WAKE %s -> %s" % (why, R))
+            try:
+                rel = publish(now=now)
+                if rel:
+                    import kino_coordination as KCo
+                    KCo.commit_push([rel], "radar: kino matchmaking scoreboard")
+            except Exception as e:
+                _log("publish: %s" % str(e)[:150])
+    return why
+
+
+def loop_alive(now=None):
+    """the wake loop looked in the last WAKE_STALE_S (else the radar round runs matchmaking itself)"""
+    try:
+        return (now or time.time()) - float(json.load(open(WAKE, encoding="utf-8")).get("beat") or 0) < WAKE_STALE_S
+    except Exception:
+        return False
+
+
+def loop(first_delay=90):
+    import importlib
+    import kino_state as KS
+
+    def go():
+        importlib.reload(__import__("kino_match")).wake()     # always today's rules, without a restart
+    KS.periodic("match_wake", 60, go, lane="operations", first_delay=first_delay)
