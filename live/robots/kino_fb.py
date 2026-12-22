@@ -834,7 +834,7 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
         if not c.get("house") and c.get("consent") != "yes":
             r = {"action": "wait", "text": "", "summary": "", "sent_as": "page", "photo": "", "channel": "comment", "track": "",
                  "stage": "", "research": "", "website": "", "recheck_days": None,
-                 "why": "fresh request for %s, but the member has not said yes yet" % (c.get("uid") or p),
+                 "why": "a request for the member, who has not said yes yet",
                  "hold": _hold(("the member has not said yes to being looked for (consent: %s)" % (c.get("consent") or "not asked"),
                                 "Kino reminds the member once; matchmaking looks for another provider for this request", 24))}
             r["hold"]["consent_hold"] = True
