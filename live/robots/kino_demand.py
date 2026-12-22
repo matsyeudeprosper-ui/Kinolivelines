@@ -37,6 +37,7 @@ SEARCH_MAX = 48                # searches a round (reading is free; the model's 
 PLAN_EVERY_S = 6 * 3600        # his model rewrites the search plan (time zones turn, markets learn)
 PLAN_MAX = 120                 # searches kept in the plan
 MASTO_HOSTS_MAX = 8            # fediverse servers read (any server his plan names, checked to be a public Mastodon API)
+FEW_REPLIES = 2                 # 12-22: a still-open post with this many answers or fewer is not taken yet
 HOT_S, WARM_S = 3600, 3 * 3600 # under 1 h = hot, under 3 h = warm
 DAY_S = 24 * 3600              # 12-19 (first rounds: 354 read, 2 under 3 h): a request under a day old with no answer yet is
                                # still open somewhere in the world - read last, after the hot and warm ones; older = cold
@@ -236,7 +237,7 @@ CTX_SYS = (
     "[{\"i\":1,\"genuine_buyer\":null,\"still_open\":null,\"contact_ok\":null,\"why\":\"\"}]")
 
 NONCOM = ("advice", "donation", "complaint", "wish", "joke", "job_ad", "news", "other")
-CLASSES = ("confirmed_hot", "confirmed_warm", "confirmed_open", "uncertain", "noncommercial", "rejected")
+CLASSES = ("confirmed_hot", "confirmed_warm", "confirmed_open", "provider", "uncertain", "noncommercial", "rejected")
 OUTREACH_UNCERTAIN = False     # 12-19 (owner): uncertain leads never trigger outreach for now - they are kept and counted
 RADAR_OUTREACH = False         # 12-19 (owner/Dot): a radar lead is never offered at judging time (no door he verified yet); since
                                # 12-19 eve (owner yes) kino_contact_find.release offers a confirmed HOT one once its door is verified
@@ -254,7 +255,9 @@ def classify(v, ctx=None, fresh="", channel="", contact=""):
     the context check said genuine buyer + still open + contact welcome. Anything missing or uncertain is never confirmed."""
     it, cp = str(v.get("intent") or ""), str(v.get("can_pay") or "unknown")
     if v.get("buyer") == "seller" or it == "sell":
-        return "rejected", "seller"
+        # 2026-12-22 (owner: "a provider can be our demand as well, we serve both sides"): kept as business, not thrown away -
+        # a possible supplier for a user's need, or someone who may want clients found (his judgement, shown to him)
+        return "provider", "offers their own services"
     if v.get("unresolved") is False:
         return "rejected", "already solved"
     if channel == "email" and not contact:
@@ -511,6 +514,10 @@ def _fresh_label(p, now):
         return "hot", age
     if age < WARM_S:
         return "warm", age
+    if age < 2 * DAY_S and p.get("open_board") and int(p.get("replies") or 0) <= FEW_REPLIES:
+        # 2026-12-22 (owner: "posted many hours ago but no comment or one comment - maybe the demand is still valid"): checked
+        # still open, almost no answers yet -> still warm for 2 days
+        return "warm", age
     if age < DAY_S and not int(p.get("replies") or 0):
         return "day", age                                  # no one answered it yet
     if p.get("open_board") and age < OPEN_JOB_S:
@@ -667,6 +674,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                           "text": str(p.get("text") or "")[:600], "posted": p.get("posted"), "found": now, "fresh": p["fresh"], "via": tag or "search",
                           "scan": s.get("level"), "seller": bool(s.get("seller")), "lang": p.get("lang") or "",
                           "qid": p.get("qid") or "", "channel": p.get("channel") or "",
+                          "replies": int(p.get("replies") or 0), "open_board": bool(p.get("open_board")),
                           "contact": p.get("contact") if p.get("channel") == "email" else None}
         if p.get("radar_by"):
             recs[p["url"]].update(radar_by=p["radar_by"], radar_url=p.get("radar_url") or p["url"],

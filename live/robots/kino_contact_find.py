@@ -367,7 +367,7 @@ def summary(leads, now=None):
 def releasable(r, now, g=None):
     """-> (channel, contact, note) when this lead may become ONE offer on his agenda, else None (see the module text)"""
     g = g or gates()
-    if not (RELEASE and g["release"]) or (r.get("klass") != "confirmed_hot" and not inter(r)) or r.get("qualified") \
+    if not (RELEASE and g["release"]) or (r.get("klass") not in ("confirmed_hot", "confirmed_warm") and not inter(r)) or r.get("qualified") \
             or r.get("opp") or r.get("released"):
         return None
     if r.get("via") == "radar" and not g["partner_release"]:
@@ -377,7 +377,8 @@ def releasable(r, now, g=None):
     # 2026-12-22 (gate audit, owner): age is the ORIGINAL post's, re-measured now - a lead found today on a post that is days
     # old, or one with no / a future date, is not released as a fresh request
     age = now - float(r.get("posted") or 0)
-    if not r.get("posted") or age < -300 or age > RELEASE_AGE_S:
+    few = r.get("open_board") and int(r.get("replies") or 0) <= 2   # 12-22 (owner): still open, almost no answers -> 2 days
+    if not r.get("posted") or age < -300 or age > (2 * RELEASE_AGE_S if few else RELEASE_AGE_S):
         return None
     rc = r.get("reach") or {}
     ch, det = rc.get("channel"), str(rc.get("detail") or "").strip()

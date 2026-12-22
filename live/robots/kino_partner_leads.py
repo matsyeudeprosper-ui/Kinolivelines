@@ -127,6 +127,11 @@ def to_post(by, x, get=None):
                                 for k, v in x.items() if k not in ("exact_request", "text")}}
     p["claimed_date"] = str(x.get("published_at") or x.get("posted") or "")[:40]
     p["claimed_contact"] = contact[:200]
+    try:
+        n = x.get("comment_count") if x.get("comment_count") is not None else x.get("comments")
+        p["replies"] = int(n) if n is not None else 0
+    except Exception:
+        pass
     if str(x.get("priority") or "").upper() == "STILL_OPEN" or x.get("open_evidence"):
         p["open_board"] = True                     # a radar that checked it is still open: kept up to 3 days
     return p
@@ -230,6 +235,12 @@ def _due(p, led, now):
     sc = r.get("source_check") or {}
     if sc.get("status") == "unread":
         return True                                  # 12-19: his reading was refused (hour full of people's work) - next round
+    if sc.get("status") in ("blocked", "error") and r.get("klass") == "uncertain":
+        import kino_source_check as SC               # 12-22 (owner): a teammate who re-checked a page he cannot open -> at once
+        for ev in (p.get("radar_evidence") or {}).values():
+            t = SC._ts((ev or {}).get("verified_at")) if isinstance(ev, dict) else None
+            if t and t > float(sc.get("at") or 0) and now - t <= SC.TEAM_FRESH_S:
+                return True
     return (sc.get("status") in ("blocked", "error", "unread") and int(sc.get("tries") or 1) < RECHECK_TRIES
             and now - float(sc.get("at") or 0) > RECHECK_S)
 

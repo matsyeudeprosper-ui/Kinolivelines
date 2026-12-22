@@ -65,5 +65,38 @@ nt = json.load(open(due))["t"]
 t("next run no sooner than 5 min after the last", abs(nt + KD.EVERY_S - (now - 60 + 300)) < 1)
 json.dump({"t": now - 3600}, open(due, "w")); radar(["u3"])
 t("already due -> left alone", KC.wake_radar(d, now, sig, due) is False and json.load(open(due))["t"] == now - 3600)
+# --- 12-22 owner: Muse's fresh reading of a login page, few replies = still warm, providers kept, refreshed leads re-checked
+import datetime, kino_source_check as SC, kino_partner_leads as PL
+iso = lambda ts: datetime.datetime.utcfromtimestamp(ts).strftime("%Y-%m-%dT%H:%M:%SZ")   # noqa: E731
+def fbp(ver_age, pub_age, comments=1, prio="STILL_OPEN"):
+    return {"url": "https://fb.example/p1", "text": "Looking for a video editor, email me", "radar_evidence": {"muse": {
+        "verified_at": iso(now - ver_age), "published_at": iso(now - pub_age), "comment_count": comments, "priority": prio,
+        "open_evidence": "1 comment"}}}
+SC.fetch, _f = (lambda u, o=None: {"status": "blocked", "why": "login"}), SC.fetch
+rd, se = SC.check([fbp(600, 6 * 3600)], now=now)
+t("login page + Muse read it 10 min ago -> judged on her copy", len(rd) == 1 and not se and rd[0]["source_check"]["status"] == "teammate_verified"
+  and rd[0]["source_check"]["by"] == "muse" and rd[0]["replies"] == 1 and abs(rd[0]["posted"] - (now - 6 * 3600)) < 2)
+rd, se = SC.check([fbp(3600, 6 * 3600)], now=now)
+t("her reading 1 h old -> uncertain, told to ask her again", not rd and se and "ask them for a fresh one" in se[0][2])
+rd, se = SC.check([fbp(600, 6 * 3600, prio="CLOSED")], now=now)
+t("she saw it closed -> not open", rd and rd[0]["open_board"] is False)
+SC.fetch = _f
+t("6 h old, still open, 1 comment -> warm", KD._fresh_label({"posted": now - 6 * 3600, "open_board": True, "replies": 1}, now)[0] == "warm")
+t("27 h old, still open, 0 comment -> warm", KD._fresh_label({"posted": now - 27 * 3600, "open_board": True, "replies": 0}, now)[0] == "warm")
+t("6 h old, still open, 8 comments -> not warm", KD._fresh_label({"posted": now - 6 * 3600, "open_board": True, "replies": 8}, now)[0] != "warm")
+t("3 days old -> not warm", KD._fresh_label({"posted": now - 72 * 3600, "open_board": True, "replies": 0}, now)[0] != "warm")
+t("a seller -> provider, not rejected", KD.classify({"buyer": "seller", "intent": "sell"})[0] == "provider")
+hl = KC._needs_help({"a": {"via": "radar", "klass": "uncertain", "found": now - 60, "radar_by": ["muse"], "text": "x",
+                           "source_check": {"status": "blocked"}},
+                     "b": {"klass": "provider", "found": now - 60, "text": "I edit videos"}}, now)
+t("Kino sees: ask Muse for the details + a provider as business", len(hl) == 2 and "Ask muse" in hl[0]["need"] and "PROVIDER" in hl[1]["need"])
+led = {"https://fb.example/p1": {"klass": "uncertain", "source_check": {"status": "blocked", "at": now - 3600, "tries": 1}}}
+t("Muse re-sent it freshly checked -> re-checked at once", PL._due(fbp(120, 6 * 3600), led, now) is True)
+t("not re-sent -> waits its retry", PL._due(fbp(5000, 6 * 3600), led, now) is False)
+w = {"klass": "confirmed_warm", "via": "search", "found": now - 60, "posted": now - 30 * 3600, "open_board": True, "replies": 1,
+     "reach": {"state": "contactable"}}
+_g = {"release": True, "partner_release": True, "off_board_with_email": False}
+t("warm 30 h old still open: age gate allows 2 days", CF.releasable(dict(w, posted=now - 50 * 3600), now, _g) is None
+  and not (now - w["posted"] > 2 * CF.RELEASE_AGE_S))
 print("%d/%d" % (ok, ok + bad))
 sys.exit(1 if bad else 0)

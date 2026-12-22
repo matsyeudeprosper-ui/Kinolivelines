@@ -177,7 +177,7 @@ got = {p["url"]: p for p, v in offers}
 check("release: at most 5 new contacts a day", r1["released"] == 5 and len(offers) == 5)
 check("release: a job board's client is never reached off the board (off_board_ok False / unknown)",
       not any(u in got for u in ("https://r.example/board", "https://r.example/unknown")))
-check("release: warm, a form, a stale lead never released", not any(u in got for u in ("https://r.example/warm",
+check("release: a form and a stale lead never released (warm may go since 12-22, owner)", not any(u in got for u in (
       "https://r.example/form", "https://r.example/old")))
 check("release: an old 'contactable' mark on a radar's own email is re-checked and refused",
       "https://r.example/stale" not in [p["url"] for p, v in offers])
@@ -190,7 +190,7 @@ _age, CF.RELEASE_AGE_S = CF.RELEASE_AGE_S, 3 * 86400    # 12-22: the day cap rol
 CF.release(now=NOW + 25 * 3600 - 86400 + 86400, store=S3, to_income=inc)
 CF.RELEASE_AGE_S = _age
 allu = [p["url"] for p, v in offers]
-check("release: next day the rest go, each lead offered once only", len(allu) == len(set(allu)) == 8
+check("release: next day the rest go, each lead offered once only", len(allu) == len(set(allu)) == 9   # 12-22: + the warm one (owner)
       and "https://r.example/stale" not in allu)
 got = {p["url"]: p for p, v in offers}
 check("release: a public reply where he has an account -> bsky_reply; an email printed on the page -> email",

@@ -323,6 +323,44 @@ def _ts(s):
         return None
 
 
+TEAM_FRESH_S = 30 * 60          # 12-22 (owner): a teammate's check of a page he cannot open counts while this fresh
+
+
+def _int(v):
+    try:
+        return int(v)
+    except Exception:
+        return None
+
+
+def teammate_view(p, now):
+    """2026-12-22 (owner: "Kino may ask Muse to send him all the details needed to decide"): a page behind a login (Facebook
+    groups) that a teammate read within TEAM_FRESH_S, with the exact words and the post date -> the source check, marked as
+    THEIR reading (never his). None when their check is older, or the words or the date are missing."""
+    for by, ev in (p.get("radar_evidence") or {}).items():
+        if not isinstance(ev, dict):
+            continue
+        t, pub = _ts(ev.get("verified_at")), _ts(ev.get("published_at"))
+        if not t or not pub or not str(p.get("text") or "").strip() or not (-300 <= now - t <= TEAM_FRESH_S):
+            continue
+        p["posted"] = pub
+        n = _int(ev.get("comment_count") if ev.get("comment_count") is not None else ev.get("comments"))
+        if n is not None:
+            p["replies"] = n
+        closed = ev.get("closed") is True or str(ev.get("priority") or "").upper() == "CLOSED"
+        p["open_board"] = not closed and (str(ev.get("priority") or "").upper() == "STILL_OPEN" or bool(ev.get("open_evidence")))
+        sc = {"status": "teammate_verified", "by": by, "verified_at": t, "visible": True, "found": True,
+              "published": ev.get("published_at"), "date_verified": True, "still_open": not closed,
+              "contact_method": "", "contact_detail": str(ev.get("permitted_contact") or "")[:200], "contact_ok": None,
+              "why": "page behind a login; %s read it %d min ago (%s)" % (by, max(0, now - t) // 60, str(ev.get("open_evidence") or "")[:120])}
+        p["_ctx"] = {"name": str(ev.get("requester") or p.get("who") or "?")[:80], "bio": "", "followers": None, "posts": None,
+                     "recent": [], "replies": [], "closed": closed, "page": "(read by %s, not by you) %s" % (by, p["text"][:2000]),
+                     "source_check": {k: sc[k] for k in ("still_open", "contact_method", "contact_ok", "why")}}
+        p["source_check"] = sc
+        return sc
+    return None
+
+
 def check(posts, brain=None, opener=None, now=None):
     """radar posts -> (ready, settled). ready: posts updated from their source, for his hunt. settled: [(post, klass, why,
     source_check)] that need no further judgement (blocked -> uncertain, gone / not found -> rejected)."""
@@ -335,7 +373,14 @@ def check(posts, brain=None, opener=None, now=None):
         if f["status"] == "gone":
             settled.append((p, "rejected", "removed at the source (%s)" % (f.get("why") or f.get("code")), sc))
         elif f["status"] != "ok":
-            settled.append((p, "uncertain", "not verified: source not accessible (%s)" % (f.get("why") or f["status"]), sc))
+            tm = teammate_view(p, now)
+            if tm:                                         # 2026-12-22 (owner yes): a login page he cannot open, read by the
+                sc.update(tm)                              # teammate minutes ago - his judgement reads THEIR fresh copy
+                ready.append(p)
+            else:
+                settled.append((p, "uncertain", "not verified: source not accessible (%s)%s" % (
+                    f.get("why") or f["status"], " - the teammate's own check is older than %d min: ask them for a fresh one"
+                    % (TEAM_FRESH_S // 60) if p.get("radar_evidence") else ""), sc))
     if not ok:
         return ready, settled
     claims = [dict(text=p.get("text"), radar_by=p.get("radar_by"), claimed_date=p.get("claimed_date"), claimed_author=p.get("who"),

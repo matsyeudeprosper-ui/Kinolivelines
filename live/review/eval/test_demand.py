@@ -229,7 +229,7 @@ for it in ("donation", "joke", "complaint", "wish", "advice"):
     R, rec, gi, cc, st, u = run({"intent": it, "asks": True, "can_pay": "unknown"}, name="it_" + it)
     check("intent %s -> noncommercial, no context check, nothing sent" % it, rec["klass"] == "noncommercial" and not gi and not cc)
 R, rec, gi, cc, st, u = run({"intent": "sell", "asks": True, "can_pay": "yes"}, name="sell")
-check("a seller dressed as a request -> rejected", rec["klass"] == "rejected" and not gi)
+check("a seller -> kept as a provider (owner 12-22: both sides), never offered as a buyer", rec["klass"] == "provider" and not gi and not rec.get("qualified"))
 R, rec, gi, cc, st, u = run({"intent": "free_help", "asks": True, "can_pay": "unknown"}, name="free")
 check("a service match without a sign of paying -> uncertain, kept but never on his agenda, no door opened",
       rec["klass"] == "uncertain" and not gi and not rec["qualified"] and KD.asked_lead(u, st) is None and R["classes"] == {"uncertain": 1})

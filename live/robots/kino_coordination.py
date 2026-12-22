@@ -583,6 +583,20 @@ def _needs_help(leads, now):
         elif im.get("viable") and rc.get("state") == "unreachable":
             out.append({"lead_id": r.get("radar_url") or u, "need": "intermediary work, but no authorised way to reach the "
                         "buyer found - a buyer contact first (no supplier research before that)", "by": r.get("radar_by") or "him"})
+        elif r.get("via") == "radar" and r.get("klass") == "uncertain" and \
+                (r.get("source_check") or {}).get("status") in ("blocked", "error") and now - float(r.get("found") or 0) < 2 * 86400:
+            # 2026-12-22 (owner: "Kino may ask Muse to send him any information, all details needed to make a decision"): a page
+            # he cannot open (login) - the teammate can re-read it now; their fresh reading (under 30 min) is judged at once
+            out.append({"lead_id": r.get("radar_url") or u, "need": "you cannot open this page (login). Ask %s to re-read it now "
+                        "and resend it in the leads file with everything you need to decide: exact words, post date, verified_at, "
+                        "comment_count, closed or not, the contact the post itself allows" % "/".join(r.get("radar_by") or ["them"]),
+                        "said": str(r.get("text") or "")[:200], "by": r.get("radar_by") or "him"})
+        elif r.get("klass") == "provider" and now - float(r.get("found") or 0) < 2 * 86400:
+            # 2026-12-22 (owner: "a provider can be our demand as well, we serve both sides"): someone offering a service -
+            # a possible supplier for a user's need, or someone who may want customers found; your judgement
+            out.append({"lead_id": r.get("radar_url") or u, "need": "a PROVIDER (offers their own service) - business on the "
+                        "other side: a supplier for someone's need, or a person who may want clients found",
+                        "said": str(r.get("text") or "")[:200], "by": r.get("radar_by") or "him"})
     return out[-12:]
 
 
