@@ -466,6 +466,18 @@ r = KF._decide(dict(E1, state="REPLIED", replies=[{"text": "oui ca m'interesse"}
 check("once they answered: link offered and price allowed, no rewrite", len(CALLS) - n0 == 1 and r["action"] == "follow_up"
       and "kinochat?k=Tfg1" in CALLS[-1][1])
 
+# 12-23 (owner pt 3): a void order goes out without its text; one standing order per entry; a void send is caught
+O = [{"id": "o1", "entry": "e1", "action": "reply", "text": "old text", "void": True},
+     {"id": "o2", "entry": "e1", "action": "reply", "text": "new text", "replaces": "o1"},
+     {"id": "o3", "entry": "e2", "action": "reply", "text": "other"}]
+X = [KF._export_order(o) for o in O]
+check("void order exported without its text", "text" not in X[0] and X[0]["void"] is True and X[1]["text"] == "new text")
+check("standing = the latest valid order per entry", KF.standing_orders(O) == {"e1": "o2", "e2": "o3"})
+check("a send logged on a void order is caught",
+      KF.void_sends(O, [{"id": "e1", "kino_order": "o1", "sent_at": "x"}, {"id": "e2", "kino_order": "o3", "sent_at": "x"}])
+      == [("e1", "o1")])
+check("a held (unsent) void order is not a void send", KF.void_sends(O, [{"id": "e1", "kino_order": "o1"}]) == [])
+
 # lane: his Facebook talk is the leads share
 import kino_spend_guard as SG
 check("lane: kino_fb = leads", SG.lane_of("kino_fb:_ask", "kino_fb.log") == "leads")

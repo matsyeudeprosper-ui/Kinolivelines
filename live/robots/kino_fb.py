@@ -436,6 +436,31 @@ Answer ONLY JSON: {"action": "reply|follow_up|propose|close_won|close_lost|wait"
 "blocker": "if wait: what concretely blocks", "next": "if wait: the next concrete action and who does it", "review_hours": 24}"""
 
 
+def _export_order(o):
+    """2026-12-23 (owner: "every executor must revalidate the latest order immediately before publishing"): a void order goes
+    out WITHOUT its text, so a stale copy of it cannot be posted by anyone"""
+    if not o.get("void"):
+        return o
+    return {k: o.get(k) for k in ("id", "entry", "action", "replaces", "at", "void", "void_why") if o.get(k) not in (None, "")}
+
+
+def standing_orders(orders):
+    """entry -> the one order that may be posted now (the latest text order not void and not replaced)"""
+    gone = {o.get("replaces") for o in orders if o.get("replaces")}
+    out = {}
+    for o in orders:
+        if o.get("text") and not o.get("void") and o.get("id") not in gone:
+            out[str(o.get("entry"))] = o.get("id")
+    return out
+
+
+def void_sends(orders, entries):
+    """Muse logged a send against an order that was void or replaced -> [(entry, order)] (watched, told to Kino)"""
+    bad = {o.get("id") for o in orders if o.get("void")} | {o.get("replaces") for o in orders if o.get("replaces")}
+    return [(str(e.get("id")), str(e.get("kino_order"))) for e in entries
+            if (e.get("sent_at") or e.get("exact_text_sent")) and str(e.get("kino_order") or "") in bad]
+
+
 def _open_orders(orders, entry):
     """his text orders for this entry that Muse has not logged as sent and that nothing replaced"""
     eid = entry.get("id")
@@ -873,7 +898,13 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
     if (d.get("clients", {}).get(HOUSE) or {}).get("business"):
         absorb(now, path)                                      # research about businesses came back -> judged again below
     d = load(path)
-    for e in _muse_entries(repo):                              # 2. each prospect where the next move is his
+    ents = list(_muse_entries(repo))
+    for eid_, oid_ in void_sends(d["orders"], ents):           # 12-23 (owner): a void order published is a defect, never silent
+        if oid_ not in (d.get("void_sent") or {}):
+            _log("VOID_SENT %s order %s was posted after it was void/replaced - executor must revalidate" % (eid_, oid_))
+            _mut(lambda x, eid_=eid_, oid_=oid_: x.setdefault("void_sent", {}).update({oid_: {"entry": eid_, "t": now}}), path)
+    d = load(path)
+    for e in ents:                                             # 2. each prospect where the next move is his
         if n >= DECIDE_MAX:
             break
         eid, act = str(e["id"]), str(e.get("last_activity_at") or e.get("sent_at") or "")
@@ -1036,7 +1067,10 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                                 "file (exact_text_sent, sent_at, state SENT) with kino_order=<id>. photo (when not empty) = the public picture "
                                 "to attach from the business's public page. close_* and wait orders carry no text: wait = "
                                 "nothing is sent, 'why' is my reason (a new fact from you may change it). close_* orders: "
-                                "set the state. replaces=<id>: that older order is void, never send it (void=true marks it). Owner's go: see kino-fb brief message.", "orders": d["orders"][-200:]}),
+                                "set the state. replaces=<id>: that older order is void, never send it (void=true marks it). Owner's go: see kino-fb brief message. "
+                                "12-23 (owner): IMMEDIATELY BEFORE PUBLISHING, pull and re-read this file: post only the order "
+                                "named in standing[entry]; a void order has no text and is never sent.",
+                                "standing": standing_orders(d["orders"]), "orders": [_export_order(o) for o in d["orders"][-200:]]}),
                       (PARTNERS, {"schema_version": 1, "written_by": "kino", "note": "Businesses met on Facebook that Kino keeps in "
                                   "his pipeline (public facts only): track customer|supplier|partner, stage investigating|watch|"
                                   "qualified|contact|agreed|not_a_fit. Do not log them again as new; a NEW public fact about one "

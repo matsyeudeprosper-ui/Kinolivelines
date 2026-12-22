@@ -525,6 +525,12 @@ def settle(e, pid, hint=""):
             ck2["status"] = "paid"
         rec["local"] = dict((ck2 or ck).get("local") or {})
         _save(e, d)
+    pem = str(((p.get("user") or {}).get("email")) or "").strip().lower()
+    if rec["status"] == "paid" and e != "sandbox" and pem and (rec["local"] or {}).get("uid"):
+        try:                                   # 12-23 (owner pt 4): the person who paid this chat's card = that chat account
+            __import__("kino_commerce").link_verified("chat:%s" % rec["local"]["uid"], "mail:" + pem, "Whop payment %s" % pid)
+        except Exception:
+            pass
     _book(e, old, hint)
     if old.get("status") == "paid" and not ON_PAID:      # 12-10: never silent again - a paid card with no hook = nothing starts
         _log("ON_PAID NOT WIRED in this process - payment %s for %s recorded but the chat/job was not told" % (pid, mid))

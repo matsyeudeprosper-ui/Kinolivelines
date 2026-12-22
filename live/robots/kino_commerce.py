@@ -137,9 +137,45 @@ def link(a, b, path=None):
                 for k in ("objections", "offers", "concessions", "preferences", "motives"):
                     pa[k] = ((pa.get(k) or []) + (pb.get(k) or []))[-LIST_MAX:]
                 pa["channels"] = sorted(set((pa.get("channels") or []) + (pb.get("channels") or [])))
+                for k in ("first_kino", "replied_t", "first"):
+                    v = [float(x[k]) for x in (pa, pb) if x.get(k)]
+                    if v:
+                        pa[k] = min(v)
+                pa["seq"] = int(pa.get("seq") or 0) + int(pb.get("seq") or 0) + 1
+                fk = pa.get("first_kino")
+                if fk and not pa.get("replied_t"):         # they may have answered him on the other channel
+                    pa["replied_t"] = min([x["t"] for x in pa["lines"] if x.get("who") == "them" and x["t"] >= fk] or [0]) or None
                 pa["dirty"] = True
         d["aliases"][rb] = ra
     _mut(f, path)
+
+
+# 2026-12-23 (owner pt 4: "connect cross-channel identity resolution to verified real-world identity events"): the channel
+# names the other modules use -> this book's keys. Only proven events call this: someone signed in through their OWN personal
+# chat link, a payment whose reference matched a deal / card, never a guess from a name.
+_CH = {"fb": "fb", "mailto": "mail", "mail": "mail", "email": "mail", "telegram": "tg", "tg": "tg", "whatsapp": "wa",
+       "wa": "wa", "chat": "chat", "kinochat": "chat", "lead": "lead", "bluesky": "bsky"}
+
+
+def key_from(channel_key):
+    """'mailto:a@b' / 'telegram:12' / 'fb:<entry>' -> this book's key, or ''"""
+    kind, _, ident = str(channel_key or "").partition(":")
+    k = _CH.get(kind.strip().lower())
+    return key_of(k, ident) if k and ident.strip() else ""
+
+
+def link_verified(a, b, why, path=None):
+    """two channel keys proven to be one person (why = the event) -> joined, logged; never raises"""
+    try:
+        ka, kb = key_from(a), key_from(b)
+        if not ka or not kb or ka == kb:
+            return False
+        link(ka, kb, path=path)
+        _log("LINK %s <- %s (%s)" % (ka[:60], kb[:60], str(why)[:80]))
+        return True
+    except Exception as e:
+        _log("LINK failed %s: %s" % (why, str(e)[:100]))
+        return False
 
 
 def _is_test(key):
@@ -518,6 +554,35 @@ STAGE_HINT = {
 }
 
 
+# 2026-12-23 (owner pt 6: "when a customer is ready, Kino must provide a concrete, executable next step and never invent
+# payment conditions or guarantees"): the ONLY ways a sale really closes today, per channel - the tools he actually has
+CLOSE_WAYS = {
+    "chat": "in Kino Chat: the price card '#prix <eur> | <what, scope agreed> | type <service>' - they pay it by card "
+            "(Whop) in the chat; the work starts when the payment is confirmed",
+    "email": "by email: the job's written offer -> their written yes (accept) -> 'paylink' gives the card link for exactly "
+             "that price (Whop), or for matchmaking: deal fee_agreed -> fee_link",
+    "facebook": "from Facebook: say it is settled in a private place - their own Kino Chat link (once they answered you) "
+                "where the price card is made; never a price or link in a first public word",
+    "other": "on Telegram, WhatsApp, Bluesky or elsewhere: their own Kino Chat link, where the price card is made and paid",
+    "matchmaking": "matchmaking: deal fee_agreed (amount, currency, basis) -> on_result: fee_link only after result_verified; "
+                   "upfront: fee_link now; pack_credit: no payment, one credit used; provider_pays: nothing asked from them",
+}
+CLOSE_RULE = ("THE NEXT STEP YOU GIVE must be one of these real ways, with what happens right after it and when. A payment "
+              "way, refund rule, guarantee, discount or deadline that is not here or in your terms does not exist: say you "
+              "will check and come back, never improvise one.")
+
+
+def close_ways(p, has_deal=False):
+    """the executable ways for this person's channels (facts, not wording)"""
+    ch = {str(c).lower() for c in (p.get("channels") or [])}
+    W = [CLOSE_WAYS[k] for k in ("chat", "email", "facebook") if k in ch or (k == "facebook" and "fb" in ch)]
+    if has_deal:
+        W.append(CLOSE_WAYS["matchmaking"])
+    if ch - {"chat", "email", "facebook", "fb"}:
+        W.append(CLOSE_WAYS["other"])
+    return W or [CLOSE_WAYS["other"]]
+
+
 def block(key, path=None, now=None, playbook=True):
     """the sale with this person, for any channel's reply prompt - facts and his own past moves, never a sentence for them"""
     now = now or time.time()
@@ -566,6 +631,12 @@ def block(key, path=None, now=None, playbook=True):
                 "%s ref %.0f EUR, floor %.0f EUR, room %.0f EUR" % (r["service"], r["ref_eur"], r["floor_eur"], r["max_concession_eur"])
                 for r in rooms))
         L.append("hint for this stage: " + STAGE_HINT.get(p.get("stage") or "cold", ""))
+        if (p.get("stage") or "cold") in ("interested", "negotiating", "ready"):
+            try:
+                hd = any(o["src"] == "deal" for o in offers_of(key, path))
+            except Exception:
+                hd = False
+            L.append("HOW THIS SALE CAN CLOSE (the only real ways): " + " | ".join(close_ways(p, hd)) + ". " + CLOSE_RULE)
     les = [x for x in d["lessons"] if x.get("lesson")][-3:]
     if les:
         L.append("what your real outcomes taught you: " + " | ".join("%s (%s)" % (x["lesson"], x.get("evidence") or "") for x in les))

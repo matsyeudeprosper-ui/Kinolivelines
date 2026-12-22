@@ -267,5 +267,38 @@ fn = C.funnel(path=PF, now=now)
 check("funnel: only the person who answered him is a conversation", fn["conversations"] == 1)
 check("funnel: their reply time kept", C.get(kb2, path=PF).get("replied_t") == now - 700 and not C.get(ka, path=PF).get("replied_t"))
 
+# 12-23 (owner pt 4): verified identity events join the person across channels
+PI = os.path.join(tmp, "kc_id.json")
+check("key_from maps the chat-link channels", C.key_from("mailto:A@Ex.test") == "mail:a@ex.test" and
+      C.key_from("telegram:42") == "tg:42" and C.key_from("fb:post-9") == "fb:post-9" and C.key_from("nonsense") == "")
+C.note("fb:post-9", "facebook", "them", "Qui connait un plombier ?", t=now - 900, path=PI)
+C.note("fb:post-9", "facebook", "kino", "Je peux aider.", t=now - 800, path=PI)
+C.note("chat:u-77", "chat", "them", "Bonjour, c'est moi du post plombier", t=now - 100, path=PI)
+check("link on a verified sign-in", C.link_verified("chat:u-77", "fb:post-9", "signed in through their own chat link", path=PI))
+pj = C.get("fb:post-9", path=PI)
+check("one person: both channels, all lines, his first word kept, they replied",
+      (pj["channels"] == ["chat", "facebook"] and len(pj["lines"]) == 3
+                                               and pj.get("first_kino") == now - 800 and pj.get("replied_t")))
+check("unknown channel is never linked", C.link_verified("chat:u-77", "nonsense", "x", path=PI) is False)
+
+# 12-23 (owner pt 6): a ready buyer is shown the real executable ways to close, never an invented one
+PK = os.path.join(tmp, "kc_close.json")
+kk2 = C.key_of("mail", "ready@example.test")
+C.note(kk2, "email", "kino", "Here is the offer", t=now - 300, path=PK)
+C.note(kk2, "email", "them", "OK how do I pay?", t=now - 200, path=PK)
+C.read_round(now=now, brain=lambda s, u: [{"i": 1, "stage": "ready"}], path=PK)
+bk = C.block(kk2, path=PK)
+check("ready: the real email way (accept -> paylink) shown", "HOW THIS SALE CAN CLOSE" in bk and "paylink" in bk)
+check("ready: never improvise a payment way or guarantee", "never improvise" in bk)
+check("ready on email only: no chat card way shown", "#prix" not in bk.split("HOW THIS SALE CAN CLOSE")[1].split("THE NEXT STEP")[0])
+kk3 = C.key_of("mail", "cold@example.test")
+C.note(kk3, "email", "them", "hello", t=now - 200, path=PK)
+check("cold: no closing ways pushed", "HOW THIS SALE CAN CLOSE" not in C.block(kk3, path=PK))
+
+# 12-23 (owner pt 8): the commercial mind has protected capacity, apart from matchmaking's share
+import kino_spend_guard as SG
+check("capacity: commerce books to the leads share, matchmaking keeps demand",
+      SG.lane_of("kino_commerce:_ask", "kino_commerce_calls.log") == "leads" and SG.lane_of("kino_match:_ask", "kino_match_calls.log") == "demand")
+
 print("%d ok, %d failed" % (ok, bad))
 sys.exit(1 if bad else 0)

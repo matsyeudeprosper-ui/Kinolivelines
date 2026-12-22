@@ -68,6 +68,10 @@ def claim(tok, uid):
         if key not in L:
             L.append(key)
             _sv(d)
+    try:                                   # 12-23 (owner pt 4): his commercial memory knows it is the same person too
+        __import__("kino_commerce").link_verified("chat:%s" % uid, key, "signed in through their own chat link")
+    except Exception:
+        pass
     try:                                   # one person, one memory: the friend he met on Bluesky/Telegram is this account too
         import kino_online as KO
         who = next((w for w, p in KO._load()["people"].items() if key in (p.get("also") or []) or w == key.split(":", 1)[-1]), None)

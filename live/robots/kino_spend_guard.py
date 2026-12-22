@@ -161,6 +161,10 @@ def lane_of(src="", tag="", job="", member=False):
         return "leads"             # 2026-12-18: answering leads - its own dedicated share (leads_usd_day)
     if job and job not in ("fairuse", "media"):
         return "jobs"
+    if src.startswith("kino_commerce:"):
+        return "leads"             # 2026-12-23 (owner pt 8: "sufficient protected model capacity without starving matchmaking"):
+                                   # reading a real person's sale was booked "inner" and refused when the day filled; it is
+                                   # the same work as answering leads (30 USD share, ~2 used/day) - never the matchmaking share
     if src.startswith("kino_fb:"):
         return "leads"             # 2026-12-20 (owner: Kino talks with Facebook prospects himself): answering a prospect = the leads share
     if src.startswith("kino_delegate:_fit_ask"):
