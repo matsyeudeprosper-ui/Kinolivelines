@@ -1380,6 +1380,99 @@ def publish(bridge=None, path=None, now=None):
     return "radar/kino-matches.json"
 
 
+# ---------------------------------------------------------------- 12-22 night (owner pt 4: "compare providers across permitted
+# sources, not only the register"). A fresh request where nobody fits: he searches the public web HIMSELF for businesses that do
+# exactly this work and serve that place. What he finds is only a CANDIDATE in his supplier registry: kino_suppliers reads the
+# business's own pages (public, robots.txt, no login) before it counts - then it enters matching like any verified provider and
+# every gate (eligibility, permitted door, fee rule) applies. Nothing here contacts anyone.
+HUNT_PER_ROUND = 2
+HUNT_PER_DAY = 20
+HUNT_TRIES = 2
+HUNT_AGAIN_S = 24 * 3600
+HUNT_Q_SYS = (
+    "You are Kino, a commercial intermediary. A real person or business asked for the service below and nobody you know fits. "
+    "Write the ONE web search that would find real businesses or independent professionals who do exactly this work and can "
+    "serve this place (or at a distance when the work allows it). Use the language people use in that place, and its usual "
+    "words for the trade. Answer ONLY JSON: {\"query\": \"...\", \"why\": \"short\"}")
+HUNT_PICK_SYS = (
+    "You are Kino. Below: one request, and real web search results. Pick at most 3 results that are clearly a business or an "
+    "independent professional's own page (not a directory listing, marketplace, article, job board or forum) and that show they "
+    "do THIS work and can serve this place. If none, pick none - never guess. Answer ONLY JSON: {\"picks\": [{\"name\": \"...\", "
+    "\"website\": \"exact url from the results\", \"services\": \"what the result shows they do\", \"coverage\": \"where they "
+    "serve, as shown, or unknown\", \"why\": \"what in the result shows the fit\"}]}")
+
+
+def hunt_round(now, path=None, ask=None, search=None, add=None, leads=None):
+    """fresh requests with no provider -> his own web search -> candidates for his supplier registry; -> list of profile ids"""
+    if path and (search is None or add is None):
+        return []                          # a test store never searches the real web nor writes the real registry
+    d = load(path)
+    hunted_today = sum(1 for p in d["profiles"].values() if now - float((p.get("hunt") or {}).get("t") or 0) < 86400)
+    if hunted_today >= HUNT_PER_DAY or _calls_left(d, now) <= 2:
+        return []
+    if leads is None and path is None:
+        import kino_demand as KD
+        leads = KD._j(None).get("leads") or {}
+    cand = []
+    for p in d["profiles"].values():
+        h = p.get("hunt") or {}
+        if p["side"] != "demand" or p.get("state") != "open" or p.get("closed") or not p.get("matched_at"):
+            continue
+        if (p.get("last_match") or {}).get("n") or (p.get("fresh") or "") not in ("hot", "warm", "warm_ext"):
+            continue
+        if int(h.get("tries") or 0) >= HUNT_TRIES or now - float(h.get("t") or 0) < HUNT_AGAIN_S:
+            continue
+        if p.get("src") == "lead" and leads is not None and eligible(p, leads, now)[0] is False:
+            continue
+        cand.append(p)
+    cand.sort(key=lambda p: (FRESH_RANK.get(p.get("fresh") or "", 3), -float(p.get("posted") or p.get("found") or 0)))
+    ask = ask or _ask
+    if search is None:
+        import kino_web as KW
+        search = KW.search
+    if add is None:
+        import kino_suppliers as KSu
+        add = KSu.add
+    done = []
+    for p in cand[:min(HUNT_PER_ROUND, HUNT_PER_DAY - hunted_today)]:
+        r = p.get("read") or {}
+        req = "Request: %s\nSector: %s\nPlace: %s (work at a distance: %s)\nBudget: %s %s\nTheir words: %s" % (
+            r.get("service") or "?", r.get("sector") or "?", _place(p), r.get("remote") or "?", r.get("amount") or "?",
+            r.get("currency") or "", " ".join(str(p.get("text") or "").split())[:500])
+        q = ask(HUNT_Q_SYS, req, model="haiku") if ask is _ask else ask(HUNT_Q_SYS, req)
+        query = str((q or {}).get("query") or "").strip()[:200]
+        res = []
+        if query:
+            try:
+                res = search(query, 8) or []
+            except Exception:
+                res = []
+        picks = []
+        if res:
+            pk = ask(HUNT_PICK_SYS, req + "\n\nSearch results:\n" + "\n".join(
+                "- %s | %s | %s" % (x.get("title"), x.get("url"), x.get("snippet")) for x in res[:8]))
+            urls = {x.get("url") for x in res}
+            picks = [x for x in ((pk or {}).get("picks") or []) if isinstance(x, dict) and x.get("website") in urls][:3]
+        added = 0
+        for x in picks:
+            if add({"name": str(x.get("name") or "")[:120], "website": x["website"], "services": x.get("services"),
+                    "coverage": x.get("coverage"), "lead_id": p["url"], "notes": "found by Kino for: %s (%s)" % (
+                        r.get("service") or "?", str(x.get("why") or "")[:200])}, by="kino", now=now):
+                added += 1
+        _spend(2 if res else 1, now, path)
+
+        def f(dd, pid_=p["id"], n=len(picks), a=added, qq=query):
+            o = dd["profiles"].get(pid_)
+            if o:
+                o["hunt"] = {"t": now, "tries": int((o.get("hunt") or {}).get("tries") or 0) + 1, "query": qq,
+                             "results": len(res), "picked": n, "new": a}
+        _mut(f, path)
+        if not path:
+            _log("HUNT %s | %s -> %d results, %d picked, %d new candidates" % (p["id"], query[:90], len(res), len(picks), added))
+        done.append(p["id"])
+    return done
+
+
 # --------------------------------------------------------------------------------------------- one round
 def round_(now=None, ask=None, path=None):
     """the demand loop calls this every round (reloaded live): intake -> read -> match -> offer -> ask -> track"""
@@ -1396,6 +1489,7 @@ def round_(now=None, ask=None, path=None):
         R["cancelled"] = len(reconcile(now, path))            # before any new offer: cancelled ones give their place back
         R["offered"] = len(offer_round(now, path))
         R["asked"] = len(ask_round(now, path))
+        R["hunted"] = len(hunt_round(now, path, None if ask is None else ask))
     if any(R.values()):
         _log("ROUND %s | %s" % (R, scoreboard(path, now)))
     return R

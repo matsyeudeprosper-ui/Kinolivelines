@@ -82,4 +82,31 @@ KFb.STORE = FS
 keys = [r["key"] for r in KA.items(now)[0]]
 check("unanswered client-finding offer after 2 days -> on his agenda; not before, not after a yes",
       "fbconsent:m_a" in keys and "fbconsent:m_b" not in keys and "fbconsent:m_c" not in keys)
+
+# ---- his own web search for providers (owner pt 4) - fake search/ask/registry, temp store
+H = os.path.join(tempfile.mkdtemp(), "h.json")
+M._mut(lambda d: d["profiles"].update({
+    "q1": {"id": "q1", "url": "https://bsky.test/q1", "side": "demand", "state": "open", "fresh": "hot", "matched_at": now - 60,
+           "last_match": {"n": 0}, "read": {"service": "wedding hair", "country": "FR", "city": "Lyon"}, "text": "need a hairdresser"},
+    "q2": {"id": "q2", "url": "https://bsky.test/q2", "side": "demand", "state": "open", "fresh": "hot", "matched_at": now - 60,
+           "last_match": {"n": 2}, "read": {}},
+    "q3": {"id": "q3", "url": "https://bsky.test/q3", "side": "demand", "state": "open", "fresh": "", "matched_at": now - 60,
+           "last_match": {"n": 0}, "read": {}}}), H)
+calls, added = [], []
+def fask(sy, u):
+    calls.append(sy)
+    if sy is M.HUNT_Q_SYS:
+        return {"query": "coiffeuse mariage Lyon"}
+    return {"picks": [{"name": "Salon A", "website": "https://salon-a.test", "services": "bridal hair", "why": "shows weddings"},
+                      {"name": "Made up", "website": "https://not-in-results.test"}]}
+fsearch = lambda q, n: [{"title": "Salon A", "url": "https://salon-a.test", "snippet": "coiffure mariage Lyon"}]
+fadd = lambda rec, by, now: added.append(rec) or True
+got = M.hunt_round(now, H, ask=fask, search=fsearch, add=fadd, leads={})
+check("hunt: only a fresh request with nobody fitting is searched", got == ["q1"])
+check("hunt: only results really returned by the search become candidates (no invented sites)",
+      [r["website"] for r in added] == ["https://salon-a.test"] and added[0]["lead_id"] == "https://bsky.test/q1")
+check("hunt: not again within a day", M.hunt_round(now + 60, H, ask=fask, search=fsearch, add=fadd, leads={}) == [])
+check("hunt: at most twice per request", M.hunt_round(now + 2 * D, H, ask=fask, search=fsearch, add=fadd, leads={}) == ["q1"]
+      and M.hunt_round(now + 4 * D, H, ask=fask, search=fsearch, add=fadd, leads={}) == [])
+check("hunt: a test store never touches the real web", M.hunt_round(now + 9 * D, H) == [])
 print("\n%d ok, %d failed" % (ok, fail))
