@@ -95,7 +95,17 @@ def member(person, path=None):
 
 
 # ------------------------------------------------------------------ 1. membership (their tap makes it real)
+def _is_test(uid):
+    try:
+        return bool(__import__("kino_state").is_test_uid(str(uid or "")))
+    except Exception:
+        return str(uid or "").startswith(("kctest", "probe", "evolve_probe", "lab_"))
+
+
 def propose_join(uid, offers, needs, show, contact="", path=None):
+    # 2026-12-22 (owner: every channel protected during tests; audit): a test account never enters what real members see
+    if _is_test(uid):
+        return {"err": "test account - the network is for real members only"}
     p = _person(uid)
     offers, needs, show, contact = _clean(offers), _clean(needs), _clean(show), _clean(contact, 160)
     if not p:
@@ -138,6 +148,8 @@ def leave(uid, path=None):
 # ------------------------------------------------------------------ 3. introductions (double opt-in)
 def propose_intro(uid, oid, comp="", path=None):
     """A (this person) asked for the introduction an opportunity found -> card for A, or {"err"}"""
+    if _is_test(uid):                     # 2026-12-22: no introduction to a real member from a test account
+        return {"err": "test account - no introductions"}
     p, comp = _person(uid), _clean(comp, 200)
 
     def f(d):

@@ -1080,6 +1080,37 @@ def health_start():
         threading.Thread(target=_health_loop, daemon=True).start()
 
 
+REST_LEAD_MAX = 30                   # 2026-12-22: free-backup calls a day for hot/warm leads while Claude is out
+REST_LEAD_F = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_rest_leads.json")
+_RL_LK = threading.Lock()
+
+
+def _rest_lead_take():
+    """one call from the day's rest-time lead allowance -> True, or False when it is used up"""
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    with _RL_LK:
+        try:
+            d = json.load(open(REST_LEAD_F, encoding="utf-8"))
+        except Exception:
+            d = {}
+        if d.get("day") != day:
+            d = {"day": day, "n": 0}
+        if int(d.get("n") or 0) >= REST_LEAD_MAX:
+            return False
+        d["n"] = int(d.get("n") or 0) + 1
+        try:
+            with open(REST_LEAD_F, "w", encoding="utf-8") as fh:
+                json.dump(d, fh)
+        except Exception:
+            pass
+        return True
+
+
+def lead_urgent(on=True):
+    """2026-12-22: this thread is judging / reaching a teammate's hot or warm lead (see _backup)"""
+    _TL.lead_urgent = bool(on)
+
+
 def any_backup_ok():
     """some backup answered its last probe (a brain is there even while Claude is out)"""
     return any((_HEALTH.get(n) or {}).get("ok") for n in PREFER)
@@ -1127,7 +1158,13 @@ def _backup(system, user, timeout=150, log=None, model="sonnet", on_text=None):
         # backups - no free / Ollama / other model writes or judges his code; none available = the lab waits
         chain = [(n, f) for n, f in chain if n in ("claude_api", "codex")] or \
                 [(n, _fn[n]) for n in ("claude_api", "codex")]
-    if not getattr(_TL, "code_only", False) and not getattr(_TL, "member", False):
+    if getattr(_TL, "lead_urgent", False) and not getattr(_TL, "member", False) and _rest_lead_take():
+        # 2026-12-22 (owner pt 5: "hot leads receive timely attention during rest periods without disrupting active customer
+        # conversations or exceeding budgets"): judging a teammate's HOT/WARM lead, or finding its door, may use the FREE
+        # backups only (Codex plan, Ollama, FreeLLM - never the paid APIs), at most REST_LEAD_MAX calls a day; every other
+        # background job still waits for Claude (12-15 rule)
+        chain = [(n, f) for n, f in chain if n in ("codex", "ollama", "free")]
+    elif not getattr(_TL, "code_only", False) and not getattr(_TL, "member", False):
         # 2026-12-15 (owner: "whenever the Claude subscription is not there, the fallback APIs can still take on, but it should
         # just not do any work"): background thinking, missions, hunts and posts wait for Claude itself; only the words to a
         # member who just wrote may go to a small backup (kino_one keeps those to light talk, no work)

@@ -394,11 +394,14 @@ def doorbell(msgs, send=None, rung_file=None):
 # --------------------------------------------------------------------------------------------- learning loop
 def category(r):
     kl, why = str(r.get("klass") or ""), str(r.get("klass_why") or "")
+    im = r.get("intermediary") or {}
+    if kl == "rejected" and why == "nothing he sells fits" and im.get("viable") is True:
+        kl = "confirmed_intermediary"                    # 12-22 (owner pt 1/6): workable in between - not a reject
     if kl.startswith("confirmed"):
         st = (r.get("reach") or {}).get("state")
         if r.get("income_status") == "lead_skip":
             return "profitability"
-        return "contact" if st == "unreachable" else "accepted"
+        return "contact" if st in ("unreachable", "held") else "accepted"
     if why.startswith("not verified") or (r.get("source_check") or {}).get("status") not in (None, "ok"):
         return "verification"
     if kl == "noncommercial":
@@ -408,13 +411,25 @@ def category(r):
 
 def feedback(leads):
     """his structured feedback for every lead the radars brought (no post text, no names)"""
+    import kino_demand as KD
     out = []
     for u, r in leads.items():
         if r.get("via") != "radar":
             continue
         rc, im = r.get("reach") or {}, r.get("intermediary") or {}
-        out.append({"lead_id": r.get("radar_url") or u, "found_by": r.get("radar_by") or [], "kino_class": r.get("klass") or "pending",
-                    "category": category(r), "reason": str(r.get("klass_why") or "")[:160],
+        side = KD.opportunity(r)
+        reason = str(r.get("klass_why") or "")[:160]
+        if side == "intermediary" and r.get("klass") == "rejected":
+            reason = "not his own service - intermediary work (%s): %s" % (im.get("mode"), str(im.get("provider_needed") or "")[:110])
+        sc = r.get("source_check") or {}
+        out.append({"lead_id": r.get("radar_url") or u, "found_by": r.get("radar_by") or [],
+                    "kino_class": "intermediary" if side == "intermediary" and r.get("klass") == "rejected" else (r.get("klass") or "pending"),
+                    "side": side, "freshness": r.get("fresh"),
+                    "category": category(r), "reason": reason,
+                    "evidence_used": {"source": sc.get("status"), "read_by": sc.get("by") or ("him" if sc.get("status") == "ok" else None),
+                                      "verified_at": _iso(float(sc["verified_at"])) if sc.get("verified_at") else None,
+                                      "contact_by": sc.get("contact_by") or None, "comments": r.get("replies"),
+                                      "rejudged": r.get("rejudged") or 0},
                     "intent": {"intent": r.get("intent"), "can_pay": r.get("can_pay"), "buyer": r.get("buyer")},
                     "contact": {"state": rc.get("state"), "channel": rc.get("channel"), "off_board_ok": rc.get("off_board_ok"),
                                 "why": str(rc.get("why") or "")[:200]},
@@ -422,12 +437,14 @@ def feedback(leads):
                                     ("viable", "mode", "provider_needed", "next_step")} if im else None},
                     "outcome": r.get("income_status") or None, "offered": bool(r.get("released")),
                     "partner_notes": (r.get("partner_notes") or [])[-3:],
+                    "first_seen": _iso(float(r.get("first_found") or r.get("found") or 0)),
                     "judged_at": _iso(float(r.get("found") or 0))})
     return sorted(out, key=lambda x: x["judged_at"])[-500:]
 
 
 def scoreboard(leads, opps):
     """which sources lead to real results: judged -> confirmed -> reachable -> offered -> answered -> won"""
+    import kino_demand as KD
     S = {}
     for u, r in leads.items():
         src = r.get("src") or r.get("where") or "?"
@@ -435,16 +452,22 @@ def scoreboard(leads, opps):
             src = "+".join(sorted(r.get("radar_by") or [])) or src
         # 2026-12-22 (measurement audit): "kept" = every row on file; "judged" only when his model gave it a class;
         # "on_agenda" = handed to him as an offer to make (not a send); "applied" = really sent (the opportunity says so)
-        s = S.setdefault(src, {k: 0 for k in ("kept", "judged", "confirmed", "hot", "reachable", "on_agenda", "applied", "answered",
-                                              "won", "intermediary_viable")})
+        s = S.setdefault(src, {k: 0 for k in ("kept", "judged", "confirmed", "hot", "warm", "warm_extended", "reachable",
+                                              "on_agenda", "applied", "answered", "won", "intermediary_viable", "direct",
+                                              "customer_seeking_supplier", "supplier_seeking_customers", "intermediary")})
         s["kept"] += 1
         s["judged"] += bool(r.get("klass")) and r.get("klass") != "pending"
         if str(r.get("klass") or "").startswith("confirmed"):
             s["confirmed"] += 1
             s["hot"] += r.get("klass") == "confirmed_hot"
+            s["warm"] += r.get("klass") == "confirmed_warm"            # genuinely fresh (1-3 h)
+            s["warm_extended"] += r.get("klass") == "confirmed_extended"   # 12-22 owner: the extended warm, measured apart
             s["reachable"] += (r.get("reach") or {}).get("state") in ("contactable", "discovered")
         s["on_agenda"] += bool(r.get("qualified") or r.get("released"))
         s["intermediary_viable"] += bool((r.get("intermediary") or {}).get("viable"))
+        sd = KD.opportunity(r)
+        if sd:
+            s[sd] += 1
         st = (opps.get(r.get("opp")) or {}).get("status") if r.get("opp") else None
         s["applied"] += st in ("applied", "answered", "won", "lost")
         s["answered"] += st in ("answered", "won", "lost")
@@ -573,7 +596,11 @@ def _needs_help(leads, now):
         if now - float(r.get("found") or 0) > 7 * 86400:
             continue
         rc, im = r.get("reach") or {}, r.get("intermediary") or {}
-        if r.get("klass") == "confirmed_hot" and rc.get("state") == "unreachable":
+        if rc.get("state") == "held" and (str(r.get("klass") or "").startswith("confirmed") or im.get("viable")):
+            # 2026-12-22 (owner pt 1): held ONLY for a real permission / capability question - said plainly, with the evidence
+            out.append({"lead_id": r.get("radar_url") or u, "need": "held: " + str(rc.get("why") or "")[:300],
+                        "side": __import__("kino_demand").opportunity(r), "by": r.get("radar_by") or "him"})
+        elif r.get("klass") in ("confirmed_hot", "confirmed_warm") and rc.get("state") == "unreachable":
             out.append({"lead_id": r.get("radar_url") or u, "need": "no authorised contact found", "why": rc.get("why"),
                         "by": r.get("radar_by") or "him"})
         elif im.get("viable") and rc.get("state") in ("contactable", "discovered"):
@@ -586,7 +613,7 @@ def _needs_help(leads, now):
         elif r.get("via") == "radar" and r.get("klass") == "uncertain" and \
                 (r.get("source_check") or {}).get("status") in ("blocked", "error") and now - float(r.get("found") or 0) < 2 * 86400:
             # 2026-12-22 (owner: "Kino may ask Muse to send him any information, all details needed to make a decision"): a page
-            # he cannot open (login) - the teammate can re-read it now; their fresh reading (under 30 min) is judged at once
+            # he cannot open (login) - the teammate can re-read it now; their fresh reading (under 3 h) is judged at once
             out.append({"lead_id": r.get("radar_url") or u, "need": "you cannot open this page (login). Ask %s to re-read it now "
                         "and resend it in the leads file with everything you need to decide: exact words, post date, verified_at, "
                         "comment_count, closed or not, the contact the post itself allows" % "/".join(r.get("radar_by") or ["them"]),
@@ -700,7 +727,8 @@ WAKE_GAP_S = 300
 
 
 def radar_sig(repo):
-    """the lead URLs in Dot's and Muse's radar files (their heartbeats and timestamps do not count - only new leads)"""
+    """the leads in Dot's and Muse's radar files: each URL WITH its evidence fingerprint (2026-12-22 owner pt 2: a re-verified
+    lead, a new comment count, a contact found or a closed post wakes him too - the file's own heartbeat does not)"""
     import hashlib
     import kino_partner_leads as PL
     urls = []
@@ -709,8 +737,9 @@ def radar_sig(repo):
             raw = json.load(open(os.path.join(repo, rel), encoding="utf-8"))
         except Exception:
             continue
-        urls += sorted("%s:%s" % (by, x.get("url") or x.get("post_url") or x.get("source_url") or json.dumps(x, sort_keys=True)[:300])
-                       for x in PL._items(by, raw))
+        urls += sorted("%s:%s:%s" % (by, x.get("url") or x.get("post_url") or x.get("source_url") or json.dumps(x, sort_keys=True)[:300],
+                                     PL.fingerprint(x))
+                       for x in PL._items(by, raw) if isinstance(x, dict))
     return hashlib.sha1("\n".join(urls).encode("utf-8")).hexdigest()
 
 

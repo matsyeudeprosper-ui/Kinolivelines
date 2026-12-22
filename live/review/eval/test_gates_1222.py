@@ -14,7 +14,8 @@ now = 2_000_000_000.0
 FL = KD._fresh_label
 t("30 min = hot", FL({"posted": now - 1800}, now)[0] == "hot")
 t("2 h = warm", FL({"posted": now - 7200}, now)[0] == "warm")
-t("5 h unanswered = day", FL({"posted": now - 5 * 3600}, now)[0] == "day")
+t("5 h, counted 0 answers = day", FL({"posted": now - 5 * 3600, "replies": 0}, now)[0] == "day")
+t("5 h, answers never counted -> not day (unknown is not zero)", FL({"posted": now - 5 * 3600}, now)[0] is None)
 t("1 day in the future = no label (was hot)", FL({"posted": now + 86400}, now)[0] is None)
 t("2 min ahead (clock skew) = hot", FL({"posted": now + 120}, now)[0] == "hot")
 t("no date = no label", FL({}, now)[0] is None)
@@ -76,13 +77,19 @@ SC.fetch, _f = (lambda u, o=None: {"status": "blocked", "why": "login"}), SC.fet
 rd, se = SC.check([fbp(600, 6 * 3600)], now=now)
 t("login page + Muse read it 10 min ago -> judged on her copy", len(rd) == 1 and not se and rd[0]["source_check"]["status"] == "teammate_verified"
   and rd[0]["source_check"]["by"] == "muse" and rd[0]["replies"] == 1 and abs(rd[0]["posted"] - (now - 6 * 3600)) < 2)
-rd, se = SC.check([fbp(3600, 6 * 3600)], now=now)
-t("her reading 1 h old -> uncertain, told to ask her again", not rd and se and "ask them for a fresh one" in se[0][2])
+rd, se = SC.check([fbp(4 * 3600, 6 * 3600)], now=now)
+t("her reading 4 h old -> uncertain, told to ask her again", not rd and se and "ask them for a fresh one" in se[0][2])
 rd, se = SC.check([fbp(600, 6 * 3600, prio="CLOSED")], now=now)
 t("she saw it closed -> not open", rd and rd[0]["open_board"] is False)
 SC.fetch = _f
-t("6 h old, still open, 1 comment -> warm", KD._fresh_label({"posted": now - 6 * 3600, "open_board": True, "replies": 1}, now)[0] == "warm")
-t("27 h old, still open, 0 comment -> warm", KD._fresh_label({"posted": now - 27 * 3600, "open_board": True, "replies": 0}, now)[0] == "warm")
+t("6 h old, seen open 1 h ago, 1 comment -> EXTENDED warm (apart from warm)", KD._fresh_label({"posted": now - 6 * 3600, "open_board": True, "replies": 1, "open_checked_at": now - 3600}, now)[0] == "warm_ext")
+t("27 h old, seen open 1 h ago, 0 comment -> extended warm", KD._fresh_label({"posted": now - 27 * 3600, "open_board": True, "replies": 0, "open_checked_at": now - 3600}, now)[0] == "warm_ext")
+t("6 h old, open, 1 comment but open-check 8 h old -> not extended (few comments prove nothing)", KD._fresh_label({"posted": now - 6 * 3600, "open_board": True, "replies": 1, "open_checked_at": now - 8 * 3600}, now)[0] != "warm_ext")
+t("6 h old, open, comments UNKNOWN -> not extended", KD._fresh_label({"posted": now - 6 * 3600, "open_board": True, "replies": None, "open_checked_at": now - 3600}, now)[0] != "warm_ext")
+t("no publication date -> radar lead 'undated', never fresh", KD._fresh_label({"radar_by": ["muse"]}, now)[0] == "undated"
+  and KD._fresh_label({}, now)[0] is None)
+t("extended warm -> its own class", KD.classify({"asks": True, "intent": "hire", "can_pay": "yes", "buyer": "business", "service": "x"},
+  {"genuine_buyer": True, "still_open": True, "contact_ok": True}, "warm_ext")[0] == "confirmed_extended")
 t("6 h old, still open, 8 comments -> not warm", KD._fresh_label({"posted": now - 6 * 3600, "open_board": True, "replies": 8}, now)[0] != "warm")
 t("3 days old -> not warm", KD._fresh_label({"posted": now - 72 * 3600, "open_board": True, "replies": 0}, now)[0] != "warm")
 t("a seller -> provider, not rejected", KD.classify({"buyer": "seller", "intent": "sell"})[0] == "provider")

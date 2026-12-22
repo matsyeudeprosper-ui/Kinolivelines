@@ -23,6 +23,9 @@ def ok(c, what):
 
 
 A, B, C, OW, OW2 = "kctest991", "kctest992", "kctest993", "kino", "std"
+ok(KR.propose_start(A, "X").get("err", "").startswith("test account"), "the live rule: a test account never starts a shared project")
+ok(KR.invite_open("abc", A).get("err") == "test account", "the live rule: a test account never joins one")
+KR._is_test = lambda uid: False           # the synthetic kctest members below stand for real members
 PRIV = {A: ["Zorvelle", "Quimbaya-sur-Lac", "0611223344"], B: ["Thandrik", "Port-Velmont", "0799887766"],
         C: ["Oswinna", "Bryndale", "0455667788"], OW: ["Halcyra", "Mont-Ferrelle", "0122334455"]}
 # their private conversations, in a temp chats folder: nothing of these may ever reach any block

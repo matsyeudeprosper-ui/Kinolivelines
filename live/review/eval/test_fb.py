@@ -17,6 +17,10 @@ def check(name, cond):
 tmp = tempfile.mkdtemp()
 store, gates, repo = os.path.join(tmp, "fb.json"), os.path.join(tmp, "gates.json"), os.path.join(tmp, "bridge")
 os.makedirs(os.path.join(repo, "radar"))
+check("the live rule: a test account's yes never sends Muse out", KF.tap("nokey", "kctestfb1", True, store).get("err", "").startswith("test account"))
+check("the live rule: test accounts are not members to find customers for", all(not KF._is_test(u) for u in KF.members()))
+_real_is_test = KF._is_test
+KF._is_test = lambda uid: False           # 2026-12-22: the synthetic kctest members below stand for real members
 KF.PERSON = lambda uid: {"kctestfb1": "kctestfb1", "kctestother": "kctestother"}.get(uid, uid)
 KF.MEM = os.path.join(tmp, "mem")
 KF.LOG = os.path.join(tmp, "fb.log")                # never the live log
@@ -170,7 +174,9 @@ KF.PERSON = lambda uid: uid
 for who, notes in (("memberbaker", ["Bakes wedding cakes at home, sells to order.", "Wants more orders this winter.", "Area: Testtown."]),
                    ("memberchat", ["Likes films.", "Talks about her cat.", "Works as a nurse in a hospital."])):
     json.dump({"notes": notes}, open(os.path.join(KF.MEM, who + ".json"), "w"))
+_ist, KF._is_test = KF._is_test, _real_is_test        # the live rule for this check
 check("members(): never tests, the owner or system chats", sorted(KF.members()) == ["memberbaker", "memberchat"])
+KF._is_test = _ist
 JUDGED = []
 
 

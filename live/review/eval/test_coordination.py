@@ -123,7 +123,7 @@ pub = os.path.join(PAR, KC.ROOT, "state", "kino-lead-feedback.json")
 check("pushed: the partner side sees his messages + feedback", os.path.exists(pub) and len(os.listdir(os.path.join(PAR, KC.ROOT, "messages", "kino"))) == 3)
 FB = {f["lead_id"]: f for f in json.load(open(pub))["leads"]}
 check("feedback: a reason category for every lead",
-      FB["https://board.example/p/1"]["category"] == "scope" and FB["https://board.example/p/2"]["category"] == "contact"
+      FB["https://board.example/p/1"]["category"] == "accepted" and FB["https://board.example/p/1"]["side"] == "intermediary" and FB["https://board.example/p/2"]["category"] == "contact"
       and FB["https://board.example/p/3"]["category"] == "intent" and FB["https://board.example/p/4"]["category"] == "timing")
 check("feedback: intermediary view included", FB["https://board.example/p/1"]["feasibility"]["intermediary"]["mode"] == "matchmaking")
 SB = json.load(open(os.path.join(PAR, KC.ROOT, "state", "kino-scoreboard.json")))["sources"]

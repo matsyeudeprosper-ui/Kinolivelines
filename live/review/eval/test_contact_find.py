@@ -123,7 +123,7 @@ check("robots.txt forbids -> that page never fetched, unreachable",
       "https://hidden.example/contact" not in fetched and rc("https://jobs.example/p/5").get("state") == "unreachable")
 check("not confirmed / too old -> not researched", not rc("https://jobs.example/p/6") and not rc("https://jobs.example/p/7"))
 check("hot lead researched first", CF.due(json.loads(json.dumps(LEADS)), NOW)[0][0] in ("https://jobs.example/p/2",))
-check("three buckets counted", CF.summary(D, NOW) == {"contactable": 2, "discovered": 1, "unreachable": 4, "waiting": 0})
+check("three buckets counted", CF.summary(D, NOW) == {"contactable": 2, "discovered": 1, "unreachable": 4, "waiting": 0, "held": 0})
 check("nothing sent to anyone", not sent)
 n0 = dict(asked)
 CF.round_(now=NOW + 60, store=STORE, ask=ask, opener=opener, search=search, per_round=10)

@@ -69,7 +69,12 @@ def valid_name(d):
 
 
 def _test(uid):
-    return str(uid or "").startswith(("kctest", "probe"))
+    if str(uid or "").startswith(("kctest", "probe")):
+        return True
+    try:                                  # 2026-12-22 (audit): the one test rule too (lab_, evolve_probe, flagged accounts)
+        return bool(__import__("kino_state").is_test_uid(str(uid or "")))
+    except Exception:
+        return False
 
 
 # ------------------------------------------------------------------ the registrar: real (kino_cf) or simulated (tests, kctest)

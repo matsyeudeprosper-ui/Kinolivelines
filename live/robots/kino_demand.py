@@ -38,6 +38,8 @@ PLAN_EVERY_S = 6 * 3600        # his model rewrites the search plan (time zones 
 PLAN_MAX = 120                 # searches kept in the plan
 MASTO_HOSTS_MAX = 8            # fediverse servers read (any server his plan names, checked to be a public Mastodon API)
 FEW_REPLIES = 2                 # 12-22: a still-open post with this many answers or fewer is not taken yet
+OPEN_SEEN_S = 6 * 3600          # 12-22 (owner pt 3): "few comments do not prove it is still open" - an EXTENDED warm needs a
+                                # still-open check (his, or a teammate's) at most this old
 HOT_S, WARM_S = 3600, 3 * 3600 # under 1 h = hot, under 3 h = warm
 DAY_S = 24 * 3600              # 12-19 (first rounds: 354 read, 2 under 3 h): a request under a day old with no answer yet is
                                # still open somewhere in the world - read last, after the hot and warm ones; older = cold
@@ -237,10 +239,32 @@ CTX_SYS = (
     "[{\"i\":1,\"genuine_buyer\":null,\"still_open\":null,\"contact_ok\":null,\"why\":\"\"}]")
 
 NONCOM = ("advice", "donation", "complaint", "wish", "joke", "job_ad", "news", "other")
-CLASSES = ("confirmed_hot", "confirmed_warm", "confirmed_open", "provider", "uncertain", "noncommercial", "rejected")
+CLASSES = ("confirmed_hot", "confirmed_warm", "confirmed_extended", "confirmed_open", "provider", "uncertain", "noncommercial", "rejected")
 OUTREACH_UNCERTAIN = False     # 12-19 (owner): uncertain leads never trigger outreach for now - they are kept and counted
 RADAR_OUTREACH = False         # 12-19 (owner/Dot): a radar lead is never offered at judging time (no door he verified yet); since
                                # 12-19 eve (owner yes) kino_contact_find.release offers a confirmed HOT one once its door is verified
+
+
+SIDES = ("direct", "customer_seeking_supplier", "supplier_seeking_customers", "intermediary")
+
+
+def opportunity(r):
+    """2026-12-22 (owner pt 6: "keep genuine customer requests and genuine service providers, but classify them separately")
+    -> one of SIDES or None, from his own verdicts already on the record (bookkeeping, no meaning read here):
+    direct = a buyer for a service he sells himself; intermediary = a request (or offer) his own reading judged workable as
+    managed / matched work between both sides; customer_seeking_supplier = a genuine buyer outside his catalogue not (yet)
+    judged workable in between; supplier_seeking_customers = someone offering their own service"""
+    kl = str(r.get("klass") or "")
+    im = r.get("intermediary") or {}
+    if kl == "provider":
+        return "supplier_seeking_customers"
+    if (kl.startswith("confirmed") or kl == "uncertain") and r.get("service"):
+        return "direct"
+    if im.get("viable") is True and str(im.get("mode") or "none") != "none":
+        return "intermediary"
+    if kl == "rejected" and r.get("klass_why") == "nothing he sells fits":
+        return "customer_seeking_supplier"
+    return None
 
 
 def level_of(v):
@@ -280,7 +304,9 @@ def classify(v, ctx=None, fresh="", channel="", contact=""):
         return "uncertain", "context unclear"
     # 2026-12-22 (gate audit, owner): warm means 1-3 h old by the ORIGINAL post; a day-old or still-open board post is a real
     # request too, but an older one - its own class, never counted or shown as warm
-    return {"hot": "confirmed_hot", "warm": "confirmed_warm"}.get(fresh, "confirmed_open"), "confirmed"
+    # 2026-12-22 (owner pt 3): the extended warm (older, checked still open, few answers) is its own class - kept apart from
+    # the genuinely fresh ones in every count
+    return {"hot": "confirmed_hot", "warm": "confirmed_warm", "warm_ext": "confirmed_extended"}.get(fresh, "confirmed_open"), "confirmed"
 
 
 def _xget(path, base="https://public.api.bsky.app/xrpc/"):
@@ -388,7 +414,8 @@ def qualify(posts, brain=None):
     """his real judgement (sonnet) on the few that may be asking: -> {i: verdict}"""
     if not posts:
         return {}
-    user = "\n\n".join("POST %d (%s, %s, %d replies so far):\n%s" % (k + 1, p["where"], p.get("age", ""), p.get("replies", 0),
+    user = "\n\n".join("POST %d (%s, %s, %s replies so far):\n%s" % (k + 1, p["where"], p.get("age", ""),
+                                                                     "unknown" if p.get("replies") is None else p.get("replies"),
                                                                      str(p.get("text") or "")[:1500]) for k, p in enumerate(posts))
     res = (brain or _ask)(QUAL_SYS % _catalogue(), user, "sonnet")
     return {int(v.get("i")): v for v in res or [] if isinstance(v, dict) and str(v.get("i", "")).isdigit()} if res else None
@@ -505,7 +532,22 @@ def pick_queries(plan, d, now, n=SEARCH_MAX, rnd=None):
 
 
 # ------------------------------------------------------------------------------------------------ the round
+def _replies(p):
+    """answers under the post, or None when nobody counted them (12-22 owner: unknown is never zero)"""
+    try:
+        n = p.get("replies")
+        return None if n is None or str(n).strip() == "" else int(n)
+    except Exception:
+        return None
+
+
 def _fresh_label(p, now):
+    """hot / warm (genuinely fresh, by the ORIGINAL post's time) / warm_ext (the owner's EXTENDED warm: older, checked still
+    open lately, 0-2 known answers - measured apart) / day / open; radar leads too old or undated get "old" / "undated" (judged
+    and recorded, never fresh). -> (label or None, age seconds)"""
+    if not p.get("posted"):
+        # 2026-12-22 (owner pt 3): "missing publication time must not be replaced with discovery time"
+        return ("undated" if p.get("radar_by") else None), 0
     age = now - float(p.get("posted") or 0)
     if age < -SKEW_S:
         return None, age                                   # 2026-12-22 (gate audit): a date in the future is wrong, never "hot"
@@ -514,15 +556,18 @@ def _fresh_label(p, now):
         return "hot", age
     if age < WARM_S:
         return "warm", age
-    if age < 2 * DAY_S and p.get("open_board") and int(p.get("replies") or 0) <= FEW_REPLIES:
-        # 2026-12-22 (owner: "posted many hours ago but no comment or one comment - maybe the demand is still valid"): checked
-        # still open, almost no answers yet -> still warm for 2 days
-        return "warm", age
-    if age < DAY_S and not int(p.get("replies") or 0):
-        return "day", age                                  # no one answered it yet
+    n = _replies(p)
+    seen_open = float(p.get("open_checked_at") or 0)
+    if (age < 2 * DAY_S and p.get("open_board") and n is not None and n <= FEW_REPLIES
+            and 0 <= now - seen_open <= OPEN_SEEN_S):
+        # 2026-12-22 (owner: "posted many hours ago but no comment or one comment - maybe the demand is still valid"; then:
+        # unknown count is not zero, few comments alone do not prove it open, measured apart from the fresh ones)
+        return "warm_ext", age
+    if age < DAY_S and n == 0:
+        return "day", age                                  # no one answered it yet (counted, not assumed)
     if p.get("open_board") and age < OPEN_JOB_S:
         return "open", age                                 # a job-board post still open (not closed by its board)
-    return None, age
+    return ("old" if p.get("radar_by") else None), age
 
 
 def _to_income(p, v, now):
@@ -648,7 +693,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         uniq[p["url"]] = p
     # 12-19: which fresh posts he reads - freshness x his market's results (never only one market: every market keeps weight)
     _M = d0.get("markets") or {}
-    _fw = {"hot": 3.0, "warm": 1.5, "open": 1.0, "day": 0.6}
+    _fw = {"hot": 3.0, "warm": 1.5, "warm_ext": 1.2, "open": 1.0, "day": 0.6, "undated": 0.4, "old": 0.3}
     fresh = sorted(uniq.values(), key=lambda p: -(_fw.get(p["fresh"], 1.0) * _mweight(_M, _mkey(p["where"], p.get("lang")))))[:READ_MAX]
     R["fresh"] = len(uniq)
     for p in fresh:
@@ -674,11 +719,13 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                           "text": str(p.get("text") or "")[:600], "posted": p.get("posted"), "found": now, "fresh": p["fresh"], "via": tag or "search",
                           "scan": s.get("level"), "seller": bool(s.get("seller")), "lang": p.get("lang") or "",
                           "qid": p.get("qid") or "", "channel": p.get("channel") or "",
-                          "replies": int(p.get("replies") or 0), "open_board": bool(p.get("open_board")),
+                          "replies": _replies(p), "open_board": bool(p.get("open_board")),
+                          "open_checked_at": p.get("open_checked_at"),
                           "contact": p.get("contact") if p.get("channel") == "email" else None}
         if p.get("radar_by"):
             recs[p["url"]].update(radar_by=p["radar_by"], radar_url=p.get("radar_url") or p["url"],
-                                  radar_evidence=p.get("radar_evidence") or {}, source_check=p.get("source_check") or {})
+                                  radar_evidence=p.get("radar_evidence") or {}, source_check=p.get("source_check") or {},
+                                  radar_fp=p.get("radar_fp"))
     if qv is None:
         _log("ROUND qualify got no answer - %d maybes kept unjudged" % len(maybe))
         R["note"] = "qualify refused"
@@ -748,7 +795,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                         R["acted"] += 1
                 except Exception as e:
                     rec["income_status"] = "error: %s" % str(e)[:80]
-            if kl in ("confirmed_hot", "confirmed_warm", "uncertain"):
+            if kl in ("confirmed_hot", "confirmed_warm", "confirmed_extended", "uncertain"):
                 _log("LEAD %s %s %s %s -> %s | %s | %s" % (kl, p["fresh"], v.get("intent"), p["url"], rec.get("income_status", "-"),
                                                        why, rec["why"][:90]))
 
@@ -774,6 +821,13 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                     q["qualified"] = int(q.get("qualified", 0)) + 1
         for u, rec in recs.items():
             d["seen"][u] = now
+            prev = d["leads"].get(u) or {}
+            if prev:                                       # 12-22 (owner pt 2): judged again in place - one lead, its history kept
+                rec["first_found"] = prev.get("first_found") or prev.get("found") or now
+                rec["rejudged"] = int(prev.get("rejudged") or 0) + 1
+                for k in ("intermediary", "partner_notes"):
+                    if prev.get(k) is not None and k not in rec:
+                        rec[k] = prev[k]
             d["leads"][u] = rec
         d["seen"] = {u: t for u, t in d["seen"].items() if now - float(t) < SEEN_KEEP_S}
         # 12-19 (the stream reads thousands a day): a post judged NOT a customer is kept only as long as `seen`;

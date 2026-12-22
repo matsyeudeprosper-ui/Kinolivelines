@@ -2609,6 +2609,19 @@ def _act1(j, person, W=None):
         import kino_state as _KSt
         if _a == "email" and _KSt.all_sink(j.get("to")):
             pass
+        elif _a == "email" and str(j.get("to") or "").strip() and (j.get("subject") or j.get("body") or j.get("text")):
+            # 2026-12-22 (owner, painter test: the paid job must be testable end to end): a test job's letter to a REAL
+            # third party passes the same authority check a real one would, then is captured in the sink - never delivered
+            _nb0 = _not_delegated(_a, j)
+            if _nb0:
+                return _nb0
+            _KSt.sink_record("mail", {"to": str(j.get("to"))[:200], "subject": str(j.get("subject") or "")[:200],
+                                      "body": str(j.get("body") or j.get("text") or "")[:4000],
+                                      "mission": str(j.get("for") or j.get("mission") or j.get("id") or ""),
+                                      "why": "test job - captured, not delivered"})
+            return ("CAPTURED (test sandbox): your letter to %s is recorded exactly as written, NOT delivered - this job is a "
+                    "rehearsal with a simulated client, so no reply from them will come. Carry on as you would after a real "
+                    "send; tell the person honestly what went out and what you are waiting for." % str(j.get("to"))[:120])
         elif _a == "touch" and (j.get("path") or _KSt.is_fixture_url(j.get("url"))):
             pass
         elif _a == "deploy" and j.get("path") and not j.get("ftp_host"):

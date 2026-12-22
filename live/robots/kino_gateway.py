@@ -104,7 +104,12 @@ def _audit(mid, ev, **kw):
 
 
 def is_test(uid):
-    return str(uid or "").startswith(("kctest", "probe", "evolve_probe", "lab_"))
+    if str(uid or "").startswith(("kctest", "probe", "evolve_probe", "lab_")):
+        return True
+    try:                                  # 2026-12-22 (audit): flagged test accounts too
+        return bool(__import__("kino_state").is_test_uid(str(uid or "")))
+    except Exception:
+        return False
 
 
 # ------------------------------------------------------------------ pricing (a judgement aid - Kino decides the final price)

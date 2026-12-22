@@ -805,9 +805,16 @@ def member_consent(uid, their_words):
     return True
 
 
+def _is_test_uid(uid):
+    try:
+        return bool(__import__("kino_state").is_test_uid(str(uid or "")))
+    except Exception:
+        return str(uid or "").startswith(("kctest", "probe", "evolve_probe", "lab_"))
+
+
 def member_can(uid):
     """-> (address or "", why not)"""
-    if str(uid).startswith("kctest"):
+    if str(uid).startswith("kctest") or _is_test_uid(uid):   # 12-22: the one test rule
         return "", "test account"
     r = (_ks().read(MEMBER_F, {}) or {}).get(str(uid)) or {}
     if r.get("off"):

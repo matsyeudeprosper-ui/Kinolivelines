@@ -113,12 +113,16 @@ def to_post(by, x, get=None):
     url, where, handle = norm_url(url0, get)
     author = str(x.get("requester") or x.get("author") or "")
     contact = str(x.get("permitted_contact") or x.get("contact") or "")
-    email = contact if re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", contact) else ""
+    # 2026-12-22 (owner, StoryFlex: "Muse's verified evidence is still being lost"): the teammate writes the door as a sentence
+    # ("email published in the post itself: a@b.com") - the address is taken out of it (format only, never its meaning)
+    _em = re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", contact)
+    email = _em[0] if len(set(_em)) == 1 else ""
     ch = {"bluesky": "bsky_reply", "mastodon": "fedi_reply"}.get(where, "email" if email else "")
     who = ("@" + handle) if handle else (author if author.startswith("@") else ("@" + author if author else ""))
     p = {"src": "radar_" + by, "where": where, "who": who, "name": "", "text": str(text)[:2000], "url": url,
-         "posted": _ts(x.get("published_at") or x.get("posted")) or _ts(x.get("verified_at") or x.get("found")) or time.time(),
-         "replies": 0, "q": "radar:" + by, "channel": ch, "lang": str(x.get("lang") or "")[:5], "radar_by": [by],
+         # 2026-12-22 (owner pt 3): a missing publication time is NEVER replaced by the discovery time - it stays unknown
+         "posted": _ts(x.get("published_at") or x.get("posted")),
+         "replies": None, "q": "radar:" + by, "channel": ch, "lang": str(x.get("lang") or "")[:5], "radar_by": [by],
          "radar_url": str(url0)}
     if email:
         p["contact"] = email
@@ -129,12 +133,25 @@ def to_post(by, x, get=None):
     p["claimed_contact"] = contact[:200]
     try:
         n = x.get("comment_count") if x.get("comment_count") is not None else x.get("comments")
-        p["replies"] = int(n) if n is not None else 0
+        p["replies"] = int(n) if n is not None and str(n).strip() != "" else None    # 12-22 (owner): unknown is not zero
     except Exception:
-        pass
-    if str(x.get("priority") or "").upper() == "STILL_OPEN" or x.get("open_evidence"):
+        p["replies"] = None
+    closed = x.get("closed") is True or str(x.get("priority") or "").upper() == "CLOSED"
+    if not closed and (str(x.get("priority") or "").upper() == "STILL_OPEN" or x.get("open_evidence")):
         p["open_board"] = True                     # a radar that checked it is still open: kept up to 3 days
+        p["open_checked_at"] = _ts(x.get("verified_at"))    # WHEN it was seen open (few answers alone prove nothing)
+    if closed:
+        p["closed_claim"] = True
+    p["radar_fp"] = fingerprint(x)
     return p
+
+
+def fingerprint(x):
+    """2026-12-22 (owner pt 2): the teammate's evidence for one lead, as a short hash - a re-verification, a new count of
+    comments, a contact found, closed/open - changes it even when the URL is the same"""
+    import hashlib
+    return hashlib.sha1(json.dumps({k: v for k, v in x.items() if k not in ("age_minutes_at_verification",)},
+                                   sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
 
 
 def read(get=None):
@@ -241,8 +258,30 @@ def _due(p, led, now):
             t = SC._ts((ev or {}).get("verified_at")) if isinstance(ev, dict) else None
             if t and t > float(sc.get("at") or 0) and now - t <= SC.TEAM_FRESH_S:
                 return True
+    if reverified(p, r, now):
+        return True
     return (sc.get("status") in ("blocked", "error", "unread") and int(sc.get("tries") or 1) < RECHECK_TRIES
             and now - float(sc.get("at") or 0) > RECHECK_S)
+
+
+REJUDGE_S = 6 * 3600             # 12-22: a teammate's new evidence on a lead already judged is read again within this window
+
+
+def reverified(p, r, now):
+    """2026-12-22 (owner pt 2: "when Muse reverifies an existing request, changes its availability or supplies missing
+    information, Kino should reconsider it promptly without creating a duplicate lead"): the same URL, judged before, whose
+    teammate evidence changed (fingerprint) AND was verified after his judgement -> judged again, in place. Never a lead
+    already handed to his agenda (that one moves on through the agenda), never a re-run on old evidence."""
+    if not r or r.get("released") or r.get("opp") or not p.get("radar_fp") or p.get("radar_fp") == r.get("radar_fp"):
+        return False
+    import kino_source_check as SC
+    for ev in (p.get("radar_evidence") or {}).values():
+        if not isinstance(ev, dict):
+            continue
+        t = max(SC._ts(ev.get("verified_at")) or 0, SC._ts(ev.get("contact_verified_at")) or 0)
+        if t and t > float(r.get("found") or 0) and now - t <= REJUDGE_S:
+            return True
+    return False
 
 
 def _settle(settled, now, store=None):
@@ -253,11 +292,17 @@ def _settle(settled, now, store=None):
         for p, kl, why, sc in settled:
             old = (d["leads"].get(p["url"]) or {}).get("source_check") or {}
             sc["tries"] = int(old.get("tries") or 0) + (sc.get("status") != "unread")   # a refusal is not the source's fault
+            prev = d["leads"].get(p["url"]) or {}
             d["leads"][p["url"]] = {"url": p["url"], "src": p["src"], "where": p["where"], "who": p.get("who"), "q": p.get("q"),
                                     "text": str(p.get("text") or "")[:600], "posted": p.get("posted"), "found": now, "via": "radar",
                                     "lang": p.get("lang") or "", "radar_by": p["radar_by"], "radar_url": p.get("radar_url"),
                                     "radar_evidence": p.get("radar_evidence") or {}, "source_check": sc, "klass": kl,
-                                    "klass_why": why, "qualified": False}
+                                    "klass_why": why, "qualified": False, "radar_fp": p.get("radar_fp"),
+                                    "replies": p.get("replies"), "open_board": bool(p.get("open_board")),
+                                    "first_found": prev.get("first_found") or prev.get("found") or now}
+            for k in ("intermediary", "partner_notes", "rejudged"):
+                if prev.get(k) is not None:
+                    d["leads"][p["url"]][k] = prev[k]
             if sc.get("status") not in ("blocked", "error", "unread") or sc["tries"] >= RECHECK_TRIES:
                 d["seen"][p["url"]] = now                  # settled for good; an unreadable one waits for its retry
     KD._mut(f, store)
@@ -295,8 +340,19 @@ def round_(now=None, brain=None, opener=None, store=None):
                 KD._mut(lambda d, u=p["url"]: d["seen"].pop(u, None), store)
         R["source"] = {"read": len(ready), "settled": [k for _, k, _, _ in settled]}
         if ready:
-            R.update(KD.hunt(now=now, readers=[(lambda: list(ready), {"platform": "radar", "lang": "", "q": "radar"})],
-                             brain=brain, store=store, tag="radar", context=_context))
+            # 12-22 (owner pt 5): a hot / warm one is judged even while Claude rests (free backups, small daily allowance)
+            _urg = any((KD._fresh_label(p, now) or ("",))[0] in ("hot", "warm") for p in ready)
+            try:
+                import robot_warm as _RWu
+                _RWu.lead_urgent(_urg)
+            except Exception:
+                _RWu = None
+            try:
+                R.update(KD.hunt(now=now, readers=[(lambda: list(ready), {"platform": "radar", "lang": "", "q": "radar"})],
+                                 brain=brain, store=store, tag="radar", context=_context))
+            finally:
+                if _RWu is not None:
+                    _RWu.lead_urgent(False)
         _log("ROUND %d radar leads (dot %d, muse %d), %d due -> at source: %d read, settled %s; judged new %s, classes %s" % (
             len(posts), sum("dot" in p["radar_by"] for p in posts), sum("muse" in p["radar_by"] for p in posts), len(due),
             len(ready), R["source"]["settled"], R.get("new"), R.get("classes")))

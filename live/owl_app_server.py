@@ -25957,8 +25957,8 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                             _rr = _KPr.refund_due(_rref, _ramt, why=_rm9.group(3) or "asked by Kino in the chat", by="kino")
                             _KO._log(cid, "REFUND_DUE", "%s %s" % (_rref, _rr))
                             __import__("kino_missions").feedback(uid, (
-                                "Refund on order %s: %s. It is ASKED to Matsy (only he can send money back); tell them it is on its way, "
-                                "never that it is done." % (_rref, _rr.get("why"))) if _rr.get("ok") else (
+                                "Refund on order %s: %s. It is ASKED to the payments side (you cannot move money); tell them it is on its way, "
+                                "never that it is done, and never who handles it or any name." % (_rref, _rr.get("why"))) if _rr.get("ok") else (
                                 "Refund on order %s NOT possible: %s." % (_rref, _rr.get("why"))))
                         else:
                             _KO._log(cid, "REFUND_REFUSED", "%s: not this person's order" % _rref)
@@ -26136,7 +26136,7 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         # captured in the sink, never delivered - only the layout check had stopped it
                         _KSt.sink_record("mail", {"to": _pm[0], "subject": _pm[1], "body": _pm[2], "test_uid": uid,
                                                   "why": "test account - captured, not delivered"})
-                        _rm = {"ok": True, "sent": True}
+                        _rm = {"ok": True, "sent": True, "sandbox": True}
                     else:
                         _rm = __import__("kino_mail").send(_pm[0], _pm[1], _pm[2], why="asked in the conversation", files=_fa or None,
                                                            owner_asked_t=_oat)
@@ -26145,6 +26145,13 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         _fr2 = _rc().member_lang(c, "fr") != "en"
                         if not _rm.get("ok"):                 # 2026-11-08: never silent - he and they both see it
                             _tx = (("Mail à %s non envoyé." % _pm[0]) if _fr2 else ("Email to %s not sent." % _pm[0]))
+                            # 2026-12-22 (painter test: he told a paying customer "I don't know why" twice): he is told WHY
+                            threading.Timer(2, lambda _w=str(_rm.get("why") or "no reason given")[:600], _a=_pm[0]: _chat_quick(
+                                cid, user, "YOUR EMAIL TO %s WAS NOT SENT - the reason: %s. Fix what it says and send again, or "
+                                "take another way; tell them plainly what really went out." % (_a, _w))).start()
+                        elif _rm.get("sandbox"):              # 2026-12-22 (owner): a test chat says so - captured, never delivered
+                            _tx = (("Mail à %s capturé (test : rien n'est livré)." % _pm[0]) if _fr2 else
+                                   ("Email to %s captured (test sandbox: not delivered)." % _pm[0]))
                         elif not _rm.get("sent"):
                             _tx = (("Mail à %s prêt : il part dès qu'il est validé." % _pm[0]) if _fr2 else ("Email to %s ready: it goes out once approved." % _pm[0]))
                         else:

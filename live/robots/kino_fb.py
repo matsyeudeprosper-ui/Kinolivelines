@@ -210,8 +210,18 @@ def delivered(key, path=None, cid=None):
     _mut(f, path)
 
 
+def _is_test(uid):
+    """2026-12-22 (audit): the one test rule (kino_state), not a prefix copy"""
+    try:
+        return bool(__import__("kino_state").is_test_uid(str(uid or "")))
+    except Exception:
+        return str(uid or "").startswith(("kctest", "probe", "evolve_probe", "lab_"))
+
+
 def tap(key, uid, ok, path=None, via="tap"):
     """the member's own tap -> {"ok", "kind"} or {"err"}. Only the person the card is for can answer it."""
+    if ok and _is_test(uid):              # 2026-12-22: a test account's yes never sends Muse to real Facebook prospects
+        return {"err": "test account - nothing is posted for a test"}
     p = _person(uid)
 
     def f(d):
@@ -658,7 +668,7 @@ def members():
     out = []
     for u in us if isinstance(us, list) else []:
         uid = str((u or {}).get("id") or "")
-        if uid and not uid.startswith("kctest") and uid not in NOT_MEMBERS and _person(uid) not in NOT_MEMBERS:
+        if uid and not _is_test(uid) and uid not in NOT_MEMBERS and _person(uid) not in NOT_MEMBERS:
             out.append(uid)
     return out
 

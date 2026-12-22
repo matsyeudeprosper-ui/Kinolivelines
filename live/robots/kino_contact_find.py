@@ -111,7 +111,33 @@ def immediate(r):
             or (sc.get("contact_method") in ("form", "apply_link") and det.startswith(("http://", "https://"))
                 and _host(det) != _host(r.get("radar_url") or r.get("url")))):     # the board's own form needs an account there
         return sc["contact_method"], det                               # printed on the source page, checked there
+    if sc.get("status") == "teammate_verified" and sc.get("contact_ok") is True and sc.get("contact_by") and (
+            (sc.get("contact_method") == "email" and "@" in det and " " not in det)
+            or (sc.get("contact_method") == "apply_link" and det.startswith(("http://", "https://"))
+                and _host(det) != _host(r.get("radar_url") or r.get("url")))):
+        # 2026-12-22 (owner pt 1, StoryFlex): a page behind a login he cannot open, read by a teammate minutes before, who
+        # verified the door printed in the post itself - their evidence, kept with who/when (the platform gates still apply)
+        return sc["contact_method"], det
     # 12-19: "log in and send a proposal" on a board where he has no account is not a door he can use -> research
+    return None
+
+
+def held(r):
+    """2026-12-22 (owner pt 1: "hold requests only for genuine unresolved eligibility or permission issues"): a lead whose
+    teammate already read the page he cannot open -> (why) when the door they verified is one he cannot use himself, so no
+    page research is wasted on a login wall. None when there is nothing to hold for."""
+    sc = r.get("source_check") or {}
+    if sc.get("status") != "teammate_verified" or immediate(r):
+        return None
+    m, det = sc.get("contact_method"), str(sc.get("contact_detail") or "")[:120]
+    if m == "whatsapp":
+        return ("the only door %s verified is a WhatsApp link (%s) - you have no WhatsApp line; a teammate who has one, or "
+                "the owner, decides" % (sc.get("by") or "the teammate", det))
+    if m and sc.get("contact_ok") is not True:
+        return "%s found a %s door (%s) but did not mark it contactable lately - ask them to confirm" % (sc.get("by"), m, det)
+    if not m:
+        return ("%s read the post but no door printed in it (%s) - ask them for the contact the post itself allows"
+                % (sc.get("by") or "the teammate", det or "none given"))
     return None
 
 
@@ -297,7 +323,7 @@ def due(leads, now):
         if not wanted(r) or now - float(r.get("found") or 0) > KEEP_S:
             continue
         rc = r.get("reach") or {}
-        if rc.get("state") in ("contactable", "discovered"):
+        if rc.get("state") in ("contactable", "discovered", "held"):
             continue
         if rc.get("state") == "unreachable" and (int(rc.get("tries") or 0) >= TRIES or now - float(rc.get("at") or 0) < RETRY_S):
             continue
@@ -318,17 +344,34 @@ def round_(now=None, store=None, ask=None, opener=None, search=None, per_round=P
     leads = KD._j(store).get("leads") or {}
     marks, done = {}, []
     for u, r in leads.items():                       # the doors already there: recorded, no research, no cost
-        if wanted(r) and not r.get("reach"):
+        rc0 = r.get("reach") or {}
+        # 12-22 (owner pt 2): a lead judged again on a teammate's new evidence is looked at again (its old mark is older)
+        fresh_ev = float((r.get("source_check") or {}).get("verified_at") or 0) > float(rc0.get("at") or 0)
+        if wanted(r) and (not rc0 or (fresh_ev and rc0.get("state") != "contactable")):
             im = immediate(r)
             if im:
-                marks[u] = {"state": "contactable", "channel": im[0], "detail": str(im[1])[:200], "at": now}
+                marks[u] = {"state": "contactable", "channel": im[0], "detail": str(im[1])[:200], "at": now,
+                            "by": (r.get("source_check") or {}).get("contact_by") or "him"}
+                continue
+            hw = held(r)
+            if hw:
+                marks[u] = {"state": "held", "why": hw, "at": now, "tries": int(rc0.get("tries") or 0)}
     for u, r in due(leads, now):
         if u in marks:
             continue
         if len(done) >= per_round:
             break
         t0 = time.time()
-        rc = research(r, ask, opener, search)
+        try:                                         # 12-22 (owner pt 5): a hot / warm lead's door is looked for during rest too
+            import robot_warm as _RWu
+            _RWu.lead_urgent(r.get("klass") in ("confirmed_hot", "confirmed_warm"))
+        except Exception:
+            _RWu = None
+        try:
+            rc = research(r, ask, opener, search)
+        finally:
+            if _RWu is not None:
+                _RWu.lead_urgent(False)
         if rc.get("retry"):                          # his reading was refused (hour full of people's work): next round
             _log("REACH %s waits: reading refused" % u[:90])
             continue
@@ -355,7 +398,7 @@ def round_(now=None, store=None, ask=None, opener=None, search=None, per_round=P
 def summary(leads, now=None):
     """counts per bucket for confirmed leads: contactable / discovered / unreachable / waiting (not researched yet)"""
     now = now or time.time()
-    c = {"contactable": 0, "discovered": 0, "unreachable": 0, "waiting": 0}
+    c = {"contactable": 0, "discovered": 0, "unreachable": 0, "waiting": 0, "held": 0}
     for r in leads.values():
         if str(r.get("klass") or "").startswith("confirmed"):
             b = bucket(r) or ("unreachable" if now - float(r.get("found") or 0) > KEEP_S else "waiting")
@@ -367,7 +410,8 @@ def summary(leads, now=None):
 def releasable(r, now, g=None):
     """-> (channel, contact, note) when this lead may become ONE offer on his agenda, else None (see the module text)"""
     g = g or gates()
-    if not (RELEASE and g["release"]) or (r.get("klass") not in ("confirmed_hot", "confirmed_warm") and not inter(r)) or r.get("qualified") \
+    if not (RELEASE and g["release"]) or (r.get("klass") not in ("confirmed_hot", "confirmed_warm", "confirmed_extended")
+                                          and not inter(r)) or r.get("qualified") \
             or r.get("opp") or r.get("released"):
         return None
     if r.get("via") == "radar" and not g["partner_release"]:
@@ -377,7 +421,15 @@ def releasable(r, now, g=None):
     # 2026-12-22 (gate audit, owner): age is the ORIGINAL post's, re-measured now - a lead found today on a post that is days
     # old, or one with no / a future date, is not released as a fresh request
     age = now - float(r.get("posted") or 0)
-    few = r.get("open_board") and int(r.get("replies") or 0) <= 2   # 12-22 (owner): still open, almost no answers -> 2 days
+    # 12-22 (owner): still open, almost no answers -> 2 days; then (owner pt 3) only with a KNOWN count and a recent still-open
+    # check - an unknown count is not zero, and few answers alone do not prove the request is open
+    import kino_demand as KD                         # (this module is reloaded live; the demand loop's copy may be older)
+    try:
+        n = None if r.get("replies") is None or str(r.get("replies")).strip() == "" else int(r.get("replies"))
+    except Exception:
+        n = None
+    few = (r.get("open_board") and n is not None and n <= getattr(KD, "FEW_REPLIES", 2)
+           and 0 <= now - float(r.get("open_checked_at") or 0) <= getattr(KD, "OPEN_SEEN_S", 6 * 3600))
     if not r.get("posted") or age < -300 or age > (2 * RELEASE_AGE_S if few else RELEASE_AGE_S):
         return None
     rc = r.get("reach") or {}

@@ -120,9 +120,19 @@ def _pend(d, kind, who, txt_fr, txt_en, **kw):
     return {"key": key, "for": who, "fr": txt_fr, "en": txt_en, "kind": kind}
 
 
+def _is_test(uid):
+    """2026-12-22 (audit): the one test rule (kino_state). Unit tests with synthetic kctest members replace this."""
+    try:
+        return bool(__import__("kino_state").is_test_uid(str(uid or "")))
+    except Exception:
+        return str(uid or "").startswith(("kctest", "probe", "evolve_probe", "lab_"))
+
+
 def propose_start(uid, project, kind="", scope="", other=""):
     """a member wants a shared project with someone (other = OWNER_WORD, or "" for an invite code they hand over themselves).
     -> pending card for THIS member, or {"err": ...}. kind = what the other person is to them, in their words (optional)."""
+    if _is_test(uid):                     # 2026-12-22 (owner: every channel protected during tests)
+        return {"err": "test account - shared projects are for real members only"}
     p, project, kind, scope = _person(uid), _clean(project, 80), _clean(kind, 60), _clean(scope, 300)
     other = str(other or "").strip().lower()
     if not p or len(project) < 2:
@@ -158,6 +168,8 @@ def propose_grant(uid, pid, scope):
 
 def invite_open(code, uid):
     """the invited person, in THEIR chat, gives the code -> pending join card for them (never for the inviter)"""
+    if _is_test(uid):                     # 2026-12-22: a test account never joins a real member's project
+        return {"err": "test account"}
     p, code = _person(uid), str(code or "").strip()
 
     def f(d):

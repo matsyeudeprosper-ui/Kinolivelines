@@ -247,6 +247,11 @@ def is_test_account(uid, user=None):
         return False
     if u.startswith(TEST_PREFIX):
         return True
+    try:                                  # 2026-12-22 (audit): the one test rule too (lab_, evolve_probe, flagged accounts)
+        if __import__("kino_state").is_test_uid(u):
+            return True
+    except Exception:
+        pass
     if isinstance(user, dict) and (user.get("test") is True or user.get("test_account") is True):
         return True
     try:

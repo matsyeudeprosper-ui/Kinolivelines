@@ -999,6 +999,12 @@ def submit_chat(repo, spec, caps, cid, uid, now=None, path=None):
           "deadline_hours": spec.get("deadline_hours") or CHAT_DEADLINE_H,
           "inputs": {"for": "a person Kino is helping right now - give the finished result itself (no questions back to "
                             "them, no greeting to them); files in your own assets folder as agreed"}}
+    try:                                   # 2026-12-22: same for a test chat's errand
+        if __import__("kino_state").is_test_uid(uid):
+            sp["inputs"]["rehearsal"] = ("a REHEARSAL with a simulated person: do the work for real, but contact, book, buy "
+                                         "or pay NOTHING outside")
+    except Exception:
+        pass
     if str(sp["to"]).strip().lower() == "local":
         return {"to": None, "why": "a chat errand goes to a teammate - what you do yourself, you just do"}
     ins = put_inputs(repo, spec.get("input_files"), now) if spec.get("input_files") else []
@@ -1044,6 +1050,13 @@ def submit_mission(repo, spec, caps, mid, uid, now=None, path=None):
           "inputs": {"for": "one part of a paid job Kino does for a client - Kino checks your work before it goes to them. "
                             "Give the finished result itself; files (zip for a folder, max 2 MB each, a link for bigger) in "
                             "your own assets folder as agreed"}}
+    try:                                   # 2026-12-22 (owner: every channel protected during tests): a rehearsal says so
+        if __import__("kino_state").is_test_uid(uid):
+            sp["inputs"]["rehearsal"] = ("a REHEARSAL with a simulated client: do the work for real (real public research, "
+                                         "real comparison), but contact, book, buy or pay NOTHING outside - no message, "
+                                         "form, call or sign-up to anyone")
+    except Exception:
+        pass
     if str(sp["to"]).strip().lower() == "local":
         return {"to": None, "why": "a team part goes to a teammate - what you do yourself, you just do"}
     ins = put_inputs(repo, spec.get("input_files"), now) if spec.get("input_files") else []

@@ -323,7 +323,8 @@ def _ts(s):
         return None
 
 
-TEAM_FRESH_S = 30 * 60          # 12-22 (owner): a teammate's check of a page he cannot open counts while this fresh
+TEAM_FRESH_S = 3 * 3600        # 12-22 (owner): a teammate's check of a page he cannot open counts while this fresh (30 min
+                                # first; 3 h since the owner's pt 5 - a round refused in rest mode must not lose the reading)
 
 
 def _int(v):
@@ -331,6 +332,27 @@ def _int(v):
         return int(v)
     except Exception:
         return None
+
+
+def teammate_door(ev, now):
+    """the contact route a teammate verified in the post itself -> (method, detail, ok). method "" when none can be used as
+    it is: one email address, or one link (a WhatsApp link is its own method - he has no WhatsApp line, so it is held, said
+    plainly, never guessed around). ok True only when the teammate marked it contactable within TEAM_FRESH_S."""
+    txt = str(ev.get("permitted_contact") or "")
+    st = str(ev.get("contact_status") or "").upper()
+    t = _ts(ev.get("contact_verified_at")) or _ts(ev.get("verified_at"))
+    ok = True if (st.startswith("IMMEDIATELY_CONTACTABLE") or st == "CONTACTABLE") and t and -300 <= now - t <= TEAM_FRESH_S \
+        else (False if st.startswith(("NOT_", "NO_", "FORBIDDEN")) else None)
+    em = set(re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", txt))
+    links = re.findall(r"https?://[^\s,;)]+", txt)
+    if len(em) == 1:
+        return "email", em.pop(), ok
+    if links:
+        h = (urllib.parse.urlparse(links[0]).hostname or "").lower()
+        if h in ("wa.me", "api.whatsapp.com", "chat.whatsapp.com") or h.endswith(".whatsapp.com"):
+            return "whatsapp", links[0][:200], ok
+        return "apply_link", links[0][:200], ok
+    return "", "", None
 
 
 def teammate_view(p, now):
@@ -349,9 +371,16 @@ def teammate_view(p, now):
             p["replies"] = n
         closed = ev.get("closed") is True or str(ev.get("priority") or "").upper() == "CLOSED"
         p["open_board"] = not closed and (str(ev.get("priority") or "").upper() == "STILL_OPEN" or bool(ev.get("open_evidence")))
+        if p["open_board"]:
+            p["open_checked_at"] = t
+        # 2026-12-22 (owner pt 1, StoryFlex: "Muse supplied its published contact route" but Kino said "no verified contact
+        # point"): the door the teammate read IN the post is kept as their verified evidence, with who and when -
+        # method + exact address/link (format only); whether it may be used stays with the platform gates downstream
+        door = teammate_door(ev, now)
         sc = {"status": "teammate_verified", "by": by, "verified_at": t, "visible": True, "found": True,
               "published": ev.get("published_at"), "date_verified": True, "still_open": not closed,
-              "contact_method": "", "contact_detail": str(ev.get("permitted_contact") or "")[:200], "contact_ok": None,
+              "contact_method": door[0], "contact_detail": door[1] or str(ev.get("permitted_contact") or "")[:200],
+              "contact_ok": door[2], "contact_by": by if door[0] else "", "contact_evidence": str(ev.get("contact_evidence") or "")[:200],
               "why": "page behind a login; %s read it %d min ago (%s)" % (by, max(0, now - t) // 60, str(ev.get("open_evidence") or "")[:120])}
         p["_ctx"] = {"name": str(ev.get("requester") or p.get("who") or "?")[:80], "bio": "", "followers": None, "posts": None,
                      "recent": [], "replies": [], "closed": closed, "page": "(read by %s, not by you) %s" % (by, p["text"][:2000]),
@@ -411,8 +440,10 @@ def check(posts, brain=None, opener=None, now=None):
         else:
             p["cap_uncertain"] = "publication date not shown at the source"
         f2 = f.get("facts") or {}
-        p["replies"] = int(f2.get("replies") or 0)
+        if f2.get("replies") is not None:                 # 12-22 (owner): counted at the source, else the radar's count or unknown
+            p["replies"] = _int(f2.get("replies"))
         p["open_board"] = sc["still_open"] is True and not (f2.get("closed") or f2.get("archived"))   # his check, not the radar's word
+        p["open_checked_at"] = now if p["open_board"] else None
         if f2.get("closed") or f2.get("archived"):
             sc["still_open"] = False
         if sc["contact_method"] == "email" and sc["contact_detail"] and "@" in sc["contact_detail"]:
