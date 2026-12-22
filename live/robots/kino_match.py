@@ -1472,7 +1472,9 @@ HUNT_Q_SYS = (
     "words for the trade. Answer ONLY JSON: {\"query\": \"...\", \"why\": \"short\"}")
 HUNT_PICK_SYS = (
     "You are Kino. Below: one request, and real web search results. Pick at most 3 results that are clearly a business or an "
-    "independent professional's own page (not a directory listing, marketplace, article, job board or forum) and that show they "
+    "independent professional's own page - its own site, or its own profile page on a booking / marketplace / professional "
+    "platform (one business per page, many small trades live only there) - never a page listing many businesses, a search "
+    "page, an article, a job board or a forum - and that show they "
     "do THIS work and can serve this place. If none, pick none - never guess. Answer ONLY JSON: {\"picks\": [{\"name\": \"...\", "
     "\"website\": \"exact url from the results\", \"services\": \"what the result shows they do\", \"coverage\": \"where they "
     "serve, as shown, or unknown\", \"why\": \"what in the result shows the fit\"}]}")
