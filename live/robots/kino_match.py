@@ -1566,6 +1566,9 @@ def round_(now=None, ask=None, path=None):
     R = {}
     with _st().xlock("kino_match_round", 900):
         R["new"] = intake(now, path=path)
+        # 12-22 night (owner pt 5: a concrete opportunity first): a real request nobody fits gets his provider search before
+        # the hour's model quota goes to new matching
+        R["hunted"] = len(hunt_round(now, path, None if ask is None else ask))
         R["read"] = read_round(now, ask, path)
         mr = match_round(now, ask, path)
         R["matched"] = sum(1 for _, r in mr if r["matches"])
@@ -1575,7 +1578,6 @@ def round_(now=None, ask=None, path=None):
         R["cancelled"] = len(reconcile(now, path))            # before any new offer: cancelled ones give their place back
         R["offered"] = len(offer_round(now, path))
         R["asked"] = len(ask_round(now, path))
-        R["hunted"] = len(hunt_round(now, path, None if ask is None else ask))
     if any(R.values()):
         _log("ROUND %s | %s" % (R, scoreboard(path, now)))
     return R
