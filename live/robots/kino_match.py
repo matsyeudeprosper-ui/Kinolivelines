@@ -28,6 +28,7 @@ agreed in writing beforehand; when a provider pays him, the buyer is told. Kino 
 Muse and Dot research. Owner 2026-12-22: Kino is authorised to negotiate customer service fees, provider referral fees and
 success-based commissions (transparent, agreed beforehand)."""
 import hashlib
+import collections
 import json
 import os
 import re
@@ -309,7 +310,11 @@ def _compatible(a, b):
         return True
     if rb.get("remote") == "yes" and ra.get("remote") in ("yes", "unknown"):
         return True
-    return bool(ca and ca == cb)
+    if not ca or not cb:
+        # 12-22 night (owner pt 4): an unknown country hid the profile from every match (3 open needs had no pool at all);
+        # now his matching judges the place itself - it sees "place unknown" and must show a workable place to keep a match
+        return not (ra.get("remote") == "no" and rb.get("remote") == "no")
+    return ca == cb
 
 
 def _line(p):
@@ -1312,7 +1317,8 @@ def track(now, path=None, opps=None, deals=None, met=None, leads=None):
                                                    if kk in m}
                         dd["matches"][k + "-c"].update(id=k + "-c", found=now, approach="customer", after_provider=k,
                                                        deal=m.get("deal"))
-                        _log("PROVIDER OK %s -> the customer side is offered next (%s)" % (k, k + "-c"))
+                        if not path:
+                            _log("PROVIDER OK %s -> the customer side is offered next (%s)" % (k, k + "-c"))
         _mut(f, path)
     return len(upd)
 
@@ -1414,7 +1420,8 @@ def _mt(p):
 def wake_sig(path=None):
     """what feeds matchmaking, as one comparable fingerprint (cheap: file times, counts) -> (dict, unread)"""
     d = load(path)
-    unread = sum(1 for x in d["profiles"].values() if x.get("state") == "unread")
+    unread = sum(1 for x in d["profiles"].values() if x.get("state") == "unread"
+                 or (x.get("state") == "open" and not x.get("matched_at")))   # 12-22 night: not matched yet = backlog too
     if path:                                       # a test store: its own feeds only, never the live files
         return {"profiles": len(d["profiles"]), "found": _mt(path + ".found.json")}, unread
     sig = {"demand": _mt(os.path.join(HERE, "kino_demand.json")), "found": _mt(FOUND_LEADS),
@@ -1447,7 +1454,7 @@ def wake(now=None, path=None, run=None):
     last = float(st.get("last") or 0)
     old = st.get("sig") or {}
     new = sorted(k for k in sig if old and sig[k] != old.get(k))
-    why = ("new: " + ",".join(new)) if new else "backlog %d unread" % unread if unread and now - last >= WAKE_BACKLOG_S \
+    why = ("new: " + ",".join(new)) if new else "backlog %d waiting" % unread if unread and now - last >= WAKE_BACKLOG_S \
         else "floor" if now - last >= WAKE_IDLE_S else ""
     st.update(beat=now, sig=sig)
     if why:
@@ -1459,6 +1466,11 @@ def wake(now=None, path=None, run=None):
         R = (run or round_)(now, path=path) if run or path else round_(now)
         if not path:
             _log("WAKE %s -> %s" % (why, R))
+            try:
+                fn = funnel(now)
+                _log("FUNNEL bottleneck %s; waiting %s" % (fn["bottleneck"], {k[:12]: v["waiting"] for k, v in fn["stages"].items()}))
+            except Exception as e:
+                _log("funnel: %s" % str(e)[:150])
             try:
                 rel = publish(now=now)
                 if rel:
@@ -1484,3 +1496,104 @@ def loop(first_delay=90):
     def go():
         importlib.reload(__import__("kino_match")).wake()     # always today's rules, without a restart
     KS.periodic("match_wake", 60, go, lane="operations", first_delay=first_delay)
+
+
+# ---------------------------------------------------------------- 12-22 night (owner pts 1 + 7): the whole funnel, measured
+# Every stage: what entered, what left, what waits (how many, oldest, why), what was dropped and why - so no valid opportunity
+# disappears silently, and the narrowest stage is named. Counts and times only (no model, no meaning read here).
+FUNNEL = os.path.join(HERE, "kino_match_funnel.json")
+
+
+def _age_h(t, now):
+    return round((now - float(t)) / 3600, 1) if t else None
+
+
+def funnel(now=None, path=None, opps=None, deals=None, costs=None):
+    now = now or time.time()
+    d = load(path)
+    P, Mx, R = d["profiles"], list(d["matches"].values()), list((d.get("retired") or {}).values())
+    C = collections.Counter
+    st = {}
+
+    def stage(name, entered, out, waiting, dropped=None, wait_why=None, oldest=None, note=""):
+        st[name] = {"in": entered, "out": out, "waiting": waiting, "oldest_wait_h": oldest,
+                    "waiting_why": dict(C(wait_why or []).most_common(6)), "dropped": dict(C(dropped or []).most_common(6)),
+                    "note": note}
+
+    prof = list(P.values())
+    unread = [p for p in prof if p.get("state") == "unread"]
+    stage("1 intake + reading", len(prof), sum(1 for p in prof if p.get("state") != "unread"), len(unread),
+          dropped=["not commercial"] * sum(1 for p in prof if p.get("state") == "not_commercial")
+          + ["closed: " + str((p.get("closed") or {}).get("why") or "")[:40] for p in prof if p.get("state") == "closed"],
+          wait_why=["unread %s" % p.get("side") for p in unread],
+          oldest=_age_h(min((float(p.get("first") or p.get("found") or now) for p in unread), default=None), now))
+    opn = [p for p in prof if p.get("state") == "open"]
+    never = [p for p in opn if not p.get("matched_at")]
+    stage("2 matching", len(opn), len(Mx) + len(R), len(never),
+          wait_why=["not matched yet (%s)" % p.get("side") for p in never],
+          dropped=["retired: no capability evidence"] * len(R),
+          oldest=_age_h(min((float(p.get("first") or p.get("found") or now) for p in never), default=None), now),
+          note="open profiles: %s" % dict(C(p.get("side") for p in opn)))
+    notoff = [m for m in Mx if not m.get("offered") and not m.get("cancelled")]
+    stage("3 eligibility + door (before any offer)", len(Mx), sum(1 for m in Mx if m.get("offered")), len(notoff),
+          wait_why=[str(m.get("skip") or "next offer round")[:60] for m in notoff if not m.get("skip_final")],
+          dropped=[str(m.get("skip") or "")[:60] for m in notoff if m.get("skip_final")]
+          + ["cancelled: " + str((m.get("cancelled") or {}).get("why") or "")[:50] for m in Mx if m.get("cancelled")],
+          oldest=_age_h(min((m.get("found") or now for m in notoff if not m.get("skip_final")), default=None), now))
+    off = [m for m in Mx if m.get("offered") and not m.get("cancelled")]
+    if opps is None:
+        try:
+            import kino_income as KI
+            opps = json.load(open(KI.STORE, encoding="utf-8"))["opps"]
+        except Exception:
+            opps = {}
+    unsent = [m for m in off if not m.get("sent")]
+    stage("4 his letter / comment (agenda -> sent)", len(off), sum(1 for m in off if m.get("sent")), len(unsent),
+          wait_why=["agenda %s" % ((opps.get(m.get("agenda")) or {}).get("status") or "?") for m in unsent],
+          oldest=_age_h(min((m.get("offered") or now for m in unsent), default=None), now))
+    sent = [m for m in off if m.get("sent")]
+    silent = [m for m in sent if not m.get("replied") and not m.get("lost")]
+    stage("5 reply", len(sent), sum(1 for m in sent if m.get("replied")), len(silent),
+          wait_why=["no answer yet, %s" % ("follow-up due" if now - float(m["sent"]) >= 4 * 86400 else "under 4 days") for m in silent],
+          dropped=["lost after sending"] * sum(1 for m in sent if m.get("lost")),
+          oldest=_age_h(min((float(m["sent"]) for m in silent), default=None), now))
+    rep = [m for m in sent if m.get("replied")]
+    stage("6 negotiation -> deal opened", len(rep), sum(1 for m in rep if m.get("deal")), sum(1 for m in rep if not m.get("deal")),
+          wait_why=["answered, no deal in his book yet"] * sum(1 for m in rep if not m.get("deal")))
+    if deals is None:
+        try:
+            deals = __import__("kino_brokerage").load()["deals"]
+        except Exception:
+            deals = {}
+    mine = [deals.get(m["deal"]) for m in Mx if m.get("deal") and deals.get(m["deal"])]
+    stage("7 agreement -> introduction -> delivery", len(mine), sum(1 for x in mine if x.get("status") == "completed"),
+          sum(1 for x in mine if x.get("status") not in ("completed", "void")),
+          wait_why=[x.get("status") for x in mine if x.get("status") not in ("completed", "void")],
+          dropped=["void"] * sum(1 for x in mine if x.get("status") == "void"))
+    paid = [m for m in Mx if m.get("settled")]
+    stage("8 money received", len(mine), len(paid), max(0, len(mine) - len(paid)))
+    asks = list((d.get("asks") or {}).values())
+    stage("research (Muse / Dot)", len(asks), sum(1 for a in asks if a.get("answered")), sum(1 for a in asks if not a.get("answered")),
+          wait_why=["asked %s" % a.get("to") for a in asks if not a.get("answered")],
+          oldest=_age_h(min((float(a["t"]) for a in asks if not a.get("answered")), default=None), now))
+    # the narrowest stage: where the most valid work waits longest (dropped work is reported, not ranked)
+    rank = sorted(((v["waiting"] * (1 + (v["oldest_wait_h"] or 0) / 24.0), k) for k, v in st.items() if v["waiting"]), reverse=True)
+    if costs is None:
+        costs = {}
+        try:
+            import kino_spend_guard as G
+            s_ = G._sum_window(G._load())
+            costs = {k: round(v, 2) for k, v in s_.items() if k.startswith("demand") or k == "leads"}
+        except Exception:
+            pass
+    out = {"t": now, "stages": st, "bottleneck": rank[0][1] if rank else "", "rank": [k for _, k in rank[:4]],
+           "scoreboard": scoreboard(path, now), "cost_usd_24h": costs,
+           "wake": {"alive": loop_alive(now)} if not path else {}}
+    if not path:
+        try:
+            tmp = FUNNEL + ".tmp"
+            json.dump(out, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            os.replace(tmp, FUNNEL)
+        except Exception:
+            pass
+    return out

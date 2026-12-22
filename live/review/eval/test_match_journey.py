@@ -59,4 +59,16 @@ M.track(now + 120, S, opps={"o_ans": {"status": "answered"}}, deals={"deal-1": d
 st = M.load(S)["matches"]["m1"].get("settled") or {}
 check("fee paid through his Whop link -> the match is settled with the amount", st.get("amount") == 20.0 and st.get("currency") == "EUR")
 check("scoreboard counts the money received", (M.scoreboard(S).get("revenue_received") or {}).get("EUR") == 20.0)
+
+# ---- geography (owner pt 4): an unknown country never hides a match; two local-only sides with no country stay apart
+A = lambda c, r: {"read": {"country": c, "remote": r}}
+check("unknown country + local provider: his matching judges the place", M._compatible(A("", "unknown"), A("FR", "no")))
+check("same country still fits, different countries both local do not", M._compatible(A("FR", "no"), A("FR", "no")) and not M._compatible(A("FR", "no"), A("JP", "no")))
+check("both local-only, both unknown: kept apart (research instead)", not M._compatible(A("", "no"), A("", "no")))
+
+# ---- funnel (owner pts 1 + 7): every stage counted, the narrowest named, test store only
+F = M.funnel(now + 200, S, opps={"o_ans": {"status": "answered"}}, deals={"deal-1": deal}, costs={})
+check("funnel: every stage present", len(F["stages"]) == 9 and "5 reply" in F["stages"])
+check("funnel: the paid deal shows as money received", F["stages"]["8 money received"]["out"] == 1)
+check("funnel: the customer-side offer waits at eligibility, and is named", F["stages"]["3 eligibility + door (before any offer)"]["waiting"] >= 1 and F["bottleneck"])
 print("\n%d ok, %d failed" % (ok, fail))
