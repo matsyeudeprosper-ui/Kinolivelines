@@ -656,7 +656,8 @@ def track(now, path=None, opps=None, deals=None):
         o = (opps or {}).get(m["agenda"]) or {}
         x = {}
         st = str(o.get("status") or "")
-        if st in ("applied", "won", "done", "delivered", "paid") and not m.get("pursued"):
+        if st in ("applied", "won", "done", "delivered", "paid") and not m.get("pursued") and m.get("offered"):
+            # only the match his letter was about (an option attached to the same item is not pursued by that letter)
             x["pursued"] = float(o.get("applied") or now)
         if st in ("lost", "lead_skip", "dropped", "expired") and not m.get("lost"):
             x["lost"] = now
