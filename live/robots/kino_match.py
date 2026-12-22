@@ -214,7 +214,7 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
         new.append({"id": pid("supplier:" + i), "src": "registry", "url": "supplier:" + i, "side": "supply",
                     "where": "registry", "who": s.get("name") or i, "text": txt[:900], "posted": s.get("verified_at"),
                     "found": s.get("first"), "fresh": "", "lang": "", "fp": pid(txt), "verified": True,
-                    "contact": s.get("contact")})
+                    "contact": s.get("contact"), "approach": s.get("approach")})
     if not (path and fb is None):                          # a test store never reads the live Facebook book
         new += _fb_items(now, fb)
 
@@ -224,6 +224,9 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
             o = d["profiles"].get(x["id"])
             if o and o.get("fp") == x["fp"]:
                 o.update({k: x[k] for k in ("fresh", "posted") if x.get(k)})
+                for k in ("contact", "approach"):          # a re-verification can grant or withdraw the door
+                    if k in x:
+                        o[k] = x[k]
                 continue
             x.update(state="unread", first=now)
             if o:                                          # same post, new words (an edit, a teammate's re-verification)
@@ -599,6 +602,13 @@ def check_requests(profiles, leads, now, brain=None, context=None, save=True):
 
 
 # --------------------------------------------------------------------------------------------- action
+def _opted(addr):
+    try:
+        return bool(addr) and __import__("kino_sales").opted_out(addr)
+    except Exception:
+        return True                        # the list unreadable: no letter rather than one to someone who said stop
+
+
 def door(p, leads=None):
     """-> (channel, contact, note) a permitted way to reach this profile, else None. The same doors as every lead: a public
     reply from his own account where the post invites contact, an address printed at the source, a teammate-verified door."""
@@ -607,8 +617,14 @@ def door(p, leads=None):
         # merely seen in the text (12-22 live: a template placeholder 'support@youragency.com' was picked from a note)
         c = p.get("contact") if isinstance(p.get("contact"), dict) else {}
         det = str(c.get("detail") or "").strip()
+        ap = p.get("approach") if isinstance(p.get("approach"), dict) else {}
+        if not ap.get("ok"):
+            return None                    # 12-22 owner pt 4: a published address alone is not permission - their page must invite it
+        if _opted(det):
+            return None                    # they asked not to be written to (Kino's one opt-out list)
         if c.get("channel") == "email" and re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", det):
-            return "email", det, "address published on their own site (verified at source)"
+            return "email", det, "address published on their own site, which invites enquiries: \"%s\" (verified at source)" % (
+                str(ap.get("quote") or "")[:120])
         return None
     if p.get("src") == "fb":
         return None                        # the poster is answered on Facebook only, by his order to Muse (kino_fb) - never here

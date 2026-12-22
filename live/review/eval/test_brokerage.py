@@ -137,4 +137,11 @@ _v = SUP.verify_one({"website": "https://acme.example/p"}, _ans({"channel": "for
 check("a form on a page he read counts", _v["contact"]["channel"] == "form")
 _v = SUP.verify_one({"website": "https://acme.example/p"}, _ans({"channel": "form", "detail": "partner form", "url": "https://other.example/f"}), _ff)
 check("a form on a page he did not read does not", _v["contact"]["channel"] == "none")
+# 12-22 night (owner pt 4): a published address alone is not permission - the page must invite it, in words he read
+_apa = lambda ap: (lambda a, b: {"exists": True, "name": "Acme", "contact": {"channel": "email", "detail": "hello@acme.example"}, "terms": [], "approach": ap})
+check("approach: an invitation quoted from the page counts", SUP.verify_one({"website": "https://acme.example/p"}, _apa({"ok": True, "quote": "Partner programme 10%."}), _ff)["approach"]["ok"] is True)
+check("approach: an invitation not on the page does not", SUP.verify_one({"website": "https://acme.example/p"}, _apa({"ok": True, "quote": "Write to us anytime"}), _ff)["approach"]["ok"] is False)
+check("approach: no answer = no permission", SUP.verify_one({"website": "https://acme.example/p"}, _ans({"channel": "email", "detail": "hello@acme.example"}), _ff)["approach"]["ok"] is False)
+check("a record verified before the approach question is read again", SUP._due({"status": "verified", "verified_at": 1e9}, 1e9 + 60)
+      and not SUP._due({"status": "verified", "verified_at": 1e9, "approach": {"ok": False}}, 1e9 + 60))
 print("%d passed, %d failed" % (P, F))

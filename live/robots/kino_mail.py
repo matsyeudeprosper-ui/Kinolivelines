@@ -596,6 +596,13 @@ def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=Tru
     a = email.utils.parseaddr(to)[1].lower()
     if not a or "@" not in a:
         return {"ok": False, "why": "no valid address"}
+    try:                                            # 12-22 night (owner pt 4): whoever asked not to be written to is never written to
+        import kino_sales as _KSop
+        if a != OWNER_EMAIL and _KSop.opted_out(a):
+            return {"ok": False, "why": "NOT SENT - %s asked not to be written to again (or that answer is still being read). "
+                                        "Leave them be." % a}
+    except Exception:
+        pass
     if not seen_thread and a != OWNER_EMAIL:
         # 2026-12-15 (owner: "he doesn't know what was previously sent out as emails"): a person he has written to before
         # gets nothing new until he has read what he already told them - a human rereads the thread before answering

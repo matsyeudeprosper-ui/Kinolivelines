@@ -40,5 +40,17 @@ check("gone from the book -> not eligible", M.eligible(dict(p, url="fb:fb-x"), N
 check("expired -> not eligible", M.eligible(dict(p, posted=now - 8 * D), None, now, FB)[0] is False)
 check("the poster is never reached from here (only his order to Muse on Facebook)", M.door(p, {}) is None)
 check("intake again with the same words: not read twice", M.intake(now, leads={}, suppliers={}, path=st, fb=FB) == 0)
+# owner pt 4: opt-outs - a business he wrote to first can say stop; nobody on the list gets a letter
+import kino_sales as KSa, kino_mail as KMl, kino_suppliers as KSu
+_ml, _sl, _oo = M.load, KSu.load, KSa.opted_out
+M.load = lambda path=None: {"matches": {"m1": {"contact": "shop@biz.test"}}, "profiles": {}}
+KSu.load = lambda path=None: {"suppliers": {"s1": {"contact": {"channel": "email", "detail": "salon@biz.test"}}}}
+check("a business he approached (match letter or registry contact) is known for its stop",
+      KSa._we_approached("shop@biz.test") and KSa._we_approached("SALON@biz.test") and not KSa._we_approached("other@biz.test"))
+M.load, KSu.load = _ml, _sl
+KSa.opted_out = lambda a: a == "stop@biz.test"
+r = KMl._send_one("stop@biz.test", "hello", "words")
+check("a letter to someone on the opt-out list is not sent", r.get("ok") is False and "asked not to be written" in r.get("why", ""))
+KSa.opted_out = _oo
 print("\n%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

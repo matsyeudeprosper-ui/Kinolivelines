@@ -47,6 +47,10 @@ VERIFY_SYS = (
     "\"quote\": \"exact words from the page\", \"url\": \"the page\"}], \"contact\": {\"channel\": \"email|form|phone|none\", "
     "\"detail\": \"the public business contact exactly as printed\", \"url\": \"page where it is printed\"}, \"quality\": "
     "{\"score\": 0-5, \"evidence\": \"what you saw: portfolio, reviews, years, certifications - or why unknown\"}, "
+    "\"approach\": {\"ok\": true|false, \"quote\": \"exact words from a page\", \"why\": \"short\"} (12-22 owner: a published "
+    "address alone is NOT permission. ok = true only when a page itself invites new customers or business enquiries to write "
+    "to that contact - a contact page for bookings, quotes, enquiries or partnerships - quoted word for word; false when "
+    "nothing invites it or a page refuses solicitation / marketing / sales approaches), "
     "\"concerns\": \"anything doubtful, or empty\", \"why\": \"one short line\"}")
 
 MATCH_SYS = (
@@ -150,7 +154,8 @@ def _due(s, now):
     if s.get("status") == "rejected":
         return False
     if s.get("status") == "verified":
-        return now - float(s.get("verified_at") or 0) > REVERIFY_S
+        # 12-22 night: a record read before the approach question is read again once (permission is now part of it)
+        return now - float(s.get("verified_at") or 0) > REVERIFY_S or "approach" not in s
     return int(s.get("tries") or 0) < TRIES and now - float(s.get("tried_at") or 0) > RETRY_S
 
 
@@ -207,7 +212,11 @@ def verify_one(s, ask, fetch=None):
     elif str(ct.get("channel")) == "form" and not ct.get("url") and formed:
         ct = dict(ct, url=sorted(formed)[0])
     q = res.get("quality") if isinstance(res.get("quality"), dict) else {}
-    return {"status": "verified", "name": str(res.get("name") or s.get("name"))[:120],
+    ap = res.get("approach") if isinstance(res.get("approach"), dict) else {}
+    aq = " ".join(str(ap.get("quote") or "").split())
+    # an invitation counts only when its words are on a page he read (the model's guess is not a permission)
+    ap_ok = ap.get("ok") is True and bool(aq) and aq[:60].lower() in " ".join(read.split()).lower()
+    return {"status": "verified", "approach": {"ok": ap_ok, "quote": aq[:300], "why": str(ap.get("why") or "")[:200]}, "name": str(res.get("name") or s.get("name"))[:120],
             "services": [str(x)[:80] for x in (res.get("services") or [])][:12],
             "coverage": [str(x)[:60] for x in (res.get("coverage") or [])][:12],
             "availability": str(res.get("availability") or "unknown")[:200],

@@ -286,6 +286,25 @@ def recheck_held():
             _replied(h["a"])
 
 
+def _we_approached(a):
+    """12-22 night (owner pt 4): a business Kino wrote to first (a matchmaking letter, a registry contact) - its stop is
+    honoured like a prospect's"""
+    a = str(a or "").lower()
+    if not a:
+        return False
+    try:
+        import kino_match as KMa
+        if any(str(m.get("contact") or "").lower() == a for m in KMa.load()["matches"].values()):
+            return True
+    except Exception:
+        pass
+    try:
+        import kino_suppliers as KSu
+        return any(str((s.get("contact") or {}).get("detail") or "").lower() == a for s in KSu.load()["suppliers"].values())
+    except Exception:
+        return False
+
+
 def opt_out(addr, why=""):
     a = email.utils.parseaddr(str(addr or ""))[1].lower()
     if not a:
@@ -337,7 +356,7 @@ def on_mail(addr, subject, text):
                     pass
         return
     p = find(a)
-    if not p:
+    if not p and not _we_approached(a):
         return
     v = stop_verdict(subject, text)
     if v is None:

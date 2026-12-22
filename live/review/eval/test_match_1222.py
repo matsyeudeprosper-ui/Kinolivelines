@@ -23,7 +23,7 @@ leads = {
  "https://bsky.test/old": {"where": "bluesky", "who": "@o.test", "text": "need a painter", "posted": now - 10 * 86400, "found": now - 10 * 86400, "fresh": "hot", "asks": True, "intent": "hire", "klass": "rejected", "klass_why": "nothing he sells fits"},
  "https://bsky.test/chat": {"where": "bluesky", "who": "@c.test", "text": "lovely weather", "posted": now - 600, "found": now - 500, "klass": "noncommercial"},
 }
-sup = {"edits-co": {"status": "verified", "name": "Edits Co", "services": "video editing", "coverage": "worldwide, remote", "contact": {"channel": "email", "detail": "hello@edits.test"}, "verified_at": now - 86400, "first": now - 9 * 86400}}
+sup = {"edits-co": {"status": "verified", "name": "Edits Co", "services": "video editing", "coverage": "worldwide, remote", "contact": {"channel": "email", "detail": "hello@edits.test"}, "approach": {"ok": True, "quote": "Write to us for quotes"}, "verified_at": now - 86400, "first": now - 9 * 86400}}
 
 # intake
 n = M.intake(now, leads=leads, suppliers=sup, path=S)
@@ -106,7 +106,12 @@ got.clear()
 M.offer_round(now + 180, S, leads=leads, to_income=to_income, suppliers=sup, opps={M._opp_id("https://bsky.test/cust-lyon"): {}})
 m_cd = M.load(S)["matches"]["c~d"]
 check("person already on his agenda: not a second item", not got and m_cd.get("skip") == "already on his agenda")
+M._opted = lambda a: a == "stop@edits.test"           # never the live opt-out list
 check("verified supplier door = its published email", M.door(M.load(S)["profiles"][M.pid("supplier:edits-co")]) [:2] == ("email", "hello@edits.test"))
+_sp = M.load(S)["profiles"][M.pid("supplier:edits-co")]
+check("owner pt 4: a published address whose page does not invite contact is no door", M.door(dict(_sp, approach={"ok": False})) is None
+      and M.door({k: v for k, v in _sp.items() if k != "approach"}) is None)
+check("owner pt 4: an address on the opt-out list is no door", M.door(dict(_sp, contact={"channel": "email", "detail": "stop@edits.test"})) is None)
 ph = dict(M.load(S)["profiles"][M.pid("supplier:edits-co")], contact={"channel": "form", "detail": "the only email printed, support@youragency.com, is a placeholder"})
 check("registry: an address merely mentioned in a note is never a door", M.door(ph) is None)
 nodoor = dict(leads["https://bsky.test/cust-lyon"], ctx={}, where="web")
