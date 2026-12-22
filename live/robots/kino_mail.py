@@ -668,6 +668,18 @@ def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=Tru
                 pass
         # 12-11 (owner point 4): one operation in the action ledger (kino_ops) - recipient, subject, words and attachments by
         # content; a letter that went is never sent twice, one that may have gone is checked before any new try
+        # 2026-12-22 (watch): a test mail he was asked for went twice in 62 s - a correction turn re-ran the email with
+        # other words, so the by-content ledger below did not see it. The same subject to the same person within 10 min
+        # is the same letter.
+        try:
+            _sj = re.sub(r"^\s*((re|fwd?|aw|tr)\s*:\s*)+", "", str(subject or "").strip(), flags=re.I).lower()
+            if _sj and any(a in str(x.get("to") or "").lower() and time.time() - _when(x) < 600
+                           and re.sub(r"^\s*((re|fwd?|aw|tr)\s*:\s*)+", "", str(x.get("subject") or "").strip(), flags=re.I).lower() == _sj
+                           and not any(a in str(y.get("from") or "").lower() and _when(y) > _when(x) for y in _copies("inbox"))
+                           for x in _copies("outbox")):          # (they wrote again since: a new answer is a new letter)
+                return {"ok": True, "sent": True, "duplicate": True, "why": "not sent twice: a mail with this subject went to %s minutes ago" % a}
+        except Exception:
+            pass
         import kino_ops as KO
         _fl = [str(f[0] if isinstance(f, (list, tuple)) else f) for f in (files or [])]
         _params = {"to": a, "subject": str(subject or ""), "body": str(body or ""), "files": [KO.file_sig(f) for f in _fl]}

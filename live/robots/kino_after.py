@@ -99,7 +99,8 @@ def _stir(person, kind, what):
 def misquote_event(mq):
     """the note that makes him put a misquote right in a short next message (the same words the server used)"""
     return ("YOU MISQUOTED THEM - in the message you just sent you restated their instruction (%s) differently from their newest "
-            "word: %s. Their newest wording: \"%s\". Put it right now, briefly and in your own words, then go on." % (
+            "word: %s. Their newest wording: \"%s\". Put it right now, briefly and in your own words, then go on. Whatever that "
+            "message already did (an email, a post, an order) is done - do not do it again." % (
                 mq.get("which"), mq.get("why"), mq.get("theirs")))
 
 
