@@ -8,9 +8,10 @@ PASS / REVISE / HOLD and 2-5 material changes. Kino evaluates the review and dec
     gate(to, subject, body, why, now)  -> ("go", note) | ("held", why)        called by kino_mail before a first letter
     settle(now, ask, send)              -> what happened to the waiting letters (coordination poll, every 2 min)
 
-PASS          -> the letter he wrote goes as written (no model call)
-REVISE / HOLD -> he reads Dot's notes and decides himself: send as is, send his revision, or drop it
-no answer     -> after WAIT_S the letter goes as he wrote it, marked UNREVIEWED for Claude's watch
+any answer    -> he decides himself on her notes (PASS included: advice on the words, never permission to send) -
+                 send as is, send his revision, or drop it; he rechecks permission, open need, age, claims
+no answer     -> after WAIT_S it is UNREVIEWED and he decides alone; nothing leaves without his decision
+older than STALE_S -> never sent from the queue; at most MAX_WAIT letters wait
 All the existing send rules stay in kino_mail (blocked addresses, owner name, spacing, second mind, ledger)."""
 import glob
 import hashlib
@@ -94,13 +95,19 @@ def gate(to, subject, body, why="", now=None, path=None, post=None):
     d = _load(path)
     it = (d.get("items") or {}).get(k)
     if it:
-        if it.get("state") in ("pass", "decided", "timeout"):
-            return "go", it.get("state")
-        if it.get("state") == "dropped":
-            return "held", "you dropped this letter after Dot's review"
-        return "held", ("HELD FOR REVIEW - Dot is reviewing this first letter (sent to her at %s UTC). It leaves by itself "
-                        "when she passes it, or you decide on her notes; nothing to do now."
+        if it.get("state") == "decided":
+            return "go", "decided after review"
+        if it.get("state") == "revised":
+            return "held", "you revised this letter after the review; only your revised words go"
+        if it.get("state") in ("dropped", "stale"):
+            return "held", "you %s this letter after the review step" % ("dropped" if it["state"] == "dropped" else
+                                                                         "left (too old)")
+        return "held", ("HELD FOR REVIEW - Dot is reviewing this first letter (sent to her at %s UTC). Her notes come "
+                        "back to you to decide (or you decide alone if she does not answer); nothing to do now."
                         % time.strftime("%H:%M", time.gmtime(float(it["t"]))))
+    if sum(1 for v in (d.get("items") or {}).values() if v.get("state") == "waiting") >= MAX_WAIT:
+        return "held", ("NOT SENT - %d first letters already wait for review; this one is not queued. Write it again later "
+                        "if it still matters." % MAX_WAIT)
     m = request_msg(to, subject, body, why, now)
     try:
         (post or _post)(m)
@@ -112,8 +119,8 @@ def gate(to, subject, body, why="", now=None, path=None, post=None):
     _save(d, path)
     _log("REQUEST %s -> dot %s" % (to, m["id"]))
     return "held", ("HELD FOR REVIEW - the owner asked Dot to review every first letter to someone new. Sent to her now; "
-                    "it leaves by itself when she passes it (or after %d min without her answer), and if she asks for "
-                    "changes you decide on her notes. Tell the person nothing yet - nothing has gone out." % (WAIT_S // 60))
+                    "you decide on her notes when they arrive (or alone after %d min without her answer)."
+                    " Tell the person nothing yet - nothing has gone out." % (WAIT_S // 60))
 
 
 def _post(m):
@@ -147,15 +154,23 @@ def answers(repo=None):
     return out
 
 
-DECIDE_SYS = ("You are Kino. Before your first letter to someone new left, Dot (your teammate, the owner's content "
-              "reviewer) read it. Read her review with your own judgement: take what makes the letter truer, clearer or "
-              "more useful to them; keep what you are sure of. Never add a promise, price, date or claim you have not "
-              "verified. Answer JSON only: {\"action\": \"send\" | \"drop\", \"subject\": \"...\", \"body\": \"...\", "
-              "\"why\": \"one line\"} - send = the final letter (as it was, or revised by you); drop = it should not go.")
+DECIDE_SYS = ("You are Kino. Before your first letter to someone new left, it went to Dot (your teammate, the owner's content "
+              "reviewer). Her review is advice on the words only, never permission to send; no answer means UNREVIEWED and "
+              "the decision is yours alone. Decide now, as of this moment: is this person still someone you may write to (public "
+              "address, platform rules, no opt-out, not already written to), is their need still open and the source still "
+              "recent, and does every promise, price, date or claim match what is verified? Take what makes the letter truer, "
+              "clearer or more useful; never add anything you have not verified. A HOLD for safety, consent or an unsupported "
+              "claim is a stop unless you can remove the cause. Answer JSON only: {\"action\": \"send\" | \"drop\", "
+              "\"subject\": \"...\", \"body\": \"...\", \"why\": \"one line\"} - send = the final letter; drop = it "
+              "should not go now.")
+STALE_S = 24 * 3600              # a first letter older than this is not sent from the queue (written again if still right)
+MAX_WAIT = 20                    # bounded queue
 
 
 def settle(now=None, ask=None, send=None, repo=None, path=None):
-    """the coordination poll: Dot's answers applied, late ones let go. -> counts"""
+    """the coordination poll: once Dot has answered (or WAIT_S passed with no answer = UNREVIEWED), Kino decides himself
+    on every letter - PASS included (12-22 Dot + Kino: a review is advice, never a send approval). Every existing send
+    rule runs again at sending (kino_mail.send). -> counts"""
     now = now or time.time()
     d = _load(path)
     items = d.get("items") or {}
@@ -165,46 +180,53 @@ def settle(now=None, ask=None, send=None, repo=None, path=None):
     ans = answers(repo)
     R = {}
     for k, it in wait.items():
+        age = now - float(it["t"])
+        if age >= STALE_S:
+            it["state"] = "stale"
+            R["stale"] = R.get("stale", 0) + 1
+            _log("STALE %s - not sent from the queue" % it["to"])
+            _save(d, path)
+            continue
         a = ans.get(it.get("msg"))
         if a:
             v = verdict_of("%s\n%s" % (a.get("subject") or "", a.get("body") or ""))
             it["review"] = {"id": a["id"], "verdict": v or "?", "text": str(a.get("body") or "")[:3000]}
-            if v == "pass":
-                it["state"] = "pass"
-                final = (it["subject"], it["body"])
-            else:
-                res = None
-                try:
-                    res = (ask or _ask)(DECIDE_SYS, "YOUR LETTER to a business at @%s\nWhy: %s\nSUBJECT: %s\n\n%s\n\nDOT'S REVIEW "
-                                        "(%s):\n%s" % (str(it["to"]).split("@")[-1], it.get("why") or "", it["subject"],
-                                                       it["body"], v.upper() or "no verdict word", it["review"]["text"]))
-                except Exception as e:
-                    _log("DECIDE failed %s: %s" % (it["to"], str(e)[:150]))
-                if not isinstance(res, dict) or res.get("action") not in ("send", "drop"):
-                    continue                                 # his brain is out: tried again next poll (the clock does not run out)
-                it["decision"] = {"action": res["action"], "why": str(res.get("why") or "")[:300]}
-                if res["action"] == "drop":
-                    it["state"] = "dropped"
-                    R["dropped"] = R.get("dropped", 0) + 1
-                    _log("DROPPED %s after Dot %s: %s" % (it["to"], v, it["decision"]["why"]))
-                    continue
-                final = (str(res.get("subject") or it["subject"]), str(res.get("body") or it["body"]))
-                it["state"] = "decided"
-                # his final words pass this gate (the review is done); every other send rule still applies
-                items[_key(it["to"], *final)] = dict(it, subject=final[0], body=final[1], t=now)
-        elif now - float(it["t"]) >= WAIT_S:
-            it["state"] = "timeout"
-            final = (it["subject"], it["body"])
+            head = "DOT'S REVIEW (%s - advice on the words, not permission):\n%s" % (v.upper() or "no verdict word",
+                                                                                   it["review"]["text"])
+        elif age >= WAIT_S:
+            it["review"] = {"verdict": "unreviewed"}
+            head = "UNREVIEWED: Dot did not answer within %d min. Decide alone." % (WAIT_S // 60)
         else:
             continue
+        res = None
+        try:
+            res = (ask or _ask)(DECIDE_SYS, "YOUR LETTER (written %d min ago) to a business at @%s\nWhy: %s\nSUBJECT: %s\n\n%s"
+                                "\n\n%s" % (age // 60, str(it["to"]).split("@")[-1], it.get("why") or "", it["subject"],
+                                            it["body"], head))
+        except Exception as e:
+            _log("DECIDE failed %s: %s" % (it["to"], str(e)[:150]))
+        if not isinstance(res, dict) or res.get("action") not in ("send", "drop"):
+            continue                                         # his brain is out: tried again next poll (STALE_S bounds it)
+        it["decision"] = {"action": res["action"], "why": str(res.get("why") or "")[:300], "at": now}
+        if res["action"] == "drop":
+            it["state"] = "dropped"
+            R["dropped"] = R.get("dropped", 0) + 1
+            _log("DROPPED %s after %s: %s" % (it["to"], it["review"]["verdict"], it["decision"]["why"]))
+            _save(d, path)
+            continue
+        final = (str(res.get("subject") or it["subject"]), str(res.get("body") or it["body"]))
+        it["state"] = "decided" if final == (it["subject"], it["body"]) else "revised"
+        # his final words pass this gate (the review step is done); every other send rule still applies at sending
+        items[_key(it["to"], *final)] = dict(it, subject=final[0], body=final[1], t=now, state="decided")
         _save(d, path)                                       # the decision is kept before the send (no double review)
         try:
             r = (send or _send)(it["to"], final[0], final[1], it.get("why") or "")
         except Exception as e:
             r = {"ok": False, "why": str(e)[:200]}
         it["sent"] = {"at": now, "ok": bool((r or {}).get("sent")), "why": str((r or {}).get("why") or "")[:200]}
-        R[it["state"]] = R.get(it["state"], 0) + 1
-        _log("%s %s -> %s %s" % (it["state"].upper(), it["to"], "SENT" if it["sent"]["ok"] else "NOT SENT", it["sent"]["why"]))
+        R["sent" if it["sent"]["ok"] else "not_sent"] = R.get("sent" if it["sent"]["ok"] else "not_sent", 0) + 1
+        _log("DECIDED %s (%s) -> %s %s" % (it["to"], it["review"]["verdict"], "SENT" if it["sent"]["ok"] else "NOT SENT",
+                                          it["sent"]["why"]))
         _save(d, path)
     return R
 
