@@ -913,8 +913,9 @@ def loop(first_delay=300):
         except Exception as e:
             _log("SYNC failed: %s" % str(e)[:200])
         try:
+            import importlib
             import kino_partner_leads as PL                # 12-19: Dot + Muse radar files (private Bridge repo), judged, no outreach
-            PL.round_()
+            importlib.reload(PL).round_()                  # 12-22: today's radar rules without a restart (as contact_find)
         except Exception as e:
             _log("RADAR failed: %s" % str(e)[:200])
         try:

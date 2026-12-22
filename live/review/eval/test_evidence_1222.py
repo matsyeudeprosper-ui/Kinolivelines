@@ -121,6 +121,11 @@ t("same evidence -> not due", PL._due(dict(p2, radar_fp="old"), old, now) is Fal
 t("already on his agenda -> not re-judged", PL._due(p2, {URL: dict(old[URL], released=now - 60)}, now) is False)
 t("evidence verified BEFORE his judgement -> not due", PL._due(PL.to_post("muse", dict(MUSE, verified_at=iso(now - 5 * 3600),
   contact_verified_at=iso(now - 5 * 3600), comment_count=3)), old, now) is False)
+_pre = PL.to_post("muse", dict(MUSE, verified_at=iso(now - 5 * 3600), contact_verified_at=iso(now - 5 * 3600), comment_count=3))
+_leg = {URL: {k: v for k, v in old[URL].items() if k != "radar_fp"}}
+t("judged before fingerprints existed (StoryFlex 05:49): recent evidence read once", PL._due(_pre, _leg, now) is True)
+t("... but not old evidence (> 6 h)", PL._due(PL.to_post("muse", dict(MUSE, verified_at=iso(now - 7 * 3600),
+  contact_verified_at=iso(now - 7 * 3600), comment_count=3)), _leg, now) is False)
 R = os.path.join(T, "repo")
 os.makedirs(os.path.join(R, "radar"))
 json.dump([MUSE], open(os.path.join(R, "radar", "leads-muse.json"), "w"))

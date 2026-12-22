@@ -279,7 +279,8 @@ def reverified(p, r, now):
         if not isinstance(ev, dict):
             continue
         t = max(SC._ts(ev.get("verified_at")) or 0, SC._ts(ev.get("contact_verified_at")) or 0)
-        if t and t > float(r.get("found") or 0) and now - t <= REJUDGE_S:
+        # a lead judged before fingerprints existed (no radar_fp) never had its teammate's evidence weighed: once, if recent
+        if t and (t > float(r.get("found") or 0) or not r.get("radar_fp")) and now - t <= REJUDGE_S:
             return True
     return False
 
