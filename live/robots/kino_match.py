@@ -548,13 +548,15 @@ def eligible(p, leads=None, now=None, sup=None):
         return False, "not a genuine buyer"
     v = dict(r)
     v["service"] = v.get("service") or "matchmaking"
-    kl, why = KD.classify(v, r.get("ctx"), r.get("fresh") or "", r.get("channel") or "", r.get("contact"))
-    if kl.startswith("confirmed"):
-        return True, ""
-    if why in ("context not checked", "context unclear") and r.get("ctx_by") != "matchmaking" and not all(
-            ctx.get(k) is True for k in ("genuine_buyer", "still_open", "contact_ok")):
-        return None, why                                   # never fully checked: his check comes first (once)
-    return False, "%s: %s" % (kl, why)
+    # 12-23 (owner): FIRST-CONTACT eligibility, not transaction eligibility - an unknown budget is clarified in the conversation
+    ok, why = KD.first_contact(v, r.get("ctx"), r.get("fresh") or "", r.get("channel") or "", r.get("contact"))
+    if ok:
+        return True, "" if why == "confirmed" else why
+    if ok is None:
+        if not (r.get("ctx_by") == "matchmaking" and "open_to_paid" in ctx):
+            return None, why                               # never read with today's questions: his check comes first (once)
+        return False, "uncertain: %s" % why
+    return False, why
 
 
 def _ctx_brain(system, user, model="sonnet"):
@@ -575,15 +577,18 @@ def check_requests(profiles, leads, now, brain=None, context=None, save=True):
     if not cx:
         return 0
     try:
-        cv = KD.check_context([(r, c) for _, r, c in cx], brain or _ctx_brain) or {}
+        cv = KD.check_context([(r, c) for _, r, c in cx], brain or _ctx_brain)
     except Exception as e:
         _log("CTX failed: %s" % str(e)[:150])
+        return 0
+    if cv is None:
+        _log("CTX waits: no answer for %d request(s) (hourly quota or model) - next round" % len(cx))
         return 0
     got = {}
     for k, (u, r, c) in enumerate(cx):
         v = cv.get(k + 1)
         if isinstance(v, dict):
-            got[u] = ({x: v.get(x) for x in ("genuine_buyer", "still_open", "contact_ok")}, str(v.get("why") or "")[:200])
+            got[u] = ({x: v.get(x) for x in KD.CTX_KEYS}, str(v.get("why") or "")[:200])
     if got:
         def f(d):
             for u, (c, why) in got.items():
@@ -596,7 +601,7 @@ def check_requests(profiles, leads, now, brain=None, context=None, save=True):
             except Exception as e:
                 _log("CTX save failed: %s" % str(e)[:120])
         for u, (c, why) in got.items():
-            leads[u]["ctx"], leads[u]["ctx_why"] = c, why
+            leads[u]["ctx"], leads[u]["ctx_why"], leads[u]["ctx_by"] = c, why, "matchmaking"
             _log("CTX %s -> %s | %s" % (u[-40:], c, why[:120]))
     return len(got)
 
@@ -680,6 +685,10 @@ def offer_room(d, now, opps, strong_hot=False):
     return max(0, (OFFER_MAX if strong_hot else OFFER_BASE) - used)
 
 
+SELF_BLOCKED = ("lead_owner", "lead_skip")   # 12-23: what stopped HIM doing the work himself never blocks an introduction
+FIRST_CONTACT_NOTE = ("FIRST CONTACT - their budget is not known yet. A simple, honest first conversation: what they need, by "
+                      "when, what they can spend. Quote, promise, book or agree nothing before the provider confirmed "
+                      "availability and price and any fee is agreed.")
 CTX_PER_ROUND = 10   # 12-22 night: 13 matches waited on the context check at 4 a round
 
 
@@ -717,12 +726,14 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
     done, upd, taken, attach, need_ctx = [], {}, set(), [], []
     for m in cand:
         dem, sup = P[m["demand"]], P[m["supply"]]
-        hot = m["fit"] == "strong" and (dem.get("fresh") or "") in ("hot", "warm")
+        hot = m["fit"] in ("strong", "good") and (dem.get("fresh") or "") in ("hot", "warm")   # 12-23: the fast lane
         if offer_room(d, now, opps, hot) <= 0:      # counts what this round already offered (m and opps updated below)
             continue
-        bad = None
+        bad, budget_unknown = None, False
         for side in (dem, sup):
             ok, why = eligible(side, leads, now, sup_reg)
+            if ok and side is dem and "budget unknown" in why:
+                budget_unknown = True
             if ok is None:
                 if side not in need_ctx and len(need_ctx) < CTX_PER_ROUND:
                     need_ctx.append(side)
@@ -750,7 +761,8 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
             continue
         t, (ch, contact, dnote) = target
         other = sup if t is dem else dem
-        if _opp_id(t["url"]) in (opps or {}) or _opp_id(t["url"]) in taken:
+        ex = (opps or {}).get(_opp_id(t["url"]))
+        if (ex is not None and str((ex or {}).get("status") or "") not in SELF_BLOCKED) or _opp_id(t["url"]) in taken:
             # he already has this person on his agenda: the new match is attached to that item, never a second one
             upd[m["id"]] = {"skip": "already on his agenda", "skip_final": True, "agenda": _opp_id(t["url"]), "checked": now}
             attach.append((_opp_id(t["url"]), m, other))
@@ -765,6 +777,8 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
                     " ".join(str(other.get("text") or "").split())[:300], m.get("why"), ev.get("capability") or "not shown",
                     ev.get("place_ok") or "not shown", ev.get("availability") or "NOT SHOWN - ask the provider first",
                     ev.get("experience") or "not shown", m.get("earn") or "to decide", FEE_RULE, dnote))
+        if budget_unknown:
+            note = FIRST_CONTACT_NOTE + " " + note
         p = {"src": "match", "where": t.get("where") if t.get("src") == "lead" else "registry", "text": t.get("text") or "",
              "who": t.get("who") or "", "posted": t.get("posted"), "fresh": t.get("fresh") or "", "lang": t.get("lang") or "",
              "country": tr.get("country") or "", "currency": tr.get("currency") or "", "url": t["url"],
@@ -1567,6 +1581,11 @@ def round_(now=None, ask=None, path=None):
     R = {}
     with _st().xlock("kino_match_round", 900):
         R["new"] = intake(now, path=path)
+        # 12-23 (owner: "prioritise actionable communications over discovering additional profiles when qualified
+        # opportunities are already waiting"): matches already found are checked and put on his agenda FIRST, then the
+        # provider search for real requests, and only then reading / matching new profiles
+        R["cancelled"] = len(reconcile(now, path))
+        R["offered"] = len(offer_round(now, path))
         # 12-22 night (owner pt 5: a concrete opportunity first): a real request nobody fits gets his provider search before
         # the hour's model quota goes to new matching
         R["hunted"] = len(hunt_round(now, path, None if ask is None else ask))
@@ -1576,8 +1595,8 @@ def round_(now=None, ask=None, path=None):
         R["retired"] = len(requalify(now, path))                # weak matches re-judged, never grandfathered
         R["answers"] = answers_round(now, path, ask)          # teammates' research comes back first (owner pt 8)
         R["tracked"] = track(now, path)
-        R["cancelled"] = len(reconcile(now, path))            # before any new offer: cancelled ones give their place back
-        R["offered"] = len(offer_round(now, path))
+        R["cancelled"] += len(reconcile(now, path))           # before any new offer: cancelled ones give their place back
+        R["offered"] += len(offer_round(now, path))
         R["asked"] = len(ask_round(now, path))
     if any(R.values()):
         _log("ROUND %s | %s" % (R, scoreboard(path, now)))

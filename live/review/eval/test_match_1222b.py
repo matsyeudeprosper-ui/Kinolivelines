@@ -42,7 +42,9 @@ leads = {
  "https://bsky.test/old": lead("need a logo", posted=now - 9 * 86400, found=now - 9 * 86400, ctx=FULL),
  "https://bsky.test/solved": lead("need a logo (found one, thanks)", unresolved=False, ctx=FULL),
  "https://bsky.test/refused": lead("need a logo, no bots please", ctx=dict(FULL, contact_ok=False)),
- "https://bsky.test/free": lead("anyone help me fix my CV for free?", intent="free_help", can_pay="unknown", ctx=FULL),
+ "https://bsky.test/free": lead("anyone help me fix my CV for free?", intent="free_help", can_pay="unknown", ctx=dict(FULL, open_to_paid=False)),
+ "https://bsky.test/cv2": lead("can someone help me with my CV?", intent="free_help", can_pay="unknown", ctx=dict(FULL, open_to_paid=True)),
+ "https://bsky.test/cv3": lead("can someone help me with my CV?", intent="free_help", can_pay="unknown", ctx=FULL),
  "https://bsky.test/nocheck": lead("need a bookkeeper in Leeds"),
  "https://bsky.test/seller": {"where": "bluesky", "who": "@s.test", "text": "logo designer, open for work", "posted": now - 7200,
                               "found": now - 7000, "fresh": "hot", "seller": True},
@@ -57,7 +59,11 @@ check("eligible: open request, context all confirmed -> yes", E("https://bsky.te
 check("eligible: expired -> no (final)", E("https://bsky.test/old") == (False, "expired"))
 check("eligible: solved -> no", E("https://bsky.test/solved")[0] is False)
 check("eligible: contact refused -> no", E("https://bsky.test/refused")[0] is False)
-check("eligible: free help, no sign of payment -> no", E("https://bsky.test/free")[0] is False)
+check("eligible: wants it free (his reading) -> no", E("https://bsky.test/free")[0] is False)
+# 12-23 (owner): first contact != transaction - unknown budget, open to paid help -> a first conversation
+check("eligible: budget unknown, open to paid help -> first contact yes", E("https://bsky.test/cv2") == (True, "budget unknown - clarify in the conversation"))
+check("eligible: budget unknown, older check without the paid question -> his check first (None)", E("https://bsky.test/cv3")[0] is None)
+check("eligible: checked by matchmaking, still unclear -> no (no endless rechecks)", M.eligible(dict(prof("https://bsky.test/cv3"), ctx_by="matchmaking"), dict(leads, **{"https://bsky.test/cv3": dict(leads["https://bsky.test/cv3"], ctx_by="matchmaking", ctx=dict(FULL, open_to_paid=None, still_open=None))}), now)[0] is False)
 check("eligible: never context-checked -> his check first (None)", E("https://bsky.test/nocheck")[0] is None)
 check("eligible: closed by a teammate's answer -> no", M.eligible(dict(prof("https://bsky.test/ok"), closed={"why": "canceled"}), leads, now)[0] is False)
 check("eligible: gone from his records -> no", M.eligible(dict(prof("https://bsky.test/ok"), url="https://bsky.test/x"), leads, now)[0] is False)

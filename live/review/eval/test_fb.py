@@ -291,6 +291,32 @@ check("house: confirm/decline do not exist for Kinoverse (no member tap)",
       not any(o.get("entry") == "fb-h-2" for o in sent(KF.load(store)["orders"])))
 check("house: its own system prompt", any(c[0] == KF.HOUSE_SYS[:30] for c in CALLS))
 
+# 12-23 (owner: initial contact != transaction; complete the Facebook workflow): her request, still without her yes, is
+# answered by Kino as Kinoverse the matchmaker once the house is on - never naming her; her own card/consent untouched
+g2 = json.load(open(gates))
+json.dump(dict(g2, facebook_clients=["kctestfb1", "kctestother"]), open(gates, "w"))
+json.dump({"notes": ["Nails at home in Otherville.", "Public page https://example.test/othernails"]},
+          open(os.path.join(KF.MEM, "kctestother.json"), "w"))
+muse([])
+rnd()                                                   # her consent card goes out; no yes yet
+cid2 = KF._cid("kctestother")
+muse([{"id": "fbo1", "client": cid2, "state": "REPORTED_TO_KINO", "next_action_owner": "kino", "post_text": "Qui fait des ongles vers Otherville ?",
+       "last_activity_at": "2026-12-20T01:30:00Z"}])
+NEXT.clear(); NEXT.update(action="reply", text="Bonjour, je suis Kino de Kinoverse : je peux vous trouver une tresseuse.", why="asked publicly")
+n0 = len(CALLS)
+rnd()
+d = KF.load(store)
+fc = [c for c in CALLS[n0:] if "Qui fait des ongles" in c[1]]
+check("fallback: a held member request is decided as Kinoverse (house prompt)", fc and any(c[0] == KF.HOUSE_SYS[:30] for c in CALLS[n0:]))
+check("fallback: the prompt says never name the member, nothing promised",
+      fc and "Never name, describe or hint at that member" in fc[-1][1] and "othernails" not in fc[-1][1] and "Nails at home" not in fc[-1][1])
+check("fallback: his first honest answer goes out", any(o.get("entry") == "fbo1" and o.get("text") for o in sent(d["orders"])))
+check("fallback: no hold left on it", "fbo1" not in (d.get("holds") or {}))
+check("fallback: her consent is unchanged (still asked)", d["clients"]["kctestother"].get("consent") == "asked")
+n0 = len(CALLS)
+rnd()
+check("fallback: decided once, not again without news", not [c for c in CALLS[n0:] if "Qui fait des ongles" in c[1]])
+
 # businesses in the threads (owner 12-20): off unless facebook_business on; then one private message, members shown to him
 BIZ = {"id": "fb-b-1", "client": hid, "kind": "business", "state": "REPORTED_TO_KINO", "offer_words": "Dispo lundi",
        "business_page": "https://example.test/salon", "last_activity_at": "b1"}

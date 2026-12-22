@@ -445,7 +445,7 @@ def _open_orders(orders, entry):
             and o.get("id") not in gone]
 
 
-def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=None, link=""):
+def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=None, link="", note=""):
     show = {k: entry.get(k) for k in ("id", "channel", "group_or_page", "group_url", "post_url", "lead_summary", "state",
                                       "exact_text_sent", "sent_at", "sent_as", "replies", "follow_up_count", "follow_up_due_at",
                                       "last_activity_at", "next_action", "kino_notes", "group_rules", "posting_rights",
@@ -476,6 +476,8 @@ def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=No
                  "why = it stands. A new text REPLACES the last of them (it becomes void)." % json.dumps(
                      [{k: o.get(k) for k in ("id", "at", "action", "channel", "sent_as", "text", "why")} for o in open_orders[-2:]],
                      ensure_ascii=False)[:2500])
+    if note:
+        user += "\n\n" + note
     if link:
         user += ("\n\nTHIS PERSON'S OWN KINO CHAT LINK: %s - when you invite them to talk to you, give this one rather than the "
                  "bare site: if they come through it you will know who they are and this thread." % link)
@@ -819,7 +821,19 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
         p = persons.get(str(e.get("client") or "")) or (next(iter(persons.values())) if len(persons) == 1 else None)
         prec = d["partners"].get(eid)
         biz = str(e.get("kind") or "").lower() == "business"
-        fresh = _needs_kino(e) and d["seen"].get(eid) != act
+        hd = (d.get("holds") or {}).get(eid)
+        # 12-23 (owner: "every WAIT ... an appropriate review time"): a wait whose review time has come is looked at again
+        due = bool(hd) and now >= float(hd.get("review_t") or 0)
+        c0 = d["clients"].get(p) or {} if p else {}
+        hc = d["clients"].get(HOUSE) or {}
+        # 12-23 (owner: "separate initial-contact eligibility from transaction eligibility"; "complete the Facebook
+        # communication workflow"): a real public request found for a member who has not said yes is still a real request -
+        # Kino answers it as Kinoverse, the matchmaker (never naming that member), instead of leaving it waiting
+        fallback = bool(p and not c0.get("house") and c0.get("consent") not in ("yes", "no") and hc.get("house")
+                        and hc.get("consent") == "yes" and not biz and house_on(gates_path))
+        if fallback and hd and hd.get("consent_hold"):
+            due = True
+        fresh = (_needs_kino(e) and d["seen"].get(eid) != act) or due
         if not p or not (fresh or (biz or prec) and partner_due(prec, now)):
             continue
         c = d["clients"].get(p) or {}
@@ -827,9 +841,10 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
             continue
         if prec and prec.get("job_open") and not fresh:
             continue                                           # his question is still with Muse/Dot
+        if fallback:
+            p, c = HOUSE, hc
         pr = d["props"].get(eid)
-        hd = (d.get("holds") or {}).get(eid)
-        if hd and hd.get("consent_hold") and now < float(hd.get("review_t") or 0) and hd.get("sig") == _hold_sig(c, pr, e):
+        if hd and hd.get("consent_hold") and not fallback and now < float(hd.get("review_t") or 0) and hd.get("sig") == _hold_sig(c, pr, e):
             continue                                           # still no yes from the member, nothing new: no new decision or order
         if not c.get("house") and c.get("consent") != "yes":
             r = {"action": "wait", "text": "", "summary": "", "sent_as": "page", "photo": "", "channel": "comment", "track": "",
@@ -841,7 +856,11 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
         else:
             r = _decide(e, c, pr, ask, members=[cc.get("brief") or {} for q, cc in d["clients"].items()
                                                 if q != HOUSE and cc.get("brief") and cc.get("consent") == "yes"], partner=prec,
-                        open_orders=_open_orders(d["orders"], e), link=_chat_link(eid))
+                        open_orders=_open_orders(d["orders"], e), link=_chat_link(eid),
+                        note=("THIS REQUEST: Muse found it while looking for customers for a member who has NOT said yes to "
+                              "being looked for. You answer as Kinoverse, the matchmaker: you can find them the right provider. "
+                              "Never name, describe or hint at that member. A simple honest first answer is fine; no price, "
+                              "date or provider promised before one confirmed." if fallback else ""))
         n += 1
         if r is None:
             _log("DECIDE %s: no usable answer (kept for next round)" % eid)

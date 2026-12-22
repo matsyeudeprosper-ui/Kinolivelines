@@ -106,6 +106,13 @@ got.clear()
 M.offer_round(now + 180, S, leads=leads, to_income=to_income, suppliers=sup, opps={M._opp_id("https://bsky.test/cust-lyon"): {}})
 m_cd = M.load(S)["matches"]["c~d"]
 check("person already on his agenda: not a second item", not got and m_cd.get("skip") == "already on his agenda")
+# 12-23 (owner: initial contact != transaction): an item he could not do HIMSELF (lead_owner) never blocks an introduction
+M._mut(lambda d: d["matches"].update({"c~e": {"id": "c~e", "demand": dem, "supply": M.pid("supplier:edits-co"), "fit": "good",
+        "approach": "customer", "found": now}}), S)
+got.clear()
+M.offer_round(now + 240, S, leads=leads, to_income=to_income, suppliers=sup,
+              opps={M._opp_id("https://bsky.test/cust-lyon"): {"status": "lead_owner"}})
+check("his own 'needs a human' item does not block the match introduction", got and M.load(S)["matches"]["c~e"].get("skip") != "already on his agenda")
 M._opted = lambda a: a == "stop@edits.test"           # never the live opt-out list
 check("verified supplier door = its published email", M.door(M.load(S)["profiles"][M.pid("supplier:edits-co")]) [:2] == ("email", "hello@edits.test"))
 _sp = M.load(S)["profiles"][M.pid("supplier:edits-co")]

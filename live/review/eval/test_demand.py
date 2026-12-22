@@ -233,6 +233,22 @@ check("a seller -> kept as a provider (owner 12-22: both sides), never offered a
 R, rec, gi, cc, st, u = run({"intent": "free_help", "asks": True, "can_pay": "unknown"}, name="free")
 check("a service match without a sign of paying -> uncertain, kept but never on his agenda, no door opened",
       rec["klass"] == "uncertain" and not gi and not rec["qualified"] and KD.asked_lead(u, st) is None and R["classes"] == {"uncertain": 1})
+# 12-23 (owner: initial contact != transaction; fast lane for hot/warm): the same request, his context check says a polite
+# offer of paid help fits -> a first conversation (budget unknown), nothing promised; wants it free -> nothing
+R, rec, gi, cc, st, u = run({"intent": "free_help", "asks": True, "can_pay": "unknown"}, ctx=dict(CTX_OK, open_to_paid=True), name="free2")
+check("fast lane: hot, budget unknown, open to paid help -> first conversation on his agenda",
+      rec.get("qualified") and rec.get("first_contact") and gi and "BUDGET UNKNOWN" in gi[0].get("why", ""))
+check("fast lane: counts as someone who asked (door for a public reply)", KD.asked_lead(u, st) is not None)
+R, rec, gi, cc, st, u = run({"intent": "free_help", "asks": True, "can_pay": "unknown"}, ctx=dict(CTX_OK, open_to_paid=False), name="free3")
+check("fast lane: wants it free (his reading) -> nothing", not rec.get("qualified") and not gi)
+R, rec, gi, cc, st, u = run({"intent": "free_help", "asks": True, "can_pay": "unknown"}, ctx=dict(CTX_OK, open_to_paid=True),
+                            mins=60 * 6, name="free4")
+check("fast lane: an older request with unknown budget is not in the fast lane", not rec.get("qualified") and not gi)
+check("first_contact: never opens what classify refuses (contact not welcome)",
+      KD.first_contact({"intent": "free_help", "asks": True, "can_pay": "unknown", "buyer": "person", "service": "x"},
+                       dict(CTX_OK, contact_ok=False, open_to_paid=True))[0] is False)
+check("first_contact: asks for it free -> no", KD.first_contact({"intent": "free_help", "asks": True, "can_pay": "no",
+                                                                 "buyer": "person", "service": "x"}, dict(CTX_OK, open_to_paid=True))[0] is False)
 R, rec, gi, cc, st, u = run({"intent": "hire", "asks": True, "can_pay": "no"}, name="nopay")
 check("asks for it for free -> noncommercial", rec["klass"] == "noncommercial" and not gi)
 R, rec, gi, cc, st, u = run(HIRE, ctx=dict(CTX_OK, contact_ok=False), name="noctc")
@@ -269,6 +285,17 @@ try:
     o, lj = seen_lj[-1]
     check("money: no stated budget -> customer_budget empty, he bills his catalogue price (not 'their budget')",
           o["extra"]["customer_budget"] is None and lj["bill_basis"] == "catalogue" and abs(lj["budget_usd"] - 64.8) < 0.01)
+    # 12-23 (owner): he could not do it himself (lead_owner) -> a match introduction replaces that item, the reason is kept
+    pq = dict(pp, url=pp["url"] + "m")
+    KI._lead_state = lambda o, v: ("lead_owner", {"ev_usd": 0})
+    oid, st1, _ = KD._to_income(pq, dict(HIRE, service="site_fix", minutes=60, _klass="confirmed_hot"), NOW)
+    KI._lead_state = lambda o, v: ("lead_act", {"ev_usd": 1.0})
+    oid2, st2, _ = KD._to_income(pq, dict(HIRE, service="site_fix", minutes=60, _klass="match_customer"), NOW + 60)
+    check("lead_owner item becomes the match item (first kept, old reason kept)",
+          st1 == "lead_owner" and st2 == "lead_act" and box["opps"][oid]["status"] == "lead_act"
+          and box["opps"][oid]["was"]["status"] == "lead_owner" and box["opps"][oid]["first"] == box["opps"][oid].get("first"))
+    oid3, st3, _ = KD._to_income(pq, dict(HIRE, service="site_fix", minutes=60, _klass="match_customer"), NOW + 120)
+    check("an item already acted on is never replaced (returns its status)", st3 == "lead_act" and box["opps"][oid]["was"]["status"] == "lead_owner")
 finally:
     KI._mut, KI._lead_state, KC.get = _m, _ls, _cg
 

@@ -235,11 +235,16 @@ CTX_SYS = (
     "contact_ok: true if a short public reply from an AI offering to do it is welcome here | false if their profile or the "
     "thread asks not to be solicited, it is a minor, a private or sensitive matter, or the author already turned offers "
     "down | null;\n"
+    "open_to_paid: true if a polite, honest offer of PAID help would be a fitting answer even though they named no budget "
+    "(the task is normally paid work and nothing shows they only want a free favour from friends) | false if they clearly "
+    "want it free, as a favour or from their own circle | null;\n"
     "why: one short line. Answer ONLY a JSON array: "
-    "[{\"i\":1,\"genuine_buyer\":null,\"still_open\":null,\"contact_ok\":null,\"why\":\"\"}]")
+    "[{\"i\":1,\"genuine_buyer\":null,\"still_open\":null,\"contact_ok\":null,\"open_to_paid\":null,\"why\":\"\"}]")
+CTX_KEYS = ("genuine_buyer", "still_open", "contact_ok", "open_to_paid")
 
 NONCOM = ("advice", "donation", "complaint", "wish", "joke", "job_ad", "news", "other")
 CLASSES = ("confirmed_hot", "confirmed_warm", "confirmed_extended", "confirmed_open", "provider", "uncertain", "noncommercial", "rejected")
+FAST_LANE = ("hot", "warm")     # 12-23 (owner): genuine hot and warm requests get a first conversation even with an unknown budget
 OUTREACH_UNCERTAIN = False     # 12-19 (owner): uncertain leads never trigger outreach for now - they are kept and counted
 RADAR_OUTREACH = False         # 12-19 (owner/Dot): a radar lead is never offered at judging time (no door he verified yet); since
                                # 12-19 eve (owner yes) kino_contact_find.release offers a confirmed HOT one once its door is verified
@@ -271,6 +276,35 @@ def level_of(v):
     """the old 'level' word kept for the ledger and his agenda: hire -> pay, free_help -> help"""
     it = str(v.get("intent") or v.get("level") or "")
     return {"hire": "pay", "free_help": "help"}.get(it, it if it in ("advice", "help", "pay") else "none")
+
+
+def first_contact(v, ctx=None, fresh="", channel="", contact=""):
+    """2026-12-23 (owner: "separate initial-contact eligibility from transaction eligibility"; "an unknown budget should not
+    automatically mean an unwilling buyer") -> (True|False|None, why). True = a simple, honest first conversation is allowed -
+    nothing priced, promised or agreed in it (availability, price, fee and confirmation come before any commitment). None = his
+    context check must read it first. A confirmed request always qualifies; one whose only gap is that nobody knows yet whether
+    they would pay qualifies when his context check says it is still open, contact is welcome and a polite offer of paid help
+    fits (open_to_paid: his reading of the person, never words). Every refusal of classify() still refuses here."""
+    kl, why = classify(v, ctx, fresh, channel, contact)
+    if kl.startswith("confirmed"):
+        return True, "confirmed"
+    if kl != "uncertain":
+        return False, why
+    if why != "no clear sign they would pay":
+        return None, why                                   # the context check has not (fully) read it yet
+    if str(v.get("can_pay") or "") == "no" or v.get("asks") is not True or v.get("buyer") not in ("person", "business", "agency"):
+        return False, why
+    if not isinstance(ctx, dict):
+        return None, "context not checked"
+    if ctx.get("still_open") is False:
+        return False, "context: no longer open"
+    if ctx.get("contact_ok") is False:
+        return False, "context: contact not welcome"
+    if ctx.get("open_to_paid") is False:
+        return False, "context: wants it free, not open to paid help"
+    if ctx.get("still_open") is True and ctx.get("contact_ok") is True and ctx.get("open_to_paid") is True:
+        return True, "budget unknown - clarify in the conversation"
+    return None, "context unclear"
 
 
 def classify(v, ctx=None, fresh="", channel="", contact=""):
@@ -610,14 +644,28 @@ def _to_income(p, v, now):
     if ce:
         o["cash_ev"] = ce
 
+    got = [st]
+
     def f(d):
-        if oid not in d["opps"]:
+        ex = d["opps"].get(oid)
+        if ex is None:
             d["opps"][oid] = o
             KI._bump(d, "leads_judged")
             if st == "lead_act":
                 KI._bump(d, "leads_act")
+        elif str(v.get("_klass") or "").startswith("match_") and ex.get("status") in ("lead_owner", "lead_skip") \
+                and st not in ("lead_owner", "lead_skip"):
+            # 12-23 (owner: initial contact != transaction): he could not do it HIMSELF (an account in a human's name, not his
+            # trade) - an introduction to a provider who can is a different offer; the item becomes the match item
+            o["first"] = ex.get("first") or now
+            o["was"] = {"status": ex.get("status"), "why": ex.get("why"), "at": now}
+            d["opps"][oid] = o
+            if st == "lead_act":
+                KI._bump(d, "leads_act")
+        else:
+            got[0] = ex.get("status")
     KI._mut(f)
-    return oid, st, (ce or {}).get("ev_usd")
+    return oid, got[0], (ce or {}).get("ev_usd")
 
 
 def hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag="", context=None):
@@ -759,9 +807,10 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             p["lang"], p["country"], p["currency"] = rec["lang"], rec["country"], rec["currency"]
             judged.append((p, v, rec))
         # 12-19 (owner): the ones that could be paying customers get a context check before anything else
+        _all = {"genuine_buyer": True, "still_open": True, "contact_ok": True, "open_to_paid": True}
         cand = [(p, v, rec) for p, v, rec in judged
-                if classify(v, {"genuine_buyer": True, "still_open": True, "contact_ok": True}, p["fresh"], p["channel"],
-                            p.get("contact"))[0].startswith("confirmed")]
+                if classify(v, _all, p["fresh"], p["channel"], p.get("contact"))[0].startswith("confirmed")
+                or (p["fresh"] in FAST_LANE and first_contact(v, _all, p["fresh"], p["channel"], p.get("contact"))[0])]
         cv = {}
         if cand:
             cx = [(p, (context or context_of)(p)) for p, v, rec in cand]
@@ -772,7 +821,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             for k, (p, v, rec) in enumerate(cand):
                 c = cv.get(k + 1)
                 if isinstance(c, dict):
-                    rec["ctx"] = {x: c.get(x) for x in ("genuine_buyer", "still_open", "contact_ok")}
+                    rec["ctx"] = {x: c.get(x) for x in CTX_KEYS}
                     rec["ctx_why"] = str(c.get("why") or "")[:200]
         for p, v, rec in judged:
             kl, why = classify(v, rec.get("ctx"), p["fresh"], p["channel"], p.get("contact"))
@@ -781,6 +830,12 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             rec["klass"], rec["klass_why"] = kl, why
             R["classes"][kl] = R["classes"].get(kl, 0) + 1
             ok = kl.startswith("confirmed") or (OUTREACH_UNCERTAIN and kl == "uncertain")
+            if not ok and p["fresh"] in FAST_LANE and first_contact(v, rec.get("ctx"), p["fresh"], p["channel"],
+                                                                   p.get("contact"))[0] is True:
+                # 12-23 (owner): fast lane - a genuine hot/warm request with an unknown budget gets a first conversation
+                ok, rec["first_contact"] = True, True
+                v["why"] = "BUDGET UNKNOWN - a first, honest conversation: ask what they need and can spend; quote, promise " \
+                           "or agree nothing before it is clear. " + str(v.get("why") or "")
             if tag == "radar" and not RADAR_OUTREACH:
                 ok = False                                 # a radar lead: his verdict is kept, nobody is contacted
             rec["qualified"] = bool(ok)                    # qualified = may reach his agenda (kino_friends.first reads it)
@@ -845,7 +900,7 @@ def asked_lead(url, store=None):
     if not url:
         return None
     r = (_j(store)["leads"]).get(url) or {}
-    if (r.get("qualified") and str(r.get("klass") or "").startswith("confirmed") and r.get("who")
+    if (r.get("qualified") and (str(r.get("klass") or "").startswith("confirmed") or r.get("first_contact")) and r.get("who")
             and r.get("where") in ("bluesky", "mastodon")):       # 12-19 (owner): uncertain never opens a door
         return r["who"], r["where"]
     if store is None:                                              # 12-22 (owner): a customer his matchmaking found asked too
