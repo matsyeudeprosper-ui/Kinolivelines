@@ -197,6 +197,16 @@ def _ask(system, user):
     return CF._ask(system, user)
 
 
+def _refused(t0):
+    """2026-12-22 (watch): the hourly background quota refused his calls and each refusal still counted as a call - 100 of the
+    day's 160 gone with nothing read. A refusal is not a call: it is given back and the round stops until the next one."""
+    try:
+        sk = getattr(__import__("robot_warm")._TL, "last_skip", None)
+        return bool(sk and sk[0] >= t0 - 0.5)
+    except Exception:
+        return False
+
+
 def _calls_left(d, now):
     return CALLS_PER_DAY - int((d.get("calls") or {}).get(_day(now)) or 0)
 
@@ -224,11 +234,16 @@ def read_round(now, ask=None, path=None):
                                                        " ".join(str(p.get("text") or "").split())[:700])
                            for n, p in enumerate(part, 1))
         _spend(1, now, path)
+        t0 = time.time()
         try:
             res = (ask or _ask)(READ_SYS, user)
         except Exception as e:
             _log("READ failed: %s" % str(e)[:150])
             res = None
+        if not res and ask is None and _refused(t0):
+            _spend(-1, now, path)
+            _log("READ waits: the hourly quota said no; next round")
+            break
         items = {int(x.get("n") or 0): x for x in ((res or {}).get("items") or []) if isinstance(x, dict)}
         if not items:
             continue
@@ -343,6 +358,7 @@ def match_round(now, ask=None, path=None):
             pool = sorted(pool, key=lambda q: (not q.get("verified"), FRESH_RANK.get(q.get("fresh") or "", 3),
                                                -float(q.get("posted") or q.get("found") or 0)))[:POOL_MAX]
             _spend(1, now, path)
+            t0 = time.time()
             try:
                 res = (ask or _ask)(MATCH_SYS % ("request from a customer" if p["side"] == "demand" else
                                                  "offer from a provider", lessons),
@@ -351,6 +367,10 @@ def match_round(now, ask=None, path=None):
             except Exception as e:
                 _log("MATCH failed %s: %s" % (p["id"], str(e)[:150]))
                 res = None
+            if not res and ask is None and _refused(t0):
+                _spend(-1, now, path)
+                _log("MATCH waits: the hourly quota said no; next round")
+                break
             if not isinstance(res, dict):
                 continue
         ids = {q["id"] for q in pool}
