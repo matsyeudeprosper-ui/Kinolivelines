@@ -26130,8 +26130,16 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                                         if m.get("role") == "user"] or [0.0])
                         except Exception:
                             _oat = 0.0
-                    _rm = __import__("kino_mail").send(_pm[0], _pm[1], _pm[2], why="asked in the conversation", files=_fa or None,
-                                                       owner_asked_t=_oat)
+                    import kino_state as _KSt
+                    if _KSt.is_test_uid(uid) and not _KSt.is_sink_address(_pm[0]):
+                        # 2026-12-22 (painter test): a test chat's letter to a REAL address (a painter found on the web) is
+                        # captured in the sink, never delivered - only the layout check had stopped it
+                        _KSt.sink_record("mail", {"to": _pm[0], "subject": _pm[1], "body": _pm[2], "test_uid": uid,
+                                                  "why": "test account - captured, not delivered"})
+                        _rm = {"ok": True, "sent": True}
+                    else:
+                        _rm = __import__("kino_mail").send(_pm[0], _pm[1], _pm[2], why="asked in the conversation", files=_fa or None,
+                                                           owner_asked_t=_oat)
                     _KO._log(cid, "EMAIL", "%s -> %s" % (_pm[0], _rm))
                     if isinstance(_rm, dict) and (c.get("app") == "kinochat" or not _rm.get("ok")):   # 12-10 watch: a failed mail is told in every chat
                         _fr2 = _rc().member_lang(c, "fr") != "en"
