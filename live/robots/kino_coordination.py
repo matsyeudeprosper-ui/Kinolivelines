@@ -604,8 +604,10 @@ def facebook_switches(path=None):
 def think(incoming, leads, ask, now, cats, team=""):
     show = [{k: m.get(k) for k in ("id", "from", "type", "lead_id", "subject", "body", "evidence", "priority", "reply_to")}
             for m in incoming[-15:]]
+    # 2026-12-22 (the owner's directive reached him cut after 1200 chars): a long message is read whole when few arrive
+    per = min(6000, max(1200, 12000 // max(1, len(show))))
     for m in show:
-        m["body"] = str(m.get("body") or "")[:1200]
+        m["body"] = str(m.get("body") or "")[:per]
     user = ("NEW MESSAGES TO YOU:\n%s\n\nLEADS WHERE HELP COULD MATTER:\n%s\n\nWHAT HAPPENED TO THE RADAR LEADS (category counts): "
             "%s\n" % (json.dumps(show, ensure_ascii=False, indent=1) if show else "(none)",
                       json.dumps(_needs_help(leads, now), ensure_ascii=False, indent=1), json.dumps(cats)))
