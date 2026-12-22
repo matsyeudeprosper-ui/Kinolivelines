@@ -433,14 +433,17 @@ def scoreboard(leads, opps):
         src = r.get("src") or r.get("where") or "?"
         if r.get("via") == "radar":
             src = "+".join(sorted(r.get("radar_by") or [])) or src
-        s = S.setdefault(src, {k: 0 for k in ("judged", "confirmed", "hot", "reachable", "offered", "applied", "answered", "won",
-                                              "intermediary_viable")})
-        s["judged"] += 1
+        # 2026-12-22 (measurement audit): "kept" = every row on file; "judged" only when his model gave it a class;
+        # "on_agenda" = handed to him as an offer to make (not a send); "applied" = really sent (the opportunity says so)
+        s = S.setdefault(src, {k: 0 for k in ("kept", "judged", "confirmed", "hot", "reachable", "on_agenda", "applied", "answered",
+                                              "won", "intermediary_viable")})
+        s["kept"] += 1
+        s["judged"] += bool(r.get("klass")) and r.get("klass") != "pending"
         if str(r.get("klass") or "").startswith("confirmed"):
             s["confirmed"] += 1
             s["hot"] += r.get("klass") == "confirmed_hot"
             s["reachable"] += (r.get("reach") or {}).get("state") in ("contactable", "discovered")
-        s["offered"] += bool(r.get("qualified"))
+        s["on_agenda"] += bool(r.get("qualified") or r.get("released"))
         s["intermediary_viable"] += bool((r.get("intermediary") or {}).get("viable"))
         st = (opps.get(r.get("opp")) or {}).get("status") if r.get("opp") else None
         s["applied"] += st in ("applied", "answered", "won", "lost")
@@ -677,6 +680,55 @@ def round_(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
     return _round(now, store, ask, repo, opps, sync, bell)
 
 
+WAKE_GAP_S = 300
+
+
+def radar_sig(repo):
+    """the lead URLs in Dot's and Muse's radar files (their heartbeats and timestamps do not count - only new leads)"""
+    import hashlib
+    import kino_partner_leads as PL
+    urls = []
+    for by, rel in PL.FILES:
+        try:
+            raw = json.load(open(os.path.join(repo, rel), encoding="utf-8"))
+        except Exception:
+            continue
+        urls += sorted("%s:%s" % (by, x.get("url") or x.get("post_url") or x.get("source_url") or json.dumps(x, sort_keys=True)[:300])
+                       for x in PL._items(by, raw))
+    return hashlib.sha1("\n".join(urls).encode("utf-8")).hexdigest()
+
+
+def wake_radar(repo, now, sig_path=None, due_path=None):
+    """2026-12-22 (owner, gate audit: fresh partner leads waited up to 15 min for his next demand round): when a radar file
+    gains or loses a lead, his demand round (which reads both radars) is brought forward - never closer than 5 min to the last.
+    -> True when woken"""
+    import kino_state as KS
+    import kino_demand as KD
+    sig_path = sig_path or os.path.join(os.path.dirname(LOG), "kino_radar_sig.json")
+    due_path = due_path or os.path.join(KS.LOCK_DIR, "periodic_demand.json")
+    sig = radar_sig(repo)
+    try:
+        old = json.load(open(sig_path, encoding="utf-8")).get("sig")
+    except Exception:
+        old = None
+    json.dump({"sig": sig, "t": now}, open(sig_path, "w", encoding="utf-8"))
+    if old is None or old == sig:
+        return False
+    try:
+        last = float((json.load(open(due_path, encoding="utf-8")) or {}).get("t") or 0)
+    except Exception:
+        return False
+    new_t = max(now, last + WAKE_GAP_S) - KD.EVERY_S
+    if new_t >= last:
+        return False
+    d = json.load(open(due_path, encoding="utf-8"))
+    d["t"], d["woken"] = new_t, now
+    json.dump(d, open(due_path + ".tmp", "w", encoding="utf-8"))
+    os.replace(due_path + ".tmp", due_path)
+    _log("radar file changed - his demand round brought forward to %s" % time.strftime("%H:%M:%S", time.localtime(new_t + KD.EVERY_S)))
+    return True
+
+
 def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell=None):
     import kino_demand as KD
     now = now or time.time()
@@ -687,6 +739,11 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
         r = _git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=repo)
         if r.returncode:
             _log("pull failed: %s" % (r.stderr or "")[:200])
+    if store is None:
+        try:
+            wake_radar(repo, now)
+        except Exception as e:
+            _log("radar wake failed: %s" % str(e)[:150])
     seen = set(st.get("seen") or [])
     incoming = inbox(seen, now, repo)
     leads = KD._j(store).get("leads") or {}

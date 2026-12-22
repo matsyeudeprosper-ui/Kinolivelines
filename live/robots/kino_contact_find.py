@@ -33,6 +33,7 @@ LOG = os.path.join(HERE, "kino_contact_find.log")
 PER_ROUND = 3                    # leads researched per demand round (15 min)
 RETRY_S = 24 * 3600
 TRIES = 2
+RELEASE_AGE_S = 24 * 3600        # 2026-12-22: the original post must be under a day old when he is handed it
 KEEP_S = 3 * 86400               # a lead older than this is not researched any more (the request has moved on)
 DOORS = ("email", "form", "apply_link", "public_reply")      # never "dm" / "phone": no unsolicited private messages
 OWN_ACCOUNTS = ("bluesky", "mastodon")                       # where a public reply is a door he can actually use
@@ -373,6 +374,11 @@ def releasable(r, now, g=None):
         return None
     if now - float(r.get("found") or 0) > KEEP_S:
         return None
+    # 2026-12-22 (gate audit, owner): age is the ORIGINAL post's, re-measured now - a lead found today on a post that is days
+    # old, or one with no / a future date, is not released as a fresh request
+    age = now - float(r.get("posted") or 0)
+    if not r.get("posted") or age < -300 or age > RELEASE_AGE_S:
+        return None
     rc = r.get("reach") or {}
     ch, det = rc.get("channel"), str(rc.get("detail") or "").strip()
     if rc.get("state") == "contactable":
@@ -386,7 +392,8 @@ def releasable(r, now, g=None):
     if rc.get("state") == "discovered" and ch == "email" and "@" in det and " " not in det:
         if rc.get("off_board_ok") is True:
             return "email", det, ""                  # printed on the business's own page; the board's rules allow it
-        if g["off_board_with_email"]:                # owner's rule: allowed, and he is told so
+        if g["off_board_with_email"] and rc.get("off_board_ok") is not False:   # owner's rule: allowed, and he is told so -
+            # but never where the platform's own rules were read as forbidding it (12-22 gate audit: a switch never overrides them)
             return "email", det, ("their request was seen on %s, a login platform where you have no account; you found this "
                                   "address printed on their own site (%s); the owner allows writing to them there - say "
                                   "honestly where you saw their request. " % (_host(r.get("radar_url") or r.get("url")),

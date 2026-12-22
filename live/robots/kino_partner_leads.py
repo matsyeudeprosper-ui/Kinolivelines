@@ -272,7 +272,8 @@ def round_(now=None, brain=None, opener=None, store=None):
     pull()
     posts = read()
     led = KD._j(store).get("leads") or {}
-    due = [p for p in posts if _due(p, led, now)][:CHECK_MAX]
+    # 2026-12-22 (gate audit): the newest original post first, so a fresh lead never waits behind older ones (undated last)
+    due = sorted([p for p in posts if _due(p, led, now)], key=lambda p: -float(p.get("posted") or 0))[:CHECK_MAX]
     R = {"radar_posts": len(posts), "due": len(due)}
     if due:
         ready, settled = SC.check(due, brain=brain, opener=opener, now=now)

@@ -29,7 +29,7 @@ def check(name, cond):
 
 
 def L(url, **kw):
-    r = {"url": url, "where": "web", "who": "x", "text": "need a website, paying", "found": NOW - 600, "via": "radar",
+    r = {"url": url, "where": "web", "who": "x", "text": "need a website, paying", "found": NOW - 600, "posted": NOW - 1200, "via": "radar",
          "klass": "confirmed_warm", "catalogue_eur": 59}
     r.update(kw)
     return r
@@ -186,7 +186,9 @@ check("release: the ledger records it (qualified, released, opp)", all(E[u].get(
       and E[u].get("opp") for u in got))
 r2 = CF.release(now=NOW + 3600, store=S3, to_income=inc)
 check("release: nothing more the same day", r2["released"] == 0 and len(offers) == 5)
+_age, CF.RELEASE_AGE_S = CF.RELEASE_AGE_S, 3 * 86400    # 12-22: the day cap rollover, apart from the age rule (test_gates_1222)
 CF.release(now=NOW + 25 * 3600 - 86400 + 86400, store=S3, to_income=inc)
+CF.RELEASE_AGE_S = _age
 allu = [p["url"] for p, v in offers]
 check("release: next day the rest go, each lead offered once only", len(allu) == len(set(allu)) == 8
       and "https://r.example/stale" not in allu)
@@ -206,7 +208,8 @@ check("a cold email offer carries the 'reply stop' line", "reply stop" in KA._ap
 # ---- the owner's switches (file, read every round)
 S4 = os.path.join(T, "s4.json")
 G4 = {"https://r.example/b2": H("https://r.example/b2", radar_url="https://www.board.example/p/2",
-                                reach=dict(DISC(False), printed_on="https://shop.example/contact")),
+                                reach=dict(DISC(None), printed_on="https://shop.example/contact")),   # 12-22: board rules unread;
+                                # where they were read as forbidding it (False) the owner's switch no longer overrides them
       "https://own.example/q": H("https://own.example/q", via="search", reach=DISC(True))}
 KD._mut(lambda d: d["leads"].update(json.loads(json.dumps(G4))), S4)
 json.dump({"release": True, "partner_release": False, "off_board_with_email": False}, open(CF.GATES, "w"))

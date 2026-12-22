@@ -40,6 +40,7 @@ MASTO_HOSTS_MAX = 8            # fediverse servers read (any server his plan nam
 HOT_S, WARM_S = 3600, 3 * 3600 # under 1 h = hot, under 3 h = warm
 DAY_S = 24 * 3600              # 12-19 (first rounds: 354 read, 2 under 3 h): a request under a day old with no answer yet is
                                # still open somewhere in the world - read last, after the hot and warm ones; older = cold
+SKEW_S = 300                   # 2026-12-22: clocks may differ by a few minutes; more than that = a bad date
 OPEN_JOB_S = 72 * 3600         # a hiring post on a job board that is still OPEN (topic not closed) may be up to 3 days old
 READ_MAX = 24                  # posts read by the cheap model a round (newest first)
 SEEN_KEEP_S = 4 * 86400
@@ -235,7 +236,7 @@ CTX_SYS = (
     "[{\"i\":1,\"genuine_buyer\":null,\"still_open\":null,\"contact_ok\":null,\"why\":\"\"}]")
 
 NONCOM = ("advice", "donation", "complaint", "wish", "joke", "job_ad", "news", "other")
-CLASSES = ("confirmed_hot", "confirmed_warm", "uncertain", "noncommercial", "rejected")
+CLASSES = ("confirmed_hot", "confirmed_warm", "confirmed_open", "uncertain", "noncommercial", "rejected")
 OUTREACH_UNCERTAIN = False     # 12-19 (owner): uncertain leads never trigger outreach for now - they are kept and counted
 RADAR_OUTREACH = False         # 12-19 (owner/Dot): a radar lead is never offered at judging time (no door he verified yet); since
                                # 12-19 eve (owner yes) kino_contact_find.release offers a confirmed HOT one once its door is verified
@@ -274,7 +275,9 @@ def classify(v, ctx=None, fresh="", channel="", contact=""):
         return "rejected", "context: contact not welcome"
     if not (ctx.get("genuine_buyer") is True and ctx.get("still_open") is True and ctx.get("contact_ok") is True):
         return "uncertain", "context unclear"
-    return ("confirmed_hot" if fresh == "hot" else "confirmed_warm"), "confirmed"
+    # 2026-12-22 (gate audit, owner): warm means 1-3 h old by the ORIGINAL post; a day-old or still-open board post is a real
+    # request too, but an older one - its own class, never counted or shown as warm
+    return {"hot": "confirmed_hot", "warm": "confirmed_warm"}.get(fresh, "confirmed_open"), "confirmed"
 
 
 def _xget(path, base="https://public.api.bsky.app/xrpc/"):
@@ -501,8 +504,9 @@ def pick_queries(plan, d, now, n=SEARCH_MAX, rnd=None):
 # ------------------------------------------------------------------------------------------------ the round
 def _fresh_label(p, now):
     age = now - float(p.get("posted") or 0)
-    if age < 0:
-        age = 0
+    if age < -SKEW_S:
+        return None, age                                   # 2026-12-22 (gate audit): a date in the future is wrong, never "hot"
+    age = max(age, 0)
     if age < HOT_S:
         return "hot", age
     if age < WARM_S:
