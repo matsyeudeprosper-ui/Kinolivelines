@@ -848,6 +848,12 @@ def asked_lead(url, store=None):
     if (r.get("qualified") and str(r.get("klass") or "").startswith("confirmed") and r.get("who")
             and r.get("where") in ("bluesky", "mastodon")):       # 12-19 (owner): uncertain never opens a door
         return r["who"], r["where"]
+    if store is None:                                              # 12-22 (owner): a customer his matchmaking found asked too
+        try:
+            import kino_match as KMt
+            return KMt.asked_url(url)
+        except Exception:
+            pass
     return None
 
 

@@ -442,6 +442,15 @@ def first(who, where, url, text):
         if _wait and sum(1 for m in _mt if m.get("asked")) < HELP_PER_DAY:
             return ("not sent - people who asked for something you do are waiting first (%s); answer one of them - you "
                     "have something real to bring them" % ", ".join(_wait[:3]))
+    # 2026-12-22 (owner: "comment that he can provide a service and that they may contact him if they are interested, not
+    # directly drop prices and links"): a first comment to a customer his matchmaking found carries no price either
+    try:
+        import kino_match as KMt
+        if KMt.asked_url(url) and re.search(r"[€$£¥]\s?\d|\d\s?(?:[€$£¥%]|eur|usd|gbp|chf|cad|aud)\b", str(text or ""), re.I):
+            return ("not sent - a first comment under their post says you can help and that they may contact you if "
+                    "interested; no price, no fee, no link - that comes once they write to you")
+    except Exception:
+        pass
     if _asked(url) and re.search(r"https?://|www\.", str(text or "")):
         return "not sent - even to someone who asked, a first word carries no link; say what you do, they ask for more"
     if not _asked(url) and (_selling(text) if sense_on() else _SELL.search(str(text or ""))):

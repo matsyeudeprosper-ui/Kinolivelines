@@ -56,7 +56,10 @@ FEE_RULE = ("Owner 2026-12-22: you may negotiate a customer service fee, a provi
             "transparent and agreed in writing BEFORE any work or introduction; when a provider pays you, the buyer is told. "
             "A provider confirms availability and price before you promise anything to a buyer. Open the deal in your book "
             "(action deal: mode matchmaking or local, method coordination_fee or referral_commission) and record each step. "
-            "In a public reply, never name, tag or link the other person before they agree to be introduced.")
+            "In a public reply, never name, tag or link the other person before they agree to be introduced. "
+            "Owner 2026-12-22 evening: a first PUBLIC comment under a customer's post only says that you can help with what "
+            "they asked for and that they may contact you if they are interested - no price, no fee, no link. Fees and "
+            "details come once they write to you.")
 
 
 def _log(line):
@@ -463,6 +466,8 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None):
         target = None
         for t in order:
             dr = door(t, leads)
+            if dr and t is sup and dr[0] != "email":
+                continue                    # 12-22: a public pitch to a stranger provider stays blocked (friendship rule)
             if dr:
                 target = (t, dr)
                 break
@@ -532,6 +537,22 @@ def _hold(oid):
         if o and o.get("status") == "lead_act":
             o["status"] = "lead_hold_match"
     KI._mut(f)
+
+
+def asked_url(url, path=None):
+    """(who, where) when a matchmaking offer was made to the CUSTOMER who posted `url` (a person publicly asking for a
+    service) - owner 12-22: such a person counts as someone who asked, so a short first comment may say he can help"""
+    if not url:
+        return None
+    try:
+        d = load(path)
+        p = next((x for x in d["profiles"].values() if x.get("url") == url and x.get("side") == "demand"), None)
+        if p and p.get("who") and p.get("where") in ("bluesky", "mastodon") and any(
+                m.get("demand") == p["id"] and m.get("offered") and m.get("to") == "customer" for m in d["matches"].values()):
+            return p["who"], p["where"]
+    except Exception:
+        pass
+    return None
 
 
 def release_held():

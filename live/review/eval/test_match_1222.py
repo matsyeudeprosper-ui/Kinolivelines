@@ -95,7 +95,9 @@ M._mut(lambda d: d["matches"].update({"a~b": {"id": "a~b", "demand": dem, "suppl
         "approach": "provider", "found": now}}), S)
 got.clear()
 M.offer_round(now + 120, S, leads=leads, to_income=to_income, opps={})
-check("approach provider -> written to the provider first", got and got[0][0]["url"] == "https://bsky.test/hair-nyc" and got[0][1]["intent"] == "sell")
+# owner 12-22: a public pitch to a stranger provider stays blocked -> his public post is skipped, the customer side is used
+check("approach provider, provider reachable only in public -> the customer is written instead", got and got[0][0]["url"] != "https://bsky.test/hair-nyc")
+check("first public comment rule (no price, no fee, no link) is in the note", "no price, no fee, no link" in M.FEE_RULE)
 M._mut(lambda d: d["matches"].update({"c~d": {"id": "c~d", "demand": dem, "supply": M.pid("supplier:edits-co"), "fit": "good",
         "approach": "customer", "found": now}}), S)
 got.clear()
