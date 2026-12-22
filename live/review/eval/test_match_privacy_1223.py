@@ -12,6 +12,8 @@ def check(name, cond):
 now = time.time()
 tmp = tempfile.mkdtemp()
 path = os.path.join(tmp, "match.json")
+M.LOG = os.path.join(tmp, "match.log")            # never the live log
+M.CALLS_LOG = os.path.join(tmp, "calls.log")
 
 def seed(profiles):
     d = M.load(path)
