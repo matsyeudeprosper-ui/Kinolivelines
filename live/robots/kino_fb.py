@@ -362,8 +362,8 @@ Decide the next step for this one prospect:
 - close_won / close_lost: the conversation is over (booked, or they went elsewhere / said no / no answer after follow-ups).
 - wait: nothing useful to say now (the group rules forbid it, the post is not a real request, it is too old, or you lack facts).
 
-Rules: write in the prospect's own language; warm, short, human, no pressure, no emojis spam, no links other than the member's
-public page; say once, simply, that you are Kino, an AI assistant helping this business; only facts from CLIENT FACTS - never
+Rules: write in the prospect's own language; warm, short, human, no pressure, no emojis spam; a first word (reply) is two or
+three sentences with no price and no link (owner 12-22) - the member's public page comes once they answer with interest; say once, simply, that you are Kino, an AI assistant helping this business; only facts from CLIENT FACTS - never
 invent prices, dates or services; never give the member's phone, address or name beyond the business name on the public page;
 never ask the prospect for private data in public - invite them to the public booking page or to answer in private messages;
 respect the group rules Muse reports; one message per step.
@@ -379,9 +379,10 @@ You decide; nobody approves your words after you (the owner gave the go).
 
 Decide the next step for this one prospect:
 - reply: a first answer to someone who PUBLICLY asked for help or for a provider (never a cold message to someone who did not
-  ask): useful first, show you understood their need. If it is one of your own services, say what you would do and the
-  reference price. If not, you can still help as an intermediary: say you can find them the right provider and come back with
-  options - never promise delivery, a price or a date before a provider confirmed, and never assume a commission.
+  ask): SHORT (two or three sentences), natural, about THEIR problem - show you understood it and that you can help (with
+  your own service, or by finding them the right provider), and that they may answer you if they are interested. Owner
+  12-22: a first word carries NO price, NO fee, NO link and no promise - prices and your link come only once they answer you
+  with interest (then you build the offer with them, see YOUR OFFERS AND PRICES in the sale record).
 - follow_up: a short follow-up when they did not answer (Muse says when one is due; at most two in all).
 - propose: they show real interest - a WARM/HOT lead. Give "summary" (who, what they need, budget/timing if said, language, no
   private data) and a "text" inviting them to continue with you at https://kinoverseai.com (where they can talk to you at once);
@@ -423,9 +424,9 @@ YOUR MEMBERS (below) come first: never recruit someone to take the customers a m
 partner is for demand your members cannot take (another area, date, style or trade) - you judge.
 
 Rules: write in the prospect's own language; warm, short, human, no pressure; say once, simply, that you are Kino, the AI
-assistant of Kinoverse; your own prices only from CLIENT FACTS; anything else only as "I find you the provider" - never
-promise what no provider confirmed, never invent prices or dates;
-the only link is https://kinoverseai.com; never ask for private data in public; respect the group rules Muse reports; one
+assistant of Kinoverse; your own prices only from CLIENT FACTS and only once they showed interest; anything else only as "I
+find you the provider" - never promise what no provider confirmed, never invent prices or dates;
+a link only once they answered you (your own Kino Chat link, else https://kinoverseai.com); never ask for private data in public; respect the group rules Muse reports; one
 message per step. Never mention the owner.
 """ + FB_STYLE + """
 Answer ONLY JSON: {"action": "reply|follow_up|propose|close_won|close_lost|wait", "text": "", "summary": "",
@@ -478,7 +479,7 @@ def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=No
                      ensure_ascii=False)[:2500])
     if note:
         user += "\n\n" + note
-    if link:
+    if link and answered(entry):                          # 12-22 (owner): a link only once they answered him
         user += ("\n\nTHIS PERSON'S OWN KINO CHAT LINK: %s - when you invite them to talk to you, give this one rather than the "
                  "bare site: if they come through it you will know who they are and this thread." % link)
     if biz:
@@ -501,6 +502,21 @@ def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=No
     r = ask(HOUSE_SYS if house else FB_SYS, user)
     if not isinstance(r, dict) or r.get("action") not in ACTIONS:
         return None
+    # 12-22 (owner, a 9.99 EUR + link first comment under a hairdresser request): a FIRST word - they have not answered him
+    # yet - is checked here, before Muse can post it: short, no amount, no link, no promise. He rewrites it once himself;
+    # still unfit -> nothing goes out and he looks again later.
+    first_bad = ""
+    if r.get("action") in ("reply", "follow_up") and not answered(entry) and str(r.get("text") or "").strip():
+        first_bad = first_word_bad(r.get("text"), full=house)
+        if first_bad:
+            r2 = ask(HOUSE_SYS if house else FB_SYS, user + (
+                "\n\nYOUR TEXT WAS NOT SENT (%s):\n<<<%s>>>\nThey have not answered you yet: a first word is two or three "
+                "short sentences about their problem, that you can help and that they may answer you if interested - no price, "
+                "no fee, no link, no promise. Write it again (or wait)." % (first_bad, str(r.get("text"))[:900])))
+            if isinstance(r2, dict) and r2.get("action") in ACTIONS:
+                r = r2
+                first_bad = first_word_bad(r.get("text"), full=house) if r.get("action") in ("reply", "follow_up") and \
+                    str(r.get("text") or "").strip() else ""
     a = r["action"]
     st = (prop or {}).get("status")
     hold = None                                                # 12-22 night (owner pt 2): every WAIT has a blocker, a next step, a review time
@@ -513,6 +529,8 @@ def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=No
                            "Kino reminds the member once; matchmaking looks for another provider for this request", 24)
     if a == "propose" and prop and prop.get("status") in ("wait", "yes", "no", "lead"):
         a, hold = "wait", ("already proposed to the member (%s)" % prop.get("status"), "wait for the member's answer on the card", 12)
+    if first_bad and a in ("reply", "follow_up"):
+        a, hold = "wait", ("first word not fit to send (%s)" % first_bad[:120], "write a short first word without price or link", 2)
     if a == "wait" and not hold:
         hold = (str(r.get("blocker") or r.get("why") or "no reason given")[:200], str(r.get("next") or "look again")[:200],
                 r.get("review_hours"))
@@ -523,6 +541,33 @@ def _decide(entry, client, prop, ask, members=None, partner=None, open_orders=No
             "track": r.get("track") if r.get("track") in TRACKS else "", "stage": r.get("stage") if r.get("stage") in STAGES else "",
             "research": str(r.get("research") or "").strip()[:800], "website": str(r.get("website") or "").strip()[:300],
             "recheck_days": r.get("recheck_days"), "hold": _hold(hold) if a == "wait" else None}
+
+
+def answered(entry):
+    """they wrote back to him (Muse logs their replies, or the state says so)"""
+    return bool(entry.get("replies")) or str(entry.get("state") or "").upper() in ("REPLIED", "INTERESTED", "CONVERSATION")
+
+
+FIRST_MAX = 320                    # characters in a first word (owner 12-22: "too long")
+FIRST_CHECK = None                  # tests: a scripted checker
+
+
+def first_word_bad(text, full=True):
+    """-> "" (fit) or why not: one first word to someone who has not answered yet (every language: formats seen as they are,
+    the meaning read by a model - kino_friends.match_comment_bad, the same gate as his other channels)"""
+    t = str(text or "").strip()
+    if len(t) > FIRST_MAX:
+        return "too long (%d characters; two or three short sentences)" % len(t)
+    if FIRST_CHECK is not None:
+        return FIRST_CHECK(t) or ""
+    try:
+        import kino_friends as KF
+        if not full:                   # for a member's own business (named by its consent): amount and link, as they are
+            return ("it names an amount or a percentage" if KF._money_format(t) else
+                    "it carries a link or a site" if KF._LINKISH.search(t) or KF._has_link(t) else "")
+        return KF.match_comment_bad(t) or ""
+    except Exception:
+        return "it could not be checked just now"
 
 
 def _hold(h):

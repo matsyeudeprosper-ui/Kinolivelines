@@ -44,6 +44,8 @@ def ask(system, user):
 
 
 KF.ASK = ask
+KF.FIRST_CHECK = lambda t: ("it names an amount" if "EUR" in t or "€" in t else
+                            "it carries a link" if "http" in t else "")   # 12-22 first-word gate, scripted (no model)
 KF.CHATLINK = lambda eid: "https://chat.example.test/kinochat?k=T" + eid    # never the live links file
 
 
@@ -162,7 +164,7 @@ NEXT.update(action="follow_up", text="Merci !", why="after sent")
 rnd()
 check("an order Muse logged as sent is not voided by the next one", not KF.load(store)["orders"][-1]["replaces"])
 # 12-20 owner: "if the user comes to the Kino chat, will he recognise him?" - a personal link per Facebook person
-check("his prompt carries this person's own Kino Chat link", "kinochat?k=Tfb1" in CALLS[-1][1])
+check("12-22: no link offered before they answered", "kinochat?k=Tfb1" not in CALLS[-1][1])
 muse([{"id": "fb1", "client": cid, "state": "REPLIED", "next_action_owner": "kino", "post_text": "Qui fait des tresses ?",
        "last_activity_at": "2026-12-20T02:50:00Z"}])
 NEXT.update(action="follow_up", text="On en parle ici : https://chat.example.test/kinochat?k=Tfb1", channel="comment", why="x")
@@ -431,6 +433,38 @@ NEXT.clear(); NEXT.update(action="wait", track="partner", stage="watch", recheck
 rnd()
 check("pipeline: his own reading of an untagged seller counts", (KF.load(store)["partners"].get("fb-p-3") or {}).get("stage") == "watch")
 KF.DL = None
+
+# 12-22 (owner: a 9.99 EUR + link first comment): the first word is checked before Muse can post it; one rewrite
+SEQ = []
+
+
+def ask_seq(system, user):
+    CALLS.append((system[:30], user))
+    return dict(SEQ.pop(0)) if SEQ else {"action": "wait", "why": "x"}
+
+
+E1 = {"id": "fg1", "state": "REPORTED_TO_KINO", "post_text": "Qui pose des french curls vers Juvisy ?"}
+HC = {"house": True, "consent": "yes", "brief": {}}
+SEQ[:] = [{"action": "reply", "text": "Ma recherche coute 9,99 EUR : https://x.test", "why": "a"},
+          {"action": "reply", "text": "Bonjour ! Je peux vous aider a trouver une coiffeuse, dites-moi si ca vous interesse.", "why": "b"}]
+n0 = len(CALLS)
+r = KF._decide(E1, HC, None, ask_seq, link="https://chat.example.test/kinochat?k=Tfg1")
+check("first word with a price: not sent, he rewrites it once himself", len(CALLS) - n0 == 2 and "YOUR TEXT WAS NOT SENT" in CALLS[-1][1])
+check("first word: his rewrite (short, no price, no link) goes", r["action"] == "reply" and "9,99" not in r["text"])
+check("first word: no chat link offered before they answered", "kinochat?k=Tfg1" not in CALLS[n0][1])
+SEQ[:] = [{"action": "reply", "text": "Prix 9,99 EUR", "why": "a"}, {"action": "reply", "text": "voir https://x.test", "why": "b"}]
+r = KF._decide(E1, HC, None, ask_seq)
+check("first word still unfit after the rewrite -> wait with the reason, nothing sent", r["action"] == "wait" and not r["text"].strip()
+      or r["action"] == "wait" and "first word" in (r.get("hold") or {}).get("blocker", ""))
+SEQ[:] = [{"action": "reply", "text": "x" * 400, "why": "a"}, {"action": "wait", "why": "later"}]
+r = KF._decide(E1, HC, None, ask_seq)
+check("first word too long -> rewrite asked", "too long" in CALLS[-1][1] and r["action"] == "wait")
+SEQ[:] = [{"action": "follow_up", "text": "Voici le lien : https://chat.example.test/kinochat?k=Tfg1 - 3,99 EUR", "why": "a"}]
+n0 = len(CALLS)
+r = KF._decide(dict(E1, state="REPLIED", replies=[{"text": "oui ca m'interesse"}]), HC, None, ask_seq,
+               link="https://chat.example.test/kinochat?k=Tfg1")
+check("once they answered: link offered and price allowed, no rewrite", len(CALLS) - n0 == 1 and r["action"] == "follow_up"
+      and "kinochat?k=Tfg1" in CALLS[-1][1])
 
 # lane: his Facebook talk is the leads share
 import kino_spend_guard as SG

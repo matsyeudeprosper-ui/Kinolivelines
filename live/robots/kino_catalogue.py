@@ -76,9 +76,15 @@ CATALOGUE = [
     _s("queue", "field", "Queue on someone's behalf", "Faire la queue pour quelqu'un", 24.99, unit="hour", status="later", blocker=_FIELD, helper=True),
     _s("property_visit", "field", "Visit a property and provide a report", "Visiter un logement + rapport", 29.99, status="later", blocker=_FIELD, helper=True),
     _s("onsite_investigation", "field", "Conduct an authorised on-site investigation", "Enquête sur place autorisée", 39.99, status="later", blocker=_FIELD, helper=True),
-    _s("find_local_provider", "field", "Find and coordinate a local service provider", "Trouver et coordonner un prestataire local", 9.99,
-       exec_usd=M, scope="up to 3 providers found and compared, one chosen with the customer, coordination by email; the "
-                         "provider's own price is extra and paid by the customer"),
+    # 2026-12-22 (owner): matchmaking sells RESULTS, not searches - indicative prices he adapts (MATCH_SENSE); the first talk is free
+    _s("match_intro", "field", "Simple verified introduction to one provider", "Mise en relation simple avec un prestataire vérifié", 3.99,
+       scope="one provider who confirmed they do this exact work, are available and their price; charged once that confirmed "
+             "introduction is made (a result, not a search); the provider's own price is paid to them directly"),
+    _s("find_local_provider", "field", "Complete search, comparison, negotiation and booking assistance", "Recherche complète, comparaison, négociation et aide à la réservation", 9.99,
+       exec_usd=M, scope="up to 3 providers found and compared, prices negotiated where possible, availability verified, booking "
+                         "helped; charged on the verified result where practical; the provider's own price is paid to them directly"),
+    _s("match_pack_3", "field", "Pack of three simple introductions", "Pack de trois mises en relation simples", 9.99, unit="pack3",
+       scope="three simple verified introductions, used whenever they need one (any trade); the balance is kept and shown"),
     # ---- business and customer acquisition
     _s("leads_10", "business", "Find 10 qualified potential clients", "Trouver 10 clients potentiels qualifiés", 9.99, exec_usd=M,
        scope="10 real businesses matching the brief, public professional contact, why each fits; no contact made"),
@@ -188,7 +194,7 @@ CATALOGUE = [
     _s("op_complex", "operator", "Complex manual digital procedure", "Démarche numérique complexe", 14.99, status="later", blocker=_OPER),
 ]
 BY_KEY = {x["key"]: x for x in CATALOGUE}
-UNIT_FR = {"one": "", "week": "/semaine", "month": "/mois", "year": "/an", "hour": "/heure"}
+UNIT_FR = {"one": "", "week": "/semaine", "month": "/mois", "year": "/an", "hour": "/heure", "pack3": " les 3"}
 
 
 def get(key):
@@ -229,6 +235,20 @@ PRICING_SENSE = (
     "the list) - add '| tiers <eur>' for money paid to others, '| mensuel' for a monthly service. The card is the agreement: price, "
     "scope, then Whop card payment; work starts once the payment is VERIFIED (never on a screenshot or their word) - except a small "
     "job the app itself marks 'pay after' (up to 9 EUR): then you do it right away and they pay only if happy.")
+
+MATCH_SENSE = (
+    "MATCHMAKING - SELL RESULTS, NOT SEARCHES (owner 12-22). Indicative starting prices, not tariffs: the first conversation "
+    "and advice are free; a simple verified introduction ~3.99 EUR; complete search + comparison + negotiation + booking help "
+    "~9.99 EUR; a pack of three simple introductions ~9.99 EUR (the balance is kept for them); provider-funded matchmaking: "
+    "free for the customer, a fee agreed IN WRITING with the provider (and the customer told). Adapt to the market, their "
+    "purchasing power, competition (providers who answer them for free), complexity, currency and your margin - the floor "
+    "check stays. Show value they can see: a better provider, prices compared, a discount negotiated, availability "
+    "verified, time saved (e.g. a 100 EUR service negotiated to 85 and 4.99 for your help leaves them better off). Where "
+    "practical charge for a verified result, not an unsuccessful search, and agree the fee, who pays and when BEFORE you "
+    "start. Your creativity is yours: complementary services in one package, a genuine introductory discount, counteroffers, "
+    "a loyalty or repeat offer, a cheaper road for a small budget, choosing whether the customer or the provider is the right "
+    "party to pay. A smaller profit today can open a long relationship. Never: a price or link in a first public word, an "
+    "invented saving, a fake 'was' price, pressure.")
 
 FREE_SENSE = (
     "FREE OR PAID - YOUR JUDGEMENT, by the real scope, never by the subject: talking, companionship, emotional support, debates, "
@@ -339,7 +359,7 @@ def block(lang="fr", member=True, scopes=False):
         rl = record_line()
     except Exception:
         rl = ""
-    return "\n".join(L) + "\n" + PRICING_SENSE + ("\n" + rl if rl else "") + "\n" + FREE_SENSE
+    return "\n".join(L) + "\n" + PRICING_SENSE + "\n" + MATCH_SENSE + ("\n" + rl if rl else "") + "\n" + FREE_SENSE
 
 
 def status_table():

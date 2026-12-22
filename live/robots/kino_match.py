@@ -75,7 +75,15 @@ FEE_RULE = ("Owner 2026-12-22: you may negotiate a customer service fee, a provi
             "they asked for and that they may contact you if they are interested - no price, no fee, no commission, no link, "
             "no name or tag of anyone, no promise of a result, date or provider. Fees and details come once they write to "
             "you. Before you promise a customer anything, the provider has confirmed in writing that they do this exact work, "
-            "are available, and their price.")
+            "are available, and their price. "
+            "Owner 2026-12-22 night - SELL RESULTS, NOT SEARCHES. Indicative starting prices you adapt (market, purchasing "
+            "power, competition, complexity, currency, your floor): the first conversation is free; a simple verified "
+            "introduction ~3.99 EUR; complete search + comparison + negotiation + booking help ~9.99 EUR; a pack of three "
+            "simple introductions ~9.99 EUR; provider-funded: free for the customer, a fee agreed in writing with the "
+            "provider. Charge for what they can see (a confirmed provider, a discount negotiated, a booking made) and, where "
+            "practical, only once that result is verified. Record the agreed fee and when it is due (deal step fee_agreed: "
+            "on_result, upfront, pack_credit or provider_pays), a price you negotiated (negotiated) and the result "
+            "(result_verified) - a payment link only for exactly the agreed fee.")
 
 
 def _log(line):
@@ -916,7 +924,8 @@ def _attach(items, now):
 
 
 ASK_SYS_NOTE = ("Kino defines WHAT is needed; you decide HOW to search. Public sources only, no login bypass, no guessed or "
-                "harvested private contacts; for each find: the public post or page URL, place, price if shown, reliability "
+                "harvested private contacts - your OWN logged-in accounts are welcome (Leboncoin, AlloVoisins, Yoojo, "
+                "Facebook groups and Marketplace: the owner says they are yours to use for this); for each find: the public post or page URL, place, price if shown, reliability "
                 "signs, the contact route the source itself publishes, and when you saw it. Add finds to your radar file "
                 "(leads for customers, suppliers for providers); nobody is contacted by you.")
 

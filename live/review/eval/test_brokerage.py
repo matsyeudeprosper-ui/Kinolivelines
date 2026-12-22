@@ -85,8 +85,30 @@ check("contribution = settled - AI - acquisition - supplier", c["revenue_eur"] =
 # own fee through Whop
 did3, _ = KB.open_deal("L3", "direct", "direct_fee", now=T, path=DP, gates=G)
 calls = []
-r = KB.fee_link(did3, 90, "EUR", path=DP, checkout=lambda ref, a, c, title: (calls.append((ref, a, c)), {"ok": True, "url": "https://pay.example/x"})[1])
-check("fee link for own fee, ref deal:<id>", r["ok"] and calls == [("deal:" + did3, 90, "eur")])
+CO = lambda ref, a, c, title: (calls.append((ref, a, c)), {"ok": True, "url": "https://pay.example/x"})[1]
+KB.FLOOR = lambda eur, service: (float(eur) >= 2.0, 2.0)          # scripted honest floor (no economy read)
+check("12-22: no card link before the fee is agreed", not KB.fee_link(did3, 90, "EUR", path=DP, checkout=CO)["ok"] and not calls)
+check("12-22: fee_agreed below the floor is refused", "floor" in KB.step(did3, "fee_agreed", evidence="mail 1", amount=1, currency="EUR",
+                                                                        basis="upfront", path=DP))
+check("12-22: fee_agreed needs a known basis", "basis" in KB.step(did3, "fee_agreed", evidence="m", amount=90, currency="EUR", basis="x", path=DP))
+check("12-22: fee agreed upfront", KB.step(did3, "fee_agreed", evidence="mail 2", amount=90, currency="EUR", basis="upfront", path=DP) == "")
+check("12-22: a link for another amount than agreed is refused", not KB.fee_link(did3, 80, "EUR", path=DP, checkout=CO)["ok"])
+r = KB.fee_link(did3, 90, "EUR", path=DP, checkout=CO)
+check("fee link for own fee, ref deal:<id>", r["ok"] and calls == [("deal:" + did3, 90.0, "eur")])
+# on result: the link only after the result is verified; provider-funded: the customer never gets a link
+dr, _ = KB.open_deal("L3r", "direct", "coordination_fee", now=T, path=DP, gates=G)
+KB.step(dr, "fee_agreed", evidence="chat", amount=4.99, currency="EUR", basis="on_result", path=DP)
+check("12-22: on_result -> no link before result_verified", "verified" in KB.fee_link(dr, 4.99, "EUR", path=DP, checkout=CO)["err"])
+check("12-22: negotiated needs a real lower price", "lower" in KB.step(dr, "negotiated", evidence="sms", before=85, after=100, currency="EUR", path=DP))
+check("12-22: negotiated 100 -> 85 recorded", KB.step(dr, "negotiated", evidence="sms", before=100, after=85, currency="EUR", path=DP) == "")
+KB.step(dr, "result_verified", evidence="booking mail", what="appointment confirmed", path=DP)
+check("12-22: on_result -> link once verified", KB.fee_link(dr, None, "EUR", path=DP, checkout=CO)["ok"])
+dp, _ = KB.open_deal("L3p", "direct", "coordination_fee", now=T, path=DP, gates=G)
+check("12-22: provider_pays needs their written terms", "terms" in KB.step(dp, "fee_agreed", evidence="x", amount=0, currency="EUR",
+                                                                          basis="provider_pays", path=DP))
+KB.step(dp, "terms_agreed", evidence="provider mail", terms="5 EUR per booked client", path=DP)
+KB.step(dp, "fee_agreed", evidence="provider mail", amount=0, currency="EUR", basis="provider_pays", path=DP)
+check("12-22: provider-funded -> no card link to the customer", "provider pays" in KB.fee_link(dp, 0, "EUR", path=DP, checkout=CO)["err"])
 check("no card link for a commission deal", not KB.fee_link(did, 10, path=DP, checkout=lambda *a, **k: 1 / 0)["ok"])
 pay = [{"mission": "deal:" + did3, "status": "paid", "gross": 108.0, "tax": 18.0, "after_fees": 86.5, "refunded": 0, "currency": "eur"}]
 KB.step(did3, "delivered", evidence="client ok", path=DP)

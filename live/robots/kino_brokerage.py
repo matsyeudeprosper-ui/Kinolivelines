@@ -49,7 +49,27 @@ STEPS = {
     "delivered": ("evidence",),                           # the buyer got the work (their word or a checkable result)
     "settled": ("evidence", "amount", "currency"),        # money confirmed received (a payout, a bank line)
     "void": ("why",),
+    # 2026-12-22 (owner: sell results, agree the fee before commitment)
+    "fee_agreed": ("evidence", "amount", "currency", "basis"),   # the fee he and the payer agreed, and when it is due
+    "negotiated": ("evidence", "before", "after", "currency"),   # a price he got lowered for the buyer (the provider's word)
+    "result_verified": ("evidence", "what"),                     # the result he charges for, checked (confirmed booking...)
 }
+# when his fee is due: after a verified result, before the work, from a pack the buyer already bought, or paid by the provider
+BASES = ("on_result", "upfront", "pack_credit", "provider_pays")
+FLOOR = None                        # tests: a scripted floor check (eur, service) -> (ok, floor)
+PACK = None                         # tests: a scripted pack credit (buyer, deal, what) -> "" or why refused
+
+
+def floor_check(eur, service=None, uid=None):
+    """(ok, floor) - his own fee against the honest floor (kino_economy); fails closed"""
+    if FLOOR is not None:
+        return FLOOR(eur, service)
+    try:
+        import kino_economy as KE
+        ok, floor, _b = KE.check_quote_full(float(eur), 0.0, uid=uid, kind=service or "match_intro")
+        return bool(ok), floor
+    except Exception:
+        return False, None
 
 
 def _log(line):
@@ -150,9 +170,25 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
     name = str(name or "").lower()
     if name not in STEPS:
         return "step must be one of %s" % ", ".join(STEPS)
-    miss = [k for k in STEPS[name] if not str(ev.get(k) or "").strip()]
+    miss = [k for k in STEPS[name] if ev.get(k) is None or not str(ev.get(k)).strip()]       # 0 is a value (a free fee)
     if miss:
         return "missing evidence for %s: %s" % (name, ", ".join(miss))
+    if name == "fee_agreed" and str(ev.get("basis") or "").lower() == "pack_credit":   # one credit of the pack they bought
+        d0 = load(path)["deals"].get(did)
+        if not d0 or d0["status"] in ("void", "completed"):
+            return "no open deal %s" % did
+        if (d0["steps"].get("fee_agreed") or {}).get("basis") == "pack_credit":
+            return "this deal already took a pack credit"
+        try:
+            if PACK is not None:
+                why = PACK(d0.get("buyer"), did, d0.get("need"))
+            else:
+                import kino_commerce as KC
+                why = KC.pack_use(d0.get("buyer"), did, d0.get("need") or "")
+        except Exception as e:
+            why = "their pack could not be read (%s)" % str(e)[:80]
+        if why:
+            return why
 
     def f(D):
         d = D["deals"].get(did)
@@ -176,6 +212,31 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
                     return "settled needs the amount actually received"
             except Exception:
                 return "settled needs the amount actually received (a number)"
+        if name == "fee_agreed":
+            basis = str(ev.get("basis") or "").lower()
+            if basis not in BASES:
+                return "basis must be one of %s" % ", ".join(BASES)
+            try:
+                amt = float(ev.get("amount"))
+            except Exception:
+                return "fee_agreed needs the amount (a number; 0 when the provider pays it all)"
+            if basis == "provider_pays":
+                if not ("terms_agreed" in S or _paid_terms(d.get("supplier"), path_sup)):
+                    return "a provider-funded fee needs their written terms first (terms_agreed) - never assumed"
+            elif basis != "pack_credit" and amt > 0:
+                ok, floor = floor_check(amt, ev.get("service"), d.get("buyer"))
+                if not ok:
+                    return ("%.2f is below your honest floor (%s EUR): change the scope or the price, never sell at a loss"
+                            % (amt, floor if floor is not None else "unknown - not checked"))
+            ev["basis"], ev["amount"] = basis, amt
+        if name == "negotiated":
+            try:
+                if not 0 <= float(ev.get("after")) < float(ev.get("before")):
+                    return "negotiated: after must be lower than before (the real prices the provider gave)"
+            except Exception:
+                return "negotiated needs before and after as numbers"
+        if name == "result_verified" and d["mode"] != "direct" and "provider_confirmed" not in S:
+            return "a result needs the provider's confirmation on record first"
         if name == "delivered" and d["mode"] != "direct" and "provider_confirmed" not in S:
             return "a supplier's delivery needs their confirmation on record first"
         x = {k: (str(v)[:600] if not isinstance(v, (int, float)) else v) for k, v in ev.items()}
@@ -230,6 +291,24 @@ def fee_link(did, amount, currency="EUR", title="Kinoverse", path=None, checkout
         return {"ok": False, "err": "a card link is only for your own fee (direct_fee or coordination_fee)"}
     if d["mode"] != "direct" and "provider_confirmed" not in d["steps"]:
         return {"ok": False, "err": "no fee before the supplier confirmed - you would charge for something not yet possible"}
+    fa = d["steps"].get("fee_agreed")
+    if not fa:
+        return {"ok": False, "err": "first agree the fee with them (step fee_agreed: amount, currency, basis) - never a link before"}
+    try:
+        amount = float(amount if amount not in (None, "") else fa["amount"])
+    except Exception:
+        return {"ok": False, "err": "amount must be a number"}
+    if abs(amount - float(fa["amount"])) > 0.005 or str(currency or "EUR").upper() != str(fa["currency"]).upper():
+        return {"ok": False, "err": "the link must be the fee you agreed: %s %s" % (fa["amount"], fa["currency"])}
+    if fa["basis"] == "provider_pays":
+        return {"ok": False, "err": "the provider pays this fee - the customer gets no card link"}
+    if fa["basis"] == "pack_credit":
+        return {"ok": False, "err": "this one is paid from their pack - use their pack balance, no new link"}
+    if fa["basis"] == "on_result" and "result_verified" not in d["steps"]:
+        return {"ok": False, "err": "agreed on result: the link comes once the result is verified (step result_verified)"}
+    ok, floor = floor_check(amount, fa.get("service"), d.get("buyer"))
+    if not ok:
+        return {"ok": False, "err": "%.2f is below your honest floor (%s EUR)" % (amount, floor)}
     if checkout is None:
         import kino_whop as KW
         checkout = KW.checkout_ref
@@ -352,7 +431,8 @@ def milestone(path=None, payments=None, costs=None, missions=None, acq=None):
 
 NEXT = {"open": "find / confirm a supplier (provider_confirmed) - or void it",
         "confirmed": "agree the plan with the buyer (buyer_agreed); tell them what you earn if a supplier pays you (disclosed)",
-        "in_progress": "follow the work to delivery (delivered), then the money (settled)",
+        "in_progress": "follow the work to delivery (delivered) - agree your fee and when it is due first (fee_agreed), verify "
+                       "the result you charge for (result_verified), then the money (settled)",
         "commission_due": "commission owed - follow up until it is paid (settled)"}
 
 

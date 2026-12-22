@@ -249,6 +249,13 @@ check("first_contact: never opens what classify refuses (contact not welcome)",
                        dict(CTX_OK, contact_ok=False, open_to_paid=True))[0] is False)
 check("first_contact: asks for it free -> no", KD.first_contact({"intent": "free_help", "asks": True, "can_pay": "no",
                                                                  "buyer": "person", "service": "x"}, dict(CTX_OK, open_to_paid=True))[0] is False)
+U = {"intent": "free_help", "asks": True, "can_pay": "unknown", "buyer": "person", "service": "x"}
+check("12-23 review: unknown budget + NOT a genuine buyer -> never a first contact",
+      KD.first_contact(U, dict(CTX_OK, genuine_buyer=False, open_to_paid=True))[0] is False)
+check("12-23 review: unknown budget + cannot tell if a genuine buyer -> not opened (read first)",
+      KD.first_contact(U, dict(CTX_OK, genuine_buyer=None, open_to_paid=True))[0] is None)
+check("12-23 review: unknown budget + genuine + open + welcome + open to paid -> first contact",
+      KD.first_contact(U, dict(CTX_OK, open_to_paid=True))[0] is True)
 R, rec, gi, cc, st, u = run({"intent": "hire", "asks": True, "can_pay": "no"}, name="nopay")
 check("asks for it for free -> noncommercial", rec["klass"] == "noncommercial" and not gi)
 R, rec, gi, cc, st, u = run(HIRE, ctx=dict(CTX_OK, contact_ok=False), name="noctc")

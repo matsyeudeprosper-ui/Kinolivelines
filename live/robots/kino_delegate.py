@@ -943,6 +943,18 @@ CHAT_DEADLINE_H = 2.0
 CHAT_NOT = ("claude",)            # the engineer's documented work (code changes) is never a person's errand
 
 
+# 2026-12-22 (owner, said directly): what a teammate can do that their document does not say yet - shown beside it, until the
+# document itself says it (then this note is the same fact twice and can go)
+OWNER_SAYS = {
+    "muse": "the owner says: Muse searches WITH HER OWN LOGGED-IN ACCOUNTS - Leboncoin, AlloVoisins, Yoojo, Facebook groups "
+            "and Marketplace - and any other search that needs a login: ask her (supplier_search, lead_research, "
+            "price_check or social_public_search, and say which site) instead of saying a site is closed to you",
+}
+TEAM_HABIT = ("Your team is yours to use (owner 12-22): before you say you cannot, or start a long search alone, check what "
+              "each one can do here and hand it to whoever does it better or faster - a site behind a login, a live lookup, "
+              "a picture, a comparison. You decide and you answer for the result.")
+
+
 def team_line(caps):
     """the stable text his chat prompt carries: who can do what for a person (types + what they say, no load or times that
     change every hour - the cached prompt is re-written only when a document really changes)"""
@@ -956,7 +968,9 @@ def team_line(caps):
         for x in c.get("extra") or []:       # 12-19 (owner screenshot: a t-shirt + mug mockup became his own flat drawing -
             if x["what"]:                    # bare type names did not say a teammate makes photo-real mockups)
                 L.append("    %s: %s" % (x["skill"], x["what"]))
-    return "\n".join(L)
+        if ts and OWNER_SAYS.get(a):
+            L.append("    " + OWNER_SAYS[a])
+    return ("\n".join(L) + "\n" + TEAM_HABIT) if L else ""
 
 
 IN_MAX = 3                         # pictures he hands a teammate with one errand
@@ -1252,6 +1266,7 @@ def view(caps, now=None, path=None, ended=None):
                      "task_types": [t["type"] + (" (~%d min)" % t["est_turnaround_min"] if t["est_turnaround_min"] else "")
                                     for t in c["task_types"]],
                      "restrictions": c["restrictions"][:12], "limits": c["limits"], "wake": c["wake"],
+                     "owner_says": OWNER_SAYS.get(a),
                      "capacity_says": {k: v for k, v in (c.get("capacity") or {}).items() if v is not None} or None,
                      "with_you_now": sum(1 for j in st["jobs"].values() if j["to"] == a and j["status"] in OPEN),
                      "done_for_you_24h": sum(1 for j in st["jobs"].values() if j["to"] == a and j["status"] == "done"
@@ -1265,7 +1280,7 @@ def view(caps, now=None, path=None, ended=None):
     res = [{"job_id": j["job_id"], "by": j["to"], "type": j["type"], "status": j["status"], "lead_id": j.get("lead_id"),
             "result": j.get("result"), "error": (j.get("error") or {}).get("message"), "auto_quality": j.get("quality")}
            for j in (unshown(path) if ended is None else ended)][:SHOW_MAX]
-    out = "\nTHE TEAM (each assistant's own capability document on the Bridge, read now):\n%s\n" % json.dumps(team, ensure_ascii=False)
+    out = "\nTHE TEAM (each assistant's own capability document on the Bridge, read now):\n%s\n%s\n" % (json.dumps(team, ensure_ascii=False), TEAM_HABIT)
     out += "YOU CAN DO YOURSELF: %s (measured: %s)\n" % (", ".join(LOCAL), json.dumps(
         {t: {"runs": l["runs"], "ok": l["ok"], "median_usd": _med(l["usd"])} for t, l in L.items()}))
     out += "YOUR OPEN JOBS (nothing to wait for - results come back by themselves): %s\n" % json.dumps(open_, ensure_ascii=False)

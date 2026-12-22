@@ -296,13 +296,16 @@ def first_contact(v, ctx=None, fresh="", channel="", contact=""):
         return False, why
     if not isinstance(ctx, dict):
         return None, "context not checked"
+    if ctx.get("genuine_buyer") is False:                  # 12-23 review: the budget path skipped this (classify checks it
+        return False, "context: not a genuine buyer"       # only after the pay signal) - a seller / bot never qualifies here
     if ctx.get("still_open") is False:
         return False, "context: no longer open"
     if ctx.get("contact_ok") is False:
         return False, "context: contact not welcome"
     if ctx.get("open_to_paid") is False:
         return False, "context: wants it free, not open to paid help"
-    if ctx.get("still_open") is True and ctx.get("contact_ok") is True and ctx.get("open_to_paid") is True:
+    if (ctx.get("genuine_buyer") is True and ctx.get("still_open") is True and ctx.get("contact_ok") is True
+            and ctx.get("open_to_paid") is True):
         return True, "budget unknown - clarify in the conversation"
     return None, "context unclear"
 

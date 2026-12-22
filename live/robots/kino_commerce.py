@@ -50,7 +50,7 @@ def _st():
 
 def _fix(d):
     d = d if isinstance(d, dict) else {}
-    for k in ("people", "aliases", "calls"):
+    for k in ("people", "aliases", "calls", "packs_used"):
         if not isinstance(d.get(k), dict):
             d[k] = {}
     for k in ("lessons", "outcomes"):
@@ -171,6 +171,11 @@ def note(key, channel, who, text, t=None, path=None, ref=""):
         p["last"] = t
         if who == "them":
             p["last_them"] = t
+            if p.get("first_kino") and t >= float(p["first_kino"]) and not p.get("replied_t"):
+                p["replied_t"] = t                     # 12-23 review: they answered HIM (their original request is not a reply)
+        else:
+            p["first_kino"] = min(float(p.get("first_kino") or t), t)
+        p["seq"] = int(p.get("seq") or 0) + 1          # 12-23 review: a line that lands while a read is running keeps it dirty
         p["dirty"] = True
     try:
         _mut(f, path)
@@ -261,6 +266,7 @@ def read_round(now=None, brain=None, path=None, limit=READ_BATCH * 2):
         return 0
     todo = sorted([(k, p) for k, p in d["people"].items() if p.get("dirty") and p.get("lines")],
                   key=lambda kp: -float(kp[1].get("last_them") or kp[1].get("last") or 0))[:limit]
+    seen = {k: int(p.get("seq") or 0) for k, p in todo}    # what this read saw
     if not todo:
         return 0
     cat, n = _catalogue_line(), 0
@@ -289,7 +295,7 @@ def read_round(now=None, brain=None, path=None, limit=READ_BATCH * 2):
             dd["calls"] = {k_: v_ for k_, v_ in dd["calls"].items() if k_ >= _day(now - 7 * 86400)}
             for i, (k, _p) in enumerate(part, 1):
                 v = got.get(i)
-                p = dd["people"].get(k)
+                p = dd["people"].get(resolve(k, d=dd))         # merged meanwhile (link) -> the person it joined
                 if not p or not isinstance(v, dict):
                     continue
                 st = v.get("stage") if v.get("stage") in STAGES else p.get("stage") or "cold"
@@ -314,7 +320,7 @@ def read_round(now=None, brain=None, path=None, limit=READ_BATCH * 2):
                 p["next"] = {"action": str(nx.get("action") or "")[:200], "why": str(nx.get("why") or "")[:160],
                              "due": now + 86400 * max(0.0, min(60.0, float(nx.get("in_days") or 0)))}
                 p["read_t"] = now
-                p["dirty"] = False
+                p["dirty"] = int(p.get("seq") or 0) != seen.get(k, -1) or resolve(k, d=dd) != k   # new lines meanwhile: read again
         _mut(f, path)
         n += len(got)
         _log("READ %s" % ", ".join("%s->%s" % (k[:40], (got.get(i) or {}).get("stage")) for i, (k, _p) in enumerate(part, 1)))
@@ -343,6 +349,132 @@ def room(service=None, eur=None, third_eur=0.0, uid=None):
         return None
 
 
+# ------------------------------------------------------------------------------------------------ the offer book
+# 2026-12-22 (owner: persistent offers, package balances, payment tracking). Offers live where they are made - a price card
+# in Kino Chat (kino_earnings invoices, kind chatjob) or a deal with its agreed fee (kino_brokerage) - and are read from
+# there for one person across their channels; only pack credits USED are kept here (bought = paid pack cards).
+EARN = os.path.join(HERE, "kino_earnings.json")
+if os.path.basename(str((sys.argv or [""])[0])).startswith("test_"):
+    EARN = os.path.join(_T, "kino_earnings.json")              # a test reads only its own synthetic cards
+PACK_SIZE = {"match_pack_3": 3}
+PAID = ("paid", "verified")
+
+
+def _keys(key, d):
+    k = resolve(key, d=d)
+    return [k] + [a for a in d["aliases"] if resolve(a, d=d) == k]
+
+
+def _ids(keys):
+    """every identifier of the person: the keys and what follows kind: (a chat uid, an address)"""
+    out = set(keys)
+    for k in keys:
+        if ":" in k:
+            out.add(k.split(":", 1)[1])
+    return out
+
+
+def _invoices(earn=None):
+    try:
+        if earn is None:
+            try:
+                E = _st().read(EARN, default=dict) or {}
+            except Exception:
+                E = json.load(open(EARN, encoding="utf-8"))
+        else:
+            E = json.load(open(earn, encoding="utf-8"))
+        return [i for i in E.get("invoices") or [] if isinstance(i, dict) and i.get("kind") == "chatjob"]
+    except Exception:
+        return []
+
+
+def _deals(deals=None):
+    try:
+        import kino_brokerage as KB
+        return list(KB.load(deals)["deals"].values())
+    except Exception:
+        return []
+
+
+def _ref_eur(service):
+    try:
+        import kino_catalogue as KC
+        s = KC.get(service) if service else None
+        return float(s["eur"]) if s else None
+    except Exception:
+        return None
+
+
+def offers_of(key, path=None, earn=None, deals=None):
+    """[{src, ref, service, what, eur, cur, status, basis, saving, t}] - every offer made to this person, newest last"""
+    d = load(path)
+    ids = _ids(_keys(key, d))
+    out = []
+    for i in _invoices(earn):
+        if str(i.get("uid") or "") in ids:
+            ref = _ref_eur(i.get("service"))
+            out.append({"src": "chat card", "ref": i.get("ref"), "service": i.get("service") or "", "what": str(i.get("what") or "")[:90],
+                        "eur": i.get("usd"), "cur": i.get("cur") or "EUR", "status": i.get("status") or "waiting", "t": i.get("t") or 0,
+                        "discount_pct": round(100 * (ref - float(i["usd"])) / ref) if ref and i.get("usd") and float(i["usd"]) < ref else 0})
+    for x in _deals(deals):
+        if str(x.get("buyer") or "") in ids:
+            S = x.get("steps") or {}
+            fa, ng = S.get("fee_agreed") or {}, S.get("negotiated") or {}
+            sav = None
+            try:
+                sav = round(float(ng["before"]) - float(ng["after"]), 2) if ng else None
+            except Exception:
+                pass
+            out.append({"src": "deal", "ref": x["id"], "service": x.get("method"), "what": str(x.get("need") or x.get("lead") or "")[:90],
+                        "eur": fa.get("amount"), "cur": fa.get("currency") or "EUR", "basis": fa.get("basis"),
+                        "status": ("settled" if S.get("settlements") else "result verified" if "result_verified" in S else x.get("status")),
+                        "saving": sav, "t": x.get("opened") or 0})
+    return sorted(out, key=lambda o: float(o.get("t") or 0))
+
+
+def packs(key, path=None, earn=None):
+    """{bought, used, left} pack credits of this person (bought = PAID pack cards, used = recorded here)"""
+    d = load(path)
+    k = resolve(key, d=d)
+    ids = _ids(_keys(key, d))
+    bought = sum(PACK_SIZE[i.get("service")] for i in _invoices(earn)
+                 if str(i.get("uid") or "") in ids and i.get("service") in PACK_SIZE and i.get("status") in PAID)
+    used = len(d["packs_used"].get(k) or [])
+    return {"bought": bought, "used": used, "left": max(0, bought - used)}
+
+
+def pack_use(key, deal="", what="", path=None, earn=None, now=None):
+    """one credit of their pack for one introduction -> "" or why refused (no credit left = a new agreement, never a debt)"""
+    if not key:
+        return "no person to take a credit from"
+    if packs(key, path, earn)["left"] < 1:
+        return "no pack credit left for %s - agree a new fee or a new pack with them first" % key
+
+    def f(d):
+        k = resolve(key, d=d)
+        d["packs_used"].setdefault(k, []).append({"deal": str(deal)[:60], "what": str(what)[:160], "t": now or time.time()})
+    _mut(f, path)
+    _log("PACK used %s deal=%s" % (key, deal))
+    return ""
+
+
+def offers_line(key, path=None, earn=None, deals=None):
+    os_ = offers_of(key, path, earn, deals)[-6:]
+    pk = packs(key, path, earn)
+    L = []
+    if os_:
+        L.append("YOUR OFFERS AND PRICES on record (keep to them; a price already agreed never moves without their yes): " + "; ".join(
+            "%s %s%s%s -> %s%s" % (o["src"], ("%s %s" % (o["eur"], o["cur"])) if o.get("eur") not in (None, "") else "no fee yet",
+                                   (" [" + o["basis"] + "]") if o.get("basis") else "",
+                                   (" (-%d%% vs catalogue)" % o["discount_pct"]) if o.get("discount_pct") else "",
+                                   o["status"], (", saved them %s %s" % (o["saving"], o["cur"])) if o.get("saving") else "")
+            for o in os_))
+    if pk["bought"]:
+        L.append("their pack: %d introductions bought, %d used, %d left (a deal on their pack: fee_agreed basis pack_credit)"
+                 % (pk["bought"], pk["used"], pk["left"]))
+    return L
+
+
 # ------------------------------------------------------------------------------------------------ what he sees
 PLAYBOOK = (
     "HOW YOU SELL (principles, your judgement - never a script): "
@@ -358,6 +490,9 @@ PLAYBOOK = (
     "give: a lower price comes with a smaller scope or a change they accept; each concession smaller than the last; never "
     "below the floor; a discount is real against the price you actually quoted. Prices already agreed, and what a provider "
     "is owed, never move without their yes. "
+    "SELL RESULTS, NOT SEARCHES (matchmaking): the first talk is free; charge for what they can see - a confirmed provider, "
+    "prices compared, a discount you negotiated, a booking made - agreed BEFORE you start (amount, who pays, when: on the "
+    "verified result, upfront, from their pack, or paid by the provider under written terms). "
     "CLOSE NATURALLY: when they are ready, sum up what they get, the price, the time and the next step, and ask once. "
     "Before that, every reply to someone still deciding leaves ONE concrete small next step with a time (what they send, "
     "what you show by when) - not a vague 'tell me'. When they ask how to pay, give the real way (your payment link once "
@@ -418,7 +553,14 @@ def block(key, path=None, now=None, playbook=True):
             L.append("your next step (as you judged it): %s - %s" % (nx["action"], nx.get("why") or ""))
         if p.get("stage") == "declined":
             L.append("THEY SAID NO (%s): no offer, no follow-up selling - only if THEY reopen it" % (p.get("declined_why") or ""))
-        rooms = [r for r in (room(s) for s in (p.get("services") or [])[:3]) if r]
+        try:
+            L.extend(offers_line(key, path))
+        except Exception:
+            pass
+        svc = list(p.get("services") or [])[:3]
+        if any(o["src"] == "deal" for o in offers_of(key, path)):
+            svc += [s for s in ("match_intro", "find_local_provider") if s not in svc]
+        rooms = [r for r in (room(s) for s in svc) if r]
         if rooms:
             L.append("PRICE ROOM (before any concession): " + "; ".join(
                 "%s ref %.0f EUR, floor %.0f EUR, room %.0f EUR" % (r["service"], r["ref_eur"], r["floor_eur"], r["max_concession_eur"])
@@ -435,13 +577,21 @@ def block(key, path=None, now=None, playbook=True):
 
 
 # ------------------------------------------------------------------------------------------------ the numbers
+def _replied(p):
+    """they wrote after his first word (kept as replied_t; older records: read from the lines still kept)"""
+    if p.get("replied_t"):
+        return True
+    fk = p.get("first_kino") or min([x["t"] for x in p.get("lines") or [] if x.get("who") == "kino"] or [0])
+    return bool(fk) and any(x.get("who") == "them" and x["t"] >= fk for x in p.get("lines") or [])
+
+
 def funnel(path=None, now=None, days=90):
     """per person, across channels (facts read from the sale records + the register's deals): conversations (they wrote back),
     quoted (an offer was made), agreed, paid, repeat, declined, profit, satisfaction"""
     now = now or time.time()
     d = load(path)
     P = [p for p in d["people"].values() if now - float(p.get("last") or 0) < days * 86400]
-    conv = [p for p in P if p.get("last_them")]
+    conv = [p for p in P if _replied(p)]          # 12-23 review: a conversation = they answered him, not their first post
     quoted = [p for p in conv if p.get("offers")]
     agreed = [p for p in conv if p.get("stage") == "customer" or any((o.get("answer") == "accepted") for o in p.get("offers") or [])]
     sat = [p["satisfaction"] for p in P if p.get("satisfaction") in (-1, 0, 1)]
@@ -461,7 +611,8 @@ def funnel(path=None, now=None, days=90):
         D = KR._deals()
         by = {}
         for x in D.get("deals") or []:
-            if x.get("status") == "paid" and not str(x.get("proof") or "").startswith("whop-sandbox:"):   # real money only
+            if (x.get("status") == "paid" and not str(x.get("proof") or "").startswith("whop-sandbox:")   # real money only
+                    and now - float(x.get("paid_t") or 0) < days * 86400):   # 12-23 review: paid IN this period, not history
                 by.setdefault(KR._deal_email(x) or x.get("name"), []).append(x)
                 try:
                     profit += float((KR.deal_net(x["id"]) or {}).get("net_usd") or 0)
@@ -471,10 +622,44 @@ def funnel(path=None, now=None, days=90):
     except Exception:
         pass
     out.update({"paid": paid, "repeat": repeat, "profit_usd": round(profit, 2)})
+    out["offers"] = offer_numbers(now=now, days=days, path=path)
     r = lambda a, b: round(a / b, 3) if b else None
     out["rates"] = {"conversation_to_quote": r(len(quoted), len(conv)), "quote_to_agreement": r(len(agreed), len(quoted)),
                     "agreement_to_payment": r(paid, len(agreed)), "repeat": r(repeat, paid)}
     return out
+
+
+def offer_numbers(now=None, days=90, path=None, earn=None, deals=None):
+    """the offers themselves (owner 12-22 conversion analytics): price cards shown / paid, real discounts against the
+    catalogue, packs sold and credits used, agreed fees by basis (provider-funded, on result), results verified, money saved
+    for buyers - test accounts left out"""
+    now = now or time.time()
+    iv = [i for i in _invoices(earn) if now - float(i.get("t") or 0) < days * 86400 and not _is_test("chat:" + str(i.get("uid") or ""))]
+    paid = [i for i in iv if i.get("status") in PAID]
+    disc = []
+    for i in iv:
+        ref = _ref_eur(i.get("service"))
+        if ref and i.get("usd"):
+            disc.append(max(0.0, (ref - float(i["usd"])) / ref))
+    D = [x for x in _deals(deals) if now - float(x.get("opened") or 0) < days * 86400]
+    bases = {}
+    sav = 0.0
+    for x in D:
+        S = x.get("steps") or {}
+        b = (S.get("fee_agreed") or {}).get("basis")
+        if b:
+            bases[b] = bases.get(b, 0) + 1
+        try:
+            if S.get("negotiated"):
+                sav += float(S["negotiated"]["before"]) - float(S["negotiated"]["after"])
+        except Exception:
+            pass
+    used = sum(len(v) for k, v in load(path)["packs_used"].items() if not _is_test(k))
+    return {"cards_shown": len(iv), "cards_paid": len(paid), "card_pay_rate": round(len(paid) / len(iv), 3) if iv else None,
+            "avg_discount_pct": round(100 * sum(disc) / len(disc), 1) if disc else None,
+            "packs_sold": sum(1 for i in paid if i.get("service") in PACK_SIZE), "pack_credits_used": used,
+            "fees_agreed_by_basis": bases, "results_verified": sum(1 for x in D if "result_verified" in (x.get("steps") or {})),
+            "saved_for_buyers_eur": round(sav, 2)}
 
 
 # ------------------------------------------------------------------------------------------------ learning from outcomes

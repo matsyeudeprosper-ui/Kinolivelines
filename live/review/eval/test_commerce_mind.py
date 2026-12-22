@@ -117,6 +117,7 @@ P2 = os.path.join(tmp, "kc2.json")
 for i, (st, off, sat) in enumerate([("customer", [{"what": "x", "answer": "accepted"}], 1), ("negotiating", [{"what": "y"}], None),
                                     ("curious", [], None), ("declined", [{"what": "z", "answer": "refused"}], None)]):
     kk = "mail:p%d@example.test" % i
+    C.note(kk, "email", "kino", "a first word %d" % i, t=now - 90, path=P2)     # 12-23: a conversation = they answered HIM
     C.note(kk, "email", "them", "hello %d" % i, t=now - 60, path=P2)
     C.read_round(now, brain=lambda s, u, st=st, off=off, sat=sat: [{"i": 1, "stage": st, "offers": off, "satisfaction": sat}], path=P2)
 C.note("mail:silent@example.test", "email", "kino", "a first word", t=now - 60, path=P2)
@@ -148,6 +149,123 @@ check("lesson reaches the block", "price first loses them" in C.block("mail:o0@e
 check("room: no price -> None", C.room(eur=0) is None)
 r = C.room(eur=59)
 check("room: floor under ref", r is None or (r["floor_eur"] <= 59 and r["max_concession_eur"] == round(59 - r["floor_eur"], 2)))
+
+# ---- 12-22 night (owner: persistent offers, pricing rules, profit limits, pack balances, payment tracking, analytics)
+import kino_brokerage as KB
+import kino_fb as F
+import kino_catalogue as KCAT
+E = os.path.join(tmp, "earn.json")
+DP = os.path.join(tmp, "deals.json")
+G = os.path.join(tmp, "gates.json")
+json.dump({"brokerage": True}, open(G, "w"))
+KB.LOG = os.path.join(tmp, "kb.log")
+KB.FLOOR = lambda eur, service: (float(eur) >= 2.0, 2.0)
+
+
+def cards(*inv):
+    json.dump({"invoices": [dict(kind="chatjob", cur="EUR", t=now - 60, **i) for i in inv]}, open(E, "w"))
+
+
+check("catalogue: a simple verified introduction at 3.99", KCAT.get("match_intro")["eur"] == 3.99)
+check("catalogue: a pack of three at 9.99 (shown 'les 3')", KCAT._price(KCAT.get("match_pack_3")) == "9.99 EUR les 3")
+check("catalogue: complete search + negotiation + booking at 9.99", KCAT.get("find_local_provider")["eur"] == 9.99)
+check("catalogue: the sell-results sense reaches his prompt", "SELL RESULTS, NOT SEARCHES" in KCAT.block())
+
+# customer journey: first word (no price / link) -> they answer -> an offer -> agreed fee -> verified result -> paid
+FW = []
+F.FIRST_CHECK = lambda t: ("it names an amount" if "EUR" in t else "it carries a link" if "http" in t else "")
+check("journey 1: a first word with a price is stopped", F.first_word_bad("Je peux vous aider pour 9,99 EUR") != "")
+check("journey 1: a short first word passes", F.first_word_bad("Je peux vous aider a trouver une coiffeuse pres de chez vous.") == "")
+cu = C.key_of("chat", "u-cust1")
+C.note(cu, "chat", "them", "Je cherche une coiffeuse pour des french curls a Juvisy", t=now - 100, path=P)
+cards({"ref": "c1", "uid": "u-cust1", "usd": 4.99, "service": "match_intro", "status": "waiting", "what": "une coiffeuse verifiee"})
+o = C.offers_of(cu, path=P, earn=E)
+check("journey 2: the price card is on his record for this person", len(o) == 1 and o[0]["eur"] == 4.99 and o[0]["status"] == "waiting")
+dj, _ = KB.open_deal("fb:lead-1", "matchmaking", "coordination_fee", buyer="u-cust1", need="french curls Juvisy", path=DP, gates=G)
+check("journey 3: no fee agreed before the provider confirmed -> no link", not KB.fee_link(dj, 4.99, path=DP, checkout=lambda *a, **k: 1 / 0)["ok"])
+KB.step(dj, "provider_confirmed", evidence="mail 12-22", what="available saturday, 85 EUR", path=DP)
+KB.step(dj, "negotiated", evidence="mail 12-22", before=100, after=85, currency="EUR", path=DP)
+check("journey 4: fee agreed on result", KB.step(dj, "fee_agreed", evidence="chat", amount=4.99, currency="EUR", basis="on_result", path=DP) == "")
+check("journey 5: no link before the result", not KB.fee_link(dj, 4.99, path=DP, checkout=lambda *a, **k: 1 / 0)["ok"])
+KB.step(dj, "result_verified", evidence="booking mail", what="booked saturday 10h", path=DP)
+calls = []
+r = KB.fee_link(dj, 4.99, path=DP, checkout=lambda ref, a, c, title: (calls.append(a), {"ok": True, "url": "https://pay.example/y"})[1])
+check("journey 6: the link once verified, exactly the agreed fee", r["ok"] and calls == [4.99])
+o = C.offers_of(cu, path=P, earn=E, deals=DP)
+check("journey 7: the deal joins the record with its saving", any(x["src"] == "deal" and x["saving"] == 15 and x["basis"] == "on_result" for x in o))
+line = " ".join(C.offers_line(cu, path=P, earn=E, deals=DP))
+check("journey 8: he sees his offers, the basis and what he saved them", "YOUR OFFERS AND PRICES" in line and "on_result" in line and "saved them 15" in line)
+
+# packs: bought only once PAID; each introduction takes one credit; none left -> refused (never a debt)
+cards({"ref": "p1", "uid": "u-cust1", "usd": 9.99, "service": "match_pack_3", "status": "waiting"})
+check("pack: an unpaid pack gives no credit", C.packs(cu, path=P, earn=E)["left"] == 0)
+cards({"ref": "p1", "uid": "u-cust1", "usd": 9.99, "service": "match_pack_3", "status": "paid"})
+check("pack: a paid pack = 3 credits", C.packs(cu, path=P, earn=E) == {"bought": 3, "used": 0, "left": 3})
+for i in range(3):
+    C.pack_use(cu, "d%d" % i, "intro", path=P, earn=E)
+check("pack: 3 used, 0 left", C.packs(cu, path=P, earn=E)["left"] == 0)
+check("pack: a 4th is refused", "no pack credit" in C.pack_use(cu, "d4", "intro", path=P, earn=E))
+check("pack: shown to him", "0 left" in " ".join(C.offers_line(cu, path=P, earn=E)))
+USED = []
+KB.PACK = lambda buyer, did, what: (USED.append(buyer), "")[1]
+dk, _ = KB.open_deal("fb:lead-2", "direct", "coordination_fee", buyer="u-cust1", path=DP, gates=G)
+check("pack: a deal on their pack takes a credit", KB.step(dk, "fee_agreed", evidence="chat", amount=0, currency="EUR", basis="pack_credit", path=DP) == "" and USED == ["u-cust1"])
+check("pack: never twice on one deal", "already" in KB.step(dk, "fee_agreed", evidence="chat", amount=0, currency="EUR", basis="pack_credit", path=DP))
+check("pack: no card link for a pack credit", not KB.fee_link(dk, 0, path=DP, checkout=lambda *a, **k: 1 / 0)["ok"])
+KB.PACK = lambda buyer, did, what: "no pack credit left"
+dk2, _ = KB.open_deal("fb:lead-3", "direct", "coordination_fee", buyer="u-cust1", path=DP, gates=G)
+check("pack: no credit -> the fee is not recorded", "no pack" in KB.step(dk2, "fee_agreed", evidence="c", amount=0, currency="EUR", basis="pack_credit", path=DP))
+KB.PACK = None
+
+# provider journey: provider-funded -> the customer pays nothing; needs the provider's written terms; disclosed to the buyer
+dpv, _ = KB.open_deal("fb:lead-4", "matchmaking", "referral_commission", buyer="u-cust1", supplier="", path=DP, gates=G)
+KB.step(dpv, "provider_confirmed", evidence="provider mail", what="does it, 60 EUR", path=DP)
+check("provider: no provider-paid fee without written terms", "terms" in KB.step(dpv, "fee_agreed", evidence="x", amount=0, currency="EUR", basis="provider_pays", path=DP))
+KB.step(dpv, "terms_agreed", evidence="provider mail", terms="3 EUR per client who books", path=DP)
+check("provider: fee agreed, paid by the provider", KB.step(dpv, "fee_agreed", evidence="provider mail", amount=3, currency="EUR", basis="provider_pays", path=DP) == "")
+check("provider: referral still needs the buyer told first", "disclosed" in KB.step(dpv, "referred", evidence="intro mail", path=DP))
+check("provider: the customer never gets a card link", not KB.fee_link(dpv, 3, path=DP, checkout=lambda *a, **k: 1 / 0)["ok"])
+
+# analytics (test accounts left out of real numbers - these uids are not test uids)
+cards({"ref": "a1", "uid": "u-a", "usd": 3.99, "service": "find_local_provider", "status": "paid"},
+      {"ref": "a2", "uid": "u-b", "usd": 9.99, "service": "find_local_provider", "status": "waiting"},
+      {"ref": "a3", "uid": "u-c", "usd": 9.99, "service": "match_pack_3", "status": "paid"})
+n = C.offer_numbers(now=now, path=P, earn=E, deals=DP)
+check("numbers: cards shown / paid", n["cards_shown"] == 3 and n["cards_paid"] == 2)
+check("numbers: real discount vs catalogue (3.99 on 9.99 = 60%, avg 20%)", n["avg_discount_pct"] == 20.0)
+check("numbers: packs sold, credits used", n["packs_sold"] == 1 and n["pack_credits_used"] == 3)
+check("numbers: fees by basis", n["fees_agreed_by_basis"].get("provider_pays") == 1 and n["fees_agreed_by_basis"].get("on_result") == 1)
+check("numbers: saved for buyers", n["saved_for_buyers_eur"] == 15.0 and n["results_verified"] == 1)
+
+# 12-23 review: a message that arrives while his read is running is never lost (stays to be read)
+PR = os.path.join(tmp, "kc_race.json")
+kr = C.key_of("chat", "u-race")
+C.note(kr, "chat", "them", "Bonjour, combien pour un logo ?", t=now - 50, path=PR)
+
+
+def slow_brain(system, user):
+    C.note(kr, "chat", "them", "Et aussi une carte de visite", t=now - 10, path=PR)   # lands during the model call
+    return [{"i": 1, "stage": "curious", "need": "logo"}]
+
+
+C.read_round(now=now, brain=slow_brain, path=PR)
+pr = C.get(kr, path=PR)
+check("race: his reading is applied", pr["stage"] == "curious")
+check("race: the line that came during the read stays to be read", pr["dirty"] is True and len(pr["lines"]) == 2)
+C.read_round(now=now, brain=lambda s, u: [{"i": 1, "stage": "interested", "need": "logo + card"}], path=PR)
+check("race: next read takes it, then clean", C.get(kr, path=PR)["dirty"] is False and C.get(kr, path=PR)["stage"] == "interested")
+
+# 12-23 review: their original public request is not a reply to him
+PF = os.path.join(tmp, "kc_reply.json")
+ka, kb2 = C.key_of("fb", "post-a"), C.key_of("fb", "post-b")
+C.note(ka, "facebook", "them", "Qui connait une coiffeuse a Juvisy ?", t=now - 900, path=PF)     # their post
+C.note(ka, "facebook", "kino", "Je peux vous aider a en trouver une.", t=now - 800, path=PF)
+C.note(kb2, "facebook", "them", "Cherche plombier Evry", t=now - 900, path=PF)
+C.note(kb2, "facebook", "kino", "Je peux vous aider.", t=now - 800, path=PF)
+C.note(kb2, "facebook", "them", "Oui merci, c'est pour demain", t=now - 700, path=PF)            # a real answer
+fn = C.funnel(path=PF, now=now)
+check("funnel: only the person who answered him is a conversation", fn["conversations"] == 1)
+check("funnel: their reply time kept", C.get(kb2, path=PF).get("replied_t") == now - 700 and not C.get(ka, path=PF).get("replied_t"))
 
 print("%d ok, %d failed" % (ok, bad))
 sys.exit(1 if bad else 0)
