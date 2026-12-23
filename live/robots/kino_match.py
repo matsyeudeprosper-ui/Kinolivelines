@@ -401,7 +401,7 @@ def _ask_live(system, user, model="sonnet"):
         return None
 
 
-LIVE_MAX = 8                       # requests in progress handled per round when the background share is tight
+LIVE_MAX = 10                      # requests in progress handled per round when the background share is tight
 
 
 def committed_ids(d, now):
@@ -3095,11 +3095,17 @@ def wake(now=None, path=None, run=None):
                     rel += [x for x in (KSp.write(now=now),) if x]
                 except Exception as e:
                     _log("speed publish: %s" % str(e)[:150])
+                try:                                   # 12-23 dispatcher pt 9: contacts, acceptances, intros, bookings, money
+                    import kino_coordination as KCo0
+                    import kino_dispatch as KDp
+                    rel += [x for x in (KDp.publish(KCo0._bridge()),) if x]
+                except Exception as e:
+                    _log("dispatch publish: %s" % str(e)[:150])
                 if rel:
                     import kino_coordination as KCo
                     # 12-23: the same lock as every other Bridge writer (three 'git add' clashes on 12-22 without it)
                     with _st().xlock("kino_coordination_round", 900):
-                        KCo.commit_push(rel, "radar: kino matchmaking scoreboard + unique-person funnel + stage speed")
+                        KCo.commit_push(rel, "radar: kino matchmaking scoreboard + unique-person funnel + stage speed + dispatch")
             except Exception as e:
                 _log("publish: %s" % str(e)[:150])
     return why
