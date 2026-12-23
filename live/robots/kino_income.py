@@ -1073,6 +1073,12 @@ def _door_open(o):
     asked_lead: a CONFIRMED request, 12-19 owner "uncertain never opens a door"). A lead whose door is shut is not his
     next action - he tried one 5 times in 3 days and every try was refused. Email and other channels are unchanged."""
     ex = o.get("extra") or {}
+    if ex.get("channel") == "fb_page":            # 12-23: his page message is ordered once - then it waits for Muse's log
+        try:
+            import kino_fb as KF
+            return not any(v.get("agenda") == o.get("id") for v in KF.load()["prov"].values())
+        except Exception:
+            return False
     if ex.get("channel") not in ("bsky_reply", "fedi_reply"):
         return True
     try:

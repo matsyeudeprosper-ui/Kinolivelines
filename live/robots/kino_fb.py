@@ -112,7 +112,7 @@ def _person(uid):
 
 
 def _fix(d):
-    for k in ("clients", "cards", "props", "seen", "partners"):
+    for k in ("clients", "cards", "props", "seen", "partners", "prov"):
         d.setdefault(k, {})
     d.setdefault("orders", [])
     return d
@@ -580,6 +580,102 @@ def answered(entry):
 
 FIRST_MAX = 320                    # characters in a first word (owner 12-22: "too long")
 FIRST_CHECK = None                  # tests: a scripted checker
+PROV_DAY_MAX = 3                    # 12-23: first page messages to providers a day (owner: no bulk, no spam)
+
+
+def provider_order(mid, agenda, page, text, why="", now=None, path=None):
+    """12-23 (owner: "Yes I allow" - Muse sends Kino's first message to a provider's Facebook business page): his exact
+    words for ONE provider about ONE request -> an order in his Facebook orders file (kind provider_first_contact, a page
+    message from his page). One first message per match, PROV_DAY_MAX a day, the same first-word gate as every first word.
+    The page is only the one their own site links (kino_suppliers.verify_one). Sent = Muse logs it with kino_order=<id>.
+    -> "" (ordered) or why not"""
+    now = now or time.time()
+    t = " ".join(str(text or "").split()) if "\n" not in str(text or "") else str(text or "").strip()
+    if not t:
+        return "no text"
+    first = not (load(path)["prov"].get(mid) or {}).get("sent")
+    bad = first_word_bad(t) if first else ("too long (%d characters)" % len(t) if len(t) > 1200 else "")
+    if bad:
+        return "not sent: " + bad
+    res = []
+
+    def g(x):
+        v = x["prov"].get(mid)
+        if v:
+            if not v.get("sent"):
+                res.append("a first message for this match is already ordered (%s) - Muse has not sent it yet" % v.get("order"))
+                return
+            if float(v.get("answered") or 0) <= float(v.get("at") or 0):
+                res.append("your message is sent (%s) - you write again only when they answer" % v.get("order"))
+                return
+            oid = "kp-%s-%s" % (mid, secrets.token_hex(3))         # his answer to their reply, same conversation
+            x["orders"].append({"id": oid, "entry": "prov-" + mid, "action": "message", "kind": "provider_reply",
+                                "channel": "message", "sent_as": "page", "page_url": v.get("page"), "text": t,
+                                "at": _iso(now), "why": str(why or "")[:300]})
+            x["orders"] = x["orders"][-300:]
+            v.update(order=oid, at=now, orders=list(v.get("orders") or [v.get("order")]) + [oid])
+            return
+        today = time.strftime("%Y-%m-%d", time.gmtime(now))
+        if sum(1 for v in x["prov"].values() if time.strftime("%Y-%m-%d", time.gmtime(float(v.get("at") or 0))) == today) >= PROV_DAY_MAX:
+            res.append("%d provider page messages today already - the rest tomorrow" % PROV_DAY_MAX)
+            return
+        oid = "kp-%s-%s" % (mid, secrets.token_hex(3))
+        x["orders"].append({"id": oid, "entry": "prov-" + mid, "action": "message", "kind": "provider_first_contact",
+                            "channel": "message", "sent_as": "page", "page_url": page, "text": t, "at": _iso(now),
+                            "why": str(why or "")[:300]})
+        x["orders"] = x["orders"][-300:]
+        x["prov"][mid] = {"order": oid, "orders": [oid], "agenda": agenda, "page": page, "at": now}
+    _mut(g, path)
+    if res:
+        return res[0]
+    _log("PROVIDER ORDER %s -> %s" % (mid, page))
+    return ""
+
+
+def provider_sync(ents, now=None, path=None, mark=None):
+    """Muse's log -> his records: a provider page message she logged as sent (kino_order = his order) is SENT (the lead
+    becomes 'applied', so the match counts it and its deadline starts); their reply makes it 'answered'. -> [match ids]"""
+    now = now or time.time()
+    d = load(path)
+    by = {o: k for k, v in d["prov"].items() for o in (v.get("orders") or [v.get("order")]) if o}
+    out = []
+    for e in ents:
+        mid = by.get(str(e.get("kino_order") or ""))
+        if not mid:
+            continue
+        v = d["prov"][mid]
+        sent = e.get("sent_at") if (e.get("sent_at") and e.get("exact_text_sent")) else None
+        reps = [r if isinstance(r, str) else str((r or {}).get("text") or (r or {}).get("body") or r)
+                for r in (e.get("replies") or [])]
+        ch = {}
+        if sent and not v.get("sent"):
+            ch["sent"] = now
+            ch["entry"] = str(e.get("id"))
+        if len(reps) > int(v.get("n_replies") or 0):                 # a new answer from them
+            ch.update(answered=now, n_replies=len(reps), replies=[x[:600] for x in reps[-5:]])
+        if ch:
+            _mut(lambda x, mid=mid, ch=ch: x["prov"][mid].update(ch), path)
+            v = dict(v, **ch)
+            out.append(mid)
+            _log("PROVIDER %s %s (order %s)" % (mid, "answered" if ch.get("answered") else "sent by Muse", v.get("order")))
+        (mark or _mark_lead)(v.get("agenda"), v)
+    return out
+
+
+def _mark_lead(oid, v):
+    if not oid or not (v.get("sent") or v.get("answered")):
+        return
+    import kino_income as KI
+
+    def f(d):
+        o = d["opps"].get(oid)
+        if not o:
+            return
+        if o.get("status") == "lead_act" and v.get("sent"):
+            o["status"], o["applied"] = "applied", float(v["sent"])
+        if o.get("status") == "applied" and v.get("answered"):
+            o["status"], o["answered_at"] = "answered", float(v["answered"])
+    KI._mut(f)
 
 
 def first_word_bad(text, full=True):
@@ -917,6 +1013,11 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
     except Exception as ex_:
         intros = {}
         _log("INTROS not read: %s" % str(ex_)[:150])
+    try:                                                       # 12-23: his first page messages to providers
+        provider_sync(ents, now, path, mark=(lambda o, v: None) if path is not None else None)
+    except Exception as ex_:
+        _log("PROVIDER sync: %s" % str(ex_)[:150])
+    d = load(path)
     for mid_, it_ in list((d.get("intros") or {}).items()):  # Muse logged his introduction as sent -> the match counts it
         if it_.get("sent"):
             continue
@@ -929,6 +1030,8 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
         if n >= DECIDE_MAX:
             break
         eid, act = str(e["id"]), str(e.get("last_activity_at") or e.get("sent_at") or "")
+        if eid.startswith("prov-"):
+            continue                    # 12-23: a provider's page conversation is his agenda's (kino_agenda), never a member's
         p = persons.get(str(e.get("client") or "")) or (next(iter(persons.values())) if len(persons) == 1 else None)
         prec = d["partners"].get(eid)
         biz = str(e.get("kind") or "").lower() == "business"
@@ -1097,7 +1200,13 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                                 "nothing is sent, 'why' is my reason (a new fact from you may change it). close_* orders: "
                                 "set the state. replaces=<id>: that older order is void, never send it (void=true marks it). Owner's go: see kino-fb brief message. "
                                 "12-23 (owner): IMMEDIATELY BEFORE PUBLISHING, pull and re-read this file: post only the order "
-                                "named in standing[entry]; a void order has no text and is never sent.",
+                                "named in standing[entry]; a void order has no text and is never sent. "
+                                "12-23 (owner yes, Facebook page messages to providers): kind provider_first_contact = "
+                                "send the text as ONE private message from Kino's page to page_url (a business page that "
+                                "shows a Message button; if it does not, or the page refuses solicitation, do not send - log "
+                                "state HELD with why); log it as a new entry id=<entry> with kino_order=<id>, sent_at, "
+                                "exact_text_sent, and their replies on it. At most one follow-up, only on his order; their "
+                                "first no ends it.",
                                 "standing": standing_orders(d["orders"]), "orders": [_export_order(o) for o in d["orders"][-200:]]}),
                       (PARTNERS, {"schema_version": 1, "written_by": "kino", "note": "Businesses met on Facebook that Kino keeps in "
                                   "his pipeline (public facts only): track customer|supplier|partner, stage investigating|watch|"

@@ -82,6 +82,10 @@ def _apply_next(a):
             return "apply now: skeet with \"url\" = %s (a public reply under their post) - %s%s" % (a.get("url"), who, tail)
         if a.get("channel") == "fedi_reply":
             return "apply now: toot with \"url\" = %s (reply from your own server) - %s%s" % (a.get("url"), who, tail)
+        if a.get("channel") == "fb_page":           # 12-23 (owner yes): a private message from your page to their business page
+            return ("apply now: fbpage with \"id\" = %s, \"url\" = %s and \"text\" = your exact first message (a private "
+                    "message from your Facebook page to their business page, sent for you; two or three short sentences, no "
+                    "link, no amount - the fee is agreed in the conversation that follows) - %s%s" % (a.get("id"), a.get("contact"), who, tail))
         return ("apply now: email to %s - %s; end with one plain line saying they can reply stop and you will not write "
                 "again%s" % (a.get("contact"), who, tail))
     if a.get("channel") == "bsky_reply":            # 12-18 (kino_demand): a fresh Bluesky request - a public reply under it
@@ -330,6 +334,17 @@ def items(now=None):
                  _apply_next(a), True, "apply:%s" % a["id"], "apply:%s" % a["id"])
     except Exception as e:
         blind.append("public requests (%s)" % str(e)[:60])
+    try:                                   # 2026-12-23: a provider answered his Facebook page message - his move
+        import kino_fb as KFa
+        for mid, v in (KFa.load().get("prov") or {}).items():
+            if float(v.get("answered") or 0) > float(v.get("at") or 0):
+                _row(R, "apply", "a provider answered on Facebook (%s)" % v.get("page"), float(v["answered"]), "their words: "
+                     + " | ".join('"%s"' % x for x in (v.get("replies") or [])[-3:]), "answer them: fbpage with \"id\" = %s "
+                     "and \"text\" = your reply (same conversation, from your page); if they said yes, open the deal "
+                     "(action deal) and agree your fee in writing; if they said no, that ends it" % v.get("agenda"), True,
+                     "fbprov:%s" % mid, "fbprov:%s:%s" % (mid, v.get("n_replies")))
+    except Exception as e:
+        blind.append("provider Facebook answers (%s)" % str(e)[:60])
     try:                                   # 2026-12-09 (owner #3 payments): overdue payments, late payouts, payment notices to
         import kino_register as KRm        # check - from the reconciliation (kino_register.money_due); a deal that already has
         _have = set(r.get("key") for r in R)   # its own row above keeps that one (no duplicates)

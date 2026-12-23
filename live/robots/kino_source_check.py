@@ -197,7 +197,19 @@ def page_contacts(h, text=""):
         a = urllib.parse.unquote(a).strip().strip(".").lower()
         if "@" in a and a not in em and not a.endswith((".png", ".jpg", ".webp", ".svg", ".gif")):
             em.append(a)
-    return {"emails": em[:8], "forms": h.lower().count("<form")}
+    fb = []
+    # 12-23 (owner: Facebook page messages to providers): the Facebook page THE BUSINESS ITSELF links from its own site -
+    # link shape only (never a share button or a plugin), so the page is theirs, not a guess
+    for u in re.findall(r"href=[\"'](https?://(?:www\.|m\.|web\.)?(?:facebook|fb)\.com/[^\"'<>\s]+)", h[:1_500_000], flags=re.I):
+        u = urllib.parse.unquote(u).split("?")[0].split("#")[0].rstrip("/")
+        path = u.split(".com/", 1)[-1].lower()
+        if not path or path.split("/")[0] in ("sharer", "sharer.php", "share", "dialog", "plugins", "tr", "login", "groups",
+                                              "events", "watch", "help", "policies", "privacy", "l.php", "hashtag"):
+            continue
+        u = "https://www.facebook.com/" + u.split(".com/", 1)[-1]
+        if u not in fb:
+            fb.append(u)
+    return {"emails": em[:8], "forms": h.lower().count("<form"), "facebook": fb[:3]}
 
 
 def _discourse(url, opener):

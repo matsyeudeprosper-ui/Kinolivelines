@@ -148,7 +148,7 @@ check("release recorded on the lead", KD._j(ST)["leads"]["https://x.example/p1"]
 # 12-19: contacts printed past what the model reads (footer) still count; a wordy answer keeps only the printed address
 import kino_suppliers as SUP, kino_source_check as SCK
 _pg = "<html><body><p>Partner programme 10%.</p>" + "x " * 6000 + "<footer><a href='mailto:hello@acme.example'>hello@acme.example</a></footer><form></form></body></html>"
-check("page_contacts reads the whole page", SCK.page_contacts(_pg, "") == {"emails": ["hello@acme.example"], "forms": 1})
+check("page_contacts reads the whole page", SCK.page_contacts(_pg, "") == {"emails": ["hello@acme.example"], "forms": 1, "facebook": []})
 _ff = lambda u: {"status": "ok", "text": "Partner programme 10%.", "final": u, "facts": {"contacts": SCK.page_contacts(_pg, "")}}
 _ans = lambda c: (lambda a, b: {"exists": True, "name": "Acme", "contact": c, "terms": []})
 _v = SUP.verify_one({"website": "https://acme.example/p"}, _ans({"channel": "email", "detail": "hello@acme.example (also a phone)", "url": "https://acme.example/p"}), _ff)

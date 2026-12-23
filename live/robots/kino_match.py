@@ -1380,6 +1380,31 @@ def _opted(addr):
         return True                        # the list unreadable: no letter rather than one to someone who said stop
 
 
+FB_PAGE_TYPE = "provider_first_contact"   # the job type Muse's own document declares when she may send it
+FB_PAGE_OPEN = None                        # tests: True / False
+_FBP = [0.0, False]
+
+
+def fb_page_open(now=None):
+    """12-23 (owner: "Yes I allow" - Muse sends Kino's first message to providers' Facebook business pages): open only
+    while Muse's OWN capability document declares the job type (she says she can and may), read at most every 10 min"""
+    if FB_PAGE_OPEN is not None:
+        return bool(FB_PAGE_OPEN)
+    now = now or time.time()
+    if now - _FBP[0] < 600:
+        return _FBP[1]
+    ok = False
+    try:
+        import kino_coordination as KC
+        import kino_delegate as D
+        c = D.capabilities(KC._bridge(), now).get("muse") or {}
+        ok = any(str(t.get("type")) == FB_PAGE_TYPE for t in c.get("task_types") or [])
+    except Exception:
+        ok = False
+    _FBP[:] = [now, ok]
+    return ok
+
+
 def door(p, leads=None):
     """-> (channel, contact, note) a permitted way to reach this profile, else None. The same doors as every lead: a public
     reply from his own account where the post invites contact, an address printed at the source, a teammate-verified door."""
@@ -1396,6 +1421,12 @@ def door(p, leads=None):
         if c.get("channel") == "email" and re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", det):
             return "email", det, "address published on their own site, which invites enquiries: \"%s\" (verified at source)" % (
                 str(ap.get("quote") or "")[:120])
+        if c.get("channel") == "facebook_page" and fb_page_open():
+            import kino_suppliers as KS
+            u = KS.fb_norm(c.get("url") or det)
+            if u and not _opted(u):
+                return "fb_page", u, ("their Facebook business page, linked from their own site, which invites enquiries: "
+                                      "\"%s\"" % str(ap.get("quote") or "")[:120])
         return None
     if p.get("src") == "fb":
         return None                        # the poster is answered on Facebook only, by his order to Muse (kino_fb) - never here
@@ -1582,7 +1613,7 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
         target = None
         for t in order:
             dr = door(t, leads)
-            if dr and t is sup and dr[0] != "email":
+            if dr and t is sup and dr[0] not in ("email", "fb_page"):
                 continue                    # 12-22: a public pitch to a stranger provider stays blocked (friendship rule)
             if dr:
                 target = (t, dr)
@@ -2328,7 +2359,7 @@ def reconcile(now, path=None, opps=None, leads=None, cancel=None, ctx_brain=None
         if not m.get("offered") or m.get("sent") or m.get("pursued") or m.get("cancelled"):
             continue
         why = None
-        if m.get("to") == "provider" and m.get("channel") != "email":
+        if m.get("to") == "provider" and m.get("channel") not in ("email", "fb_page"):
             why = "public pitch to a stranger provider (not allowed)"
         elif st in ("lead_act", "lead_hold_match"):
             for side in (P.get(m["demand"]), P.get(m["supply"])):

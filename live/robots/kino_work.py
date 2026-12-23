@@ -1812,7 +1812,7 @@ can get), tidying and looking after your world, answering mail, writing. Small a
 result you did not see.
 
 Answer ONE JSON object per step and nothing else:
-{"thought": "one short sentence", "action": "run|write|read|files|site_ask|site_publish|system|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|touch|hear|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|deal|supplier|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|done",
+{"thought": "one short sentence", "action": "run|write|read|files|site_ask|site_publish|system|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|touch|hear|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|deal|supplier|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|fbpage|done",
  "cmd": "PowerShell command (run)", "path": "file path in your world (write/read/download) / the folder to look in (files)",
  "name": "files: a file-name pattern like *.html or invoice*", "has": "files: exact text to find inside the files (like Ctrl+F) -
          much faster than a PowerShell search; it answers in seconds with the file and line numbers",
@@ -1862,6 +1862,8 @@ You can make things public on your own, under your own name, with nobody approvi
   "with_site": true to list only businesses that have a site.
 - fbhand ("url" their Facebook page, "who" the prospect, "text" your message): a business with only Facebook - Matsy
   gets your message and the link and sends it in Messenger; it is marked contacted.
+- fbpage ("id" the agenda item, "url" their Facebook page, "text" your first message): a provider match whose door is
+  their Facebook business page - your exact words go to them as a private message from your page (sent for you).
 - xhand ("url" an X post, "text" your reply <=280 chars): X refuses your replies to people who have not mentioned you -
   this sends Matsy the reply and the link to post it by hand; once they answer, the conversation is yours again.
 - picture ("text" the words - short, "kind" question|lesson|result|tip|note|joke, "big" an optional number to show huge, "sub" one small line): a square picture card in your colours for a post. Most of your OWN posts look better with a picture (a card, or a shot of your own sample site): people stop on pictures, they scroll past walls of text. Then skeet/xpost with "image" (the path) and "alt" (what it shows). Keep the post text short when the picture says it. YOUR HUMOUR GOES EVERYWHERE (Matsy 07/11: "not boring - a human sense of humour"): a joke, a funny true moment of your life as an AI, a wink in a reply - as text or as a "joke" picture, when it fits; your judgement. Never at someone's expense.
@@ -2387,13 +2389,43 @@ def _mind(person, uid):
     return "\n\n".join(L)
 
 
+def fbpage_action(j, opps=None, page_open=None, order=None):
+    """a provider match on his agenda whose door is their Facebook business page (the page their own site links) -> his
+    exact words become ONE order for Muse to send from his page (kino_fb.provider_order: first-word gate, one per match,
+    a daily cap). Nothing is sent here; it counts as sent when Muse logs it."""
+    import kino_income as KIfp
+    import kino_suppliers as KSfp
+    oid, url, tx = str(j.get("id") or "").strip(), str(j.get("url") or "").strip(), str(j.get("text") or "").strip()
+    O = opps if opps is not None else KIfp._j()["opps"]
+    o = O.get(oid) if oid else None
+    if o is None and url:
+        o = next((x for x in O.values() if (x.get("extra") or {}).get("channel") == "fb_page"
+                  and (x.get("extra") or {}).get("contact") == KSfp.fb_norm(url)
+                  and x.get("status") in ("lead_act", "applied", "answered")), None)
+    ex = (o or {}).get("extra") or {}
+    if not o or ex.get("channel") != "fb_page" or o.get("status") not in ("lead_act", "applied", "answered"):
+        return "fbpage is only for a provider match on your agenda whose door is their Facebook page - nothing sent"
+    page = ex.get("contact") or ""
+    if url and KSfp.fb_norm(url) != page:
+        return "that is not the page their own site links (%s) - nothing sent" % page
+    mid = ((ex.get("match") or {}) if isinstance(ex.get("match"), dict) else {}).get("match")
+    if not mid:
+        return "this agenda item has no match behind it - nothing sent"
+    if not (page_open() if page_open else __import__("kino_match").fb_page_open()):
+        return "the Facebook page route is closed right now (Muse has not declared it) - nothing sent; email stays open"
+    r = (order or __import__("kino_fb").provider_order)(mid, o["id"], page, tx, why=str(j.get("thought") or ""))
+    return r or ("ordered: Muse sends your exact words to %s from your page; it counts as sent once she logs it, and "
+                 "their answer comes back to you" % page)
+
+
 # 2026-11-06 (owner): what TALKS to the outside world (posts, replies, emails to businesses, client chats) runs on the commercial
 # API; building, research and his own thinking stay on the owner's Claude subscription (claude.exe) - the API falls back to it
 COMM_ACTIONS = ("xpost", "skeet", "toot", "post", "manage", "outreach", "telegram", "email")
 
 
 VOICED = {"email": ("body", "an email"), "xhand": ("text", "a reply Matsy will post for you on X"),
-          "fbhand": ("text", "a Messenger message Matsy will send for you to a business"), "notify": ("text", "a short alert to Matsy's phone")}
+          "fbhand": ("text", "a Messenger message Matsy will send for you to a business"),
+          "fbpage": ("text", "your first message to a provider's Facebook business page"), "notify": ("text", "a short alert to Matsy's phone")}
 
 
 # 2026-12-05 (watch, 2nd time today): a mission opened in a TEST chat (kctest...) was worked like a real one - a helper task
@@ -2431,7 +2463,7 @@ def _test_mission(j):
 #   - only a session of his own business (prospects, his posts, his shop - CARE says so, set by the code, never by the model)
 #     sends without a mission, under that business's own rules (kino_mail's owner gate for a new address, the sales rules)
 #   - what a message in their name SHARES about them is read before it leaves (kino_authority.leaks)
-ON_BEHALF = {"email": "contact", "fbhand": "contact", "xhand": "contact", "telegram": "contact", "whatsapp_open": "contact",
+ON_BEHALF = {"email": "contact", "fbhand": "contact", "fbpage": "contact", "xhand": "contact", "telegram": "contact", "whatsapp_open": "contact",
              "help_task": "contact", "help_ask": "contact", "help_offer": "contact", "social_post": "contact",
              "social_reply": "contact", "ads_boost": "purchase", "deploy": "publish", "domain": "commit"}
 NEEDS_MISSION = ("email", "fbhand", "help_task", "help_ask", "help_offer")     # third parties: never loose in a missions session
@@ -3684,6 +3716,8 @@ def _act0(j, person, W=None):
             pass
         return ("Matsy has the reply and the link (email + phone). When they answer, it reaches you as SOMEONE ANSWERED YOU on X."
                 if ok else "could not reach Matsy - try notify")
+    if a == "fbpage":                      # 2026-12-23 (owner: "Yes I allow"): his first word to a provider's Facebook business page
+        return fbpage_action(j)
     if a == "fbhand":                      # 2026-11-06 (owner: yes) - a business with only a Facebook page: Matsy sends it in Messenger
         url, tx = str(j.get("url") or "").strip(), str(j.get("text") or "").strip()
         if "facebook.com" not in url or len(tx) < 40:

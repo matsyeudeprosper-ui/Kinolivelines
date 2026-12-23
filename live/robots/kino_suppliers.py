@@ -24,6 +24,13 @@ import re
 import time
 import urllib.parse
 
+
+def fb_norm(u):
+    """a Facebook page address in one spelling (www, no query, no trailing slash, lower case) - or "" """
+    u = str(u or "").strip().split("?")[0].split("#")[0].rstrip("/")
+    m = re.match(r"https?://(?:www\.|m\.|web\.)?(?:facebook|fb)\.com/(.+)$", u, flags=re.I)
+    return ("https://www.facebook.com/" + m.group(1)).lower() if m else ""
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_suppliers.json")
 LOG = os.path.join(HERE, "kino_suppliers.log")
@@ -44,7 +51,7 @@ VERIFY_SYS = (
     "offers, short\"], \"coverage\": [\"countries / cities it serves, or 'remote worldwide'\"], \"availability\": \"what the pages "
     "say about taking new work, or unknown\", \"price_for_buyer\": \"prices shown, or unknown\", \"terms\": [{\"type\": \"referral|"
     "affiliate|reseller|wholesale|recurring_commission|subcontract|partner|none\", \"detail\": \"rate, duration, conditions\", "
-    "\"quote\": \"exact words from the page\", \"url\": \"the page\"}], \"contact\": {\"channel\": \"email|form|phone|none\", "
+    "\"quote\": \"exact words from the page\", \"url\": \"the page\"}], \"contact\": {\"channel\": \"email|form|phone|facebook_page|none\", "
     "\"detail\": \"the public business contact exactly as printed\", \"url\": \"page where it is printed\"}, \"quality\": "
     "{\"score\": 0-5, \"evidence\": \"what you saw: portfolio, reviews, years, certifications - or why unknown\"}, "
     "\"approach\": {\"ok\": true|false, \"quote\": \"exact words from a page\", \"why\": \"short\"} (12-22 owner: a published "
@@ -198,8 +205,10 @@ def verify_one(s, ask, fetch=None):
             found[r.get("final") or u] = cts
             found.setdefault(u, cts)
             pages.append("PAGE %s\n%s%s" % (r.get("final") or u, str(r["text"])[:5000], (
-                "\n[contacts printed on this page (whole page, footer included): emails %s; forms on the page: %d]"
-                % (", ".join(cts.get("emails") or []) or "none", int(cts.get("forms") or 0))) if cts else ""))
+                "\n[contacts printed on this page (whole page, footer included): emails %s; forms on the page: %d; "
+                "its own Facebook page linked: %s]"
+                % (", ".join(cts.get("emails") or []) or "none", int(cts.get("forms") or 0),
+                   ", ".join(cts.get("facebook") or []) or "none")) if cts else ""))
         else:
             blocked.append("%s (%s)" % (u, r.get("why") or r.get("status")))
     if not pages:
@@ -222,6 +231,7 @@ def verify_one(s, ask, fetch=None):
     ct = res.get("contact") if isinstance(res.get("contact"), dict) else {}
     printed = {e for c in found.values() for e in (c.get("emails") or [])}
     formed = {u for u, c in found.items() if int(c.get("forms") or 0)}
+    fbs = {fb_norm(u) for c in found.values() for u in (c.get("facebook") or [])}
     det = " ".join(str(ct.get("detail") or "").split()).lower()
     hit = [e for e in printed if e in det]
     if str(ct.get("channel")) == "email" and hit:           # the address itself, without the words around it
@@ -229,6 +239,12 @@ def verify_one(s, ask, fetch=None):
         ct = dict(ct, detail=hit[0])
     ok = (not det or det in " ".join(read.split()).lower() or det in printed      # an address printed on a page he read
           or str(ct.get("channel")) == "form" and (str(ct.get("url") or "") in formed or not ct.get("url") and formed))
+    if str(ct.get("channel")) == "facebook_page":
+        # 12-23 (owner yes: Facebook page messages to providers): only the page THEIR OWN SITE links - never one found elsewhere
+        fu = fb_norm(ct.get("url") or ct.get("detail"))
+        ok = bool(fu) and fu in fbs
+        if ok:
+            ct = dict(ct, url=fu, detail=fu)
     if not ok:
         ct = {"channel": "none", "detail": "", "url": ""}    # never a guessed address: only one printed on a page he read
     elif str(ct.get("channel")) == "form" and not ct.get("url") and formed:
@@ -243,7 +259,7 @@ def verify_one(s, ask, fetch=None):
             "coverage": [str(x)[:60] for x in (res.get("coverage") or [])][:12],
             "availability": str(res.get("availability") or "unknown")[:200],
             "price_for_buyer": str(res.get("price_for_buyer") or "unknown")[:200], "terms": terms,
-            "contact": {"channel": str(ct.get("channel") or "none")[:10], "detail": str(ct.get("detail") or "")[:200],
+            "contact": {"channel": str(ct.get("channel") or "none")[:16], "detail": str(ct.get("detail") or "")[:200],
                         "url": str(ct.get("url") or "")[:300]},
             "quality": {"score": max(0, min(5, int(q.get("score") or 0))) if str(q.get("score") or "0").isdigit() else 0,
                         "evidence": str(q.get("evidence") or "")[:300]},
