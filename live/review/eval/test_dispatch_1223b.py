@@ -92,6 +92,19 @@ check("pt 8: an unread provider found for a live request is picked for reading",
 check("pt 8: one already read and checked is not", "hasdoor" not in fs)
 check("pt 8: a test store with no registry passed reads nothing live", M._found_for(M.load(S), {"dem"}, S) == set())
 
+check("pt 8: a Facebook request and its search lead are the same post",
+      M.same_keys("fb:fb-x1-post-1642854307594972") & M.same_keys("https://facebook.com/groups/9/permalink/1642854307594972/"))
+check("pt 8: two different posts never compare equal",
+      not (M.same_keys("fb:fb-x1-post-1642854307594972") & M.same_keys("https://facebook.com/groups/9/permalink/1642854307594973/")))
+fbS = {"salon.test/b": {"id": "salon.test/b", "status": "verified", "leads": ["https://facebook.com/groups/9/permalink/5550001112/"]}}
+def b3(d):
+    d["profiles"]["fbdem"] = prof("fbdem", side="demand", src="fb", url="fb:fb-x1-post-5550001112")
+    k = M.pid("supplier:salon.test/b")
+    d["profiles"][k] = dict(prof(k, side="supply", src="registry", url="supplier:salon.test/b"), state="unread", privacy=None)
+M._mut(b3, S)
+check("pt 8: a salon found for a Facebook request is read for it (was: never, two names)",
+      M.pid("supplier:salon.test/b") in M._found_for(M.load(S), {"fbdem"}, suppliers=fbS))
+
 # --- pt 8: a page that cannot be read still gets the context check
 seen = []
 def brain(system, user, model):

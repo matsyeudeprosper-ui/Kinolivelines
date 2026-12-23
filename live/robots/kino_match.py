@@ -427,6 +427,17 @@ def committed_ids(d, now):
     return {k for _, _, k in sorted(out)[:LIVE_MAX]}
 
 
+def same_keys(u):
+    """12-23 b: one request under its two names - the match store's "fb:<entry>-post-<id>" and the Facebook link a search
+    lead carries (.../permalink/<id>/, /posts/<id>) -> a set of keys that compare equal across both"""
+    u = str(u or "")
+    out = {u} if u else set()
+    m = re.search(r"(?:-post-|/permalink/|/posts/|story_fbid=)(\d{6,})", u)
+    if m and ("facebook.com" in u or u.startswith("fb:")):
+        out.add("fbpost:" + m.group(1))
+    return out
+
+
 def _found_for(d, ids, path=None, suppliers=None):
     """registry providers (verified) whose search leads are requests in progress, not yet read or checked"""
     if suppliers is None:
@@ -437,10 +448,10 @@ def _found_for(d, ids, path=None, suppliers=None):
         except Exception:
             return set()
     P = d["profiles"]
-    urls = {P[k].get("url") for k in ids if k in P}
+    urls = set().union(*(same_keys(P[k].get("url")) for k in ids if k in P)) if ids else set()
     out = set()
     for i, s in suppliers.items():
-        if s.get("status") == "verified" and urls & set(s.get("leads") or []):
+        if s.get("status") == "verified" and urls & set().union(*map(same_keys, s.get("leads") or [""])):
             q = P.get(pid("supplier:" + i))
             if q and (q.get("state") == "unread" or q.get("privacy") is None):
                 out.add(q["id"])

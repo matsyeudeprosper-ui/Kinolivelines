@@ -290,7 +290,7 @@ def live_urls(mpath=None):
         import kino_match as KM
         d = KM.load(mpath)
         ids = KM.committed_ids(d, time.time())
-        return {d["profiles"][k].get("url") for k in ids if k in d["profiles"]} - {None, ""}
+        return set().union(set(), *(KM.same_keys(d["profiles"][k].get("url")) for k in ids if k in d["profiles"]))
     except Exception:
         return set()
 
@@ -305,7 +305,8 @@ def round_(now=None, path=None, ask=None, fetch=None, bridge=None, per_round=VER
         ask_live = ask_live or _sup_ask_live
     live = live_urls() if live is None and path is None else (live or set())
     due = [s for s in load(path)["suppliers"].values() if _due(s, now)]
-    hot = lambda s: bool(set(s.get("leads") or []) & live)
+    _keys = getattr(__import__("kino_match"), "same_keys", lambda u: {u})
+    hot = lambda s: bool(set().union(set(), *map(_keys, s.get("leads") or [])) & live)
     # a provider for a request in progress first, and on top of the round's normal count (they ARE the bottleneck)
     todo = sorted([s for s in due if hot(s)], key=lambda s: float(s.get("first") or 0))[:per_round * 2] + \
         sorted([s for s in due if not hot(s)], key=lambda s: (-len(s.get("leads") or []), float(s.get("first") or 0)))[:per_round]
