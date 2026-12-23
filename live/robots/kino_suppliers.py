@@ -145,9 +145,10 @@ def add(rec, by="kino", now=None, path=None):
             i = (i + _path(w))[:80]
             s = d["suppliers"].get(i)
         claim = {k: rec.get(k) for k in ("name", "website", "services", "coverage", "programme", "terms_url", "contact",
-                                         "availability", "quality_evidence", "lead_id", "notes") if rec.get(k)}
+                                         "availability", "quality_evidence", "lead_id", "notes", "contacts") if rec.get(k)}
         if s:
-            if isinstance(rec.get("contact"), dict) and rec["contact"] != (s.get("claims") or {}).get(by, {}).get("contact"):
+            if (isinstance(rec.get("contact"), dict) and rec["contact"] != (s.get("claims") or {}).get(by, {}).get("contact")
+                    or rec.get("contacts") and rec["contacts"] != (s.get("claims") or {}).get(by, {}).get("contacts")):
                 s["recheck"] = now          # 12-23 b (owner pt 5): a new contact claim is read again at source, soon
             s.setdefault("claims", {})[by] = claim
             if rec.get("lead_id"):
@@ -198,11 +199,12 @@ def verify_one(s, ask, fetch=None):
     fetch = fetch or SC.fetch
     urls = list(dict.fromkeys(u for u in (s.get("website"), s.get("terms_url")) if u))
     for c in (s.get("claims") or {}).values():
-        u = (c.get("contact") or {}).get("url") if isinstance(c.get("contact"), dict) else None
-        if u and u not in urls:
-            urls.append(u)
+        for x in [c.get("contact")] + list(c.get("contacts") or []):   # every page a claimed channel names
+            u = x.get("url") if isinstance(x, dict) else None
+            if u and str(u).startswith(("http://", "https://")) and u not in urls:
+                urls.append(u)
     pages, blocked, found = [], [], {}
-    for u in urls[:3]:
+    for u in urls[:4]:
         r = fetch(u)
         if r.get("status") == "ok" and r.get("text"):
             cts = (r.get("facts") or {}).get("contacts") or {}

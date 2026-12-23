@@ -129,5 +129,37 @@ check("agenda: public reply to a provider carries no customer detail", "NOTHING 
 a["match"]["role"] = "customer"
 check("agenda: the customer side keeps its own wording", "NOTHING about the customer" not in KA._apply_next(a))
 
+# 8. a teammate's contact check: every channel the answer names for THAT business becomes one claim (12-23 live: 0 read)
+S = os.path.join(tmp, "m.json")
+def seedask(d):
+    d["asks"]["door|salon.test"] = {"t": now, "to": "mate", "msg": "kino-1", "profile": "", "door": "salon.test",
+                                   "website": "https://salon.test/"}
+M._mut(seedask, S)
+msg = {"from": "mate", "reply_to": "kino-1", "type": "research_result", "subject": "Salon Test contacts",
+       "body": "Their contact page https://salon.test/contact prints hello@salon.test and phone 01 00 00 00 01."}
+def read_ans(sys_, user):
+    return {"request_open": "unknown", "counterparts": [], "next": "x",
+            "channels": [{"channel": "email", "detail": "hello@salon.test", "url": "https://salon.test/contact"},
+                         {"channel": "phone", "detail": "01 00 00 00 01", "url": "https://salon.test/contact"},
+                         {"channel": "email", "detail": "invented@salon.test", "url": ""}]}
+added = []
+M.answers_round(now, S, ask=read_ans, found=[(msg, "door|salon.test")], add_supplier=lambda rec, by: added.append(rec))
+check("door answer: one claim with the channels the answer carries", len(added) == 1 and
+      [c["detail"] for c in added[0]["contacts"]] == ["hello@salon.test", "01 00 00 00 01"])
+check("door answer: a channel not in the answer is never used", not any("invented" in c["detail"] for c in added[0]["contacts"]))
+check("answer prompt asks for the business's channels", '"channels"' in M.ANSWER_SYS)
+d = {"suppliers": {}}
+KS.STORE = os.path.join(tmp, "sup.json")
+KS.add({"name": "Salon Test", "website": "https://salon.test/", "contact": added[0]["contact"],
+        "contacts": added[0]["contacts"]}, by="mate", now=now)
+sx = list(KS.load()["suppliers"].values())[0]
+check("claim keeps the channel list", len(sx["claims"]["mate"].get("contacts") or []) == 2)
+KS.add({"name": "Salon Test", "website": "https://salon.test/", "contact": added[0]["contact"],
+        "contacts": added[0]["contacts"][:1]}, by="mate", now=now + 5)
+check("a changed channel list asks for a new look at source", bool(list(KS.load()["suppliers"].values())[0].get("recheck")))
+seen = []
+KS.verify_one(sx, lambda a, b: None, fetch=lambda u: seen.append(u) or {"status": "down"})
+check("verification fetches the pages the claimed channels name", "https://salon.test/contact" in seen)
+
 print("%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

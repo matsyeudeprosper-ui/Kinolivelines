@@ -49,7 +49,7 @@ ALIASES = {"email": "email", "facebook_page": "fb_page", "fb_page": "fb_page", "
 EXECUTABLE = ("email", "bsky_reply", "fedi_reply", "fb_page")
 TEAM_TYPE = "provider_first_contact"
 TEAM_OPEN = None                 # tests: {channel name: [agents]}
-_TC = [0.0, {}]
+_TC = globals().get("_TC") or [0.0, {}]      # kept across reloads (kino_match reloads this module each wake)
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}")
 
 

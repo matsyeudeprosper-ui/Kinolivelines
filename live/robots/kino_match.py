@@ -81,6 +81,11 @@ FAST_POLL_S = 2                  # 12-23 b (owner pt 2): the fast lanes look eve
 NEXT_BACKOFF = (30, 600)         # 12-23 b (owner pt 1): a step that did not move is tried again after 30 s, doubling, 10 min max
 HOT_CALLS_KEEP = 150             # 12-23 b (owner pt 6): the day's last model calls of this engine are only for hot requests
 HOT_SHARE_KEEP = 0.1             # 12-23 b (owner pt 6): the last tenth of the dollar share - only the fast lanes may use it
+try:                                                        # 12-23 eve: the router is reloaded with these rules (a
+    import kino_route as _KR                                 # long-lived lane kept an older copy: "best() got an
+    __import__("importlib").reload(_KR)                      # unexpected keyword argument 'can'")
+except Exception:
+    pass
 _SCOPE = globals().get("_SCOPE") or threading.local()     # kept across reloads: a running lane never loses its scope
 _FAST_EV = globals().get("_FAST_EV") or threading.Event()  # 12-23 b: set by whatever brings a new request (same process)
 _FAST_ST = globals().get("_FAST_ST") or {"src": None, "due": 0.0, "rsrc": None, "rdue": 0.0}
@@ -2087,7 +2092,10 @@ ANSWER_SYS = (
     "\"price\": \"\", \"availability\": \"\", \"request\": \"when they are CUSTOMERS: their request, copied exactly\", \"posted\": \"when "
     "they are customers: the date the request was published, as the answer gives it\"}] (only ones the answer names with a "
     "public URL; for customers, website = the URL of their public request), \"next\": \"your next "
-    "permitted step, one line\"}. Never invent a URL or contact that is not in the answer.")
+    "permitted step, one line\", \"channels\": [when you asked how to reach ONE business: every public business channel "
+    "the answer names for THAT business - {\"channel\": \"email|form|phone|whatsapp|facebook_page|booking\", \"detail\": \"exactly "
+    "as written in the answer\", \"url\": \"the page that prints it, from the answer\"}]}. Never invent a URL or contact "
+    "that is not in the answer.")
 
 
 def _answers(asks, repo=None):
@@ -2155,7 +2163,22 @@ def answers_round(now, path=None, ask=None, repo=None, add_supplier=None, found=
             # pt 5: the provider's own invited channel, as a teammate found it -> a CLAIM on its registry record, read again
             # at source by his own check (kino_suppliers marks it for a new look); never a door by itself
             host = urllib.parse.urlparse(str(a.get("website") or "")).netloc.lower().removeprefix("www.")
-            for c in (res.get("counterparts") or [])[:3]:
+            # 12-23 eve (owner: channel-independent): every channel the answer names for THIS business, as words the
+            # answer itself carries - a claim his own check reads again at source (kino_suppliers keeps them all)
+            raw = json.dumps(m, ensure_ascii=False).lower()
+            chs = [dict(channel=str(c.get("channel") or "")[:16], detail=str(c.get("detail") or "")[:200],
+                        url=str(c.get("url") or "")[:300]) for c in (res.get("channels") or [])[:6] if isinstance(c, dict)
+                   and (str(c.get("detail") or "").lower() in raw if c.get("detail") else str(c.get("url") or "").lower() in raw)
+                   and (c.get("detail") or c.get("url"))]
+            if chs:
+                rec = {"name": prof.get("who"), "website": a.get("website"), "contact": chs[0], "contacts": chs,
+                       "notes": "contact check answered by %s" % m.get("from")}
+                try:
+                    (add_supplier or (lambda r, by: __import__("kino_suppliers").add(r, by=by, now=now)))(rec, m.get("from"))
+                    added += len(chs)
+                except Exception as e:
+                    _log("DOOR answer add failed: %s" % str(e)[:120])
+            for c in ([] if chs else (res.get("counterparts") or [])[:3]):   # one claim per teammate: the full list wins
                 w = str((c or {}).get("website") or a.get("website") or "")
                 ct = (c or {}).get("contact")
                 ch = urllib.parse.urlparse(w).netloc.lower().removeprefix("www.")
