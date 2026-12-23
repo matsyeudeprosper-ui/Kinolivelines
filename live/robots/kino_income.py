@@ -1068,6 +1068,20 @@ def sync_applied(now=None, mail_path=None):
     return out
 
 
+def _door_open(o):
+    """12-23 b (live check): a public reply goes only where the send gate will let it (kino_friends.first -> kino_demand.
+    asked_lead: a CONFIRMED request, 12-19 owner "uncertain never opens a door"). A lead whose door is shut is not his
+    next action - he tried one 5 times in 3 days and every try was refused. Email and other channels are unchanged."""
+    ex = o.get("extra") or {}
+    if ex.get("channel") not in ("bsky_reply", "fedi_reply"):
+        return True
+    try:
+        import kino_demand as KD
+        return KD.asked_lead(o.get("url")) is not None
+    except Exception:
+        return True                       # the send gate still decides; this only keeps the agenda honest
+
+
 def act_items(n=APPLY_PER_DAY, now=None):
     """the best fresh public requests he may answer NOW within his own authority (email from his address, a reply from
     his own fediverse server): -> [{id, title, url, channel, contact, kind, ev, why}]. At most APPLY_PER_DAY a day."""
@@ -1077,7 +1091,7 @@ def act_items(n=APPLY_PER_DAY, now=None):
                      and _day(float(o.get("applied") or 0)) == _day(now))
     room = max(0, min(n, APPLY_PER_DAY - sent_today))
     rows = [o for o in d["opps"].values() if o.get("status") == "lead_act"
-            and now - float(o.get("first") or now) < LEAD_FRESH_D * 86400]
+            and now - float(o.get("first") or now) < LEAD_FRESH_D * 86400 and _door_open(o)]
     # 12-19 (owner: "intent, freshness, feasibility and profit, not geographical location"): the money check already
     # holds intent, feasibility and profit (cash_ev); a request cools fast, so a fresh one goes first at equal value
     _age = lambda o: now - float(o.get("posted") or o.get("first") or now)

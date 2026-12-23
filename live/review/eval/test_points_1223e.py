@@ -182,6 +182,18 @@ rr = M.route_round(now, ask=ask_r, path=S, opps={}, know="x", pending_only=True)
 check("share tight: a request from the last hour is still routed", "p30" in rr)
 check("share tight: a 3-day-old one waits for room", "p31" not in rr)
 
+# ---- live finding: the agenda never offers a public reply the send gate will refuse (unconfirmed request)
+import kino_income as KI, kino_demand as KD
+_ad = KD.asked_lead
+KD.asked_lead = lambda url, store=None: ("@a", "bluesky") if url == "at://ok" else None
+try:
+    check("door shut: an unconfirmed Bluesky lead is not his next action",
+          KI._door_open({"url": "at://no", "extra": {"channel": "bsky_reply"}}) is False)
+    check("door open: a confirmed one is", KI._door_open({"url": "at://ok", "extra": {"channel": "bsky_reply"}}) is True)
+    check("email leads are not touched by this", KI._door_open({"url": "x", "extra": {"channel": "email"}}) is True)
+finally:
+    KD.asked_lead = _ad
+
 # ---- kino_online.when: platform times
 import kino_online as KO
 check("platform time: ISO with Z", abs(KO.when("2026-12-23T02:00:00.000Z") - 1797991200.0) < 1)

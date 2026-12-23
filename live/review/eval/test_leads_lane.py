@@ -65,6 +65,7 @@ p2 = W.agenda_pick(DAY, d2)
 check("daytime, room open: the lead is still first", bool(p2) and p2.get("agenda_key") == "apply:demand:at://x")
 # 5. many offers a day, but one per person (12-18 owner: "as many as possible ... not many offer per person")
 import kino_income as KI      # noqa: E402
+KI._door_open = lambda o: True   # 12-23 b: this suite tests daily limits, not the confirmed-request door (own test in 1223e)
 T0 = 1_900_000_000.0
 
 
