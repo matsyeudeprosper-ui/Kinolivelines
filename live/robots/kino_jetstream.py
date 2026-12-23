@@ -62,7 +62,10 @@ S1_RATE = 0.02           # share of top-level posts the static model passes on (
 S2_MAX = 3000            # candidates waiting for the fine model
 PEND_MAX = 400           # scored candidates waiting for his judgement (best kept)
 CAND_KEEP_S = 3 * 3600   # a request older than this is no longer "as it appears"
-FORWARD_EVERY_S = 300    # how often the best candidates go to his judgement
+FORWARD_EVERY_S = 300    # the longest a candidate waits for his judgement
+FORWARD_TICK_S = 15      # 12-23 (owner: no artificial waiting): a full batch of fresh candidates goes at once ...
+FORWARD_GAP_S = 60       # ... at most once a minute; the money pacing (_room) is unchanged
+FRESH_PEND_S = 600
 FORWARD_MAX = 24         # posts a judgement round (kino_demand.READ_MAX is 24)
 STREAM_SHARE = 0.7       # share of the demand lane ceiling the stream may pace itself to (the search hunt keeps the rest)
 MIN_FINE = 0.25          # fine classifier probability below which a candidate is never forwarded
@@ -822,19 +825,38 @@ def forward_once(now=None, hunt=None, handle=None, room=None, sc=None):
     return dict(R, forwarded=len(posts))
 
 
+def forward_due(now, last, pend=None):
+    """12-23: forward when a full batch of fresh candidates waits (and a minute passed), or the longest wait is reached"""
+    pend = _PEND if pend is None else pend
+    if now - last < FORWARD_GAP_S:
+        return False
+    if now - last >= FORWARD_EVERY_S:
+        return True
+    with _LOCK:
+        fresh = sum(1 for x in pend if now - x[2].get("posted", 0) < FRESH_PEND_S)
+    return fresh >= FORWARD_MAX
+
+
 def _forward_loop(sc):
+    last, anchors = time.time(), time.time()
     while not os.path.exists(STOP):
-        time.sleep(FORWARD_EVERY_S)
+        time.sleep(FORWARD_TICK_S)
         if os.path.exists(OFF):
             continue
+        now = time.time()
+        if not forward_due(now, last):
+            continue
+        last = now
         try:
             forward_once(sc=sc)
         except Exception as e:
             _log("FORWARD failed: %s" % str(e)[:200])
-        try:
-            sc.refresh_anchors()
-        except Exception as e:
-            _log("ANCHORS failed: %s" % str(e)[:150])
+        if now - anchors >= FORWARD_EVERY_S:
+            anchors = now
+            try:
+                sc.refresh_anchors()
+            except Exception as e:
+                _log("ANCHORS failed: %s" % str(e)[:150])
 
 
 # ------------------------------------------------------------------------------------------------ the process

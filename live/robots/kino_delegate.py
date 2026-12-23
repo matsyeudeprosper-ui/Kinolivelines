@@ -481,6 +481,44 @@ def pick_type(c, brief, ask=None):
     return t if t in types else ""
 
 
+PICK_ANY_SYS = ("Kino needs one task done by a teammate. From the list of 'teammate/type' options (each teammate's own task "
+                "types), pick the ONE that fits the task, or none if no option really fits. Answer JSON only: "
+                "{\"pick\": \"<teammate/type exactly as listed, or none>\"}")
+PICK_ANY = None         # tests: a scripted reader
+
+
+def _named(spec, caps):
+    t = str(spec.get("task_type") or "").strip().lower()
+    w = str(spec.get("to") or "best").strip().lower()
+    return (t in caps and t != ME) or w not in ("best", "", "local")
+
+
+def pick_any(caps, brief, ask=None):
+    """-> (teammate, type) across every live teammate's own types, or None (never invented)"""
+    opts = ["%s/%s" % (a, t["type"]) for a, c in sorted(caps.items()) if a != ME and a not in CHAT_NOT
+            and not c.get("why_not") for t in c.get("task_types") or []]
+    if not opts:
+        return None
+    try:
+        r = (ask or PICK_ANY or _fit_ask)(PICK_ANY_SYS, "OPTIONS: %s\n\nTASK: %s" % (", ".join(opts), str(brief)[:800]))
+    except Exception:
+        r = None
+    k = str((r or {}).get("pick") or "").strip().lower()
+    return tuple(k.split("/", 1)) if k in opts else None
+
+
+def chat_state(cid, path=None, now=None):
+    """12-23 (owner pt 3: "a brief acknowledgement from the receiving teammate should be tracked separately"): his errands
+    for this chat, each with what is KNOWN: sent (job created and pushed) and, apart, acknowledged by the teammate"""
+    now = now or time.time()
+    out = []
+    for j in chat_open(cid, path):
+        out.append({"job": j["job_id"], "type": j.get("type"), "brief": str(j.get("brief") or "")[:120],
+                    "sent_min": int((now - float(j.get("t") or now)) / 60),
+                    "ack_min": int((now - float(j["ack_t"])) / 60) if j.get("ack_t") else None, "status": j.get("status")})
+    return out
+
+
 def _fit_ask(system, user):
     import robot_warm as W
     raw = W.ask_text(system, user, model="haiku", timeout=60, log=LOG, warm=False) or ""
@@ -1053,6 +1091,16 @@ def submit_chat(repo, spec, caps, cid, uid, now=None, path=None):
         sp["inputs"]["files_note"] = ("these pictures are in the Bridge at the paths given - use them as they are (the exact "
                                       "image, not a re-drawing of it)")
     r = submit(repo, sp, caps, now, path)
+    if not r.get("rel") and r.get("to") != "local" and not _named(spec, caps):
+        # 12-23 (owner pt 3: "if submission fails, he should retry intelligently, choose an alternative, or report the
+        # truth"): a type nobody offers is read once more against EVERY live teammate's own list (a model reading); a
+        # teammate he named is never swapped behind his back
+        alt = pick_any(caps, sp["brief"])
+        if alt:
+            _log("RETRY %s -> %s/%s (first: %s)" % (sp["task_type"], alt[0], alt[1], str(r.get("why"))[:120]))
+            r2 = submit(repo, dict(sp, task_type=alt[1], to=alt[0]), caps, now, path)
+            if r2.get("rel"):
+                r = dict(r2, retried=str(r.get("why") or "")[:200])
     r["extra_rels"] = [x["path"] for x in ins]
     if not r.get("rel"):
         for x in ins:

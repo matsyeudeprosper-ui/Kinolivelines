@@ -18097,6 +18097,13 @@ def _team_inputs(cid, flags):
     return out
 
 
+try:                                               # 2026-12-23 (owner pt 3): his turn sends #equipe itself, with these files
+    import kino_one as _KO_team
+    _KO_team.TEAM_INPUTS = _team_inputs
+except Exception:
+    pass
+
+
 def _team_image(cid, uid, subject, lang, files=None):
     """2026-12-19 (owner): a realistic picture asked to the teammate who makes them -> True when it went out (his own drawing
     comes instead if it fails or is still out after 20 min - _team_fallback)"""
@@ -26055,20 +26062,28 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
                         _KO._log(cid, "SHARED" if _ok else "SHARE_REFUSED", v[:200])
                 except Exception:
                     pass
+            elif k == "equipe_wait" and v:             # 2026-12-23 (owner pt 3): sent from his turn, not confirmed in time -
+                def _team_late(_tok=v):                # the truth goes to him the moment it is known
+                    for _i in range(90):
+                        _r = _KO.dispatch_result(tuple(_tok))
+                        if _r is not None:
+                            break
+                        time.sleep(10)
+                    if _r is None or not _r.get("ok"):
+                        _chat_quick(cid, user, "WHAT YOU GAVE YOUR TEAM (\"%s\") DID NOT GO OUT (%s) - nobody is doing it. Do it "
+                                    "yourself another way if you can, or tell them simply, in a few words, and offer another "
+                                    "way." % (str(_tok[1])[:120], (_r or {}).get("why") or "it could not be sent in 15 minutes"))
+                threading.Thread(target=_team_late, daemon=True).start()
             elif k == "equipe" and v:                  # 2026-12-19 (owner): a teammate does it, the result comes back here
                 _pt = [x.strip() for x in v.split("|", 1)]
                 _tf = _pt[0].split() if _pt and _pt[0] else []
                 if len(_pt) == 2 and _tf and _pt[1]:
                     _pt[0] = _tf[0]
-                    def _team_go(_pt=_pt, _tf=_tf):
-                        try:
-                            import kino_coordination as _KCo
-                            _r = _KCo.chat_job({"task_type": _pt[0].lower(), "brief": _pt[1],
-                                                "input_files": _team_inputs(cid, _tf[1:])}, cid, uid)
+                    def _team_go(_pt=_pt, _tf=_tf, _v=v):
+                        try:                           # 12-23: the same deduplicated dispatch as his turn - a task his
+                            _r = _KO.team_dispatch(cid, uid, _v)    # turn already sent is never sent twice
                         except Exception as _e_t:
                             _r = {"ok": False, "why": str(_e_t)[:160]}
-                        _KO._log(cid, "TEAM_JOB" if _r.get("ok") else "TEAM_JOB_REFUSED", "%s -> %s %s" % (
-                            _pt[0][:40], _r.get("to") or "-", _r.get("job_id") or _r.get("why") or ""))
                         if not _r.get("ok"):
                             _chat_quick(cid, user, "YOUR TEAM DID NOT TAKE THE TASK \"%s\" (%s). The part before | is one of the TYPES listed in "
                                         "YOUR TEAM, never a teammate's name - a picture is simply #illustre. Do it yourself another way "

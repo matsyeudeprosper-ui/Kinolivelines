@@ -7,7 +7,8 @@ modify production data again"). Kino's own books (live/robots/*.json) had no bac
   python kino_backup.py hourly    -> snap + check (the scheduled task)
 
 The check is bookkeeping only (sizes and record counts, no meaning read): a book that vanished, shrank by more than half,
-or lost more than a third of its records since the last snapshot is reported in kino_backup_alarm.json and the log, which
+or lost more than a third of its records, or saw at least half its records change status the same way (mass
+status change, 12-23), since the last snapshot is reported in kino_backup_alarm.json and the log, which
 kino_watch reads. Nothing is restored automatically - a person (or I) decides with the alarm in hand."""
 import glob, json, os, sys, time, zipfile
 
@@ -92,6 +93,72 @@ def last(dst=None):
     return zs[-1] if zs else None
 
 
+STATE_KEYS = ("status", "state", "stage")
+FLAG_KEYS = ("cancelled", "void", "deleted", "skip", "withdrawn", "closed")
+MASS_MIN, MASS_SHARE, MASS_SAME = 10, 0.5, 0.8
+
+
+def _records(j):
+    """the biggest collection of records (dicts) at the top or one level down -> {id: record}"""
+    best = {}
+    cands = [j] + (list(j.values()) if isinstance(j, dict) else [])
+    for c in cands:
+        if isinstance(c, dict):
+            recs = {str(k): v for k, v in c.items() if isinstance(v, dict)}
+        elif isinstance(c, list):
+            recs = {str(v.get("id") or i): v for i, v in enumerate(c) if isinstance(v, dict)}
+        else:
+            continue
+        if len(recs) > len(best):
+            best = recs
+    return best
+
+
+def _sig(r):
+    return tuple([str(r.get(k)) for k in STATE_KEYS if k in r] + ["%s:%s" % (k, bool(r.get(k))) for k in FLAG_KEYS if k in r])
+
+
+def mass_change(old_raw, new_raw):
+    """12-23 (owner pt 6: "detect mass status changes, such as the previous incident where all matches were marked
+    cancelled without being deleted"): -> "" or what happened. Alarm when at least half of the records present in both
+    (10 or more) changed status since the last snapshot and most of them went the SAME way"""
+    try:
+        jo, jn = json.loads(old_raw), json.loads(new_raw)
+    except Exception:
+        return ""
+    # every collection of records in the book (the 12-22 incident was in "matches", not the bigger "profiles")
+    cols = [("", jo, jn)] + ([(k, jo[k], jn.get(k)) for k in jo if isinstance(jn, dict) and k in jn]
+                              if isinstance(jo, dict) else [])
+    for name, co, cn in cols:
+        o, n = _recs_at(co), _recs_at(cn)
+        why = _mass(o, n)
+        if why:
+            return (name + ": " if name else "") + why
+    return ""
+
+
+def _recs_at(c):
+    if isinstance(c, dict):
+        return {str(k): v for k, v in c.items() if isinstance(v, dict)}
+    if isinstance(c, list):
+        return {str(v.get("id") or i): v for i, v in enumerate(c) if isinstance(v, dict)}
+    return {}
+
+
+def _mass(o, n):
+    both = [k for k in o if k in n]
+    ch = [k for k in both if _sig(o[k]) != _sig(n[k])]
+    if len(both) < MASS_MIN or len(ch) < MASS_MIN or len(ch) < len(both) * MASS_SHARE:
+        return ""
+    to = {}
+    for k in ch:
+        to[_sig(n[k])] = to.get(_sig(n[k]), 0) + 1
+    sig, cnt = max(to.items(), key=lambda x: x[1])
+    if cnt < len(ch) * MASS_SAME:
+        return ""
+    return "%d of %d records changed status the same way (now %s)" % (cnt, len(both), ", ".join(sig)[:120])
+
+
 def check(src=None, dst=None, ref=None, now=None):
     """-> list of problems (empty = fine); writes the alarm file either way"""
     now = now or time.time()
@@ -122,6 +189,10 @@ def check(src=None, dst=None, ref=None, now=None):
                     probs.append({"book": name, "what": "no longer valid JSON"})
                 elif co and cn is not None and co >= 6 and cn < co * 0.66:
                     probs.append({"book": name, "what": "records fell from %d to %d" % (co, cn)})
+                else:
+                    mc = mass_change(old, new)
+                    if mc:
+                        probs.append({"book": name, "what": mc})
     out = {"t": now, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
            "ref": os.path.basename(ref) if ref else None, "ok": not probs, "problems": probs}
     tmp = ALARM + ".tmp" if src is None else os.path.join(src, "kino_backup_alarm.json.tmp")

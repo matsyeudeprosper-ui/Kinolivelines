@@ -179,10 +179,28 @@ def block(en=True):
 
 
 # ------------------------------------------------------------------------------------------------ Bluesky
+BSKY_EVERY_S = 60       # 12-23 (owner: "incoming replies handled within one minute"): was 10 min
+SESSION_KEEP_S = 3600   # one login kept an hour: Bluesky allows about 300 logins a day, a check a minute must not log in
+_SESS = {"t": 0.0, "tok": None}
+_TICK_LK = threading.Lock()
+
+
+def _bsky_tok(fresh=False):
+    import kino_post as KP
+    if fresh or not _SESS["tok"] or time.time() - _SESS["t"] >= SESSION_KEEP_S:
+        _SESS["tok"] = KP._bsky_session()[0]
+        _SESS["t"] = time.time()
+    return _SESS["tok"]
+
+
 def _bsky_tick():
     import kino_post as KP
-    tok, did, handle = KP._bsky_session()
-    r = KP._bsky("app.bsky.notification.listNotifications?limit=40", None, tok)
+    tok = _bsky_tok()
+    try:
+        r = KP._bsky("app.bsky.notification.listNotifications?limit=40", None, tok)
+    except Exception:
+        tok = _bsky_tok(fresh=True)                    # an expired session: one new login, then the same check
+        r = KP._bsky("app.bsky.notification.listNotifications?limit=40", None, tok)
     seen = _load().get("bsky_seen") or ""
     N = [n for n in (r.get("notifications") or []) if n.get("indexedAt", "") > seen]
     if not N:
@@ -268,17 +286,31 @@ def _tell(line):
         pass
 
 
+_BLAST = {"t": 0.0}
+
+
 def tick():
-    """called by the app every urge tick; works every 10 minutes"""
+    """called by the app every urge tick; Bluesky replies every minute, the rest every 10 minutes"""
+    if not _TICK_LK.acquire(False):
+        return                                         # the last tick is still running
+    try:
+        _tick()
+    finally:
+        _TICK_LK.release()
+
+
+def _tick():
+    if time.time() - _BLAST["t"] >= BSKY_EVERY_S:
+        _BLAST["t"] = time.time()
+        try:
+            n = _bsky_tick()
+            if n:
+                _log("bluesky: %d new" % n)
+        except Exception as e:
+            _log("bluesky error %s" % str(e)[:200])
     if time.time() - _LAST["t"] < 600:
         return
     _LAST["t"] = time.time()
-    try:
-        n = _bsky_tick()
-        if n:
-            _log("bluesky: %d new" % n)
-    except Exception as e:
-        _log("bluesky error %s" % str(e)[:200])
     try:
         n = _x_tick()
         if n:

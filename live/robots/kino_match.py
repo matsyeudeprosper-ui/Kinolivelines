@@ -32,6 +32,8 @@ import collections
 import json
 import os
 import re
+import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,6 +66,38 @@ POOL_MAX = 40                    # other-side profiles shown to one matching cal
 OWN_ACCOUNTS = ("bluesky", "mastodon")
 HOLD_FLAG = os.path.join(HERE, "kino_match_hold.flag")   # present = new agenda items wait (the app runs an older agenda)
 FRESH_RANK = {"hot": 0, "warm": 1, "warm_ext": 2, "": 3}
+
+# ---------------------------------------------------------------- 12-23 (owner: "a fast commercial execution machine")
+# Measured 12-22: the stream found paid requests in 1-5 min, then matchmaking reached them 5-12 h later - behind a backlog of
+# older profiles, and frozen whenever the day share was tight ("NEW PROFILES WAIT"). Now a HOT request (fresh, under
+# HOT_KEEP_S old in his book, or found under a provider's mandate) has its own lane: fast_round, woken every FAST_TICK_S, runs
+# only the hot ones - route, read, match, offer, provider search, research - at once and beside the background round (which
+# leaves them alone). The day share's "keep for what is moving" part is theirs; the spend ceilings stay hard.
+HOT_KEEP_S = 6 * 3600
+HOT_RECHECK_S = 600              # owner pt 7: a hot request waiting for a door / an answer is looked at again in 10 min
+FAST_TICK_S = 10
+_SCOPE = globals().get("_SCOPE") or threading.local()     # kept across reloads: a running lane never loses its scope
+
+
+def is_hot(p, now=None):
+    now = now or time.time()
+    if (p or {}).get("side") != "demand" or p.get("closed") or p.get("state") not in ("unread", "open"):
+        return False
+    if p.get("privacy") == "refuse":
+        return False
+    if p.get("mandate"):
+        return True
+    return (p.get("fresh") or "") in ("hot", "warm", "warm_ext") and now - float(p.get("first") or 0) < HOT_KEEP_S
+
+
+def _scoped(pid):
+    """the lane a round runs in: fast = only its hot profiles; background = what existed at its start, minus the hot ones"""
+    sc = getattr(_SCOPE, "v", None)
+    if not sc:
+        return True
+    if sc[0] == "fast":
+        return pid in sc[1]
+    return pid in sc[2] and pid not in sc[1]
 
 FEE_RULE = ("Owner 2026-12-22: you may negotiate a customer service fee, a provider referral fee or a success-based "
             "commission. Adapt it to the local economy, the market and the value of the transaction. Every fee is "
@@ -321,7 +355,7 @@ def _spend(n, now, path):
 def read_round(now, ask=None, path=None):
     """unread profiles -> his reading (hot / warm first, then the newest)"""
     d = load(path)
-    todo = sorted([p for p in d["profiles"].values() if p.get("state") == "unread"],
+    todo = sorted([p for p in d["profiles"].values() if p.get("state") == "unread" and _scoped(p["id"])],
                   key=lambda p: (p.get("side") != "demand", p.get("src") != "registry",
                                  now - float(p.get("first") or now) < AGED_S,          # 12-22: nobody waits forever
                                  FRESH_RANK.get(p.get("fresh") or "", 3),
@@ -393,7 +427,7 @@ def privacy_round(now, ask=None, path=None, post=None, pending_only=False):
     d = load(path)
     busy = {x for m in d["matches"].values() if not m.get("cancelled") for x in (m.get("demand"), m.get("supply"))}
     todo = sorted([p for p in d["profiles"].values() if p.get("state") == "open" and p.get("privacy") not in ("ok", "refuse")
-                   and (not pending_only or p["id"] in busy or p.get("asked"))],
+                   and (not pending_only or p["id"] in busy or p.get("asked")) and _scoped(p["id"])],
                   key=lambda p: (not p.get("asked"), p["id"] not in busy, not p.get("matched_at"), p.get("side") != "demand",
                                  -float(p.get("posted") or p.get("found") or 0)))[:PRIV_PER_ROUND * READ_BATCH * 2]
     done = 0
@@ -562,7 +596,7 @@ def route_round(now, ask=None, path=None, opps=None, know=None, pending_only=Fal
         opps = {} if path else _income_opps()
     busy = {x for m in d["matches"].values() if not m.get("cancelled") for x in (m.get("demand"),)}
     todo = sorted([p for p in d["profiles"].values() if p.get("side") == "demand" and p.get("state") == "open"
-                   and p.get("privacy") == "ok" and not p.get("closed")
+                   and p.get("privacy") == "ok" and not p.get("closed") and _scoped(p["id"])
                    and ((p.get("route") or {}).get("fp") != p.get("fp")
                         or bool(p.get("mandate")) != ((p.get("route") or {}).get("by") == "mandate"))],
                   key=lambda p: (p["id"] not in busy and not p.get("asked"), FRESH_RANK.get(p.get("fresh") or "", 3),
@@ -650,11 +684,12 @@ def own_round(now, path=None, leads=None, opps=None, to_income=None, post=None, 
     door and is NOT outsourced. A provider search a teammate still holds for it is withdrawn. -> profile ids handled"""
     d = load(path)
     P = d["profiles"]
-    mine = [p for p in P.values() if p.get("side") == "demand" and p.get("state") == "open"
+    mine = [p for p in P.values() if p.get("side") == "demand" and p.get("state") == "open" and _scoped(p["id"])
             and (p.get("route") or {}).get("route") in ("self", "team", "none")
             and ((p.get("route") or {}).get("handled_fp") != p.get("fp")
                  or (str((p.get("route") or {}).get("state") or "").startswith("his own job - waiting")
-                     and now - float((p.get("route") or {}).get("state_t") or 0) >= OWN_RECHECK_S))]
+                     and now - float((p.get("route") or {}).get("state_t") or 0) >= (
+                         HOT_RECHECK_S if is_hot(p, now) else OWN_RECHECK_S)))]
     if not mine:
         return []
     if opps is None:
@@ -843,6 +878,18 @@ def _place(p):
     return ", ".join(x for x in (r.get("city"), r.get("region"), r.get("country")) if x) or "place unknown"
 
 
+def mandate_pair_ok(dem, sup):
+    """12-23 (owner pt 1, after e6fc3977): a customer found FOR a provider is that provider's alone - at candidate
+    selection, not only at the offer: the mandating provider is the only candidate for them, and no other provider ever
+    sees them in a pool. A member's Facebook customers are never pooled at all."""
+    mt = (dem or {}).get("mandate") or {}
+    if mt.get("member"):
+        return False
+    if mt.get("provider"):
+        return (sup or {}).get("id") == mt["provider"]
+    return True
+
+
 def _compatible(a, b):
     """location only, from the fields his reading wrote: same country, or one side works at a distance"""
     ra, rb = a.get("read") or {}, b.get("read") or {}
@@ -904,6 +951,17 @@ def match_round(now, ask=None, path=None):
     """open profiles not matched yet (or whose other side grew) -> his matching; -> list of (profile id, result)"""
     d = load(path)
     P = d["profiles"]
+    bad = [k for k, m in d["matches"].items() if not m.get("offered") and not m.get("cancelled")
+           and m["demand"] in P and not mandate_pair_ok(P[m["demand"]], P.get(m["supply"]))]
+    if bad:                                    # 12-23 (owner pt 1): a pair made before the mandate was known never stays queued
+
+        def fx(dd, bad=bad):
+            for k in bad:
+                dd["matches"][k]["cancelled"] = {"t": now, "why": "this customer was found for another provider (their mandate)"}
+        _mut(fx, path)
+        d = load(path)
+        P = d["profiles"]
+        _log("MANDATE cancelled %d unsent pair(s) with a provider other than the mandating one" % len(bad))
     opn = [p for p in P.values() if p.get("state") == "open" and p.get("privacy") == "ok"   # 12-23 (owner pt 6)
            and outside_ok(p)              # 12-23 (owner): only requests his route decision sends outside are matched
            and not (p.get("mandate") or {}).get("member")]   # a member's Facebook customers are handled with that member
@@ -911,7 +969,10 @@ def match_round(now, ask=None, path=None):
 
     def due(p):
         other = by_side["supply" if p["side"] == "demand" else "demand"]
-        pool = [q for q in other if _compatible(p, q)]
+        dem_of = (lambda q: (p, q)) if p["side"] == "demand" else (lambda q: (q, p))
+        # 12-23 (owner pt 1): mandates filter the pool itself; the mandating provider needs no place check (they chose it)
+        pool = [q for q in other if mandate_pair_ok(*dem_of(q))
+                and (_compatible(p, q) or ((dem_of(q)[0].get("mandate") or {}).get("provider") == dem_of(q)[1].get("id")))]
         last = p.get("matched_at")
         if not last:
             return pool, True
@@ -919,6 +980,8 @@ def match_round(now, ask=None, path=None):
         return pool, grew and now - float(last) >= REMATCH_S / 4
     todo = []
     for p in opn:
+        if not _scoped(p["id"]):
+            continue
         pool, go = due(p)
         if go:
             todo.append((p, pool))
@@ -1201,6 +1264,11 @@ def offer_room(d, now, opps, strong_hot=False):
         if st in CANCELLED and not m.get("sent"):
             continue
         used += 1
+    for p in d["profiles"].values():                   # 12-23: an early first contact takes a place like an introduction
+        e = p.get("early") or {}
+        if e and now - float(e.get("t") or 0) < 86400 \
+                and str(((opps or {}).get(e.get("agenda") or "") or {}).get("status") or "") not in CANCELLED:
+            used += 1
     return max(0, (OFFER_MAX if strong_hot else OFFER_BASE) - used)
 
 
@@ -1248,8 +1316,10 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
         if m.get("alt_of"):          # 12-23 (owner pt 1): an alternative comes back only when the introduction it stood behind ended
             return bool((d["matches"].get(m["alt_of"]) or {}).get("cancelled"))
         # owner pt 3: no skip is forever unless its reason is final - a new door or new evidence makes it eligible again
-        return not m.get("skip_final") and now - float(m.get("checked") or 0) >= DOOR_RECHECK_S
-    cand = [m for m in d["matches"].values() if ready(m)]
+        # 12-23 (owner pt 7): a hot request is looked at again after a short backoff, not an hour; a final refusal stays final
+        wait = HOT_RECHECK_S if is_hot(P[m["demand"]], now) else DOOR_RECHECK_S
+        return not m.get("skip_final") and now - float(m.get("checked") or 0) >= wait
+    cand = [m for m in d["matches"].values() if _scoped(m.get("demand")) and ready(m)]
     cand.sort(key=lambda m: (m["fit"] != "strong", FRESH_RANK.get(P[m["demand"]].get("fresh") or "", 3), -m["found"]))
     done, upd, taken, attach, need_ctx = [], {}, set(), [], []
     for m in cand:
@@ -1410,8 +1480,9 @@ def is_match_customer(url, path=None):
     try:
         d = load(path)
         ids = {x["id"] for x in d["profiles"].values() if x.get("url") == url and x.get("side") == "demand"}
-        return bool(ids) and any(m.get("demand") in ids and m.get("offered") and m.get("to") == "customer"
-                                 for m in list(d["matches"].values()) + list((d.get("retired") or {}).values()))
+        return bool(ids) and (any(d["profiles"][i].get("early") for i in ids) or any(
+            m.get("demand") in ids and m.get("offered") and m.get("to") == "customer"
+            for m in list(d["matches"].values()) + list((d.get("retired") or {}).values())))
     except Exception:
         return False
 
@@ -1482,6 +1553,8 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
     cand = []
     for p in d["profiles"].values():
         lm = p.get("last_match") or {}
+        if not _scoped(p["id"]):
+            continue
         if p.get("state") != "open" or lm.get("n") or p.get("closed") or p.get("privacy") != "ok":   # 12-23: checked first
             continue
         if not outside_ok(p) or p.get("mandate"):
@@ -1724,12 +1797,24 @@ def send_block(url=None, addr=None, now=None, path=None, leads=None):
                     c = ""
             if c and a in c:
                 rel.append((m, t))
-    if not rel:
+    # 12-23 (fast machine pt 4): an early first contact (no provider yet) meets the same gate as an introduction
+    early = [t for t in P.values() if t.get("early") and t.get("side") == "demand"
+             and ((url and t.get("url") == url) or (a and (t["early"].get("channel") == "email")
+                                                    and a in str(t["early"].get("contact") or "").lower()))]
+    if not rel and not early:
         return ""
     if leads is None:
         import kino_demand as KD
         leads = KD._j(None).get("leads") or {}
     why = live_why = ""
+    for t in early:
+        lr = (leads or {}).get(t.get("url")) or {}
+        if lr.get("answered") and float(lr["answered"]) >= float(t["early"].get("t") or 0):
+            return ""                                      # they answered him: a conversation, not a cold contact
+        ok, w = eligible(t, leads, now)
+        if ok is True:
+            return ""
+        live_why = live_why or "the customer is not eligible now (%s)" % (w or "not checked yet")
     for m, t in rel:
         if m.get("cancelled"):
             why = why or "this matchmaking offer was cancelled (%s)" % str((m["cancelled"] or {}).get("why") or "")[:100]
@@ -2122,6 +2207,8 @@ def hunt_round(now, path=None, ask=None, search=None, add=None, leads=None):
     cand = []
     for p in d["profiles"].values():
         h = p.get("hunt") or {}
+        if not _scoped(p["id"]):
+            continue
         if p["side"] != "demand" or p.get("state") != "open" or p.get("closed") or not p.get("matched_at") \
                 or p.get("privacy") != "ok" or not outside_ok(p) or p.get("mandate"):   # 12-23: check + route + mandate
             continue
@@ -2209,6 +2296,16 @@ def round_(now=None, ask=None, path=None):
     R = {}
     with _st().xlock("kino_match_round", 900):
         R["new"] = intake(now, path=path)
+        _d0 = load(path)
+        _SCOPE.v = ("bg", {k for k, p in _d0["profiles"].items() if is_hot(p, now)}, set(_d0["profiles"]))
+        try:
+            return _round_bg(now, ask, path, R)
+        finally:
+            _SCOPE.v = None
+
+
+def _round_bg(now, ask, path, R):
+    if True:
         _tight = bool(path is None and ask is None and _share_tight())
         # 12-23 (owner pt 6): before anything goes out; (pt 5) with the share tight, only people in business already moving
         R["privacy"] = privacy_round(now, ask, path, pending_only=_tight)
@@ -2242,6 +2339,180 @@ def round_(now=None, ask=None, path=None):
     if any(R.values()):
         _log("ROUND %s | %s" % (R, scoreboard(path, now)))
     return R
+
+
+def hot_work(d, now):
+    """hot profiles with a step still to take (cheap, no model) -> {id: the step}"""
+    offered = {m.get("demand") for m in d["matches"].values() if m.get("offered")}
+    pend = {m.get("demand") for m in d["matches"].values() if not m.get("offered") and not m.get("cancelled")
+            and not m.get("skip")}
+    out = {}
+    for k, p in d["profiles"].items():
+        if not is_hot(p, now):
+            continue
+        r = p.get("route") or {}
+        if p.get("state") == "unread":
+            out[k] = "read"
+        elif p.get("privacy") not in ("ok", "refuse"):
+            out[k] = "privacy"
+        elif r.get("fp") != p.get("fp") or bool(p.get("mandate")) != (r.get("by") == "mandate"):
+            out[k] = "route"
+        elif (p.get("mandate") or {}).get("member"):
+            continue                       # a member's Facebook customer: handled with that member (kino_fb), never matched
+        elif r.get("route") in ("self", "team", "none") and r.get("handled_fp") != p.get("fp"):
+            out[k] = "own"
+        elif r.get("route") == "external" and not p.get("matched_at"):
+            out[k] = "match"
+        elif k in pend and k not in offered:
+            out[k] = "offer"
+    return out
+
+
+EARLY_NOTE = ("FIRST CONTACT, NO PROVIDER YET - you are finding the right person for them; nobody is confirmed. A simple, "
+              "honest first conversation: what exactly they need, where, by when, what they can spend. Name no provider, "
+              "no price, no date, promise nothing - those come only once a provider confirmed availability and price and "
+              "any fee is agreed.")
+
+
+def early_round(now, path=None, leads=None, to_income=None, opps=None, suppliers=None):
+    """12-23 (owner, fast machine pt 4: "Kino should begin a simple conversation immediately. He does not need to know
+    everything before speaking"): a hot customer request his route gave to an outside provider, whose matching found nobody
+    yet -> one first conversation on his agenda now (his own words, his own judgement), not after the provider search.
+    Every gate is the offer's own: privacy, route, eligibility (context check), a permitted door, the day's offer room,
+    the hold flag. A provider found later is attached to this same conversation (one person = one item), never a second
+    message. A provider's mandated customer goes through their provider's match, never here. -> [profile ids]"""
+    import kino_demand as KD
+    live_leads = leads is None
+    leads = KD._j(None).get("leads") if leads is None else leads
+    d = load(path)
+    if opps is None:
+        opps = {} if path else _income_opps()
+    sup_reg = suppliers
+    if sup_reg is None and not path:
+        try:
+            import kino_suppliers as KS
+            sup_reg = KS.load()["suppliers"]
+        except Exception:
+            sup_reg = {}
+    done, upd, need_ctx = [], {}, []
+    for p in sorted(d["profiles"].values(), key=lambda p: (FRESH_RANK.get(p.get("fresh") or "", 3), -float(p.get("first") or 0))):
+        if p.get("side") != "demand" or p.get("state") != "open" or p.get("closed") or p.get("early") \
+                or not _scoped(p["id"]) or not is_hot(p, now) or p.get("mandate") or p.get("privacy") != "ok" \
+                or not outside_ok(p) or not p.get("matched_at") or (p.get("last_match") or {}).get("n"):
+            continue
+        if _approached(d["matches"], p) or any(not m.get("offered") and not m.get("cancelled") and not m.get("skip_final")
+                                               and m.get("demand") == p["id"] for m in d["matches"].values()):
+            continue                                       # a provider is already in play: the introduction goes first
+        ex = (opps or {}).get(_opp_id(p["url"]))
+        if ex is not None and str((ex or {}).get("status") or "") not in SELF_BLOCKED:
+            continue                                       # already on his agenda
+        if offer_room(d, now, opps, True) <= 0:
+            break
+        ok, why = eligible(p, leads, now, sup_reg)
+        if ok is None:
+            if len(need_ctx) < CTX_PER_ROUND:
+                need_ctx.append(p)
+            continue
+        if not ok:
+            continue
+        dr = door(p, leads)
+        if not dr:
+            continue
+        ch, contact, dnote = dr
+        r, rt = p.get("read") or {}, p.get("route") or {}
+        note = "%s What they asked: %s. %s %s" % (EARLY_NOTE, r.get("service") or "?", FEE_RULE, dnote)
+        if rt.get("model"):
+            note += " Who delivers: an outside provider, to be found (%s). How you earn: %s." % (
+                rt.get("better_outside") or rt.get("why") or "the team cannot deliver it well", rt["model"])
+        q = {"src": "match", "where": p.get("where") if p.get("src") == "lead" else "registry", "text": p.get("text") or "",
+             "who": p.get("who") or "", "posted": p.get("posted"), "fresh": p.get("fresh") or "", "lang": p.get("lang") or "",
+             "country": r.get("country") or "", "currency": r.get("currency") or "", "url": p["url"],
+             "title": "Request: %s (%s)" % (r.get("service") or "?", _place(p)), "channel": ch, "contact": contact}
+        v = {"level": "pay", "buyer": "person", "service": "intermediary", "budget_stated": float(r.get("amount") or 0),
+             "budget_currency": r.get("currency") or "", "intent": "hire", "can_pay": "unknown", "owner_needed": "",
+             "minutes": None, "why": note, "_klass": "match_customer"}
+        try:
+            oid, st, evu = (to_income or KD._to_income)(q, v, now)
+        except Exception as e:
+            _log("EARLY %s failed: %s" % (p["id"], str(e)[:150]))
+            continue
+        if to_income is None:                          # a match item (workload cap; a provider found later attaches here)
+            _mark(oid, {"role": "customer", "other": "nobody yet - you are finding the right provider", "early": True,
+                        "why": "first contact while the provider search continues"})
+        if to_income is None and os.path.exists(HOLD_FLAG):
+            _hold(oid)
+        upd[p["id"]] = {"t": now, "agenda": oid, "status": st, "channel": ch, "contact": str(contact or "")[:200]}
+        opps = dict(opps or {})
+        opps[oid] = {"status": st, "extra": {}}
+        p["early"] = upd[p["id"]]                       # counted at once by offer_room
+        done.append(p["id"])
+        _log("EARLY %s -> customer %s via %s (%s): first contact, provider search continues" % (
+            p["id"], (r.get("service") or "")[:60], ch, st))
+
+    def f(dd):
+        for k, x in upd.items():
+            if k in dd["profiles"]:
+                dd["profiles"][k]["early"] = x
+    if upd:
+        _mut(f, path)
+    if need_ctx:
+        check_requests(need_ctx, leads, now, None, None, save=live_leads)
+    return done
+
+
+FAST = os.path.join(HERE, "kino_match_fast.json")
+
+
+def fast_round(now=None, ask=None, path=None, leads=None, opps=None, post=None, to_income=None):
+    """12-23 (owner: "every new customer request ... must wake its relevant commercial workflow immediately"): the hot
+    requests only, every step they need in one pass, at once - never behind the background backlog, never frozen by the
+    share's new-profile pause (they ARE the business moving); every gate (privacy, route, eligibility, door, offer room,
+    spend ceilings) unchanged. -> {step: n} ({} = nothing hot to do)"""
+    now = now or time.time()
+    lk = _st().xlock("kino_match_hot", 300)
+    with lk:
+        src = (_mt(os.path.join(HERE, "kino_demand.json")), _mt(FOUND_LEADS)) if path is None else None
+        if src is None or src != globals().get("_FAST_SRC"):
+            intake(now, path=path)                 # only when the books changed: a 10 s tick stays cheap
+            globals()["_FAST_SRC"] = src
+        d = load(path)
+        work = hot_work(d, now)
+        if not work:
+            return {}
+        _SCOPE.v = ("fast", set(work))
+        R, t0 = {"hot": len(work)}, time.time()
+        try:
+            R["privacy"] = privacy_round(now, ask, path)
+            R["read"] = read_round(now, ask, path)
+            R["privacy"] += privacy_round(now, ask, path)          # read just now -> checked in the same pass
+            R["routed"] = len(route_round(now, ask, path, opps=opps))
+            live = path is None                                   # a test store never sends, posts nor writes income
+            if live or to_income:
+                R["own"] = len(own_round(now, path, leads=leads, opps=opps, to_income=to_income, post=post,
+                                         cancel=(lambda *a, **k: None) if path else None))
+            mr = match_round(now, ask, path)
+            R["matched"] = sum(1 for _, r in mr if r["matches"])
+            if live or to_income:
+                R["offered"] = len(offer_round(now, path, leads=leads, opps=opps, to_income=to_income))
+                R["early"] = len(early_round(now, path, leads=leads, to_income=to_income, opps=opps))
+            if live:
+                R["hunted"] = len(hunt_round(now, path))
+            if live or post:
+                R["asked"] = len(ask_round(now, path, post=post, leads=leads))
+        finally:
+            _SCOPE.v = None
+        R["took_s"] = round(time.time() - t0, 1)
+        left = hot_work(load(path), now)
+        R["waiting"] = dict(collections.Counter(left.values()))
+        if not path:
+            _log("FAST %s" % R)
+            try:
+                st = {"t": now, "R": R, "left": {k: v for k, v in list(left.items())[:40]}}
+                json.dump(st, open(FAST + ".tmp", "w", encoding="utf-8"))
+                os.replace(FAST + ".tmp", FAST)
+            except Exception:
+                pass
+        return R
 
 
 # ---------------------------------------------------------------- 12-22 night (owner pt 3): 24/7, woken by what arrives
@@ -2322,9 +2593,16 @@ def wake(now=None, path=None, run=None):
                     rel += [x for x in (KF.write(now=now),) if x]
                 except Exception as e:
                     _log("funnel publish: %s" % str(e)[:150])
+                try:                                   # 12-23 owner pt 10: time at every stage + what blocks
+                    import kino_speed as KSp
+                    rel += [x for x in (KSp.write(now=now),) if x]
+                except Exception as e:
+                    _log("speed publish: %s" % str(e)[:150])
                 if rel:
                     import kino_coordination as KCo
-                    KCo.commit_push(rel, "radar: kino matchmaking scoreboard + unique-person funnel")
+                    # 12-23: the same lock as every other Bridge writer (three 'git add' clashes on 12-22 without it)
+                    with _st().xlock("kino_coordination_round", 900):
+                        KCo.commit_push(rel, "radar: kino matchmaking scoreboard + unique-person funnel + stage speed")
             except Exception as e:
                 _log("publish: %s" % str(e)[:150])
     return why
@@ -2350,6 +2628,14 @@ def loop(first_delay=90):
     import threading                                           # its own thread: periodic() never returns
     threading.Thread(target=KS.periodic, args=("commerce_round", 300, sale), kwargs={"lane": "operations",
                      "first_delay": first_delay + 120}, daemon=True, name="commerce_round").start()
+
+    def fast():                                                # 12-23 (owner): hot requests every 10 s, beside the round
+        try:
+            sys.modules["kino_match"].fast_round()
+        except Exception as e:
+            _log("FAST failed: %s" % str(e)[:200])
+    threading.Thread(target=KS.periodic, args=("match_fast", FAST_TICK_S, fast), kwargs={
+        "lane": "operations", "first_delay": first_delay, "tick": 5}, daemon=True, name="match_fast").start()
     KS.periodic("match_wake", 60, go, lane="operations", first_delay=first_delay)
 
 

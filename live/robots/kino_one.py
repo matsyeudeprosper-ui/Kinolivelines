@@ -14,7 +14,7 @@ He answers in plain text. Optional lines at the end ("#test Owl de nuit", "#fil 
 lance" is true by construction. The only check after him is a code check of figures: a money or % figure found in nothing he
 was given goes back to HIM once ("this figure is not in what you know") - his voice is never replaced by another model's.
 """
-import io, os, re, time
+import io, os, re, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG = os.path.join(HERE, "kino_one.log")
@@ -1499,6 +1499,120 @@ def prompt(chat, facts, memory, now_line, event=None, lang="fr"):
     return out
 
 
+# ------------------------------------------------------------------------------- 12-23 (owner pt 3 after e6fc3977)
+# "Kino must never say he has asked a teammate until the job has been successfully created and dispatched. If submission
+# fails, he should retry intelligently, choose an alternative, or report the truth." A #equipe is now sent INSIDE his turn,
+# before his words are posted: sent -> his words go as written; refused -> his words are rewritten knowing it did not go
+# (kino_delegate already retried another teammate whose own types fit); not confirmed within TEAM_WAIT_S -> rewritten
+# as "on it", never "asked", and the app tells him the truth if it then fails. The teammate's acknowledgement is apart.
+TEAM_INPUTS = None            # the app: (cid, flags) -> [(local path, what)] for +moi / +photo
+TEAM_WAIT_S = 40
+_DISPATCH, _DISPATCH_LOCK = {}, threading.Lock()
+
+
+def team_dispatch(cid, uid, v, now=None):
+    """one '#equipe <type> | <task>' -> {"ok", "to", "job_id", "why"} (the same task again within 15 min = the same answer)"""
+    now = now or time.time()
+    pt = [x.strip() for x in str(v or "").split("|", 1)]
+    tf = pt[0].split() if pt and pt[0] else []
+    if len(pt) != 2 or not tf or not pt[1]:
+        return {"ok": False, "why": "it needs <type> | <the task>"}
+    key = (str(cid), " ".join(pt[1].split())[:300])
+    with _DISPATCH_LOCK:
+        old = _DISPATCH.get(key)
+        if old and now - old[0] < 900 and old[1] is not None:
+            return old[1]
+        _DISPATCH[key] = (now, None)
+    try:
+        import kino_coordination as KCo
+        ins = TEAM_INPUTS(cid, tf[1:]) if TEAM_INPUTS else []
+        r = KCo.chat_job({"task_type": tf[0].lower(), "brief": pt[1], "input_files": ins}, cid, uid)
+    except Exception as e:
+        r = {"ok": False, "why": str(e)[:160]}
+    _log(cid, "TEAM_JOB" if r.get("ok") else "TEAM_JOB_REFUSED", "%s -> %s %s" % (
+        tf[0][:40], r.get("to") or "-", r.get("job_id") or r.get("why") or ""))
+    with _DISPATCH_LOCK:
+        _DISPATCH[key] = (now, r)
+        for k in [k for k, x in _DISPATCH.items() if now - x[0] > 3600]:
+            _DISPATCH.pop(k, None)
+    return r
+
+
+def dispatch_result(token):
+    """-> the dispatch's answer once known, else None (the app waits on a slow one)"""
+    with _DISPATCH_LOCK:
+        x = _DISPATCH.get(token)
+    return x[1] if x else None
+
+
+def team_line(cid, lang="fr"):
+    """his errands for this chat as KNOWN facts: sent, and (apart) whether the teammate acknowledged it"""
+    try:
+        import kino_delegate as KDg
+        js = KDg.chat_state(cid)
+    except Exception:
+        return ""
+    if not js:
+        return ""
+    rows = []
+    for j in js[:4]:
+        if lang == "en":
+            rows.append("- \"%s\": sent %d min ago; %s" % (j["brief"], j["sent_min"], "acknowledged %d min ago, being done" %
+                        j["ack_min"] if j["ack_min"] is not None else "NOT acknowledged yet"))
+        else:
+            rows.append("- « %s » : envoyé il y a %d min ; %s" % (j["brief"], j["sent_min"], "pris en compte il y a %d min, en cours"
+                        % j["ack_min"] if j["ack_min"] is not None else "PAS encore pris en compte"))
+    return (("WHAT YOU GAVE YOUR TEAM IN THIS CHAT (facts - say no more than this):\n" if lang == "en" else
+             "CE QUE TU AS CONFIÉ À TON ÉQUIPE DANS CETTE CONVERSATION (des faits - n'en dis pas plus) :\n") + "\n".join(rows))
+
+
+def _team_before_words(W, sysp, user, say, acts, retry, cid, chat, lang, log, _on_screen, _keep_note, _after):
+    """12-23 (owner pt 3): his #equipe goes out BEFORE his words claim it -> (say, acts, retry)"""
+    _eq = [v for k, v in acts if k == "equipe" and v][:2]
+    if _eq and cid and chat.get("uid"):
+        acts = [a for a in acts if a[0] != "equipe"]
+        _bad, _slow = [], []
+        for v in _eq:
+            _pt = [x.strip() for x in v.split("|", 1)]
+            _tok = (str(cid), " ".join((_pt[1] if len(_pt) == 2 else "").split())[:300])
+            _th = threading.Thread(target=team_dispatch, args=(cid, chat.get("uid"), v), daemon=True)
+            _th.start()
+            _th.join(TEAM_WAIT_S)
+            _r = dispatch_result(_tok)
+            if _r is None:
+                _slow.append(v)
+                acts.append(("equipe_wait", _tok))
+            elif _r.get("ok"):
+                acts.append(("equipe_sent", _r.get("job_id")))
+            else:
+                _bad.append((v, _r.get("why") or "nobody could take it"))
+        if _bad or _slow:
+            retry = True
+            if lang == "en":
+                _n5 = ("Before you send it: " + " ".join(
+                    ["What you gave your team (\"%s\") did NOT go out (%s) - nobody is doing it. Never say anyone is on it: do it "
+                     "yourself another way if you can, or tell them plainly, in a few words, and offer another way." % (v[:120], w[:120])
+                     for v, w in _bad] + ["What you gave your team (\"%s\") is still being sent, not confirmed yet: say you are on "
+                                          "it, never that it is asked or running." % v[:120] for v in _slow]))
+            else:
+                _n5 = ("Avant d'envoyer : " + " ".join(
+                    ["Ce que tu as confié à ton équipe (« %s ») n'est PAS parti (%s) - personne ne s'en occupe. Ne dis jamais que "
+                     "quelqu'un s'en charge : fais-le toi-même autrement si tu peux, ou dis-le simplement, en quelques mots, et "
+                     "propose une autre voie." % (v[:120], w[:120]) for v, w in _bad] +
+                    ["Ce que tu as confié à ton équipe (« %s ») part en ce moment, pas encore confirmé : dis que tu t'en occupes, "
+                     "jamais que c'est demandé ou en cours." % v[:120] for v in _slow]))
+            _sh5 = _on_screen()
+            raw5 = W.ask_text(sysp, user + "\n\n" + ("YOUR DRAFT: " if lang == "en" else "TON BROUILLON : ") + say + "\n\n" + _n5
+                              + _keep_note(_sh5), model="sonnet", timeout=60, log=log, warm=True)
+            s5, a5, f5 = parse(raw5) if raw5 else ("", [], None)
+            s5 = _after(_sh5, s5)
+            _log(cid, "TEAM_TRUTH", "%d refused, %d slow - rewritten=%s" % (len(_bad), len(_slow), bool(s5)))
+            if s5:
+                say = s5
+                acts = acts + [a for a in (a5 or []) if a[0] not in ("equipe",) and a not in acts]
+    return say, acts, retry
+
+
 def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, check=None, log=None, note=None, model="sonnet",
          images=None, shown=None):
     """one turn of the one mind -> {"say", "acts", "fil", "first", "total", "retry"}; None when the model failed.
@@ -1532,6 +1646,9 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
     user = prompt(chat, facts, memory, now_line, event, lang)
     if note:                                  # what really happened to an action he wanted, before his words go out
         user += "\n\n" + note
+    _tl0 = team_line(cid, lang) if cid else ""
+    if _tl0:                                  # 12-23 (owner pt 3): sent and acknowledged are two known facts, apart
+        user += "\n\n" + _tl0
     try:                                      # 2026-11-04 (cost): a watch turn wrote 19k tokens a call - the last one, to read
         if str(event or "").startswith("AUTO-TRADE WATCH") or not event:
             open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "last_watch_prompt.txt" if event else "last_reply_prompt.txt"),
@@ -1716,6 +1833,10 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
         if _dup:
             _log(cid, "REPEAT", "%.2f same as his message of %s - not sent | %s" % (_dup[0], _dup[1], say[:120]))
             say = ""
+    try:
+        say, acts, retry = _team_before_words(W, sysp, user, say, acts, retry, cid, chat, lang, log, _on_screen, _keep_note, _after)
+    except Exception as e:                    # never lose a reply to this step: the app's own #equipe path still runs
+        _log(cid, "TEAM_TRUTH_FAIL", str(e)[:160])
     total = time.time() - t0
     try:
         __import__("kino_prelook").done(_plk, say, acts, len(sysp) + len(user))

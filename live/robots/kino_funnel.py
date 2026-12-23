@@ -5,8 +5,11 @@ One count per PERSON (never per pair, per message or per channel), from the book
   messaged          a message really left to them: his own offer (lead agenda applied) or an introduction (match sent)
   replied           they wrote back after it
   in_conversation   people in a sale conversation with him (kino_commerce: they answered him)
-  served            customers who got delivered work (commerce stage customer + completed deals)
-  bookings          verified bookings: a deal the buyer agreed, a result verified, or a real paid register deal
+  served            verified delivery only (12-23 owner pt 4): delivery evidence + a verified result or money in, or a
+                    client mission a second look saw delivered - never his reading of who is a customer
+  bookings          verified booking evidence only: a result he checked (result_verified) or the provider's confirmation
+                    (converted); paid register orders apart
+  identities        one person across channels (union of the identifiers met together); one payment counted once
   money_received    real money, by currency: Whop production payments (owner tests shown apart), paid register deals,
                     deal settlements. Whop sandbox and test ledgers are never counted.
   potential_pairs   matches found - possibilities, not people reached
@@ -28,14 +31,54 @@ def _j(path, default):
 
 
 def _key(x):
-    return str(x or "").strip().lower()
+    """one spelling per identifier: an email lower-case; a link without scheme, www, query or trailing slash"""
+    k = str(x or "").strip().lower()
+    if k.startswith("mailto:"):
+        k = k[7:]
+    if "://" in k:
+        k = k.split("://", 1)[1]
+    if k.startswith("www."):
+        k = k[4:]
+    return k.split("?", 1)[0].split("#", 1)[0].rstrip("/")
 
 
-def whop_money(path=None):
-    """Whop production ledger -> ({currency: net}, {currency: owner-test net}, sandbox payments ignored)"""
+class People:
+    """12-23 (owner pt 4: "deduplicate payments and identities across channels"): every record gives the identifiers it
+    holds (email, handle, profile link, account); identifiers met together in one record are one person (union-find), so
+    the same person reached by email and on Bluesky, or as a lead and a deal, counts once"""
+
+    def __init__(self):
+        self.up = {}
+
+    def find(self, k):
+        self.up.setdefault(k, k)
+        while self.up[k] != k:
+            self.up[k] = self.up[self.up[k]]
+            k = self.up[k]
+        return k
+
+    def add(self, *ids):
+        ks = [_key(x) for x in ids if _key(x)]
+        for k in ks[1:]:
+            a, b = self.find(ks[0]), self.find(k)
+            if a != b:
+                self.up[b] = a
+        return ks[0] if ks else ""
+
+    def count(self, keys):
+        return len({self.find(k) for k in keys if k})
+
+
+def whop_money(path=None, ids=False):
+    """Whop production ledger -> ({currency: net}, {currency: owner-test net}, sandbox payments ignored[, payment ids]);
+    one payment counts once even if the ledger holds it twice"""
     W = _j(path or os.path.join(HERE, "kino_payments_production.json"), {})
-    real, tests = {}, {}
+    real, tests, seen = {}, {}, set()
     for l in W.get("ledger") or []:
+        pid = _key(l.get("payment"))
+        if pid and pid in seen:
+            continue
+        seen.add(pid)
         try:
             c = str(l.get("currency") or "?").upper()[:3]
             v = float(l.get("net") or 0)
@@ -44,10 +87,20 @@ def whop_money(path=None):
         b = tests if l.get("payment") in OWNER_TESTS else real
         b[c] = round(b.get(c, 0) + v, 2)
     sb = len(_j(os.path.join(HERE, "kino_payments_sandbox.json"), {}).get("payments") or {}) if path is None else 0
-    return real, tests, sb
+    return (real, tests, sb, seen - {""}) if ids else (real, tests, sb)
 
 
-def build(now=None, opps=None, match_path=None, deals=None, commerce=None, whop_path=None, register=None):
+OWNER_UIDS = ("kino", "std", "expenses")
+
+
+def _test_uid(uid):
+    try:
+        return bool(__import__("kino_state").is_test_uid(uid))
+    except Exception:
+        return str(uid).startswith("kctest")
+
+
+def build(now=None, opps=None, match_path=None, deals=None, commerce=None, whop_path=None, register=None, missions=None):
     now = now or time.time()
     if opps is None:
         opps = _j(os.path.join(HERE, "kino_income.json"), {}).get("opps") or {}
@@ -55,12 +108,15 @@ def build(now=None, opps=None, match_path=None, deals=None, commerce=None, whop_
     d = M.load(match_path)
     P = d["profiles"]
     msg, rep, own_m, intro_m = set(), set(), set(), set()
+    U = People()
     # his own offers and introduction letters that left (the lead agenda)
     for o in opps.values():
         if o.get("status") not in DONE:
             continue
         ex = o.get("extra") or {}
-        k = _key(ex.get("contact") or ex.get("author") or o.get("url"))
+        _mp = P.get(str((ex.get("match") or {}).get("profile") or "")) if isinstance(ex.get("match"), dict) else None
+        k = U.add(ex.get("contact"), ex.get("author"), (_mp or {}).get("who"), (_mp or {}).get("url"),
+                  None if (ex.get("contact") or ex.get("author")) else o.get("url"))
         if not k:
             continue
         msg.add(k)
@@ -74,7 +130,7 @@ def build(now=None, opps=None, match_path=None, deals=None, commerce=None, whop_
         p = P.get(m["demand"] if m.get("to") == "customer" else m["supply"])
         if not p:
             continue
-        k = _key(M._person(p))
+        k = U.add(M._person(p), p.get("url"), (p.get("contact") or {}).get("email") if isinstance(p.get("contact"), dict) else None)
         msg.add(k)
         intro_m.add(k)
         if m.get("replied"):
@@ -85,13 +141,25 @@ def build(now=None, opps=None, match_path=None, deals=None, commerce=None, whop_
         except Exception:
             deals = {}
     D = [x for x in (deals or {}).values() if x.get("status") != "void"]
-    dk = lambda x: _key(x.get("buyer") or x.get("lead") or x.get("id"))
-    booked = {dk(x) for x in D if {"buyer_agreed", "result_verified"} & set(x.get("steps") or {})}
-    served = {dk(x) for x in D if x.get("status") == "completed"}
-    money = {}
+    dk = lambda x: U.add(x.get("buyer"), x.get("buyer_email"), x.get("lead"), x.get("id"))
+    _ev = lambda x, n: bool(str(((x.get("steps") or {}).get(n) or {}).get("evidence") or "").strip())
+    # 12-23 (owner pt 4: "count bookings only from verified booking evidence"): a result he checked (result_verified, e.g. a
+    # confirmed booking) or the provider's own confirmation of the sale (converted) - a buyer's "yes" is not a booking
+    booked = {dk(x) for x in D if _ev(x, "result_verified") or _ev(x, "converted")}
+    # ("count served customers only from verified delivery, not model-assigned customer status"): a delivery with its
+    # evidence AND a verified result or money in; paid client missions a second look saw delivered (kino_missions.success)
+    served = {dk(x) for x in D if _ev(x, "delivered") and (_ev(x, "result_verified") or x.get("status") == "completed")}
+    money, seen_pay = {}, set()
+    wr, wt, sb, wids = whop_money(whop_path, ids=True) if (whop_path or match_path is None) else ({}, {}, 0, set())
     for x in D:
         for s in ((x.get("steps") or {}).get("settlements") or []):
             try:
+                pid = _key(s.get("payment") or s.get("ref") or "")
+                ev = str(s.get("evidence") or "")
+                if (pid and (pid in seen_pay or pid in wids)) or any(w in ev.lower() for w in wids):
+                    continue                           # the same payment already counted (Whop, or another settlement)
+                if pid:
+                    seen_pay.add(pid)
                 c = str(s.get("currency") or "?").upper()[:3]
                 money[c] = round(money.get(c, 0) + float(s.get("amount") or 0), 2)
             except Exception:
@@ -101,11 +169,20 @@ def build(now=None, opps=None, match_path=None, deals=None, commerce=None, whop_
         try:
             import kino_commerce as KC
             commerce = KC.funnel(now=now)
-            served_c = sum(1 for p in KC.load()["people"].values() if p.get("stage") == "customer")
         except Exception:
-            commerce, served_c = {}, 0
-    else:
-        served_c = int((commerce or {}).get("by_stage", {}).get("customer") or 0)
+            commerce = {}
+    model_customers = int((commerce or {}).get("by_stage", {}).get("customer") or 0)   # his reading - shown, never counted
+    if missions is None and match_path is None:
+        try:
+            import kino_missions as KM
+            missions = [m for m in KM._load().get("missions") or [] if KM.success(m)]
+        except Exception:
+            missions = []
+    for m in missions or []:
+        uid = str(m.get("uid") or "")
+        if not uid or uid in OWNER_UIDS or _test_uid(uid):
+            continue
+        served.add(U.add("uid:" + uid, m.get("email")))
     # real paid register deals (Whop production proof)
     if register is None and match_path is None:
         try:
@@ -113,21 +190,25 @@ def build(now=None, opps=None, match_path=None, deals=None, commerce=None, whop_
             register = KR._deals().get("deals") or []
         except Exception:
             register = []
+    paid_orders = set()
     for x in register or []:
         if x.get("status") == "paid" and not str(x.get("proof") or "").startswith("whop-sandbox:"):
-            booked.add(_key(x.get("email") or x.get("name") or x.get("id")))
-    wr, wt, sb = whop_money(whop_path) if (whop_path or match_path is None) else ({}, {}, 0)
+            paid_orders.add(U.add(x.get("email"), x.get("name"), x.get("id")))
     for c, v in wr.items():
         money[c] = round(money.get(c, 0) + v, 2)
     return {"schema_version": 1, "written_by": "kino",
             "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
             "unit": "unique people (one count per person, whatever the channel or the number of pairs)",
-            "messaged": len(msg), "messaged_own_offer": len(own_m), "messaged_introduction": len(intro_m),
-            "replied": len(rep),
+            "messaged": U.count(msg), "messaged_own_offer": U.count(own_m), "messaged_introduction": U.count(intro_m),
+            "replied": U.count(rep),
             "in_conversation": int((commerce or {}).get("conversations") or 0),
             "quoted": int((commerce or {}).get("quoted") or 0), "agreed": int((commerce or {}).get("agreed") or 0),
-            "served": len(served) + served_c,
-            "verified_bookings": len(booked),
+            "served": U.count(served),
+            "served_note": "verified delivery only (delivery evidence + verified result or money in; client missions a "
+                           "second look saw delivered); his own reading of who is a customer is apart",
+            "model_read_customers_not_counted": model_customers,
+            "verified_bookings": U.count(booked),
+            "paid_orders": U.count(paid_orders),
             "money_received": money,
             "money_note": "real money only: Whop production + paid deals; Whop sandbox (%d test payments) and test ledgers "
                           "never counted" % sb,

@@ -834,6 +834,7 @@ LEAD_FRESH_D = 10                                         # an unanswered public
 APPLY_PER_DAY = 30                                        # offers to public requests a day. 12-18 owner: "as many as possible. 3 is
                                                           # less, we need to go strong, we will slow down later. However not many
                                                           # offer per person" (was 3) - the person limit is PERSON_DAYS below
+INTRO_FLOOR, OWN_FLOOR = 10, 20                           # 12-23 (owner pt 2): protected daily share of APPLY_PER_DAY
 PERSON_DAYS = 0                                           # one offer per person in this many days; 0 = no person limit (12-18 late,
                                                           # owner: "If there's capacity let Kino pick up more work from the same
                                                           # user even.. in the end we need more money") - each request answered once
@@ -1052,7 +1053,7 @@ def sync_applied(now=None, mail_path=None):
                 out["applied"] += 1
                 calib.append((oid, o["src"], o.get("work_kind")))
             elif o["status"] == "applied" and th > float(o.get("applied") or 0) > 0:
-                o["status"] = "answered"
+                o["status"], o["answered_at"] = "answered", th    # 12-23: when they replied (stage timing)
                 out["answered"] += 1
             elif o["status"] == "lead_act" and now - float(o.get("first") or now) > LEAD_FRESH_D * 86400:
                 o["status"] = "lead_stale"
@@ -1094,6 +1095,24 @@ def act_items(n=APPLY_PER_DAY, now=None):
             continue
         _had.add(k)
         _pick.append(o)
+    # 12-23 (owner pt 2 after e6fc3977: "provider acquisition and work on behalf of providers must have protected
+    # capacity and must never be starved by Kino's own sales"): his own offers go first, but INTRO_FLOOR of the day's
+    # offers are kept for introductions (customers for providers) and OWN_FLOOR for his own - whichever side has nothing
+    # waiting lends its room to the other. Interleaved, so a short agenda never shows only one side.
+    _intro_today = sum(1 for o in d["opps"].values() if o.get("status") in ("applied", "answered") and _intro(o)
+                       and _day(float(o.get("applied") or 0)) == _day(now))
+    _own_today = sent_today - _intro_today
+    own_q, int_q = [o for o in _pick if not _intro(o)], [o for o in _pick if _intro(o)]
+    r_i = min(len(int_q), max(0, INTRO_FLOOR - _intro_today), room)
+    r_o = min(len(own_q), max(0, OWN_FLOOR - _own_today), room - r_i)
+    left = room - r_i - r_o
+    x_o = min(len(own_q) - r_o, left)
+    x_i = min(len(int_q) - r_i, left - x_o)
+    own_q, int_q = own_q[:r_o + x_o], int_q[:r_i + x_i]
+    _pick = []
+    while own_q or int_q:                  # two of his own, then one introduction
+        _pick += own_q[:2] + int_q[:1]
+        own_q, int_q = own_q[2:], int_q[1:]
     out = []
     for o in _pick[:room]:
         ex, ce = o.get("extra") or {}, o.get("cash_ev") or {}

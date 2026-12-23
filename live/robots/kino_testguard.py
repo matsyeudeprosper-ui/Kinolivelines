@@ -16,6 +16,11 @@ PROTECTED = [LIVE,
              os.path.normcase(os.path.abspath(r"C:\ProgramData\kino_secret"))]
 ALLOWED = [os.path.normcase(os.path.join(LIVE, "review")),          # the tests' own folder and reports
            ]
+# Not production data, so allowed but written down (temp log): appends to logs, lock files, and the two ledgers of REAL
+# money - a test that calls a real model spends real money, and the spend ceiling must count it.
+REPO = os.path.normcase(os.path.dirname(LIVE))
+NOTED_EXT = (".log", ".jsonl")
+NOTED_FILES = {"kino_spend_guard.json", "kino_spend_guard.json.tmp"}
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 LOG = os.path.join(tempfile.gettempdir(), "kino_testguard.log")
 _on = {"mode": None}
@@ -44,6 +49,35 @@ def protected(path):
     return any(p == r or p.startswith(r + os.sep) for r in PROTECTED)
 
 
+def noted(path, mode, flags):
+    """a write that is allowed (not production data) - only noted"""
+    try:
+        p = os.path.normcase(os.path.abspath(os.fsdecode(path)))
+    except Exception:
+        return False
+    base = os.path.basename(p)
+    if (os.sep + ".locks" + os.sep) in p or base in NOTED_FILES:
+        return True
+    appending = (isinstance(mode, str) and "a" in mode) or (isinstance(flags, int) and bool(flags & os.O_APPEND))
+    return appending and base.endswith(NOTED_EXT)
+
+
+def _note(what):
+    try:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write("NOTED %s %s\n" % (os.path.basename(str((getattr(sys, "orig_argv", None) or sys.argv)[-1])), what))
+    except Exception:
+        pass
+
+
+def _git_dir(argl, cwd):
+    a = [str(x) for x in (argl if isinstance(argl, (list, tuple)) else str(argl).split())]
+    for i, x in enumerate(a[:-1]):
+        if x == "-C":
+            return a[i + 1]
+    return cwd or os.getcwd()
+
+
 def _writes(mode, flags):
     if isinstance(mode, str) and any(c in mode for c in "wax+"):
         return True
@@ -65,20 +99,30 @@ def _hook(event, args):
         if event == "open":
             path, mode, flags = (list(args) + [None, None, None])[:3]
             if isinstance(path, (str, bytes, os.PathLike)) and _writes(mode, flags) and protected(path):
-                _deny("open %s %s" % (mode or flags, path))
+                if noted(path, mode, flags):
+                    _note("open %s %s" % (mode or flags, path))
+                else:
+                    _deny("open %s %s" % (mode or flags, path))
         elif event in ("os.remove", "os.unlink", "os.rmdir", "shutil.rmtree", "os.truncate"):
             if args and protected(args[0]):
                 _deny("%s %s" % (event, args[0]))
         elif event in ("os.rename", "os.replace"):
-            if any(protected(a) for a in args[:2] if isinstance(a, (str, bytes, os.PathLike))):
+            if all(noted(a, "a", None) or os.path.basename(os.fsdecode(a)) in NOTED_FILES
+                   for a in args[:2] if isinstance(a, (str, bytes, os.PathLike))):
+                pass
+            elif any(protected(a) for a in args[:2] if isinstance(a, (str, bytes, os.PathLike))):
                 _deny("%s %s -> %s" % (event, args[0], args[1]))
         elif event == "subprocess.Popen":
             exe, argl = args[0], args[1]
             s = " ".join(str(x) for x in (argl if isinstance(argl, (list, tuple)) else [argl]))
             cwd = args[2] if len(args) > 2 else None
-            if "git" in s.lower() and ("kinolab-bridge" in s.lower() or (cwd and protected(cwd) and "Bridge" in str(cwd))
-                                       or " push" in s):
-                _deny("git %s" % s[:160])
+            if "git" in s.lower():
+                d = os.path.normcase(os.path.abspath(os.fsdecode(_git_dir(argl, cwd))))
+                real = (d == REPO or d.startswith(REPO + os.sep) or protected(d) or "kinolab-bridge" in s.lower())
+                changes = any(" %s" % v in " " + s for v in ("push", "commit", "add", "reset", "checkout", "rebase",
+                                                               "merge", "pull", "stash", "rm", "mv", "restore", "clean"))
+                if real and changes:
+                    _deny("git %s (in %s)" % (s[:160], d))
     except PermissionError:
         raise
     except Exception:

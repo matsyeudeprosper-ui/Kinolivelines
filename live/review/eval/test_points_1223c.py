@@ -53,8 +53,13 @@ opps = {"o1": {"status": "applied", "extra": {"contact": "delta@example.test", "
 wp = os.path.join(tmp, "whop.json")
 json.dump({"ledger": [{"payment": "pay_vtqjkCoxbuUDDo", "currency": "usd", "net": 0.53},
                       {"payment": "pay_real1", "currency": "eur", "net": 40.0}]}, open(wp, "w"))
-deals = {"d1": {"buyer": "alpha@example.test", "status": "completed", "steps": {"buyer_agreed": now,
-                                                                                 "settlements": [{"currency": "gbp", "amount": 12}]}}}
+deals = {"d1": {"buyer": "alpha@example.test", "status": "completed", "steps": {
+                    "buyer_agreed": now, "settlements": [{"currency": "gbp", "amount": 12}],
+                    "converted": {"t": now, "evidence": "provider confirmed the sale in writing"},
+                    "delivered": {"t": now, "evidence": "buyer confirmed receipt"}}},
+         "d2": {"buyer": "zeta@example.test", "status": "completed", "steps": {"buyer_agreed": now}},   # a yes, no evidence
+         "d3": {"buyer": "ALPHA@example.test", "status": "active", "steps": {          # same person again, another channel
+                    "result_verified": {"t": now, "evidence": "booking seen"}}}}
 f = KF.build(now=now, opps=opps, match_path=M.STORE, deals=deals, commerce={"conversations": 2}, whop_path=wp, register=[])
 check("messaged = unique people", f["messaged"] == 3)          # alpha (2 pairs + 1 letter), gamma (provider), delta
 check("own offer counted", f["messaged_own_offer"] == 1)
@@ -63,7 +68,8 @@ check("pairs apart", f["potential_pairs"] == 4)
 check("whop real money counted", f["money_received"].get("EUR") == 40.0)
 check("owner test apart", f["owner_tests"] == {"USD": 0.53} and "USD" not in f["money_received"])
 check("settlement counted", f["money_received"].get("GBP") == 12)
-check("booking + served", f["verified_bookings"] == 1 and f["served"] == 1)
+check("booking + served: evidence only, one person once (d2's bare yes is not a booking)",
+      f["verified_bookings"] == 1 and f["served"] == 1)
 check("no names in output", "example.test" not in json.dumps(f))
 bridge = os.path.join(tmp, "bridge")
 check("write -> path", KF.write(bridge=bridge, data=f) == KF.OUT)

@@ -843,6 +843,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             if p.get("cap_uncertain") and kl.startswith("confirmed"):
                 kl, why = "uncertain", p["cap_uncertain"]   # 12-19: a fact the source could not confirm is never 'verified'
             rec["klass"], rec["klass_why"] = kl, why
+            rec.setdefault("klass_t", time.time())     # 12-23 (owner pt 10): when his assessment was done (stage timing)
             R["classes"][kl] = R["classes"].get(kl, 0) + 1
             ok = kl.startswith("confirmed") or (OUTREACH_UNCERTAIN and kl == "uncertain")
             if not ok and p["fresh"] in FAST_LANE and first_contact(v, rec.get("ctx"), p["fresh"], p["channel"],
