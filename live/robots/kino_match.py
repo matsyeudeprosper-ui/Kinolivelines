@@ -1516,9 +1516,12 @@ def asked_url(url, path=None, leads=None, now=None):
     try:
         d = load(path)
         p = next((x for x in d["profiles"].values() if x.get("url") == url and x.get("side") == "demand"), None)
-        if p and p.get("who") and p.get("where") in ("bluesky", "mastodon") and any(
+        # 12-23 b (live: the first early contact was refused at send - "people who asked are waiting first" - because only
+        # a provider OFFER counted): an early contact (early_round: privacy, route, eligibility, door already passed) is
+        # the same person asking; eligibility is re-checked here at sending time as for an offer
+        if p and p.get("who") and p.get("where") in ("bluesky", "mastodon") and (p.get("early") or any(
                 m.get("demand") == p["id"] and m.get("offered") and m.get("to") == "customer" and not m.get("cancelled")
-                for m in d["matches"].values()) and eligible(p, leads, now)[0] is True:
+                for m in d["matches"].values())) and eligible(p, leads, now)[0] is True:
             return p["who"], p["where"]
     except Exception:
         pass

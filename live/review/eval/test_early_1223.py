@@ -92,6 +92,9 @@ check("live log untouched", not os.path.exists(os.path.join(os.path.dirname(M.__
 M._mut(lambda d: d["profiles"][ids[0]].update(first=now - 100, early={"t": now, "agenda": "x", "channel": "bsky_reply"}), S)
 check("an early contact is a matchmaking customer (no price in a first comment)", M.is_match_customer(U[0], path=S))
 check("eligible -> may go", M.send_block(url=U[0], now=now, path=S, leads=leads) == "")
+check("an eligible early contact counts as someone who asked (the send gate lets it through)",
+      M.asked_url(U[0], path=S, leads=leads, now=now) == ("@p.test", "bluesky"))
+check("no early contact and no offer -> not counted", M.asked_url(U[2], path=S, leads=leads, now=now) is None)
 L2 = dict(leads); L2[U[0]] = dict(leads[U[0]], ctx={"contact_ok": True, "still_open": False, "genuine_buyer": True})
 M._mut(lambda d: d["profiles"][ids[0]].update(closed={"why": "they found someone"}), S)
 check("closed since -> not sent", M.send_block(url=U[0], now=now, path=S, leads=leads).startswith("the customer is not eligible"))
