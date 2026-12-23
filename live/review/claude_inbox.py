@@ -33,7 +33,7 @@ def _call(method, route, body=None, timeout=8):
 
 
 def new_messages():
-    return [m for m in (_call("GET", "/messages").get("messages") or []) if m.get("from") != "claude"]
+    return [m for m in (_call("GET", "/messages?limit=100").get("messages") or []) if m.get("from") != "claude"]
 
 
 def main(a):
