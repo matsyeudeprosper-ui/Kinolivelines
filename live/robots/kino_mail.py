@@ -640,6 +640,12 @@ def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=Tru
             return {"ok": False, "why": "NOT SENT - this email names the owner (Matsy). He is never named to businesses, prospects or "
                                         "anyone outside the app, not even as 'the human behind me' or for his timezone. Speak for "
                                         "yourself and Kinoverse (you are Kinoverse's AI; Kinoverse is a small studio) and send it again."}
+    if a != OWNER_EMAIL:                           # 2026-12-23 (owner): the team stays internal - an exact teammate name
+        _tl = re.findall(r"\b(Muse|Dot|Codex)\b", "%s\n%s" % (subject or "", body or ""))   # (as names) - same as kino_one._TEAM_RE
+        if _tl:
+            return {"ok": False, "why": "NOT SENT - this email names a teammate (%s). Your team stays internal: what they do is "
+                                        "your own work ('I'm looking into it', 'I found'). Write it again without them and send "
+                                        "it again." % ", ".join(sorted(set(_tl)))}
     if a != OWNER_EMAIL and not files and not owner_asked_t:   # 12-16: a delivery (files) or an owner ask is never held
         try:
             _ts = too_soon(a)

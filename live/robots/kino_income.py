@@ -895,12 +895,17 @@ def _lead_state(o, v):
     """the judge's verdict (meaning, by the model) + structure (a channel exists, money maths) -> (status, cash_ev)"""
     ex = o.get("extra") or {}
     ch = ex.get("channel") or ("email" if ex.get("contact") else "")
+    # 12-23 (owner: "separate delivery feasibility from contactability"): the verdict says WHICH it was, so "he can do it
+    # but has no permitted door yet" is never read as "not his job" (matchmaking sent such jobs to outside providers)
     if not (v.get("genuine") is True and str(v.get("fit")) == "contract" and v.get("can_do") is True
             and str(v.get("ai_ok") or "unknown").lower() != "no"):
+        v["state_why"] = "not his work"
         return "lead_skip", None
     if str(v.get("owner_needed") or "").strip():
+        v["state_why"] = "his owner is needed first"
         return "lead_owner", None
     if not ch or (ch == "email" and not ex.get("contact")):
+        v["state_why"] = "he can deliver it; no permitted door yet"
         return "lead_skip", None
     try:
         mins = max(10, min(6000, int(float(v.get("minutes") or 120))))
@@ -920,6 +925,7 @@ def _lead_state(o, v):
         _log("LEAD cash-ev failed %s: %s" % (o.get("id"), str(e)[:120]))
         return "lead_skip", None
     ce["budget_usd"], ce["minutes"] = round(budget, 2), mins
+    v["state_why"] = "he can deliver it" if ce["ev_usd"] > 0 else "he can deliver it, but it does not pay"
     return ("lead_act" if ce["ev_usd"] > 0 else "lead_skip"), ce
 
 
@@ -1074,7 +1080,10 @@ def act_items(n=APPLY_PER_DAY, now=None):
     # 12-19 (owner: "intent, freshness, feasibility and profit, not geographical location"): the money check already
     # holds intent, feasibility and profit (cash_ev); a request cools fast, so a fresh one goes first at equal value
     _age = lambda o: now - float(o.get("posted") or o.get("first") or now)
-    rows.sort(key=lambda o: -float((o.get("cash_ev") or {}).get("ev_usd") or 0) * (1.0 if _age(o) < 3600 else 0.7 if _age(o) < 3 * 3600 else 0.4))
+    # 12-23 (owner: "Kino should sell his own capabilities first and use matchmaking as an additional business model"):
+    # his own work goes before introductions, then the money check and freshness as before
+    _intro = lambda o: str(((o.get("extra") or {}).get("klass")) or "").startswith("match_")
+    rows.sort(key=lambda o: (_intro(o), -float((o.get("cash_ev") or {}).get("ev_usd") or 0) * (1.0 if _age(o) < 3600 else 0.7 if _age(o) < 3 * 3600 else 0.4)))
     _pk = lambda o: str((o.get("extra") or {}).get("contact") or (o.get("extra") or {}).get("author") or "").strip().lower()
     _had = {_pk(o) for o in d["opps"].values() if o.get("status") in ("applied", "answered", "won", "lost")
             and now - float(o.get("applied") or o.get("first") or 0) < PERSON_DAYS * 86400} - {""}

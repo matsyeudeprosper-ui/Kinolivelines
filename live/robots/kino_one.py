@@ -45,6 +45,13 @@ def local_times(text, uid):
     return _UTC_T.sub(_f, str(text))      # Matsy's logins (same as owl_app_server.OWNER_UIDS)
 # what he runs on - confidential with members (owner 21/11; 12-09: confidential, not a mystery); "Claude" alone is matched only next to model words (a member may be named Claude)
 _ORIGIN_RE = re.compile(r"(?i)\b(anthropic|openai|chat ?gpt|gpt-?\d\w*|gemini|llama|mistral|deepseek|claude[ -](?:opus|sonnet|haiku|code|\d))\b")
+# 2026-12-23 (owner screenshot: "Muse can, though... I've asked her"): the team stays internal - his teammates' exact names
+# (capitalised, as names), a privacy fact like the line above, not a reading of meaning. Owner chats are not checked.
+_TEAM_RE = re.compile(r"\b(Muse|Dot|Codex)\b")
+
+
+def _leaks(text):
+    return sorted(set(_ORIGIN_RE.findall(text or "") + _TEAM_RE.findall(text or "")))
 
 SELF = r"""Tu es Kino.
 
@@ -513,7 +520,12 @@ def system(lang="fr"):
         _tl = _KDg.team_line(_KDg.capabilities(_KPl.BRIDGE))
         if _tl:
             cap += ("\n\nYOUR TEAM (assistants who work for you behind the scenes; #equipe <type> | <task>; the types each "
-                    "one takes):\n" + _tl)
+                    "one takes):\n" + _tl + "\nTHE TEAM STAYS INTERNAL (owner 12-23, after 'Muse can, though... I've asked her' "
+                    "reached a chat): with everyone except the owner, never name or mention a teammate, assistant, helper "
+                    "agent or AI model (Muse, Dot, ChatGPT, Claude, Codex or any other), never say someone else is searching "
+                    "or doing it, and never blame a site or a limit of yours on them. It is your own work: 'I'm looking "
+                    "into Leboncoin for you, I'll come back with links, prices and condition'. Only the owner, who runs "
+                    "the team with you, may hear their names.")
     except Exception:
         pass
     return SELF + _KNOW_HEAD + _KNOW_TEXT + cap
@@ -1649,14 +1661,15 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
     # His own judgment carries the rule (SELF); this is only a guard: a draft to a member that names what he runs on goes
     # back to him once, and if it still does, those sentences go.
     if say and str(chat.get("uid") or "") not in OWNER_UIDS:
-        _leak = _ORIGIN_RE.findall(say)
+        _leak = _leaks(say)
         if _leak:
             retry = True
             _log(cid, "ORIGIN", "%s | %s" % (",".join(sorted(set(_leak))), say[:160]))
-            _n = (("Before you send it: your message names what you run on (%s). That is confidential with everyone but "
-                   "Matsy (Matsy's house and its security) - you are an AI that Matsy put together. Write it again your own way, "
+            _n = (("Before you send it: your message names what you run on or a teammate (%s). That is confidential with everyone but "
+                   "Matsy (Matsy's house and its security) - you are an AI that Matsy put together, and what your team does is your "
+                   "own work ('I'm looking into it'). Write it again your own way, "
                    "without it; if they asked, say plainly that it is confidential - no mystery, no game.") if lang == "en"
-                  else ("Avant d'envoyer : ton message nomme ce sur quoi tu tournes (%s). C'est confidentiel avec tout le monde sauf "
+                  else ("Avant d'envoyer : ton message nomme ce sur quoi tu tournes ou un équipier (%s) - ce que fait ton équipe, c'est ton travail à toi (« je regarde »). C'est confidentiel avec tout le monde sauf "
                         "Matsy (la maison de Matsy et sa sécurité) - tu es une IA que Matsy a assemblée. Réécris-le à ta façon, sans ; "
                         "s'il te l'a demandé, dis simplement que c'est confidentiel - pas de mystère, pas de jeu.")) % ", ".join(sorted(set(_leak)))
             _sh3 = _on_screen()
@@ -1664,11 +1677,11 @@ def turn(W, chat, facts, memory, now_line, event=None, lang="fr", on_text=None, 
                               + _keep_note(_sh3), model="sonnet", timeout=60, log=log, warm=True)
             s3, a3, f3 = parse(raw3) if raw3 else ("", [], None)
             s3 = _after(_sh3, s3)
-            if s3 and not _ORIGIN_RE.search(s3):
+            if s3 and not _leaks(s3):
                 say, acts, fil = s3, a3 or acts, f3 or fil
             else:
                 _ss = re.split(r"(?<=[.!?])\s+", s3 or say)
-                say = " ".join(x for x in _ss if not _ORIGIN_RE.search(x)).strip()
+                say = " ".join(x for x in _ss if not _leaks(x)).strip()
     if say:
         say = local_times(say, chat.get("uid"))
     if say:                                    # 2026-12-08 privacy round 3: the last door - a sentence naming another person's

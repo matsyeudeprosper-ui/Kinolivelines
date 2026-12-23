@@ -153,6 +153,9 @@ def side_of(r):
     return None
 
 
+_FB_HOUSE = "k" + __import__("hashlib").sha1(b"kino_fb:kinoverse").hexdigest()[:6]   # kino_fb._cid(HOUSE): Kino's own searches
+
+
 def _fb_items(now, fb=None):
     """2026-12-22 night (owner pt 1): what Muse found on Facebook enters the same matching as every other request. -> [profile].
     Only public facts Muse logged; his reading decides what each one is (a group note is read as not commercial)."""
@@ -184,6 +187,11 @@ def _fb_items(now, fb=None):
                     "who": str(th.get("where") or "")[:120], "text": txt[:900], "posted": t, "found": t,
                     "fresh": "hot" if age < 2 * 86400 else "warm" if age < 7 * 86400 else "", "lang": "",
                     "fp": pid(txt), "post_url": th.get("post_url") or ""})
+        cid = (eid.split("-") + ["", ""])[1]
+        if cid and cid != _FB_HOUSE:
+            # 12-23 (owner): Muse searched this for a MEMBER who wants customers - their mandate, handled with them in
+            # kino_fb (their own yes per prospect); never Kino's own sale, never another provider's
+            out[-1]["mandate"] = {"member": cid, "by": "Facebook search for that member"}
     return out
 
 
@@ -213,6 +221,9 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
         new.append({"id": pid(u), "src": "lead", "url": u, "side": sd, "where": r.get("where") or "", "who": r.get("who") or "",
                     "text": str(r.get("text") or "")[:900], "posted": r.get("posted"), "found": r.get("found"),
                     "fresh": r.get("fresh") or "", "lang": r.get("lang") or "", "fp": pid(str(r.get("text") or ""))})
+        if r.get("for_provider") and sd == "demand":       # 12-23 (owner): found FOR a provider - their mandate
+            new[-1]["mandate"] = {"provider": pid(str(r["for_provider"])), "url": str(r["for_provider"]),
+                                  "by": "teammate research for that provider"}
     for i, s in (suppliers or {}).items():
         if s.get("status") != "verified":
             continue
@@ -232,7 +243,7 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
             o = d["profiles"].get(x["id"])
             if o and o.get("fp") == x["fp"]:
                 o.update({k: x[k] for k in ("fresh", "posted") if x.get(k)})
-                for k in ("contact", "approach"):          # a re-verification can grant or withdraw the door
+                for k in ("contact", "approach", "mandate"):   # a re-verification can grant or withdraw the door
                     if k in x:
                         o[k] = x[k]
                 continue
@@ -427,6 +438,387 @@ def privacy_round(now, ask=None, path=None, post=None, pending_only=False):
     return done
 
 
+# ---------------------------------------------------------------- 12-23 (owner: "Kino is searching for external providers for
+# jobs he can perform himself" - the British catering site update, 100 GBP, his own direct job since 12-19, went to Dot as a
+# provider search and came back "margin too thin"). WHO DELIVERS is decided BEFORE any provider search, match or introduction,
+# in this order: himself -> himself with Muse / Dot -> outside, and then how he earns (an introduction, a referral commission,
+# managed delivery). His own earlier judgement of the same request (kino_income: genuine, his kind of work, he can do it) is a
+# fact and needs no new call; otherwise his model judges the meaning (any language, no word list). Whether he can REACH the
+# person is a separate question: no permitted door is never a reason to send the job outside.
+ROUTES = ("self", "team", "external", "none")
+MODELS = ("own_work", "matchmaking", "referral", "managed", "mandate", "none")
+ROUTE_BATCH = 6
+ROUTE_PER_ROUND = 4              # model calls a round
+OWN_PER_ROUND = 6                # requests turned into his own work per round
+OWN_RECHECK_S = 2 * 3600         # his own job waiting for a permitted door is looked at again (a door may have appeared)
+ROUTE_SYS = (
+    "You are Kino. You run a small digital studio and sell your OWN services first; matchmaking (connecting a customer with "
+    "an outside provider) is an additional business, never your first answer. For each numbered customer request decide WHO "
+    "DELIVERS, in this order: (1) \"self\": you can complete the whole job yourself - remotely, with your real capabilities "
+    "below, reliably, at a price this customer can pay that still leaves you a profit; (2) \"team\": you can, with Muse or Dot "
+    "doing a part their capabilities show (say which part); (3) \"external\": only when you and the team cannot deliver it "
+    "well (hands or presence on the spot, a licence, a skill or an access none of you has), when an outside provider would "
+    "clearly give THIS customer a better result (say what), or when your workload is full and a partner provider already "
+    "found for it can serve them well - finding customers for providers who need them is your second business, as valuable "
+    "as your own sales; (4) \"none\": nobody should take it (not a real job, not "
+    "something to sell). Contact is NOT part of this decision: whether and how you can reach the customer is decided "
+    "separately, and having no way to contact them is never a reason to choose external. Judge by the customer's value, "
+    "your capacity and a profit you can sustain. What a customer normally provides "
+    "(their content, editor access to their own site, their prices, their files) is ordinary work, not a blocker. Then how "
+    "you earn: self or team = \"own_work\"; for external choose \"matchmaking\" (a simple introduction, a small fee the "
+    "customer agrees), \"referral\" (the provider pays a commission agreed in writing) or \"managed\" (you sell the job, a "
+    "provider delivers, you stay responsible and keep an agreed margin - only when the job's value carries it).\n\n")
+ROUTE_ANSWER = (
+    "\n\nAnswer JSON only: {\"items\": [{\"n\": number, \"route\": \"self\"|\"team\"|\"external\"|\"none\", \"model\": "
+    "\"own_work\"|\"matchmaking\"|\"referral\"|\"managed\"|\"none\", \"service\": \"the [key] of your service you would sell, or "
+    "empty\", \"team_part\": \"what Muse or Dot would do, or empty\", \"price\": \"a fair price for this customer with its "
+    "currency, or empty\", \"better_outside\": \"for external: what an outside provider gives this customer that you cannot, "
+    "else empty\", \"why\": \"one line\"}]}")
+_RK = {"t": 0.0, "s": ""}
+
+
+def _route_know():
+    """his services + real capabilities + the team's documents (re-read at most every 10 min)"""
+    if time.time() - _RK["t"] > 600 or not _RK["s"]:
+        try:
+            import kino_catalogue as C
+            s = "YOUR SERVICES (what you sell and deliver now, reference prices you adapt):\n" + "\n".join(
+                "- %s [%s] %s" % (x["en"], x["key"], C._price(x)) for x in C.live()) + "\n" + C.capability_short()
+        except Exception:
+            s = "YOUR SERVICES: (catalogue unreadable - judge from what a small remote digital studio delivers)"
+        try:
+            import kino_delegate as DL
+            import kino_coordination as KCo
+            t = DL.team_line(DL.capabilities(KCo._bridge()), skills=False)
+        except Exception:
+            t = "(team documents unreadable)"
+        _RK.update(t=time.time(), s=s + "\n\nYOUR TEAM:\n" + t)
+    return _RK["s"]
+
+
+def _income_opps():
+    try:
+        import kino_income as KI
+        return json.load(open(KI.STORE, encoding="utf-8"))["opps"]
+    except Exception:
+        return {}
+
+
+def _own_judgement(o):
+    """kino_income's verdict on this same request -> 'can' (he can deliver it, profitably or not yet priced), 'loss' (he
+    can but it does not pay), 'blocked' (his own setup needs his owner), 'not' (not his work) or '' (no verdict)"""
+    if not o or str(((o.get("extra") or {}).get("klass")) or "").startswith(("match_", "own_")):
+        return ""
+    lj = o.get("lj") or {}
+    if not (lj.get("genuine") is True and str(lj.get("fit")) == "contract" and lj.get("can_do") is True
+            and str(lj.get("ai_ok") or "unknown").lower() != "no"):
+        return "not" if lj else ""
+    if str(lj.get("owner_needed") or "").strip():
+        return "blocked"
+    ce = o.get("cash_ev")
+    if isinstance(ce, dict) and ce.get("ev_usd") is not None and float(ce.get("ev_usd") or 0) <= 0:
+        return "loss"
+    return "can"                       # no door yet is NOT a verdict on delivery (owner 12-23)
+
+
+def _route_facts(p, opps):
+    o = (opps or {}).get(_opp_id(p.get("url")))
+    if _own_judgement(o) == "can":
+        ex, lj = o.get("extra") or {}, o.get("lj") or {}
+        return {"route": "self", "model": "own_work", "service": ex.get("service") or lj.get("kind") or "",
+                "team_part": "", "price": "", "better_outside": "",
+                "why": "his own judgement of this request: he can deliver it himself - %s" % str(lj.get("why") or "")[:150],
+                "by": "fact"}
+    return None
+
+
+def _prior(p, opps, partners=0):
+    """what he already judged about this same request, for the model"""
+    o = (opps or {}).get(_opp_id(p.get("url")))
+    pt = (" [partner providers already found for it: %d]" % partners) if partners else ""
+    if not o:
+        return pt
+    w = o.get("was") or {}
+    if str(((o.get("extra") or {}).get("klass")) or "").startswith("match_"):
+        return pt + ((" [earlier: as his own job it stopped at '%s' (%s); it was then queued as an introduction]"
+                      % (w.get("status") or "?", str(w.get("why") or "")[:120])) if w else "")
+    lj = o.get("lj") or {}
+    return pt + (" [your earlier judgement of this request: can do %s, owner needed '%s', %s]" % (
+        lj.get("can_do"), str(lj.get("owner_needed") or "")[:100], str(lj.get("why") or "")[:120]) if lj else "")
+
+
+def outside_ok(p):
+    """a request may go to outside providers (matching, provider search, research, an introduction) only when his route
+    decision says the job is for an outside provider. Providers' own profiles are not concerned."""
+    if (p or {}).get("side") != "demand":
+        return True
+    return ((p or {}).get("route") or {}).get("route") == "external"
+
+
+def route_round(now, ask=None, path=None, opps=None, know=None, pending_only=False):
+    """open requests without a route decision (or whose words changed) -> self / team / external / none. -> {profile: route}"""
+    d = load(path)
+    if opps is None:
+        opps = {} if path else _income_opps()
+    busy = {x for m in d["matches"].values() if not m.get("cancelled") for x in (m.get("demand"),)}
+    todo = sorted([p for p in d["profiles"].values() if p.get("side") == "demand" and p.get("state") == "open"
+                   and p.get("privacy") == "ok" and not p.get("closed")
+                   and ((p.get("route") or {}).get("fp") != p.get("fp")
+                        or bool(p.get("mandate")) != ((p.get("route") or {}).get("by") == "mandate"))],
+                  key=lambda p: (p["id"] not in busy and not p.get("asked"), FRESH_RANK.get(p.get("fresh") or "", 3),
+                                 -float(p.get("posted") or p.get("found") or 0)))
+    got, rest = {}, []
+    for p in todo:
+        if p.get("mandate"):                           # 12-23 (owner): a provider's or member's mandate is theirs
+            mt = p["mandate"]
+            got[p["id"]] = {"route": "external", "model": "mandate", "service": "", "team_part": "", "price": "",
+                            "better_outside": "", "by": "mandate",
+                            "why": "found for %s under their mandate (%s) - never his own sale, never another provider's"
+                                   % ("a member" if mt.get("member") else "a provider", mt.get("by") or "")}
+            continue
+        f_ = _route_facts(p, opps)
+        if f_:
+            got[p["id"]] = f_
+        else:
+            rest.append(p)
+    if pending_only:                                   # the day share is tight: people already in play first
+        rest = [p for p in rest if p["id"] in busy or p.get("asked")]
+    if rest and not (path and ask is None):            # a test store never calls the real model
+        know = know if know is not None else _route_know()
+        own_open = sum(1 for o in (opps or {}).values() if o.get("status") in ("lead_act", "applied", "answered", "won")
+                       and not str(((o.get("extra") or {}).get("klass")) or "").startswith("match_"))
+        know += "\n\nYOUR CURRENT WORKLOAD: %d open jobs of your own (offers out or work running)." % own_open
+        pf = {}
+        for m in d["matches"].values():
+            if not m.get("cancelled") and m.get("fit") in ("good", "strong"):
+                pf.setdefault(m.get("demand"), set()).add(m.get("supply"))
+        for i in range(0, min(len(rest), ROUTE_BATCH * ROUTE_PER_ROUND), ROUTE_BATCH):
+            if _calls_left(load(path), now) <= 0:
+                break
+            part = rest[i:i + ROUTE_BATCH]
+            user = "\n\n".join("%d. %s%s" % (n, _line(p), _prior(p, opps, len(pf.get(p["id"]) or ())))
+                                 for n, p in enumerate(part, 1))
+            _spend(1, now, path)
+            t0 = time.time()
+            try:
+                res = (ask or _ask)(ROUTE_SYS + know + ROUTE_ANSWER, user)
+            except Exception as e:
+                _log("ROUTE failed: %s" % str(e)[:150])
+                res = None
+            if not res and ask is None and _refused(t0):
+                _spend(-1, now, path)
+                _log("ROUTE waits: the hourly quota said no; next round")
+                break
+            items = {int(x.get("n") or 0): x for x in ((res or {}).get("items") or []) if isinstance(x, dict)}
+            for n, p in enumerate(part, 1):
+                x = items.get(n)
+                if not x or x.get("route") not in ROUTES:
+                    continue
+                md = x.get("model") if x.get("model") in MODELS else ("own_work" if x["route"] in ("self", "team") else "none")
+                if x["route"] in ("self", "team"):
+                    md = "own_work"
+                elif x["route"] == "external" and md in ("own_work", "none"):
+                    md = "matchmaking"
+                got[p["id"]] = {"route": x["route"], "model": md, "service": str(x.get("service") or "").strip("[] ")[:40],
+                                "team_part": str(x.get("team_part") or "")[:200], "price": str(x.get("price") or "")[:60],
+                                "better_outside": str(x.get("better_outside") or "")[:200],
+                                "why": str(x.get("why") or "")[:240], "by": "judgement"}
+    if not got:
+        return {}
+
+    def f(dd):
+        for k, r in got.items():
+            o = dd["profiles"].get(k)
+            if o:
+                o["route"] = dict(r, t=now, fp=o.get("fp"))
+    _mut(f, path)
+    for k, r in got.items():
+        _log("ROUTE %s -> %s / %s (%s): %s" % (k, r["route"], r["model"], r["by"], r["why"][:140]))
+    return got
+
+
+OWN_NOTE = ("OWN WORK - you deliver this yourself (owner 12-23: sell your own services first; an outside provider only when "
+            "you and your team cannot deliver it well). Your decision: %s%s%s If their budget or details are not known yet, a "
+            "simple honest first conversation: what they need, by when, what they can spend - then your quote for what you "
+            "really deliver. No introduction to anyone else.")
+
+
+def own_round(now, path=None, leads=None, opps=None, to_income=None, post=None, cancel=None):
+    """requests HE delivers (route self / team) leave matchmaking: unsent matches for them are cancelled (kept, marked own),
+    an unsent introduction already queued for that person becomes his own offer, a request with no item yet becomes one when
+    it is still open and a permitted door exists (the same eligibility and door as any first contact) - else it waits for a
+    door and is NOT outsourced. A provider search a teammate still holds for it is withdrawn. -> profile ids handled"""
+    d = load(path)
+    P = d["profiles"]
+    mine = [p for p in P.values() if p.get("side") == "demand" and p.get("state") == "open"
+            and (p.get("route") or {}).get("route") in ("self", "team", "none")
+            and ((p.get("route") or {}).get("handled_fp") != p.get("fp")
+                 or (str((p.get("route") or {}).get("state") or "").startswith("his own job - waiting")
+                     and now - float((p.get("route") or {}).get("state_t") or 0) >= OWN_RECHECK_S))]
+    if not mine:
+        return []
+    if opps is None:
+        opps = {} if path else _income_opps()
+    if leads is None:
+        if path:
+            leads = {}                         # a test store never reads the live lead book
+        else:
+            import kino_demand as KD
+            leads = KD._j(None).get("leads") or {}
+    out, mupd, pupd, conv, stop, wd, said = [], {}, {}, [], [], [], set()
+    for p in mine[:OWN_PER_ROUND * 3]:
+        r = p["route"]
+        own = r["route"] in ("self", "team")
+        why = ("Kino delivers this himself (%s): %s" % (r["route"], r.get("why") or "")) if own else \
+            "nobody should take this request: %s" % (r.get("why") or "")
+        sent, commented = False, ""
+        for m in d["matches"].values():
+            if m.get("demand") != p["id"]:
+                continue
+            if m.get("sent") or m.get("pursued"):
+                # the CUSTOMER is in a conversation only when they replied or a letter went to them; a provider written
+                # about the job, or a public comment they never answered, does not stop his own offer
+                ast = str(((opps or {}).get(m.get("agenda") or "") or {}).get("status") or "")
+                if m.get("to") == "customer" and (m.get("replied") or ast not in ("", "lead_act", "lead_hold_match", "lead_skip")):
+                    sent = True
+                elif m.get("to") == "customer":
+                    commented = commented or "yes"
+                if not m.get("own_after"):
+                    mupd[m["id"]] = {"own_after": {"t": now, "why": why[:200]}}
+                continue
+            if not m.get("cancelled"):
+                mupd[m["id"]] = {"cancelled": {"t": now, "why": why[:200], "own": own}}
+        oid = _opp_id(p["url"])
+        o = (opps or {}).get(oid)
+        st = str((o or {}).get("status") or "")
+        is_match = bool(o) and str(((o.get("extra") or {}).get("klass")) or "").startswith("match_")
+        state = ""
+        if is_match and st in ("lead_act", "lead_hold_match") and not sent:
+            stop.append((oid, why))            # the introduction never goes, whatever happens next
+            state = "queued introduction cancelled"
+        if own and not sent and (not o or is_match) and p.get("src") == "lead" and len(conv) < OWN_PER_ROUND:
+            conv.append(p)
+            state = "own offer"
+        elif own and o and not is_match:
+            state = "already his own job (%s)" % st
+        if commented:
+            said.add(p["id"])
+        a = p.get("asked") or {}
+        if own and a.get("msg") and a.get("to") and not a.get("withdrawn") and not any(
+                x.get("msg") == a["msg"] and x.get("answered") for x in d["asks"].values()):
+            wd.append(p)
+        if own and not state and sent:
+            state = "his own job - the customer is already in a conversation with him (no second offer)"
+        elif own and not state and (not o or is_match) and p.get("src") == "lead":
+            continue                           # his own offer did not fit in this round: next round
+        pupd[p["id"]] = state or ("his own job" if own else "nobody takes it")
+        out.append(p["id"])
+    made = {}
+    for p in conv:
+        ok, w = eligible(p, leads, now)
+        dr = door(p, leads) if ok is True else None
+        if ok is not True or not dr:
+            pupd[p["id"]] = "his own job - waiting for %s (not outsourced)" % ("a permitted door" if ok is True else
+                                                                             "an open, eligible request: %s" % (w or "not checked"))
+            oid = _opp_id(p["url"])
+            if str((((opps or {}).get(oid) or {}).get("extra") or {}).get("klass") or "").startswith("match_"):
+                stop.append((oid, "Kino delivers this himself; no permitted door for his own offer yet"))
+            continue
+        ch, contact, dnote = dr
+        r, tr = p["route"], p.get("read") or {}
+        note = OWN_NOTE % (r.get("why") or "", (" Team part: %s." % r["team_part"]) if r.get("team_part") else "",
+                           (" Price idea: %s." % r["price"]) if r.get("price") else "")
+        if p["id"] in said:
+            note += (" You already left them a public comment offering to introduce someone, and they have not answered. "
+                     "Write at most once more, honestly: you can do this job yourself. If they do not answer, leave it.")
+        q = {"src": "own", "where": p.get("where") or "", "text": p.get("text") or "", "who": p.get("who") or "",
+             "posted": p.get("posted"), "fresh": p.get("fresh") or "", "lang": p.get("lang") or "",
+             "country": tr.get("country") or "", "currency": tr.get("currency") or "", "url": p["url"],
+             "title": "Own work: %s (%s)" % (tr.get("service") or "?", _place(p)), "channel": ch, "contact": contact}
+        svc = r.get("service") or ""
+        try:
+            import kino_catalogue as C
+            if not C.get(svc):
+                svc = "custom"
+        except Exception:
+            svc = svc or "custom"
+        v = {"level": "pay", "buyer": "person", "service": svc, "budget_stated": float(tr.get("amount") or 0),
+             "budget_currency": tr.get("currency") or "", "intent": "hire", "can_pay": "unknown", "owner_needed": "",
+             "minutes": None, "why": note + (" " + dnote if dnote else ""), "_klass": "own_" + r["route"],
+             "_replace_match": True}
+        try:
+            if to_income:
+                oid, st, ev = to_income(q, v, now)
+            else:
+                import kino_demand as KD
+                oid, st, ev = KD._to_income(q, v, now)
+        except Exception as e:
+            _log("OWN %s failed: %s" % (p["id"], str(e)[:150]))
+            continue
+        if to_income is None:
+            kl = str(((_income_opps().get(oid) or {}).get("extra") or {}).get("klass") or "")
+            if not kl.startswith("own_"):              # the running app's lead store does not take it yet (before restart)
+                pupd[p["id"]] = "his own job - waiting for the app update to put his own offer on the agenda"
+                continue
+        made[p["id"]] = (oid, st)
+        pupd[p["id"]] = "own offer on his agenda (%s)" % st
+        _log("OWN %s -> his own offer %s via %s (%s)" % (p["id"], (tr.get("service") or "")[:60], ch, st))
+    if stop:
+        if cancel:
+            cancel(stop)
+        elif not path:
+            import kino_income as KI
+
+            def g(dd):
+                for oid, why in stop:
+                    oo = dd["opps"].get(oid)
+                    if oo and oo.get("status") in ("lead_act", "lead_hold_match") and \
+                            str(((oo.get("extra") or {}).get("klass")) or "").startswith("match_"):
+                        oo["status"] = "lead_skip"
+                        oo.setdefault("extra", {})["skip_why"] = "matchmaking %s: %s" % (
+                            time.strftime("%m-%d %H:%M", time.gmtime(now)), why[:200])
+            KI._mut(g)
+    gone = []
+    for p in wd:
+        a = p["asked"]
+        try:
+            (post or _withdraw_own)(a["to"], a["msg"], p, now)
+            gone.append(p["id"])
+        except Exception as e:
+            _log("OWN withdraw %s failed: %s" % (a.get("msg"), str(e)[:120]))
+
+    def f(dd):
+        for k, x in mupd.items():
+            if k in dd["matches"]:
+                dd["matches"][k].update(x)
+        for k in gone:
+            o = dd["profiles"].get(k)
+            if o and o.get("asked"):
+                o["asked"]["withdrawn"] = now
+        for k, s in pupd.items():
+            o = dd["profiles"].get(k)
+            if o and o.get("route"):
+                o["route"].update(state=s, state_t=now, handled_fp=o.get("fp"))
+    _mut(f, path)
+    for k, x in mupd.items():
+        if x.get("cancelled"):
+            _log("CANCEL %s: %s" % (k, x["cancelled"]["why"][:160]))
+    return out
+
+
+def _withdraw_own(to, msg_id, p, now):
+    """tell the teammate to stop a provider search for a job Kino delivers himself"""
+    import kino_coordination as KCo
+    m = KCo.new_msg(to, "correction", "NO PROVIDER NEEDED - " + str((p.get("read") or {}).get("service") or "")[:70],
+                    "I withdraw my provider search %s. I can deliver this job myself (%s), so please do not look for "
+                    "outside providers for it and do not contact anyone about it." % (
+                        msg_id, str((p.get("route") or {}).get("why") or "")[:200]),
+                    lead_id=p.get("id"), priority="normal", reply_to=msg_id, now=now)
+    rel = KCo.write_files([m])
+    if not KCo.commit_push(rel, "coordination: kino withdraws a provider search (he does the job himself)"):
+        raise RuntimeError("push failed")
+
+
 def _withdraw(to, msg_id, o, now):
     """tell the teammate to drop a research request he sent for a request he now refuses"""
     import kino_coordination as KCo
@@ -512,7 +904,9 @@ def match_round(now, ask=None, path=None):
     """open profiles not matched yet (or whose other side grew) -> his matching; -> list of (profile id, result)"""
     d = load(path)
     P = d["profiles"]
-    opn = [p for p in P.values() if p.get("state") == "open" and p.get("privacy") == "ok"]   # 12-23 (owner pt 6)
+    opn = [p for p in P.values() if p.get("state") == "open" and p.get("privacy") == "ok"   # 12-23 (owner pt 6)
+           and outside_ok(p)              # 12-23 (owner): only requests his route decision sends outside are matched
+           and not (p.get("mandate") or {}).get("member")]   # a member's Facebook customers are handled with that member
     by_side = {"demand": [p for p in opn if p["side"] == "demand"], "supply": [p for p in opn if p["side"] == "supply"]}
 
     def due(p):
@@ -844,6 +1238,11 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
             return False
         if P[m["demand"]].get("privacy") != "ok" or P[m["supply"]].get("privacy") != "ok":
             return False                                   # 12-23 (owner pt 6): both sides checked before any offer
+        if not outside_ok(P[m["demand"]]):
+            return False                                   # 12-23 (owner): his own job (or not decided yet) - no introduction
+        mt = P[m["demand"]].get("mandate") or {}
+        if mt.get("member") or (mt.get("provider") and m.get("supply") != mt["provider"]):
+            return False                                   # 12-23 (owner): a mandated customer goes to their provider only
         if not m.get("skip"):
             return True
         if m.get("alt_of"):          # 12-23 (owner pt 1): an alternative comes back only when the introduction it stood behind ended
@@ -917,6 +1316,10 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
                     ev.get("experience") or "not shown", m.get("earn") or "to decide", FEE_RULE, dnote))
         if budget_unknown:
             note = FIRST_CONTACT_NOTE + " " + note
+        rt = dem.get("route") or {}
+        if rt.get("model"):                                # 12-23 (owner): how he earns was chosen with the route
+            note += " Who delivers: an outside provider (%s). How you earn: %s." % (
+                rt.get("better_outside") or rt.get("why") or "the team cannot deliver it well", rt["model"])
         p = {"src": "match", "where": t.get("where") if t.get("src") == "lead" else "registry", "text": t.get("text") or "",
              "who": t.get("who") or "", "posted": t.get("posted"), "fresh": t.get("fresh") or "", "lang": t.get("lang") or "",
              "country": tr.get("country") or "", "currency": tr.get("currency") or "", "url": t["url"],
@@ -1081,6 +1484,9 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
         lm = p.get("last_match") or {}
         if p.get("state") != "open" or lm.get("n") or p.get("closed") or p.get("privacy") != "ok":   # 12-23: checked first
             continue
+        if not outside_ok(p) or p.get("mandate"):
+            continue                                       # 12-23 (owner): his own job is never searched for; a mandated
+                                                           # customer already has their provider
         a0 = p.get("asked") or {}
         if a0:
             # owner pt 3: asked before -> again only when circumstances changed (new words, a place now known), the last
@@ -1303,6 +1709,8 @@ def send_block(url=None, addr=None, now=None, path=None, leads=None):
     for m in list(d["matches"].values()) + _ret:
         if not m.get("offered") or m.get("replied"):
             continue
+        if (m.get("cancelled") or {}).get("own"):
+            continue                                       # 12-23: he does that job himself - his own offer has its own gates
         t = P.get(m["demand"] if m.get("to") == "customer" else m["supply"]) or {}
         if url and t.get("url") == url:
             rel.append((m, t))
@@ -1593,6 +2001,12 @@ def scoreboard(path=None, now=None):
             "deals_confirmed": sum(1 for m in M if m.get("deal")),
             "settled": sum(1 for m in M if m.get("settled")), "revenue_received": rev,
             "waiting_skips": sum(1 for m in M if m.get("skip") and not m.get("skip_final") and not m.get("offered")),
+            # 12-23 (owner): who delivers - his own jobs vs requests sent outside vs not decided yet
+            "own_jobs": sum(1 for p in P if p.get("side") == "demand" and p.get("state") == "open"
+                            and (p.get("route") or {}).get("route") in ("self", "team")),
+            "outside_jobs": sum(1 for p in P if p.get("side") == "demand" and p.get("state") == "open"
+                                and (p.get("route") or {}).get("route") == "external"),
+            "route_pending": sum(1 for p in P if p.get("side") == "demand" and p.get("state") == "open" and not p.get("route")),
             "research_asks": len(d["asks"]), "research_answered": sum(1 for a in d["asks"].values() if a.get("answered")),
             "calls_today": int(d["calls"].get(_day(now)) or 0)}
 
@@ -1709,7 +2123,7 @@ def hunt_round(now, path=None, ask=None, search=None, add=None, leads=None):
     for p in d["profiles"].values():
         h = p.get("hunt") or {}
         if p["side"] != "demand" or p.get("state") != "open" or p.get("closed") or not p.get("matched_at") \
-                or p.get("privacy") != "ok":                    # 12-23 (owner pt 6): never search providers before the check
+                or p.get("privacy") != "ok" or not outside_ok(p) or p.get("mandate"):   # 12-23: check + route + mandate
             continue
         if (p.get("last_match") or {}).get("n") or (p.get("fresh") or "") not in ("hot", "warm", "warm_ext"):
             continue
@@ -1798,6 +2212,9 @@ def round_(now=None, ask=None, path=None):
         _tight = bool(path is None and ask is None and _share_tight())
         # 12-23 (owner pt 6): before anything goes out; (pt 5) with the share tight, only people in business already moving
         R["privacy"] = privacy_round(now, ask, path, pending_only=_tight)
+        # 12-23 (owner: "first determine whether Kino can complete the job himself"): who delivers, before any outside step
+        R["routed"] = len(route_round(now, ask, path, pending_only=_tight))
+        R["own"] = len(own_round(now, path))
         # 12-23 (owner: "prioritise actionable communications over discovering additional profiles when qualified
         # opportunities are already waiting"): matches already found are checked and put on his agenda FIRST, then the
         # provider search for real requests, and only then reading / matching new profiles
@@ -1899,10 +2316,15 @@ def wake(now=None, path=None, run=None):
             except Exception as e:
                 _log("funnel: %s" % str(e)[:150])
             try:
-                rel = publish(now=now)
+                rel = [x for x in (publish(now=now),) if x]
+                try:                                   # 12-23 owner: the unique-person funnel (real money, Whop) beside it
+                    import kino_funnel as KF
+                    rel += [x for x in (KF.write(now=now),) if x]
+                except Exception as e:
+                    _log("funnel publish: %s" % str(e)[:150])
                 if rel:
                     import kino_coordination as KCo
-                    KCo.commit_push([rel], "radar: kino matchmaking scoreboard")
+                    KCo.commit_push(rel, "radar: kino matchmaking scoreboard + unique-person funnel")
             except Exception as e:
                 _log("publish: %s" % str(e)[:150])
     return why

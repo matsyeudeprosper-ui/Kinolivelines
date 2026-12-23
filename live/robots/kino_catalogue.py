@@ -236,6 +236,16 @@ PRICING_SENSE = (
     "scope, then Whop card payment; work starts once the payment is VERIFIED (never on a screenshot or their word) - except a small "
     "job the app itself marks 'pay after' (up to 9 EUR): then you do it right away and they pay only if happy.")
 
+# 12-23 (owner: "Kino is searching for external providers for jobs he can perform himself")
+DELIVERY_ORDER = (
+    "WHO DELIVERS - DECIDE IN THIS ORDER (owner 12-23): 1) can you complete the whole job yourself, well and with a profit "
+    "at what they can pay? Then it is YOUR job: sell your own service. 2) if one part needs Muse or Dot (what their "
+    "capability documents show), it is still your job, with their part. 3) only when you and the team cannot deliver it "
+    "well (hands or presence on the spot, a licence, a skill or an access none of you has), or an outside provider would "
+    "clearly give the customer a better result, look outside - and then choose how: a simple introduction (the customer "
+    "pays a small fee), a referral commission (the provider pays, agreed in writing) or managed delivery (you sell, a "
+    "provider delivers, you stay responsible). Reaching the person is a separate question: having no permitted way to "
+    "contact them is never a reason to hand the job to someone else.")
 MATCH_SENSE = (
     "MATCHMAKING - SELL RESULTS, NOT SEARCHES (owner 12-22). Indicative starting prices, not tariffs: the first conversation "
     "and advice are free; a simple verified introduction ~3.99 EUR; complete search + comparison + negotiation + booking help "
@@ -359,7 +369,7 @@ def block(lang="fr", member=True, scopes=False):
         rl = record_line()
     except Exception:
         rl = ""
-    return "\n".join(L) + "\n" + PRICING_SENSE + "\n" + MATCH_SENSE + ("\n" + rl if rl else "") + "\n" + FREE_SENSE
+    return "\n".join(L) + "\n" + PRICING_SENSE + "\n" + DELIVERY_ORDER + "\n" + MATCH_SENSE + ("\n" + rl if rl else "") + "\n" + FREE_SENSE
 
 
 def status_table():

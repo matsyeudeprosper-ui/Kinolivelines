@@ -665,6 +665,16 @@ def _to_income(p, v, now):
             d["opps"][oid] = o
             if st == "lead_act":
                 KI._bump(d, "leads_act")
+        elif v.get("_replace_match") and str(((ex.get("extra") or {}).get("klass")) or "").startswith("match_") \
+                and ex.get("status") in ("lead_act", "lead_hold_match", "lead_skip"):
+            # 12-23 (owner: "Kino should sell his own capabilities first"): an introduction never sent for a job he delivers
+            # himself becomes his own offer (the same person, door and money check)
+            o["first"] = ex.get("first") or now
+            o["was"] = {"status": ex.get("status"), "why": "queued as an introduction: " + str(ex.get("why") or "")[:150],
+                        "at": now}
+            d["opps"][oid] = o
+            if st == "lead_act":
+                KI._bump(d, "leads_act")
         else:
             got[0] = ex.get("status")
     KI._mut(f)
@@ -777,6 +787,8 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             recs[p["url"]].update(radar_by=p["radar_by"], radar_url=p.get("radar_url") or p["url"],
                                   radar_evidence=p.get("radar_evidence") or {}, source_check=p.get("source_check") or {},
                                   radar_fp=p.get("radar_fp"))
+        if p.get("for_provider"):                          # 12-23 (owner): found FOR a provider - their mandate travels with it
+            recs[p["url"]]["for_provider"] = p["for_provider"]
     if qv is None:
         _log("ROUND qualify got no answer - %d maybes kept unjudged" % len(maybe))
         R["note"] = "qualify refused"
@@ -841,6 +853,11 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                            "or agree nothing before it is clear. " + str(v.get("why") or "")
             if tag == "radar" and not RADAR_OUTREACH:
                 ok = False                                 # a radar lead: his verdict is kept, nobody is contacted
+            if p.get("for_provider"):
+                # 12-23 (owner: "whenever Kino is hunting on behalf of an existing provider, he must respect that commercial
+                # mandate and never divert their opportunities to himself"): never his own sale - matchmaking, for them only
+                ok = False
+                rec["mandate_for"] = p["for_provider"]
             rec["qualified"] = bool(ok)                    # qualified = may reach his agenda (kino_friends.first reads it)
             if ok:
                 R["qualified"] += 1

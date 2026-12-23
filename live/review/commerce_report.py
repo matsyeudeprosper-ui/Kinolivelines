@@ -15,6 +15,11 @@ try:                                              # the matchmaking side, for on
     f["matchmaking"] = KM.funnel()
 except Exception as e:
     f["matchmaking"] = {"error": str(e)[:120]}
+try:                                              # 12-23 owner: unique people + real money (Whop included)
+    import kino_funnel as KF
+    f["unique_people"] = KF.build()
+except Exception as e:
+    f["unique_people"] = {"error": str(e)[:120]}
 if a.json:
     print(json.dumps(f, ensure_ascii=False, indent=1))
     sys.exit(0)
@@ -24,6 +29,14 @@ if pe:                                            # 12-23 (owner pt 7): people a
           % (pe["contacted"], pe["responded"], pe["introduced"], pe["booked"], pe["paid"], pe["earned"] or "nothing yet"))
     print("  in play: %d customers, %d providers (potential pairs: %d)" % (pe["customers_in_play"], pe["providers_in_play"],
                                                                         pe["potential_pairs"]))
+u = f.get("unique_people") or {}
+if "messaged" in u:
+    money = ", ".join("%.2f %s" % (v, c) for c, v in u["money_received"].items()) or "nothing yet"
+    print("UNIQUE PEOPLE: messaged %d (own offer %d, introduction %d) | replied %d | served %d | verified bookings %d"
+          % (u["messaged"], u["messaged_own_offer"], u["messaged_introduction"], u["replied"], u["served"],
+             u["verified_bookings"]))
+    print("MONEY RECEIVED (real, Whop production + paid deals): %s | owner tests apart: %s | potential pairs: %d"
+          % (money, ", ".join("%.2f %s" % (v, c) for c, v in u["owner_tests"].items()) or "none", u["potential_pairs"]))
 pct = lambda x: "-" if x is None else "%d%%" % round(100 * x)
 print("People in a sale (last %d days): %d | they wrote back: %d | quoted: %d | agreed: %d | paid: %d | repeat: %d | said no: %d"
       % (a.days, f["people"], f["conversations"], f["quoted"], f["agreed"], f["paid"], f["repeat"], f["declined"]))

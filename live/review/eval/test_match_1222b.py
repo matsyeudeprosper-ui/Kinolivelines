@@ -18,6 +18,8 @@ sys.modules["robot_warm"] = _W
 
 import kino_match as M
 M.STORE = os.path.join(tempfile.mkdtemp(), "never_live.json")   # 12-23: a call that forgets its path must never reach the live store
+_oo = M.outside_ok   # 12-23: these tests cover OUTSIDE matching - an undecided request counts as outside here (test_route_1223 covers the route gate)
+M.outside_ok = lambda p: _oo(p) or not (p or {}).get("route")
 import kino_friends as KF
 import kino_online as KO
 

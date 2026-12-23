@@ -399,10 +399,19 @@ def submit(repo, spec, caps, now=None, path=None, fit=None):
     -> {"job": .., "rel": path or None, "to", "why"} ; a "local" job waits in his own queue (run_local), never blocks"""
     now = now or time.time()
     tt = str(spec.get("task_type") or "").strip().lower()
+    want = str(spec.get("to") or "best").strip().lower()
+    # 2026-12-23 (owner screenshots: "#equipe muse | ..." 12-19 and twice 12-22 -> "nobody available can do muse", while he
+    # told the person he had asked her): a teammate's NAME where the type goes means "this teammate" - the type is then read
+    # from his brief against that teammate's own list (a model reading, never a word list)
+    if tt in caps and tt not in (ME,) + CHAT_NOT and not caps[tt].get("why_not") and str(spec.get("brief") or "").strip():
+        nm, tt = tt, pick_type(caps[tt], spec.get("brief"), fit)
+        if not tt:
+            return {"to": None, "why": "could not tell which of %s's task types fits this brief" % nm}
+        want = nm
+        _log("NAMED %s -> type %s" % (nm, tt))
     if not TYPE_RE.match(tt) or not str(spec.get("brief") or "").strip():
         return {"to": None, "why": "a job needs a task type and a brief"}
     st = _load(path)
-    want = str(spec.get("to") or "best").strip().lower()
     if want == "local":
         r = {"to": "local", "why": "his choice"} if tt in LOCAL else route(tt, caps, st, now, None, spec.get("deadline_hours"))
     else:
@@ -454,6 +463,22 @@ FIT_SYS = ("You check one job against a teammate's OWN rules before it is sent, 
 
 
 FIT_ASK = None          # tests: a scripted reader
+
+PICK_SYS = ("A teammate was asked for by name. From the teammate's own list of task types, pick the ONE type that fits the "
+            "task best. Answer JSON only: {\"type\": \"<one type from the list, exactly>\"}")
+
+
+def pick_type(c, brief, ask=None):
+    """-> one of this teammate's task types for the brief, or "" (a failed reading never invents a type)"""
+    types = [t["type"] for t in c.get("task_types") or []]
+    if len(types) == 1:
+        return types[0]
+    try:
+        r = (ask or FIT_ASK or _fit_ask)(PICK_SYS, "TASK TYPES: %s\n\nTASK: %s" % (", ".join(types), str(brief)[:800]))
+    except Exception:
+        r = None
+    t = str((r or {}).get("type") or "").strip().lower()
+    return t if t in types else ""
 
 
 def _fit_ask(system, user):
@@ -948,7 +973,8 @@ CHAT_NOT = ("claude",)            # the engineer's documented work (code changes
 OWNER_SAYS = {
     "muse": "the owner says: Muse searches WITH HER OWN LOGGED-IN ACCOUNTS - Leboncoin, AlloVoisins, Yoojo, Facebook groups "
             "and Marketplace - and any other search that needs a login: ask her (supplier_search, lead_research, "
-            "price_check or social_public_search, and say which site) instead of saying a site is closed to you",
+            "price_check or social_public_search, and say which site) instead of saying a site is closed to you. On Facebook "
+            "she can ADD a group comment but never edit or delete one (owner 12-23): the words must be final before she posts",
 }
 TEAM_HABIT = ("Your team is yours to use (owner 12-22): before you say you cannot, or start a long search alone, check what "
               "each one can do here and hand it to whoever does it better or faster - a site behind a login, a live lookup, "

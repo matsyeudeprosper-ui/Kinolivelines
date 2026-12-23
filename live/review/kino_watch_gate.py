@@ -94,6 +94,17 @@ try:
 except Exception:
     pass
 
+# 2c. 12-23 (owner: "automatic backups and recovery checks"): the hourly backup found a book that vanished or lost records,
+# or the backup itself stopped (no check for 3 h)
+try:
+    _al = json.load(open(os.path.join(ROB, "kino_backup_alarm.json"), encoding="utf-8"))
+    if _al.get("problems") and float(_al.get("t") or 0) > since:
+        why.append("BACKUP ALARM: " + "; ".join("%s %s" % (x["book"], x["what"]) for x in _al["problems"][:4]))
+    if now - float(_al.get("t") or 0) > 3 * 3600:
+        why.append("backup check silent for %.0f h" % ((now - float(_al.get("t") or 0)) / 3600))
+except Exception:
+    why.append("backup alarm file unreadable")
+
 # 3. the heartbeat: a long silence is looked at too
 if now - since >= HEARTBEAT_H * 3600:
     why.append("%.1f h since the last look" % ((now - since) / 3600))
