@@ -42,7 +42,7 @@ def main():
     other = []
     for p in new:
         try:
-            m = json.load(open(os.path.join(repo, p), encoding="utf-8"))
+            m = KC.norm(json.load(open(os.path.join(repo, p), encoding="utf-8")))   # 12-23: "to" as one name was read as letters
             if not ({KC.ME, "all"} & set(m.get("to") or [])):
                 other.append(m.get("id") or os.path.basename(p)[:-5])
         except Exception:

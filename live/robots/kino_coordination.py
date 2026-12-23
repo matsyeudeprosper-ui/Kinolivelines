@@ -139,6 +139,12 @@ def _stale_lock(repo=None):
         return False
 
 
+# 12-23 (owner pt 1: Muse's 10:26 hair demand never reached him): run from the windowless task (pythonw), git's https
+# helper hung 60 s on EVERY fetch since 12-19 - it waits for a console that does not exist. Started with no window it
+# takes 2.5 s (measured under pythonw: plain = timeout, CREATE_NO_WINDOW = rc 0 in 2.5 s).
+NO_WINDOW = {"creationflags": 0x08000000, "stdin": subprocess.DEVNULL} if os.name == "nt" else {}
+
+
 def _git(*a, timeout=60, repo=None):
     r = None
     _stale_lock(repo)
@@ -150,7 +156,7 @@ def _git(*a, timeout=60, repo=None):
             time.sleep(3 * i)
         try:
             r = subprocess.run(["git", "-C", repo or _bridge()] + list(IDENT) + list(a), capture_output=True, text=True,
-                               timeout=timeout)
+                               timeout=timeout, **NO_WINDOW)
         except subprocess.TimeoutExpired:
             # 12-20: fetches hung 60 s three times in 25 min while a fresh one took 1.5 s - a stuck connection, not the
             # network. The network verbs get one fresh try; anything else (and a second hang) fails the round as before.
@@ -158,7 +164,7 @@ def _git(*a, timeout=60, repo=None):
                 raise
             _log("git %s hung %ds - one fresh try" % (a[0], timeout))
             r = subprocess.run(["git", "-C", repo or _bridge()] + list(IDENT) + list(a), capture_output=True, text=True,
-                               timeout=timeout)
+                               timeout=timeout, **NO_WINDOW)
         if r.returncode == 0:
             break
     return r
@@ -203,6 +209,22 @@ def new_msg(to, type_, subject, body, lead_id=None, evidence=None, priority="nor
             "reply_to": reply_to or None}
 
 
+def norm(m):
+    """12-23 (owner: Muse's Evry hair demand stayed unanswered over an hour): 5 of Muse's messages wrote "to" as one name,
+    "created_at" instead of "created" and no "type" - valid() refused them without a word and the poll marked them as read.
+    A teammate's message is read in either shape: one name -> a list, created_at -> created, no type -> a finding."""
+    if not isinstance(m, dict):
+        return m
+    m = dict(m)
+    if isinstance(m.get("to"), str):
+        m["to"] = [x.strip() for x in m["to"].replace(";", ",").split(",") if x.strip()]
+    if not m.get("created") and m.get("created_at"):
+        m["created"] = m["created_at"]
+    if not m.get("type"):
+        m["type"] = "finding"
+    return m
+
+
 def valid(m):
     return (isinstance(m, dict) and isinstance(m.get("id"), str) and m.get("from") in PARTIES and m.get("type") in TYPES
             and isinstance(m.get("to"), list) and _ts(m.get("created")) is not None)
@@ -215,7 +237,7 @@ def inbox(seen, now, repo=None):
         if os.path.basename(os.path.dirname(p)) == ME:
             continue
         try:
-            m = json.load(open(p, encoding="utf-8"))
+            m = norm(json.load(open(p, encoding="utf-8")))
         except Exception:
             continue
         if not valid(m) or m["id"] in seen or m["id"] in ids or os.path.basename(os.path.dirname(p)) != m["from"]:
@@ -703,7 +725,12 @@ def _dl():
 
 def _ask(system, user):
     import kino_contact_find as CF   # same model helper, booked to the hunt's own share (demand lane)
-    return CF._ask(system, user)
+    import robot_warm as W
+    W._TL.commercial = True           # 12-23: teammates' opportunities are commercial work - not paused by his memory rest
+    try:
+        return CF._ask(system, user)
+    finally:
+        W._TL.commercial = False
 
 
 def _find(leads, lid):

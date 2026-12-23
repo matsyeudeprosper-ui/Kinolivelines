@@ -100,6 +100,11 @@ def bg_paused():
     while CLAUDE_BG_PAUSE.flag exists, only a member's own turn may reach a brain. Delete the file to resume."""
     if getattr(_TL, "member", False):
         return False
+    # 12-23 (owner: "no urgent customer should wait for background activities"): a commercial decision or a hot request's
+    # call (teammate opportunities, fast matchmaking lane) goes through his memory rest - the rest pauses optional thinking,
+    # not customers. The owner's own pause flag still stops everything; ceilings and the hourly slices still apply.
+    if getattr(_TL, "commercial", False) or getattr(_TL, "hot", False):
+        return any(os.path.exists(f) for f in (PAUSE_FLAG, "C:/Projects/KinoliveLines/live/robots/CLAUDE_BG_PAUSE.flag"))
     return body_rest() or any(os.path.exists(f) for f in (PAUSE_FLAG, "C:/Projects/KinoliveLines/live/robots/CLAUDE_BG_PAUSE.flag"))
 
 
