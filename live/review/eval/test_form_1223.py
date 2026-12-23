@@ -12,6 +12,8 @@ tmp = tempfile.mkdtemp()
 import kino_form as F
 F.LOG = os.path.join(tmp, "f.log")
 F.EVID = os.path.join(tmp, "ev")
+F.HOST_MEMO = os.path.join(tmp, "hosts.json")
+KEEP_MEMO = False
 import kino_route as KR
 import kino_match as M
 M.STORE = os.path.join(tmp, "never_live_match.json")
@@ -51,6 +53,12 @@ def plan(fill=None, cannot=""):
             {"f": 1, "value": "Kino"}, {"f": 2, "value": "kino@kinoverseai.com"}, {"f": 3, "value": MSG}, {"f": 4, "check": True}]}
     return a
 F._public = lambda u: True
+_memo0 = F._host_memo
+def _memo(host=None, val=None):
+    if val is None and not KEEP_MEMO:
+        return {}
+    return _memo0(host, val)
+F._host_memo = _memo
 
 # 1. the form hand
 F.RUN = run(FORM)
@@ -196,6 +204,15 @@ for k in range(6):
             "contact": {"channel": "form" if k % 2 else "email"}}, by="muse", now=10.0 + k, path=KS.STORE)
 r_ = json.load(open(KS.STORE, encoding="utf-8"))["suppliers"]["zen.test/salon-rose"]
 check("alternating claims on one page: one re-read for the new contact, not one per ingest", r_.get("recheck") == 10.0)
+
+# 12-23 night: a bot-check wall (HTTP 403) is said plainly, and the site is not opened again for every item
+F.RUN = run(dict(FORM, forms=[], status=403)); calls.clear(); KEEP_MEMO = True
+if os.path.exists(F.HOST_MEMO): os.remove(F.HOST_MEMO)
+_w1 = F.send("https://walled.example/contact", MSG, ask=plan())
+_w2 = F.send("https://walled.example/other", MSG, ask=plan())
+check("a bot-check wall -> stop, named as a wall", _w1.get("stop") == "captcha" and "bot-check" in _w1["why"])
+check("the same site again is not opened (one look per site)", calls.count("scan") == 1 and _w2.get("stop") == "captcha")
+KEEP_MEMO = False
 
 # 7. urgent spend lane (owner pt 5)
 check("teammate decision -> leads share", SG.lane_of("kino_coordination:_ask_urgent") == "leads")

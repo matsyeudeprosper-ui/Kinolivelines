@@ -41,7 +41,8 @@ SCAN_JS = r"""() => {
   };
   const challenge = !!document.querySelector(
     'iframe[src*="recaptcha/api2/anchor"], iframe[src*="recaptcha/enterprise/anchor"], iframe[src*="hcaptcha"], ' +
-    'iframe[src*="challenges.cloudflare"], .h-captcha, .cf-turnstile, .g-recaptcha:not([data-size="invisible"])');
+    'iframe[src*="challenges.cloudflare"], .h-captcha, .cf-turnstile, .g-recaptcha:not([data-size="invisible"]), ' +
+    'script[src*="/cdn-cgi/challenge-platform"], #challenge-form, #challenge-running');
   const roots = Array.from(document.querySelectorAll('form'));
   if (!roots.length) roots.push(document.body);
   const forms = []; let k = 0;
@@ -91,7 +92,7 @@ def _browse(phase, payload):
         b = pw.chromium.launch(headless=True)
         try:
             pg = b.new_page(viewport={"width": 1280, "height": 1000}, locale="en-US")
-            pg.goto(url, wait_until="domcontentloaded", timeout=45000)
+            resp = pg.goto(url, wait_until="domcontentloaded", timeout=45000)
             try:
                 pg.wait_for_load_state("networkidle", timeout=8000)
             except Exception:
@@ -104,6 +105,7 @@ def _browse(phase, payload):
                 except Exception:
                     pass
             s = pg.evaluate(SCAN_JS)
+            s["status"] = resp.status if resp else 0
             if phase == "scan":
                 return s
             plan = payload["plan"]
@@ -200,6 +202,27 @@ def _ask(system, user):
         return None
 
 
+HOST_MEMO = os.path.join(HERE, "kino_form_hosts.json")
+HOST_MEMO_S = 3 * 86400
+
+
+def _host_memo(host=None, val=None):
+    """sites already seen closed to his hand (a wall, no form) -> {host: {t, why, stop}}; with val: record one"""
+    try:
+        d = json.load(open(HOST_MEMO, encoding="utf-8"))
+    except Exception:
+        d = {}
+    if host is None or val is None:
+        return d
+    d[host] = val
+    d = dict(sorted(d.items(), key=lambda kv: -float(kv[1].get("t") or 0))[:500])
+    tmp = HOST_MEMO + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.replace(tmp, HOST_MEMO)
+    return d
+
+
 def send(url, text, subject="", ask=None, dry=False):
     """one enquiry on one public form -> {"ok": bool, "why": str, "evidence": path, "shot": path}"""
     ask = ask or _ask
@@ -209,19 +232,29 @@ def send(url, text, subject="", ask=None, dry=False):
         return {"ok": False, "why": "not a public web address"}
     if len(text) < 40:
         return {"ok": False, "why": "the message is too short to send"}
+    seen = _host_memo().get(host) or {}
+    if seen and time.time() - float(seen.get("t") or 0) < HOST_MEMO_S:     # one look per site per 3 days, not one per item
+        return {"ok": False, "why": "not tried again: %s (seen %s UTC)" % (seen.get("why"), time.strftime(
+            "%m-%d %H:%M", time.gmtime(float(seen["t"])))), "stop": seen.get("stop") or "no_form"}
     try:
         s = _run("scan", {"url": url})
     except Exception as e:
         _log("SCAN failed %s: %s" % (host, str(e)[:150]))
         return {"ok": False, "why": "the page could not be opened (%s)" % str(e)[:120]}
-    if s.get("challenge"):
-        _log("STOP %s: a CAPTCHA challenge" % host)
-        return {"ok": False, "why": "the form has a CAPTCHA challenge - not solved, not sent", "stop": "captcha"}
+    if s.get("challenge") or int(s.get("status") or 0) in (401, 403, 429, 503):
+        # 12-23 night (watch): aurone.com and bo.zenaba.fr answer every automated visit with a bot-check wall (HTTP 403) -
+        # it read as "no form" and was tried 4 times. A wall is the site saying no to robots: never passed, said plainly.
+        w = ("the site shows a bot-check wall to automated visitors (HTTP %s) - not passed, not sent" % s.get("status")
+             if not s.get("forms") else "the form has a CAPTCHA challenge - not solved, not sent")
+        _log("STOP %s: %s" % (host, w))
+        _host_memo(host, {"t": time.time(), "why": w, "stop": "captcha"})
+        return {"ok": False, "why": w, "stop": "captcha"}
     forms = [f for f in s.get("forms") or [] if not f.get("password")]
     if not forms:
         _log("STOP %s: no form" % host)
-        return {"ok": False, "why": "no enquiry form on that page" if not s.get("forms") else "only a login form",
-                "stop": "no_form"}
+        w = "no enquiry form on that page" if not s.get("forms") else "only a login form"
+        _host_memo(host, {"t": time.time(), "why": w, "stop": "no_form"})
+        return {"ok": False, "why": w, "stop": "no_form"}
     plan = ask(PLAN_SYS, json.dumps({"page_title": s.get("title"), "page_url": s.get("url"), "forms": forms,
                                      "subject": subject or "A request for you", "message": text}, ensure_ascii=False)[:14000])
     if not isinstance(plan, dict):
