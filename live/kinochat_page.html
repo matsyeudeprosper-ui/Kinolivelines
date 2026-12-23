@@ -658,7 +658,10 @@ function jobOrder(j){var o=j&&j.order;if(!o)return '';var th=Number(o.third||0),
   (o.expired?'<button data-recheck="'+o.i+'">'+T('Revérifier le prix','Recheck the price')+'</button>':'<button class="ppb" data-paysh="'+o.i+'">🔒 '+T('Payer','Pay')+' '+eu(o.eur)+'</button>')+'</div>'}
 // 2026-11-15 (owner: 'that payment page is far from premium, no back button - it should just be a nice panel'):
 // paying happens in a sheet inside the chat - summary, PayPal (code copied for you), crypto, 'I've paid'
-function payOpen(i){var m=(C.msgs||[])[+i],p=m&&m.pay;if(!p)return;var th=Number(p.third||0),fee=p.fee!=null?Number(p.fee):(Number(p.eur||0)-th);
+function payOpen(i){var m=(C.msgs||[])[+i],p=m&&m.pay;if(!p)return;
+ var ps=p.status||'waiting';if(ps==='waiting'&&m.t&&Date.now()/1000>m.t+(Number(p.third||0)>0?86400:7*86400)){toast(T('Ce prix a expiré. Demande à Kino de le revérifier.','This quote expired. Ask Kino to recheck it.'));return}
+ if(['waiting','trust','owed'].indexOf(ps)<0){toast(T('Cette commande ne peut pas être payée actuellement.','This order cannot be paid right now.'));return}
+ var th=Number(p.third||0),fee=p.fee!=null?Number(p.fee):(Number(p.eur||0)-th);
  var code='KINO-'+String(p.ref||'').toUpperCase(),amt=(Math.round(Number(p.eur||0)*100)/100).toFixed(2).replace(/[.]00$/,'');
  var pp=C.paypal_me?('https://paypal.me/'+encodeURIComponent(C.paypal_me)+'/'+amt+'EUR'):p.url;
  shOpen('<div class="pys"><div class="py-h"><span class="py-l">🔒 '+T('Paiement sécurisé','Secure payment')+'</span><button class="py-x" data-shx="1" aria-label="Fermer">✕</button></div>'+
@@ -671,10 +674,13 @@ function payOpen(i){var m=(C.msgs||[])[+i],p=m&&m.pay;if(!p)return;var th=Number
   (C&&C.test_pay?  // 2026-12-10 (customer test): a TEST account sees the sandbox card only - no real PayPal, crypto or manual claim
    '<div class="py-2">'+(C.whop_card?'<button class="ppb" data-wh="'+esc(p.ref)+'">💳 '+T('Payer par carte (test)','Pay by card (test)')+'</button>':'')+'</div>'+
    '<div class="py-f">'+T('Compte de test : paiement en mode sandbox, aucun argent réel. Carte de test 4242 4242 4242 4242.','Test account: sandbox payment, no real money. Test card 4242 4242 4242 4242.')+'</div></div>':
+  (C&&C.whop_card?'<div class="py-2"><button class="ppb" data-wh="'+esc(p.ref)+'">💳 '+T('Payer par carte','Pay by card')+'</button></div><div class="py-f">'+T('Confirmation automatique par carte.','Card payment is confirmed automatically.')+'</div>':'')+
+  '<div class="py-2"><button class="npb" data-np="'+esc(p.ref)+'">₿ '+T('Payer en crypto','Pay with crypto')+'</button></div><div class="py-f">'+T('Confirmation automatique après validation du paiement crypto.','Automatically confirmed after crypto payment is validated.')+'</div>'+
   '<div class="py-c"><div class="py-cl">'+T('Ton code de paiement, à mettre en note PayPal','Your payment code, to put in the PayPal note')+'</div><div class="py-cd"><span>'+code+'</span><button data-copy="'+code+'">'+T('Copier','Copy')+'</button></div></div>'+
   '<a class="py-pp" href="'+esc(pp)+'" target="_blank" rel="noopener" data-copy2="'+code+'">'+T('Payer avec','Pay with')+' <b>PayPal</b></a>'+
-  '<div class="py-2">'+(C&&C.whop_card?'<button class="ppb" data-wh="'+esc(p.ref)+'">💳 '+T('Payer par carte','Pay by card')+'</button>':'')+'<button class="npb" data-np="'+esc(p.ref)+'">₿ '+T('Payer en crypto','Pay with crypto')+'</button><button data-paid="'+esc(p.ref)+'">✓ '+T('J’ai payé','I’ve paid')+'</button></div>'+
-  '<div class="py-f">'+T('Vérifié à la main, en général en quelques heures. Kino commence dès que c’est confirmé et te le dit ici.','Checked by hand, usually within a few hours. Kino starts as soon as it’s confirmed and tells you here.')+'</div></div>'))}
+  '<div class="py-2"><button data-paid="'+esc(p.ref)+'">✓ '+T('J’ai payé par PayPal','I’ve paid by PayPal')+'</button></div>'+
+  '<div class="py-f">'+T('PayPal : vérification manuelle, en général en quelques heures.','PayPal: manual verification, usually within a few hours.')+'</div>'+
+  '<div class="py-f">'+T('Tu verras la confirmation de ton paiement ici.','You will see your payment confirmation here.')+'</div></div>'))}
 function cpy(t){try{navigator.clipboard.writeText(t)}catch(e){}toast(T('Code copié','Code copied'))}
 document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-shx]')){e.preventDefault();shClose();return}var b=e.target.closest&&e.target.closest('[data-paysh]');if(b){e.preventDefault();payOpen(b.dataset.paysh);return}
  var c=e.target.closest&&e.target.closest('[data-copy]');if(c){cpy(c.dataset.copy);return}
@@ -771,9 +777,9 @@ function paint(force){try{jobDock();quickDock();ordDock()}catch(e){}if(GID)retur
  var nAi=(C&&C.msgs||[]).filter(function(m){return m.role==='ai'}).length;if(!atEnd&&!force&&nAi>NAI0&&NAI0)NEWN+=nAi-NAI0;NAI0=nAi;
  morph(ch,h);pinPaint();downPaint();afterPaint(M,th);$('st').textContent=th?T('écrit…','typing…'):(C&&{happy:T('de bonne humeur ☀️','in a good mood ☀️'),sleepy:T('somnole 😴','half asleep 😴'),worried:T('un peu soucieux','a bit worried')}[C.km])||T('en ligne','online');$('st').className=th?'typ':'';
  if(atEnd||force)ch.scrollTop=ch.scrollHeight}
-function load(force){if(!CID)return Promise.resolve();return getJ('chat_get?id='+encodeURIComponent(CID)+'&ui='+(EN?'en':'fr')).then(function(j){if(j&&!j.err){C=j;
+function load(force,strict){if(!CID)return strict?Promise.reject(new Error('missing chat')):Promise.resolve(false);return getJ('chat_get?id='+encodeURIComponent(CID)+'&ui='+(EN?'en':'fr')).then(function(j){if(j&&!j.err&&Array.isArray(j.msgs)){C=j;
   if(PEND.length){var mine=(C.msgs||[]).filter(function(m){return m.role==='user'}).map(function(m){return (m.text||'').trim()});PEND=PEND.filter(function(p){return mine.indexOf(p.trim())<0})}
-  paint(force)}}).catch(function(){})}
+  paint(force);return true}throw new Error('chat unavailable')}).catch(function(e){if(strict)throw e;var st=$('st');if(st)st.textContent=T('Connexion interrompue · nouvel essai…','Connection interrupted · retrying…');return false})}
 var LASTLOOP=Date.now();setInterval(function(){if(CID&&document.visibilityState==='visible'&&Date.now()-LASTLOOP>45000)loop()},15000);
 function loop(){LASTLOOP=Date.now();clearTimeout(POLL);if(GID){POLL=setTimeout(function(){if(document.visibilityState==='visible')grpLoad().then(loop);else loop()},G&&G.kino?1500:3000);return}var fast=(C&&C.status==='thinking')||FAST>Date.now();
  POLL=setTimeout(function(){if(document.visibilityState==='visible')load().then(loop);else loop()},fast?1500:12000)}
@@ -789,8 +795,8 @@ function askFill(){try{var a=JSON.parse(localStorage.getItem('kcAsk')||'null'),q
  var x=$('tx');if(x&&!x.value){x.value=String(a.v).slice(0,600);try{auto()}catch(e){}x.focus()}}catch(e){}}
 function boot(){if(BOOTED)return;clearTimeout(BOOTH);if(BOOTN>0)bootMsg(T('Je rejoins Kino…','Reaching Kino…'));
  withTO(getJ('chat_list'),12000).then(function(j){if(!j||j.err)throw new Error('bad');var L=(j.chats||[]).filter(function(c){return !c.archived});
-  if(L.length){CID=L[0].id;return withTO(load(true),15000).then(function(){post('chat_open',{id:CID}).catch(function(){})})}
-  return withTO(post('chat_start',{app:'kinochat',lang:EN?'en':'fr'}),15000).then(function(s){if(s&&s.ok){CID=s.id;FAST=Date.now()+60000;return withTO(load(true),15000)}
+  if(L.length){CID=L[0].id;return withTO(load(true,true),15000).then(function(){post('chat_open',{id:CID}).catch(function(){})})}
+  return withTO(post('chat_start',{app:'kinochat',lang:EN?'en':'fr'}),15000).then(function(s){if(s&&s.ok){CID=s.id;FAST=Date.now()+60000;return withTO(load(true,true),15000)}
    throw new Error('start')})}).then(function(){if(BOOTED)return;BOOTED=true;bootMsg('');askFill();loop();tourMaybe()}).catch(function(){
   BOOTN++;var w=Math.min(15000,2000*Math.pow(2,BOOTN-1));
   bootMsg(T('Kino est injoignable un instant (son serveur redémarre peut-être). Nouvel essai dans ','Kino can’t be reached for a moment (his server may be restarting). Trying again in ')+Math.round(w/1000)+' s…');
@@ -802,11 +808,16 @@ var tx=$('tx'),go=$('go');
 function auto(){tx.style.height='auto';tx.style.height=Math.min(140,tx.scrollHeight)+'px';go.innerHTML=(tx.value.trim()||GID)?SEND_I:MIC_I}
 tx.addEventListener('input',auto);
 tx.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&matchMedia('(pointer:fine)').matches){e.preventDefault();send()}});
-function send(){if(GID)return grpSend();var t=tx.value.trim();if(!t||!CID)return;tx.value='';auto();PEND.push(t);sndSend();var fk=fxFor(t);if(fk)setTimeout(function(){fx(fk)},200);var SB={id:CID,text:t};if(REPLY&&!REPLY.g)SB.reply=REPLY;replyClear();paint(true);FAST=Date.now()+90000;
- var tries=[0,1500,3500,6000],k=0;(function go1(){post('chat_send',SB).then(function(j){
-   if(j&&j.ok===false){PEND=PEND.filter(function(p){return p!==t});paint(true);
-    if(j.err==='cap'){tx.value=t;auto();capSh(j)}else toast(j.err==='busy'?T('Kino répond encore, un instant…','Kino is still answering, one moment…'):T('Pas parti, réessaie.','Not sent, try again.'));if(j.err==='busy'){tx.value=t;auto()}}
-   load().then(loop)}).catch(function(){k++;if(k<tries.length)setTimeout(go1,tries[k]);else{PEND=PEND.filter(function(p){return p!==t});paint(true);tx.value=t;auto();toast(T('Hors ligne : ton message est resté dans la case.','Offline: your message stayed in the box.'))}})})()}
+// The server accepts at most 1500 Unicode code points. Do not truncate a brief silently.
+// Never retry a write with unknown outcome: the current server has no client message idempotency key.
+function send(){if(GID)return grpSend();var t=tx.value.trim();if(!t||!CID)return;
+ if(Array.from(t).length>1500){toast(T('Ton message dépasse 1 500 caractères. Divise-le en plusieurs messages ou joins un document.','Your message exceeds 1,500 characters. Split it into messages or attach a document.'),5000);return}
+ var SB={id:CID,text:t};if(REPLY&&!REPLY.g)SB.reply=REPLY;tx.value='';auto();PEND.push(t);sndSend();var fk=fxFor(t);if(fk)setTimeout(function(){fx(fk)},200);replyClear();paint(true);FAST=Date.now()+90000;
+ function fail(){var i=PEND.indexOf(t);if(i>=0)PEND.splice(i,1);var draft=tx.value;tx.value=t+(draft?'\n\n'+draft:'');auto();paint(true)}
+ post('chat_send',SB).then(function(j){
+  if(!j||j.ok!==true){fail();if(j&&j.err==='cap')capSh(j);else toast(j&&j.err==='busy'?T('Kino répond encore. Le message est conservé.','Kino is still answering. Your message is kept.'):T('Envoi non confirmé. Vérifie la discussion avant de réessayer.','Send not confirmed. Check the conversation before retrying.'),5000)}
+  return load().then(loop)
+ }).catch(function(){fail();toast(T('Envoi non confirmé. Vérifie la discussion avant de réessayer.','Send not confirmed. Check the conversation before retrying.'),5000);load().then(loop)})}
 // ---- the round button: tap = send, hold = voice message
 var rec=null,chunks=[],t0=0,holdT=null,held=false;
 go.addEventListener('pointerdown',function(e){if(tx.value.trim()||GID)return;held=false;try{go.setPointerCapture(e.pointerId)}catch(x){}
@@ -1266,12 +1277,12 @@ document.addEventListener('click',function(e){var b=e.target.closest('[data-paid
 document.addEventListener('click',function(e){var b=e.target.closest('[data-wh]');if(!b)return;var w=null;try{w=window.open('about:blank','_blank')}catch(x){}
  b.disabled=true;post('chat_pay_card',{id:CID,ref:b.dataset.wh}).then(function(j){b.disabled=false;
   if(j&&j.ok&&j.url){if(w)w.location=j.url;else location.href=j.url;toast(T('Paie par carte : Kino commence dès que le paiement est confirmé.','Pay by card: Kino starts as soon as the payment is confirmed.'),4000)}
-  else{if(w)w.close();toast(T('Paiement par carte indisponible pour l’instant.','Card payment unavailable right now.'))}}).catch(function(){b.disabled=false;if(w)w.close()})});
+  else{if(w)w.close();toast(T('Paiement par carte indisponible pour l’instant.','Card payment unavailable right now.'))}}).catch(function(){b.disabled=false;if(w)w.close();toast(T('Connexion interrompue. Vérifie la commande avant de réessayer.','Connection interrupted. Check the order before retrying.'),5000)})});
 // ---- 2026-11-08 (owner: NOWPayments + paypal.me for now): crypto confirms itself, Kino starts without a manual check
 document.addEventListener('click',function(e){var b=e.target.closest('[data-np]');if(!b)return;var w=null;try{w=window.open('about:blank','_blank')}catch(x){}
  b.disabled=true;post('chat_pay_crypto',{id:CID,ref:b.dataset.np}).then(function(j){b.disabled=false;
   if(j&&j.ok&&j.url){if(w)w.location=j.url;else location.href=j.url;toast(T('Paie en crypto : Kino commence dès que c’est confirmé, tout seul.','Pay in crypto: Kino starts as soon as it is confirmed, by itself.'),4000)}
-  else{if(w)w.close();toast(T('Paiement crypto indisponible pour l’instant.','Crypto payment unavailable right now.'))}}).catch(function(){b.disabled=false;if(w)w.close()})});
+  else{if(w)w.close();toast(T('Paiement crypto indisponible pour l’instant.','Crypto payment unavailable right now.'))}}).catch(function(){b.disabled=false;if(w)w.close();toast(T('Connexion interrompue. Vérifie la commande avant de réessayer.','Connection interrupted. Check the order before retrying.'),5000)})});
 // ---- 2026-11-08 (owner: "stand out from ChatGPT and Claude"): a paid job ends with a real file; "Mes missions" follows each job
 function fileUrl(f){return B+'chat_img?id='+encodeURIComponent(CID)+'&f='+encodeURIComponent(f)}
 function fileCard(m,i){var kb=Math.max(1,Math.round((m.size||0)/1024)),xt=((m.name||'').match(/\.([A-Za-z0-9]{1,5})$/)||[0,'pdf'])[1].toUpperCase();
