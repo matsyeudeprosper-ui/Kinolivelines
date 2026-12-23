@@ -42228,9 +42228,26 @@ class H(BaseHTTPRequestHandler):
             sys.path.insert(0, os.path.join(DIR, "robots"))
         import kino_team_api as _KTA
         _n = int(self.headers.get("Content-Length", 0) or 0)
-        _raw = self.rfile.read(min(_n, _KTA.MAX_BODY + 1)) if method == "POST" and _n else b""
-        _ip = (self.headers.get("CF-Connecting-IP") or self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
-        _code, _ans = _KTA.handle(method, self.path, {k: v for k, v in self.headers.items()}, _raw, _ip)
+        _cap = getattr(_KTA, "FILE_MAX", _KTA.MAX_BODY) if self.path.split("?")[0].rstrip("/").endswith("/files") else _KTA.MAX_BODY
+        if method == "POST" and _n > _cap:             # refused before reading: a huge body never sits in memory
+            _code, _ans = 413, {"error": "body over %d bytes" % _cap}
+            self.close_connection = True
+        else:
+            _raw = self.rfile.read(_n) if method == "POST" and _n else b""
+            _ip = (self.headers.get("CF-Connecting-IP") or self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+            _code, _ans = _KTA.handle(method, self.path, {k: v for k, v in self.headers.items()}, _raw, _ip)
+        if isinstance(_ans, dict) and "_raw" in _ans:   # a file download: its bytes, never rendered as a page
+            _b = _ans["_raw"]
+            self.send_response(_code)
+            self.send_header("Content-Type", _ans.get("_type") or "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="%s"' % (_ans.get("_name") or "file"))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Content-SHA256", _ans.get("_sha256") or "")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(_b)))
+            self.end_headers()
+            self.wfile.write(_b)
+            return
         _b = json.dumps(_ans, ensure_ascii=False).encode("utf-8")
         self.send_response(_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")

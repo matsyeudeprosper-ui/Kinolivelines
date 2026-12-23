@@ -697,7 +697,7 @@ def facebook_switches(path=None):
 
 def think(incoming, leads, ask, now, cats, team=""):
     show = [{k: m.get(k) for k in ("id", "from", "created", "type", "kind", "lead_id", "subject", "body", "evidence",
-                                   "priority", "reply_to", "opportunity")}
+                                   "priority", "reply_to", "opportunity", "attachments")}
             for m in incoming[:SHOW_MAX]]
     # 2026-12-22 (the owner's directive reached him cut after 1200 chars): a long message is read whole when few arrive
     per = min(6000, max(1200, 12000 // max(1, len(show))))
@@ -840,6 +840,52 @@ def wake_radar(repo, now, sig_path=None, due_path=None):
     return True
 
 
+def apply_decision_extras(notes, jspecs, rates, repo, now, caps=None, dpath=None, leads=None, store=None):
+    """2026-12-23 (owner: the fast inbox must carry out ALL of his decision): the jobs he gives, his ratings of results and
+    his notes on leads - one place, used by the full round and by the commercial inbox.
+    notes are written onto the leads only when `leads` is given (the full round attaches its own with the round's notes)
+    -> {"paths": [...], "bells": [...], "jobs": n, "rates": n, "notes": n}"""
+    out = {"paths": [], "bells": [], "jobs": 0, "rates": 0, "notes": 0}
+    DL = _dl()
+    if DL:
+        for x in rates or []:
+            try:
+                DL.rate(str(x.get("job_id")), x.get("quality"), x.get("why"), dpath)
+                out["rates"] += 1
+            except Exception as e:
+                _log("rating not kept: %s" % str(e)[:200])
+        if jspecs and caps is None:
+            try:
+                caps = DL.capabilities(repo, now)
+            except Exception:
+                caps = {}
+        for x in jspecs or []:
+            try:
+                sj = DL.submit(repo, x, caps or {}, now, dpath)
+            except Exception as e:
+                _log("job not given: %s" % str(e)[:200])
+                continue
+            if sj.get("rel"):
+                out["paths"].append(sj["rel"])
+                out["bells"].append({"id": sj["job"]["job_id"], "to": [sj["to"]], "type": "job"})
+            out["jobs"] += 1 if sj.get("to") else 0
+    if notes and leads is not None:
+        import kino_demand as KD
+        add = {}
+        for lid, note in notes:
+            u = _find(leads, lid)
+            if u:
+                add.setdefault(u, []).append({"from": ME, "at": _iso(now), "text": note})
+        if add:
+            def f(d):
+                for u, xs in add.items():
+                    if u in d["leads"]:
+                        d["leads"][u]["partner_notes"] = (d["leads"][u].get("partner_notes") or []) + xs
+            KD._mut(f, store)
+            out["notes"] = sum(len(v) for v in add.values())
+    return out
+
+
 def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell=None):
     import kino_demand as KD
     now = now or time.time()
@@ -927,18 +973,11 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
             st["thought"] = now
             if DL:
                 DL.mark_shown([j["job_id"] for j in results[:DL.SHOW_MAX]], dpath)
-                for x in rates:
-                    DL.rate(str(x.get("job_id")), x.get("quality"), x.get("why"), dpath)
-                for x in jspecs:
-                    try:
-                        sj = DL.submit(repo, x, caps, now, dpath)
-                    except Exception as e:
-                        _log("job not given: %s" % str(e)[:200])
-                        continue
-                    if sj.get("rel"):
-                        dpaths.append(sj["rel"])
-                        bells.append({"id": sj["job"]["job_id"], "to": [sj["to"]], "type": "job"})
-                    R["jobs"] = R.get("jobs", 0) + (1 if sj.get("to") else 0)
+            ex = apply_decision_extras([], jspecs, rates, repo, now, caps=caps, dpath=dpath)
+            dpaths += ex["paths"]
+            bells += ex["bells"]
+            if ex["jobs"]:
+                R["jobs"] = R.get("jobs", 0) + ex["jobs"]
     for lid, note in notes:
         u = _find(leads, lid)
         if u:

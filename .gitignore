@@ -470,3 +470,7 @@ live/robots/kino_inbox.db-wal
 live/robots/kino_inbox.db-shm
 live/robots/kino_inbox.log
 live/robots/kino_inbox.wake
+live/robots/team_spool/
+live/robots/team_files/
+live/robots/kino_team_api.log
+live/robots/delegated_media/

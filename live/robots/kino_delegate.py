@@ -608,7 +608,31 @@ def _text_ok(full):
         return False
 
 
-def fetch_files(repo, agent, jid, s, media=None, work=False):
+def _api_status_dir(path=None):
+    base = os.path.dirname(path) if path else HERE
+    return os.path.join(base, "team_spool", "jobstatus")
+
+
+def _api_file(agent, fid, jid, i, cap, media, path=None):
+    """a result file the teammate uploaded to the Team API (checked there by its content; checked again here)"""
+    import kino_team_api as KT
+    db = path[:-len(".deleg")] if path and path.endswith(".deleg") else None
+    code, f = KT.get_file(agent, fid, db)                 # only the uploader's own file counts for its result
+    if code != 200:
+        return {"kind": "refused", "what": fid[:60], "why": f.get("error") or "unknown file"}
+    ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "application/pdf": ".pdf",
+           "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg", "audio/flac": ".flac", "audio/mp4": ".m4a",
+           "video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm"}.get(f["_type"]) or \
+        os.path.splitext(f["_name"])[1].lower() or ".bin"
+    os.makedirs(media, exist_ok=True)
+    dst = os.path.join(media, "%s_%d%s" % (re.sub(r"[^A-Za-z0-9_-]", "", jid)[:60], i, ext))
+    with open(dst, "wb") as fh:
+        fh.write(f["_raw"])
+    return {"kind": "file", "local": dst, "name": f["_name"][:80], "caption": cap, "bytes": len(f["_raw"]),
+            "type": f["_type"], "sha256": f["_sha256"], "file_id": fid}
+
+
+def fetch_files(repo, agent, jid, s, media=None, work=False, path=None):
     """2026-12-19 (owner: "image jobs actually deliver"): a result may carry files the assistant committed under
     radar/assets/<agent>/ (pictures, PDFs, max 2 MB each) or links for big files. Each file is checked (its own folder, no
     path tricks, known type, first bytes match, size) and copied to his own media folder; a link is kept as https only.
@@ -620,6 +644,9 @@ def fetch_files(repo, agent, jid, s, media=None, work=False):
         if not isinstance(x, dict):
             continue
         cap = str(x.get("caption") or x.get("description") or "")[:200]
+        if x.get("file_id"):
+            out.append(_api_file(agent, str(x["file_id"]), jid, i, cap, media, path))
+            continue
         u = str(x.get("url") or "")
         if u and not x.get("path"):
             out.append({"kind": "link", "url": u[:400], "caption": cap} if u.startswith("https://")
@@ -664,7 +691,15 @@ def auto_quality(r):
 
 
 def check(repo, now=None, path=None):
-    """status checks of his outstanding jobs - file reads only. -> list of jobs that just ended (with their results)"""
+    """status checks of his outstanding jobs - file reads only. -> list of jobs that just ended (with their results).
+    2026-12-23: one checker at a time across processes (the full round and the fast inbox both check) - a job ends once"""
+    if path:
+        return _check(repo, now, path)
+    with __import__("kino_state").xlock("kino_delegate_check", 300):
+        return _check(repo, now, path)
+
+
+def _check(repo, now=None, path=None):
     now = now or time.time()
     st = _load(path)
     ended, upd = [], {}
@@ -678,10 +713,14 @@ def check(repo, now=None, path=None):
             continue
         p = os.path.join(repo, ROOT, "jobs", "status", j["to"], jid + ".json")
         s = None
-        try:
-            s = json.load(open(p, encoding="utf-8"))
-        except Exception:
-            s = None
+        # 2026-12-23 (Team API): the status the teammate sent through the API (spool) counts first - same file, same rules;
+        # Git is the archive and the fallback route
+        for q in (os.path.join(_api_status_dir(path), j["to"], jid + ".json"), p):
+            try:
+                s = json.load(open(q, encoding="utf-8"))
+                break
+            except Exception:
+                s = None
         okst = bool(s and s.get("job_id") == jid and s.get("status") in STATUSES)
         if okst:
             err = s.get("error") if isinstance(s.get("error"), dict) else {}
@@ -696,7 +735,7 @@ def check(repo, now=None, path=None):
             if s["status"] in TERMINAL:
                 r = _clean_result(s)
                 try:
-                    r["files"] = fetch_files(repo, j["to"], jid, s, work=bool(j.get("mission")))
+                    r["files"] = fetch_files(repo, j["to"], jid, s, work=bool(j.get("mission")), path=path)
                 except Exception as e:
                     r["files"] = [{"kind": "refused", "what": "files", "why": str(e)[:120]}]
                 ch.update(end_t=now, result=r, evidence=[{"url": str(e.get("url") or "")[:400], "note": str(e.get("note") or "")[:200]}

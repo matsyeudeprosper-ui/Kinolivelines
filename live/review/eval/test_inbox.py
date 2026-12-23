@@ -228,5 +228,73 @@ finally:
 # 14 - the live git lock is never taken by a test repo
 check("a temp repo gets a private lock, not the live Bridge lock", not hasattr(KC._gitlock(repo), "name"))
 
+# 15 - the fast inbox carries out ALL of his decision: messages, the jobs he gives and his ratings (owner 12-23)
+class _FakeDL:
+    SHOW_MAX = 5
+    given, rated = [], []
+    def capabilities(self, repo, now=None, path=None): return {"muse": {}}
+    def submit(self, repo, spec, caps, now=None, path=None):
+        self.given.append((spec, path))
+        return {"rel": "radar/coordination/jobs/kino/%s.json" % spec["what"], "to": "muse", "job": {"job_id": "j-" + spec["what"]}}
+    def rate(self, job_id, quality, why="", path=None): self.rated.append((job_id, quality, path))
+fdl = _FakeDL()
+real_dl, real_think = KC._dl, KC.think
+KC._dl = lambda: fdl
+KC.think = lambda incoming, *a, **k: ([{"id": "kino-x1", "to": ["muse"], "type": "decision", "subject": "s", "body": "b",
+                                        "reply_to": incoming[0]["id"], "priority": "normal", "created": "2026-12-23T10:00:00Z",
+                                        "from": "kino"}],
+                                      [("lead-1", "a note")], [{"what": "find-providers-evry"}],
+                                      [{"job_id": "j-old", "quality": 4, "why": "good"}])
+real_wf = KC.write_files
+KC.write_files = lambda msgs, repo: ["radar/coordination/messages/kino/%s.json" % m["id"] for m in msgs]
+try:
+    repo8, db8 = new_repo("h")
+    put(repo8, "muse", legacy("job1", "Evry providers"))
+    R8 = KI.fast_round(NOW, repo8, ask=ask_ok, path=db8, push=False, log=LOG)
+    check("the fast inbox gives his jobs (test delegation store, never the live one)",
+          R8.get("jobs") == 1 and fdl.given and fdl.given[0][1] == db8 + ".deleg")
+    check("the fast inbox keeps his ratings", R8.get("rates") == 1 and fdl.rated[0][:2] == ("j-old", 4))
+    check("his decision is still recorded", status(db8, "muse-job1")[0] == "decided")
+finally:
+    KC._dl, KC.think, KC.write_files = real_dl, real_think, real_wf
+
+# 16 - no status commit when nothing really changed (owner 12-23): a later round with nothing new writes nothing
+repo9, db9 = new_repo("i")
+put(repo9, "muse", legacy("st1", "x"))
+KI.fast_round(NOW, repo9, ask=lambda s, u: None, path=db9, push=False, log=LOG)
+first = KI.write_status(repo9, NOW + 1, db9)
+later = KI.write_status(repo9, NOW + 3600, db9)
+check("the published status does not change just because time passes", later is None)
+
+# 17 - a job result sent through the API is decided by the fast inbox at once (not at the full round's 30-min pace)
+import kino_delegate as DL
+import kino_team_api as KT
+DL.LOG, DL.MEDIA, KT.LOG = os.path.join(T, "deleg.log"), os.path.join(T, "media"), os.path.join(T, "api.log")
+repoA, dbA = new_repo("j")
+j = DL.new_job("muse", "provider_search", "synthetic brief", {"lead_id": "L1"}, "high", 2, NOW)
+DL._mut(lambda d: d["jobs"].__setitem__(j["job_id"], {"to": "muse", "type": "provider_search", "t": NOW,
+                                                      "deadline": DL._ts(j["deadline"]), "priority": "high",
+                                                      "status": "submitted", "brief": "b", "inputs": {}, "lead_id": "L1"}),
+        dbA + ".deleg")
+c, a = KT._claim("muse", j["job_id"], b'{"worker": "w"}', repoA, dbA, NOW + 1)
+c, a = KT._result("muse", j["job_id"], json.dumps({"lease_id": a["lease_id"], "status": "done",
+                                                     "result": {"summary": "two salons found (synthetic)"}}).encode(),
+                  repoA, dbA, NOW + 2)
+check("result stored by the API", c == 202)
+seen = []
+real_think = KC.think
+KC.think = lambda incoming, *x, **k: (seen.extend(incoming) or ([], [], [], []))
+try:
+    RA = KI.fast_round(NOW + 3, repoA, ask=ask_ok, path=dbA, push=False, log=LOG)
+finally:
+    KC.think = real_think
+eid = "muse-result-" + j["job_id"]
+check("the fast inbox turns the finished job into an event and decides it now",
+      RA.get("results") == 1 and [m["id"] for m in seen] == [eid] and "two salons" in seen[0]["body"])
+check("it is marked shown in his delegation store (the full round will not ask again)",
+      DL._load(dbA + ".deleg")["jobs"][j["job_id"]].get("shown"))
+RB = KI.fast_round(NOW + 10, repoA, ask=ask_ok, path=dbA, push=False, log=LOG)
+check("a second round does not make it again", not RB.get("results"))
+
 print("%d passed, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

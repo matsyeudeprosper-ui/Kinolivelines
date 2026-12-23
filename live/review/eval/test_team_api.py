@@ -125,29 +125,168 @@ c, a = call("GET", "/messages", TD)
 check("dot still has the shared one", "kino-20261223T120101Z-note01" in [m["id"] for m in a["messages"]])
 check("ack of a message not for you -> 404", call("POST", "/messages/kino-20261223T120102Z-dot001/ack", TM)[0] == 404)
 
+# jobs = Kino's own delegation store (never a message)
+import kino_delegate as DL
+DL.LOG, DL.MEDIA = os.path.join(T, "deleg.log"), os.path.join(T, "media")
+DP = DBP + ".deleg"
+
+
+def kino_job(to, brief="find 3 Afro hairdressers near Evry (synthetic)", deadline_h=2, now=None):
+    j = DL.new_job(to, "provider_search", brief, {"lead_id": "lead-synth-1"}, "high", deadline_h, now or time.time())
+    d = os.path.join(REPO, DL.ROOT, "jobs", "kino")
+    os.makedirs(d, exist_ok=True)
+    json.dump(j, open(os.path.join(d, j["job_id"] + ".json"), "w", encoding="utf-8"))
+
+    def f(st):
+        st["jobs"][j["job_id"]] = {"to": to, "type": j["task_type"], "t": now or time.time(), "deadline": DL._ts(j["deadline"]),
+                                   "priority": "high", "status": "submitted", "why": "test", "brief": j["brief"],
+                                   "inputs": j["inputs"], "lead_id": "lead-synth-1"}
+    DL._mut(f, DP)
+    return j["job_id"]
+
+
+J = kino_job("muse")
+JD = kino_job("dot")
+JOLD = kino_job("muse", deadline_h=0.25, now=time.time() - 3600)          # its deadline passed
 c, a = call("GET", "/jobs", TM)
-check("missions = research requests / decisions only", [j["job_id"] for j in a["jobs"]] == ["kino-20261223T120100Z-job001"], a)
-J = "kino-20261223T120100Z-job001"
-c, a = call("POST", "/jobs/%s/claim" % J, TM, {"holder": "runner-A", "lease_s": 60})
-check("claim", c == 200 and a["holder"] == "runner-A")
-c, a = call("POST", "/jobs/%s/claim" % J, TM, {"holder": "runner-B"})
-check("second runner refused while leased (no double contact)", c == 409, a)
-check("dot cannot claim muse's mission", call("POST", "/jobs/%s/claim" % J, TD)[0] == 404)
-c, a = call("POST", "/jobs/%s/claim" % J, TM, {"holder": "runner-B"}, now=time.time() + 120)
-check("lease ran out -> another runner may take it", c == 200 and a["holder"] == "runner-B", a)
-res = {"id": "muse-20261223T121000Z-res001", "subject": "3 providers", "body": "synthetic result"}
-c, a = call("POST", "/jobs/%s/result" % J, TM, res)
-check("result -> Kino's inbox, job done", c == 202 and a["job_status"] == "done" and a["status"] == "acked", a)
-cdb = KI._db(DBP)
-rt = cdb.execute("SELECT reply_to FROM events WHERE id=?", (res["id"],)).fetchone()
-cdb.close()
-check("result linked to its mission", rt and rt[0] == J, rt)
-c, a = call("POST", "/jobs/%s/result" % J, TM, res)
-check("same result again -> duplicate", c == 200 and a.get("duplicate"))
-c, a = call("POST", "/jobs/%s/result" % J, TM, dict(res, id="muse-20261223T121001Z-res002"))
+got = [j["job_id"] for j in a["jobs"]]
+check("jobs come from his delegation store, and only open in-date ones for her", got == [J], got)
+check("a historical research_request MESSAGE is not a job", "kino-20261223T120100Z-job001" not in got)
+check("the job carries its brief and deadline", a["jobs"][0]["brief"].startswith("find 3") and a["jobs"][0]["deadline"])
+check("a past-deadline job cannot be claimed", call("POST", "/jobs/%s/claim" % JOLD, TM)[0] == 410)
+check("dot cannot claim muse's job", call("POST", "/jobs/%s/claim" % J, TD)[0] == 404)
+c, a = call("POST", "/jobs/%s/claim" % J, TM, {"worker": "runner-A", "lease_s": 60})
+LID = a.get("lease_id")
+check("claim gives one worker a lease id", c == 200 and a["worker"] == "runner-A" and LID, a)
+s1 = json.load(open(os.path.join(KT.status_dir(DBP), "muse", J + ".json"), encoding="utf-8"))
+check("claim = 'accepted' status for his delegation check", s1["status"] == "accepted")
+ended = DL.check(REPO, time.time(), DP)
+check("his delegation store sees it accepted", DL._load(DP)["jobs"][J]["status"] == "accepted" and J not in [e["job_id"] for e in ended])
+check("the past-deadline job expired in his store", DL._load(DP)["jobs"][JOLD]["status"] == "expired")
+c, a = call("POST", "/jobs/%s/claim" % J, TM, {"worker": "runner-B"})
+check("second worker refused while leased (no double contact)", c == 409, a)
+c, a = call("POST", "/jobs/%s/claim" % J, TM, {"worker": "runner-A", "lease_id": LID, "lease_s": 60})
+check("the holder renews with its lease id", c == 200 and a["renewed"] and a["lease_id"] == LID, a)
+res = {"status": "done", "result": {"summary": "3 providers found (synthetic)",
+                                    "findings": [{"claim": "salon A", "source": "https://example.org/a", "confidence": 0.8}]}}
+check("result without a lease id refused", call("POST", "/jobs/%s/result" % J, TM, res)[0] == 409)
+c, a = call("POST", "/jobs/%s/result" % J, TM, dict(res, lease_id=LID), now=time.time() + 120)
+check("result after the lease ran out refused", c == 409 and "ran out" in a["error"], a)
+c, a = call("POST", "/jobs/%s/claim" % J, TM, {"worker": "runner-B"}, now=time.time() + 120)
+LID2 = a.get("lease_id")
+check("expired lease -> another worker may take it, new lease id", c == 200 and a["worker"] == "runner-B" and LID2 != LID, a)
+check("the old worker's lease id no longer works",
+      call("POST", "/jobs/%s/result" % J, TM, dict(res, lease_id=LID), now=time.time() + 130)[0] == 409)
+check("a done result needs content", call("POST", "/jobs/%s/result" % J, TM, {"status": "done", "lease_id": LID2},
+                                          now=time.time() + 130)[0] == 400)
+c, a = call("POST", "/jobs/%s/result" % J, TM, dict(res, lease_id=LID2), now=time.time() + 130)
+check("result stored", c == 202 and a["stored"], a)
+c, a = call("POST", "/jobs/%s/result" % J, TM, dict(res, lease_id=LID2), now=time.time() + 131)
+check("same result again -> duplicate, nothing re-run", c == 200 and a.get("duplicate"), a)
+c, a = call("POST", "/jobs/%s/result" % J, TM, {"status": "done", "lease_id": LID2, "result": {"summary": "other"}},
+            now=time.time() + 132)
 check("a second, different result -> 409", c == 409, a)
-c, a = call("POST", "/jobs/%s/claim" % J, TM)
-check("finished mission cannot be claimed again", c == 409)
+check("finished job cannot be claimed again", call("POST", "/jobs/%s/claim" % J, TM, now=time.time() + 133)[0] == 409)
+ended = DL.check(REPO, time.time(), DP)
+check("Kino's delegation check ends the job with her result",
+      [e["job_id"] for e in ended] == [J] and DL._load(DP)["jobs"][J]["result"]["summary"].startswith("3 providers"), ended)
+check("the finished job is gone from her list", J not in [j["job_id"] for j in call("GET", "/jobs", TM)[1]["jobs"]])
+rel = KI.archive_spool(REPO, DBP)
+check("the job status gets its Git copy (same path as Git teammates)",
+      "radar/coordination/jobs/status/muse/%s.json" % J in rel, rel)
+
+# simultaneous claims: exactly one worker wins
+JC = kino_job("muse", brief="concurrency test (synthetic)")
+wins = []
+
+
+def grab(k):
+    c, a = call("POST", "/jobs/%s/claim" % JC, TM, {"worker": "w%d" % k})
+    if c == 200:
+        wins.append(k)
+
+
+ths = [threading.Thread(target=grab, args=(k,)) for k in range(12)]
+[t.start() for t in ths]
+[t.join() for t in ths]
+check("12 workers claim at once -> exactly one lease", len(wins) == 1, wins)
+
+# files: images, documents, audio, video
+import io
+import zipfile
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+PDF = b"%PDF-1.4\n%synthetic\n"
+MP3 = b"ID3\x03\x00" + b"\x00" * 64
+MP4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
+WAV = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 32
+zb = io.BytesIO()
+with zipfile.ZipFile(zb, "w") as z:
+    z.writestr("[Content_Types].xml", "<Types/>")
+    z.writestr("word/document.xml", "<w:document/>")
+DOCX = zb.getvalue()
+fid = {}
+for name, data, mime in (("flyer.png", PNG, "image/png"), ("brief.pdf", PDF, "application/pdf"), ("note.mp3", MP3, "audio/mpeg"),
+                         ("clip.mp4", MP4, "video/mp4"), ("voice.wav", WAV, "audio/wav"),
+                         ("offer.docx", DOCX, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")):
+    c, a = call("POST", "/files?name=%s&to=kino" % name, TM, data)
+    fid[name] = a.get("file_id")
+    check("upload %s -> %s" % (name, mime), c == 201 and a["type"] == mime, a)
+c, a = call("POST", "/files?name=flyer.png&to=kino", TM, PNG)
+check("same file again -> duplicate, one copy", c == 200 and a["duplicate"] and a["file_id"] == fid["flyer.png"])
+check("an .exe is refused", call("POST", "/files?name=x.exe", TM, b"MZ\x90\x00" + b"\x00" * 64)[0] == 415)
+check("a fake png (wrong bytes) is refused", call("POST", "/files?name=x.png", TM, b"hello")[0] == 415)
+check("a zip renamed docx without office content is refused", call("POST", "/files?name=x.docx", TM,
+                                                                     b"PK\x03\x04" + b"\x00" * 40)[0] == 415)
+c, a = call("POST", "/files?name=page.html", TM, b"<script>alert(1)</script>")
+check("html is kept as plain text, never served as a page", c == 201 and a["type"] == "text/plain", a)
+check("a file over the size limit -> 413", call("POST", "/files?name=big.pdf", TM, b"%PDF" + b"0" * (KT.FILE_MAX + 1))[0] == 413)
+c, a = KT.handle("GET", KT.PREFIX + "/files/" + fid["clip.mp4"], H(TM), b"", "1.2.3.4", REPO, DBP, SEC)
+check("download gives the same bytes back", c == 200 and a["_raw"] == MP4 and a["_type"] == "video/mp4")
+check("dot cannot read a file not shared with dot", call("GET", "/files/" + fid["clip.mp4"], TD)[0] == 404)
+c, a = call("POST", "/files?name=flyer.png&to=dot", TM, PNG)
+check("sharing it later widens its readers", "dot" in a["readers"])
+check("now dot can read it", call("GET", "/files/" + fid["flyer.png"], TD)[0] == 200)
+c, a = KT.put_file("kino", PDF + b"kino", "brief-for-dot.pdf", ["dot"], DBP)
+check("Kino sends a mission attachment to dot", c == 201 and call("GET", "/files/" + a["file_id"], TD)[0] == 200)
+check("muse cannot read Kino's file for dot", call("GET", "/files/" + a["file_id"], TM)[0] == 404)
+check("a path-trick id -> 404", call("GET", "/files/..%2Fsecret.json", TM)[0] == 404)
+c, a = call("GET", "/files", TM)
+check("list shows her files", fid["offer.docx"] in [f["file_id"] for f in a["files"]])
+
+# a message with attachments: checked at the door, Kino sees what each file is
+def amsg(mid, at):
+    return {"id": mid, "to": ["kino"], "type": "finding", "subject": "flyer for the salon (synthetic)", "body": "see file",
+            "attachments": at}
+c, a = call("POST", "/messages", TM, amsg("att-1", [{"file_id": fid["flyer.png"], "caption": "draft flyer"}]))
+check("a message with her uploaded file is accepted", c == 202, a)
+row = KI._db(DBP).execute("SELECT raw FROM events WHERE id='att-1'").fetchone()
+at = json.loads(row[0]).get("attachments") or [{}]
+check("Kino's stored copy names the file and its type", at[0].get("name") == "flyer.png" and at[0].get("type") == "image/png", at)
+check("he can open it", KT.get_file("kino", at[0]["file_id"], DBP)[0] == 200)
+c, a = call("POST", "/messages", TD, dict(amsg("att-2", [{"file_id": fid["clip.mp4"]}]), **{}))
+check("dot cannot attach a file of muse's she was never given -> 400 with the reason", c == 400 and a["errors"], a)
+check("nothing was stored for that refused message", KI._db(DBP).execute("SELECT 1 FROM events WHERE id='att-2'").fetchone() is None)
+c, a = call("POST", "/messages", TM, amsg("att-3", [{"file_id": "f-" + "0" * 24}]))
+check("an unknown file id is refused", c == 400)
+c, a = call("POST", "/messages", TM, amsg("att-4", ["just text"]))
+check("a malformed attachment is refused with its reason", c == 400 and any("attachment" in e for e in a["errors"]), a)
+c, a = call("POST", "/messages", TM, amsg("att-1", [{"file_id": fid["flyer.png"]}]))
+check("the same message again -> duplicate", c == 200 and a["duplicate"])
+
+# a result with files reaches Kino's delegation store as real files
+JF = kino_job("muse", brief="make a flyer (synthetic)")
+c, a = call("POST", "/jobs/%s/claim" % JF, TM, {"worker": "r1"})
+LF = a["lease_id"]
+check("a result citing an unknown file is refused", call("POST", "/jobs/%s/result" % JF, TM, {
+    "lease_id": LF, "status": "done", "result": {"summary": "x", "files": [{"file_id": "f-" + "0" * 24}]}})[0] == 400)
+c, a = call("POST", "/jobs/%s/result" % JF, TM, {"lease_id": LF, "status": "done", "result": {
+    "summary": "flyer + voice note (synthetic)", "files": [{"file_id": fid["flyer.png"], "caption": "flyer"},
+                                                           {"file_id": fid["voice.wav"], "caption": "voice"}]}})
+check("result with two files stored", c == 202, a)
+ended = DL.check(REPO, time.time(), DP)
+fl = (DL._load(DP)["jobs"][JF].get("result") or {}).get("files") or []
+check("Kino gets both files, bytes identical", [f["kind"] for f in fl] == ["file", "file"] and
+      open(fl[0]["local"], "rb").read() == PNG and open(fl[1]["local"], "rb").read() == WAV, fl)
 
 # heartbeat + status
 c, a = call("POST", "/heartbeat", TM, {"usage_pct": 16, "available": True, "open": 2})
@@ -190,7 +329,9 @@ check("revoked credential -> 401", call("GET", "/ping", TD)[0] == 401)
 importlib.reload(KT)
 KT.LOG = os.path.join(T, "api.log")
 c, a = call("GET", "/jobs", TM)
-check("after restart the finished mission stays finished", a["jobs"][0]["status"] == "done", a)
+check("after restart a finished job stays finished", J not in [j["job_id"] for j in a["jobs"]], a)
+c, a = call("POST", "/jobs/%s/claim" % JC, TM, {"worker": "after-restart"})
+check("after restart a live lease still holds", c == 409, a)
 c, a = call("POST", "/messages", TM, m1)
 check("after restart a duplicate is still a duplicate", a.get("duplicate"))
 

@@ -110,6 +110,21 @@ def normalize(raw, sender_dir=None):
         m["kind"], m["type"] = m["type"], "finding"
     p = str(m.get("priority") or "normal").lower()
     m["priority"] = p if p in PRIO else "normal"
+    at = m.get("attachments")                    # 12-23: files sent with a message - {file_id} from POST /files, or https
+    if at is not None:
+        if not isinstance(at, list):
+            err.append("attachments must be a list of {file_id} or {url}")
+        else:
+            ok = []
+            for x in at[:12]:
+                if isinstance(x, dict) and re.match(r"^f-[0-9a-f]{24}$", str(x.get("file_id") or "")):
+                    ok.append({"file_id": x["file_id"], "caption": str(x.get("caption") or "")[:200],
+                               **{k: str(x[k])[:120] for k in ("name", "type") if x.get(k)}})
+                elif isinstance(x, dict) and str(x.get("url") or "").startswith("https://"):
+                    ok.append({"url": str(x["url"])[:400], "caption": str(x.get("caption") or "")[:200]})
+                else:
+                    err.append("attachment %r: give {file_id} (uploaded with POST /files) or {url: https://...}" % str(x)[:80])
+            m["attachments"] = ok
     m.setdefault("schema", SCHEMA if not warn else "legacy")
     return m, err, warn
 
@@ -249,6 +264,19 @@ def receive(sender, body, now=None, path=None, repo=None):
         return 403, {"status": "refused", "errors": ["from must be your own name (%s)" % sender], "schema": SCHEMA}
     raw.setdefault("created", _iso(now))
     m, err, warn = normalize(raw, sender)
+    if m and m.get("attachments") and not err:   # each file must exist and be readable by its sender (no borrowed ids)
+        import kino_team_api as KT
+        bad = []
+        for x in m["attachments"]:
+            if x.get("file_id"):
+                code, f = KT.get_file(sender, x["file_id"], path, meta_only=True)
+                if code != 200:
+                    bad.append("attachment %s: %s - upload it first with POST /files" % (x["file_id"], f.get("error")))
+                else:
+                    x.update(name=f.get("name"), type=f.get("type"))
+        if bad:                                  # refused with its reasons, nothing stored: send again once uploaded
+            return 400, {"status": "invalid", "errors": bad, "schema": SCHEMA}
+        raw["attachments"] = m["attachments"]
     eid = str((m or {}).get("id") or raw.get("id") or "")
     if not ID_RE.match(eid):
         return 400, {"status": "invalid", "errors": (err or []) + ["id: letters, digits, . _ - only, at most 120"], "schema": SCHEMA}
@@ -286,12 +314,69 @@ def receive(sender, body, now=None, path=None, repo=None):
                   "received": _iso(now), "duplicate": False}
 
 
+def job_results(repo, now=None, path=None, leads=None):
+    """2026-12-23 (owner: results while they still matter): his delegation check (file reads, no model) runs in the fast
+    round too; every job that just ended becomes one commercial-inbox event from that teammate, decided like any other
+    submission - and is marked shown so the full round does not ask him about it again. A result about a lead stays on it.
+    -> new event ids"""
+    import kino_coordination as KC
+    DL = KC._dl()
+    if not DL:
+        return []
+    now = now or time.time()
+    dpath = None if path is None else path + ".deleg"
+    ended = [j for j in DL.check(repo, now, dpath) if not j.get("chat") and not j.get("mission")]
+    files, mark, notes = [], [], {}
+    for j in ended:
+        mark.append(j["job_id"])
+        if j.get("probe"):                              # the engineer's probe job: it ends, nobody decides about it
+            continue
+        r = j.get("result") or {}
+        fl = [x for x in (r.get("files") or []) if isinstance(x, dict)]
+        body = "%s job %s: %s.\n%s" % (j.get("type"), j["job_id"], j.get("status"), str(r.get("summary") or "")[:600])
+        for x in (r.get("findings") or [])[:8]:
+            body += "\n- %s (%s)" % (str(x.get("claim") or "")[:300], str(x.get("source") or "")[:200])
+        if fl:
+            body += "\nfiles: " + "; ".join("%s %s%s" % (x.get("kind"), x.get("name") or x.get("url") or x.get("what") or "",
+                                                         " (%s)" % x["why"] if x.get("why") else "") for x in fl)
+        if j.get("error"):
+            body += "\nerror: %s" % str((j.get("error") or {}).get("message") or j.get("error"))[:300]
+        m = {"schema": SCHEMA, "id": "%s-result-%s" % (j["to"], j["job_id"])[:120], "from": j["to"], "to": ["kino"],
+             "type": "job_result", "created": _iso(j.get("end_t") or now), "priority": j.get("priority") or "normal",
+             "subject": "%s result (%s)" % (j.get("type"), j.get("status")), "body": body[:4000],
+             "lead_id": j.get("lead_id"), "reply_to": j.get("reply_to_message") or None, "job_id": j["job_id"]}
+        d = os.path.join(_spool(path), "results", j["to"])
+        os.makedirs(d, exist_ok=True)
+        f = os.path.join(d, m["id"] + ".json")
+        with open(f, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(m, fh, ensure_ascii=False, indent=1)
+        files.append(f)
+        if j.get("lead_id") and leads is not None:
+            u = KC._find(leads, j["lead_id"])
+            if u:
+                notes.setdefault(u, []).append({"from": j["to"], "id": j["job_id"], "type": "job_result", "at": _iso(now),
+                                                "text": ("%s: %s" % (j.get("type"), r.get("summary") or ""))[:520]})
+    if mark:
+        DL.mark_shown(mark, dpath)
+    if notes:
+        import kino_demand as KD
+
+        def f2(d):
+            for u, xs in notes.items():
+                if u in d["leads"]:
+                    d["leads"][u]["partner_notes"] = (d["leads"][u].get("partner_notes") or []) + xs
+        KD._mut(f2, None)
+    return ingest(repo, now, path, files=files) if files else []
+
+
 def archive_spool(repo, path=None):
     """Kino's archive job: what the Team API received gets its Git copy (same id, same folder) -> repo-relative paths to
     commit. A message already in Git (sent both ways) is not copied again; the spool copy goes once Git holds it."""
     out = []
     for f in sorted(glob.glob(os.path.join(_spool(path), "*", "*.json"))):
         d = os.path.basename(os.path.dirname(f))
+        if d == "jobstatus":
+            continue
         rel = "radar/coordination/messages/%s/%s" % (d, os.path.basename(f))
         dst = os.path.join(repo, rel)
         if os.path.exists(dst):
@@ -312,6 +397,22 @@ def archive_spool(repo, path=None):
                 b.write(a.read())
             os.replace(dst + ".tmp", dst)
         out.append(rel)
+    # 2026-12-23: job statuses sent through the API get their Git copy too (same path a Git-only teammate writes);
+    # they move (accepted -> done), so the copy follows the spool and the spool file stays
+    for f in sorted(glob.glob(os.path.join(_spool(path), "jobstatus", "*", "*.json"))):
+        rel = "radar/coordination/jobs/status/%s/%s" % (os.path.basename(os.path.dirname(f)), os.path.basename(f))
+        dst = os.path.join(repo, rel)
+        data = open(f, "rb").read()
+        try:
+            same = open(dst, "rb").read() == data
+        except OSError:
+            same = False
+        if not same:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst + ".tmp", "wb") as fh:
+                fh.write(data)
+            os.replace(dst + ".tmp", dst)
+            out.append(rel)
     return out
 
 
@@ -429,7 +530,8 @@ def status_view(now=None, path=None, keep_h=72):
                           "acknowledged": _iso(ack) if ack else None, "decided": _iso(dec) if dec else None,
                           "seconds_to_ack": round(ack - cr) if ack and cr else None,
                           "seconds_to_decision": round(dec - cr) if dec and cr else None,
-                          "waiting_s": None if dec or st in ("invalid", "done") else round(now - (cr or rcv)),
+                          # 12-23 (owner: no status commits without a real change): a fixed time, not a running age
+                          "waiting_since": None if dec or st in ("invalid", "done") else _iso(cr or rcv),
                           "decision": decision, "blocker": blk, "next_try": _iso(nt) if st == "retry" else None,
                           "attempts": att, "errors": json.loads(errs or "[]"), "schema_notes": json.loads(warns or "[]"),
                           "deadline": _iso(dl) if dl else None, "record": json.loads(rec or "{}"), "journal": j}
@@ -516,6 +618,16 @@ def fast_round(now=None, repo=None, ask=None, path=None, push=True, log=None):
     R = {"new": 0, "decided": 0, "blocked": 0, "pushed": None}
     heal(now, path)
     new = ingest(repo, now, path)
+    try:
+        lv = None
+        if path is None:
+            import kino_demand as KD
+            lv = KD._j(None).get("leads") or {}
+        res = job_results(repo, now, path, lv)
+        new += res
+        R["results"] = len(res)
+    except Exception as e:
+        _log("job results check failed: %s" % str(e)[:200], log)
     R["new"] = len(new)
     link_followups(path, now)
     ev = claim(now, path)
@@ -539,17 +651,24 @@ def fast_round(now=None, repo=None, ask=None, path=None, push=True, log=None):
             R["blocked"] = len(ids)
             _log("BLOCKED %d event(s): %s" % (len(ids), why), log)
         else:
-            msgs = t[0]
+            msgs, notes, jspecs, rates = t
             if msgs:
                 paths += KC.write_files(msgs, repo)
+            try:                                   # 12-23 (owner): ALL of his decision, not only its messages
+                ex = KC.apply_decision_extras(notes, jspecs, rates, repo, now, leads=leads if path is None else None,
+                                              dpath=None if path is None else path + ".deleg")
+                paths += ex["paths"]
+                R.update({k: ex[k] for k in ("jobs", "notes", "rates") if ex.get(k)})
+            except Exception as e:
+                _log("jobs/notes/ratings not applied: %s" % str(e)[:200], log)
             t_done = el()                          # 12-23: the real time of his decision, not the round's start
             decided(ids, msgs, t_done, path)
             for m in msgs:
                 for i in ([m["reply_to"]] if m.get("reply_to") else ids):
                     dispatched(i, "%s to %s: %s" % (m["id"], ",".join(m["to"]), m.get("subject")), t_done, path)
             R["decided"] = len(ids)
-            _log("DECIDED %d event(s) -> %d message(s) in %.0f s (prep %.1f s, decision %.1f s, model call %s)" % (
-                len(ids), len(msgs), t_done - now, t_think - now, t_done - t_think, getattr(KC, "LAST_ASK_S", "?")), log)
+            _log("DECIDED %d event(s) -> %d message(s), %d job(s), %d note(s), %d rating(s) in %.0f s (prep %.1f s, decision %.1f s, model call %s)" % (
+                len(ids), len(msgs), R.get("jobs", 0), R.get("notes", 0), R.get("rates", 0), t_done - now, t_think - now, t_done - t_think, getattr(KC, "LAST_ASK_S", "?")), log)
             try:                                       # the full round must not read them again
                 st = KC._state()
                 st["seen"] = (list(st.get("seen") or []) + ids)[-3000:]
@@ -606,6 +725,12 @@ def loop(seconds=55, every=10, log=None):
         return
     t_end = time.time() + seconds
     repo = KC._bridge()
+    try:                                         # 12-23: the model helper takes ~11 s to load - loaded now, not when a
+        t0 = time.time()                         # teammate's message is waiting for his decision
+        import robot_warm, kino_contact_find     # noqa: F401
+        _log("ready (model helper loaded in %.1f s)" % (time.time() - t0), log)
+    except Exception as e:
+        _log("model helper not preloaded: %s" % str(e)[:160], log)
     last_fetch = 0
     mods = [os.path.join(HERE, f) for f in ("kino_inbox.py", "kino_coordination.py", "kino_team_api.py")]
     mt = [os.path.getmtime(f) for f in mods if os.path.exists(f)]
@@ -629,11 +754,14 @@ def loop(seconds=55, every=10, log=None):
                 _log("WAKE ROUND failed: %s" % str(e)[:300], log)
         if woke or time.time() - last_fetch >= every:
             last_fetch = time.time()
-            r = KC._git("fetch", "-q", "--no-write-fetch-head", "origin", timeout=60, repo=repo)
-            if r is not None and r.returncode == 0:
-                behind = KC._git("rev-list", "--count", "HEAD..origin/main", repo=repo).stdout.strip()
-                if behind and behind != "0":
-                    KC._git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=repo)
+            try:                                 # 12-23: a slow network (fetch timeout) is logged - the loop and the API go on
+                r = KC._git("fetch", "-q", "--no-write-fetch-head", "origin", timeout=60, repo=repo)
+                if r is not None and r.returncode == 0:
+                    behind = KC._git("rev-list", "--count", "HEAD..origin/main", repo=repo).stdout.strip()
+                    if behind and behind != "0":
+                        KC._git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=repo)
+            except Exception as e:
+                _log("git fetch/pull failed (%s) - the round runs on what is here" % str(e)[:160], log)
             try:
                 R = fast_round(repo=repo, log=log)
                 if R["new"] or R["decided"] or R["blocked"]:
