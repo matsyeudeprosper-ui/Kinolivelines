@@ -161,5 +161,9 @@ seen = []
 KS.verify_one(sx, lambda a, b: None, fetch=lambda u: seen.append(u) or {"status": "down"})
 check("verification fetches the pages the claimed channels name", "https://salon.test/contact" in seen)
 
+rs = inspect.getsource(KS.round_)
+check("hot provider checks on the live registry always use the protected lane, whoever passes ask",
+      "if ask_live is None and path is None:" in rs and "ask_live = _sup_ask_live" in rs)
+
 print("%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

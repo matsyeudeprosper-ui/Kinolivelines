@@ -351,7 +351,10 @@ def round_(now=None, path=None, ask=None, fetch=None, bridge=None, per_round=VER
     if ask is None:
         import kino_contact_find as CF
         ask = _sup_ask
-        ask_live = ask_live or _sup_ask_live
+    if ask_live is None and path is None:
+        # 12-23 eve (live: the team loop passes its own ask, so providers FOR a request in progress were booked on the
+        # 1.50 USD research share and refused all afternoon): the live registry's hot checks always use the protected lane
+        ask_live = _sup_ask_live
     live = live_urls() if live is None and path is None else (live or set())
     due = [s for s in load(path)["suppliers"].values() if _due(s, now)]
     _keys = getattr(__import__("kino_match"), "same_keys", lambda u: {u})
