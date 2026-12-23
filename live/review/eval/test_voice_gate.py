@@ -592,6 +592,31 @@ allt = " ".join(x["text"] for x in res.values())
 t("Kx-c1" in allt and "Kx-c2" in allt and not state().get("queue"), "crash in the judgement: every draft taken goes out, as today")
 t(sorted(x["action"] for x in res.values()) == ["folded", "merge"], "crash: the leader says merge, so the server posts the joined words")
 
+# ------------------------------- 12-23: owed draft merged while the embedding does not answer -> never said twice
+p = [{"id": "q0", "text": "Kx-reg nothing new on the register", "queued": True, "t": tn()}]
+W = StubW([{"action": "merge", "text": "Small blocker: Kx-blk job missing for 13 days. Kx-reg nothing new on the register.",
+            "fold": ["q0"]}])
+EMB["down"] = True
+EMB["calls"] = 0
+d = VG.decide(W, UID, CID, "Kx-blk small blocker, the job is missing, 13 days", "YOUR FINDINGS WAITING", tn(), quiet,
+              owed=True, pending=p, gate_mode="on")
+EMB["down"] = False
+t(d["text"].count("13") == 1 and d["text"].startswith("Kx-blk small blocker") and d.get("unverified") is True,
+  "unverifiable merge of an owed draft: the draft as written goes, not new words + the draft")
+t(EMB["calls"] >= 2, "unverifiable: the meaning check was retried once before giving up")
+calls = []
+_old = VG._similar
+VG._similar = lambda a, B, timeout=4.0: (calls.append(timeout), None if len(calls) == 1 else [0.9] * len(B))[1]
+t(VG.contained3("Kx-a done", "Kx-a is done now") is True and calls[-1] >= 10, "contained3: busy first, longer retry answers")
+VG._similar = lambda a, B, timeout=4.0: None
+t(VG.contained3("Kx-a done", "Kx-a is done now") is None and VG.contained("Kx-a done", "Kx-a is done now") is False,
+  "contained3: no answer -> None; contained() keeps 'no' for every other caller")
+VG._similar = _old
+p = [{"id": "q0", "text": "Kx-reg nothing new", "queued": True, "t": tn()}]
+W = StubW([{"action": "merge", "text": "Glad! Trains are sorted. Kx-reg nothing new.", "fold": ["q0"]}])
+d = VG.decide(W, UID, CID, "Kx-glad 8:15 train", "INNER VOICE", tn(), quiet, owed=True, pending=p, gate_mode="on")
+t("8:15" in d["text"] and "Glad!" in d["text"] and d["appended"] == 1,
+  "verified missing (embedding up): merged words + the draft, as before")
 t(all((os.path.getmtime(p) if os.path.exists(p) else None) == LIVE_MT[p] for p in LIVE_FILES), "isolation: live config/log/state untouched")
 shutil.rmtree(TMP, ignore_errors=True)
 print("RESULT %s (%d ok, %d fail)" % ("OK" if not ok[1] else "FAIL", ok[0], ok[1]))

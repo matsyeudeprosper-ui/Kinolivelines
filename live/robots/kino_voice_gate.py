@@ -387,6 +387,13 @@ def _similar(a, B, timeout=4.0):
 
 def contained(item, text, timeout=4.0):
     """is what `item` hands over still in `text`? True / False (False when it cannot be verified)"""
+    return bool(contained3(item, text, timeout))
+
+
+def contained3(item, text, timeout=4.0):
+    """2026-12-23 (watch: a merged note went out with the old draft glued under it - the same blocker said twice - because
+    bge-m3 timed out at that second and "cannot verify" read as "not carried"): True / False / None = the meaning model did
+    not answer, even after one longer retry. Callers that would otherwise say a thing twice treat None on its own."""
     a, b = _norm(item), _norm(text)
     if not a:
         return True
@@ -397,16 +404,20 @@ def contained(item, text, timeout=4.0):
     fa = _facts(item)
     if fa and not fa <= _facts(text):
         return False
-    try:
-        sim = _similar(str(item), [str(text)] + _parts(text), timeout)
-    except Exception:
-        sim = None
+    sim = None
+    for t in (timeout, max(float(timeout or 0), 10.0)):   # one longer retry: the backend is often just busy
+        try:
+            sim = _similar(str(item), [str(text)] + _parts(text), t)
+        except Exception:
+            sim = None
+        if sim:
+            break
     if not sim:
-        return False
+        return None
     try:
         return max(float(x) for x in sim) >= CONTAIN_BAR
     except Exception:
-        return False
+        return None
 
 
 SUPERSEDE_BAR = 0.80               # 12-16: same deliverable (old card vs newer full card) 0.83-0.95; other deliverable, same shop 0.73;
@@ -664,9 +675,11 @@ def decide(W, uid, cid, draft, origin, composed_at, chat, critical=False, owed=F
             out["text"] = str(draft or "")
         else:
             out["text"] = ""
-        if a in ("rewrite", "merge") and txt and (critical or owed or out["matters_now"]) and not contained(draft, txt):
+        _cv = contained3(draft, txt) if a in ("rewrite", "merge") and txt and (critical or owed or out["matters_now"]) else True
+        if not _cv:
             out["contain_fail"] += 1                   # what had to reach them is not in the new words
-            if a == "rewrite":
+            if a == "rewrite" or _cv is None:          # unverifiable: the draft as written, never new words + the draft
+                out["unverified"] = (_cv is None) or None
                 out["action"], out["text"], out["kept_draft"] = "send", str(draft or ""), True
             else:
                 out["text"] = (txt + "\n\n" + str(draft or "")).strip()
@@ -704,7 +717,7 @@ def decide(W, uid, cid, draft, origin, composed_at, chat, critical=False, owed=F
            "pending_n": len(pending), "model_action": out.get("model_action"), "action": out["action"],
            "reason": out["reason"], "matters_now": out["matters_now"], "recheck_s": out["recheck_s"],
            "fold_n": len(out["fold"]), "refused": out.get("refused"), "fallback": out["fallback"], "err": out.get("err"),
-           "skip": out["skip"], "appended": out["appended"], "contain_fail": out["contain_fail"], "verified": out["verified"],
+           "skip": out["skip"], "appended": out["appended"], "contain_fail": out["contain_fail"], "unverified": out.get("unverified"), "verified": out["verified"],
            "len_draft": len(str(draft or "")), "len_text": len(out["text"]), "ms": int((time.perf_counter() - t0) * 1000)}
     _log(rec)
     return out
