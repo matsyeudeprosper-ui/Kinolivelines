@@ -755,7 +755,9 @@ def _ask(system, user):
     import robot_warm as W
     W._TL.commercial = True           # 12-23: teammates' opportunities are commercial work - not paused by his memory rest
     try:                              # 12-23 b: called here so the call is booked as kino_coordination (commerce part)
+        _t0 = time.time()
         raw = W.ask_text(system, user, model="sonnet", timeout=120, log=CF.LOG if hasattr(CF, "LOG") else None, warm=False) or ""
+        globals()["LAST_ASK_S"] = round(time.time() - _t0, 1)      # 12-23: measured, for the inbox's timing line
         i = raw.find("{")
         try:
             return json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else None

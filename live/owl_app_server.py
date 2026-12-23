@@ -42222,9 +42222,28 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _team_api(self, method):
+        """2026-12-23 (owner: Kino Team API, primary channel Kino-Muse-Dot): kino_team_api does everything; JSON only"""
+        if os.path.join(DIR, "robots") not in sys.path:
+            sys.path.insert(0, os.path.join(DIR, "robots"))
+        import kino_team_api as _KTA
+        _n = int(self.headers.get("Content-Length", 0) or 0)
+        _raw = self.rfile.read(min(_n, _KTA.MAX_BODY + 1)) if method == "POST" and _n else b""
+        _ip = (self.headers.get("CF-Connecting-IP") or self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+        _code, _ans = _KTA.handle(method, self.path, {k: v for k, v in self.headers.items()}, _raw, _ip)
+        _b = json.dumps(_ans, ensure_ascii=False).encode("utf-8")
+        self.send_response(_code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(_b)))
+        self.end_headers()
+        self.wfile.write(_b)
+
     def _do_POST(self):
         p = self.path.split("?")[0].rstrip("/")
         _parts = [x for x in p.split("/") if x]
+        if p.startswith("/api/team/"):
+            return self._team_api("POST")
         if p == "/whop_webhook":                      # 2026-11-29 (Whop card payments): signed event -> durable inbox -> 2xx fast
             _raw = self.rfile.read(int(self.headers.get("Content-Length", 0) or 0))
             if os.path.join(DIR, "robots") not in sys.path:
@@ -44152,6 +44171,8 @@ class H(BaseHTTPRequestHandler):
     def _do_GET(self):
         p = self.path.split("?")[0].rstrip("/")
         parts = [x for x in p.split("/") if x]
+        if p.startswith("/api/team/"):
+            return self._team_api("GET")
         if len(parts) == 1 and parts[0] == "evolve_decide":
             # 2026-11-28 (KINO V7, owner: approve from an email link): the signed link opens a CONFIRM page only - mail
             # scanners open links by themselves; the decision is the POST of its button (kino_evolve checks the signature)
