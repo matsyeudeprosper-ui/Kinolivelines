@@ -175,6 +175,12 @@ def lane_of(src="", tag="", job="", member=False):
     if src.startswith("kino_delegate:_fit_ask"):
         return "talk"              # 2026-12-20 (owner went with the recommendation): the check of a helper's own rules before a job
                                    # is part of answering - in the inner lane it was refused whenever the day was full, and then failed open
+    if src.startswith("kino_match:_ask_live"):
+        return "leads"             # 2026-12-23 dispatcher (owner pt 7: "do not allow the remaining budget threshold to freeze
+                                   # genuine commercial opportunities already in progress. Reserve sufficient capacity for
+                                   # dispatch, provider recruitment, negotiations and conversions"): a request already being
+                                   # worked on is the same work as answering leads (30 USD share, ~2 used/day); new profiles
+                                   # stay on the matchmaking share. Same total ceiling.
     if src.startswith(("kino_demand:", "kino_jetstream:", "kino_partner_leads:", "kino_source_check:", "kino_contact_find:",
                        "kino_suppliers:", "kino_match:", "kino_inbox:", "kino_coordination:")):   # 12-22: matchmaking is the same commercial hunt (its own _ask now)
         # 12-19: the live stream, the radar source check and contact research are the same hunt, same share (owner yes 12-19:

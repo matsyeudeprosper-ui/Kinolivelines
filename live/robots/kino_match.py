@@ -123,7 +123,7 @@ def _scoped(pid):
     sc = getattr(_SCOPE, "v", None)
     if not sc:
         return True
-    if sc[0] == "fast":
+    if sc[0] in ("fast", "live"):
         return pid in sc[1]
     return pid in sc[2] and pid not in sc[1]
 
@@ -314,9 +314,11 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
                 o.update({k: x[k] for k in ("fresh", "posted") if x.get(k)})
                 for k in ("contact", "approach", "mandate"):   # a re-verification can grant or withdraw the door
                     if k in x:
-                        o[k] = x[k]
+                        o[k] = _carry_mandate(o, x[k], now) if k == "mandate" else x[k]
                 continue
             x.update(state="unread", first=now)
+            if "mandate" in x:
+                x["mandate"] = _carry_mandate(o or {}, x["mandate"], now)
             if o:                                          # same post, new words (an edit, a teammate's re-verification)
                 x["first"] = o.get("first") or now
             d["profiles"][x["id"]] = x
@@ -327,6 +329,18 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
                 d["profiles"].pop(k, None)
         return n
     return _mut(f, path)
+
+
+def _carry_mandate(o, mt, now):
+    """12-23 dispatcher (owner pt 3: "a short first-offer window ... not indefinite exclusivity"): a mandate keeps the time
+    it began (its window runs from there, kino_dispatch); one that already ended is never revived by the same source"""
+    if not mt:
+        return mt
+    import kino_dispatch as KDp
+    old, gone = o.get("mandate") or {}, o.get("mandate_lapsed") or {}
+    if gone and KDp.mandate_key(gone) == KDp.mandate_key(mt):
+        return None
+    return dict(mt, since=old.get("since") if old and KDp.mandate_key(old) == KDp.mandate_key(mt) and old.get("since") else now)
 
 
 # 2026-12-23 (owner pt 6: "matchmaking excludes privacy-invasive or unauthorized requests"; a request for a paid white-pages
@@ -359,6 +373,8 @@ def _ask(system, user, model="sonnet"):
     """his model, booked to the demand dollar lane (kino_match:*), counted in the hour as class "match" (its own slice)"""
     import robot_warm as W
     sc = getattr(_SCOPE, "v", None)
+    if sc and sc[0] == "live":
+        return _ask_live(system, user, model)
     W._TL.hot = bool(sc and sc[0] == "fast")      # 12-23 b (owner pt 6): a hot request's call uses the hot slice of the hour
     try:
         raw = W.ask_text(system, user, model=model, timeout=120, log=CALLS_LOG, warm=False) or ""
@@ -369,6 +385,70 @@ def _ask(system, user, model="sonnet"):
         return json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else None
     except Exception:
         return None
+
+
+def _ask_live(system, user, model="sonnet"):
+    """12-23 dispatcher (owner pt 7: "do not allow the remaining budget threshold to freeze genuine commercial opportunities
+    already in progress. Reserve sufficient capacity for dispatch, provider recruitment, negotiations and conversions"):
+    a call for a request already in progress is booked like answering leads (kino_spend_guard.lane_of), never the
+    matchmaking share that pauses new reading - the same total ceiling as everything"""
+    import robot_warm as W
+    raw = W.ask_text(system, user, model=model, timeout=120, log=CALLS_LOG, warm=False) or ""
+    i = raw.find("{")
+    try:
+        return json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else None
+    except Exception:
+        return None
+
+
+LIVE_MAX = 8                       # requests in progress handled per round when the background share is tight
+
+
+def committed_ids(d, now):
+    """the requests already in commercial progress (owner pt 7): real, checked, sent outside, and already worked on - a
+    teammate's research asked, his own provider search, a first contact, an offer, or the dispatcher recruiting for it"""
+    try:
+        import kino_dispatch as KDp
+        rec = KDp.recruiting()
+    except Exception:
+        rec = set()
+    out = []
+    for k, p in d["profiles"].items():
+        if p.get("side") != "demand" or p.get("state") != "open" or p.get("closed") or p.get("privacy") != "ok" \
+                or not outside_ok(p) or p.get("mandate"):
+            continue
+        if now - float(p.get("posted") or p.get("found") or p.get("first") or 0) > EARLY_MAX_AGE_S * 3:
+            continue
+        busy = p.get("asked") or p.get("hunt") or p.get("early") or k in rec or any(
+            m.get("demand") == k and m.get("offered") and not m.get("cancelled") for m in d["matches"].values())
+        if busy:
+            out.append((FRESH_RANK.get(p.get("fresh") or "", 3), -float(p.get("posted") or p.get("found") or 0), k))
+    return {k for _, _, k in sorted(out)[:LIVE_MAX]}
+
+
+def _live_round(now, ask, path, R):
+    """with the share tight: the requests in progress still get their provider matching and search (booked _ask_live)"""
+    ids = committed_ids(load(path), now)
+    if not ids:
+        return
+    prev = getattr(_SCOPE, "v", None)
+    _SCOPE.v = ("live", ids)
+    try:
+        mr = match_round(now, ask, path)
+        R["live_matched"] = sum(1 for _, r in mr if r["matches"])
+        R["live_hunted"] = len(hunt_round(now, path, ask))
+    finally:
+        _SCOPE.v = prev
+
+
+def _dispatch(now, path, R):
+    """12-23 dispatcher: who has each request now, who is next (kino_dispatch) - before any offer goes on his agenda"""
+    try:
+        import kino_dispatch as KDp
+        r = __import__("importlib").reload(KDp).round_(now, mpath=path, path=None if path is None else path + ".dispatch")
+        R["dispatch"] = {k: v for k, v in r.items() if v}
+    except Exception as e:
+        _log("DISPATCH failed: %s" % str(e)[:200])
 
 
 def _refused(t0):
@@ -385,7 +465,7 @@ def _calls_left(d, now):
     """12-23 b (owner pt 6: capacity genuinely available, not reserved on paper): the background lane stops HOT_CALLS_KEEP
     calls before the day's end; those last calls are only for the fast lanes (hot requests)"""
     sc = getattr(_SCOPE, "v", None)
-    keep = 0 if (sc and sc[0] == "fast") else HOT_CALLS_KEEP
+    keep = 0 if (sc and sc[0] in ("fast", "live")) else HOT_CALLS_KEEP
     return CALLS_PER_DAY - keep - int((d.get("calls") or {}).get(_day(now)) or 0)
 
 
@@ -1361,6 +1441,8 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
     def ready(m):
         if m.get("offered") or m.get("cancelled") or m["demand"] not in P or m["supply"] not in P:
             return False
+        if m.get("queued"):
+            return False                                   # 12-23 dispatcher (owner pt 4): another provider has it first
         if P[m["demand"]].get("privacy") != "ok" or P[m["supply"]].get("privacy") != "ok":
             return False                                   # 12-23 (owner pt 6): both sides checked before any offer
         if not outside_ok(P[m["demand"]]):
@@ -1411,6 +1493,17 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
             if dr:
                 target = (t, dr)
                 break
+        if not target and dem.get("src") == "fb" and m.get("after_provider") and str(dem.get("url") or "").startswith("fb:"):
+            # 12-23 dispatcher (owner pt 6: "complete the Facebook fulfilment path ... so accepted matches can actually
+            # reach the customer"): the provider confirmed; the poster is reached the one authorised way - his own words,
+            # posted by Muse from his Facebook orders (kino_fb reads fb_intros_pending, every gate of kino_fb applies)
+            x = {"offered": now, "agenda": "", "to": "customer", "channel": "fb_order", "contact": dem["url"],
+                 "fb_intro": {"entry": dem["url"][3:], "t": now}, "skip": None, "skip_final": None}
+            upd[m["id"]] = x
+            m.update(x)
+            done.append(m["id"])
+            _log("OFFER %s -> customer via his Facebook order (provider confirmed)" % m["id"])
+            continue
         if not target:
             upd[m["id"]] = {"skip": "no permitted door to either side yet", "skip_final": False, "checked": now}
             continue
@@ -1490,6 +1583,38 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
     if need_ctx:
         check_requests(need_ctx, leads, now, ctx_brain, context, save=live_leads)
     return done
+
+
+def fb_intros_pending(path=None, done=()):
+    """-> {entry id: (match id, note)} provider-confirmed introductions for Facebook posters not yet given to kino_fb"""
+    d = load(path)
+    P = d["profiles"]
+    out = {}
+    try:
+        import kino_brokerage as KB
+        deals = KB.load()["deals"] if path is None else {}
+    except Exception:
+        deals = {}
+    for k, m in d["matches"].items():
+        fi = m.get("fb_intro") or {}
+        if not fi or k in done or m.get("cancelled") or m["supply"] not in P:
+            continue
+        sup = P[m["supply"]]
+        sr = sup.get("read") or {}
+        dl = (deals or {}).get(m.get("deal") or "") or {}
+        conf = ((dl.get("steps") or {}).get("provider_confirmed") or {})
+        terms = ((dl.get("steps") or {}).get("terms_agreed") or {})
+        site = "" if sup.get("src") in ("lead", "fb") else str(sup.get("url") or "").split(":", 1)[-1]
+        note = ("A PROVIDER CONFIRMED FOR THIS REQUEST (dispatcher): %s (%s)%s. What they confirmed: %s.%s Tell this person "
+                "simply that you found someone who can do it and how to reach or book them (their public page / booking way "
+                "only, never a private number). Their price and date only as the provider confirmed them. Any fee of yours "
+                "only if already agreed with this person. Never mention teammates or how you found them." % (
+                    sr.get("service") or sup.get("who") or "?", _place(sup),
+                    (" - public page: %s" % (_pub_url(sup) or site)) if (_pub_url(sup) or site) else "",
+                    str(conf.get("what") or conf.get("evidence") or "availability confirmed")[:300],
+                    (" Agreed terms: %s." % str(terms.get("terms") or "")[:200]) if terms else ""))
+        out[fi["entry"]] = (k, note)
+    return out
 
 
 def _approached(matches, t, mid=None):
@@ -1611,11 +1736,16 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
         if not a.get("answered") and now - float(a.get("t") or 0) < ASK_DEDUP_S:
             open_by[a.get("to")] = open_by.get(a.get("to"), 0) + 1
     cand = []
+    try:
+        import kino_dispatch as KDp
+        rec = KDp.recruiting() if path is None else set()
+    except Exception:
+        rec = set()
     for p in d["profiles"].values():
         lm = p.get("last_match") or {}
         if not _scoped(p["id"]):
             continue
-        if p.get("state") != "open" or lm.get("n") or p.get("closed") or p.get("privacy") != "ok":   # 12-23: checked first
+        if p.get("state") != "open" or (lm.get("n") and p["id"] not in rec) or p.get("closed") or p.get("privacy") != "ok":   # 12-23: checked first
             continue
         if not outside_ok(p) or p.get("mandate"):
             continue                                       # 12-23 (owner): his own job is never searched for; a mandated
@@ -1662,7 +1792,11 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
                     want, "near " + _place(p) if local else "anywhere (work at a distance)", r.get("urgency") or "?",
                     (", budget %s %s" % (r.get("amount"), r.get("currency"))) if r.get("amount") else "",
                     "request" if p["side"] == "demand" else "offer", _pub_url(p) or p.get("who"),
-                    ("My own idea of where to look: " + missing) if missing else "", ASK_SYS_NOTE))
+                    ("My own idea of where to look: " + missing) if missing else "", ASK_SYS_NOTE)
+                + ("\nProviders I can work with: they take customers on my Free plan (no subscription; any success fee only "
+                   "on a completed booking and only if they agree it in writing), and they show a public way to ask for work "
+                   "(a contact email or booking page that invites enquiries). Several good ones is better than one."
+                   if p["side"] == "demand" else ""))
         try:
             mid = (post or _post)(to, subj, body, _pub_url(p) or None, now)
         except Exception as e:
@@ -2053,7 +2187,17 @@ def track(now, path=None, opps=None, deals=None, met=None, leads=None):
     P = d["profiles"]
     upd = {}
     claimed = {m.get("deal") for m in d["matches"].values() if m.get("deal") and not m.get("after_provider")}   # one deal belongs to one match only
+    fbi = {}
+    if path is None:
+        try:
+            import kino_fb as KF
+            fbi = KF.load().get("intros") or {}
+        except Exception:
+            fbi = {}
     for k, m in sorted(d["matches"].items(), key=lambda kv: (not kv[1].get("offered"), kv[1].get("found") or 0)):
+        if m.get("fb_intro") and not m.get("sent") and (fbi.get(k) or {}).get("sent"):
+            upd[k] = {"sent": float(fbi[k]["sent"]), "pursued": float(fbi[k]["sent"])}   # Muse logged his post as sent
+            continue
         if not m.get("agenda"):
             continue
         o = (opps or {}).get(m["agenda"]) or {}
@@ -2265,16 +2409,22 @@ def hunt_round(now, path=None, ask=None, search=None, add=None, leads=None):
         import kino_demand as KD
         leads = KD._j(None).get("leads") or {}
     cand = []
+    try:
+        import kino_dispatch as KDp
+        rec = KDp.recruiting() if path is None else set()
+    except Exception:
+        rec = set()
     for p in d["profiles"].values():
         h = p.get("hunt") or {}
         if not _scoped(p["id"]):
             continue
+        r_ = p["id"] in rec                # 12-23 dispatcher (owner pt 2): nobody left -> provider acquisition, sooner
         if p["side"] != "demand" or p.get("state") != "open" or p.get("closed") or not p.get("matched_at") \
                 or p.get("privacy") != "ok" or not outside_ok(p) or p.get("mandate"):   # 12-23: check + route + mandate
             continue
-        if (p.get("last_match") or {}).get("n") or (p.get("fresh") or "") not in ("hot", "warm", "warm_ext"):
+        if ((p.get("last_match") or {}).get("n") and not r_) or (p.get("fresh") or "") not in ("hot", "warm", "warm_ext"):
             continue
-        if int(h.get("tries") or 0) >= HUNT_TRIES or now - float(h.get("t") or 0) < HUNT_AGAIN_S:
+        if int(h.get("tries") or 0) >= HUNT_TRIES + r_ or now - float(h.get("t") or 0) < (HUNT_AGAIN_S / 4 if r_ else HUNT_AGAIN_S):
             continue
         if p.get("src") == "lead" and leads is not None and eligible(p, leads, now)[0] is False:
             continue
@@ -2375,8 +2525,10 @@ def _round_bg(now, ask, path, R):
         _log("BACKGROUND MODEL PAUSE: matchmaking's share is %s - the rest is kept for hot requests"
              % _share_tight(keep=HOT_SHARE_KEEP))
         R["cancelled"] = len(reconcile(now, path))
-        R["offered"] = len(offer_round(now, path))
+        _live_round(now, ask, path, R)                        # 12-23 (owner pt 7): requests in progress never freeze
         R["tracked"] = track(now, path)
+        _dispatch(now, path, R)
+        R["offered"] = len(offer_round(now, path))
         R["asked"] = len(ask_round(now, path))
     else:
         _tight = bool(path is None and ask is None and _share_tight())
@@ -2391,6 +2543,7 @@ def _round_bg(now, ask, path, R):
         # opportunities are already waiting"): matches already found are checked and put on his agenda FIRST, then the
         # provider search for real requests, and only then reading / matching new profiles
         R["cancelled"] = len(reconcile(now, path))
+        _dispatch(now, path, R)
         R["offered"] = len(offer_round(now, path))
         # 12-22 night (owner pt 5: a concrete opportunity first): a real request nobody fits gets his provider search before
         # the hour's model quota goes to new matching
@@ -2402,6 +2555,7 @@ def _round_bg(now, ask, path, R):
             R["read"], R["matched"] = 0, 0
             _log("NEW PROFILES WAIT: matchmaking's day share is %s - the rest is kept for opportunities already moving"
                  % _share_tight())
+            _live_round(now, ask, path, R)                    # 12-23 (owner pt 7): requests in progress never freeze
         else:
             R["read"] = read_round(now, ask, path)
             mr = match_round(now, ask, path)
@@ -2409,6 +2563,7 @@ def _round_bg(now, ask, path, R):
         R["retired"] = len(requalify(now, path))                # weak matches re-judged, never grandfathered
         R["tracked"] = track(now, path)
         R["cancelled"] += len(reconcile(now, path))           # before any new offer: cancelled ones give their place back
+        _dispatch(now, path, R)
         R["offered"] += len(offer_round(now, path))
         R["asked"] = len(ask_round(now, path))
     if any(R.values()):

@@ -474,3 +474,6 @@ live/robots/team_spool/
 live/robots/team_files/
 live/robots/kino_team_api.log
 live/robots/delegated_media/
+live/robots/kino_dispatch.json
+live/robots/kino_dispatch.json.*
+live/robots/kino_dispatch.log

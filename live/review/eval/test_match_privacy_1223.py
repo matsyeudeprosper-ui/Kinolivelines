@@ -102,9 +102,9 @@ body = body[body.index("_tight = bool("):]    # 12-23 b: the full pass (the mode
 check("round: privacy check right after intake, before anything goes out",
       body.index("privacy_round") < body.index("offer_round") < body.index("hunt_round") < body.index("answers_round") < body.index("read_round"))
 cl = G.cfg()["ceilings"]
-parts = sum(float(cl.get(k) or 0) for k in ("demand_stream_usd_day", "demand_hunt_usd_day", "demand_contacts_usd_day",
+parts = sum(float(cl.get(k) or 0) for k in ("demand_stream_usd_day", "demand_hunt_usd_day", "demand_contacts_usd_day", "demand_commerce_usd_day",
                                              "demand_suppliers_usd_day", "demand_match_usd_day"))
-check("spend: match share 7.5, the demand parts still sum to 13 (no new money)", cl.get("demand_match_usd_day") == 7.5 and abs(parts - 13.0) < 1e-9)
+check("spend: match share 7.0 (12-23 b rebalance: commerce 1.5), the demand parts still sum to 13 (no new money)", cl.get("demand_match_usd_day") == 7.0 and abs(parts - 13.0) < 1e-9)
 
 print("\n%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

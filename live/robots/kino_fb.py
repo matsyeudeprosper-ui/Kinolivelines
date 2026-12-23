@@ -31,6 +31,7 @@ CARD_TTL = 4 * 86400
 # Muse's states where the next move is Kino's (her file also says next_action_owner)
 KINO_STATES = ("NEW_LEAD", "REPORTED_TO_KINO", "AWAITING_KINO_TEXT", "REPLIED", "AWAITING_KINO_FOLLOWUP", "NO_REPLY_FOLLOWUP_DUE")
 ACTIONS = ("reply", "follow_up", "propose", "confirm", "decline", "close_won", "close_lost", "wait")
+INTROS = None                    # tests: entry id -> (match id, note)
 CLOCK = time.time
 ASK = None                         # tests: (system, user) -> dict
 PERSON = None                      # tests: uid -> person
@@ -908,6 +909,22 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
             _log("VOID_SENT %s order %s was posted after it was void/replaced - executor must revalidate" % (eid_, oid_))
             _mut(lambda x, eid_=eid_, oid_=oid_: x.setdefault("void_sent", {}).update({oid_: {"entry": eid_, "t": now}}), path)
     d = load(path)
+    # 12-23 dispatcher (owner pt 6: "accepted matches can actually reach the customer"): a provider confirmed for a poster's
+    # request -> he decides his words for that poster now (his order, posted by Muse, every gate below applies)
+    try:
+        import kino_match as KMi
+        intros = KMi.fb_intros_pending(done=set(d.get("intros") or {})) if path is None else (INTROS or {})
+    except Exception as ex_:
+        intros = {}
+        _log("INTROS not read: %s" % str(ex_)[:150])
+    for mid_, it_ in list((d.get("intros") or {}).items()):  # Muse logged his introduction as sent -> the match counts it
+        if it_.get("sent"):
+            continue
+        for e_ in ents:
+            if str(e_.get("kino_order") or "") == it_.get("order") and (e_.get("sent_at") or e_.get("exact_text_sent")):
+                _mut(lambda x, mid_=mid_: x["intros"][mid_].update(sent=now), path)
+                _log("INTRO %s sent by Muse (order %s)" % (mid_, it_.get("order")))
+    d = load(path)
     for e in ents:                                             # 2. each prospect where the next move is his
         if n >= DECIDE_MAX:
             break
@@ -927,7 +944,8 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                         and hc.get("consent") == "yes" and not biz and house_on(gates_path))
         if fallback and hd and hd.get("consent_hold"):
             due = True
-        fresh = (_needs_kino(e) and d["seen"].get(eid) != act) or due
+        intro = intros.get(eid)
+        fresh = (_needs_kino(e) and d["seen"].get(eid) != act) or due or bool(intro)
         if not p or not (fresh or (biz or prec) and partner_due(prec, now)):
             continue
         c = d["clients"].get(p) or {}
@@ -954,7 +972,8 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                         note=("THIS REQUEST: Muse found it while looking for customers for a member who has NOT said yes to "
                               "being looked for. You answer as Kinoverse, the matchmaker: you can find them the right provider. "
                               "Never name, describe or hint at that member. A simple honest first answer is fine; no price, "
-                              "date or provider promised before one confirmed." if fallback else ""))
+                              "date or provider promised before one confirmed." if fallback else "")
+                        + ("\n\n" + intro[1] if intro else ""))
         n += 1
         if r is None:
             _log("DECIDE %s: no usable answer (kept for next round)" % eid)
@@ -967,6 +986,8 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
         def g(x, eid=eid, act=act, r=r, p=p, c=c, e=e):
             nonlocal want
             x["seen"][eid] = act
+            if intro:                                          # his decision on the introduction is final (asked once)
+                x.setdefault("intros", {})[intro[0]] = {"entry": eid, "order": "", "at": now, "kino": r["action"]}
             x.setdefault("threads", {})[eid] = {               # public facts, for the day they come to Kino Chat
                 "t": ((x.get("threads") or {}).get(eid) or {}).get("t") or now,    # first seen (matchmaking freshness)
                 "where": str(e.get("group_or_page") or "")[:120], "post_url": e.get("post_url"),
@@ -1028,7 +1049,10 @@ def round_(repo, now=None, ask=None, path=None, gates_path=None):
                 old = _open_orders(x["orders"], e)
                 if old:
                     old[-1]["void"] = True                     # one standing order per post: the new one replaces it
-                x["orders"].append({"id": "ko-%s-%s" % (eid, secrets.token_hex(3)), "entry": eid, "action": r["action"],
+                oid_ = "ko-%s-%s" % (eid, secrets.token_hex(3))
+                if intro:                                      # the introduction is this order (sent = Muse logs it)
+                    x["intros"][intro[0]].update(order=oid_)
+                x["orders"].append({"id": oid_, "entry": eid, "action": r["action"],
                                     "replaces": old[-1]["id"] if old else "",
                                     "chat_link": "/kinochat?k=" in r["text"],
                                     "text": r["text"], "sent_as": r["sent_as"], "post_url": e.get("post_url"),

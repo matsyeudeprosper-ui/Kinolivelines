@@ -481,5 +481,29 @@ check("a held (unsent) void order is not a void send", KF.void_sends(O, [{"id": 
 # lane: his Facebook talk is the leads share
 import kino_spend_guard as SG
 check("lane: kino_fb = leads", SG.lane_of("kino_fb:_ask", "kino_fb.log") == "leads")
+# 12-23 dispatcher (owner pt 6): a provider confirmed -> Kino decides his words for the poster, Muse posts them
+json.dump({"facebook_outreach": "on", "facebook_clients": ["kctestfb1"]}, open(gates, "w"))
+KF._mut(lambda d: d["clients"].setdefault("kctestfb1", {}).update(consent="yes"), store)
+NOTE = "A PROVIDER CONFIRMED FOR THIS REQUEST (dispatcher): braids (Testville)"
+KF.INTROS = {"fbi": ("dem~sup-c", NOTE)}
+muse([{"id": "fbi", "client": cid, "state": "WAITING", "next_action_owner": "muse", "post_text": "Tresses samedi ?",
+       "last_activity_at": "2026-12-20T05:00:00Z"}])
+KF._mut(lambda d: d["seen"].update(fbi="2026-12-20T05:00:00Z"), store)      # nothing new from the poster herself
+NEXT.clear(); NEXT.update(action="reply", text="Bonne nouvelle, une coiffeuse peut vous recevoir samedi.", sent_as="page",
+                          why="provider confirmed")
+n0 = len(CALLS)
+rnd()
+d = KF.load(store)
+it = (d.get("intros") or {}).get("dem~sup-c") or {}
+check("intro: a confirmed provider makes the entry his move again", len(CALLS) > n0 and NOTE in CALLS[-1][1])
+check("intro: his words become an order for Muse, linked to the introduction", it.get("order") and
+      any(o["id"] == it["order"] and o["entry"] == "fbi" for o in d["orders"]))
+check("intro: not sent until Muse logs it", not it.get("sent"))
+KF.INTROS = {}
+muse([{"id": "fbi", "client": cid, "state": "SENT", "kino_order": it.get("order"), "sent_at": "2026-12-20T06:00:00Z",
+       "exact_text_sent": "x", "last_activity_at": "2026-12-20T06:00:00Z"}])
+rnd()
+check("intro: Muse's send log marks it sent", (KF.load(store)["intros"]["dem~sup-c"]).get("sent"))
+
 print("\n%d passed, %d failed" % tuple(OK))
 sys.exit(1 if OK[1] else 0)
