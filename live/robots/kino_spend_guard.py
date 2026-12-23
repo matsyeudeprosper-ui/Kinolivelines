@@ -175,6 +175,9 @@ def lane_of(src="", tag="", job="", member=False):
     if src.startswith("kino_delegate:_fit_ask"):
         return "talk"              # 2026-12-20 (owner went with the recommendation): the check of a helper's own rules before a job
                                    # is part of answering - in the inner lane it was refused whenever the day was full, and then failed open
+    if src.startswith("kino_suppliers:_sup_ask_live"):
+        return "leads"             # 2026-12-23 b (owner pt 6): checking a provider FOR a request in progress = in-progress
+                                   # commercial work, same share as _ask_live below (never the 0.5 USD registry part)
     if src.startswith("kino_match:_ask_live"):
         return "leads"             # 2026-12-23 dispatcher (owner pt 7: "do not allow the remaining budget threshold to freeze
                                    # genuine commercial opportunities already in progress. Reserve sufficient capacity for

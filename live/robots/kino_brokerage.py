@@ -350,6 +350,149 @@ def fee_link(did, amount, currency="EUR", title="Kinoverse", path=None, checkout
     return r
 
 
+# ---------------------------------------------------------------------------------- 12-23 b: the provider's success fee (pt 4)
+# owner: "agreed commission, confirmed booking, verified completion, payment request, payment confirmation and reconciliation"
+PFEE = ":pfee"                       # its own Whop ref (deal:<id>:pfee) - never mixed with a fee the customer pays
+
+
+def _agreement_for(d, agr=None):
+    """the provider's written Free plan agreement for this deal's supplier (kino_dispatch), or None"""
+    if agr is None:
+        try:
+            import kino_dispatch as KDp
+            agr = KDp.agreements()
+        except Exception:
+            agr = {}
+    sup = str(d.get("supplier") or "")
+    for k in (sup, "supplier:" + sup, d.get("provider") or ""):
+        if k and k in (agr or {}):
+            return agr[k]
+    return None
+
+
+def provider_fee_due(d, agr=None):
+    """-> (amount, currency, "") the success fee this provider owes for this booking, or (None, None, why not yet)"""
+    S = d.get("steps") or {}
+    if d.get("method") != "referral_commission":
+        return None, None, "a provider's success fee is a referral commission deal (method referral_commission)"
+    a = _agreement_for(d, agr)
+    fa = S.get("fee_agreed") if (S.get("fee_agreed") or {}).get("basis") == "provider_pays" else None
+    if not a and not fa:
+        return None, None, "no written fee agreement with this provider (supplier op agree, or fee_agreed provider_pays)"
+    conv = S.get("converted")
+    if not conv:
+        return None, None, "the booking is not confirmed yet (step converted: their confirmation, amount_due, currency)"
+    if not (S.get("delivered") or S.get("result_verified")):
+        return None, None, "the completion is not verified yet (step delivered or result_verified)"
+    try:
+        due, cur = round(float(conv["amount_due"]), 2), str(conv["currency"]).upper()[:3]
+    except Exception:
+        return None, None, "converted.amount_due must be a number"
+    fee = (a or {}).get("fee") or {}
+    if fa:
+        want, wcur = round(float(fa.get("amount") or 0), 2), str(fa.get("currency") or "").upper()[:3]
+    elif fee.get("kind") == "fixed":
+        want, wcur = round(float(fee.get("value") or 0), 2), str(fee.get("currency") or "").upper()[:3]
+    elif fee.get("kind") == "percent":
+        try:
+            price = float(conv.get("price"))
+        except Exception:
+            return None, None, "a percent fee: record the booking price with converted (field price) so the fee can be checked"
+        want, wcur = round(price * float(fee.get("value") or 0) / 100.0, 2), cur
+    else:
+        return None, None, "this provider agreed no fee (fee none) - nothing to ask"
+    if want <= 0:
+        return None, None, "no fee agreed"
+    if abs(due - want) > 0.01 or cur != wcur:
+        return None, None, "amount_due %.2f %s is not the agreed fee %.2f %s - correct it, never ask more" % (due, cur, want, wcur)
+    return due, cur, ""
+
+
+def provider_fee_link(did, path=None, checkout=None, agr=None, sandbox=False):
+    """the payment request to the PROVIDER for their agreed success fee -> {"ok", "url"} (one open link per deal, reused)"""
+    d = load(path)["deals"].get(did)
+    if not d:
+        return {"ok": False, "err": "no deal %s" % did}
+    if d["status"] == "void":
+        return {"ok": False, "err": "deal %s is void" % did}
+    if (d.get("provider_fee") or {}).get("paid"):
+        return {"ok": False, "err": "already paid"}
+    amt, cur, why = provider_fee_due(d, agr)
+    if why:
+        return {"ok": False, "err": why}
+    if checkout is None:
+        import kino_whop as KW
+        checkout = KW.checkout_ref
+    r = checkout("deal:" + did + PFEE, amt, cur.lower(), title="Kinoverse success fee",
+                 local={"deal": did, "payer": "provider", "sandbox_payer": bool(sandbox)})
+    if r.get("ok"):
+        def f(D):
+            D["deals"][did]["provider_fee"] = dict(D["deals"][did].get("provider_fee") or {}, amount=amt, currency=cur,
+                                                   link=r.get("url"), env="sandbox" if sandbox else "production",
+                                                   asked=time.time())
+        _mut(f, path)
+        _log("PROVIDER FEE %s %.2f %s requested (%s)" % (did, amt, cur, "sandbox" if sandbox else "production"))
+    return r
+
+
+def provider_fee_paid(d, payments=None):
+    """what Whop CONFIRMED for the provider's fee: {"gross", "refunded", "currency", "ids"}"""
+    out = {"gross": 0.0, "refunded": 0.0, "currency": "", "ids": []}
+    env = (d.get("provider_fee") or {}).get("env") or "production"
+    try:
+        if payments is None:
+            import kino_whop as KW
+            payments = KW._load(env).get("payments") or []
+        for p in payments:
+            if p.get("mission") == "deal:" + d["id"] + PFEE and p.get("status") == "paid":
+                out["gross"] += float(p.get("gross") or 0) - float(p.get("tax") or 0)
+                out["refunded"] += float(p.get("refunded") or 0)
+                out["currency"] = str(p.get("currency") or "").upper()
+                out["ids"].append(p.get("id"))
+    except Exception:
+        pass
+    return out
+
+
+def reconcile_provider_fees(path=None, payments=None, now=None):
+    """due vs paid vs refunded, per deal: a confirmed Whop payment of the right amount settles the deal once (evidence =
+    the Whop payment id); a short or refunded payment is shown, never counted as settled -> [(deal, state)]"""
+    now = now or time.time()
+    out = []
+    for did, d in load(path)["deals"].items():
+        pf = d.get("provider_fee") or {}
+        if not pf.get("link"):
+            continue
+        w = provider_fee_paid(d, payments)
+        net = round(w["gross"] - w["refunded"], 2)
+        due = float(pf.get("amount") or 0)
+        state = ("paid" if net >= due - 0.01 and w["currency"] == pf.get("currency") else
+                 "refunded" if w["gross"] and net <= 0.01 else "short" if w["gross"] else "asked")
+        if state != pf.get("state"):
+            def f(D, did=did, state=state, w=w, net=net):
+                x = D["deals"][did]
+                x["provider_fee"] = dict(x.get("provider_fee") or {}, state=state, received=net, payments=w["ids"], checked=now)
+                if state == "paid":
+                    x["provider_fee"]["paid"] = now
+                    S = x["steps"]
+                    if not any(str(s.get("evidence") or "").endswith(",".join(w["ids"])) for s in S.get("settlements") or []):
+                        s = {"evidence": "Whop payment " + ",".join(w["ids"]), "amount": net, "currency": w["currency"],
+                             "at": now, "by": "whop"}
+                        S.setdefault("settlements", []).append(s)
+                        S["settled"] = s
+                    if "delivered" in S or "result_verified" in S:
+                        x["status"], x["completed"] = "completed", now
+                elif state == "refunded" and x["provider_fee"].get("paid"):
+                    x["provider_fee"]["paid"] = None
+                    x["steps"].setdefault("settlements", []).append({"evidence": "Whop refund " + ",".join(w["ids"]),
+                                                                    "amount": -float(w["refunded"]), "currency": w["currency"],
+                                                                    "at": now, "by": "whop"})
+            _mut(f, path)
+            _log("PROVIDER FEE %s -> %s (received %.2f of %.2f %s)" % (did, state, net, due, pf.get("currency")))
+        out.append((did, state))
+    return out
+
+
 def whop_fee(d, payments=None):
     """what Whop CONFIRMED for this deal's fee: gross (excl. tax), fees, refunded - from Whop's own records"""
     out = {"gross": 0.0, "fees": 0.0, "refunded": 0.0, "currency": ""}
@@ -462,7 +605,9 @@ NEXT = {"open": "find / confirm a supplier (provider_confirmed) - or void it",
         "confirmed": "agree the plan with the buyer (buyer_agreed); tell them what you earn if a supplier pays you (disclosed)",
         "in_progress": "follow the work to delivery (delivered) - agree your fee and when it is due first (fee_agreed), verify "
                        "the result you charge for (result_verified), then the money (settled)",
-        "commission_due": "commission owed - follow up until it is paid (settled)"}
+        "commission_due": "commission owed: once the completion is verified (delivered / result_verified), send the provider "
+                          "their payment link (deal op provider_fee_link) - exactly the agreed fee; it settles itself when Whop "
+                          "confirms the payment"}
 
 
 def board(path=None, now=None):
@@ -495,6 +640,10 @@ def act(j, path=None):
     if op == "fee_link":
         r = fee_link(j.get("id") or j.get("deal"), j.get("amount"), j.get("currency") or "EUR", j.get("title") or "Kinoverse", path=path)
         return ("card link for your fee: %s" % r["url"]) if r.get("ok") else "refused: %s" % r.get("err")
+    if op == "provider_fee_link":
+        r = provider_fee_link(j.get("id") or j.get("deal"), path=path)
+        return ("payment link for the provider's agreed success fee (send it to them): %s" % r["url"]) if r.get("ok") \
+            else "refused: %s" % r.get("err")
     if op == "milestone":
         m = milestone(path)
         return "profitable completed missions: %d of %d. %s" % (m["profitable"], m["goal"], json.dumps(m, ensure_ascii=False)[:1500])

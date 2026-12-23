@@ -30,6 +30,11 @@ PUBLISH = "radar/kino-dispatch.json"
 
 # pt 4: short, urgency-dependent deadlines (the urgency is his reading of the request: now / soon / flexible / unknown)
 DEADLINE_S = {"now": 3600, "soon": 4 * 3600, "unknown": 8 * 3600, "flexible": 24 * 3600}
+# 12-23 b (owner pt 1: "start provider response deadlines only after confirmed delivery ... an unsent offer must never block
+# a hot opportunity for six hours"): the answer clock starts at the DELIVERED message (match "sent"); an offer still on his
+# agenda with no message out gets this long before the next provider gets the request (and his unsent item is withdrawn)
+UNSENT_S = {"now": 20 * 60, "soon": 3600, "unknown": 2 * 3600, "flexible": 4 * 3600}
+LIVE_AGENDA = ("lead_act", "lead_hold_match")       # an agenda item not acted on yet (no message out): safe to withdraw
 FEE_KINDS = ("percent", "fixed", "none")
 FREE_PLAN = ("Kinoverse Free plan: no subscription and nothing to pay to join. Kino sends you customer requests that fit "
              "your service and area; you accept or decline each one, no obligation. A success fee is due only on a booking "
@@ -178,6 +183,17 @@ def deadline_s(dem):
     return DEADLINE_S.get(str(((dem or {}).get("read") or {}).get("urgency") or "unknown"), DEADLINE_S["unknown"])
 
 
+def unsent_s(dem):
+    return UNSENT_S.get(str(((dem or {}).get("read") or {}).get("urgency") or "unknown"), UNSENT_S["unknown"])
+
+
+def has_agreement(sup, agr=None, path=None):
+    """pt 3 (owner: "enforce that agreement technically before any introduction"): a provider's written Free plan yes on
+    record (or a member's consent card) - the one key every introduction path checks"""
+    agr = agreements(path) if agr is None else agr
+    return provider_key(sup) in agr
+
+
 def mandate_key(mt):
     mt = mt or {}
     if mt.get("member"):
@@ -273,7 +289,7 @@ def answer(match_id, outcome, evidence="", now=None, path=None):
     return "" if _mut(f, path) else "%s is not a provider offer the dispatcher is waiting on" % match_id
 
 
-def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb=None):
+def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb=None, withdraw=None):
     """-> {"queued", "released", "timeouts", "declines", "recruiting", "lapsed"}; run by kino_match before offer_round"""
     import kino_match as KM
     now = now or time.time()
@@ -289,7 +305,30 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
     M = KM.load(mpath)
     P, MS = M["profiles"], M["matches"]
     R = {"queued": 0, "released": 0, "timeouts": 0, "declines": 0, "recruiting": 0, "lapsed": 0, "accepted": 0}
-    mupd, pupd, dupd, events = {}, {}, {}, []
+    mupd, pupd, dupd, events, withdraw_items = {}, {}, {}, [], []
+    book = leads
+    if book is None and mpath is None:
+        try:
+            book = __import__("kino_demand")._j(None).get("leads") or {}
+        except Exception:
+            book = None
+
+    def not_real(p):
+        """12-23 b (pt 8 review): his own context check said no (a joke, not a buyer, contact not welcome, closed) -> no
+        provider is recruited for it; it is counted apart, never as a request waiting for a provider"""
+        if book is None or p.get("src") == "fb":
+            return ""
+        r = book.get(p.get("url"))
+        if not r:
+            return "no longer in his records"
+        if r.get("unresolved") is False:
+            return "already solved"
+        c = r.get("ctx") if isinstance(r.get("ctx"), dict) else {}
+        for k, why in (("genuine_buyer", "not a genuine buyer"), ("still_open", "no longer open"),
+                       ("contact_ok", "contact not welcome")):
+            if c.get(k) is False:
+                return why
+        return ""
 
     # 1. mandates: a first-offer window, then the pool (pt 3)
     try:
@@ -320,11 +359,21 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
         tried = dict(s.get("tried") or {})
         head = dict(s.get("head") or {})
         if any(m.get("provider_ok") for m in ms):              # a provider said yes: the request is served, others wait
-            ok = next(m for m in ms if m.get("provider_ok"))
+            # pt 2: ONE assignment per request - the first yes on record keeps it, whatever lane or worker saw it; a later
+            # yes is a late acceptance: recorded (he thanks them, keeps them for the next request), never a second booking
+            prev = (s.get("accepted") or {}).get("match")
+            ok = MS.get(prev) if prev and (MS.get(prev) or {}).get("provider_ok") else \
+                min((m for m in ms if m.get("provider_ok")), key=lambda m: float(m["provider_ok"]))
             if s.get("state") != "accepted":
                 s.update(state="accepted", accepted={"match": ok["id"], "t": float(ok["provider_ok"])})
                 events.append(("accepted", {"demand": dk, "match": ok["id"], "provider": provider_key(P[ok["supply"]])}))
                 R["accepted"] += 1
+            for m in ms:
+                if m is not ok and m.get("provider_ok") and m["id"] not in (s.get("late") or {}):
+                    s.setdefault("late", {})[m["id"]] = {"t": now, "provider": provider_key(P[m["supply"]])}
+                    events.append(("late_yes", {"demand": dk, "match": m["id"], "provider": provider_key(P[m["supply"]])}))
+                    mupd[m["id"]] = {"late_yes": "the request was already given to an earlier yes - thank them, no booking"}
+                    _log("LATE YES %s on %s: kept for the next request, no second booking" % (m["id"], dk))
             for m in ms:
                 if m is not ok and not m.get("offered") and not m.get("queued"):
                     mupd[m["id"]] = {"queued": "another provider already accepted this request"}
@@ -339,13 +388,14 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
                 out = ans["outcome"]
             elif hm.get("cancelled") or _closed_by(hm, opps, KM.CANCELLED):
                 out = "declined"
-            elif hm.get("offered") and hm.get("to") == "provider" and now >= float(head.get("due") or 0) > 0:
+            elif hm.get("sent") and hm.get("to") == "provider" and now >= float(head.get("due") or 0) > 0:
                 out = "no_answer"
             elif not hm:
                 out = "declined"
-            elif not hm.get("offered") and (hm.get("skip_final") or now - float(head.get("t") or now) >= max(
-                    deadline_s(dem), 6 * 3600)):
-                out = "not_sent"                               # his offer to them never went out: the next one gets it
+            elif not hm.get("sent") and (hm.get("skip_final") or now - float(head.get("t") or now) >= unsent_s(dem)):
+                out = "not_sent"                               # pt 1: his message to them never went out in time: next one
+                if hm.get("offered") and hm.get("agenda"):
+                    withdraw_items.append((hm["id"], hm["agenda"]))
             if out:
                 tried[head["match"]] = {"out": out, "t": now, "provider": head.get("provider")}
                 events.append((out, {"demand": dk, "match": head["match"], "provider": head.get("provider")}))
@@ -370,9 +420,11 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
                 mupd.setdefault(m0["id"], {})["queued"] = None
                 R["released"] += 1
         hm = MS.get(head.get("match") or "") or {}
-        if head and hm.get("offered") and hm.get("to") == "provider" and not head.get("due"):
-            head["due"] = float(hm["offered"]) + deadline_s(dem)           # the clock runs from the message to them
+        if head and hm.get("sent") and hm.get("to") == "provider" and not head.get("due"):
+            head["due"] = float(hm["sent"]) + deadline_s(dem)              # pt 1: the clock runs from the DELIVERED message
             events.append(("offer", {"demand": dk, "match": hm["id"], "provider": head["provider"]}))
+        if head and hm.get("offered") and not hm.get("sent") and not head.get("queued_at"):
+            head["queued_at"] = float(hm["offered"])                       # on his agenda, not delivered yet
         for m in reach[1:] if head else []:
             if m["id"] != head.get("match") and not m.get("offered") and not m.get("queued"):
                 mupd[m["id"]] = {"queued": "waiting: %s has this request first (until its answer or deadline)" % head["provider"]}
@@ -381,7 +433,10 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
             mupd.setdefault(head["match"], {})["queued"] = None
         # pt 2: nobody left to offer it to -> recruiting (his search + his teammates run for it, see kino_match._live_round)
         # (a provider with no permitted door is no one to offer it to either)
-        state = "offered" if head.get("due") else "ready" if head else "recruiting"
+        state = "offered" if head.get("due") else ("queued" if head.get("queued_at") else "ready") if head else "recruiting"
+        if state == "recruiting" and not_real(dem):
+            state = "not_real"
+            s["why"] = not_real(dem)
         if state == "recruiting" and s.get("state") != "recruiting":
             events.append(("recruiting", {"demand": dk}))
         R["recruiting"] += state == "recruiting"
@@ -393,6 +448,11 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
                 and p.get("matched_at") and not (p.get("last_match") or {}).get("n") and p.get("privacy") == "ok" \
                 and KM.outside_ok(p) and not p.get("mandate"):
             s = dict(D["demands"].get(dk) or {})
+            nr = not_real(p)
+            if nr:
+                s.update(state="not_real", why=nr, t=now)
+                dupd[dk] = s
+                continue
             if s.get("state") != "recruiting":
                 events.append(("recruiting", {"demand": dk}))
             s.update(state="recruiting", t=now)
@@ -413,6 +473,10 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
                     dd["profiles"][k].update(x)
         KM._mut(fm, mpath)
 
+    wd = withdraw or (_withdraw if mpath is None else None)
+    if withdraw_items and wd:
+        wd(withdraw_items, MS, now)
+
     def fd(d):
         for k, s in dupd.items():
             d["demands"][k] = s
@@ -425,14 +489,49 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
     return R
 
 
+def _withdraw(items, MS, now):
+    """pt 1: the next provider has the request - his unsent offer to the previous one leaves his agenda (only if no message
+    went out and no other live match rides on that item), so the request is never offered to two providers"""
+    try:
+        import kino_income as KI
+        import kino_match as KM
+    except Exception:
+        return
+    shared = {m.get("agenda") for m in MS.values() if m.get("agenda") and not m.get("cancelled")
+              and m["id"] not in {i for i, _ in items}}
+    todo = [(i, a) for i, a in items if a not in shared]
+
+    def g(dd):
+        for mid, oid in todo:
+            oo = dd["opps"].get(oid)
+            if oo and oo.get("status") in LIVE_AGENDA:
+                oo["status"] = "lead_skip"
+                oo.setdefault("extra", {})["skip_why"] = "dispatcher: not sent in time, the next provider has the request"
+    if todo:
+        KI._mut(g)
+
+        def f(dd):
+            for mid, _ in todo:
+                if mid in dd["matches"] and not dd["matches"][mid].get("sent"):
+                    dd["matches"][mid]["cancelled"] = {"t": now, "why": "dispatcher: not sent in time, next provider"}
+        KM._mut(f)
+
+
+def head_of(demand, path=None):
+    """pt 2: the one match the dispatcher assigned this request to now ("" = nobody) - every lane asks this before an offer"""
+    return str(((load(path)["demands"].get(demand) or {}).get("head") or {}).get("match") or "")
+
+
 def recruiting(path=None):
     return {k for k, s in load(path)["demands"].items() if s.get("state") == "recruiting"}
 
 
 # --------------------------------------------------------------------------------------------- the numbers (pt 9)
 def metrics(mpath=None, path=None, deals=None, fb=None, now=None):
-    """real counts only: a contact = a message that went out; an acceptance = a provider's confirmation on record;
-    a booking = the buyer's yes on record; a completion = delivered; revenue = money settled"""
+    """12-23 b (owner pt 9: "queued offers, genuinely delivered messages, provider recruitment, accepted requests,
+    introductions, bookings and settled revenue distinctly counted, without duplication"). Each stage counts DISTINCT things:
+    a message = one agenda item (or one Facebook post) that really went out - alternatives riding on it never count; a request
+    = one customer's request; a booking / revenue = one deal in the book, settled money once (book or Whop, never both)."""
     import kino_match as KM
     now = now or time.time()
     M = KM.load(mpath)
@@ -443,38 +542,67 @@ def metrics(mpath=None, path=None, deals=None, fb=None, now=None):
             deals = KB.load()["deals"]
         except Exception:
             deals = {}
-    P = M["profiles"]
-    sent = [m for m in M["matches"].values() if m.get("sent")]
-    people = {((P.get(m["demand"] if m.get("to") == "customer" else m["supply"]) or {}).get("url")) for m in sent} - {None}
-    mdeals = [x for x in (deals or {}).values() if x.get("mode") in ("matchmaking", "local", "managed")]
-    steps = lambda x: x.get("steps") or {}
-    rev = {}
-    for x in mdeals:
-        s = steps(x).get("settled")
-        if s:
-            rev[s.get("currency") or "?"] = round(rev.get(s.get("currency") or "?", 0) + _num(s.get("amount")), 2)
-    ev = {}
-    for e in D["events"]:
-        ev[e["kind"]] = ev.get(e["kind"], 0) + 1
+    P, MS = M["profiles"], M["matches"].values()
     fbi = {}
     try:
         F = fb if fb is not None else (__import__("kino_fb").load() if mpath is None else {})
         fbi = F.get("intros") or {}
     except Exception:
         pass
+    who = lambda m: (P.get(m["demand"] if m.get("to") == "customer" else m["supply"]) or {}).get("url")
+    msg = lambda m: m.get("agenda") or ("fb:" + str((m.get("fb_intro") or {}).get("entry") or m["id"]))
+    queued = {msg(m) for m in MS if m.get("offered") and not m.get("sent") and not m.get("cancelled") and not m.get("alt_of")}
+    sent = [m for m in MS if m.get("sent")]
+    delivered = {msg(m) for m in sent}
+    prov_sent = [m for m in sent if m.get("to") == "provider"]
+    agr = agreements(path, fb if mpath else None)
+    accepted = {m["demand"] for m in MS if m.get("provider_ok") and not m.get("late_yes")}
+    intro = {m["demand"] for m in sent if m.get("after_provider")}
+    intro |= {m["demand"] for m in MS if m.get("fb_intro") and (fbi.get(m["id"]) or {}).get("sent")}
+    mdeals = [x for x in (deals or {}).values() if x.get("mode") in ("matchmaking", "local", "managed")]
+    steps = lambda x: x.get("steps") or {}
+    rev, provider_fees_due, provider_fees_paid = {}, 0, 0
+    for x in mdeals:
+        s = steps(x).get("settled")
+        amt, cur = (_num(s.get("amount")), s.get("currency") or "?") if s else (0, "?")
+        if not s:
+            try:
+                wf = __import__("kino_brokerage").whop_fee(x)
+                amt, cur = round(float(wf.get("gross") or 0) - float(wf.get("refunded") or 0), 2), wf.get("currency") or "?"
+            except Exception:
+                amt = 0
+        if amt > 0:
+            rev[cur] = round(rev.get(cur, 0) + amt, 2)
+        pf = (x.get("provider_fee") or {})
+        provider_fees_due += bool(pf.get("link")) and not pf.get("paid")
+        provider_fees_paid += bool(pf.get("paid"))
+    ev = {}
+    for e in D["events"]:
+        ev[e["kind"]] = ev.get(e["kind"], 0) + 1
     return {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
-            "contacts": len(sent), "people_contacted": len(people),
-            "provider_offers": sum(1 for m in sent if m.get("to") == "provider"),
-            "provider_acceptances": sum(1 for m in M["matches"].values() if m.get("provider_ok")),
+            # 1. on his agenda, nothing delivered yet (one per item, alternatives not counted)
+            "queued_offers": len(queued),
+            # 2. messages that really went out (one per conversation item / Facebook post)
+            "delivered_messages": len(delivered), "people_contacted": len({who(m) for m in sent} - {None}),
+            # 3. provider recruitment: providers written to, written agreements on record (members' consent apart)
+            "providers_contacted": len({who(m) for m in prov_sent} - {None}),
+            "provider_agreements": sum(1 for a in agr.values() if not a.get("member")),
+            "member_providers": sum(1 for a in agr.values() if a.get("member")),
+            # 4. requests a provider accepted (one per request; a late yes is not a second acceptance)
+            "accepted_requests": len(accepted), "late_yes": ev.get("late_yes", 0),
             "provider_declines": ev.get("declined", 0) + ev.get("unavailable", 0), "provider_no_answer": ev.get("no_answer", 0),
-            "introductions": sum(1 for m in sent if m.get("after_provider"))
-            + sum(1 for i in fbi.values() if i.get("sent")),
-            "facebook_intros_ordered": len(fbi),
+            "not_sent_in_time": ev.get("not_sent", 0),
+            # 5. customers introduced to their provider (one per request)
+            "introductions": len(intro), "facebook_intros_ordered": len(fbi),
+            # 6. bookings / completions / money (one per deal)
             "bookings": sum(1 for x in mdeals if "buyer_agreed" in steps(x) or "converted" in steps(x)),
-            "completions": sum(1 for x in mdeals if "delivered" in steps(x) or x.get("status") == "completed"),
+            "completions": sum(1 for x in mdeals if "delivered" in steps(x) or "result_verified" in steps(x)
+                               or x.get("status") == "completed"),
+            "provider_fee_requests_open": provider_fees_due, "provider_fees_paid": provider_fees_paid,
             "revenue_settled": rev,
-            "free_plan_providers": len(agreements(path, fb if mpath else None)),
             "recruiting_requests": sum(1 for s in D["demands"].values() if s.get("state") == "recruiting"),
+            "not_real_requests": sum(1 for s in D["demands"].values() if s.get("state") == "not_real"),
+            "queued_requests": sum(1 for s in D["demands"].values() if s.get("state") == "queued"),
             "waiting_on_provider": sum(1 for s in D["demands"].values() if s.get("state") == "offered"),
             "mandates_lapsed": ev.get("mandate_lapsed", 0)}
 
@@ -495,7 +623,7 @@ def publish(bridge, path=None):
     """the numbers + Free plan terms for Muse and Dot (no names, no contacts)"""
     body = {"schema_version": 1, "written_by": "kino", "free_plan": FREE_PLAN, "deadlines_min": {k: v // 60 for k, v in
                                                                                                 DEADLINE_S.items()},
-            "metrics": metrics(path=path)}
+            "deadlines_unsent_min": {k: v // 60 for k, v in UNSENT_S.items()}, "metrics": metrics(path=path)}
     p = os.path.join(bridge, PUBLISH)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     old = ""

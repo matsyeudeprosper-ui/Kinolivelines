@@ -136,6 +136,8 @@ def add(rec, by="kino", now=None, path=None):
         claim = {k: rec.get(k) for k in ("name", "website", "services", "coverage", "programme", "terms_url", "contact",
                                          "availability", "quality_evidence", "lead_id", "notes") if rec.get(k)}
         if s:
+            if isinstance(rec.get("contact"), dict) and rec["contact"] != (s.get("claims") or {}).get(by, {}).get("contact"):
+                s["recheck"] = now          # 12-23 b (owner pt 5): a new contact claim is read again at source, soon
             s.setdefault("claims", {})[by] = claim
             if rec.get("lead_id"):
                 s["leads"] = sorted(set((s.get("leads") or []) + [rec["lead_id"]]))[-50:]
@@ -171,6 +173,8 @@ def ingest(bridge, path=None, now=None):
 def _due(s, now):
     if s.get("status") == "rejected":
         return False
+    if s.get("recheck") and now - float(s.get("tried_at") or 0) > 600:
+        return True
     if s.get("status") == "verified":
         # 12-22 night: a record read before the approach question is read again once (permission is now part of it)
         return now - float(s.get("verified_at") or 0) > REVERIFY_S or "approach" not in s
@@ -259,19 +263,56 @@ def _sup_ask(system, user):
         return None
 
 
-def round_(now=None, path=None, ask=None, fetch=None, bridge=None, per_round=VERIFY_PER_ROUND):
+def _sup_ask_live(system, user):
+    """12-23 b (owner pt 6: "protect sufficient budget and model capacity for active commercial opportunities, including
+    provider verification ... moving expenditure to another limited budget must not simply relocate the bottleneck"): a
+    provider checked FOR a request already in progress is booked like the other in-progress work (kino_spend_guard.lane_of
+    -> the leads share: 30 USD/day, ~2-3 used) - the 0.5 USD registry share stays for the rest. Same call, same rules.
+    The model is called HERE (the guard books by the function that calls it); in the hour it rides the hot requests' own
+    slice (kino_match_calls.log + _TL.hot, robot_warm.call_class), not the search hunt's."""
+    import robot_warm as W
+    W._TL.hot = True
+    try:
+        raw = W.ask_text(system, user, model="sonnet", timeout=120, log=os.path.join(HERE, "kino_match_calls.log"),
+                         warm=False) or ""
+    finally:
+        W._TL.hot = False
+    i = raw.find("{")
+    try:
+        return json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else None
+    except Exception:
+        return None
+
+
+def live_urls(mpath=None):
+    """the request urls in commercial progress (kino_match.committed_ids + the dispatcher's recruiting) -> set"""
+    try:
+        import kino_match as KM
+        d = KM.load(mpath)
+        ids = KM.committed_ids(d, time.time())
+        return {d["profiles"][k].get("url") for k in ids if k in d["profiles"]} - {None, ""}
+    except Exception:
+        return set()
+
+
+def round_(now=None, path=None, ask=None, fetch=None, bridge=None, per_round=VERIFY_PER_ROUND, live=None, ask_live=None):
     now = now or time.time()
     if bridge:
         ingest(bridge, path=path, now=now)
     if ask is None:
         import kino_contact_find as CF
         ask = _sup_ask
-    todo = sorted([s for s in load(path)["suppliers"].values() if _due(s, now)],
-                  key=lambda s: (-len(s.get("leads") or []), float(s.get("first") or 0)))[:per_round]
+        ask_live = ask_live or _sup_ask_live
+    live = live_urls() if live is None and path is None else (live or set())
+    due = [s for s in load(path)["suppliers"].values() if _due(s, now)]
+    hot = lambda s: bool(set(s.get("leads") or []) & live)
+    # a provider for a request in progress first, and on top of the round's normal count (they ARE the bottleneck)
+    todo = sorted([s for s in due if hot(s)], key=lambda s: float(s.get("first") or 0))[:per_round * 2] + \
+        sorted([s for s in due if not hot(s)], key=lambda s: (-len(s.get("leads") or []), float(s.get("first") or 0)))[:per_round]
     done = 0
     for s in todo:
         try:
-            v = verify_one(s, ask, fetch)
+            v = verify_one(s, (ask_live or ask) if hot(s) else ask, fetch)
         except Exception as e:
             v = {"status": s.get("status") or "candidate", "why": "check failed: %s" % str(e)[:120], "retry": True}
         retry = v.pop("retry", False)
@@ -280,6 +321,7 @@ def round_(now=None, path=None, ask=None, fetch=None, bridge=None, per_round=VER
             x = d["suppliers"].get(i)
             if not x:
                 return
+            x.pop("recheck", None)
             if retry and x.get("status") == "verified":       # a page down once does not unverify a known firm
                 x.update(tried_at=now)
                 return

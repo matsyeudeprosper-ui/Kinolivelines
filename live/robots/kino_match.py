@@ -35,6 +35,7 @@ import re
 import sys
 import threading
 import time
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_match.json")
@@ -426,14 +427,41 @@ def committed_ids(d, now):
     return {k for _, _, k in sorted(out)[:LIVE_MAX]}
 
 
+def _found_for(d, ids, path=None, suppliers=None):
+    """registry providers (verified) whose search leads are requests in progress, not yet read or checked"""
+    if suppliers is None:
+        if path is not None:
+            return set()                                   # a test store passes its own registry
+        try:
+            suppliers = __import__("kino_suppliers").load()["suppliers"]
+        except Exception:
+            return set()
+    P = d["profiles"]
+    urls = {P[k].get("url") for k in ids if k in P}
+    out = set()
+    for i, s in suppliers.items():
+        if s.get("status") == "verified" and urls & set(s.get("leads") or []):
+            q = P.get(pid("supplier:" + i))
+            if q and (q.get("state") == "unread" or q.get("privacy") is None):
+                out.add(q["id"])
+    return out
+
+
 def _live_round(now, ask, path, R):
     """with the share tight: the requests in progress still get their provider matching and search (booked _ask_live)"""
-    ids = committed_ids(load(path), now)
+    d = load(path)
+    ids = committed_ids(d, now)
     if not ids:
         return
+    sup = _found_for(d, ids, path)
     prev = getattr(_SCOPE, "v", None)
-    _SCOPE.v = ("live", ids)
+    _SCOPE.v = ("live", ids | sup)
     try:
+        if sup:
+            # 12-23 b (pt 8 review): providers his search found FOR a request in progress were left unread while the share
+            # was tight - the urgent hair requests had 4 checked salons and 0 matches. They are read in this lane now.
+            R["live_read"] = read_round(now, ask, path)
+            R["live_privacy"] = privacy_round(now, ask, path)
         mr = match_round(now, ask, path)
         R["live_matched"] = sum(1 for _, r in mr if r["matches"])
         R["live_hunted"] = len(hunt_round(now, path, ask))
@@ -1292,7 +1320,15 @@ def check_requests(profiles, leads, now, brain=None, context=None, save=True):
     for p in profiles:
         r = (leads or {}).get(p["url"])
         if r:
-            cx.append((p["url"], r, (context or KD.context_of)(r)))
+            c = (context or KD.context_of)(r)
+            if not isinstance(c, dict):
+                # 12-23 b (pt 8 review): a page that cannot be read (robots.txt, 403) gave NO check at all - the request
+                # waited "for his context check" for good (the clothing marketplace, 7 matches, a day). He still judges
+                # it, from the request itself, and knows its surroundings were not readable.
+                _log("CTX %s: its page could not be read - judged from the request alone" % p["url"][-40:])
+                c = {"name": r.get("who") or "?", "bio": "(the author's page and surroundings could not be read)",
+                     "recent": [], "replies": []}
+            cx.append((p["url"], r, c))
     if not cx:
         return 0
     try:
@@ -1416,7 +1452,37 @@ FIRST_CONTACT_NOTE = ("FIRST CONTACT - their budget is not known yet. A simple, 
 CTX_PER_ROUND = 10   # 12-22 night: 13 matches waited on the context check at 4 a round
 
 
-def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain=None, context=None, suppliers=None):
+def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain=None, context=None, suppliers=None,
+                deals=None):
+    """12-23 b (owner pt 2: "make the dispatcher authoritative across all workers, including the fast lane. Enforce one active
+    provider assignment per request atomically"): every lane offers through here, under ONE lock shared by all of Kino's
+    processes; the dispatcher runs first inside it, and only the match it assigned may go to a provider"""
+    with _st().xlock("kino_match_offer", 300):
+        dpath = None if path is None else path + ".dispatch"
+        try:
+            import importlib
+            import kino_dispatch as KDp
+            KDp = importlib.reload(KDp) if path is None else KDp
+            KDp.round_(now, mpath=path, path=dpath, opps=opps, leads=leads, fb=None if path is None else {})
+            D = KDp.load(dpath)["demands"]
+            agr = KDp.agreements(dpath, None if path is None else {})
+        except Exception as e:
+            _log("OFFER: dispatcher failed, no provider offer this round: %s" % str(e)[:200])
+            D, agr = None, {}
+        return _offer_round(now, path, leads, to_income, opps, ctx_brain, context, suppliers, D, agr, deals)
+
+
+def _agreed(sup, m, agr, deals):
+    """pt 3: the provider's written yes on record - their Free plan agreement (or a member's consent card), or the agreed terms
+    / fee in the deal book for this booking. Nothing else lets the customer be introduced."""
+    import kino_dispatch as KDp
+    if KDp.provider_key(sup) in (agr or {}):
+        return True
+    st = ((deals or {}).get(m.get("deal") or "") or {}).get("steps") or {}
+    return bool(st.get("terms_agreed") or st.get("fee_agreed"))
+
+
+def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, suppliers, D, agr, deals):
     """new matches -> his agenda (one opportunity per person; never twice; quality + workload decide how many). Both sides are
     revalidated first (owner pt 4); a request never context-checked gets that check before it can be offered."""
     import kino_demand as KD
@@ -1430,6 +1496,12 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
             opps = json.load(open(KI.STORE, encoding="utf-8"))["opps"]
         except Exception:
             opps = {}
+    if deals is None:
+        try:
+            import kino_brokerage as KB
+            deals = KB.load()["deals"] if path is None else {}
+        except Exception:
+            deals = {}
     sup_reg = suppliers
     if sup_reg is None:
         try:
@@ -1450,8 +1522,8 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
         mt = P[m["demand"]].get("mandate") or {}
         if mt.get("member") or (mt.get("provider") and m.get("supply") != mt["provider"]):
             return False                                   # 12-23 (owner): a mandated customer goes to their provider only
-        if not m.get("skip"):
-            return True
+        if not m.get("skip") or m.get("wait_agree"):
+            return True                  # wait_agree: the agreement gate itself looks again each round (no backoff)
         if m.get("alt_of"):          # 12-23 (owner pt 1): an alternative comes back only when the introduction it stood behind ended
             return bool((d["matches"].get(m["alt_of"]) or {}).get("cancelled"))
         # owner pt 3: no skip is forever unless its reason is final - a new door or new evidence makes it eligible again
@@ -1459,10 +1531,21 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
         wait = HOT_RECHECK_S if is_hot(P[m["demand"]], now) else DOOR_RECHECK_S
         return not m.get("skip_final") and now - float(m.get("checked") or 0) >= wait
     cand = [m for m in d["matches"].values() if _scoped(m.get("demand")) and ready(m)]
-    cand.sort(key=lambda m: (m["fit"] != "strong", FRESH_RANK.get(P[m["demand"]].get("fresh") or "", 3), -m["found"]))
+    heads = {k: str(((v or {}).get("head") or {}).get("match") or "") for k, v in (D or {}).items()}
+    # the dispatcher's choice first: the other matches of the same person then become its alternatives, never a rival
+    cand.sort(key=lambda m: (heads.get(m["demand"]) != m["id"], m["fit"] != "strong",
+                             FRESH_RANK.get(P[m["demand"]].get("fresh") or "", 3), -m["found"]))
     done, upd, taken, attach, need_ctx = [], {}, set(), [], []
+    assigned = set()                     # pt 2: one provider assignment per request in this round
     for m in cand:
         dem, sup = P[m["demand"]], P[m["supply"]]
+        if m.get("after_provider") and not _agreed(sup, m, agr, deals):
+            # pt 3 (owner: "obtain their written agreement. Enforce that agreement technically before any introduction"):
+            # a provider's yes to the work is not yet a yes to the terms - the customer waits until it is on record
+            if not m.get("skip") or "written agreement" not in str(m.get("skip")):
+                upd[m["id"]] = {"skip": "waiting for the provider's written agreement (#accord) before any introduction",
+                                "skip_final": False, "checked": now, "wait_agree": True}
+            continue
         hot = m["fit"] in ("strong", "good") and (dem.get("fresh") or "") in ("hot", "warm")   # 12-23: the fast lane
         if offer_room(d, now, opps, hot) <= 0:      # counts what this round already offered (m and opps updated below)
             continue
@@ -1498,7 +1581,7 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
             # reach the customer"): the provider confirmed; the poster is reached the one authorised way - his own words,
             # posted by Muse from his Facebook orders (kino_fb reads fb_intros_pending, every gate of kino_fb applies)
             x = {"offered": now, "agenda": "", "to": "customer", "channel": "fb_order", "contact": dem["url"],
-                 "fb_intro": {"entry": dem["url"][3:], "t": now}, "skip": None, "skip_final": None}
+                 "fb_intro": {"entry": dem["url"][3:], "t": now}, "skip": None, "skip_final": None, "wait_agree": None}
             upd[m["id"]] = x
             m.update(x)
             done.append(m["id"])
@@ -1509,20 +1592,37 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
             continue
         t, (ch, contact, dnote) = target
         other = sup if t is dem else dem
-        ex = (opps or {}).get(_opp_id(t["url"]))
+        if not m.get("after_provider"):
+            rec = None if D is None else (D.get(m["demand"]) or {})
+            head = str(((rec or {}).get("head") or {}).get("match") or "")
+            if t is sup and (rec is None or head != m["id"] or m["demand"] in assigned):
+                # pt 2: the dispatcher decides who gets the request - nobody else, from any lane or worker
+                continue
+        rurl, same = t["url"], None
+        prior = _approached(d["matches"], t, m["id"])
+        if not m.get("after_provider"):
+            if t is dem and head and head != m["id"] and not prior:
+                continue                    # the customer hears about the provider the dispatcher assigned, no other
+            if not prior:
+                assigned.add(m["demand"])
+        if t is sup and prior and prior.get("demand") != m["demand"]:
+            # 12-23 b (owner pt 7: "a provider can receive several distinct customer opportunities through the same
+            # conversation without the duplicate-contact protection silently blocking new legitimate business"): a new
+            # request for a provider he already writes to is its OWN item (same conversation, a distinct request)
+            rurl, same, prior = "%s#r=%s" % (t["url"], m["demand"]), prior, None
+        ex = (opps or {}).get(_opp_id(rurl))
         # 12-23 (owner pt 1: three queued offers for the same WordPress customer, one per provider, in three rounds): one
         # person = one conversation. The match store itself knows who he already approached, so another provider for them
         # is an ALTERNATIVE on that one item - never a second outreach (independent of reading the agenda file)
-        prior = _approached(d["matches"], t, m["id"])
         if prior:
             upd[m["id"]] = {"skip": "already on his agenda", "skip_final": True, "agenda": prior.get("agenda") or _opp_id(t["url"]),
                             "alt_of": prior["id"], "checked": now}
             attach.append((prior.get("agenda") or _opp_id(t["url"]), m, other))
             continue
-        if (ex is not None and str((ex or {}).get("status") or "") not in SELF_BLOCKED) or _opp_id(t["url"]) in taken:
+        if (ex is not None and str((ex or {}).get("status") or "") not in SELF_BLOCKED) or _opp_id(rurl) in taken:
             # he already has this person on his agenda: the new match is attached to that item, never a second one
-            upd[m["id"]] = {"skip": "already on his agenda", "skip_final": True, "agenda": _opp_id(t["url"]), "checked": now}
-            attach.append((_opp_id(t["url"]), m, other))
+            upd[m["id"]] = {"skip": "already on his agenda", "skip_final": True, "agenda": _opp_id(rurl), "checked": now}
+            attach.append((_opp_id(rurl), m, other))
             continue
         tr, orr = t.get("read") or {}, other.get("read") or {}
         ev = m.get("evidence") or {}
@@ -1536,13 +1636,22 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
                     ev.get("experience") or "not shown", m.get("earn") or "to decide", FEE_RULE, dnote))
         if budget_unknown:
             note = FIRST_CONTACT_NOTE + " " + note
+        if same:
+            note = ("A NEW, DISTINCT REQUEST for a provider you already write to (your earlier item: %s, another customer). "
+                    "Write in that same conversation, as a separate request - never merge the two customers. " % (
+                        same.get("agenda") or "")) + note
+        if t is sup and not KDp_agreed(sup, agr):
+            note += (" RECRUITING FIRST: this provider has no written agreement with you yet. Ask about availability and "
+                     "price for this request, and propose the Free plan (no subscription; a success fee only if you both "
+                     "agree it, only on a completed booking). Record their written yes with #accord before the customer "
+                     "is introduced - until then the customer is not told who they are.")
         rt = dem.get("route") or {}
         if rt.get("model"):                                # 12-23 (owner): how he earns was chosen with the route
             note += " Who delivers: an outside provider (%s). How you earn: %s." % (
                 rt.get("better_outside") or rt.get("why") or "the team cannot deliver it well", rt["model"])
         p = {"src": "match", "where": t.get("where") if t.get("src") == "lead" else "registry", "text": t.get("text") or "",
              "who": t.get("who") or "", "posted": t.get("posted"), "fresh": t.get("fresh") or "", "lang": t.get("lang") or "",
-             "country": tr.get("country") or "", "currency": tr.get("currency") or "", "url": t["url"],
+             "country": tr.get("country") or "", "currency": tr.get("currency") or "", "url": rurl,
              "title": "Match: %s (%s)" % (tr.get("service") or "?", _place(t)), "channel": ch, "contact": contact}
         v = {"level": "pay", "buyer": "business" if t is sup else "person", "service": "intermediary",
              "budget_stated": float(tr.get("amount") or 0) if t is dem else 0, "budget_currency": tr.get("currency") or "",
@@ -1563,7 +1672,9 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
         if to_income is None and os.path.exists(HOLD_FLAG):
             _hold(oid)
         x = {"offered": now, "agenda": oid, "agenda_status": st, "to": "customer" if t is dem else "provider", "channel": ch,
-             "contact": str(contact or "")[:200], "skip": None, "skip_final": None, "alt_of": None}
+             "contact": str(contact or "")[:200], "skip": None, "skip_final": None, "alt_of": None, "wait_agree": None}
+        if same:
+            x["same_conversation"] = same.get("agenda") or ""
         upd[m["id"]] = x
         m.update(x)                                     # counted at once by offer_room
         opps = dict(opps or {})                         # a copy: the caller's dict is never changed
@@ -1615,6 +1726,14 @@ def fb_intros_pending(path=None, done=()):
                     (" Agreed terms: %s." % str(terms.get("terms") or "")[:200]) if terms else ""))
         out[fi["entry"]] = (k, note)
     return out
+
+
+def KDp_agreed(sup, agr):
+    try:
+        import kino_dispatch as KDp
+        return KDp.provider_key(sup) in (agr or {})
+    except Exception:
+        return False
 
 
 def _approached(matches, t, mid=None):
@@ -1817,6 +1936,76 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
     return out
 
 
+DOOR_ASK_MAX = 6                 # 12-23 b (owner pt 5): contact checks a day for providers of requests in progress
+DOOR_DEDUP_S = 72 * 3600
+
+
+def door_round(now, path=None, post=None, live=None, suppliers=None):
+    """owner pt 5 ("expand permitted provider contact routes through Muse and Dot where supported and appropriate. Do not
+    treat email as the only possible contact channel"): a provider matched to a request IN PROGRESS with no permitted door
+    -> one contact_discovery request to a teammate (both declare it): the channel THAT BUSINESS ITSELF invites for new
+    work (own-site email, contact or booking page, a booking platform's messages, its Facebook page), quoted and linked.
+    What comes back is only a claim: his own page check (kino_suppliers.verify_one) must confirm it before any door opens.
+    Bounded (DOOR_ASK_MAX a day, one per provider per 72 h, the teammates' open-request limit). -> [(supplier, teammate)]"""
+    d = load(path)
+    if live is None:
+        live = committed_ids(d, now) if path is None else set()
+    if suppliers is None:
+        try:
+            import kino_suppliers as KS
+            suppliers = KS.load()["suppliers"]
+        except Exception:
+            suppliers = {}
+    asked = [a for k, a in d["asks"].items() if k.startswith("door|")]
+    left = DOOR_ASK_MAX - sum(1 for a in asked if now - float(a.get("t") or 0) < 86400)
+    open_by = {}
+    for a in d["asks"].values():
+        if not a.get("answered") and now - float(a.get("t") or 0) < ASK_DEDUP_S:
+            open_by[a.get("to")] = open_by.get(a.get("to"), 0) + 1
+    P, out, seen = d["profiles"], [], set()
+    for m in sorted(d["matches"].values(), key=lambda m: -float(m.get("found") or 0)):
+        if left <= 0:
+            break
+        if m.get("cancelled") or m.get("demand") not in live:
+            continue
+        sp, dm = P.get(m.get("supply")) or {}, P.get(m.get("demand")) or {}
+        if sp.get("src") != "registry" or sp["id"] in seen or door(sp) is not None:
+            continue
+        sid = str(sp.get("url") or "")[len("supplier:"):]
+        sup = suppliers.get(sid) or {}
+        web = str(sup.get("website") or "")
+        key = "door|" + sid
+        if not web.startswith(("http://", "https://")) or now - float((d["asks"].get(key) or {}).get("t") or 0) < DOOR_DEDUP_S:
+            continue
+        seen.add(sp["id"])
+        to = min(("muse", "dot"), key=lambda a: open_by.get(a, 0))
+        if open_by.get(to, 0) >= ASK_OPEN_PER_MATE:
+            continue
+        r = dm.get("read") or {}
+        subj = "CONTACT CHECK (contact_discovery): %s" % str(sup.get("name") or sid)[:80]
+        body = ("A provider I matched to a request in progress has no way of contact I may use yet.\nBusiness: %s - %s\n"
+                "The request: %s, %s (urgency %s).\nWhat I need: the channel THIS BUSINESS ITSELF invites for new client "
+                "or partner enquiries - an email printed on its own site or official listing, a contact or booking page, a "
+                "booking platform's messages, its business Facebook page - with the link and the words that invite it. "
+                "Answer with the business as a counterpart (name, website, contact {channel, detail, url}).\nNothing is "
+                "sent to them by you; I check their page myself before any first message.\n%s" % (
+                    sup.get("name") or sid, web, r.get("service") or "?", _place(dm), r.get("urgency") or "?", ASK_SYS_NOTE))
+        try:
+            mid = (post or _post)(to, subj, body, web, now)
+        except Exception as e:
+            _log("DOOR ASK failed %s: %s" % (sid, str(e)[:150]))
+            continue
+        open_by[to] = open_by.get(to, 0) + 1
+        left -= 1
+        out.append((sid, to))
+        _log("DOOR ASK %s -> %s %s" % (sid, to, mid))
+
+        def f(dd, key=key, to=to, mid=mid, pid_=sp["id"], sid=sid, web=web):
+            dd["asks"][key] = {"t": now, "to": to, "msg": mid, "profile": pid_, "door": sid, "website": web}
+        _mut(f, path)
+    return out
+
+
 def _post(to, subject, body, lead_id, now):
     import kino_coordination as KCo
     m = KCo.new_msg(to, "research_request", subject, body, lead_id=lead_id, priority="high", expires_h=48, now=now)
@@ -1904,7 +2093,25 @@ def answers_round(now, path=None, ask=None, repo=None, add_supplier=None, found=
         if not isinstance(res, dict):
             continue
         added = 0
-        if prof.get("side") == "demand":
+        if a.get("door"):
+            # pt 5: the provider's own invited channel, as a teammate found it -> a CLAIM on its registry record, read again
+            # at source by his own check (kino_suppliers marks it for a new look); never a door by itself
+            host = urllib.parse.urlparse(str(a.get("website") or "")).netloc.lower().removeprefix("www.")
+            for c in (res.get("counterparts") or [])[:3]:
+                w = str((c or {}).get("website") or a.get("website") or "")
+                ct = (c or {}).get("contact")
+                ch = urllib.parse.urlparse(w).netloc.lower().removeprefix("www.")
+                if not isinstance(ct, dict) or (host and ch and ch != host and not str(ct.get("url") or "") in
+                                                json.dumps(m, ensure_ascii=False)):
+                    continue
+                rec = {"name": c.get("name") or prof.get("who"), "website": a.get("website"), "contact": ct,
+                       "notes": "contact check answered by %s" % m.get("from")}
+                try:
+                    (add_supplier or (lambda r, by: __import__("kino_suppliers").add(r, by=by, now=now)))(rec, m.get("from"))
+                    added += 1
+                except Exception as e:
+                    _log("DOOR answer add failed: %s" % str(e)[:120])
+        elif prof.get("side") == "demand":
             for c in (res.get("counterparts") or [])[:5]:
                 w = str((c or {}).get("website") or "")
                 if not w.startswith(("http://", "https://")) or w not in json.dumps(m, ensure_ascii=False):
@@ -1921,7 +2128,7 @@ def answers_round(now, path=None, ask=None, repo=None, add_supplier=None, found=
                     added += 1
                 except Exception as e:
                     _log("ANSWER supplier add failed: %s" % str(e)[:120])
-        if prof.get("side") == "supply":
+        if prof.get("side") == "supply" and not a.get("door"):
             # owner 12-22 night pt 3: customers a teammate found FOR a provider -> his normal lead intake (kino_partner_leads
             # reads this file like the teammates' radars): his own reading + context check decide, then they are matched
             for c in (res.get("counterparts") or [])[:5]:
@@ -2183,6 +2390,12 @@ def track(now, path=None, opps=None, deals=None, met=None, leads=None):
             deals = KB.load()["deals"]
         except Exception:
             deals = {}
+    if path is None:
+        try:                  # 12-23 b (owner pt 4): providers' success fees - Whop's confirmation settles the deal
+            __import__("kino_brokerage").reconcile_provider_fees()
+            deals = __import__("kino_brokerage").load()["deals"]
+        except Exception as e:
+            _log("provider fees: %s" % str(e)[:150])
     d = load(path)
     P = d["profiles"]
     upd = {}
@@ -2250,13 +2463,25 @@ def track(now, path=None, opps=None, deals=None, met=None, leads=None):
             upd[k] = x
     if upd:
         def f(dd):
-            for k, x in upd.items():
+            for k, x in sorted(upd.items(), key=lambda kv: float(kv[1].get("provider_ok") or 0)):
                 if k in dd["matches"]:
                     dd["matches"][k].update(x)
                     m = dd["matches"][k]
                     # 12-22 night (owner pt 5, audit gap 2): the provider confirmed - nothing moved the customer side. Now
                     # the customer gets their own offer (only them, through their own permitted door, all gates as usual)
                     if x.get("provider_ok") and m.get("to") == "provider" and k + "-c" not in dd["matches"]:
+                        # 12-23 b (owner pt 2: "handle late acceptances without creating double bookings or
+                        # introductions"): only the FIRST yes on a request gets a customer introduction; a later yes
+                        # is kept (he thanks them; they stay first in line for the next request) - inside the store lock
+                        first = [y for y in dd["matches"].values() if y.get("demand") == m["demand"] and y.get("id") != k
+                                 and not y.get("cancelled") and (y.get("after_provider") or (
+                                     y.get("provider_ok") and y.get("to") == "provider"
+                                     and float(y["provider_ok"]) < float(m["provider_ok"])))]
+                        if first:
+                            m["late_yes"] = {"t": now, "first": first[0].get("after_provider") or first[0]["id"]}
+                            if not path:
+                                _log("LATE YES %s: the request was already given, no second introduction" % k)
+                            continue
                         dd["matches"][k + "-c"] = {kk: m[kk] for kk in ("demand", "supply", "fit", "why", "earn", "evidence")
                                                    if kk in m}
                         dd["matches"][k + "-c"].update(id=k + "-c", found=now, approach="customer", after_provider=k,
@@ -2566,6 +2791,11 @@ def _round_bg(now, ask, path, R):
         _dispatch(now, path, R)
         R["offered"] += len(offer_round(now, path))
         R["asked"] = len(ask_round(now, path))
+    if path is None:
+        try:                  # 12-23 b (owner pt 5): providers of live requests with no permitted door -> a teammate's contact check
+            R["door_asks"] = len(door_round(now))
+        except Exception as e:
+            _log("door round: %s" % str(e)[:150])
     if any(R.values()):
         _log("ROUND %s | %s" % (R, scoreboard(path, now)))
     return R

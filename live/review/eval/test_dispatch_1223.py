@@ -17,7 +17,8 @@ def check(name, cond):
     ok, fail = ok + bool(cond), fail + (not cond)
     print(("ok   " if cond else "FAIL ") + name)
 
-S, DS = os.path.join(tmp, "m.json"), os.path.join(tmp, "d.json")
+S = os.path.join(tmp, "m.json")
+DS = S + ".dispatch"          # the dispatcher store offer_round uses for a test match store
 now = 1_800_000_000.0
 FB = {"clients": {}, "props": {}}
 
@@ -72,11 +73,17 @@ ready = src[src.index("    def ready(m):"):src.index("    def ready(m):") + 900]
 check("offer_round: a queued offer is not ready", 'm.get("queued")' in ready)
 
 # --- pt 4: the deadline by urgency, then the next provider
+# 12-23 b (owner pt 1): on his agenda is NOT delivered - no answer clock, a short unsent window by urgency
 M._mut(lambda d: d["matches"]["dem~s2"].update(offered=now + 60, to="provider", agenda="opp-x"), S)
 D.round_(now + 120, mpath=S, path=DS, opps={}, door=door, fb=FB)
 st = D.load(DS)["demands"]["dem"]
-check("offered: answer time = urgency soon (4 h) from the message", st["state"] == "offered" and st["head"]["due"] == now + 60 + 4 * 3600)
-D.round_(now + 60 + 4 * 3600 + 1, mpath=S, path=DS, opps={}, door=door, fb=FB)
+check("pt 1: queued on his agenda, not delivered -> no answer deadline yet", st["state"] == "queued" and not st["head"].get("due"))
+M._mut(lambda d: d["matches"]["dem~s2"].update(sent=now + 900), S)
+D.round_(now + 960, mpath=S, path=DS, opps={}, door=door, fb=FB)
+st = D.load(DS)["demands"]["dem"]
+check("pt 1: the answer time (urgency soon, 4 h) runs from the DELIVERED message", st["state"] == "offered"
+      and st["head"]["due"] == now + 900 + 4 * 3600)
+D.round_(now + 900 + 4 * 3600 + 1, mpath=S, path=DS, opps={}, door=door, fb=FB)
 st = D.load(DS)["demands"]["dem"]
 Mx = M.load(S)["matches"]
 check("no answer by the deadline -> the next provider has it", st["tried"]["dem~s2"]["out"] == "no_answer" and st["head"]["match"] != "dem~s2")
@@ -86,7 +93,7 @@ nxt = st["head"]["match"]
 # a decline recorded by Kino -> next at once
 check("answer: needs evidence", D.answer(nxt, "declined", "", path=DS) != "")
 check("answer: only the provider who has it", D.answer("dem~s4", "declined", "x", path=DS) != "")
-M._mut(lambda d: d["matches"][nxt].update(offered=now + 5 * 3600, to="provider", agenda="opp-y"), S)
+M._mut(lambda d: d["matches"][nxt].update(offered=now + 5 * 3600, sent=now + 5 * 3600, to="provider", agenda="opp-y"), S)
 D.round_(now + 5 * 3600 + 10, mpath=S, path=DS, opps={}, door=door, fb=FB)
 check("answer: declined recorded", D.answer(nxt, "declined", "\"fully booked this month\"", now=now + 5 * 3600 + 20, path=DS) == "")
 D.round_(now + 5 * 3600 + 30, mpath=S, path=DS, opps={}, door=door, fb=FB)
@@ -145,7 +152,14 @@ def acc(d):
 M._mut(acc, S)
 D.round_(now + 7 * 3600, mpath=S, path=DS, opps={}, door=door, fb=FB)
 check("a provider said yes -> the request is accepted", D.load(DS)["demands"]["dem"]["state"] == "accepted")
-done = M.offer_round(now + 7 * 3600, S, leads={}, to_income=lambda *a: (_ for _ in ()).throw(AssertionError("no agenda")),
+# pt 3: a yes to the work is not a yes to the terms - without the written agreement, no introduction
+D.withdraw("supplier:one.test", "test: not agreed yet", now=now, path=DS)
+NOAG = lambda *a: (_ for _ in ()).throw(AssertionError("no agenda"))
+done = M.offer_round(now + 7 * 3600, S, leads={}, to_income=NOAG, opps={}, suppliers={"one.test": {"status": "verified"}})
+check("pt 3: provider said yes but no written agreement -> the customer is NOT introduced", "dem~s1-c" not in done
+      and "written agreement" in str(M.load(S)["matches"]["dem~s1-c"].get("skip")) and M.fb_intros_pending(S) == {})
+D.agree("supplier:one.test", "\"ok, 10% when a booking is done\"", "their mail 12-23", "percent", 10, now=now, path=DS)
+done = M.offer_round(now + 7 * 3600, S, leads={}, to_income=NOAG,
                      opps={}, suppliers={"one.test": {"status": "verified"}, "threads": {"e1": {}}, "orders": []})
 m = M.load(S)["matches"]["dem~s1-c"]
 check("offer_round: the Facebook poster gets an introduction order (not 'no door')", "dem~s1-c" in done
@@ -183,13 +197,13 @@ check("live scope keeps the reserved calls open", 'sc[0] in ("fast", "live")' in
 mt = D.metrics(S, DS, deals={"x": {"mode": "matchmaking", "steps": {"buyer_agreed": {}, "delivered": {},
                                                                      "settled": {"amount": 8, "currency": "EUR"}}}},
                fb={"clients": {}, "intros": {"dem~s1-c": {"sent": now}}}, now=now)
-check("metrics: acceptances, declines, no answers counted", mt["provider_acceptances"] == 1 and mt["provider_declines"] >= 1
+check("metrics: acceptances, declines, no answers counted", mt["accepted_requests"] == 1 and mt["provider_declines"] >= 1
       and mt["provider_no_answer"] == 1)
 check("metrics: bookings, completions, revenue from the deal book", mt["bookings"] == 1 and mt["completions"] == 1
       and mt["revenue_settled"] == {"EUR": 8.0})
 check("metrics: a Facebook introduction counts once Muse logged it", mt["introductions"] >= 1)
 check("metrics: mandates lapsed counted", mt["mandates_lapsed"] >= 2)
-check("metrics: Free plan providers on record", mt["free_plan_providers"] == 2)
+check("metrics: Free plan providers on record (written agreements)", mt["provider_agreements"] == 2)
 
 # withdrawal
 check("withdraw: off the plan", D.withdraw("supplier:one.test", "asked to stop", path=DS) == "" and

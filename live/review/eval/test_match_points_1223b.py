@@ -50,8 +50,11 @@ done = M.offer_round(now, S, leads=leads, to_income=to_income, suppliers=sup, op
 Mx = M.load(S)["matches"]
 alts = [m for m in Mx.values() if m.get("alt_of")]
 check("one customer, three providers -> exactly one offer", len(done) == 1 and len(got) == 1)
-check("the other two are alternatives of that offer, not new messages", len(alts) == 2 and all(a["alt_of"] == done[0] for a in alts))
+# 12-23 b (owner pt 2): the dispatcher now runs inside offer_round - the other two wait in ITS queue (or as alternatives)
+waiting = [m for m in Mx.values() if m["id"] != done[0] and not m.get("offered") and (m.get("queued") or m.get("alt_of") == done[0])]
+check("the other two wait behind that offer (dispatcher queue / alternatives), not new messages", len(waiting) == 2)
 check("an alternative is final while the introduction stands", all(a.get("skip_final") for a in alts))
+check("... and nothing waiting was offered", all(not m.get("offered") for m in waiting))
 check("the next round sends nothing more to that customer", M.offer_round(now + 600, S, leads=leads, to_income=to_income,
       suppliers=sup, opps={}) == [] and len(got) == 1)
 
@@ -79,7 +82,7 @@ got.clear()
 done2 = M.offer_round(now + 1200, S, leads=leads, to_income=to_income, suppliers=sup, opps={})
 check("first introduction ended -> one alternative comes forward, not both", len(done2) == 1 and len(got) == 1)
 check("... and the last one waits behind the new one", sum(1 for m in M.load(S)["matches"].values()
-      if m.get("alt_of") == done2[0] and not m.get("offered")) == 1)
+      if (m.get("alt_of") == done2[0] or m.get("queued")) and not m.get("offered")) == 1)
 
 # --- pt 2: the privacy verdict at the final send gate and in reconciliation
 import kino_suppliers as KS
