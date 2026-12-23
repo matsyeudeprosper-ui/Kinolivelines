@@ -2515,7 +2515,8 @@ def next_action(p, d, now, pend=None, offered=None, sup_read=0.0):
         return out
     n = (p.get("last_match") or {}).get("n")
     talking = bool(p.get("early")) or k in offered or _approached(d["matches"], p)
-    if not talking and early_ok(p, now):
+    _no = (p.get("early_no") or {}).get("why")
+    if not talking and early_ok(p, now) and not _no:
         out["contact"] = "early"
     if not n:
         h, a0 = p.get("hunt") or {}, p.get("asked") or {}
@@ -2528,6 +2529,7 @@ def next_action(p, d, now, pend=None, offered=None, sup_read=0.0):
         elif (p.get("fresh") or "") in ("hot", "warm", "warm_ext") and not a0:
             out["research"] = "ask"
     out["why"] = ("first contact not made yet" if out["contact"] else "in conversation, waiting for their reply" if talking
+                  else ("no first word: %s" % _no) if _no
                   else "not urgent enough for a first word before a provider is found") + \
         (" | provider search: %s" % out["research"] if out["research"] else
          " | provider found, introduction on his agenda" if n else
@@ -2640,7 +2642,7 @@ def early_round(now, path=None, leads=None, to_income=None, opps=None, suppliers
             sup_reg = KS.load()["suppliers"]
         except Exception:
             sup_reg = {}
-    done, upd, need_ctx = [], {}, []
+    done, upd, need_ctx, noes = [], {}, [], {}
     for p in sorted(d["profiles"].values(), key=lambda p: (FRESH_RANK.get(p.get("fresh") or "", 3), -float(p.get("first") or 0))):
         if p.get("side") != "demand" or p.get("state") != "open" or p.get("closed") or p.get("early") \
                 or not _scoped(p["id"]) or not early_ok(p, now) or p.get("privacy") != "ok" \
@@ -2660,9 +2662,11 @@ def early_round(now, path=None, leads=None, to_income=None, opps=None, suppliers
                 need_ctx.append(p)
             continue
         if not ok:
+            noes[p["id"]] = {"t": now, "why": str(why or "not eligible")[:120]}   # 12-23 b: shown, not left pending
             continue
         dr = door(p, leads)
         if not dr:
+            noes[p["id"]] = {"t": now, "why": "no permitted way to write to them"}
             continue
         ch, contact, dnote = dr
         r, rt = p.get("read") or {}, p.get("route") or {}
@@ -2699,7 +2703,11 @@ def early_round(now, path=None, leads=None, to_income=None, opps=None, suppliers
         for k, x in upd.items():
             if k in dd["profiles"]:
                 dd["profiles"][k]["early"] = x
-    if upd:
+                dd["profiles"][k].pop("early_no", None)
+        for k, x in noes.items():
+            if k in dd["profiles"] and (dd["profiles"][k].get("early_no") or {}).get("why") != x["why"]:
+                dd["profiles"][k]["early_no"] = x
+    if upd or noes:
         _mut(f, path)
     if need_ctx:
         check_requests(need_ctx, leads, now, None, None, save=live_leads)

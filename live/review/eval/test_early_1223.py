@@ -78,6 +78,11 @@ na = M.next_action(d["profiles"][ids[0]], d, now)
 check("a less urgent request promises no first word, says it waits for a provider",
       na["contact"] is None and "not urgent enough" in na["why"])
 M._mut(lambda d: d["profiles"][ids[0]].update(fresh="hot"), S)
+d = M.load(S)
+check("a refused door is recorded on the profile (not left pending)", "contact not welcome" in
+      str((d["profiles"][ids[5]].get("early_no") or {}).get("why")) or "no permitted way" in str((d["profiles"][ids[5]].get("early_no") or {}).get("why")))
+na5 = M.next_action(d["profiles"][ids[5]], d, now)
+check("its next action says why there is no first word", na5["contact"] is None and "no first word" in na5["why"])
 M._mut(lambda d: d["profiles"][ids[0]].update(first=now - 100), S)
 M._SCOPE.v = ("fast", {ids[1]})
 check("the fast lane's scope is respected", M.early_round(now, S, leads=leads, to_income=to_income, opps={}, suppliers={}) == [])
