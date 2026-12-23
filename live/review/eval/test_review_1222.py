@@ -91,5 +91,15 @@ check("bounded queue: the next one is not queued", R.gate("over@q.test", "s", "b
 def bad(m): raise RuntimeError("down")
 check("Bridge down: letter goes unreviewed", R.gate("f@six.test", "x", "y", "", now, store + ".2", bad)[0] == "go")
 check("verdict word read only in capitals", R.verdict_of("I pass on details. HOLD") == "hold" and R.verdict_of("looks fine") == "")
+# 12-23 night: the final decision sees the record (open check, requirements vs preferences, letters that left)
+L = {"https://x.test/job": {"reach": {"detail": "boss@x.test"}, "posted": now - 5 * 86400, "open_checked_at": now - 3600,
+                            "source_check": {"still_open": True}, "prefers": "an individual", "eligible": True,
+                            "requirements": [{"need": "US-based", "you_meet": False}]}}
+rec = R.record("boss@x.test", now, leads=L, history=(0, 0))
+check("record: recent open check shown", "1 h ago" in rec and "still_open: True" in rec)
+check("record: preference vs mandatory requirement", "an individual" in rec and "US-based (you do not meet it)" in rec)
+check("record: never written to", "never written" in rec)
+check("record: unknown address", "LETTERS THAT LEFT TO THIS ADDRESS: 2" in R.record("no@y.test", now, leads=L, history=(2, now - 7200)))
+check("decide prompt says preferences are not requirements", "PREFERENCE" in R.DECIDE_SYS and "REWRITE" in R.DECIDE_SYS)
 print("\n%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

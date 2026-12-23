@@ -162,7 +162,19 @@ DECIDE_SYS = ("You are Kino. Before your first letter to someone new left, it we
               "clearer or more useful; never add anything you have not verified. A HOLD for safety, consent or an unsupported "
               "claim is a stop unless you can remove the cause. Answer JSON only: {\"action\": \"send\" | \"drop\", "
               "\"subject\": \"...\", \"body\": \"...\", \"why\": \"one line\"} - send = the final letter; drop = it "
-              "should not go now.")
+              "should not go now.\n"
+              # 2026-12-23 night (owner pts 1-5, after Vinyl-Fencing was written and dropped 3 times on guesses): decide from
+              # the RECORD below, not from doubt - the record already holds the open check, the requirements and the history
+              "DECIDE FROM THE RECORD, NOT FROM DOUBT. Below the letter you get what is on record about this request: when it "
+              "was posted, when it was last seen open, its mandatory requirements and its mere preferences, and whether a "
+              "letter to this address ever left. Use it: (1) seen open within the last 2 days = open, whatever the post's age - "
+              "never drop for age or 'cannot confirm it is open' when the record shows a recent open check. (2) A PREFERENCE "
+              "(an individual, a local person, a style) is not a requirement: say plainly who you are (Kinoverse's AI, a small "
+              "AI-assisted studio) and let them choose; drop only for a MANDATORY requirement you cannot meet. (3) 'Already "
+              "written to' only when the record says a letter left - one written but never sent is not contact. (4) Having no "
+              "provider yet is never a reason to drop: the letter must simply not claim one. (5) An unverified promise, price "
+              "or date is a reason to REWRITE the letter without it, not to drop it. Drop only for consent, safety, platform "
+              "rules, a mandatory requirement you do not meet, or a record showing the request closed.")
 STALE_S = 24 * 3600              # a first letter older than this is not sent from the queue (written again if still right)
 MAX_WAIT = 20                    # bounded queue
 
@@ -201,8 +213,8 @@ def settle(now=None, ask=None, send=None, repo=None, path=None):
         res = None
         try:
             res = (ask or _ask)(DECIDE_SYS, "YOUR LETTER (written %d min ago) to a business at @%s\nWhy: %s\nSUBJECT: %s\n\n%s"
-                                "\n\n%s" % (age // 60, str(it["to"]).split("@")[-1], it.get("why") or "", it["subject"],
-                                            it["body"], head))
+                                "\n\n%s\n\n%s" % (age // 60, str(it["to"]).split("@")[-1], it.get("why") or "",
+                                                  it["subject"], it["body"], head, record(it["to"], now)))
         except Exception as e:
             _log("DECIDE failed %s: %s" % (it["to"], str(e)[:150]))
         if not isinstance(res, dict) or res.get("action") not in ("send", "drop"):
@@ -229,6 +241,49 @@ def settle(now=None, ask=None, send=None, repo=None, path=None):
                                           it["sent"]["why"]))
         _save(d, path)
     return R
+
+
+def record(to, now=None, leads=None, history=None):
+    """what is on record for this address (2026-12-23 night, owner pts 1-5): the request it came from - posted, last seen
+    open, mandatory requirements vs preferences, eligibility - and whether a letter to it ever LEFT. Facts only, matched by
+    the address itself; the decision stays his."""
+    now = now or time.time()
+    a = str(to or "").strip().lower()
+    out = []
+    try:
+        if leads is None:
+            leads = json.load(open(os.path.join(HERE, "kino_demand.json"), encoding="utf-8")).get("leads") or {}
+        for u, r in leads.items():
+            rc = r.get("reach") or {}
+            sc = r.get("source_check") or {}
+            if a not in (str(rc.get("detail") or "").lower(), str(sc.get("contact_detail") or "").lower(),
+                         str(r.get("contact") or "").lower()):
+                continue
+            seen = float(r.get("open_checked_at") or 0)
+            reqs = [x for x in (r.get("requirements") or []) if isinstance(x, dict)]
+            out.append("REQUEST ON RECORD: %s\n- posted %s\n- last seen open: %s\n- source check still_open: %s\n"
+                       "- mandatory requirements: %s\n- preferences (not requirements): %s\n- eligible: %s" % (
+                           r.get("radar_url") or u,
+                           time.strftime("%Y-%m-%d", time.gmtime(float(r["posted"]))) if r.get("posted") else "unknown",
+                           ("%.0f h ago" % ((now - seen) / 3600)) if seen else "no open check on record",
+                           sc.get("still_open"),
+                           "; ".join("%s (%s)" % (x.get("need") or x.get("text"),
+                                                  "you meet it" if (x.get("you_meet") or x.get("kino_meets")) else
+                                                  "you do not meet it") for x in reqs) or "none stated",
+                           r.get("prefers") or "none", r.get("eligible")))
+            break
+    except Exception as e:
+        out.append("(request record unreadable: %s)" % str(e)[:80])
+    try:
+        if history is None:
+            import kino_mail as KM
+            history = KM.unanswered(a, now)
+        n, last = history
+        out.append("LETTERS THAT LEFT TO THIS ADDRESS: %s" % (
+            "%d, the last %.0f h ago" % (n, (now - last) / 3600) if n else "none - you have never written to them"))
+    except Exception:
+        pass
+    return "\n".join(out) or "NOTHING ON RECORD for this address."
 
 
 def _ask(system, user):

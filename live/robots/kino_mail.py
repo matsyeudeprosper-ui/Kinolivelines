@@ -642,7 +642,8 @@ def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=Tru
                                         "anyone outside the app, not even as 'the human behind me' or for his timezone. Speak for "
                                         "yourself and Kinoverse (you are Kinoverse's AI; Kinoverse is a small studio) and send it again."}
     if a != OWNER_EMAIL:                           # 2026-12-23 (owner): the team stays internal - an exact teammate name
-        _tl = re.findall(r"\b(Muse|Dot|Codex)\b", "%s\n%s" % (subject or "", body or ""))   # (as names) - same as kino_one._TEAM_RE
+        _tl = re.findall(r"\b(Muse|Dot)\b|(?<!OpenAI )\b(Codex)\b(?! CLI)", "%s\n%s" % (subject or "", body or ""))
+        _tl = [x or y for x, y in _tl]             # 12-23 night: "OpenAI Codex" is the product a buyer asks for, not a teammate
         if _tl:
             return {"ok": False, "why": "NOT SENT - this email names a teammate (%s). Your team stays internal: what they do is "
                                         "your own work ('I'm looking into it', 'I found'). Write it again without them and send "
