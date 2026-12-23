@@ -52,12 +52,16 @@ VERIFY_SYS = (
     "say about taking new work, or unknown\", \"price_for_buyer\": \"prices shown, or unknown\", \"terms\": [{\"type\": \"referral|"
     "affiliate|reseller|wholesale|recurring_commission|subcontract|partner|none\", \"detail\": \"rate, duration, conditions\", "
     "\"quote\": \"exact words from the page\", \"url\": \"the page\"}], \"contact\": {\"channel\": \"email|form|phone|facebook_page|none\", "
-    "\"detail\": \"the public business contact exactly as printed\", \"url\": \"page where it is printed\"}, \"quality\": "
+    "\"detail\": \"the public business contact exactly as printed\", \"url\": \"page where it is printed\"}, \"contacts\": [every OTHER way of contact the pages print for this business, "
+    "same form plus where it is invited: {\"channel\": \"email|form|phone|whatsapp|facebook_page|booking\", \"detail\": \"exactly as "
+    "printed\", \"url\": \"page\", \"invites\": {\"ok\": true|false, \"quote\": \"exact words inviting contact there\"}}], \"quality\": "
     "{\"score\": 0-5, \"evidence\": \"what you saw: portfolio, reviews, years, certifications - or why unknown\"}, "
     "\"approach\": {\"ok\": true|false, \"quote\": \"exact words from a page\", \"why\": \"short\"} (12-22 owner: a published "
-    "address alone is NOT permission. ok = true only when a page itself invites new customers or business enquiries to write "
-    "to that contact - a contact page for bookings, quotes, enquiries or partnerships - quoted word for word; false when "
-    "nothing invites it or a page refuses solicitation / marketing / sales approaches), "
+    "address alone is NOT permission. Kino writes to a business about a REAL customer's request it could take (as that "
+    "customer's go-between) or about working together. ok = true when a page itself invites new customers' requests, "
+    "bookings or quotes, or business enquiries, to that contact - a booking or quote page counts, because a customer's "
+    "request is exactly what it invites - quoted word for word; false when nothing invites it or a page refuses "
+    "solicitation / marketing / sales approaches), "
     "\"concerns\": \"anything doubtful, or empty\", \"why\": \"one short line\"}")
 
 MATCH_SYS = (
@@ -232,38 +236,65 @@ def verify_one(s, ask, fetch=None):
     printed = {e for c in found.values() for e in (c.get("emails") or [])}
     formed = {u for u, c in found.items() if int(c.get("forms") or 0)}
     fbs = {fb_norm(u) for c in found.values() for u in (c.get("facebook") or [])}
-    det = " ".join(str(ct.get("detail") or "").split()).lower()
-    hit = [e for e in printed if e in det]
-    if str(ct.get("channel")) == "email" and hit:           # the address itself, without the words around it
-        det = hit[0]
-        ct = dict(ct, detail=hit[0])
-    ok = (not det or det in " ".join(read.split()).lower() or det in printed      # an address printed on a page he read
-          or str(ct.get("channel")) == "form" and (str(ct.get("url") or "") in formed or not ct.get("url") and formed))
-    if str(ct.get("channel")) == "facebook_page":
-        # 12-23 (owner yes: Facebook page messages to providers): only the page THEIR OWN SITE links - never one found elsewhere
-        fu = fb_norm(ct.get("url") or ct.get("detail"))
-        ok = bool(fu) and fu in fbs
-        if ok:
-            ct = dict(ct, url=fu, detail=fu)
-    if not ok:
-        ct = {"channel": "none", "detail": "", "url": ""}    # never a guessed address: only one printed on a page he read
-    elif str(ct.get("channel")) == "form" and not ct.get("url") and formed:
-        ct = dict(ct, url=sorted(formed)[0])
+    flat = " ".join(read.split()).lower()
+    ct = _check_contact(ct, flat, printed, formed, fbs) or {"channel": "none", "detail": "", "url": ""}
     q = res.get("quality") if isinstance(res.get("quality"), dict) else {}
     ap = res.get("approach") if isinstance(res.get("approach"), dict) else {}
     aq = " ".join(str(ap.get("quote") or "").split())
     # an invitation counts only when its words are on a page he read (the model's guess is not a permission)
-    ap_ok = ap.get("ok") is True and bool(aq) and aq[:60].lower() in " ".join(read.split()).lower()
+    ap_ok = ap.get("ok") is True and bool(aq) and aq[:60].lower() in flat
+    # 12-23 eve (owner: channel-independent): every other channel the pages print, each checked the same way, each with
+    # its own invitation (quoted, on a page he read) - the router (kino_route) picks the fastest one someone can use
+    others = []
+    for c in (res.get("contacts") or [])[:6]:
+        c2 = _check_contact(c, flat, printed, formed, fbs) if isinstance(c, dict) else None
+        if not c2 or c2["channel"] == "none" or (c2["channel"], c2["detail"]) == (ct.get("channel"), ct.get("detail")):
+            continue
+        iv = c.get("invites") if isinstance(c.get("invites"), dict) else {}
+        iq = " ".join(str(iv.get("quote") or "").split())
+        c2["invites"] = {"ok": iv.get("ok") is True and bool(iq) and iq[:60].lower() in flat, "quote": iq[:300]}
+        others.append(c2)
     return {"status": "verified", "approach": {"ok": ap_ok, "quote": aq[:300], "why": str(ap.get("why") or "")[:200]}, "name": str(res.get("name") or s.get("name"))[:120],
             "services": [str(x)[:80] for x in (res.get("services") or [])][:12],
             "coverage": [str(x)[:60] for x in (res.get("coverage") or [])][:12],
             "availability": str(res.get("availability") or "unknown")[:200],
             "price_for_buyer": str(res.get("price_for_buyer") or "unknown")[:200], "terms": terms,
             "contact": {"channel": str(ct.get("channel") or "none")[:16], "detail": str(ct.get("detail") or "")[:200],
-                        "url": str(ct.get("url") or "")[:300]},
+                        "url": str(ct.get("url") or "")[:300]}, "contacts": others,
             "quality": {"score": max(0, min(5, int(q.get("score") or 0))) if str(q.get("score") or "0").isdigit() else 0,
                         "evidence": str(q.get("evidence") or "")[:300]},
             "concerns": str(res.get("concerns") or "")[:240], "why": str(res.get("why") or "")[:200]}
+
+
+CHANNEL_WORDS = ("email", "form", "phone", "whatsapp", "facebook_page", "booking", "none")
+
+
+def _check_contact(ct, flat, printed, formed, fbs):
+    """one claimed contact -> the same contact as printed on a page he read, or None (never a guessed one)"""
+    ch = str(ct.get("channel") or "").strip().lower()
+    if ch not in CHANNEL_WORDS:
+        return None
+    det = " ".join(str(ct.get("detail") or "").split()).lower()
+    hit = [e for e in printed if e in det]
+    if ch == "email" and hit:                               # the address itself, without the words around it
+        det = hit[0]
+        ct = dict(ct, detail=hit[0])
+    ok = (not det or det in flat or det in printed                     # printed on a page he read
+          or ch in ("form", "booking") and (str(ct.get("url") or "") in formed or not ct.get("url") and formed))
+    if ch in ("phone", "whatsapp"):
+        dg = re.sub(r"\D", "", det)
+        ok = len(dg) >= 8 and dg[-8:] in re.sub(r"\D", "", flat)
+    if ch == "facebook_page":
+        # 12-23 (owner yes: Facebook page messages to providers): only the page THEIR OWN SITE links - never one found elsewhere
+        fu = fb_norm(ct.get("url") or ct.get("detail"))
+        ok = bool(fu) and fu in fbs
+        if ok:
+            ct = dict(ct, url=fu, detail=fu)
+    if not ok:
+        return None
+    if ch == "form" and not ct.get("url") and formed:
+        ct = dict(ct, url=sorted(formed)[0])
+    return {"channel": ch[:16], "detail": str(ct.get("detail") or "")[:200], "url": str(ct.get("url") or "")[:300]}
 
 
 def _sup_ask(system, user):

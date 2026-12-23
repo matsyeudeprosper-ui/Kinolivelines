@@ -408,7 +408,8 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
         for m in cand:
             sup = P[m["supply"]]
             dr = door(sup)
-            if (dr and dr[0] == "email") or provider_key(sup) in agr:
+            # 12-23 eve (owner: replace the email-only restriction with universal routing): any open verified channel
+            if dr or provider_key(sup) in agr:
                 reach.append(m)
         reach.sort(key=lambda m: rank_key(m, dem, P[m["supply"]], agr, _record(D, provider_key(P[m["supply"]]), now)))
         if head.get("match") and head["match"] not in {m["id"] for m in reach}:

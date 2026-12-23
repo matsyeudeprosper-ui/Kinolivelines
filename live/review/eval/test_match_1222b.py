@@ -150,11 +150,12 @@ seed([{"id": "a", "demand": pf["id"], "supply": sup["id"], "offered": now, "to":
 cut = []
 out = M.reconcile(now, S, opps={"oa": {"status": "lead_act"}, "ob": {"status": "lead_hold_match"}, "oc": {"status": "lead_act"},
                                 "od": {"status": "lead_stale"}}, leads=leads, cancel=lambda xs: cut.extend(xs))
-check("reconcile: ineligible customer + public provider pitch cancelled on his agenda", sorted(o for o, _ in cut) == ["oa", "ob"])
+# 12-23 eve (owner: replace platform-specific restrictions): a public reply to a provider whose post invites it is allowed now
+check("reconcile: ineligible customer cancelled, a provider's public reply kept", sorted(o for o, _ in cut) == ["oa"])
 check("reconcile: an eligible queued item stays", "c" not in out)
 check("reconcile: item closed before any message -> cancelled, not lost", "d" in out and M.load(S)["matches"]["d"]["cancelled"])
-check("reconcile is idempotent", M.reconcile(now + 60, S, opps={"oa": {"status": "lead_skip"}, "ob": {"status": "lead_skip"},
-      "oc": {"status": "lead_act"}, "od": {"status": "lead_stale"}}, leads=leads, cancel=lambda xs: cut.extend(xs)) == [] and len(cut) == 2)
+check("reconcile is idempotent", M.reconcile(now + 60, S, opps={"oa": {"status": "lead_skip"}, "ob": {"status": "lead_hold_match"},
+      "oc": {"status": "lead_act"}, "od": {"status": "lead_stale"}}, leads=leads, cancel=lambda xs: cut.extend(xs)) == [] and len(cut) == 1)
 
 # a queued item whose request was never context-checked: his check runs in reconcile, verdict next round
 pn = prof("https://bsky.test/nocheck")

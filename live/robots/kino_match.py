@@ -303,7 +303,7 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
         new.append({"id": pid("supplier:" + i), "src": "registry", "url": "supplier:" + i, "side": "supply",
                     "where": "registry", "who": s.get("name") or i, "text": txt[:900], "posted": s.get("verified_at"),
                     "found": s.get("first"), "fresh": "", "lang": "", "fp": pid(txt), "verified": True,
-                    "contact": s.get("contact"), "approach": s.get("approach")})
+                    "contact": s.get("contact"), "contacts": s.get("contacts") or [], "approach": s.get("approach")})
     if not (path and fb is None):                          # a test store never reads the live Facebook book
         new += _fb_items(now, fb)
 
@@ -313,7 +313,7 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
             o = d["profiles"].get(x["id"])
             if o and o.get("fp") == x["fp"]:
                 o.update({k: x[k] for k in ("fresh", "posted") if x.get(k)})
-                for k in ("contact", "approach", "mandate"):   # a re-verification can grant or withdraw the door
+                for k in ("contact", "contacts", "approach", "mandate"):   # a re-verification can grant or withdraw the door
                     if k in x:
                         o[k] = _carry_mandate(o, x[k], now) if k == "mandate" else x[k]
                 continue
@@ -1393,12 +1393,14 @@ def fb_page_open(now=None):
     now = now or time.time()
     if now - _FBP[0] < 600:
         return _FBP[1]
-    ok = False
     try:
         import kino_coordination as KC
         import kino_delegate as D
-        c = D.capabilities(KC._bridge(), now).get("muse") or {}
-        ok = any(str(t.get("type")) == FB_PAGE_TYPE for t in c.get("task_types") or [])
+        ok = False
+        for c in (D.capabilities(KC._bridge(), now) or {}).values():    # any teammate, not only Muse (12-23 eve)
+            for t in c.get("task_types") or []:
+                chs = t.get("channels")
+                ok = ok or (str(t.get("type")) == FB_PAGE_TYPE and (not chs or "facebook_page_message" in chs))
     except Exception:
         ok = False
     _FBP[:] = [now, ok]
@@ -1414,20 +1416,16 @@ def door(p, leads=None):
         c = p.get("contact") if isinstance(p.get("contact"), dict) else {}
         det = str(c.get("detail") or "").strip()
         ap = p.get("approach") if isinstance(p.get("approach"), dict) else {}
-        if not ap.get("ok"):
+        if not ap.get("ok") and not any((x.get("invites") or {}).get("ok") for x in p.get("contacts") or []
+                                        if isinstance(x, dict)):
             return None                    # 12-22 owner pt 4: a published address alone is not permission - their page must invite it
         if _opted(det):
             return None                    # they asked not to be written to (Kino's one opt-out list)
-        if c.get("channel") == "email" and re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", det):
-            return "email", det, "address published on their own site, which invites enquiries: \"%s\" (verified at source)" % (
-                str(ap.get("quote") or "")[:120])
-        if c.get("channel") == "facebook_page" and fb_page_open():
-            import kino_suppliers as KS
-            u = KS.fb_norm(c.get("url") or det)
-            if u and not _opted(u):
-                return "fb_page", u, ("their Facebook business page, linked from their own site, which invites enquiries: "
-                                      "\"%s\"" % str(ap.get("quote") or "")[:120])
-        return None
+        # 12-23 eve (owner: "channel-independent ... a universal contact-routing system based on verified, appropriate
+        # channels and actual team capabilities"): every channel their pages print, the fastest one someone may use now
+        import kino_route as KR
+        return KR.best(p, _opted, can=lambda ch: "kino" if KR.CHANNELS.get(ch, ("",))[0] == "kino"
+                       else ("team" if ch == "fb_page" and fb_page_open() else ""))
     if p.get("src") == "fb":
         return None                        # the poster is answered on Facebook only, by his order to Muse (kino_fb) - never here
     import kino_contact_find as CF
@@ -1613,8 +1611,9 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
         target = None
         for t in order:
             dr = door(t, leads)
-            if dr and t is sup and dr[0] not in ("email", "fb_page"):
-                continue                    # 12-22: a public pitch to a stranger provider stays blocked (friendship rule)
+            # 12-23 eve (owner: replace the email-only and platform-specific restrictions): any verified channel. A public
+            # reply reaches a provider only where their own post invites contact (door() checks it), and it carries no
+            # customer detail: it asks where the request can be sent (kino_agenda, PUBLIC_PROVIDER)
             if dr:
                 target = (t, dr)
                 break
@@ -1666,6 +1665,15 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
             upd[m["id"]] = {"skip": "already on his agenda", "skip_final": True, "agenda": _opp_id(rurl), "checked": now}
             attach.append((_opp_id(rurl), m, other))
             continue
+        if t is sup:
+            import kino_route as KR
+            hs = [h for h in KR.history(d["matches"], P, sup, m["demand"]) if h["match"] != m["id"] and not h["cancelled"]]
+            if hs:
+                # 12-23 eve (owner pt 5: "one unified conversation history ... avoid duplicate outreach"): this business
+                # already has this request (another record of it, another channel) - never a second first contact
+                upd[m["id"]] = {"skip": "this business already has this request (%s via %s)" % (hs[0]["match"], hs[0]["channel"]),
+                                "skip_final": True, "checked": now}
+                continue
         tr, orr = t.get("read") or {}, other.get("read") or {}
         ev = m.get("evidence") or {}
         role = "CUSTOMER" if t is dem else "PROVIDER"
@@ -1676,6 +1684,14 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
                     " ".join(str(other.get("text") or "").split())[:300], m.get("why"), ev.get("capability") or "not shown",
                     ev.get("place_ok") or "not shown", ev.get("availability") or "NOT SHOWN - ask the provider first",
                     ev.get("experience") or "not shown", m.get("earn") or "to decide", FEE_RULE, dnote))
+        if t is sup:
+            import kino_route as KR
+            note += " " + KR.found_line(sup, dem, dem.get("where") or "")
+            past = KR.history(d["matches"], P, sup)
+            if past:
+                note += (" YOUR HISTORY WITH THIS BUSINESS (one conversation, whatever the channel): %s." % "; ".join(
+                    "%s via %s%s" % (h["demand"], h["channel"], ", they answered" if h.get("replied") else "")
+                    for h in past[-3:]))
         if budget_unknown:
             note = FIRST_CONTACT_NOTE + " " + note
         if same:
@@ -2359,9 +2375,7 @@ def reconcile(now, path=None, opps=None, leads=None, cancel=None, ctx_brain=None
         if not m.get("offered") or m.get("sent") or m.get("pursued") or m.get("cancelled"):
             continue
         why = None
-        if m.get("to") == "provider" and m.get("channel") not in ("email", "fb_page"):
-            why = "public pitch to a stranger provider (not allowed)"
-        elif st in ("lead_act", "lead_hold_match"):
+        if st in ("lead_act", "lead_hold_match"):
             for side in (P.get(m["demand"]), P.get(m["supply"])):
                 if side:
                     ok, w = eligible(side, leads, now)
@@ -2792,6 +2806,9 @@ def _round_bg(now, ask, path, R):
         _log("BACKGROUND MODEL PAUSE: matchmaking's share is %s - the rest is kept for hot requests"
              % _share_tight(keep=HOT_SHARE_KEEP))
         R["cancelled"] = len(reconcile(now, path))
+        # 12-23 eve (owner pt 7: "process pending research answers ... immediately"): six contact checks answered within
+        # minutes waited 9 h behind this pause - an answer is about a request already moving, never background work
+        R["answers"] = answers_round(now, path, ask)
         _live_round(now, ask, path, R)                        # 12-23 (owner pt 7): requests in progress never freeze
         R["tracked"] = track(now, path)
         _dispatch(now, path, R)

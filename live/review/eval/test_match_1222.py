@@ -104,14 +104,18 @@ M.offer_round(now + 120, S, leads=leads, to_income=to_income, suppliers=sup, opp
 check("approach provider, provider reachable only in public -> never pitched in public", not any(g[0]["url"] == "https://bsky.test/hair-nyc" for g in got))
 # 12-23 (owner pt 1): that customer already has a live introduction -> this provider is an ALTERNATIVE in the same conversation
 m_ab = M.load(S)["matches"]["a~b"]
-check("same customer already written to -> no second message, kept as an alternative", not got and m_ab.get("alt_of") and m_ab.get("skip_final"))
+# 12-23 eve (owner: channel-independent): that provider's own post invites contact, so he is now REACHABLE - the dispatcher
+# queues him behind the provider who has this request first (one at a time), never a second message now
+check("same customer already written to -> no second message, the new provider waits his turn", not got and
+      (m_ab.get("alt_of") or "has this request first" in str(m_ab.get("queued") or "")))
 check("first public comment rule (no price, no fee, no link) is in the note", "no price, no fee, no commission, no link" in M.FEE_RULE)
 M._mut(lambda d: d["matches"].update({"c~d": {"id": "c~d", "demand": dem, "supply": M.pid("supplier:edits-co"), "fit": "good",
         "approach": "customer", "found": now}}), S)
 got.clear()
 M.offer_round(now + 180, S, leads=leads, to_income=to_income, suppliers=sup, opps={M._opp_id("https://bsky.test/cust-lyon"): {}})
 m_cd = M.load(S)["matches"]["c~d"]
-check("person already on his agenda: not a second item", not got and m_cd.get("skip") == "already on his agenda")
+check("person already on his agenda: not a second item", not got and (m_cd.get("skip") == "already on his agenda"
+      or "has this request first" in str(m_cd.get("queued") or "")))
 # 12-23 (owner: initial contact != transaction): an item he could not do HIMSELF (lead_owner) never blocks an introduction
 M._mut(lambda d: [m.update(cancelled={"t": now, "why": "test: the earlier introduction ended"}) for m in d["matches"].values()], S)
 M._mut(lambda d: d["matches"].update({"c~e": {"id": "c~e", "demand": dem, "supply": M.pid("supplier:edits-co"), "fit": "good",

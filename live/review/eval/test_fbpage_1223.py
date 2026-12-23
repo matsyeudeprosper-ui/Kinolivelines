@@ -166,8 +166,9 @@ check("agenda: tells him the fbpage action with id and page", "fbpage" in line a
 
 # 9. the offer loop lets a provider's page door through (email-only before)
 src = open(os.path.join(ROB, "kino_match.py"), encoding="utf-8").read()
-check("offer loop accepts fb_page for a provider", 'dr[0] not in ("email", "fb_page")' in src)
-check("eligibility recheck accepts fb_page for a provider", 'm.get("channel") not in ("email", "fb_page")' in src)
+# 12-23 eve: the provider-channel lists are gone - the universal router (kino_route) decides
+check("offer loop: no channel list for providers any more", 'dr[0] not in ("email", "fb_page")' not in src)
+check("eligibility recheck: no channel list for providers any more", 'm.get("channel") not in ("email", "fb_page")' not in src)
 
 print("\n%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

@@ -78,6 +78,13 @@ def _apply_next(a):
         if len(a.get("more") or []) > 0:
             tail += "; other options for them: " + "; ".join("%s (%s)" % (x.get("other"), str(x.get("why") or "")[:100])
                                                             for x in a["more"])
+        if a.get("channel") in ("bsky_reply", "fedi_reply") and mt.get("role") == "provider":
+            # 12-23 eve (owner: channel-independent): a provider whose own public post invites contact - in public, only
+            # that a real request fits what they offer and where the details can be sent; nothing about the customer
+            who = ("say you are Kino, an AI assistant at Kinoverse who connects customers with providers; that you have a "
+                   "real request that fits what they offer; ask where you can send them the details (an email or a message) "
+                   "- in public NOTHING about the customer (no name, place, amount or link) and no fee talk; one or two "
+                   "short sentences" + _local(a))
         if a.get("channel") == "bsky_reply":
             return "apply now: skeet with \"url\" = %s (a public reply under their post) - %s%s" % (a.get("url"), who, tail)
         if a.get("channel") == "fedi_reply":
