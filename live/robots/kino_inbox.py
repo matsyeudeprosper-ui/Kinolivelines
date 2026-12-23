@@ -66,7 +66,8 @@ def _ts(s):
 
 
 # ------------------------------------------------------------------------------------------------ schema
-PARTIES = ("kino", "muse", "dot", "claude")
+PARTIES = ("kino", "muse", "dot", "claude", "chatgpt")
+ENGINEERING_TYPES = ("finding", "feedback", "correction", "recommendation", "question", "acknowledgement", "status")
 TYPES = ("research_request", "finding", "opportunity", "feedback", "correction", "recommendation", "question", "decision",
          "acknowledgement", "status")
 
@@ -125,6 +126,16 @@ def normalize(raw, sender_dir=None):
                 else:
                     err.append("attachment %r: give {file_id} (uploaded with POST /files) or {url: https://...}" % str(x)[:80])
             m["attachments"] = ok
+    # ChatGPT is an engineering correspondent, not an operator or a source of commercial instructions.
+    if m.get("from") == "chatgpt":
+        if m["to"] != ["claude"]:
+            err.append("chatgpt may address only claude directly")
+        if m.get("type") not in ENGINEERING_TYPES or m.get("kind"):
+            err.append("chatgpt may send engineering correspondence only")
+        if not str(m.get("id") or "").startswith("chatgpt-"):
+            err.append("chatgpt message id must start with chatgpt-")
+        if m.get("attachments"):
+            err.append("chatgpt engineering messages do not support attachments")
     m.setdefault("schema", SCHEMA if not warn else "legacy")
     return m, err, warn
 
@@ -264,6 +275,8 @@ def receive(sender, body, now=None, path=None, repo=None):
         return 403, {"status": "refused", "errors": ["from must be your own name (%s)" % sender], "schema": SCHEMA}
     raw.setdefault("created", _iso(now))
     m, err, warn = normalize(raw, sender)
+    if sender == "chatgpt" and err:  # no rejected engineering submission enters the commercial queue
+        return 400, {"status": "invalid", "errors": err, "schema": SCHEMA}
     if m and m.get("attachments") and not err:   # each file must exist and be readable by its sender (no borrowed ids)
         import kino_team_api as KT
         bad = []
