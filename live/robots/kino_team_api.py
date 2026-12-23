@@ -38,8 +38,9 @@ import kino_inbox as KI
 SECRET = r"C:\ProgramData\kino_secret\team_api.json"
 LOG = os.path.join(HERE, "kino_team_api.log")
 PREFIX = "/api/team/v1"
-AGENTS = ("muse", "dot", "claude")     # claude: the engineer's own probe (round-trip checks), never a business voice
+AGENTS = ("muse", "dot", "claude", "chatgpt")  # chatgpt: a separate engineering correspondent, never a business voice
 SCOPES = ("messages:write", "messages:read", "jobs", "heartbeat", "status", "files")
+CHATGPT_SCOPES = ("messages:write", "messages:read", "heartbeat")
 RATE = 120                     # requests per agent per minute
 BAD_AUTH_RATE = 20             # failed logins per address per minute
 MAX_BODY = 64 * 1024
@@ -51,6 +52,10 @@ LEASE_MAX = 6 * 3600
 KEEP_DAYS = 7
 _LK = threading.Lock()
 _HITS = {}
+
+
+def _allowed_scopes(agent):
+    return CHATGPT_SCOPES if agent == "chatgpt" else SCOPES
 
 
 def _log(s):
@@ -95,7 +100,7 @@ def issue(agent, secret=None, token_dir=None):
         raise ValueError("unknown agent")
     tok = "kta_%s_%s" % (agent, secrets.token_urlsafe(32))
     d = _secrets(secret)
-    d.setdefault("agents", {})[agent] = {"sha256": hashlib.sha256(tok.encode()).hexdigest(), "scopes": list(SCOPES),
+    d.setdefault("agents", {})[agent] = {"sha256": hashlib.sha256(tok.encode()).hexdigest(), "scopes": list(_allowed_scopes(agent)),
                                          "revoked": False, "issued": KI._iso(time.time())}
     _save_secrets(d, secret)
     f = os.path.join(token_dir or os.path.dirname(secret or SECRET), "team_api_token_%s.txt" % agent)
@@ -126,7 +131,7 @@ def who(headers, secret=None):
     got = hashlib.sha256(h[7:].strip().strip('"').strip().encode()).hexdigest()
     for agent, a in (_secrets(secret).get("agents") or {}).items():
         if hmac.compare_digest(got, a.get("sha256") or "") and not a.get("revoked") and agent in AGENTS:
-            return agent, set(a.get("scopes") or [])
+            return agent, set(a.get("scopes") or []) & set(_allowed_scopes(agent))
     return None, None
 
 
@@ -175,6 +180,9 @@ def _messages_for(agent, repo, path=None, now=None):
         except Exception:
             continue
         if err or not m or (agent not in (m.get("to") or []) and "all" not in (m.get("to") or [])):
+            continue
+        # The engineering correspondent receives only Claude\'s explicitly addressed messages, not team broadcasts.
+        if agent == "chatgpt" and (d != "claude" or "chatgpt" not in m["to"]):
             continue
         out[m["id"]] = m
     return out
@@ -607,7 +615,7 @@ def grant(agent, scope, secret=None):
     """adds a scope to an existing credential (the token itself does not change)"""
     d = _secrets(secret)
     a = (d.get("agents") or {}).get(agent)
-    if not a or scope not in SCOPES:
+    if not a or agent not in AGENTS or scope not in _allowed_scopes(agent):
         return False
     a["scopes"] = sorted(set(a.get("scopes") or []) | {scope})
     _save_secrets(d, secret)
