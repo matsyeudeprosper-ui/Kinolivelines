@@ -236,6 +236,9 @@ def _fb_items(now, fb=None):
             continue
         first[e] = min(first.get(e, t), t)
     shut = {str(o.get("entry")) for o in fb.get("orders") or [] if o.get("action") in ("close_won", "close_lost")}
+    import hashlib
+    yes = {"k" + hashlib.sha1(("kino_fb:" + str(u)).encode()).hexdigest()[:6] for u, c in (fb.get("clients") or {}).items()
+           if (c or {}).get("consent") == "yes"}             # the member codes the Bridge sees (kino_fb._cid)
     out = []
     for eid, th in (fb.get("threads") or {}).items():
         txt = " ".join(" ".join(str(th.get(k) or "") for k in ("lead", "post")).split())
@@ -252,8 +255,12 @@ def _fb_items(now, fb=None):
         cid = (eid.split("-") + ["", ""])[1]
         if cid and cid != _FB_HOUSE:
             # 12-23 (owner): Muse searched this for a MEMBER who wants customers - their mandate, handled with them in
-            # kino_fb (their own yes per prospect); never Kino's own sale, never another provider's
-            out[-1]["mandate"] = {"member": cid, "by": "Facebook search for that member"}
+            # kino_fb (their own yes per prospect); never Kino's own sale, never another provider's.
+            # 12-23 later (owner: "many other hairdressers exist out there, we should be matching to those in need of
+            # service; we will dispatch to her when she approves"): the mandate exists only once the member said yes to
+            # being looked for. Before that the request is an ordinary one in the pool (other providers may serve it,
+            # the member is never named); her yes makes it hers again (unsent pairs with others are then cancelled).
+            out[-1]["mandate"] = {"member": cid, "by": "Facebook search for that member"} if cid in yes else None
     return out
 
 

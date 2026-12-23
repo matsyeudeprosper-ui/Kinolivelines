@@ -176,10 +176,13 @@ import kino_demand as KD2
 src = open(KD2.__file__, encoding="utf-8").read()
 check("kino_demand keeps for_provider and blocks his own sale for it", 'recs[p["url"]]["for_provider"]' in src and 'rec["mandate_for"]' in src)
 # Facebook: a member's thread carries the member mandate, Kino's own (house) thread does not
-fbd = {"orders": [], "threads": {"fb-k123abc-post-1": {"lead": "needs braids at home", "post": "x", "t": now - 60},
-                                 ("fb-%s-post-2" % M._FB_HOUSE): {"lead": "needs a website", "post": "y", "t": now - 60}}}
+import hashlib
+_mc = "k" + hashlib.sha1(b"kino_fb:member-z").hexdigest()[:6]     # 12-23 owner: a mandate only after the member's yes
+fbd = {"orders": [], "clients": {"member-z": {"consent": "yes"}},
+       "threads": {("fb-%s-post-1" % _mc): {"lead": "needs braids at home", "post": "x", "t": now - 60},
+                   ("fb-%s-post-2" % M._FB_HOUSE): {"lead": "needs a website", "post": "y", "t": now - 60}}}
 it = {x["url"]: x for x in M._fb_items(now, fbd)}
-check("FB: a member's search result is their mandate", (it["fb:fb-k123abc-post-1"].get("mandate") or {}).get("member") == "k123abc")
+check("FB: a member's search result is their mandate", (it["fb:fb-%s-post-1" % _mc].get("mandate") or {}).get("member") == _mc)
 check("FB: Kino's own Facebook search is his to judge (no mandate)", "mandate" not in it["fb:fb-%s-post-2" % M._FB_HOUSE])
 import hashlib
 check("FB house id equals kino_fb's own id for Kinoverse", M._FB_HOUSE == "k" + hashlib.sha1(b"kino_fb:kinoverse").hexdigest()[:6])

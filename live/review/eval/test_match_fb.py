@@ -31,6 +31,26 @@ check("... no first-seen time: his first order on it dates it", items.get("fb:fb
 check("too old, closed on Facebook, or empty: not taken", not {"fb:fb-t-post-3", "fb:fb-t-post-4", "fb:fb-t-group"} & set(items))
 check("the public post stays the source", M._pub_url(items["fb:fb-t-post-1"]) == "https://facebook.test/groups/1/posts/1")
 
+# 12-23 owner: a member's Facebook request is hers only after her yes; before, it is matched to any provider
+import hashlib
+cid = lambda u: "k" + hashlib.sha1(("kino_fb:" + u).encode()).hexdigest()[:6]
+FBm = {"threads": {"fb-%s-post-9" % cid("member-a"): {"t": now - 3600, "where": "G", "lead": "wants braids"},
+                   "fb-%s-post-8" % cid("member-b"): {"t": now - 3600, "where": "G", "lead": "wants braids too"}},
+       "orders": [], "clients": {"member-a": {"consent": "asked"}, "member-b": {"consent": "yes"}}}
+mi = {x["url"]: x for x in M._fb_items(now, FBm)}
+pa, pb = mi["fb:fb-%s-post-9" % cid("member-a")], mi["fb:fb-%s-post-8" % cid("member-b")]
+check("no yes from the member yet: no mandate, open to other providers", pa.get("mandate") is None and M.mandate_pair_ok(pa, {"id": "s1"}))
+check("member said yes: the request is hers only", (pb.get("mandate") or {}).get("member") == cid("member-b")
+      and not M.mandate_pair_ok(pb, {"id": "s1"}))
+tm = tempfile.mkdtemp(); sm = os.path.join(tm, "m.json")
+M.intake(now, leads={}, suppliers={}, path=sm, fb=FBm)
+FBm["clients"]["member-a"]["consent"] = "yes"
+M.intake(now, leads={}, suppliers={}, path=sm, fb=FBm)
+check("her later yes makes the same request hers", (M.load(sm)["profiles"][pa["id"]].get("mandate") or {}).get("member") == cid("member-a"))
+FBm["clients"]["member-a"]["consent"] = "no"
+M.intake(now, leads={}, suppliers={}, path=sm, fb=FBm)
+check("a no withdraws it again", M.load(sm)["profiles"][pa["id"]].get("mandate") is None)
+
 tmp = tempfile.mkdtemp(); st = os.path.join(tmp, "m.json")
 n = M.intake(now, leads={}, suppliers={}, path=st, fb=FB)
 d = M.load(st)
