@@ -120,13 +120,28 @@ def who(headers, secret=None):
     for k, v in (headers or {}).items():
         if k.lower() == "authorization":
             h = v or ""
-    if not h.startswith("Bearer "):
+    h = h.strip().strip('"').strip()
+    if h[:7].lower() != "bearer ":
         return None, None
-    got = hashlib.sha256(h[7:].strip().encode()).hexdigest()
+    got = hashlib.sha256(h[7:].strip().strip('"').strip().encode()).hexdigest()
     for agent, a in (_secrets(secret).get("agents") or {}).items():
         if hmac.compare_digest(got, a.get("sha256") or "") and not a.get("revoked") and agent in AGENTS:
             return agent, set(a.get("scopes") or [])
     return None, None
+
+
+def _auth_why(headers):
+    """what was wrong with the credential that arrived - shape and length only, never its content"""
+    hs = {k.lower(): v for k, v in (headers or {}).items()}
+    h = str(hs.get("authorization") or "").strip()
+    if not h:
+        other = [k for k in hs if k in ("x-api-key", "api-key", "token", "x-token", "x-auth-token")]
+        return "no Authorization header arrived" + (" (a %s header did - use Authorization: Bearer <token>)" % other[0] if other else "")
+    if h[:7].lower() != "bearer ":
+        return "Authorization header does not start with 'Bearer ' (it starts with %r, %d chars)" % (h.split(" ")[0][:8], len(h))
+    t = h[7:].strip().strip('"')
+    tip = "" if t.startswith("kta_") else " - a team token starts with kta_"
+    return "token not recognised: %d characters%s (check it was copied whole, no space or line break inside)" % (len(t), tip)
 
 
 def _rate(key, limit, now):
@@ -400,8 +415,9 @@ def _handle(method, path_qs, headers, body, ip, repo, path, secret, now):
     if not agent:
         if not _rate("bad:" + (ip or "?"), BAD_AUTH_RATE, now):
             return 429, {"error": "too many failed logins, wait a minute"}
-        _log("401 %s %s from %s" % (method, pth[:80], ip))
-        return 401, {"error": "Authorization: Bearer <your agent token> needed"}
+        why = _auth_why(headers)                  # 12-23: the refusal says what arrived (never the token itself)
+        _log("401 %s %s from %s: %s" % (method, pth[:80], ip, why))
+        return 401, {"error": "Authorization: Bearer <your agent token> needed", "why": why}
     if not _rate(agent, RATE, now):
         return 429, {"error": "rate limit %d/min - slow down and retry with the same id" % RATE}
     upload = sub == ["files"] and method == "POST"
