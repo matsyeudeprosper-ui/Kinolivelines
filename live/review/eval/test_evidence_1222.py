@@ -93,8 +93,10 @@ t("released to his agenda by email (intermediary)", CF.releasable(L[URL], now, g
 t("held lead is not released", CF.releasable(L[URL + "wa"], now, g) is None)
 o30 = dict(L[URL], posted=now - 30 * 3600)
 t("30 h old, seen open lately, 1 comment -> still released (extended)", CF.releasable(o30, now, g) is not None)
-t("extended warm needs a recent open check at release too", CF.releasable(dict(o30, open_checked_at=now - 9 * 3600), now, g) is None)
-t("extended warm with unknown comments not released", CF.releasable(dict(o30, replies=None), now, g) is None)
+# 12-23 night (owner pt 4: freshness is a priority, not an expiry): seen open 9 h ago is still workable; a stale check is not
+t("seen open 9 h ago -> still workable (owner pt 4)", CF.releasable(dict(o30, open_checked_at=now - 9 * 3600), now, g) is not None)
+t("extended warm needs a recent open check at release too", CF.releasable(dict(o30, open_checked_at=now - 60 * 3600), now, g) is None)
+t("extended warm with unknown comments and no recent open check not released", CF.releasable(dict(o30, replies=None, open_checked_at=now - 60 * 3600), now, g) is None)
 t("platform gate stays hard: partner release off -> nothing", CF.releasable(L[URL], now, dict(g, partner_release=False)) is None)
 
 # ---- 4. the four sides + what his feedback says

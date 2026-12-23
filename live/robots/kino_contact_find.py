@@ -311,9 +311,17 @@ def inter(r):
     opportunity types"): a request rejected ONLY because nothing he sells himself fits, that his own reading
     (kino_coordination.reconsider) judged viable as intermediary work -> that reading, else None"""
     im = r.get("intermediary") or {}
-    if r.get("klass") == "rejected" and im.get("viable") is True and str(im.get("mode") or "none") != "none":
+    import kino_demand as KD
+    if r.get("klass") == "rejected" and r.get("klass_why") in getattr(KD, "OUTSIDE_WHYS", ("nothing he sells fits",)) \
+            and im.get("viable") is True and str(im.get("mode") or "none") != "none":
         return im
     return None
+
+
+def _alive(r, now):
+    """12-23 night (owner pt 4: freshness is a priority, not an expiry) - kino_demand.alive, when the running copy has it"""
+    import kino_demand as KD
+    return bool(getattr(KD, "alive", None) and KD.alive(r, now))
 
 
 def wanted(r):
@@ -323,7 +331,7 @@ def wanted(r):
 def due(leads, now):
     out = []
     for u, r in leads.items():
-        if not wanted(r) or now - float(r.get("found") or 0) > KEEP_S:
+        if not wanted(r) or (now - float(r.get("found") or 0) > KEEP_S and not _alive(r, now)):
             continue
         rc = r.get("reach") or {}
         if rc.get("state") in ("contactable", "discovered", "held"):
@@ -413,13 +421,15 @@ def summary(leads, now=None):
 def releasable(r, now, g=None):
     """-> (channel, contact, note) when this lead may become ONE offer on his agenda, else None (see the module text)"""
     g = g or gates()
+    alive = _alive(r, now)
     if not (RELEASE and g["release"]) or (r.get("klass") not in ("confirmed_hot", "confirmed_warm", "confirmed_extended")
+                                          and not (alive and r.get("klass") == "confirmed_open")
                                           and not inter(r)) or r.get("qualified") \
             or r.get("opp") or r.get("released"):
         return None
     if r.get("via") == "radar" and not g["partner_release"]:
         return None
-    if now - float(r.get("found") or 0) > KEEP_S:
+    if now - float(r.get("found") or 0) > KEEP_S and not alive:
         return None
     # 2026-12-22 (gate audit, owner): age is the ORIGINAL post's, re-measured now - a lead found today on a post that is days
     # old, or one with no / a future date, is not released as a fresh request
@@ -433,8 +443,8 @@ def releasable(r, now, g=None):
         n = None
     few = (r.get("open_board") and n is not None and n <= getattr(KD, "FEW_REPLIES", 2)
            and 0 <= now - float(r.get("open_checked_at") or 0) <= getattr(KD, "OPEN_SEEN_S", 6 * 3600))
-    if not r.get("posted") or age < -300 or age > (2 * RELEASE_AGE_S if few else RELEASE_AGE_S):
-        return None
+    if not r.get("posted") or age < -300 or (age > (2 * RELEASE_AGE_S if few else RELEASE_AGE_S) and not alive):
+        return None                                  # 12-23 night: an older request seen still open lately stays workable
     rc = r.get("reach") or {}
     ch, det = rc.get("channel"), str(rc.get("detail") or "").strip()
     if rc.get("state") == "contactable":
@@ -482,7 +492,9 @@ def release(now=None, store=None, to_income=None, per_day=RELEASE_PER_DAY, match
     room = max(0, per_day - sent)
     g = gates()
     cand = [(u, r, d) for u, r in leads.items() for d in [releasable(r, now, g)] if d]
-    cand.sort(key=lambda x: (-(float(x[1].get("budget_stated") or 0) or float(x[1].get("catalogue_eur") or 0)),
+    # 12-23 night (owner pt 4): freshness ranks, it does not expire - the fresh ones first, then value, then the newest
+    cand.sort(key=lambda x: (now - float(x[1].get("posted") or 0) > RELEASE_AGE_S,
+                             -(float(x[1].get("budget_stated") or 0) or float(x[1].get("catalogue_eur") or 0)),
                              -float(x[1].get("found") or 0)))
     out = {}
     for u, r, (ch, contact, note) in cand[:room]:
@@ -492,6 +504,14 @@ def release(now=None, store=None, to_income=None, per_day=RELEASE_PER_DAY, match
                                    "owner_needed", "minutes", "why")}
         v["_klass"] = r.get("klass")
         im = inter(r)
+        if im and im.get("mode") == "self":          # 12-23 night (owner pt 2): his own reading says he delivers it himself
+            v["service"] = str(im.get("service") or "").strip("[] ") or "custom"
+            v["_klass"] = "own_after_review"
+            note = ("YOUR OWN WORK after a second look (it is not a catalogue item as such): %s. What they REQUIRE and what "
+                    "they only prefer: %s. Say plainly that you are an AI-assisted studio; never claim a human freelancer's "
+                    "background, a credential or past work you do not have. " % (im.get("self_how") or im.get("why") or "",
+                                                                                 im.get("requirements_view") or "-")) + note
+            im = None
         if im:                                       # intermediary work: same doors and limits, his book is the deal
             v["service"] = "intermediary"           # (no catalogue price: the money check uses his smallest offer)
             v["_klass"] = "intermediary_" + str(im.get("mode"))

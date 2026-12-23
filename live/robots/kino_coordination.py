@@ -49,23 +49,41 @@ IDENT = ("-c", "user.name=Kino", "-c", "user.email=matsyeudeprosper@gmail.com")
 CATEGORY = {"seller": "intent", "not asking anyone": "intent", "no clear sign they would pay": "intent",
             "context: not a genuine buyer": "intent", "already solved": "timing", "context: no longer open": "timing",
             "no email printed in the post": "contact", "context: contact not welcome": "contact",
-            "nothing he sells fits": "scope", "context unclear": "verification", "context not checked": "verification"}
+            "nothing he sells fits": "scope", "a stated requirement he cannot meet himself": "scope", "context unclear": "verification", "context not checked": "verification"}
 
 INTER_SYS = (
-    "You are Kino, who runs a small international digital studio (Kinoverse). These are genuine requests you rejected because "
-    "nothing in your own catalogue fits. Read each again as a possible INTERMEDIARY opportunity: (a) matchmaking - connect the "
-    "buyer with a supplier for an agreed commission; (b) a managed mission - a verified third-party provider delivers, you "
-    "manage it for a fee or margin; (c) a physical/local service coordinated remotely with a reliable local business. Be "
-    "realistic: is the buyer genuine and able to pay, could a provider plausibly be found, would there be room for a margin "
-    "after the provider's price, is it legal and safe. You never promise delivery before a provider confirms, never assume a "
-    "commission before it is agreed, never commit money. The buyer's interest comes first: you would choose a provider for "
-    "fit, quality and price for the buyer, never for your commission, and you would tell the buyer if a provider pays you. "
-    "How you would earn is yours to choose per case: a coordination fee the buyer pays you (they pay the provider directly), "
-    "a referral commission under the provider's written terms, or - only if the owner allows it later - a subcontracting "
-    "margin.\n"
-    "Answer ONLY a JSON object {\"items\": [{\"n\": <number>, \"viable\": true|false, \"mode\": \"matchmaking|managed|local|"
-    "none\", \"provider_needed\": \"what kind of provider, where\", \"margin_view\": \"how money could be made, or why not\", "
-    "\"risks\": \"short\", \"next_step\": \"what would have to be found or verified first\", \"why\": \"one short line\"}]}")
+    "You are Kino, who runs a small international digital studio (Kinoverse). These are genuine requests a first reading "
+    "set aside (nothing in your catalogue fits as such, or a stated requirement you cannot meet yourself). You are a problem "
+    "solver and a commercial operator, not a classifier: a missing resource is a problem to solve, never a reason by itself "
+    "to drop a genuine, reachable, potentially profitable request. Read each one in this order:\n"
+    "1. YOU FIRST: could you deliver it yourself, honestly, with your real capabilities below - or with Muse or Dot doing a "
+    "part (research, writing, translation drafts, a logged-in search)? If yes, mode \"self\".\n"
+    "2. REQUIREMENTS vs PREFERENCES: list what the author REQUIRES of whoever does it (only a human, a native speaker, a "
+    "licence, a country, their own account, personal past work) apart from what they only PREFER ('ideally an individual', "
+    "'AI-assisted welcome'). A preference does not exclude you - you may offer honestly and let them choose. A mandatory "
+    "requirement you do not meet is respected: then a provider who meets it does the work. You never misrepresent what you "
+    "are (an AI-assisted studio), nor claim experience, credentials or past work you do not have.\n"
+    "3. OTHERWISE AN INTERMEDIARY: (a) matchmaking - connect the buyer with a supplier for an agreed commission; (b) a "
+    "managed mission - a verified third-party provider delivers, you manage it for a fee or margin; (c) a physical/local "
+    "service coordinated remotely with a reliable local business. You never promise delivery before a provider confirms, "
+    "never assume a commission before it is agreed, never commit money. The buyer's interest comes first: you would choose a "
+    "provider for fit, quality and price for the buyer, never for your commission, and you would tell the buyer if a "
+    "provider pays you. How you would earn is yours to choose per case: a coordination fee the buyer pays you, a referral "
+    "commission under the provider's written terms, or - only if the owner allows it later - a subcontracting margin.\n"
+    "4. FRESHNESS IS A PRIORITY, NOT AN EXPIRY: an older request seen still open lately is still an opportunity.\n"
+    "5. BLOCKERS BECOME ACTIONS: for every recoverable blocker (no provider yet, availability unknown, the contact not "
+    "verified, budget unclear, open status unconfirmed) give the next action, who does it and when it is reviewed. Work that "
+    "does not depend on each other is listed together - it runs in parallel. Only a real limit is unrecoverable: a door the "
+    "platform or the author does not allow, an illegal or unsafe job, a buyer who is not genuine.\n"
+    "Be realistic about money: is the buyer genuine and able to pay, would there be a profit after any provider's price.\n"
+    "Answer ONLY a JSON object {\"items\": [{\"n\": <number>, \"viable\": true|false, \"mode\": \"self|matchmaking|managed|"
+    "local|none\", \"self_how\": \"for self: what you would deliver and how (which part Muse or Dot does), else empty\", "
+    "\"service\": \"for self: the [key] of the nearest service you sell, or custom\", \"requirements\": [{\"text\": \"short\", "
+    "\"kind\": \"mandatory|preference\", \"kino_meets\": true|false|null}], \"provider_needed\": \"what kind of provider, where "
+    "(empty for self)\", \"margin_view\": \"how money could be made, or why not\", \"risks\": \"short\", \"blockers\": "
+    "[{\"blocker\": \"short\", \"recoverable\": true|false, \"action\": \"the next concrete step\", \"agent\": \"kino|muse|dot|"
+    "best\", \"task_type\": \"supplier_search|contact_discovery|public_fact_check|price_check|lead_research\", "
+    "\"review_hours\": <number>}], \"next_step\": \"the first thing to do now\", \"why\": \"one short line\"}]}")
 
 THINK_SYS = (
     "You are Kino. You run the commercial side of Kinoverse; you make the operational decisions. Other AI assistants work "
@@ -82,9 +100,23 @@ THINK_SYS = (
     "work (feedback); report a problem in the pipeline to claude (question). Be specific and short; one message per purpose. "
     "SUPPLIER RADAR: Muse and Dot can also look for reliable providers, public partner / referral / reseller programmes, "
     "wholesale prices and recurring commissions, and put them in their supplier files (radar/suppliers-<name>.json, format in "
-    "the Bridge README); you check each one yourself on its public pages before it enters your registry. Ask for supplier "
-    "research only for a request whose BUYER you can already reach - the buyer first, then the supplier. Your goal now: 10 "
+    "the Bridge README); you check each one yourself on its public pages before it enters your registry. Your goal now: 10 "
     "missions completed with real profit, not more leads.\n"
+    "HOW YOU DECIDE ON A GENUINE REQUEST (the owner's principles): you are a problem solver and a commercial operator, not a "
+    "classifier. (1) No provider found is NEVER a reason to drop a genuine, reachable, potentially profitable request: it "
+    "is a provider to research and recruit. (2) You first: can you deliver it yourself, with Muse or Dot doing a part? Only "
+    "then an outside provider. (3) A preference ('ideally an individual', 'AI-assisted welcome') is not a requirement; an "
+    "explicit human, professional or geographic requirement is respected, and you never misrepresent what you are (an "
+    "AI-assisted studio) nor claim experience you do not have. (4) Freshness is a priority, not an expiry: an older request "
+    "seen still open lately stays an opportunity. (5) Every recoverable blocker (no provider, unknown availability, a contact "
+    "not verified, an unclear budget) gets an action now - a job with an owner and a deadline. (6) Independent work runs in "
+    "parallel: provider search, contact verification and the feasibility check are given AT ONCE, never one waiting for the "
+    "other. (7) A request is dropped only for a real limit: not genuine, closed, a door neither the platform nor the author "
+    "allows, unlawful or unsafe.\n"
+    "PIPELINE: when a teammate sends you verified customer requests in a message (a link to the original post, its words), "
+    "put each genuine one in \"pipeline\" with the evidence they gave - it then goes through your own source check, your "
+    "judgement, your route (you first, then the team, then a provider) and your recruiting, like every request you find "
+    "yourself. Never decide such requests only in a message.\n"
     "When the owner has switched it on, a short notification email ('doorbell') goes out by itself for each message you "
     "write to dot - you never send it yourself; an approved test only needs your message to dot.\n"
     "JOBS: a concrete piece of work with one answer is better given as a job than as a message - it has an id, a deadline and "
@@ -101,7 +133,11 @@ THINK_SYS = (
     "\"note\": \"what you now know or decided about it\"}], \"jobs\": [{\"to\": \"<assistant name>|best|local\", "
     "\"task_type\": \"one of the listed task types\", \"brief\": \"what exactly you need, in a few lines\", \"lead_id\": "
     "\"the lead's url or null\", \"inputs\": {}, \"priority\": \"low|normal|high\", \"deadline_hours\": <number>}], "
-    "\"job_ratings\": [{\"job_id\": \"\", \"quality\": <0-1>, \"why\": \"short\"}]}")
+    "\"job_ratings\": [{\"job_id\": \"\", \"quality\": <0-1>, \"why\": \"short\"}], \"pipeline\": [{\"source_url\": \"the "
+    "original post\", \"exact_request\": \"its words as the teammate quoted them\", \"requester\": \"\", \"permitted_contact\": "
+    "\"the contact the post itself allows, as they wrote it\", \"published_at\": \"ISO date or empty\", \"still_open\": "
+    "true|false|null, \"verified_at\": \"ISO time the teammate saw it open, or empty\", \"comment_count\": <number or "
+    "null>, \"by\": \"muse|dot\", \"lang\": \"\"}]}")
 
 
 def _log(line):
@@ -443,7 +479,7 @@ def doorbell(msgs, send=None, rung_file=None):
 def category(r):
     kl, why = str(r.get("klass") or ""), str(r.get("klass_why") or "")
     im = r.get("intermediary") or {}
-    if kl == "rejected" and why == "nothing he sells fits" and im.get("viable") is True:
+    if kl == "rejected" and why in _outside_whys() and im.get("viable") is True:
         kl = "confirmed_intermediary"                    # 12-22 (owner pt 1/6): workable in between - not a reject
     if kl.startswith("confirmed"):
         st = (r.get("reach") or {}).get("state")
@@ -529,17 +565,62 @@ def scoreboard(leads, opps):
 
 
 # --------------------------------------------------------------------------------------------- scope: intermediary work
+SOLVE_V = 2                    # 12-23 night (owner 8 principles): the solve step (self first, requirements, blockers -> actions)
+BLOCKER_TYPES = ("supplier_search", "contact_discovery", "public_fact_check", "price_check", "lead_research")
+BLOCKER_JOBS_PER_ROUND = 6
+SOLVE_LEADS_KEEP = 0.5         # owner pt 7: the solve step uses the leads share only while half of it is still free
+
+
+def _outside_whys():
+    import kino_demand as KD
+    return getattr(KD, "OUTSIDE_WHYS", ("nothing he sells fits",))
+
+
+def _alive(r, now):
+    import kino_demand as KD
+    return bool(getattr(KD, "alive", None) and KD.alive(r, now))
+
+
+def _solve_todo(leads, now):
+    """requests set aside for scope / a requirement he cannot meet himself, not yet read with the solve step (v2): recent
+    ones and older ones seen still open lately (owner pt 4, 8) - the fresh / still-open first"""
+    todo = [(u, r) for u, r in leads.items() if r.get("klass") == "rejected" and r.get("klass_why") in _outside_whys()
+            and int((r.get("intermediary") or {}).get("v") or 1) < SOLVE_V and not (r.get("reach") or {}).get("sent")
+            and (now - float(r.get("found") or 0) < RECONSIDER_DAYS * 86400 or _alive(r, now))
+            and (r.get("ctx") if isinstance(r.get("ctx"), dict) else {}).get("still_open") is not False]
+    todo.sort(key=lambda x: (not _alive(x[1], now), -float(x[1].get("posted") or x[1].get("found") or 0)))
+    return todo
+
+
+def _ask_solve(system, user):
+    """owner pt 7: commercial progress is never starved by background scans - the solve step uses the leads share while
+    more than half of it is free (active conversations keep the rest), else the small commerce part"""
+    try:
+        import kino_spend_guard as SG
+        cap = float(SG.cfg().get("leads_usd_day", 30.0) or 0)
+        if cap and SG.headroom("leads_usd_day") < cap * SOLVE_LEADS_KEEP:
+            return _ask(system, user)
+    except Exception:
+        pass
+    return _ask_urgent(system, user)
+
+
 def reconsider(leads, ask, now):
-    """-> {url: intermediary dict} for scope-only rejects not read yet (recent first)"""
-    todo = [(u, r) for u, r in leads.items() if r.get("klass") == "rejected" and r.get("klass_why") == "nothing he sells fits"
-            and not r.get("intermediary") and now - float(r.get("found") or 0) < RECONSIDER_DAYS * 86400]
-    todo.sort(key=lambda x: -float(x[1].get("found") or 0))
-    todo = todo[:RECONSIDER_PER_ROUND]
+    """-> {url: solve dict} for set-aside requests not read with the solve step yet (fresh / still open first)"""
+    todo = _solve_todo(leads, now)[:RECONSIDER_PER_ROUND]
     if not todo:
         return {}
-    txt = "\n\n".join("%d. (%s, %s, budget %s %s) %s" % (i + 1, r.get("where"), r.get("country") or r.get("lang") or "?",
-                      r.get("budget_stated") or "?", r.get("budget_currency") or "", str(r.get("text") or "")[:700])
-                      for i, (u, r) in enumerate(todo))
+
+    def _ln(i, r):
+        age = (now - float(r["posted"])) / 86400 if r.get("posted") else None
+        seen = (now - float(r.get("open_checked_at") or 0)) / 3600 if r.get("open_checked_at") else None
+        return "%d. (%s, %s, budget %s %s, posted %s, %s, first reading: %s; requirements read: %s; contact: %s) %s" % (
+            i + 1, r.get("where"), r.get("country") or r.get("lang") or "?", r.get("budget_stated") or "?",
+            r.get("budget_currency") or "", "%.1f days ago" % age if age is not None else "date unknown",
+            "seen still open %.0f h ago" % seen if seen is not None else "open status not checked lately",
+            r.get("klass_why"), json.dumps(r.get("requirements") or [], ensure_ascii=False)[:300] or "-",
+            (r.get("reach") or {}).get("state") or "not looked yet", str(r.get("text") or "")[:900])
+    txt = _route_know() + "\n\nREQUESTS:\n" + "\n\n".join(_ln(i, r) for i, (u, r) in enumerate(todo))
     res = ask(INTER_SYS, txt)
     if not isinstance(res, dict):
         return {}
@@ -549,11 +630,120 @@ def reconsider(leads, ask, now):
             u, r = todo[int(it.get("n")) - 1]
         except Exception:
             continue
-        out[u] = {"viable": it.get("viable") is True, "mode": str(it.get("mode") or "none")[:20],
+        req = [{"text": str(q.get("text") or "")[:160], "kind": "mandatory" if q.get("kind") == "mandatory" else "preference",
+                "kino_meets": q.get("kino_meets")} for q in (it.get("requirements") or [])[:8] if isinstance(q, dict)]
+        bl = []
+        for b in (it.get("blockers") or [])[:6]:
+            if not isinstance(b, dict) or not str(b.get("blocker") or "").strip():
+                continue
+            ag = str(b.get("agent") or "kino").lower().strip()
+            tt = str(b.get("task_type") or "").lower().strip()
+            try:
+                rh = max(2.0, min(72.0, float(b.get("review_hours") or 24)))
+            except Exception:
+                rh = 24.0
+            bl.append({"blocker": str(b["blocker"])[:160], "recoverable": b.get("recoverable") is not False,
+                       "action": str(b.get("action") or "")[:240], "agent": ag if ag in ("kino", "muse", "dot", "best") else "kino",
+                       "task_type": tt if tt in BLOCKER_TYPES else "", "review_at": now + rh * 3600})
+        mode = str(it.get("mode") or "none")[:20]
+        out[u] = {"viable": it.get("viable") is True, "mode": mode, "v": SOLVE_V,
+                  "self_how": str(it.get("self_how") or "")[:300], "service": str(it.get("service") or "").strip("[] ")[:40],
+                  "requirements": req, "requirements_view": "; ".join("%s (%s%s)" % (q["text"], q["kind"], "" if q["kino_meets"]
+                                                                                    is not False else ", not him") for q in req)[:300],
                   "provider_needed": str(it.get("provider_needed") or "")[:240], "margin_view": str(it.get("margin_view") or "")[:240],
-                  "risks": str(it.get("risks") or "")[:200], "next_step": str(it.get("next_step") or "")[:240],
+                  "risks": str(it.get("risks") or "")[:200], "blockers": bl, "next_step": str(it.get("next_step") or "")[:240],
                   "why": str(it.get("why") or "")[:200], "at": now}
+        # a mandatory requirement he does not meet keeps him from delivering it himself (owner pt 3): a provider then
+        if mode == "self" and any(q["kind"] == "mandatory" and q["kino_meets"] is False for q in req):
+            out[u]["mode"] = "managed"
+            out[u]["why"] = ("a stated requirement he cannot meet himself - a provider who meets it; " + out[u]["why"])[:200]
     return out
+
+
+def _route_know():
+    try:
+        import kino_match as KM
+        return KM._route_know()
+    except Exception:
+        return ""
+
+
+def blocker_jobs(inter, leads, now):
+    """owner pt 5 + 6: every recoverable blocker a teammate can work on becomes a job NOW, all of a lead's at once (parallel)
+    -> [(url, blocker index, job spec)]"""
+    out = []
+    for u, v in inter.items():
+        if not v.get("viable") or v.get("mode") == "none":
+            continue
+        r = leads.get(u) or {}
+        for i, b in enumerate(v.get("blockers") or []):
+            if not b.get("recoverable") or b.get("agent") == "kino" or not b.get("task_type") or b.get("job"):
+                continue
+            out.append((u, i, {"to": b["agent"], "task_type": b["task_type"], "lead_id": r.get("radar_url") or u,
+                               "brief": "%s\nRequest: %s (%s)\nWhy it matters: %s" % (
+                                   b["action"] or b["blocker"], str(r.get("text") or "")[:500], r.get("radar_url") or u,
+                                   v.get("why") or v.get("next_step") or ""),
+                               "inputs": {"url": r.get("radar_url") or u, "blocker": b["blocker"], "mode": v.get("mode"),
+                                          "provider_needed": v.get("provider_needed") or ""},
+                               "priority": "high" if _alive(r, now) else "normal",
+                               "deadline_hours": max(2, round((float(b["review_at"]) - now) / 3600))}))
+    return out[:BLOCKER_JOBS_PER_ROUND]
+
+
+def give_blocker_jobs(inter, leads, repo, now, caps=None, dpath=None):
+    """submit blocker_jobs(); the job id and its review time stay on the blocker -> (paths, bells, n)"""
+    DL = _dl()
+    paths, bells, n = [], [], 0
+    if not DL:
+        return paths, bells, n
+    for u, i, spec in blocker_jobs(inter, leads, now):
+        try:
+            sj = DL.submit(repo, spec, caps or {}, now, dpath)
+        except Exception as e:
+            _log("blocker job not given: %s" % str(e)[:200])
+            continue
+        b = inter[u]["blockers"][i]
+        if sj.get("to"):
+            b["job"] = (sj.get("job") or {}).get("job_id") or "local"
+            b["agent_given"] = sj["to"]
+            n += 1
+            if sj.get("rel"):
+                paths.append(sj["rel"])
+                bells.append({"id": sj["job"]["job_id"], "to": [sj["to"]], "type": "job"})
+        else:
+            b["not_given"] = str(sj.get("why") or "")[:160]
+    if n:
+        _log("BLOCKERS -> %d job(s) given at once for %d request(s)" % (
+            n, sum(1 for v in inter.values() if any(b.get("job") for b in v.get("blockers") or []))))
+    return paths, bells, n
+
+
+def pipeline_in(items, now, path=None):
+    """owner: verified requests a teammate sent in a MESSAGE enter the one pipeline (his found-leads file -> his source
+    check, judgement, route, recruiting), never decided in a board reply only -> number added"""
+    import kino_match as KM
+    n = 0
+    for x in items or []:
+        if not isinstance(x, dict):
+            continue
+        u = str(x.get("source_url") or "").strip()
+        if not u.startswith(("http://", "https://", "at://")) or not str(x.get("exact_request") or "").strip():
+            continue
+        y = {k: x.get(k) for k in ("source_url", "exact_request", "requester", "permitted_contact", "published_at",
+                                   "verified_at", "comment_count", "lang") if x.get(k) not in (None, "")}
+        y["by"] = x.get("by") if x.get("by") in ("muse", "dot") else "muse"
+        if x.get("still_open") is True:
+            y["priority"] = "STILL_OPEN"
+        elif x.get("still_open") is False:
+            y["closed"] = True
+        y["via_message"] = True
+        try:
+            n += bool(KM.found_lead(y, now, path))
+        except Exception as e:
+            _log("pipeline handoff failed: %s" % str(e)[:150])
+    if n:
+        _log("PIPELINE %d request(s) from teammates' messages -> his source check, judgement and route" % n)
+    return n
 
 
 # --------------------------------------------------------------------------------------------- his business (12-19 owner)
@@ -646,9 +836,18 @@ def _needs_help(leads, now):
 
     out = []
     for u, r in leads.items():
-        if now - float(r.get("found") or 0) > 7 * 86400:
-            continue
+        if now - float(r.get("found") or 0) > 7 * 86400 and not _alive(r, now):
+            continue                                       # 12-23 night (owner pt 4): older but seen still open = kept
         rc, im = r.get("reach") or {}, r.get("intermediary") or {}
+        late = [b for b in im.get("blockers") or [] if b.get("recoverable") and float(b.get("review_at") or 0) <= now
+                and not b.get("done")]
+        if im.get("viable") and late:
+            # owner pt 5: a blocker past its review time comes back to him with its action and owner
+            out.append({"lead_id": r.get("radar_url") or u, "need": "blockers past their review time - decide the next "
+                        "action (another teammate, another source, or drop with the real reason)",
+                        "blockers": [{k: b.get(k) for k in ("blocker", "action", "agent", "job", "not_given")} for b in late][:4],
+                        "mode": im.get("mode"), "by": r.get("radar_by") or "him"})
+            continue
         if rc.get("state") == "held" and (str(r.get("klass") or "").startswith("confirmed") or im.get("viable")):
             # 2026-12-22 (owner pt 1): held ONLY for a real permission / capability question - said plainly, with the evidence
             out.append({"lead_id": r.get("radar_url") or u, "need": "held: " + str(rc.get("why") or "")[:300],
@@ -656,13 +855,16 @@ def _needs_help(leads, now):
         elif r.get("klass") in ("confirmed_hot", "confirmed_warm") and rc.get("state") == "unreachable":
             out.append({"lead_id": r.get("radar_url") or u, "need": "no authorised contact found", "why": rc.get("why"),
                         "by": r.get("radar_by") or "him"})
-        elif im.get("viable") and rc.get("state") in ("contactable", "discovered"):
-            # 12-19 owner pt 3: supplier research only once the buyer can be reached (buyer first, then the supplier)
+        elif im.get("viable") and im.get("mode") != "self" and rc.get("state") in ("contactable", "discovered") \
+                and not any(b.get("job") for b in im.get("blockers") or []):
             out.append({"lead_id": r.get("radar_url") or u, "need": "supplier for intermediary work (%s): %s" % (im.get("mode"), im.get("provider_needed")),
                         "next": im.get("next_step"), "buyer_door": rc.get("channel"), "by": r.get("radar_by") or "him"})
-        elif im.get("viable") and rc.get("state") == "unreachable":
-            out.append({"lead_id": r.get("radar_url") or u, "need": "intermediary work, but no authorised way to reach the "
-                        "buyer found - a buyer contact first (no supplier research before that)", "by": r.get("radar_by") or "him"})
+        elif im.get("viable") and rc.get("state") == "unreachable" and not any(b.get("job") for b in im.get("blockers") or []):
+            # 12-23 night (owner pt 6): the buyer's contact and the provider search run in parallel, neither waits
+            out.append({"lead_id": r.get("radar_url") or u, "need": "workable (%s), no authorised way to reach the buyer "
+                        "found yet (%s) - contact verification and provider search can both run now, unless the platform "
+                        "itself forbids any outside contact" % (im.get("mode"), str(rc.get("why") or "")[:160]),
+                        "by": r.get("radar_by") or "him"})
         elif r.get("via") == "radar" and r.get("klass") == "uncertain" and \
                 (r.get("source_check") or {}).get("status") in ("blocked", "error") and now - float(r.get("found") or 0) < 2 * 86400:
             # 2026-12-22 (owner: "Kino may ask Muse to send him any information, all details needed to make a decision"): a page
@@ -695,7 +897,7 @@ def facebook_switches(path=None):
             "message; they are in force for you):\n%s\n" % "\n".join(rows))
 
 
-def think(incoming, leads, ask, now, cats, team=""):
+def think(incoming, leads, ask, now, cats, team="", found_path=None):
     show = [{k: m.get(k) for k in ("id", "from", "created", "type", "kind", "lead_id", "subject", "body", "evidence",
                                    "priority", "reply_to", "opportunity", "attachments")}
             for m in incoming[:SHOW_MAX]]
@@ -732,6 +934,10 @@ def think(incoming, leads, ask, now, cats, team=""):
              if isinstance(n, dict) and n.get("note")]
     jobs = [x for x in (res.get("jobs") or [])[:JOBS_MAX] if isinstance(x, dict)]
     rates = [x for x in (res.get("job_ratings") or [])[:20] if isinstance(x, dict) and x.get("job_id")]
+    try:
+        pipeline_in((res.get("pipeline") or [])[:20], now, found_path)
+    except Exception as e:
+        _log("pipeline handoff failed: %s" % str(e)[:150])
     return msgs, notes, jobs, rates
 
 
@@ -950,8 +1156,15 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
             _log("delegation tick failed: %s" % str(e)[:200])
 
     t0 = time.time()
-    inter = reconsider(leads, ask, now)                                  # scope: intermediary candidates
+    inter = reconsider(leads, _ask_solve if ask is _ask else ask, now)    # the solve step (owner 12-23 night, 8 principles)
     R["reconsidered"] = len(inter)
+    if inter:
+        bp, bb, bn = give_blocker_jobs(inter, leads, repo, now, caps=caps, dpath=dpath)
+        dpaths += bp
+        bells_pre = bb
+        R["blocker_jobs"] = bn
+    else:
+        bells_pre = []
     if inter and DL and store is None:                                   # his own cost of this work, measured
         DL.note_local("intermediary_assessment", t0, True, units=len(inter), ref="reconsider")
     for j in ended:                                                      # a job result about a lead stays on the lead
@@ -973,7 +1186,7 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
     asks = [m for m in incoming if m.get("type") != "acknowledgement"]
     results = DL.unshown(dpath) if DL else []
     new_events = bool(inter) or bool(asks) or bool(results)
-    msgs, notes, bells = [], [], []
+    msgs, notes, bells = [], [], list(bells_pre)
     if now - float(st.get("fail_t") or 0) < 600:           # a failed decision is retried after 10 min, not every 2-min poll
         asks, new_events, incoming = [], False, []
     if (asks or (new_events and now - float(st.get("thought") or 0) > THINK_EVERY_S)) or \
@@ -986,7 +1199,8 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
             except Exception as e:
                 _log("team view failed: %s" % str(e)[:200])
         t = think(incoming, dict(leads, **{u: dict(leads[u], intermediary=v) for u, v in inter.items()}),
-                  _ask_urgent if ask is _ask else ask, now, cats, team)     # his decision: the protected share
+                  _ask_urgent if ask is _ask else ask, now, cats, team,
+                  found_path=store)                                     # his decision: the protected share
         if t is None:
             _log("no usable decision (refused by the budget, or an answer that was not valid JSON) - inbox kept for next round")
             incoming = []                                                # not marked seen: read again next round
@@ -1007,11 +1221,17 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
             attach.setdefault(u, []).append({"from": ME, "at": _iso(now), "text": note})
     for u, note in R.pop("_job_notes", []):
         attach.setdefault(u, []).append(note)
-    if inter or attach:
+    if inter or attach or ended:
         def f(d):
             for u, v in inter.items():
                 if u in d["leads"]:
                     d["leads"][u]["intermediary"] = v
+            for j in ended:                                # owner pt 5: a blocker's job came back -> the blocker is done
+                u = _find(d["leads"], j.get("lead_id"))
+                for b in ((d["leads"].get(u) or {}).get("intermediary") or {}).get("blockers") or []:
+                    if b.get("job") == j.get("job_id"):
+                        b["done"] = now
+                        b["result"] = str((j.get("result") or {}).get("summary") or j.get("status") or "")[:300]
             for u, xs in attach.items():
                 if u in d["leads"]:
                     d["leads"][u]["partner_notes"] = (d["leads"][u].get("partner_notes") or []) + xs

@@ -45,6 +45,14 @@ DAY_S = 24 * 3600              # 12-19 (first rounds: 354 read, 2 under 3 h): a 
                                # still open somewhere in the world - read last, after the hot and warm ones; older = cold
 SKEW_S = 300                   # 2026-12-22: clocks may differ by a few minutes; more than that = a bad date
 OPEN_JOB_S = 72 * 3600         # a hiring post on a job board that is still OPEN (topic not closed) may be up to 3 days old
+# 2026-12-23 night (owner pt 4: "Freshness is a priority, not an arbitrary expiry date. An older demand that is demonstrably
+# still open and commercially viable remains an opportunity"): a request seen STILL OPEN at its source (his own check or a
+# teammate's dated one) within OPEN_ALIVE_S stays workable up to OPEN_LONG_S after it was posted - ranked after fresh ones
+OPEN_ALIVE_S = 48 * 3600
+OPEN_LONG_S = 30 * 86400
+# the two reasons that mean "not HIS own work" (scope / a stated requirement he cannot meet himself) - both are work for
+# a provider, never a rejection by themselves (owner pt 1, 3)
+OUTSIDE_WHYS = ("nothing he sells fits", "a stated requirement he cannot meet himself")
 READ_MAX = 24                  # posts read by the cheap model a round (newest first)
 SEEN_KEEP_S = 4 * 86400
 # discovery only (what to search for) - meaning is the model's job. 12-19: only the SEED until his own plan exists
@@ -216,13 +224,20 @@ QUAL_SYS = (
     "budget_currency: the ISO 4217 code of that amount, '' if none;\n"
     "minutes: your honest time to do it; owner_needed: a contract, a call, an ID, an account in a human's name, a physical "
     "visit - else '';\n"
+    "requirements: the MANDATORY conditions the author states for who may do it (only a human, a native speaker, a licence "
+    "or certification, a country or city, their own account somewhere, personal past work to show) - each {\"need\": short, "
+    "\"you_meet\": true|false|null}; prefers: what they only PREFER ('ideally', 'we prefer an individual', 'AI tools "
+    "welcome') - a preference is not a requirement. You are an AI-assisted studio: you never pretend to be a human freelancer "
+    "or to have experience or credentials you do not have;\n"
+    "eligible: false ONLY if a mandatory requirement excludes you, honestly presented, from delivering it yourself; true if "
+    "none does; null if unclear;\n"
     "why: one short line: why this is or is not a paying customer for you;\n"
     "lang: the post's language, ISO 639-1; country: ISO 3166 code ONLY if clearly shown, else ''; currency: the ISO 4217 "
     "code they would pay in if clear, else ''.\n"
     "Answer ONLY a JSON array: "
     "[{\"i\":1,\"intent\":\"\",\"asks\":false,\"can_pay\":\"unknown\",\"buyer\":\"\",\"unresolved\":true,\"service\":\"\","
     "\"budget_stated\":0,\"budget_currency\":\"\",\"minutes\":60,\"owner_needed\":\"\",\"why\":\"\",\"lang\":\"\","
-    "\"country\":\"\",\"currency\":\"\"}]")
+    "\"country\":\"\",\"currency\":\"\",\"requirements\":[],\"prefers\":\"\",\"eligible\":null}]")
 
 # 12-19 (owner, commercial intelligence): before any outreach his model looks at who wrote it and what happened under it
 CTX_SYS = (
@@ -253,6 +268,23 @@ RADAR_OUTREACH = False         # 12-19 (owner/Dot): a radar lead is never offere
 SIDES = ("direct", "customer_seeking_supplier", "supplier_seeking_customers", "intermediary")
 
 
+def alive(r, now=None):
+    """12-23 night (owner pt 4) -> True when a request is still worth working although it is not fresh: posted under
+    OPEN_LONG_S ago and seen still open at its source within OPEN_ALIVE_S (never when its source or his context check says
+    closed / solved). Fresh requests are alive too. Bookkeeping of dated checks only, no meaning read here."""
+    now = now or time.time()
+    r = r or {}
+    t = float(r.get("posted") or 0)
+    if not t or now - t > OPEN_LONG_S or r.get("unresolved") is False or r.get("closed"):
+        return False
+    if (r.get("source_check") or {}).get("still_open") is False or ((r.get("ctx") or {}) if isinstance(r.get("ctx"), dict)
+                                                                    else {}).get("still_open") is False:
+        return False
+    if now - t < WARM_S or (r.get("fresh") or "") in ("hot", "warm", "warm_ext") and now - t < DAY_S:
+        return True
+    return bool(r.get("open_board")) and 0 <= now - float(r.get("open_checked_at") or 0) <= OPEN_ALIVE_S
+
+
 def opportunity(r):
     """2026-12-22 (owner pt 6: "keep genuine customer requests and genuine service providers, but classify them separately")
     -> one of SIDES or None, from his own verdicts already on the record (bookkeeping, no meaning read here):
@@ -265,9 +297,11 @@ def opportunity(r):
         return "supplier_seeking_customers"
     if (kl.startswith("confirmed") or kl == "uncertain") and r.get("service"):
         return "direct"
+    if im.get("viable") is True and str(im.get("mode") or "") == "self":
+        return "direct"                                    # 12-23 night (owner pt 2): a second look found it is his own work
     if im.get("viable") is True and str(im.get("mode") or "none") != "none":
         return "intermediary"
-    if kl == "rejected" and r.get("klass_why") == "nothing he sells fits":
+    if kl == "rejected" and r.get("klass_why") in OUTSIDE_WHYS:
         return "customer_seeking_supplier"
     return None
 
@@ -327,6 +361,10 @@ def classify(v, ctx=None, fresh="", channel="", contact=""):
         return "noncommercial", (it or "not asking") if v.get("asks") is True else "not asking anyone"
     if not v.get("service"):
         return "rejected", "nothing he sells fits"
+    if v.get("eligible") is False:
+        # 12-23 night (owner pt 3): an explicit human / professional / geographic requirement he cannot meet himself is
+        # respected - he never misrepresents what he is; the request is then work for a provider who meets it, not a reject
+        return "rejected", "a stated requirement he cannot meet himself"
     if it != "hire" or cp not in ("yes", "likely") or v.get("buyer") not in ("person", "business", "agency"):
         return "uncertain", "no clear sign they would pay"
     if not isinstance(ctx, dict):
@@ -602,8 +640,9 @@ def _fresh_label(p, now):
         return "warm_ext", age
     if age < DAY_S and n == 0:
         return "day", age                                  # no one answered it yet (counted, not assumed)
-    if p.get("open_board") and age < OPEN_JOB_S:
-        return "open", age                                 # a job-board post still open (not closed by its board)
+    if p.get("open_board") and (age < OPEN_JOB_S or (age < OPEN_LONG_S and 0 <= now - seen_open <= OPEN_ALIVE_S)):
+        return "open", age                                 # a job-board post still open (not closed by its board); 12-23 night
+                                                           # (owner pt 4): older but SEEN open lately = still an opportunity
     return ("old" if p.get("radar_by") else None), age
 
 
@@ -813,7 +852,10 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                         "why": str(v.get("why") or "")[:200], "owner_needed": v.get("owner_needed") or "",
                         "budget_stated": bs, "budget_currency": str(v.get("budget_currency") or "")[:3].upper() if bs else "",
                         "lang": str(v.get("lang") or p.get("lang") or "")[:5].lower(), "country": str(v.get("country") or "")[:3].upper(),
-                        "currency": str(v.get("currency") or "")[:3].upper()})
+                        "currency": str(v.get("currency") or "")[:3].upper(),
+                        "requirements": [{"need": str(q.get("need") or "")[:160], "you_meet": q.get("you_meet")}
+                                         for q in (v.get("requirements") or [])[:8] if isinstance(q, dict)],
+                        "prefers": str(v.get("prefers") or "")[:240], "eligible": v.get("eligible")})
             try:
                 import kino_catalogue as C
                 rec["catalogue_eur"] = float((C.get(v.get("service")) or {}).get("eur") or 0) or None

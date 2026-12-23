@@ -67,6 +67,15 @@ POOL_MAX = 40                    # other-side profiles shown to one matching cal
 OWN_ACCOUNTS = ("bluesky", "mastodon")
 HOLD_FLAG = os.path.join(HERE, "kino_match_hold.flag")   # present = new agenda items wait (the app runs an older agenda)
 FRESH_RANK = {"hot": 0, "warm": 1, "warm_ext": 2, "": 3}
+# 12-23 night (owner pt 4: "freshness is a priority, not an arbitrary expiry date"): a request seen still open at its source
+# lately ("open", kino_demand.alive) is researched too - after the fresh ones (FRESH_RANK), never instead of them
+RESEARCH_FRESH = ("hot", "warm", "warm_ext", "open")
+
+
+def _alive(r, now):
+    """kino_demand.alive when the running copy has it (an older request demonstrably still open stays workable)"""
+    import kino_demand as KD
+    return bool(getattr(KD, "alive", None) and KD.alive(r, now))
 
 # ---------------------------------------------------------------- 12-23 (owner: "a fast commercial execution machine")
 # Measured 12-22: the stream found paid requests in 1-5 min, then matchmaking reached them 5-12 h later - behind a backlog of
@@ -291,11 +300,14 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
         if not sd:
             continue
         t = float(r.get("posted") or r.get("found") or 0)
-        if now - t > (DEMAND_KEEP_S if sd == "demand" else SUPPLY_KEEP_S):
+        alive = sd == "demand" and _alive(r, now)
+        if now - t > (DEMAND_KEEP_S if sd == "demand" else SUPPLY_KEEP_S) and not alive:
             continue
         new.append({"id": pid(u), "src": "lead", "url": u, "side": sd, "where": r.get("where") or "", "who": r.get("who") or "",
                     "text": str(r.get("text") or "")[:900], "posted": r.get("posted"), "found": r.get("found"),
                     "fresh": r.get("fresh") or "", "lang": r.get("lang") or "", "fp": pid(str(r.get("text") or ""))})
+        if alive:
+            new[-1]["alive_at"] = now                      # seen still open lately: kept past DEMAND_KEEP_S
         if r.get("for_provider") and sd == "demand":       # 12-23 (owner): found FOR a provider - their mandate
             new[-1]["mandate"] = {"provider": pid(str(r["for_provider"])), "url": str(r["for_provider"]),
                                   "by": "teammate research for that provider"}
@@ -317,7 +329,7 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
         for x in new:
             o = d["profiles"].get(x["id"])
             if o and o.get("fp") == x["fp"]:
-                o.update({k: x[k] for k in ("fresh", "posted") if x.get(k)})
+                o.update({k: x[k] for k in ("fresh", "posted", "alive_at") if x.get(k)})
                 for k in ("contact", "contacts", "approach", "mandate"):   # a re-verification can grant or withdraw the door
                     if k in x:
                         o[k] = _carry_mandate(o, x[k], now) if k == "mandate" else x[k]
@@ -333,7 +345,8 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
             n += 1
         for k, o in list(d["profiles"].items()):           # old ones leave the register (their matches stay)
             t = float(o.get("posted") or o.get("found") or o.get("first") or 0)
-            if o.get("src") in ("lead", "fb") and now - t > (DEMAND_KEEP_S if o.get("side") == "demand" else SUPPLY_KEEP_S) + 86400:
+            if o.get("src") in ("lead", "fb") and now - t > (DEMAND_KEEP_S if o.get("side") == "demand" else SUPPLY_KEEP_S) + 86400 \
+                    and now - float(o.get("alive_at") or 0) > 2 * 86400:
                 d["profiles"].pop(k, None)
         return n
     return _mut(f, path)
@@ -672,13 +685,21 @@ ROUTE_SYS = (
     "(their content, editor access to their own site, their prices, their files) is ordinary work, not a blocker. Then how "
     "you earn: self or team = \"own_work\"; for external choose \"matchmaking\" (a simple introduction, a small fee the "
     "customer agrees), \"referral\" (the provider pays a commission agreed in writing) or \"managed\" (you sell the job, a "
-    "provider delivers, you stay responsible and keep an agreed margin - only when the job's value carries it).\n\n")
+    "provider delivers, you stay responsible and keep an agreed margin - only when the job's value carries it).\n"
+    "REQUIREMENTS vs PREFERENCES: tell apart what the customer REQUIRES of whoever does the job (only a human, a native "
+    "speaker, a licence or certification, a country or city, personal past work) from what they only PREFER ('ideally an "
+    "individual', 'we like freelancers', 'AI tools welcome'). A preference does not exclude you: an AI-assisted studio may "
+    "offer it honestly and let the customer choose. A mandatory requirement you cannot meet yourself is respected - it is "
+    "then work for a provider who does meet it (external), never a reason to drop the customer. You never misrepresent "
+    "what you are: you never claim to be a human freelancer, a native speaker, a certification or past work you do not "
+    "have. Having no provider today is not a reason for \"none\": it is a provider to recruit.\n\n")
 ROUTE_ANSWER = (
     "\n\nAnswer JSON only: {\"items\": [{\"n\": number, \"route\": \"self\"|\"team\"|\"external\"|\"none\", \"model\": "
     "\"own_work\"|\"matchmaking\"|\"referral\"|\"managed\"|\"none\", \"service\": \"the [key] of your service you would sell, or "
     "empty\", \"team_part\": \"what Muse or Dot would do, or empty\", \"price\": \"a fair price for this customer with its "
     "currency, or empty\", \"better_outside\": \"for external: what an outside provider gives this customer that you cannot, "
-    "else empty\", \"why\": \"one line\"}]}")
+    "else empty\", \"requires\": \"the mandatory requirements, short, or empty\", \"prefers\": \"the preferences only, or "
+    "empty\", \"why\": \"one line\"}]}")
 _RK = {"t": 0.0, "s": ""}
 
 
@@ -832,6 +853,7 @@ def route_round(now, ask=None, path=None, opps=None, know=None, pending_only=Fal
                 got[p["id"]] = {"route": x["route"], "model": md, "service": str(x.get("service") or "").strip("[] ")[:40],
                                 "team_part": str(x.get("team_part") or "")[:200], "price": str(x.get("price") or "")[:60],
                                 "better_outside": str(x.get("better_outside") or "")[:200],
+                                "requires": str(x.get("requires") or "")[:200], "prefers": str(x.get("prefers") or "")[:200],
                                 "why": str(x.get("why") or "")[:240], "by": "judgement"}
     if not got:
         return {}
@@ -1291,8 +1313,9 @@ def _eligible(p, leads=None, now=None, sup=None):
     if not r:
         return False, "no longer in his records"
     t = float(r.get("posted") or r.get("found") or p.get("posted") or 0)
-    if now - t > (DEMAND_KEEP_S if p.get("side") == "demand" else SUPPLY_KEEP_S):
-        return False, "expired"
+    if now - t > (DEMAND_KEEP_S if p.get("side") == "demand" else SUPPLY_KEEP_S) and not (p.get("side") == "demand"
+                                                                                          and _alive(r, now)):
+        return False, "expired"                            # 12-23 night: unless seen still open at its source lately
     if r.get("unresolved") is False:
         return False, "already solved"
     ctx = r.get("ctx") if isinstance(r.get("ctx"), dict) else {}
@@ -1306,6 +1329,7 @@ def _eligible(p, leads=None, now=None, sup=None):
         return False, "not a genuine buyer"
     v = dict(r)
     v["service"] = v.get("service") or "matchmaking"
+    v["eligible"] = None                                   # 12-23 night: a requirement HE cannot meet is what a provider is for
     # 12-23 (owner): FIRST-CONTACT eligibility, not transaction eligibility - an unknown budget is clarified in the conversation
     if not hasattr(KD, "first_contact"):                   # the running process still has yesterday's kino_demand (until restart)
         kl, why = KD.classify(v, r.get("ctx"), r.get("fresh") or "", r.get("channel") or "", r.get("contact"))
@@ -1979,7 +2003,7 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
             continue                                       # an expired / solved / refused request is not researched
         if p.get("src") == "fb" and not path and eligible(p, None, now)[0] is False:
             continue
-        if p["side"] == "demand" and (p.get("fresh") or "") not in ("hot", "warm", "warm_ext"):
+        if p["side"] == "demand" and (p.get("fresh") or "") not in RESEARCH_FRESH:
             continue                                       # a stale request is not worth a teammate's search
         r = p.get("read") or {}
         if r.get("remote") != "yes" and not r.get("country"):
@@ -2761,7 +2785,7 @@ def hunt_round(now, path=None, ask=None, search=None, add=None, leads=None):
         if p["side"] != "demand" or p.get("state") != "open" or p.get("closed") or not p.get("matched_at") \
                 or p.get("privacy") != "ok" or not outside_ok(p) or p.get("mandate"):   # 12-23: check + route + mandate
             continue
-        if ((p.get("last_match") or {}).get("n") and not r_) or (p.get("fresh") or "") not in ("hot", "warm", "warm_ext"):
+        if ((p.get("last_match") or {}).get("n") and not r_) or (p.get("fresh") or "") not in RESEARCH_FRESH:
             continue
         if int(h.get("tries") or 0) >= HUNT_TRIES + r_ or now - float(h.get("t") or 0) < (HUNT_AGAIN_S / 4 if r_ else HUNT_AGAIN_S):
             continue
@@ -3042,17 +3066,25 @@ def next_action(p, d, now, pend=None, offered=None, sup_read=0.0):
         lm = float(p.get("matched_at") or 0)
         if not lm or (sup_read > lm and now - lm >= REMATCH_S / 4):
             out["research"] = "match"
-        elif (p.get("fresh") or "") in ("hot", "warm", "warm_ext") and int(h.get("tries") or 0) < HUNT_TRIES \
+        elif (p.get("fresh") or "") in RESEARCH_FRESH and int(h.get("tries") or 0) < HUNT_TRIES \
                 and now - float(h.get("t") or 0) >= HUNT_AGAIN_S:
             out["research"] = "hunt"
-        elif (p.get("fresh") or "") in ("hot", "warm", "warm_ext") and not a0:
+        elif (p.get("fresh") or "") in RESEARCH_FRESH and not a0:
             out["research"] = "ask"
+        elif not out["research"]:
+            # 12-23 night (owner pt 5: "every recoverable blocker must have a next action, responsible agent and review
+            # deadline"): nobody found yet is a recruiting task with an owner and a date, never a passive wait
+            due = max(float(h.get("t") or 0) + HUNT_AGAIN_S, float(a0.get("t") or 0) + ASK_DEDUP_S, now)
+            out["recruit"] = {"blocker": "no provider found yet", "action": "provider recruitment: his web hunt again, "
+                              "teammates' supplier search, the provider registry re-read", "agent": "kino+muse+dot",
+                              "review_at": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(due))}
     out["why"] = ("first contact not made yet" if out["contact"] else "in conversation, waiting for their reply" if talking
                   else ("no first word: %s" % _no) if _no
                   else "not urgent enough for a first word before a provider is found") + \
         (" | provider search: %s" % out["research"] if out["research"] else
          " | provider found, introduction on his agenda" if n else
-         " | provider search done (match, web search, teammates) - waiting for a provider or a research answer")
+         (" | %s (%s), review %s" % (out["recruit"]["action"], out["recruit"]["agent"], out["recruit"]["review_at"])
+          if out.get("recruit") else " | provider search running"))
     return out
 
 
