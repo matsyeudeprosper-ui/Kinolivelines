@@ -1047,6 +1047,16 @@ def sync_applied(now=None, mail_path=None):
                 continue
             c = str((o.get("extra") or {}).get("contact") or "").lower()
             th, we = (T or {}).get(c, (0.0, 0.0)) if c else (0.0, 0.0)
+            fs = (o.get("extra") or {}).get("form_sent") or {}
+            if fs.get("host") and o["status"] == "applied" and T:
+                # 12-23 night (owner pt 5 earlier: one history whatever the channel): a message sent through their form is
+                # answered by email from their own domain - that address becomes the conversation's contact
+                h = str(fs["host"]).lower()
+                got = sorted(((v[0], a) for a, v in T.items() if "@" in a and (a.rsplit("@", 1)[1] == h
+                              or a.rsplit("@", 1)[1].endswith("." + h)) and v[0] > float(o.get("applied") or 0)), reverse=True)
+                if got:
+                    th, we = got[0][0], 0.0
+                    o["extra"]["contact"], o["extra"]["contact_from_form"] = got[0][1], c
             since = float(o.get("judged") or o.get("first") or 0)
             if o["status"] == "lead_act" and we >= since > 0:
                 o["status"], o["applied"] = "applied", we

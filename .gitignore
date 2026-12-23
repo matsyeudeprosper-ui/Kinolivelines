@@ -477,3 +477,6 @@ live/robots/delegated_media/
 live/robots/kino_dispatch.json
 live/robots/kino_dispatch.json.*
 live/robots/kino_dispatch.log
+live/robots/emb_slots/
+live/robots/kino_form_evidence/
+live/robots/kino_form.log

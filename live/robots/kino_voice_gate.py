@@ -405,13 +405,22 @@ def contained3(item, text, timeout=4.0):
     if fa and not fa <= _facts(text):
         return False
     sim = None
-    for t in (timeout, max(float(timeout or 0), 10.0)):   # one longer retry: the backend is often just busy
-        try:
-            sim = _similar(str(item), [str(text)] + _parts(text), t)
-        except Exception:
-            sim = None
-        if sim:
-            break
+    try:
+        import kino_recall as _KRu                        # 12-23 night: an outgoing message's check goes before background work
+        _KRu.URGENT.on = True
+    except Exception:
+        _KRu = None
+    try:
+        for t in (timeout, max(float(timeout or 0), 10.0)):   # one longer retry: the backend is often just busy
+            try:
+                sim = _similar(str(item), [str(text)] + _parts(text), t)
+            except Exception:
+                sim = None
+            if sim:
+                break
+    finally:
+        if _KRu is not None:
+            _KRu.URGENT.on = False
     if not sim:
         return None
     try:

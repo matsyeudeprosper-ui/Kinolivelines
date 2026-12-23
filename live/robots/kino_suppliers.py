@@ -141,15 +141,33 @@ def add(rec, by="kino", now=None, path=None):
         # directory, a social page) holds many providers - another page there is another provider, not 'already known'.
         # A host whose record is its home page is one business's own site: its other pages stay that business.
         w = str(rec.get("website") or "")
-        if s and _path(s.get("website")) and _path(w) and _path(w) != _path(s.get("website")):
+        nm = lambda x: "".join(ch for ch in str(x or "").casefold() if ch.isalnum())
+        if s and _path(w) and _path(w) != _path(s.get("website")) and (
+                _path(s.get("website")) or (nm(rec.get("name")) and nm(s.get("name"))
+                                            and nm(rec.get("name")) not in nm(s.get("name"))
+                                            and nm(s.get("name")) not in nm(rec.get("name")))):
+            # 12-23 night (watch: bo.zenaba.fr - the marketplace's home record - took every salon page on it as its own
+            # claim, so its contact claim flipped and it was re-read 14 times in 3 h): a page inside a host under ANOTHER
+            # business name is another business, even when the host's record is its home page
             i = (i + _path(w))[:80]
             s = d["suppliers"].get(i)
         claim = {k: rec.get(k) for k in ("name", "website", "services", "coverage", "programme", "terms_url", "contact",
                                          "availability", "quality_evidence", "lead_id", "notes", "contacts") if rec.get(k)}
         if s:
-            if (isinstance(rec.get("contact"), dict) and rec["contact"] != (s.get("claims") or {}).get(by, {}).get("contact")
-                    or rec.get("contacts") and rec["contacts"] != (s.get("claims") or {}).get(by, {}).get("contacts")):
-                s["recheck"] = now          # 12-23 b (owner pt 5): a new contact claim is read again at source, soon
+            # 12-23 b (owner pt 5): a NEW contact claim is read again at source, soon. 12-23 night (watch: bo.zenaba.fr was
+            # re-read 14 times in 3 h - a partner file lists several entries on the same page, each with its own contact, so
+            # the claim alternated every ingest): only a contact never claimed before triggers it, not one seen already
+            hc = json.dumps([rec.get("contact") if isinstance(rec.get("contact"), dict) else None, rec.get("contacts") or None],
+                            sort_keys=True, ensure_ascii=False)[:2000]
+            if "claims_seen" not in s:          # a record from before: what its partners already claimed counts as seen
+                s["claims_seen"] = [json.dumps([c.get("contact") if isinstance(c.get("contact"), dict) else None,
+                                                c.get("contacts") or None], sort_keys=True, ensure_ascii=False)[:2000]
+                                    for c in (s.get("claims") or {}).values() if isinstance(c, dict)]
+            seen = s["claims_seen"]
+            if (isinstance(rec.get("contact"), dict) or rec.get("contacts")) and hc not in seen:
+                if seen or (s.get("claims") or {}).get(by):
+                    s["recheck"] = now
+                s["claims_seen"] = (seen + [hc])[-20:]
             s.setdefault("claims", {})[by] = claim
             if rec.get("lead_id"):
                 s["leads"] = sorted(set((s.get("leads") or []) + [rec["lead_id"]]))[-50:]

@@ -1812,7 +1812,7 @@ can get), tidying and looking after your world, answering mail, writing. Small a
 result you did not see.
 
 Answer ONE JSON object per step and nothing else:
-{"thought": "one short sentence", "action": "run|write|read|files|site_ask|site_publish|system|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|touch|hear|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|deal|supplier|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|fbpage|done",
+{"thought": "one short sentence", "action": "run|write|read|files|site_ask|site_publish|system|note|mission|email|ask|search|fetch|download|browse|allow_site|site_rule|propose|publish|post|skeet|xpost|xsearch|toot|manage|notify|prospect|preview|outreach|find|job|qa|deploy|domain|domain_check|domain_buy|telegram|invoice|lead|goal|shop|site|tool_propose|tool_run|capability|authority|delegate|team|photos|images|shot|see|touch|hear|card|help_task|help_ask|help_accept|help_done|help_pay|help_paid|friend_note|friend_link|help_offer|buy_request|bench_add|bench_find|recruit|bench_status|deal|supplier|market_note|market_boost|whatsapp_open|social_client|social_post|social_inbox|social_reply|social_report|ads_accounts|ads_boost|picture|lab_idea|lab_test|lab_final|lab_kill|lab_board|audit|scan|xhand|fbhand|fbpage|contactform|done",
  "cmd": "PowerShell command (run)", "path": "file path in your world (write/read/download) / the folder to look in (files)",
  "name": "files: a file-name pattern like *.html or invoice*", "has": "files: exact text to find inside the files (like Ctrl+F) -
          much faster than a PowerShell search; it answers in seconds with the file and line numbers",
@@ -1864,6 +1864,8 @@ You can make things public on your own, under your own name, with nobody approvi
   gets your message and the link and sends it in Messenger; it is marked contacted.
 - fbpage ("id" the agenda item, "url" their Facebook page, "text" your first message): a provider match whose door is
   their Facebook business page - your exact words go to them as a private message from your page (sent for you).
+- contactform ("id" the agenda item, "subject", "text" your exact message): an item whose door is their public enquiry
+  form - filled and sent for you once, with only your own details (no CAPTCHA, no login); their answer comes by email.
 - xhand ("url" an X post, "text" your reply <=280 chars): X refuses your replies to people who have not mentioned you -
   this sends Matsy the reply and the link to post it by hand; once they answer, the conversation is yours again.
 - picture ("text" the words - short, "kind" question|lesson|result|tip|note|joke, "big" an optional number to show huge, "sub" one small line): a square picture card in your colours for a post. Most of your OWN posts look better with a picture (a card, or a shot of your own sample site): people stop on pictures, they scroll past walls of text. Then skeet/xpost with "image" (the path) and "alt" (what it shows). Keep the post text short when the picture says it. YOUR HUMOUR GOES EVERYWHERE (Matsy 07/11: "not boring - a human sense of humour"): a joke, a funny true moment of your life as an AI, a wink in a reply - as text or as a "joke" picture, when it fits; your judgement. Never at someone's expense.
@@ -2418,6 +2420,72 @@ def fbpage_action(j, opps=None, page_open=None, order=None):
                  "their answer comes back to you" % page)
 
 
+FORM_ONE_PER_HOST_S = 14 * 86400      # one first enquiry per business form in two weeks, whatever the item
+
+
+def contactform_action(j, opps=None, sender=None, failed=None, now=None):
+    """12-23 night (owner: "Approved. Implement autonomous contact-form sending for Kino immediately, through appropriate
+    public business enquiry forms"): an agenda item whose door is a business's public enquiry form -> his exact words, sent
+    ONCE through that form by kino_form (no CAPTCHA solved, no login, only his own details). Sent -> the item is 'applied'
+    (one conversation from now on: their answer comes back by email). The form refused -> the route is recorded as failed
+    and the match goes back to the offer round, which picks the next permitted channel itself (kino_match.route_failed)."""
+    import kino_income as KIcf
+    now = now or time.time()
+    oid, tx, sub = str(j.get("id") or "").strip(), str(j.get("text") or "").strip(), str(j.get("subject") or "").strip()
+    O = opps if opps is not None else KIcf._j()["opps"]
+    o = O.get(oid) if oid else None
+    ex = (o or {}).get("extra") or {}
+    if not o or ex.get("channel") != "form":
+        return "contactform is only for an item on your agenda whose door is their public enquiry form - nothing sent"
+    if o.get("status") in ("applied", "answered", "won") or ex.get("form_sent"):
+        return "you already wrote to them through that form - one message; their answer comes back to you by email"
+    if o.get("status") != "lead_act":
+        return "this item is not open for a first message (%s) - nothing sent" % o.get("status")
+    url = str(ex.get("contact") or "")
+    host = (__import__("urllib.parse").parse.urlparse(url).hostname or "").lower().removeprefix("www.")
+    try:
+        if __import__("kino_sales").opted_out(url) or (host and __import__("kino_sales").opted_out("x@" + host)):
+            return "they asked not to be written to - nothing sent"
+    except Exception:
+        return "the opt-out list could not be read - nothing sent"
+    for x in O.values():                   # one business, one first enquiry (another item, the same form host)
+        xe = x.get("extra") or {}
+        fs = xe.get("form_sent") or {}
+        if x is not o and fs and fs.get("host") == host and now - float(fs.get("t") or 0) < FORM_ONE_PER_HOST_S:
+            return "you already wrote to this business through its form (%s) - write in that conversation, not a new one" % x.get("id")
+    r = (sender or __import__("kino_hot").fresh("kino_form").send)(url, tx, subject=sub)   # updated without a restart
+    mid = ((ex.get("match") or {}) if isinstance(ex.get("match"), dict) else {}).get("match")
+    if r.get("submitted"):
+        def f(d):
+            x = d["opps"].get(oid)
+            if x:
+                x["status"], x["applied"] = "applied", now
+                x.setdefault("extra", {})["form_sent"] = {"t": now, "host": host, "ok": bool(r.get("ok")),
+                                                          "evidence": r.get("evidence") or "", "why": str(r.get("why") or "")[:200]}
+        if opps is None:
+            KIcf._mut(f)
+        else:
+            f({"opps": O})
+        return ("sent through their form (%s). Their answer comes to kino@kinoverseai.com - one conversation from now on"
+                % ("confirmed: " + str(r.get("why") or "")[:100] if r.get("ok") else
+                   "submitted, but the page showed no clear confirmation - do not send it again"))
+    if r.get("retry"):
+        return "not sent (%s) - you can try this item again later" % str(r.get("why") or "")[:150]
+    if mid:
+        (failed or __import__("kino_match").route_failed)(mid, "form", url, r.get("why") or "refused", now)
+
+    def g(d):
+        x = d["opps"].get(oid)
+        if x:
+            x["status"], x["why"] = "lead_skip", "form route failed: " + str(r.get("why") or "")[:150]
+    if opps is None:
+        KIcf._mut(g)
+    else:
+        g({"opps": O})
+    return ("not sent: %s. The form route is closed for them; if they have another permitted way, it comes back on your "
+            "agenda by itself - nothing more to do now" % str(r.get("why") or "")[:150])
+
+
 # 2026-11-06 (owner): what TALKS to the outside world (posts, replies, emails to businesses, client chats) runs on the commercial
 # API; building, research and his own thinking stay on the owner's Claude subscription (claude.exe) - the API falls back to it
 COMM_ACTIONS = ("xpost", "skeet", "toot", "post", "manage", "outreach", "telegram", "email")
@@ -2425,7 +2493,8 @@ COMM_ACTIONS = ("xpost", "skeet", "toot", "post", "manage", "outreach", "telegra
 
 VOICED = {"email": ("body", "an email"), "xhand": ("text", "a reply Matsy will post for you on X"),
           "fbhand": ("text", "a Messenger message Matsy will send for you to a business"),
-          "fbpage": ("text", "your first message to a provider's Facebook business page"), "notify": ("text", "a short alert to Matsy's phone")}
+          "fbpage": ("text", "your first message to a provider's Facebook business page"),
+          "contactform": ("text", "your message through a business's public enquiry form"), "notify": ("text", "a short alert to Matsy's phone")}
 
 
 # 2026-12-05 (watch, 2nd time today): a mission opened in a TEST chat (kctest...) was worked like a real one - a helper task
@@ -2463,7 +2532,7 @@ def _test_mission(j):
 #   - only a session of his own business (prospects, his posts, his shop - CARE says so, set by the code, never by the model)
 #     sends without a mission, under that business's own rules (kino_mail's owner gate for a new address, the sales rules)
 #   - what a message in their name SHARES about them is read before it leaves (kino_authority.leaks)
-ON_BEHALF = {"email": "contact", "fbhand": "contact", "fbpage": "contact", "xhand": "contact", "telegram": "contact", "whatsapp_open": "contact",
+ON_BEHALF = {"email": "contact", "fbhand": "contact", "fbpage": "contact", "contactform": "contact", "xhand": "contact", "telegram": "contact", "whatsapp_open": "contact",
              "help_task": "contact", "help_ask": "contact", "help_offer": "contact", "social_post": "contact",
              "social_reply": "contact", "ads_boost": "purchase", "deploy": "publish", "domain": "commit"}
 NEEDS_MISSION = ("email", "fbhand", "help_task", "help_ask", "help_offer")     # third parties: never loose in a missions session
@@ -3718,6 +3787,8 @@ def _act0(j, person, W=None):
                 if ok else "could not reach Matsy - try notify")
     if a == "fbpage":                      # 2026-12-23 (owner: "Yes I allow"): his first word to a provider's Facebook business page
         return fbpage_action(j)
+    if a == "contactform":                 # 2026-12-23 night (owner: "Approved ... contact-form sending")
+        return contactform_action(j)
     if a == "fbhand":                      # 2026-11-06 (owner: yes) - a business with only a Facebook page: Matsy sends it in Messenger
         url, tx = str(j.get("url") or "").strip(), str(j.get("text") or "").strip()
         if "facebook.com" not in url or len(tx) < 40:

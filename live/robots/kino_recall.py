@@ -100,17 +100,122 @@ def _calm():
     threading.Thread(target=run, daemon=True).start()
 
 
-def _ollama(texts, timeout):
+# 2026-12-23 night (owner pt 4: "investigate why the meaning model experiences thousands of daily timeouts ... longer retries
+# alone are not a sufficient architectural solution"). Measured: ONE local model on 4 CPU cores (no AVX2), one request at a
+# time (Ollama NUM_PARALLEL 1), shared by 4 processes with no coordination between them. 2000-4900 timeouts a day against
+# 1100-1600 answers. The cause is the shape, not the model: a caller that gave up (6-8 s budget) closed its socket, but the
+# server still computed its request - so every abandoned request kept the queue full for the next caller, who gave up too
+# (a timeout cascade), and a reply's 1-line check waited behind background bulk work.
+# The fix - one admission gate for the whole machine (files under emb_slots/, shared by every process):
+#   - SLOTS requests in flight at most (= what the server really runs at once). A caller WAITS for a slot within its budget;
+#     one whose budget ends before it got a slot never sends anything (no wasted computation, nothing queued behind it)
+#   - once sent, the request is never abandoned: it finishes in its own thread and its vectors go into the cache (the next
+#     caller asking the same text gets them at once); the caller still returns at its own deadline
+#   - urgent callers (a reply being prepared, its cue, the send gate: URGENT.on) go first - background callers wait while an
+#     urgent one is waiting
+SLOT_DIR = os.path.join(HERE, "emb_slots")
+SLOTS = 1
+URGENT = threading.local()
+
+
+def _urgent():
+    try:
+        import sys as _sys
+        _rw = _sys.modules.get("robot_warm")
+        return bool(getattr(URGENT, "on", False) or getattr(_CUE, "on", False)
+                    or (_rw and (getattr(_rw._TL, "replying", False) or getattr(_rw._TL, "member", False))))
+    except Exception:
+        return bool(getattr(URGENT, "on", False))
+
+
+def _urgent_waiting():
+    try:
+        now = time.time()
+        return any(n.startswith("u_") and now - os.path.getmtime(os.path.join(SLOT_DIR, n)) < 20 for n in os.listdir(SLOT_DIR))
+    except Exception:
+        return False
+
+
+def _take_slot(deadline, urgent):
+    """-> slot file path, or None when the deadline came first (then nothing is sent)"""
+    os.makedirs(SLOT_DIR, exist_ok=True)
+    mark = os.path.join(SLOT_DIR, "u_%d_%d" % (os.getpid(), threading.get_ident())) if urgent else None
+    try:
+        while True:
+            if mark:
+                open(mark, "w").close()           # touched while waiting: background callers step back
+            if urgent or not _urgent_waiting():
+                for i in range(SLOTS):
+                    f = os.path.join(SLOT_DIR, "slot%d" % i)
+                    try:
+                        fd = os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                        os.write(fd, ("%d %f" % (os.getpid(), time.time())).encode())
+                        os.close(fd)
+                        return f
+                    except FileExistsError:
+                        try:
+                            if time.time() - os.path.getmtime(f) > 200:      # a holder that crashed (requests end at 150 s)
+                                os.remove(f)
+                        except Exception:
+                            pass
+                    except Exception:
+                        return None
+            if time.time() >= deadline:
+                return None
+            time.sleep(0.1 if urgent else 0.25)
+    finally:
+        if mark:
+            try:
+                os.remove(mark)
+            except Exception:
+                pass
+
+
+def _ollama(texts, timeout, keys=None):
     _calm()
+    t0 = time.time()
+    urgent = _urgent()
+    slot = _take_slot(t0 + max(0.5, timeout), urgent)
+    if not slot:
+        raise TimeoutError("busy: no free slot in %.1fs (not sent)" % (time.time() - t0))
     # keep_alive -1: the model stays loaded (~1.2 GB RAM, owner OK 21/11) - a cold load is 9 s, longer than a reply can wait
     body = json.dumps({"model": OLLAMA_MODEL, "input": [_norm(t) for t in texts], "keep_alive": -1}).encode("utf-8")
-    rq = urllib.request.Request(OLLAMA, data=body, headers={"Content-Type": "application/json"})
-    out = json.loads(urllib.request.urlopen(rq, timeout=timeout).read().decode("utf-8"))
-    E = out.get("embeddings") or []
-    return E if len(E) == len(texts) else None
+    box, done = {}, threading.Event()
+
+    def work():
+        try:
+            rq = urllib.request.Request(OLLAMA, data=body, headers={"Content-Type": "application/json"})
+            out = json.loads(urllib.request.urlopen(rq, timeout=150).read().decode("utf-8"))
+            E = out.get("embeddings") or []
+            box["E"] = E if len(E) == len(texts) else None
+        except Exception as e:
+            box["err"] = e
+        finally:
+            try:
+                os.remove(slot)
+            except Exception:
+                pass
+            done.set()
+            if box.get("late") and box.get("E") and keys:     # the caller left: the answer still serves the next one
+                try:
+                    with _LK:
+                        c = _db()
+                        for k, v in zip(keys, box["E"]):
+                            c.execute("INSERT OR REPLACE INTO v VALUES (?,?,?,?,?)", (k, OLLAMA_MODEL, len(v), _pack(v), time.time()))
+                        c.commit()
+                        c.close()
+                except Exception:
+                    pass
+    threading.Thread(target=work, daemon=True).start()
+    if not done.wait(max(0.5, timeout - (time.time() - t0))):
+        box["late"] = True
+        raise TimeoutError("timed out (still computing, kept for the cache)")
+    if box.get("err"):
+        raise box["err"]
+    return box.get("E")
 
 
-def _openai(texts, timeout):
+def _openai(texts, timeout, keys=None):
     k = os.environ.get("OPENAI_API_KEY")
     if not k:
         return None
@@ -163,7 +268,9 @@ def embed(texts, model=None, timeout=60):
                     have[keys[i]] = _unpack(r[1], r[0])
             c.close()
         miss = [i for i, k in enumerate(keys) if k not in have]
-        timeout = max(0.5, timeout - (time.time() - _t0w))
+        # 12-23 night: the wait for an identical request used to eat the budget down to 0.5 s ("SLOW (0s)" lines) - the
+        # rest still gets a fair try (the gate above never sends what cannot be answered in time anyway)
+        timeout = max(min(timeout, 3.0), timeout - (time.time() - _t0w))
     # 2026-12-05 (speed, measured: one line = ~2 s on this CPU; a reply's cue waited 28-65 s behind preocc / implicit / world
     # / background learning): while a reply is being prepared (hold), a call that is not that reply's own waits its turn
     try:
@@ -194,7 +301,8 @@ def embed(texts, model=None, timeout=60):
                     _hw2 = time.time()
                     while time.time() < _held_until() and time.time() - _hw2 < 90:
                         time.sleep(0.3)
-                    _e1 = fn([texts[i] for i in miss[j:j + CHUNK]], max(30, timeout * CHUNK / float(len(miss))))
+                    _e1 = fn([texts[i] for i in miss[j:j + CHUNK]], max(30, timeout * CHUNK / float(len(miss))),
+                             [keys[i] for i in miss[j:j + CHUNK]])
                     if not _e1:
                         E = None
                         break
@@ -208,13 +316,13 @@ def embed(texts, model=None, timeout=60):
                     _hw2 = time.time()
                     while time.time() < _held_until() and time.time() - _hw2 < 90:
                         time.sleep(0.3)
-                    _e1 = fn([texts[i]], timeout)
+                    _e1 = fn([texts[i]], timeout, [keys[i]])
                     if not _e1:
                         E = None
                         break
                     E += _e1
             else:
-                E = fn([texts[i] for i in miss], timeout)
+                E = fn([texts[i] for i in miss], timeout, [keys[i] for i in miss])
             try:                                   # 2026-12-05 (speed: a 1-line cue took 28-65 s): who fills the model's queue
                 import traceback as _tb
                 _who = [f.name + "@" + os.path.basename(f.filename) for f in _tb.extract_stack()[:-1]

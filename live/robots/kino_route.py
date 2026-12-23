@@ -35,7 +35,7 @@ CHANNELS = {
     "fedi_reply": ("kino", 2),
     "fb_page": ("facebook_page_message", 3),
     "whatsapp": ("whatsapp_business_message", 3),
-    "form": ("contact_form", 4),
+    "form": ("kino", 4),             # 12-23 night (owner: "Approved ... contact-form sending"): his own hand, kino_form
     "booking_message": ("booking_platform_message", 4),
     "phone": ("phone_call", 5),
 }
@@ -46,7 +46,7 @@ ALIASES = {"email": "email", "facebook_page": "fb_page", "fb_page": "fb_page", "
            "phone": "phone", "telephone": "phone"}
 # the channels his own hands can carry out today (kino_agenda: email, skeet, toot, fbpage). A channel a teammate declares
 # but Kino has no send path for yet stays closed, named in missing() - never sent as if it were an email
-EXECUTABLE = ("email", "bsky_reply", "fedi_reply", "fb_page")
+EXECUTABLE = ("email", "bsky_reply", "fedi_reply", "fb_page", "form")
 TEAM_TYPE = "provider_first_contact"
 TEAM_OPEN = None                 # tests: {channel name: [agents]}
 _TC = globals().get("_TC") or [0.0, {}]      # kept across reloads (kino_match reloads this module each wake)
@@ -99,18 +99,37 @@ def _host(u):
         return ""
 
 
+def _key_of(p):
+    """registry key -> (host, path): 'planity.com/nexy-hair-75012-paris' = one salon's page on a marketplace"""
+    k = str(p.get("url") or "")[len("supplier:"):].strip().lower().removeprefix("www.").rstrip("/")
+    h, _, rest = k.partition("/")
+    return h, rest
+
+
 def identities(p):
-    """every public identity of one business: its site's host, printed emails, pages, phone digits"""
+    """every public identity of one business: its site, printed emails, pages, phone digits.
+    12-23 night (owner pt 3: "different providers on the same marketplace must remain separate businesses"): a business
+    known by its page ON a shared site (a path under the host) is that page, never the whole host - and an address or form
+    on the marketplace's own domain is the marketplace's, not theirs, so it identifies nobody"""
     out = set()
     if not isinstance(p, dict):
         return out
     url = str(p.get("url") or "")
-    if url.startswith("supplier:"):
-        out.add("site:" + url[len("supplier:"):].split("/")[0].removeprefix("www."))
+    h, rest = _key_of(p) if url.startswith("supplier:") else ("", "")
+    if h:
+        out.add("site:" + (h + "/" + rest if rest else h))
+
+    def shared(x):
+        return bool(rest) and (x == h or x.endswith("." + h))
     for c in contacts(p):
         det, u = str(c.get("detail") or ""), str(c.get("url") or "")
         if c["channel"] == "email" and EMAIL_RE.fullmatch(det):
-            out.add("email:" + det.lower())
+            if not shared(det.lower().rsplit("@", 1)[-1]):
+                out.add("email:" + det.lower())
+        elif c["channel"] in ("form", "booking_message") and u.startswith(("http://", "https://")):
+            uh = _host(u)
+            if not shared(uh):
+                out.add("form:" + uh + urllib.parse.urlparse(u).path.rstrip("/").lower())
         elif c["channel"] == "fb_page" and (u or det):
             out.add("fb:" + (u or det).lower().rstrip("/"))
         elif c["channel"] in ("phone", "whatsapp"):
@@ -160,6 +179,9 @@ def options(p, opted=None, now=None, can=None):
             r["contact"] = str(c.get("url") or "")
             if not r["contact"].startswith(("http://", "https://")):
                 r["why"] = "no page address"
+        failed = (p.get("route_failed") or {}).get(ch) if isinstance(p.get("route_failed"), dict) else None
+        if not r["why"] and failed and (not failed.get("contact") or failed.get("contact") == r["contact"]):
+            r["why"] = "tried and failed: %s" % str(failed.get("why") or "")[:100]   # owner pt 2: the next channel
         if not r["why"] and not inv.get("ok"):
             r["why"] = "their page does not invite enquiries there"
         if not r["why"] and (opted(r["contact"]) or any(opted(i.split(":", 1)[1]) for i in identities(p))):

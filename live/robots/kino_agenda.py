@@ -93,6 +93,14 @@ def _apply_next(a):
             return ("apply now: fbpage with \"id\" = %s, \"url\" = %s and \"text\" = your exact first message (a private "
                     "message from your Facebook page to their business page, sent for you; two or three short sentences, no "
                     "link, no amount - the fee is agreed in the conversation that follows) - %s%s" % (a.get("id"), a.get("contact"), who, tail))
+        if a.get("channel") == "form":              # 12-23 night (owner: "Approved ... contact-form sending")
+            return ("apply now: contactform with \"id\" = %s, \"subject\" = a short subject and \"text\" = your exact "
+                    "message for their public enquiry form at %s (it is filled and sent for you, once, with only your own name, "
+                    "email and company - so say in the text that the answer can come to kino@kinoverseai.com; %s) - %s; end with "
+                    "one plain line saying they can reply stop and you will not write again%s" % (
+                        a.get("id"), a.get("contact"),
+                        "NOTHING that identifies the customer, and no fee talk before they answer" if mt.get("role") == "provider"
+                        else "no price or promise for a provider's work", who, tail))
         return ("apply now: email to %s - %s; end with one plain line saying they can reply stop and you will not write "
                 "again%s" % (a.get("contact"), who, tail))
     if a.get("channel") == "bsky_reply":            # 12-18 (kino_demand): a fresh Bluesky request - a public reply under it
@@ -101,6 +109,11 @@ def _apply_next(a):
     if a.get("channel") == "fedi_reply":
         return ("apply now: toot with \"url\" = %s (reply from your own server) - %s; ask for an email to send the full offer"
                 % (a.get("url"), who))
+    if a.get("channel") == "form":
+        return ("apply now: contactform with \"id\" = %s, \"subject\" = their request and \"text\" = your exact message "
+                "for their public enquiry form at %s (filled and sent for you once, with only your own details; say the answer "
+                "can come to kino@kinoverseai.com) - %s; end with one plain line saying they can reply stop and you will not "
+                "write again. Read the post first: %s" % (a.get("id"), a.get("contact"), who, a.get("url")))
     # 12-19 (owner yes): a cold email always ends with one plain line - they can reply stop and you will not write again
     return ("apply now: email to %s (subject = their request) - %s; end with one plain line saying they can reply stop and you "
             "will not write again. Read the post first: %s" % (a.get("contact"), who, a.get("url")))

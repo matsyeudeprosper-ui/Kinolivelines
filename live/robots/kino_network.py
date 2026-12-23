@@ -312,6 +312,8 @@ def needs_of(board=None, pmap=None):
     pmap = _persons_map() if pmap is None else pmap
     out = {}
     for uid, u in (board or {}).items():
+        if _is_test(uid):
+            continue                     # 12-23 night (watch): 12 scans a day of test members spent the commerce part
         for it in (u or {}).get("items") or []:
             if it.get("status") not in KBd.OPEN or it.get("paused") or it.get("archived"):
                 continue
@@ -446,7 +448,8 @@ def round_(ask, now=None, path=None, board=None, leads=None, registry=None, pmap
         if m.get("needs") or m.get("offers"):
             needs.setdefault(k, [])
     found = finds(leads, registry, now)
-    due = [p for p in needs if now - float(d["scan_t"].get(p) or 0) >= SCAN_EVERY_S and float(d["quiet"].get(p) or 0) < now]
+    due = [p for p in needs if now - float(d["scan_t"].get(p) or 0) >= SCAN_EVERY_S and float(d["quiet"].get(p) or 0) < now
+           and not _is_test(p) and p != "kino"]       # 12-23 night: never a test member, never his own board
     due.sort(key=lambda p: float(d["scan_t"].get(p) or 0))
     out = []
     for p in due[:MAX_SCANS]:

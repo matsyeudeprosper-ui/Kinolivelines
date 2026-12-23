@@ -642,7 +642,7 @@ def fast_round(now=None, repo=None, ask=None, path=None, push=True, log=None):
             leads = {}
         t_think = el()
         try:
-            t = KC.think(shown, leads, ask or KC._ask, now, {}, "")
+            t = KC.think(shown, leads, ask or KC._ask_urgent, now, {}, "")     # 12-23 night: his decision, protected share
             why = None if t is not None else _blocker(now)
         except Exception as e:
             t, why = None, "decision crashed: %s" % str(e)[:200]
@@ -706,7 +706,8 @@ def _blocker(now):
                 d = json.loads(ln)
             except Exception:
                 continue
-            if d.get("t", 0) < now - 5 or "kino_contact_find" not in str(d.get("src")):
+            if d.get("t", 0) < now - 5 or not any("kino_contact_find" in str(d.get(k)) or "kino_coordination" in str(d.get(k))
+                                                  for k in ("src", "tag")):     # 12-23 night: the log name is in tag
                 continue
             if d.get("skip"):
                 return "model call refused: %s %s" % (d.get("skip"), str(d.get("why") or "")[:200])

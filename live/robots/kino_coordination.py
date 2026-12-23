@@ -767,6 +767,28 @@ def _ask(system, user):
         W._TL.commercial = False
 
 
+def _ask_urgent(system, user):
+    """12-23 night (owner pt 5: "commercial decisions, outbound messages and urgent teammate responses are not blocked by
+    background model activity"; three Bridge messages were retried 4 times - the 1.50 USD commerce part was spent by the
+    network scan, the supplier re-checks and the reconsider loop, all booked as kino_coordination:_ask). His DECISION on what
+    a teammate wrote is booked apart (kino_spend_guard: kino_coordination:_ask_urgent -> the leads share, 30 USD, ~2 used a
+    day); background callers keep _ask and its small part. Same model, same total ceiling."""
+    import kino_contact_find as CF
+    import robot_warm as W
+    W._TL.commercial = True
+    try:
+        _t0 = time.time()
+        raw = W.ask_text(system, user, model="sonnet", timeout=120, log=CF.LOG if hasattr(CF, "LOG") else None, warm=False) or ""
+        globals()["LAST_ASK_S"] = round(time.time() - _t0, 1)
+        i = raw.find("{")
+        try:
+            return json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else None
+        except Exception:
+            return None
+    finally:
+        W._TL.commercial = False
+
+
 def _find(leads, lid):
     if not lid:
         return None
@@ -963,7 +985,8 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
                 team = DL.view(caps, now, dpath)
             except Exception as e:
                 _log("team view failed: %s" % str(e)[:200])
-        t = think(incoming, dict(leads, **{u: dict(leads[u], intermediary=v) for u, v in inter.items()}), ask, now, cats, team)
+        t = think(incoming, dict(leads, **{u: dict(leads[u], intermediary=v) for u, v in inter.items()}),
+                  _ask_urgent if ask is _ask else ask, now, cats, team)     # his decision: the protected share
         if t is None:
             _log("no usable decision (refused by the budget, or an answer that was not valid JSON) - inbox kept for next round")
             incoming = []                                                # not marked seen: read again next round

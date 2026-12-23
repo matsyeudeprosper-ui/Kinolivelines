@@ -21,6 +21,9 @@ budget"): a confirmed HOT lead whose door he verified (an email printed on the r
 or a public reply where he has an account) goes to his agenda as ONE offer (kino_income lead -> act_items), at most
 RELEASE_PER_DAY a day. A door found off the board needs off_board_ok True (his reading of that site's rules). Forms and
 apply links stay recorded only (no tool of his fills them). He writes the message himself.
+12-23 night (owner: "Approved. Implement autonomous contact-form sending ... through appropriate public business enquiry
+forms"): a discovered FORM with off_board_ok True is now a door (kino_match.door -> kino_form, his own hand). Apply links
+stay recorded only (a job application is not an enquiry).
 """
 import json
 import os

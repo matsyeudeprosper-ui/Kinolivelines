@@ -327,6 +327,8 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
                 x["mandate"] = _carry_mandate(o or {}, x["mandate"], now)
             if o:                                          # same post, new words (an edit, a teammate's re-verification)
                 x["first"] = o.get("first") or now
+                if o.get("route_failed"):                  # 12-23 night: a door that failed stays known as failed
+                    x["route_failed"] = o["route_failed"]
             d["profiles"][x["id"]] = x
             n += 1
         for k, o in list(d["profiles"].items()):           # old ones leave the register (their matches stay)
@@ -1455,7 +1457,40 @@ def door(p, leads=None):
     if rc.get("state") == "discovered" and rc.get("channel") == "email" and "@" in det and " " not in det \
             and rc.get("off_board_ok") is True:
         return "email", det, "address printed on their own site"
+    if rc.get("state") == "discovered" and rc.get("channel") == "form" and det.startswith(("http://", "https://")) \
+            and rc.get("off_board_ok") is True and not _opted(det) and "form" not in (p.get("route_failed") or {}):
+        # 12-23 night (owner pt 1: "universal contact routing for both customers and providers ... every appropriate channel
+        # that Kino ... can genuinely execute"): the business's own public enquiry form, found by his research - he fills it
+        # himself (kino_form: once, no CAPTCHA, only his own details)
+        return "form", det, "the public enquiry form on their own site"
     return None
+
+
+def route_failed(mid, channel, contact, why, now=None, path=None):
+    """12-23 night (owner pt 2: "automatic alternative-channel selection when a contact route fails, without duplicate
+    outreach"): the door he tried did not take his message (a CAPTCHA, no form, an error) -> it is recorded as failed on that
+    person / business, and the match goes back to the offer round, which picks the next permitted channel by itself.
+    Only when NOTHING reached them: once a message went out, one conversation - no second channel. -> True if re-opened"""
+    now = now or time.time()
+    res = {"ok": False}
+
+    def f(d):
+        m = d["matches"].get(mid)
+        if not m or m.get("sent") or m.get("replied"):
+            return
+        pk = m.get("supply") if m.get("to") == "provider" else m.get("demand")
+        p = d["profiles"].get(pk)
+        if not p:
+            return
+        p.setdefault("route_failed", {})[channel] = {"why": str(why or "")[:200], "contact": str(contact or "")[:300], "t": now}
+        m.update({"offered": None, "agenda": "", "agenda_status": None, "channel": None, "contact": None, "to": None,
+                  "skip": "the %s route failed (%s) - next permitted channel" % (channel, str(why or "")[:80]),
+                  "skip_final": False, "checked": 0, "cancelled": None, "route_retry": int(m.get("route_retry") or 0) + 1})
+        res["ok"] = True
+    _mut(f, path)
+    if res["ok"]:
+        _log("ROUTE FAILED %s via %s (%s) - back to the offer round" % (mid, channel, str(why or "")[:80]))
+    return res["ok"]
 
 
 def _opp_id(url):

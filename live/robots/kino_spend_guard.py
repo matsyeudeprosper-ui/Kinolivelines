@@ -178,6 +178,12 @@ def lane_of(src="", tag="", job="", member=False):
     if src.startswith("kino_suppliers:_sup_ask_live"):
         return "leads"             # 2026-12-23 b (owner pt 6): checking a provider FOR a request in progress = in-progress
                                    # commercial work, same share as _ask_live below (never the 0.5 USD registry part)
+    if src.startswith("kino_coordination:_ask_urgent"):
+        return "leads"             # 2026-12-23 night (owner pt 5): his decision on a teammate's message / a live deal - never
+                                   # refused because background scans spent the commerce part (3 Bridge messages retried 4x)
+    if src.startswith("kino_form:"):
+        return "leads"             # 2026-12-23 night (owner: "Approved ... contact-form sending"): filling one business's enquiry
+                                   # form for a request in progress = sending an offer, same share as answering leads
     if src.startswith("kino_match:_ask_live"):
         return "leads"             # 2026-12-23 dispatcher (owner pt 7: "do not allow the remaining budget threshold to freeze
                                    # genuine commercial opportunities already in progress. Reserve sufficient capacity for

@@ -37,13 +37,13 @@ p = {"id": "s1", "src": "registry", "url": "supplier:salon.test", "approach": IN
 b = KR.best(p)
 check("best: email is chosen over a form nobody can send", b and b[0] == "email" and b[1] == "hello@salon.test")
 miss = dict(KR.missing(p))
-check("missing: the form says nobody/no path can send it", "form" in miss and miss["form"])
 check("missing: phone is closed (no send path)", "phone" in miss)
 q = dict(p, contacts=[])
-check("only a form, nobody can send -> no door", KR.best(q) is None)
-KR.TEAM_OPEN = {"contact_form": ["mate"]}
-check("a teammate declares contact_form but Kino has no send path -> still closed (never sent as an email)",
-      KR.best(q) is None and "no send path" in dict(KR.missing(q))["form"])
+# 12-23 night (owner: "Approved ... contact-form sending"): a form is now his own channel (kino_form)
+bq = KR.best(q)
+check("only a form -> Kino sends it himself now (form channel, the form url)", bq and bq[0] == "form" and "salon.test/contact" in bq[1])
+check("a form that failed before is skipped (owner pt 2: the next channel)",
+      KR.best(dict(q, route_failed={"form": {"why": "captcha", "contact": bq[1]}})) is None)
 KR.TEAM_OPEN = {}
 r = dict(p, contact={"channel": "facebook_page", "url": "https://www.facebook.com/salontest", "detail": ""}, contacts=[])
 check("fb page closed while no teammate declares it", KR.best(r) is None)
