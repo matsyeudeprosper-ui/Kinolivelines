@@ -2437,8 +2437,8 @@ def hunt_round(now, path=None, ask=None, search=None, add=None, leads=None):
         import kino_web as KW
         search = KW.search
     if add is None:
-        import kino_suppliers as KSu
-        add = KSu.add
+        import importlib, kino_suppliers as KSu
+        add = importlib.reload(KSu).add    # 12-23: registry rules (a platform page = its own provider) without a restart
     done = []
     for p in cand[:min(HUNT_PER_ROUND, HUNT_PER_DAY - hunted_today)]:
         r = p.get("read") or {}

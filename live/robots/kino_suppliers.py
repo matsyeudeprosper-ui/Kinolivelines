@@ -106,6 +106,16 @@ def sid(rec):
     return base[:80]
 
 
+def _path(u):
+    """'/a/b' of a page inside a site, '' for its home page"""
+    try:
+        u = str(u or "")
+        seg = [x for x in urllib.parse.urlparse(u if "://" in u else "https://" + u).path.lower().split("/") if x]
+        return ("/" + "/".join(seg))[:60] if seg else ""
+    except Exception:
+        return ""
+
+
 def add(rec, by="kino", now=None, path=None):
     """a candidate (from a partner file or Kino himself) -> registry; known ids keep their verified facts"""
     now = now or time.time()
@@ -114,7 +124,15 @@ def add(rec, by="kino", now=None, path=None):
         return None
 
     def f(d):
+        nonlocal i
         s = d["suppliers"].get(i)
+        # 12-23 dispatcher (owner pt 2: recruit providers): a host whose record is a page INSIDE it (a booking platform, a
+        # directory, a social page) holds many providers - another page there is another provider, not 'already known'.
+        # A host whose record is its home page is one business's own site: its other pages stay that business.
+        w = str(rec.get("website") or "")
+        if s and _path(s.get("website")) and _path(w) and _path(w) != _path(s.get("website")):
+            i = (i + _path(w))[:80]
+            s = d["suppliers"].get(i)
         claim = {k: rec.get(k) for k in ("name", "website", "services", "coverage", "programme", "terms_url", "contact",
                                          "availability", "quality_evidence", "lead_id", "notes") if rec.get(k)}
         if s:
