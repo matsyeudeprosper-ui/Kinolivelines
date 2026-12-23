@@ -502,6 +502,7 @@ def privacy_round(now, ask=None, path=None, post=None, pending_only=False):
 ROUTES = ("self", "team", "external", "none")
 MODELS = ("own_work", "matchmaking", "referral", "managed", "mandate", "none")
 ROUTE_BATCH = 6
+ROUTE_TIGHT_AGE_S = 24 * 3600     # 12-23 b: with the share tight, requests younger than this are still routed (1 batch)
 ROUTE_PER_ROUND = 4              # model calls a round
 OWN_PER_ROUND = 6                # requests turned into his own work per round
 OWN_RECHECK_S = 2 * 3600         # his own job waiting for a permitted door is looked at again (a door may have appeared)
@@ -636,7 +637,12 @@ def route_round(now, ask=None, path=None, opps=None, know=None, pending_only=Fal
         else:
             rest.append(p)
     if pending_only:                                   # the day share is tight: people already in play first
-        rest = [p for p in rest if p["id"] in busy or p.get("asked")]
+        # 12-23 b (live check after 8afc8cb9: 8 real requests waited 11 h unrouted, several aged out of the hot lane):
+        # deciding who delivers is the first step to ANY contact - one batch of recent requests a round still goes
+        # (one small call; the dollar ceiling and the background model pause are unchanged)
+        _fresh = [p for p in rest if p["id"] not in busy and not p.get("asked")
+                  and now - float(p.get("first") or 0) < ROUTE_TIGHT_AGE_S][:ROUTE_BATCH]
+        rest = [p for p in rest if p["id"] in busy or p.get("asked")] + _fresh
     if rest and not (path and ask is None):            # a test store never calls the real model
         know = know if know is not None else _route_know()
         own_open = sum(1 for o in (opps or {}).values() if o.get("status") in ("lead_act", "applied", "answered", "won")

@@ -172,6 +172,16 @@ check("qualification accuracy: one of two qualified dropped later -> 0.5", b["qu
 check("a channel with qualified but no outcome yet -> accuracy kept honest", C["mastodon"]["qualification_accuracy"] == 1.0
       and C["mastodon"]["contacted"] == 0)
 
+# ---- live finding after 8afc8cb9: with the share tight, recent requests are still routed (one batch), old ones wait
+d = book(prof(30, route={}, first=now - 3600, read={"service": "x"}), prof(31, route={}, first=now - 3 * 86400, read={"service": "y"}))
+asked_r = []
+def ask_r(sys_, user):
+    asked_r.append(user)
+    return {"items": [{"n": n, "route": "external", "model": "referral", "why": "x"} for n in range(1, user.count("\n\n") + 2)]}
+rr = M.route_round(now, ask=ask_r, path=S, opps={}, know="x", pending_only=True)
+check("share tight: a request from the last hour is still routed", "p30" in rr)
+check("share tight: a 3-day-old one waits for room", "p31" not in rr)
+
 # ---- kino_online.when: platform times
 import kino_online as KO
 check("platform time: ISO with Z", abs(KO.when("2026-12-23T02:00:00.000Z") - 1797991200.0) < 1)
