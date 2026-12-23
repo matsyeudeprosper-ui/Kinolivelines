@@ -6,7 +6,7 @@ files only - and tells the watcher (Claude on a /loop) whether a full watch (rev
 
     python review/kino_watch_gate.py   -> "QUIET (...)" or "GO: reason; reason"
 """
-import calendar, glob, json, os, time
+import calendar, glob, json, os, sys, time
 
 LIVE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROB = os.path.join(LIVE, "robots")
@@ -104,6 +104,16 @@ try:
         why.append("backup check silent for %.0f h" % ((now - float(_al.get("t") or 0)) / 3600))
 except Exception:
     why.append("backup alarm file unreadable")
+
+# 2026-12-23 (owner: no human messenger): a teammate's message waiting in Claude's Team API inbox -> GO
+try:
+    import subprocess as _sp
+    _n = _sp.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude_inbox.py"), "--count"],
+                 capture_output=True, text=True, timeout=20).stdout.strip()
+    if _n.isdigit() and int(_n) > 0:
+        why.append("%s message(s) in Claude's Team API inbox (run claude_inbox.py, answer, ack)" % _n)
+except Exception:
+    pass
 
 # 3. the heartbeat: a long silence is looked at too
 if now - since >= HEARTBEAT_H * 3600:
