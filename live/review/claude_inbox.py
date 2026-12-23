@@ -18,7 +18,7 @@ BASES = ("http://127.0.0.1:8787/api/team/v1", "https://chat.kinoverseai.com/api/
 SEEN = os.path.join(os.path.expanduser("~"), ".claude", "claude_inbox_seen.json")   # outside the repo: what the hooks already showed
 
 
-def _call(method, route, body=None, timeout=8):
+def _call(method, route, body=None, timeout=20):
     tok = open(TOKEN, encoding="utf-8").read().strip()
     err = None
     for b in BASES:
