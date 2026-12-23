@@ -3191,14 +3191,16 @@ def _team_types():
         try:
             import kino_delegate as DL, kino_coordination as KCo
             caps = DL.capabilities(KCo._bridge())
-            _TT["s"] = "; ".join("%s: %s" % (a, ", ".join(t["type"] for t in c.get("task_types") or []))
-                                 for a, c in sorted(caps.items()) if a not in (DL.ME,) + tuple(DL.CHAT_NOT) and not c.get("why_not"))
+            # 12-23 (owner pt 3: "every version of Kino's reasoning, including quick replies, must know what Muse and Dot can
+            # do"): the SAME team text his chat carries - types, their skills, what the owner says (Muse's logged-in sites)
+            # and the habit of checking the team before saying he cannot - not the bare type names
+            _TT["s"] = DL.team_line(caps, skills=False)      # compact: every job step carries it
             # 12-19 (owner: Kino knows when a teammate is off and how much it can still take, so he plans)
             _off = ["%s (%s)" % (a, c["why_not"][:90]) for a, c in sorted(caps.items())
                     if a not in (DL.ME,) + tuple(DL.CHAT_NOT) and c.get("why_not")]
             _low = ["%s %d left today" % (a, c["capacity"]["left_today"]) for a, c in sorted(caps.items())
                     if not c.get("why_not") and (c.get("capacity") or {}).get("left_today") is not None and a != DL.ME]
-            _TT["s"] += ("; NOT NOW: " + "; ".join(_off) if _off else "") + ("; capacity: " + ", ".join(_low) if _low else "")
+            _TT["s"] += ("\nNOT NOW: " + "; ".join(_off) if _off else "") + ("\ncapacity: " + ", ".join(_low) if _low else "")
         except Exception:
             pass
         _TT["t"] = time.time()
@@ -3228,11 +3230,11 @@ def team_block(m):
         L.append("  - %s: %s" % (x["type"], x["why"]))
     _tl = _team_types()
     if not L:
-        if not _tl or float((m.get("depth") or {}).get("c") or 0) < 0.3:
+        if not _tl:            # 12-23 (owner pt 3): no depth gate - a quick job is exactly where "I cannot" was said
             return ""
-        return ("YOUR TEAM (Muse, Dot - their work costs you nothing; a part they can do well goes to them first: \"team\"): " + _tl)
+        return ("YOUR TEAM (their work costs you nothing; a part they can do well goes to them first: \"team\"):\n" + _tl)
     if _tl:
-        L.append("  YOUR TEAM: " + _tl)
+        L.append("  YOUR TEAM:\n" + _tl)
     return ("TEAM (parts Muse/Dot do for this job - check each against what was agreed before you give it; a file is "
             "theirs until you checked it):\n" + "\n".join(L))
 

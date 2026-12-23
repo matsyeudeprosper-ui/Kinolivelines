@@ -17,6 +17,7 @@ _W.ask_text = lambda *a, **k: ""
 sys.modules["robot_warm"] = _W
 
 import kino_match as M
+M.STORE = os.path.join(tempfile.mkdtemp(), "never_live.json")   # 12-23: a call that forgets its path must never reach the live store
 import kino_friends as KF
 import kino_online as KO
 

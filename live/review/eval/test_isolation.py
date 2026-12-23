@@ -91,6 +91,7 @@ def ses():
     o = KM.session_open()
     res["o"], res["block"], res["ids"] = o, KM.block(), KM.session_ids()
     res["foreign"] = [KM.foreign(m["id"]) for m in MS]
+    KM.sit_release()          # as the desk does when a sitting ends (12-11: claims are per job; kino_work frees them at once)
     KM.session_close()
     res["after"] = [KM.foreign(m["id"]) for m in MS]
 KM._TURN.update(o=None, n=0)

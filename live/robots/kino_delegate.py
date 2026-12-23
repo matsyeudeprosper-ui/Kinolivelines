@@ -955,7 +955,7 @@ TEAM_HABIT = ("Your team is yours to use (owner 12-22): before you say you canno
               "a picture, a comparison. You decide and you answer for the result.")
 
 
-def team_line(caps):
+def team_line(caps, skills=True):
     """the stable text his chat prompt carries: who can do what for a person (types + what they say, no load or times that
     change every hour - the cached prompt is re-written only when a document really changes)"""
     L = []
@@ -965,7 +965,7 @@ def team_line(caps):
         ts = ", ".join(t["type"] for t in c["task_types"])
         if ts:
             L.append("- %s: %s" % (a, ts))
-        for x in c.get("extra") or []:       # 12-19 (owner screenshot: a t-shirt + mug mockup became his own flat drawing -
+        for x in (c.get("extra") or []) if skills else []:       # 12-19 (owner screenshot: a t-shirt + mug mockup became his own flat drawing -
             if x["what"]:                    # bare type names did not say a teammate makes photo-real mockups)
                 L.append("    %s: %s" % (x["skill"], x["what"]))
         if ts and OWNER_SAYS.get(a):

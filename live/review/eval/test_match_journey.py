@@ -3,6 +3,7 @@ never the live books"""
 import os, sys, tempfile, time, json
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
 import kino_match as M, kino_agenda as KA, kino_income as KI, kino_register as KR, kino_brokerage as KB
+M.STORE = os.path.join(tempfile.mkdtemp(), "never_live.json")   # 12-23: a call that forgets its path must never reach the live store
 ok = fail = 0
 def check(name, cond):
     global ok, fail

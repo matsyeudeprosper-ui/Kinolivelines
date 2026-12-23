@@ -18,6 +18,12 @@ except Exception as e:
 if a.json:
     print(json.dumps(f, ensure_ascii=False, indent=1))
     sys.exit(0)
+pe = (f.get("matchmaking") or {}).get("people") or {}
+if pe:                                            # 12-23 (owner pt 7): people and money first, match pairs last
+    print("Matchmaking people: contacted %d | replied %d | introduced %d | booked %d | paid %d | earned %s"
+          % (pe["contacted"], pe["responded"], pe["introduced"], pe["booked"], pe["paid"], pe["earned"] or "nothing yet"))
+    print("  in play: %d customers, %d providers (potential pairs: %d)" % (pe["customers_in_play"], pe["providers_in_play"],
+                                                                        pe["potential_pairs"]))
 pct = lambda x: "-" if x is None else "%d%%" % round(100 * x)
 print("People in a sale (last %d days): %d | they wrote back: %d | quoted: %d | agreed: %d | paid: %d | repeat: %d | said no: %d"
       % (a.days, f["people"], f["conversations"], f["quoted"], f["agreed"], f["paid"], f["repeat"], f["declined"]))

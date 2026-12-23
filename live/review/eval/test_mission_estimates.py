@@ -63,6 +63,7 @@ READ = {"WEATHER": {"kind": "quick", "complexity": 0.5, "deps": 0, "verify": "li
         "SITE": {"kind": "website", "complexity": 0.5, "deps": 0, "verify": "strict"},
         "BRIDGE": {"kind": "integration", "complexity": 1.0, "deps": 2, "verify": "strict"},
         "FRIDAY": {"kind": "research", "complexity": 0.5, "deps": 1, "verify": "normal", "deadline_h": 30},
+        "DAYLONG": {"kind": "quick", "complexity": 0.5, "deps": 0, "verify": "light", "deadline_h": 72},
         "RUSH": {"kind": "creative", "complexity": 0.5, "deps": 0, "verify": "normal", "urgent": True}}
 
 
@@ -119,9 +120,9 @@ a = KM.admit("kctest991", "c1", "WEATHER in Lyon today", judge=J0, goodwill=GW, 
 ok(not a["ok"] and a["mid"] is None and not KM._load()["missions"], "mode on, it does not fit: NO job is opened")
 o = a.get("offer") or {}
 ok(o.get("later_by") and o["later_by"] > now + 86400, "a later time it fits is offered (%s)" % (o.get("later_by") and KM._hhmm(o["later_by"])))
-ok(0.2 <= o.get("first_part", 0) < 1, "and a smaller first delivery (%.0f %%)" % (100 * o.get("first_part", 0)))
+# 12-23: quick jobs default to 4 h now - under a fifth of it fits, and a part that small is never offered as a "first delivery"
+ok(o.get("first_part") == 0.0 and "smaller first delivery" not in a["why"], "4 h: too little fits -> no first part offered")
 ok(FB and "fits if it is ready by" in FB[-1][1] and "never say yes to the original time" in FB[-1][1], "his journal holds the facts of the counter-offer")
-ok("no work room for it in time" in a["why"] and "smaller first delivery" in a["why"], "the reply rewrite gets them too (admit's why)")
 ok(not G.mission_status(), "nothing reserved")
 a2 = KM.admit("kctest991", "c1", "WEATHER in Lyon today", judge=J0, goodwill=GW, ask=brain)
 m2 = KM.get(a2.get("mid")) if a2.get("ok") else {}
@@ -245,6 +246,19 @@ ok(FB and "never say yes to the original time" in FB[-1][1], "and he has the cou
 print("6. the desk sees owed work no job carries")
 import kino_work as KW
 ow = KW.owed_words()
-ok("WEATHER report for the market" in ow and "check the owner's thing" in ow, "owed: the refused one and the owner's own")
+# 12-15 (First Cash audit): a TEST account's promise is not his owed work (one stale list restarted 104 empty sittings)
+ok("check the owner's thing" in ow and "WEATHER report for the market" not in ow, "owed: the owner's own; a test account's is not")
+import kino_state as KSt
+_itu = KSt.is_test_uid
+KSt.is_test_uid = lambda u: False                 # the same refused word, as if a real person's
+ow2 = KW.owed_words()
+KSt.is_test_uid = _itu
+ok("WEATHER report for the market" in ow2, "a real person's refused one stays owed at the desk")
 ok("put the new prices online with the loyalty card" not in ow, "a promise a job carries is the missions lane's")
+print("3b. a part that fits is offered (a 3-day job)")
+setup("on", 0.5)
+ad = KM.admit("kctest991", "c1", "DAYLONG weather report for the week", judge=J0, goodwill=GW, ask=brain)
+od = ad.get("offer") or {}
+ok(not ad["ok"] and 0.2 <= od.get("first_part", 0) < 1, "3 days: a smaller first delivery is offered (%.0f %%)" % (100 * od.get("first_part", 0)))
+ok("no work room for it in time" in ad["why"] and "smaller first delivery" in ad["why"], "the reply rewrite gets them too (admit's why)")
 print("MISSION ESTIMATES: OK (%d checks)" % OK[0])

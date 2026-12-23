@@ -372,14 +372,18 @@ PRIV_SYS = (
 PRIV_PER_ROUND = 3                 # model calls a round for the profiles read before the check existed
 
 
-def privacy_round(now, ask=None, path=None, post=None):
+def privacy_round(now, ask=None, path=None, post=None, pending_only=False):
     """open profiles not checked yet -> his privacy judgement (moving ones first). Refused -> out of matching, and a
-    research request already sent for it is withdrawn. -> number judged"""
+    research request already sent for it is withdrawn. -> number judged.
+    pending_only (12-23 owner pt 5: the protected share is for business already moving): only people in a live match or a
+    research request are checked; the background pass over everyone else waits until the share has room again."""
     if path and ask is None:
         return 0                           # a test store never calls the real model
     d = load(path)
-    todo = sorted([p for p in d["profiles"].values() if p.get("state") == "open" and p.get("privacy") not in ("ok", "refuse")],
-                  key=lambda p: (not p.get("asked"), not p.get("matched_at"), p.get("side") != "demand",
+    busy = {x for m in d["matches"].values() if not m.get("cancelled") for x in (m.get("demand"), m.get("supply"))}
+    todo = sorted([p for p in d["profiles"].values() if p.get("state") == "open" and p.get("privacy") not in ("ok", "refuse")
+                   and (not pending_only or p["id"] in busy or p.get("asked"))],
+                  key=lambda p: (not p.get("asked"), p["id"] not in busy, not p.get("matched_at"), p.get("side") != "demand",
                                  -float(p.get("posted") or p.get("found") or 0)))[:PRIV_PER_ROUND * READ_BATCH * 2]
     done = 0
     for i in range(0, len(todo), READ_BATCH * 2):
@@ -590,7 +594,7 @@ def match_round(now, ask=None, path=None):
 
 
 # --------------------------------------------------------------------------------------------- eligibility (owner pt 4)
-FINAL = ("expired", "already solved", "closed", "no longer open", "contact not welcome", "not a genuine buyer",
+FINAL = ("privacy refused", "expired", "already solved", "closed", "no longer open", "contact not welcome", "not a genuine buyer",
          "no longer in his records", "no longer verified")
 
 
@@ -599,6 +603,19 @@ def eligible(p, leads=None, now=None, sup=None):
     bypasses the existing eligibility and permission checks"): -> (True|False|None, why). None = his context check of the
     request has not been made yet (it is made before anything goes out). For a request the SAME classify() as every lead
     decides - the only thing waived is "nothing HE sells fits", which is exactly what matchmaking is for."""
+    # 12-23 (owner pt 2: "send_block() calls eligible(), but eligible() does not check the new privacy verdict"): the privacy
+    # verdict is part of eligibility for EVERY caller - offer, reconcile, the send gate, first-comment rights. Refused = final;
+    # never checked = not yet (None), so nothing leaves for it until his check has been made. A hard no (closed, expired,
+    # gone) still says why first.
+    if p.get("privacy") == "refuse" or p.get("state") == "refused_privacy":
+        return False, "privacy refused: %s" % str(p.get("privacy_why") or "")[:120]
+    ok, why = _eligible(p, leads, now, sup)
+    if ok is True and p.get("privacy") != "ok":
+        return None, "privacy not checked yet"
+    return ok, why
+
+
+def _eligible(p, leads=None, now=None, sup=None):
     now = now or time.time()
     if p.get("closed"):
         return False, "closed: %s" % str((p["closed"] or {}).get("why") or "")[:120]
@@ -829,6 +846,8 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
             return False                                   # 12-23 (owner pt 6): both sides checked before any offer
         if not m.get("skip"):
             return True
+        if m.get("alt_of"):          # 12-23 (owner pt 1): an alternative comes back only when the introduction it stood behind ended
+            return bool((d["matches"].get(m["alt_of"]) or {}).get("cancelled"))
         # owner pt 3: no skip is forever unless its reason is final - a new door or new evidence makes it eligible again
         return not m.get("skip_final") and now - float(m.get("checked") or 0) >= DOOR_RECHECK_S
     cand = [m for m in d["matches"].values() if ready(m)]
@@ -872,6 +891,15 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
         t, (ch, contact, dnote) = target
         other = sup if t is dem else dem
         ex = (opps or {}).get(_opp_id(t["url"]))
+        # 12-23 (owner pt 1: three queued offers for the same WordPress customer, one per provider, in three rounds): one
+        # person = one conversation. The match store itself knows who he already approached, so another provider for them
+        # is an ALTERNATIVE on that one item - never a second outreach (independent of reading the agenda file)
+        prior = _approached(d["matches"], t, m["id"])
+        if prior:
+            upd[m["id"]] = {"skip": "already on his agenda", "skip_final": True, "agenda": prior.get("agenda") or _opp_id(t["url"]),
+                            "alt_of": prior["id"], "checked": now}
+            attach.append((prior.get("agenda") or _opp_id(t["url"]), m, other))
+            continue
         if (ex is not None and str((ex or {}).get("status") or "") not in SELF_BLOCKED) or _opp_id(t["url"]) in taken:
             # he already has this person on his agenda: the new match is attached to that item, never a second one
             upd[m["id"]] = {"skip": "already on his agenda", "skip_final": True, "agenda": _opp_id(t["url"]), "checked": now}
@@ -912,7 +940,7 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
         if to_income is None and os.path.exists(HOLD_FLAG):
             _hold(oid)
         x = {"offered": now, "agenda": oid, "agenda_status": st, "to": "customer" if t is dem else "provider", "channel": ch,
-             "contact": str(contact or "")[:200], "skip": None, "skip_final": None}
+             "contact": str(contact or "")[:200], "skip": None, "skip_final": None, "alt_of": None}
         upd[m["id"]] = x
         m.update(x)                                     # counted at once by offer_room
         opps = dict(opps or {})                         # a copy: the caller's dict is never changed
@@ -932,6 +960,16 @@ def offer_round(now, path=None, leads=None, to_income=None, opps=None, ctx_brain
     if need_ctx:
         check_requests(need_ctx, leads, now, ctx_brain, context, save=live_leads)
     return done
+
+
+def _approached(matches, t, mid=None):
+    """the live (offered, not cancelled) match through which he already approaches person t, or None"""
+    for x in matches.values():
+        if x.get("id") == mid or not x.get("offered") or x.get("cancelled") or x.get("alt_of"):
+            continue
+        if (x.get("to") == "customer" and x.get("demand") == t.get("id")) or (x.get("to") == "provider" and x.get("supply") == t.get("id")):
+            return x
+    return None
 
 
 def _hold(oid):
@@ -1283,7 +1321,7 @@ def send_block(url=None, addr=None, now=None, path=None, leads=None):
     if leads is None:
         import kino_demand as KD
         leads = KD._j(None).get("leads") or {}
-    why = ""
+    why = live_why = ""
     for m, t in rel:
         if m.get("cancelled"):
             why = why or "this matchmaking offer was cancelled (%s)" % str((m["cancelled"] or {}).get("why") or "")[:100]
@@ -1296,8 +1334,8 @@ def send_block(url=None, addr=None, now=None, path=None, leads=None):
                 break
         if not bad:
             return ""                                      # one standing, eligible offer is enough
-        why = why or bad
-    return why
+        live_why = live_why or bad
+    return live_why or why                                 # 12-23: the standing offer's reason says more than an old one's
 
 
 def requalify(now, path=None, opps=None, cancel=None):
@@ -1373,9 +1411,17 @@ def reconcile(now, path=None, opps=None, leads=None, cancel=None, ctx_brain=None
     out, need_ctx = [], []
     for m in d["matches"].values():
         o = (opps or {}).get(m.get("agenda") or "") or {}
+        st = str(o.get("status") or "")
+        if m.get("offered") and not m.get("cancelled"):
+            # 12-23 (owner pt 2): offers queued - or already sent - before the privacy check existed never bypass it
+            pv = next(((sd, sd.get("privacy_why")) for sd in (P.get(m["demand"]), P.get(m["supply"]))
+                       if sd and (sd.get("privacy") == "refuse" or sd.get("state") == "refused_privacy")), None)
+            if pv:
+                out.append((m["id"], m.get("agenda"), "no longer eligible (%s): privacy refused: %s" % (
+                    pv[0].get("side"), str(pv[1] or "")[:120]), st in ("lead_act", "lead_hold_match")))
+                continue
         if not m.get("offered") or m.get("sent") or m.get("pursued") or m.get("cancelled"):
             continue
-        st = str(o.get("status") or "")
         why = None
         if m.get("to") == "provider" and m.get("channel") != "email":
             why = "public pitch to a stranger provider (not allowed)"
@@ -1383,7 +1429,7 @@ def reconcile(now, path=None, opps=None, leads=None, cancel=None, ctx_brain=None
             for side in (P.get(m["demand"]), P.get(m["supply"])):
                 if side:
                     ok, w = eligible(side, leads, now)
-                    if ok is None and side not in need_ctx and len(need_ctx) < CTX_PER_ROUND:
+                    if ok is None and side.get("privacy") == "ok" and side not in need_ctx and len(need_ctx) < CTX_PER_ROUND:
                         need_ctx.append(side)          # queued before his check existed: checked now, judged next round
                     if ok is False:
                         why = "no longer eligible (%s): %s" % (side.get("side"), w)
@@ -1551,6 +1597,48 @@ def scoreboard(path=None, now=None):
             "calls_today": int(d["calls"].get(_day(now)) or 0)}
 
 
+
+
+def _person(p):
+    """one key per real person / business (several posts or profiles of theirs = one)"""
+    return str((p or {}).get("who") or (p or {}).get("url") or (p or {}).get("id") or "").strip().lower()
+
+
+def people(path=None, deals=None, now=None):
+    """2026-12-23 (owner pt 7: "stop measuring progress primarily through increasing match counts"): the journey in PEOPLE.
+    contacted = got a message from him; responded = wrote back; introduced = put in touch through a deal (referred);
+    booked = said yes to a plan or a verified result; earned = money actually received. Pairs are shown last, as potential."""
+    d = load(path)
+    P, Mx = d["profiles"], list(d["matches"].values())
+    who = lambda m: P.get(m["demand"] if m.get("to") == "customer" else m["supply"])
+    live = [m for m in Mx if m.get("offered") and not m.get("cancelled")]
+    sent = [m for m in Mx if m.get("sent") or m.get("pursued")]
+    if deals is None and not path:                     # a test store never reads the live deal book
+        try:
+            deals = __import__("kino_brokerage").load()["deals"]
+        except Exception:
+            deals = {}
+    D = [x for x in (deals or {}).values() if x.get("status") != "void"]
+    earned = {}
+    for x in (deals or {}).values():
+        for st_ in ((x.get("steps") or {}).get("settlements") or []):
+            try:
+                c = str(st_.get("currency") or "?").upper()[:3]
+                earned[c] = round(earned.get(c, 0) + float(st_.get("amount") or 0), 2)
+            except Exception:
+                pass
+    key = lambda x: str(x.get("buyer") or x.get("lead") or x.get("id")).strip().lower()
+    return {"customers_in_play": len({_person(P.get(m["demand"])) for m in live if P.get(m["demand"])}),
+            "providers_in_play": len({_person(P.get(m["supply"])) for m in live if P.get(m["supply"])}),
+            "contacted": len({_person(who(m)) for m in sent if who(m)}),
+            "responded": len({_person(who(m)) for m in sent if m.get("replied") and who(m)}),
+            "introduced": len({key(x) for x in D if "referred" in (x.get("steps") or {})}),
+            "booked": len({key(x) for x in D if {"buyer_agreed", "result_verified"} & set(x.get("steps") or {})}),
+            "paid": len({key(x) for x in D if (x.get("steps") or {}).get("settlements")}),
+            "earned": earned,
+            "potential_pairs": len(Mx)}
+
+
 def publish(bridge=None, path=None, now=None):
     """the scoreboard + open matches (business facts, public post links) -> radar/kino-matches.json for Dot's review"""
     import kino_coordination as KCo
@@ -1707,7 +1795,9 @@ def round_(now=None, ask=None, path=None):
     R = {}
     with _st().xlock("kino_match_round", 900):
         R["new"] = intake(now, path=path)
-        R["privacy"] = privacy_round(now, ask, path)           # 12-23 (owner pt 6): before anything goes out
+        _tight = bool(path is None and ask is None and _share_tight())
+        # 12-23 (owner pt 6): before anything goes out; (pt 5) with the share tight, only people in business already moving
+        R["privacy"] = privacy_round(now, ask, path, pending_only=_tight)
         # 12-23 (owner: "prioritise actionable communications over discovering additional profiles when qualified
         # opportunities are already waiting"): matches already found are checked and put on his agenda FIRST, then the
         # provider search for real requests, and only then reading / matching new profiles
@@ -1719,7 +1809,7 @@ def round_(now=None, ask=None, path=None):
         R["answers"] = answers_round(now, path, ask)          # teammates' research comes back first (owner pt 8)
         # 12-23 (owner pt 5: "prioritise active commercial opportunities"): the last part of matchmaking's day share is kept
         # for the opportunities already moving (research answers, provider search, offers); new profiles wait for tomorrow
-        if path is None and ask is None and _share_tight():
+        if _tight or (path is None and ask is None and _share_tight()):
             R["read"], R["matched"] = 0, 0
             _log("NEW PROFILES WAIT: matchmaking's day share is %s - the rest is kept for opportunities already moving"
                  % _share_tight())
@@ -1804,6 +1894,7 @@ def wake(now=None, path=None, run=None):
             _log("WAKE %s -> %s" % (why, R))
             try:
                 fn = funnel(now)
+                _log("PEOPLE %s" % fn.get("people"))
                 _log("FUNNEL bottleneck %s; waiting %s" % (fn["bottleneck"], {k[:12]: v["waiting"] for k, v in fn["stages"].items()}))
             except Exception as e:
                 _log("funnel: %s" % str(e)[:150])
@@ -1928,7 +2019,8 @@ def funnel(now=None, path=None, opps=None, deals=None, costs=None):
             costs = {k: round(v, 2) for k, v in s_.items() if k.startswith("demand") or k == "leads"}
         except Exception:
             pass
-    out = {"t": now, "stages": st, "bottleneck": rank[0][1] if rank else "", "rank": [k for _, k in rank[:4]],
+    out = {"t": now, "people": people(path, deals, now),                # 12-23 (owner pt 7): the headline is people + money
+           "stages": st, "bottleneck": rank[0][1] if rank else "", "rank": [k for _, k in rank[:4]],
            "scoreboard": scoreboard(path, now), "cost_usd_24h": costs,
            "wake": {"alive": loop_alive(now)} if not path else {}}
     if not path:

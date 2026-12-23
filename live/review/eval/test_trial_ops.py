@@ -87,27 +87,30 @@ print("1. agenda: professional items on the jobs lane")
 ok(all(KW.agenda_lane(k) == "jobs" for k in ("customer", "owed", "money", "deadline", "follow", "apply", "bounty")),
    "customer / owed / money / deadline / follow / apply / bounty -> jobs lane")
 ok(KW.agenda_lane("strategy") == "desk" and KW.agenda_lane("owner") == "desk", "strategy / owner stay on the desk lane")
-ok(G.lane_of("kino_work:desk", "", job=KW.agenda_job({"agenda_key": "lead:x", "agenda_kind": "customer"})) == "jobs",
+ok(G.lane_of("kino_work:desk", "", job=KW.agenda_job({"agenda_key": "c:client-x", "agenda_kind": "customer"})) == "jobs",
    "a customer session's model calls are booked to the jobs lane")
+# 12-18: answering a LEAD has its own protected share (leads_usd_day), apart from work for clients
+ok(G.lane_of("kino_work:desk", "", job=KW.agenda_job({"agenda_key": "lead:x", "agenda_kind": "customer"})) == "leads",
+   "answering a lead is booked to the leads lane")
 ok(KW.agenda_job({"agenda_key": "s:x", "agenda_kind": "strategy"}) == "" and KW.agenda_job({"agenda_kind": "customer"}) == "",
    "a strategy session (or no agenda item) keeps the desk booking")
 ok("agenda_job(rec)" in inspect.getsource(KW.session), "session() sets the job tag from the agenda item")
 ROWS = [{"act": "work", "key": "strat:kctest", "kind": "strategy", "what": "my review", "sig": "a"},
         {"act": "work", "key": "lead:kctest", "kind": "customer", "what": "a synthetic lead", "sig": "b"}]
-SHUT = {"jobs": False, "desk": True}
+SHUT = {"jobs": False, "leads": False, "desk": True}
 _c0, _w0, _r0 = G.closed, G.work_room, KW._agenda_rows
 G.closed = lambda lane, payer="plan": SHUT.get(lane, False)
 G.work_room = lambda: {"usd": 5.0, "steps": 100, "back_s": 0}
 KW._agenda_rows = lambda now: list(ROWS)
 noon = time.mktime(time.strptime("2026-12-09 12:00", "%Y-%m-%d %H:%M")) - time.timezone
 p = KW.agenda_pick(noon, d={"sessions": []})
-ok(p and p["agenda_key"] == "lead:kctest" and p["lane"] == "jobs" and p["agenda_kind"] == "customer",
-   "desk room used up: the optional item is skipped, the customer item still goes (jobs lane)")
-SHUT.update(jobs=True, desk=False)
+ok(p and p["agenda_key"] == "lead:kctest" and p["lane"] == "leads" and p["agenda_kind"] == "customer",
+   "desk room used up: the optional item is skipped, the customer item still goes (a lead: its own leads lane, 12-18)")
+SHUT.update(jobs=True, leads=True, desk=False)
 p = KW.agenda_pick(noon, d={"sessions": []})
-ok(p and p["agenda_key"] == "strat:kctest" and p["lane"] == "desk", "jobs lane shut: only the optional item (desk) can go")
-SHUT.update(jobs=True, desk=True)
-ok(KW.agenda_pick(noon, d={"sessions": []}) is None, "both shut: nothing")
+ok(p and p["agenda_key"] == "strat:kctest" and p["lane"] == "desk", "jobs + leads lanes shut: only the optional item (desk) can go")
+SHUT.update(jobs=True, leads=True, desk=True)
+ok(KW.agenda_pick(noon, d={"sessions": []}) is None, "all shut: nothing")
 G.closed, G.work_room, KW._agenda_rows = _c0, _w0, _r0
 
 # ---------------------------------------------------------------------------------------------------- 2. pending, never a guess

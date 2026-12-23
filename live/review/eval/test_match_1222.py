@@ -2,6 +2,7 @@
 import json, os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
 import kino_match as M
+M.STORE = os.path.join(tempfile.mkdtemp(), "never_live.json")   # 12-23: a call that forgets its path must never reach the live store
 
 ok = fail = 0
 def check(name, cond):
@@ -98,7 +99,10 @@ M._mut(lambda d: d["matches"].update({"a~b": {"id": "a~b", "demand": dem, "suppl
 got.clear()
 M.offer_round(now + 120, S, leads=leads, to_income=to_income, suppliers=sup, opps={})
 # owner 12-22: a public pitch to a stranger provider stays blocked -> his public post is skipped, the customer side is used
-check("approach provider, provider reachable only in public -> the customer is written instead", got and got[0][0]["url"] != "https://bsky.test/hair-nyc")
+check("approach provider, provider reachable only in public -> never pitched in public", not any(g[0]["url"] == "https://bsky.test/hair-nyc" for g in got))
+# 12-23 (owner pt 1): that customer already has a live introduction -> this provider is an ALTERNATIVE in the same conversation
+m_ab = M.load(S)["matches"]["a~b"]
+check("same customer already written to -> no second message, kept as an alternative", not got and m_ab.get("alt_of") and m_ab.get("skip_final"))
 check("first public comment rule (no price, no fee, no link) is in the note", "no price, no fee, no commission, no link" in M.FEE_RULE)
 M._mut(lambda d: d["matches"].update({"c~d": {"id": "c~d", "demand": dem, "supply": M.pid("supplier:edits-co"), "fit": "good",
         "approach": "customer", "found": now}}), S)
@@ -107,6 +111,7 @@ M.offer_round(now + 180, S, leads=leads, to_income=to_income, suppliers=sup, opp
 m_cd = M.load(S)["matches"]["c~d"]
 check("person already on his agenda: not a second item", not got and m_cd.get("skip") == "already on his agenda")
 # 12-23 (owner: initial contact != transaction): an item he could not do HIMSELF (lead_owner) never blocks an introduction
+M._mut(lambda d: [m.update(cancelled={"t": now, "why": "test: the earlier introduction ended"}) for m in d["matches"].values()], S)
 M._mut(lambda d: d["matches"].update({"c~e": {"id": "c~e", "demand": dem, "supply": M.pid("supplier:edits-co"), "fit": "good",
         "approach": "customer", "found": now}}), S)
 got.clear()

@@ -2,6 +2,7 @@
 import os, sys, tempfile, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
 import kino_match as M
+M.STORE = os.path.join(tempfile.mkdtemp(), "never_live.json")   # 12-23: a call that forgets its path must never reach the live store
 ok = fail = 0
 def check(name, cond):
     global ok, fail
@@ -34,6 +35,8 @@ d = M.load(st)
 check("intake reads it into the same register as every lead", n == 2 and d["profiles"][M.pid("fb:fb-t-post-1")]["state"] == "unread")
 check("a test store never reads the live Facebook book", M.intake(now, leads={}, suppliers={}, path=os.path.join(tmp, "m2.json")) == 0)
 p = d["profiles"][M.pid("fb:fb-t-post-1")]
+check("not checked for privacy yet -> not yet (12-23)", M.eligible(p, None, now, FB)[0] is None)
+p = dict(p, privacy="ok")
 check("eligible while open", M.eligible(p, None, now, FB)[0] is True)
 check("closed on Facebook -> not eligible", M.eligible(dict(p, url="fb:fb-t-post-4"), None, now, dict(FB, threads=dict(FB["threads"])))[0] is False)
 check("gone from the book -> not eligible", M.eligible(dict(p, url="fb:fb-x"), None, now, FB)[0] is False)

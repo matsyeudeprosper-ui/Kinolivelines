@@ -2256,6 +2256,13 @@ def _mind(person, uid):
         L.append(KTMB.block())
     except Exception:
         pass
+    try:                                       # 12-23 (owner pt 3: every version of his reasoning knows what Muse and Dot do -
+        import kino_missions as KMtm           # the desk works leads and customers, where "that site is closed to me" was said)
+        _tt = KMtm._team_types()
+        if _tt:
+            L.append("MUSE AND DOT (teammates outside, through the Bridge - \"team\" on a job, or an errand):\n" + _tt)
+    except Exception:
+        pass
     try:                                       # 2026-11-05: the tools he built that may use the internet
         import kino_toolbox as KTBX
         L.append(KTBX.block())
