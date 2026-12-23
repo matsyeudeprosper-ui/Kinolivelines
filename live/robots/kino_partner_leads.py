@@ -41,6 +41,17 @@ def _log(line):
 
 def _git(*a, timeout=60):
     # explicit identity: the Bridge clone has none, and a commit without one fails (12-19: verdicts never left the machine)
+    try:                                  # 12-23 (owner pt 8): the one Bridge git lock shared with every writer
+        import kino_coordination as KCo
+        lk = KCo._gitlock(BRIDGE)
+    except Exception:
+        import threading
+        lk = threading.RLock()
+    with lk:
+        return _git_run(*a, timeout=timeout)
+
+
+def _git_run(*a, timeout=60):
     return subprocess.run(["git", "-C", BRIDGE, "-c", "user.name=Kino", "-c", "user.email=matsyeudeprosper@gmail.com"] + list(a),
                           capture_output=True, text=True, timeout=timeout,
                           **({"creationflags": 0x08000000, "stdin": subprocess.DEVNULL} if os.name == "nt" else {}))  # 12-23: no console under pythonw (see kino_coordination.NO_WINDOW)

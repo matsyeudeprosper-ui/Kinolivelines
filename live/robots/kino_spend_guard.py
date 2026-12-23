@@ -60,11 +60,15 @@ DEFAULT_CEILINGS = {
     # 2026-12-19 (owner: "Split please. And more budget to finding demand"): one activity of the hunt can no longer eat the
     # others' room (the search hunt + contact research spent 2.7 of 3.0 and the live stream stopped judging from 13:00 UTC).
     # Each part has its own ceiling inside demand_usd_day (= their sum, raised from 3.0). Which part = demand_part(caller).
-    "demand_stream_usd_day": 1.0,      # 12-23 (owner pt 5: reallocate from underused shares, total unchanged): 2.5 -> 1.0 (used 0.22 on 12-22)      # the live Bluesky stream's judgement of its best posts
-    "demand_hunt_usd_day": 1.5,        # 12-23: 2.5 -> 1.5 (used 0.22 on 12-22)        # the search hunt (plan, scan, qualify, context) - finding customers
-    "demand_contacts_usd_day": 2.5,    # 12-23: 2.0 -> 2.5 (full on 12-22: 1.98 of 2.0)    # checking a lead's source page and finding its public contact
+    "demand_stream_usd_day": 0.5,      # 12-23 b: 1.0 -> 0.5 for the commerce part (used 0.22)      # 12-23 (owner pt 5: reallocate from underused shares, total unchanged): 2.5 -> 1.0 (used 0.22 on 12-22)      # the live Bluesky stream's judgement of its best posts
+    "demand_hunt_usd_day": 1.0,        # 12-23 b: 1.5 -> 1.0 for the commerce part (used 0.22)        # 12-23: 2.5 -> 1.5 (used 0.22 on 12-22)        # the search hunt (plan, scan, qualify, context) - finding customers
+    # 12-23 b (owner pt 7: "give commercial decisions and outbound execution genuinely protected model capacity"): his
+    # decisions on teammates' opportunities (the commercial inbox, the Bridge round) were booked to "contacts" and refused
+    # at 2.51/2.50 with 10 opportunities waiting. Their own part (stream -0.5, hunt -0.5, match -0.5); sum of parts still 13.0.
+    "demand_commerce_usd_day": 1.5,
+    "demand_contacts_usd_day": 2.5,    # 12-23: 2.0 -> 2.5 (full on 12-22: 1.98 of 2.0)    # 12-23: 2.0 -> 2.5 (full on 12-22: 1.98 of 2.0)    # checking a lead's source page and finding its public contact
     "demand_suppliers_usd_day": 0.5,   # 12-23: 1.0 -> 0.5 (used 0.02 on 12-22)
-    "demand_match_usd_day": 7.5,       # 12-23 (owner pt 5): 5.0 -> 7.5 (4.99 of 5.0 on 12-22); sum of parts still 13.0       # 12-22 night: matchmaking (read, match, context, research answers) - measured 0.93 USD/24 h
+    "demand_match_usd_day": 7.0,       # 12-23 b: 7.5 -> 7.0 for the commerce part (6.09 used in 24 h)       # 12-23 (owner pt 5): 5.0 -> 7.5 (4.99 of 5.0 on 12-22); sum of parts still 13.0       # 12-22 night: matchmaking (read, match, context, research answers) - measured 0.93 USD/24 h
                                        # while starved by the hourly quota; 5 = room for the 300-profile backlog + 24/7 rounds   # supplier development: verifying suppliers, their terms and contacts
     # 2026-12-18 (owner: "Answering leads should be highest priority right now. So allocate enough budget for it, dedicated
     # budget even so we are not interrupted at all"): the sittings where he answers a public request (agenda apply:) and
@@ -133,6 +137,7 @@ DEMAND_PARTS = (("stream", ("kino_jetstream:",)), ("suppliers", ("kino_suppliers
                 # 12-22 night (owner: "give matchmaking its own protected allocation ... hunting, matching, verification and
                 # commercial conversations cannot exhaust each other's"): it was booked as "hunt" and shared its 2.5 USD
                 ("match", ("kino_match:",)),
+                ("commerce", ("kino_inbox:", "kino_coordination:")),   # 12-23 b: his decisions on teammates' opportunities
                 ("contacts", ("kino_contact_find:", "kino_partner_leads:", "kino_source_check:")))
 
 
@@ -171,7 +176,7 @@ def lane_of(src="", tag="", job="", member=False):
         return "talk"              # 2026-12-20 (owner went with the recommendation): the check of a helper's own rules before a job
                                    # is part of answering - in the inner lane it was refused whenever the day was full, and then failed open
     if src.startswith(("kino_demand:", "kino_jetstream:", "kino_partner_leads:", "kino_source_check:", "kino_contact_find:",
-                       "kino_suppliers:", "kino_match:")):   # 12-22: matchmaking is the same commercial hunt (its own _ask now)
+                       "kino_suppliers:", "kino_match:", "kino_inbox:", "kino_coordination:")):   # 12-22: matchmaking is the same commercial hunt (its own _ask now)
         # 12-19: the live stream, the radar source check and contact research are the same hunt, same share (owner yes 12-19:
         # they were booked as inner life and refused all day behind the full total, so Muse's hot leads were never researched)
         return "demand"            # 2026-12-18: the commercial demand hunt - its own protected share (demand_usd_day)

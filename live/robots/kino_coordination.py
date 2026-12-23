@@ -36,6 +36,7 @@ MINE = ("radar/facebook-clients-kino.json", "radar/facebook-outreach-kino.json",
 PARTIES = ("kino", "muse", "dot", "claude")
 TYPES = ("research_request", "finding", "feedback", "correction", "recommendation", "question", "decision", "acknowledgement")
 PRIORITIES = ("low", "normal", "high")
+SHOW_MAX = 15                                   # messages one decision reads; never more are marked seen
 THINK_EVERY_S = 1800              # at most one decision call per 30 min (and only when something is new)
 PUBLISH_EVERY_S = 3600            # feedback / scoreboard / verdicts at most hourly (and only when changed)
 RECONSIDER_PER_ROUND = 5
@@ -145,7 +146,22 @@ def _stale_lock(repo=None):
 NO_WINDOW = {"creationflags": 0x08000000, "stdin": subprocess.DEVNULL} if os.name == "nt" else {}
 
 
+def _gitlock(repo=None):
+    """12-23 (owner pt 8: "centralise Git synchronisation"): every git command on the live Bridge copy - the full round, the
+    commercial inbox, matchmaking, the funnel, partner leads - runs under ONE cross-process lock (re-entrant, so a push
+    sequence holds it whole). Tests on their own temp repo get a private lock (never the live one)."""
+    if repo and os.path.normcase(os.path.abspath(repo)) != os.path.normcase(os.path.abspath(_bridge())):
+        return threading.RLock()
+    import kino_state as KS
+    return KS.xlock("bridge_git", 300)
+
+
 def _git(*a, timeout=60, repo=None):
+    with _gitlock(repo):
+        return _git_unlocked(*a, timeout=timeout, repo=repo)
+
+
+def _git_unlocked(*a, timeout=60, repo=None):
     r = None
     _stale_lock(repo)
     for i in range(3 if a[:1] == ("pull",) else 1):
@@ -220,8 +236,13 @@ def norm(m):
         m["to"] = [x.strip() for x in m["to"].replace(";", ",").split(",") if x.strip()]
     if not m.get("created") and m.get("created_at"):
         m["created"] = m["created_at"]
+    if not m.get("reply_to") and m.get("in_reply_to"):
+        m["reply_to"] = m["in_reply_to"]
     if not m.get("type"):
         m["type"] = "finding"
+    elif m["type"] not in TYPES:       # 12-23: 34 of Muse's messages since 12-20 (status, notice, research_result,
+        m["kind"] = m["type"]           # facebook_lead, blocker, opinion...) were refused for their type - her 5 provider
+        m["type"] = "finding"           # provider searches among them. Read as a finding, her own word kept.
     return m
 
 
@@ -277,6 +298,11 @@ def _stranded(repo=None):
 
 def commit_push(paths, msg, repo=None):
     """his paths only; a rejected push -> rebase on theirs and push again (they never touch his files)"""
+    with _gitlock(repo):
+        return _commit_push(paths, msg, repo)
+
+
+def _commit_push(paths, msg, repo=None):
     paths = list(dict.fromkeys(list(paths) + _stranded(repo)))
     if not paths:
         return True
@@ -670,8 +696,9 @@ def facebook_switches(path=None):
 
 
 def think(incoming, leads, ask, now, cats, team=""):
-    show = [{k: m.get(k) for k in ("id", "from", "type", "lead_id", "subject", "body", "evidence", "priority", "reply_to")}
-            for m in incoming[-15:]]
+    show = [{k: m.get(k) for k in ("id", "from", "created", "type", "kind", "lead_id", "subject", "body", "evidence",
+                                   "priority", "reply_to", "opportunity")}
+            for m in incoming[:SHOW_MAX]]
     # 2026-12-22 (the owner's directive reached him cut after 1200 chars): a long message is read whole when few arrive
     per = min(6000, max(1200, 12000 // max(1, len(show))))
     for m in show:
@@ -727,8 +754,13 @@ def _ask(system, user):
     import kino_contact_find as CF   # same model helper, booked to the hunt's own share (demand lane)
     import robot_warm as W
     W._TL.commercial = True           # 12-23: teammates' opportunities are commercial work - not paused by his memory rest
-    try:
-        return CF._ask(system, user)
+    try:                              # 12-23 b: called here so the call is booked as kino_coordination (commerce part)
+        raw = W.ask_text(system, user, model="sonnet", timeout=120, log=CF.LOG if hasattr(CF, "LOG") else None, warm=False) or ""
+        i = raw.find("{")
+        try:
+            return json.JSONDecoder().raw_decode(raw[i:])[0] if i >= 0 else None
+        except Exception:
+            return None
     finally:
         W._TL.commercial = False
 
@@ -823,6 +855,16 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
             _log("radar wake failed: %s" % str(e)[:150])
     seen = set(st.get("seen") or [])
     incoming = inbox(seen, now, repo)
+    if store is None:                   # 12-23: what the commercial inbox holds is decided there (fast, its own round)
+        try:
+            import kino_inbox as KI
+            held = KI.pending_ids() | KI.processed_ids()
+            incoming = [m for m in incoming if m["id"] not in held]
+        except Exception as e:
+            _log("inbox view failed: %s" % str(e)[:150])
+    # 12-23 (owner pt 5): think() is shown at most SHOW_MAX; only those are marked seen, the rest wait for the next round
+    incoming = sorted(incoming, key=lambda m: ({"high": 0, "normal": 1, "low": 2}.get(m.get("priority"), 1),
+                                               _ts(m.get("created")) or 0))[:SHOW_MAX]
     leads = KD._j(store).get("leads") or {}
     R = {"in": len(incoming), "out": 0, "reconsidered": 0, "published": False}
     # 12-19 (owner): delegation - status checks, timeouts, jobs to him, his capability document; file reads only, no model

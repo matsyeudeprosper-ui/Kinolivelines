@@ -463,3 +463,10 @@ live/robots/kino_work_origin.json
 live/robots/kino_onevoice.json
 live/robots/kino_onevoice.json.tmp
 live/review/team_review.json
+
+# 12-23 commercial inbox (SQLite durable queue) - live data, never commit
+live/robots/kino_inbox.db
+live/robots/kino_inbox.db-wal
+live/robots/kino_inbox.db-shm
+live/robots/kino_inbox.log
+live/robots/kino_inbox.wake
