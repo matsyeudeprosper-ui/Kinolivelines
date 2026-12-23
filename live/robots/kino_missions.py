@@ -811,8 +811,9 @@ def admit(uid, cid, what, name="", lang="fr", judge=None, goodwill=None, deadlin
         return {"ok": True, "mid": same, "joined": True, "why": "same project"}
 
     def no(why, offer=None):
-        feedback(uid, "I could NOT start a job I offered (%s): \"%s\". I must say so plainly and never say I am working on it."
-                 % (why, what[:160]))
+        # 12-23 (test isolation review): the instruction first - a long reason (goodwill spent, ~600 chars) cut it off at 380
+        feedback(uid, "I could NOT start a job I offered - I must say so plainly and never say I am working on it. Job: \"%s\". "
+                      "Why: %s" % (what[:160], why))
         r = {"ok": False, "mid": None, "joined": False, "why": why}
         if offer:
             r["offer"] = offer

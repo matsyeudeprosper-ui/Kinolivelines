@@ -13,8 +13,20 @@ import kino_missions as M
 import kino_skills as S
 import kino_wisdom as KW
 M.STORE = os.path.join(tmp, "missions.json")
+import kino_recall as _KR, kino_spend_guard as _SG     # 12-23 test isolation: the recall hold and the guard's
+_KR.HOLD_FILE = os.path.join(tmp, "recall_hold.txt")     # reservations / capacity files in temp, the guard on its own lock
+for _n in ("RES_FILE", "CAP_FILE", "LIMITS_FILE"):
+    setattr(_SG, _n, os.path.join(tmp, _SG._NAMES[_n]))
+_SG._lock = lambda _x=__import__("kino_state").xlock("kctest_genius_sg"): _x
+__import__("kino_missions")._guard_ok = lambda: False    # as before the move: this temp job book never holds room
 M.OUTBOX = os.path.join(tmp, "outbox.json")
 M._name_it = lambda *a, **k: None
+import kino_verify as _KV                  # 12-09: a close with done_when now needs an independent second look (kino_verify.review, a model call) - scripted here: offline, never a real model
+_KV.LOG = os.path.join(tmp, "verify.log")
+_KV.review = lambda *a, **k: {"ok": True, "ran": True, "level": "verified", "points": [], "missing": [], "untried": ""}
+import kino_wisdom as _KWis              # a passed close now records what was learned (kino_wisdom) - in temp, own lock
+_KWis.STORE, _KWis.LOG = os.path.join(tmp, "wisdom.json"), os.path.join(tmp, "wisdom.log")
+_KWis._LOCK = __import__("kino_state").xlock("kctest_genius_wisdom")
 S.distill_bg = lambda m, **kw: None
 S.find = lambda text, k=2, wait_s=1.5, th=0.55: []
 KW.block = lambda text, lang="en", limit=3: "WISDOM-FROM-ANOTHER-FIELD"
@@ -49,7 +61,8 @@ check("root cause / strategies / experiment kept (blank strategy dropped)", m["r
 b = M.deep_block(m)
 check("once found, they are shown and no longer asked for", "ROOT CAUSE" in b and "STRATEGIES I COMPARED" in b
       and "DESERVES REAL THINKING" not in b)
-check("the brief carries the genius block", "ROOT CAUSE" in M.block())
+# 12-12: the brief now serves ONE person per sitting (the first due: u1's poem) - ask for the hard job's own brief
+check("the brief carries the genius block", "ROOT CAUSE" in M.block(only=hard))
 
 mid = M.create("u3", "c3", "organise a trip", lang="en")
 M.update(mid, failed="train strike")

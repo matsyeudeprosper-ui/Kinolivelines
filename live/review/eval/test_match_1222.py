@@ -153,6 +153,10 @@ sb = M.scoreboard(S, now + 900)
 check("tracking: pursued + deal + settled revenue counted ONCE (one deal = one match)", sb["deals_confirmed"] == 1 and sb["revenue_received"].get("EUR") == 5
       and sb["sent"] >= 1)
 check("lessons reach the next matching", "hairdressing/customer" in M._lessons(M.load(S)))
-check("daily call ceiling respected", M._calls_left(M.load(S), now) == M.CALLS_PER_DAY - M.load(S)["calls"][M._day(now)])
+# 12-23 b (owner pt 6): the background stops HOT_CALLS_KEEP calls early - those are for the fast lanes only
+check("daily call ceiling respected", M._calls_left(M.load(S), now) == M.CALLS_PER_DAY - M.HOT_CALLS_KEEP - M.load(S)["calls"][M._day(now)])
+M._SCOPE.v = ("fast", set())
+check("the fast lanes get the kept calls", M._calls_left(M.load(S), now) == M.CALLS_PER_DAY - M.load(S)["calls"][M._day(now)])
+M._SCOPE.v = None
 print("\n%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

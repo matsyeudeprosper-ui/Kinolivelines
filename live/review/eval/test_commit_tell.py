@@ -6,6 +6,9 @@ import kino_commit as K
 
 T = tempfile.mkdtemp(prefix="kctell_")
 K.LEDGER = os.path.join(T, "commit.json")
+import kino_missions as _KM             # 12-23 test isolation: the job book (promised_by / risk_tick) in temp, own lock
+_KM.STORE, _KM.OUTBOX = os.path.join(T, "missions.json"), os.path.join(T, "outbox.json")
+_KM._LK = __import__("kino_state").xlock("kctest_tell_m")
 json.dump({"items": []}, open(K.LEDGER, "w"))
 K.lapse = lambda: 0
 K.risk_tick = lambda H, now=None: None

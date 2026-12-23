@@ -132,7 +132,12 @@ by_soon = NOW + 1800
 M = [mis("f1", "alice", by=by_soon, status="working"), mis("f2", "bob", status="waiting"), mis("p1", "alice", paid=True),
      mis("r1", "carol", ref="inv123"), mis("g1", GUEST)]
 t_cost = NOW - 20 * 3600
+# 2026-12-11 (50588bc0, owner: "budgets gate acceptance, not completion"): by default an ACCEPTED free job is never paused
+# for the budget - the pause below is the old behaviour, kept behind "goodwill_pause_accepted": "on"
 setup(M, costs=[(t_cost, 4.0, "f1"), (NOW - 600, 2.5, "f2")])
+check("default (switch off): over the budget, accepted free jobs still run, nobody told",
+      KE.goodwill_day_over() and sorted(m["id"] for m in KM.due()) == ["f1", "f2", "g1", "p1", "r1"] and not TOLD)
+setup(M, costs=[(t_cost, 4.0, "f1"), (NOW - 600, 2.5, "f2")], extra={"goodwill_pause_accepted": "on"})
 st = KE.goodwill_day_over()
 check("over: 6.50 of 6.00 spent (%s)" % (st or {}).get("why"), st and abs(st["used"] - 6.5) < 1e-9)
 check("honest return time = when the oldest cost ages out (%s)" % KM._hhmm(st["until"]), abs(st["until"] - (t_cost + 86400)) < 2)
@@ -173,7 +178,8 @@ check("not over", KE.goodwill_day_over() is None)
 check("all five due", sorted(m["id"] for m in KM.due()) == ["f1", "f2", "g1", "p1", "r1"] and not TOLD)
 
 print("guests inside: the guest's free job pauses too, paid never")
-setup([mis("g1", GUEST), mis("p1", GUEST, paid=True)], costs=[(NOW - 600, 7.0, "g1")], extra={"goodwill_guests": "inside"})
+setup([mis("g1", GUEST), mis("p1", GUEST, paid=True)], costs=[(NOW - 600, 7.0, "g1")],
+      extra={"goodwill_guests": "inside", "goodwill_pause_accepted": "on"})
 check("g1 paused, p1 due", [m["id"] for m in KM.due()] == ["p1"])
 
 print("RESULT %s (%d ok, %d fail)" % ("OK" if not FAIL else "FAIL", OK, FAIL))

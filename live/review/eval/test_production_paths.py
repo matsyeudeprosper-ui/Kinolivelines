@@ -28,6 +28,9 @@ KT.STORE, KT.AUDIT = os.path.join(tmp, "treasury.json"), os.path.join(tmp, "trea
 KO.STORE = os.path.join(tmp, "operators.json")
 KSR.STORE, KSR.AUDIT = os.path.join(tmp, "site_rules.json"), os.path.join(tmp, "site_rules_audit.jsonl")
 M.STORE, M.OUTBOX = os.path.join(tmp, "missions.json"), os.path.join(tmp, "outbox.json")
+import kino_toolbox as _KTB                 # 12-23 test isolation: the gateway's cap_use book in temp, with its own lock
+_KTB.STORE, _KTB.LOG = os.path.join(tmp, "toolbox.json"), os.path.join(tmp, "toolbox.log")
+_KTB._LK = __import__("kino_state").xlock("kctest_prodpath_toolbox")
 M._name_it = lambda *a, **k: None
 import kino_helpers as KH, kino_reach as KR       # Kino's own helpers: an EMPTY temp store (no real person can get an offer)
 KH.STORE, KR.STORE = os.path.join(tmp, "helpers.json"), os.path.join(tmp, "reach.json")

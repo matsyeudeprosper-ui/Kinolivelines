@@ -51,7 +51,12 @@ import kino_one as KO
 KO._SYS_CACHE = {} if hasattr(KO, "_SYS_CACHE") else None
 sysp = KO.system("fr")
 check("the system prompt carries the capability truth", "YOUR REAL CAPABILITIES" in sysp)
-check("...LAST, after the personality and know-how (it is the word that stands)", sysp.rfind("YOUR REAL CAPABILITIES") > sysp.rfind("THE OFFER") and sysp.rstrip().endswith("never a 'no' to their goal."))
+# 12-19 (cd503795) / 12-22 (e6fc3977): kino_one.system appends his team (#equipe, "THE TEAM STAYS INTERNAL") to the same
+# truth section, after the capability block - so the capability block ends the prompt, or is followed only by the team block
+_tail = sysp[sysp.find("never a 'no' to their goal.", sysp.rfind("YOUR REAL CAPABILITIES")) + len("never a 'no' to their goal."):]
+check("...LAST, after the personality and know-how (it is the word that stands)",
+      sysp.rfind("YOUR REAL CAPABILITIES") > sysp.rfind("THE OFFER") and "never a 'no' to their goal." in sysp
+      and (not _tail.strip() or _tail.lstrip().startswith("YOUR TEAM")), _tail[:80])
 check("...with its precedence line", "OVERRIDES every other line" in sysp)
 for bad in ("KINOVERSE's own account and card", "a concierge never says 'I can't'", "a helper's call", "je peux te la réserver",
             "you provide it (your prepaid card", "Calls, emails, forms"):

@@ -3,6 +3,12 @@ the text built for another. Offline: isolated stores, own locks, no model, no re
 import os, sys, tempfile, json, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
 T = tempfile.mkdtemp(prefix="kiso_")
+import kino_recall as _KR, kino_spend_guard as _SG     # 12-23 test isolation: the recall hold and the guard's
+_KR.HOLD_FILE = os.path.join(T, "recall_hold.txt")     # reservations / capacity files in temp, the guard on its own lock
+for _n in ("RES_FILE", "CAP_FILE", "LIMITS_FILE"):
+    setattr(_SG, _n, os.path.join(T, _SG._NAMES[_n]))
+_SG._lock = lambda _x=__import__("kino_state").xlock("kctest_isolation_sg"): _x
+__import__("kino_missions")._guard_ok = lambda: False    # as before the move: this temp job book never holds room
 import kino_own as _KOadm                  # 12-09: admin-pass files and log go to temp, never the live ones
 _KOadm.ADMIN, _KOadm.ADMIN_LOG, _KOadm.CONFIG = os.path.join(T, "adm.json"), os.path.join(T, "adm.log"), os.path.join(T, "cfg.json")
 _X = __import__("kino_state").xlock

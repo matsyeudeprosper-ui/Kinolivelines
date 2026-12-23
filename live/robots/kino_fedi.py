@@ -375,7 +375,7 @@ def _on_activity(a, sender):
             pass
         try:
             import kino_online as KO
-            KO.note(name, "mastodon", txt, "in", o.get("id"), kind="reply")
+            KO.note(name, "mastodon", txt, "in", o.get("id"), kind="reply", at=KO.when(o.get("published")))
         except Exception:
             pass
         _note_to_kino("SOMEONE ANSWERED YOU on Mastodon - %s: \"%s\" (their note: %s)" % (name, txt[:300], o.get("id")))

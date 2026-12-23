@@ -39,14 +39,35 @@ def _save(d):
     os.replace(tmp, STORE)
 
 
-def note(who, where, text, direction="in", url="", kind="reply"):
-    """one exchange with a person; an incoming message also waits for his answer"""
+def when(x):
+    """12-23 b: a platform's own time (ISO 8601 like Bluesky / ActivityPub, or an email Date header) -> epoch, else None"""
+    import datetime
+    import email.utils
+    s = str(x or "").strip()
+    if not s:
+        return None
+    try:
+        return datetime.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        pass
+    try:
+        return email.utils.parsedate_to_datetime(s).timestamp()
+    except Exception:
+        return None
+
+
+def note(who, where, text, direction="in", url="", kind="reply", at=None):
+    """one exchange with a person; an incoming message also waits for his answer.
+    at = when it was written on the platform (12-23 b, owner pt 3: reply arrival -> detection -> response, separately)"""
     with _LK:
         d = _load()
         p = d["people"].setdefault(who, {"where": where, "first": time.time(), "n": 0, "said": []})
         p["last"] = time.time()
         p["n"] = int(p.get("n") or 0) + 1
-        p["said"] = (p.get("said") or [])[-11:] + [{"t": int(time.time()), "dir": direction, "kind": kind, "text": str(text)[:400], "url": url}]
+        e = {"t": int(time.time()), "dir": direction, "kind": kind, "text": str(text)[:400], "url": url}
+        if at:
+            e["at"] = int(at)
+        p["said"] = (p.get("said") or [])[-11:] + [e]
         if direction == "in" and kind in ("reply", "mention", "quote"):
             try:                                   # 2026-11-28 (kino_meditate): a reply from someone online, to take up
                 import kino_meditate as _KMo
@@ -218,7 +239,8 @@ def _bsky_tick():
             continue                                   # likes and reposts: counted by Bluesky, not a conversation
         txt = str((n.get("record") or {}).get("text") or "")
         url = n.get("uri")
-        note(who, "bluesky", txt, "in", url, kind=why)
+        note(who, "bluesky", txt, "in", url, kind=why,
+             at=when((n.get("record") or {}).get("createdAt")) or when(n.get("indexedAt")))
         try:
             os.makedirs(INBOX, exist_ok=True)
             open(os.path.join(INBOX, "bsky_%s_%s.txt" % (time.strftime("%Y%m%d_%H%M%S"), re.sub(r"\W", "", who)[:20])), "w",

@@ -12,6 +12,9 @@ D = tempfile.mkdtemp(prefix="chan_")
 R.STORE = os.path.join(D, "radar.json")
 R.HERE = D                         # brain_costs.jsonl, kino_deals.json, kino_income.json read from here
 S.STORE = os.path.join(D, "prospects.json")
+import kino_life as _KL            # 12-23 test isolation: his journal (radar._remember) in temp, with its own lock
+_KL.F = os.path.join(D, "life.json")
+_KL._LOCK = __import__("kino_state").xlock("kctest_channels_life")
 OK = FAIL = 0
 
 

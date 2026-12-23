@@ -56,6 +56,11 @@ BG_MATCH_RESERVE = 60           # 2026-12-22 (owner: "reserve sufficient process
                                 # inner life): matchmaking calls (log kino_match_calls.log) have their own slice of the hour - they
                                 # give way to people's work only, never wait behind inner life or the hunt. Its own day ceiling
                                 # (kino_match.CALLS_PER_DAY) and the demand dollar lane are unchanged.
+BG_HOT_RESERVE = 40             # 2026-12-23 b (owner pt 6: "protected model capacity genuinely available to high-priority
+                                # commercial actions, not just theoretically reserved"; seen 12-22: the background reading of
+                                # 394 profiles filled the whole matchmaking slice, so a hot request's call waited too): the
+                                # fast lanes' calls (kino_match._ask with _TL.hot) have this slice of their own - the
+                                # background never counts in it; when it is used, they may also use the matchmaking slice
 BG_FAIL_PAUSE = (5, 600)         # limit was hit and 1 266 calls failed for 6 h - the member's chat included. Background
                                  # work stops at 150 calls/hour, and for 10 min after 5 failures in 10 min (API down or capped).
 
@@ -327,13 +332,18 @@ def _budget_ok(log=None):
         # 2026-11-02 15:02 UTC (watch): the owner's own chat made 60 of the hour's 150 calls, so Kino's replies to his
         # robot switch and test result were refused 3x ("no answer"). The member's turns are exempt - now they also stop
         # eating the background's hourly quota. Failures still count from every call (they say the API is down).
-        n = sum(1 for h in _HIST if not h[2] and not (len(h) > 3 and h[3] == "match"))
+        n = sum(1 for h in _HIST if not h[2] and not (len(h) > 3 and h[3] in ("match", "match_hot")))
         fails = sum(1 for h in _HIST if not h[1] and now - h[0] < BG_FAIL_PAUSE[1])
     # 2026-12-15 (watch): six proactive test accounts filled the hour's background quota and a real client's own turns
     # were refused - a test account's background call stops at half the quota. 2026-12-16 (owner B pt3): his inner life
     # stops at BG_INNER_SHARE; work (a desk sitting, a job, a real person's chat) may use the whole hour.
     _c = call_class(log)
     cap = BG_MAX_PER_HOUR * {"test": BG_TEST_SHARE, "inner": BG_INNER_SHARE, "hunt": BG_HUNT_SHARE}.get(_c, 1)
+    if _c == "match_hot":
+        with _LOCK:
+            nh = sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2] and len(h) > 3 and h[3] == "match_hot")
+            nm = sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2] and len(h) > 3 and h[3] == "match")
+        return (nh < BG_HOT_RESERVE or nm < BG_MATCH_RESERVE) and fails < BG_FAIL_PAUSE[0]
     if _c == "match":
         with _LOCK:
             nm = sum(1 for h in _HIST if now - h[0] <= 3600 and not h[2] and len(h) > 3 and h[3] == "match")
@@ -376,7 +386,7 @@ def call_class(log=None):
         if job in ("build", "eval", "edu"):    # the engineer's builds/evals and his own study are development, not work
             return "inner"
         if tag in ("kino_match_calls.log", "kino_commerce_calls.log"):   # 12-22 night: + the commercial mind (same slice)
-            return "match"
+            return "match_hot" if getattr(_TL, "hot", False) else "match"   # 12-23 b: a hot request's call, its own slice
         if tag == "kino_match_calls.log":      # 12-22 (owner): commercial matchmaking has its own reserved slice (whatever
             return "match"                     # thread runs it - the demand round's own job would otherwise make it "hunt")
         if job.startswith("com:"):             # 12-16: his own search for new customers - nobody is waiting on it yet

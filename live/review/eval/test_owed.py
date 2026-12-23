@@ -100,7 +100,13 @@ ok(KC.owed_steps() >= n_good, "while it is blind, the last count that was read s
 open(KC.LEDGER, "w", encoding="utf-8").write(keep)
 ok(KC.load(now, room)["blind"] is None, "read again: no longer blind")
 rt = time.time()
-O = KM._order([{"id": "a", "paid": True, "next_t": 1}, {"id": "b", "next_t": 5, "by": rt + 3600}, {"id": "c", "next_t": 2},
-               {"id": "d", "next_t": 0, "by": rt + 5 * 86400}, {"id": "e", "next_t": 9, "by": rt + 600}])
+# 12-11 (owner scheduler point 6): paid goes first only while the others' wait is short - a job ready for KM.AGE_S or more
+# competes on its waiting time. Ready times are therefore recent here (next_t 0..9 = ready since 1970 = all "late").
+O = KM._order([{"id": "a", "paid": True, "next_t": rt - 50}, {"id": "b", "next_t": rt - 10, "by": rt + 3600},
+               {"id": "c", "next_t": rt - 40}, {"id": "d", "next_t": rt - 60, "by": rt + 5 * 86400},
+               {"id": "e", "next_t": rt - 5, "by": rt + 600}], now=rt)
 ok([m["id"] for m in O] == ["e", "b", "a", "d", "c"], "a job with an hour he said, due inside a day, goes first - then paid, then oldest")
+O = KM._order([{"id": "a", "paid": True, "next_t": rt - 50}, {"id": "c", "next_t": rt - KM.AGE_S - 10}, {"id": "d", "next_t": rt - 60}],
+              now=rt)
+ok([m["id"] for m in O] == ["c", "a", "d"], "a free job ready for AGE_S or more competes on its wait (paid never starves it)")
 print("OWED: OK (%d checks)" % N[0])

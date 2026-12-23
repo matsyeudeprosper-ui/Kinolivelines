@@ -274,7 +274,9 @@ t(sorted(k for k, u_, y in REC["found"]) == ["introspect", "landing", "witness"]
   "effort: each ticket told what it found")
 t(KA.misquote_event(MQ) == ("YOU MISQUOTED THEM - in the message you just sent you restated their instruction (%s) differently from "
                             "their newest word: %s. Their newest wording: \"%s\". Put it right now, briefly and in your own words, "
-                            "then go on." % (MQ["which"], MQ["why"], MQ["theirs"])), "the correction note: the server's exact words")
+                            "then go on. Whatever that message already did (an email, a post, an order) is done - do not do it "
+                            "again." % (MQ["which"], MQ["why"], MQ["theirs"])),   # 12-22 c5cee8d3: the fix turn never redoes actions
+  "the correction note: the server's exact words")
 
 # ================================================================== 4 field mapping: merged answer == the same answers through the old calls
 snap = {"wit": strip_t(store(KWt)), "intro": store(KIp), "bel": strip_t(store(KBl)), "deb": strip_t(store(KDb)),

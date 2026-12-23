@@ -15,6 +15,7 @@ import kino_coordination as KC   # noqa: E402
 import kino_demand as KD         # noqa: E402
 
 T = tempfile.mkdtemp(prefix="coordtest_")
+KC.OFF = os.path.join(T, "kino_coordination.off")   # 12-23 test isolation: the off switch in temp, never the live one
 _off_before = os.path.exists(KC.OFF)
 KC.LOG = KD.LOG = os.path.join(T, "x.log")
 NOW = 1_900_000_000.0
@@ -173,8 +174,8 @@ try:
     check("a message file is never overwritten", False)
 except FileExistsError:
     check("a message file is never overwritten", True)
-check("the engineer's off switch is honoured on the live store",
+check("the engineer's off switch is honoured on the live store (switch file in temp)",
       (open(KC.OFF, "a").close() or True) and KC.round_(now=NOW, ask=ask) == {"off": True})
 if not _off_before:
-    os.remove(KC.OFF)                    # leave the live loop as it was
+    os.remove(KC.OFF)
 print("%d passed, %d failed" % (ok, fail))

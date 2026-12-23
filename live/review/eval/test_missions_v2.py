@@ -8,6 +8,12 @@ import kino_life as KL
 
 tmp = tempfile.mkdtemp()
 M.STORE = os.path.join(tmp, "missions.json")
+import kino_recall as _KR, kino_spend_guard as _SG     # 12-23 test isolation: the recall hold and the guard's
+_KR.HOLD_FILE = os.path.join(tmp, "recall_hold.txt")     # reservations / capacity files in temp, the guard on its own lock
+for _n in ("RES_FILE", "CAP_FILE", "LIMITS_FILE"):
+    setattr(_SG, _n, os.path.join(tmp, _SG._NAMES[_n]))
+_SG._lock = lambda _x=__import__("kino_state").xlock("kctest_missions_v2_sg"): _x
+__import__("kino_missions")._guard_ok = lambda: False    # as before the move: this temp job book never holds room
 notes = []
 KL.add_entry = lambda text, kind, uid=None, data=None: notes.append((uid, text)) or True
 M.update.__globals__["_alike"] = M._alike
@@ -44,7 +50,7 @@ before = len(notes)
 rg = M.admit(U, C, "build an Android app", judge=none, goodwill=lambda u: (False, "4.00 of 4.00 EUR used today"))
 check("goodwill spent -> not started", not rg["ok"] and rg["mid"] is None)
 check("...and he is told in his journal (quote or wait, never 'working on it')", len(notes) == before + 1 and notes[-1][0] == U
-      and "never say I am working" in notes[-1][1] and "quote" in notes[-1][1])
+      and "never say I am working" in notes[-1][1] and "paid job" in notes[-1][1])   # 12-10: the paid road is a price card, no longer "quote"
 
 for w in ("translate my CV to Spanish", "plan a trip to Lisbon", "compare three phone contracts", "fix my Excel budget formulas",
           "summarise this law article", "draft a letter to my landlord", "list vegan restaurants in Lille", "check my car insurance quote",

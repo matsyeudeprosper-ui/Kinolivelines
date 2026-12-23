@@ -30,6 +30,8 @@ setp(lambda p: p.update(state="open", privacy="ok", read={"service": "piano tuni
                         route={"route": "external", "fp": p["fp"], "model": "referral"}, matched_at=now - 30,
                         last_match={"n": 0}))
 M._mut(lambda d: d["profiles"][ids[1]].update(last_match={"n": 1}), S)          # a provider was found: the introduction goes
+# 12-23 b (owner pt 2: contact first): only a provider really in play (a pending match) holds the first contact back
+M._mut(lambda d: d["matches"].update({"mx": {"id": "mx", "demand": ids[1], "supply": "s1", "fit": "strong", "found": now}}), S)
 M._mut(lambda d: d["profiles"][ids[3]].update(route={"route": "self", "fp": d["profiles"][ids[3]]["fp"]}), S)  # his own job
 M._mut(lambda d: d["profiles"][ids[4]].update(mandate={"provider": "sX"}), S)    # a provider's mandated customer
 sent = []

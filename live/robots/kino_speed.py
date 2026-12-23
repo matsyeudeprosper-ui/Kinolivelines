@@ -12,7 +12,110 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = "radar/kino-speed.json"
 WINDOW_S = 24 * 3600
-TARGETS = {"assess_s": 60, "first_contact_s": 120, "reply_seen_s": 60}
+TARGETS = {"assess_s": 60, "first_contact_s": 120, "reply_detect_s": 60}
+MAIL = os.path.join(HERE, "kino_mail.json")
+ONLINE = os.path.join(HERE, "kino_online.json")
+DROPPED = ("rejected", "declined", "gone", "lead_skip", "lead_stale")
+
+
+def _addr(x):
+    import email.utils
+    return email.utils.parseaddr(str(x or ""))[1].lower()
+
+
+def _date(x):
+    import email.utils
+    try:
+        return email.utils.parsedate_to_datetime(str(x)).timestamp()
+    except Exception:
+        return None
+
+
+def replies(now, window_s, mail=None, online=None):
+    """12-23 b (owner pt 3: "measure incoming reply arrival -> detection -> Kino's response, separately"): every reply from
+    someone he wrote to first, in the window -> arrival (the platform's own time), detection (when his books recorded it),
+    his response (his next message to them). Email: the Date header / the mailbox record / his next sent mail.
+    Bluesky / Mastodon: the post's own time / the conversation note / his next note to them."""
+    rows = []
+    if mail is None:
+        try:
+            mail = json.load(open(MAIL, encoding="utf-8"))
+        except Exception:
+            mail = {}
+    arrived = {"mail:" + str(x.get("id")): _date(x.get("date")) for x in mail.get("received") or [] if x.get("id")}
+    if online is None:
+        try:
+            online = json.load(open(ONLINE, encoding="utf-8"))
+        except Exception:
+            online = {}
+    for who, p in (online.get("people") or {}).items():
+        said = sorted(p.get("said") or [], key=lambda z: float(z.get("t") or 0))
+        for i, z in enumerate(said):
+            det = _f(z.get("t"))
+            if z.get("dir") != "in" or z.get("kind") not in ("reply", "mention", "quote") or not det or now - det > window_s:
+                continue
+            if not any(y.get("dir") == "out" and float(y.get("t") or 0) < det for y in said[:i]):
+                continue
+            resp = next((float(y["t"]) for y in said[i + 1:] if y.get("dir") == "out"), None)
+            arr = _f(z.get("at")) or arrived.get(str(z.get("url") or ""))   # older notes: the mailbox's Date header
+            rows.append({"ch": p.get("where") or "online", "arrival_to_detect_s": _d(arr, det),
+                         "detect_to_response_s": _d(det, resp), "arrival_to_response_s": _d(arr, resp),
+                         "answered": bool(resp)})
+    out = {k: _med([r[k] for r in rows]) for k in ("arrival_to_detect_s", "detect_to_response_s", "arrival_to_response_s")}
+    out["replies"] = len(rows)
+    out["not_answered_yet"] = sum(1 for r in rows if not r["answered"])
+    out["by_channel"] = dict(__import__("collections").Counter(r["ch"] for r in rows))
+    return out
+
+
+def channels(now, window_s, leads, match, opps):
+    """12-23 b (owner pt 5: "measure each acquisition channel by qualified reachable customers, actual contacts, replies,
+    bookings and revenue"): per channel where the request was found. Qualification accuracy = of the requests he
+    qualified, the share NOT dropped later as not real / not a fit (n beside it; None until a case exists)."""
+    by_url = {}
+    for o in opps.values():
+        for k in _keys(o.get("url")):
+            by_url.setdefault(k, []).append(o)
+    C = {}
+
+    def row(ch):
+        return C.setdefault(ch, {"found": 0, "qualified": 0, "qualified_reachable": 0, "contacted": 0, "replied": 0,
+                                 "bookings": 0, "revenue": 0.0, "qualified_later_dropped": 0})
+    for url, l in leads.items():
+        found = _f(l.get("found"))
+        if not found or now - found > window_s:
+            continue
+        r = row(str(l.get("where") or l.get("src") or "other"))
+        r["found"] += 1
+        q = str(l.get("klass") or "").startswith("confirmed") or bool(l.get("first_contact"))
+        os_ = [o for k in _keys(url) for o in by_url.get(k, [])]
+        if q:
+            r["qualified"] += 1
+            if l.get("contact") or l.get("channel"):
+                r["qualified_reachable"] += 1
+            if os_ and all(str(o.get("status")) in DROPPED for o in os_):
+                r["qualified_later_dropped"] += 1
+        if any(o.get("applied") for o in os_):
+            r["contacted"] += 1
+        if any(o.get("answered_at") or o.get("status") in ("answered", "won", "lost") for o in os_):
+            r["replied"] += 1
+        won = [o for o in os_ if o.get("status") == "won"]
+        r["bookings"] += 1 if won else 0
+        r["revenue"] += sum(float(o.get("earned") or o.get("paid_usd") or 0) for o in won)
+    for p in match.get("profiles", {}).values():          # a member's Facebook customers (found by the team for them)
+        if p.get("side") != "demand" or p.get("src") != "fb" or now - float(p.get("first") or 0) > window_s:
+            continue
+        r = row("facebook (for a member)" if (p.get("mandate") or {}).get("member") else "facebook")
+        r["found"] += 1
+        if p.get("state") != "unread":
+            ok = p.get("state") == "open"
+            r["qualified"] += 1 if ok or p.get("state") == "not_commercial" else 0
+            r["qualified_reachable"] += 1 if ok else 0
+            r["qualified_later_dropped"] += 0 if ok else 1
+    for r in C.values():
+        r["revenue"] = round(r["revenue"], 2)
+        r["qualification_accuracy"] = round(1 - r["qualified_later_dropped"] / r["qualified"], 2) if r["qualified"] else None
+    return C
 
 
 def _f(x):
@@ -44,7 +147,7 @@ def _med(xs):
             "p90_s": round(sorted(xs)[int(0.9 * (len(xs) - 1))], 1) if xs else None}
 
 
-def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, window_s=WINDOW_S):
+def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, window_s=WINDOW_S, mail=None, online=None):
     now = now or time.time()
     if leads is None:
         import kino_demand as KD
@@ -71,7 +174,7 @@ def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, w
     for m in match.get("matches", {}).values():
         mby.setdefault(m.get("demand"), []).append(m)
     st = {k: [] for k in ("found_s", "assess_s", "to_match_s", "read_s", "route_s", "match_s", "offer_s",
-                          "first_contact_s", "reply_seen_s")}
+                          "first_contact_s")}
     rows = 0
     for url, l in leads.items():
         found = _f(l.get("found"))
@@ -96,19 +199,41 @@ def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, w
         ap = [o.get("applied") for o in os_ if o.get("applied")]
         if ap:
             st["first_contact_s"].append(_d(found, min(ap)))
-        for o in os_:
-            if o.get("answered_at") and o.get("applied"):
-                st["reply_seen_s"].append(_d(o["applied"], o["answered_at"]))
     stages = {k: _med(v) for k, v in st.items()}
+    rp = replies(now, window_s, mail, online)
+    stages["reply_detect_s"] = rp.pop("arrival_to_detect_s")
+    stages["reply_response_s"] = rp.pop("detect_to_response_s")
+    stages["reply_arrival_to_response_s"] = rp.pop("arrival_to_response_s")
     for k, t in TARGETS.items():
         stages[k]["target_s"] = t
         stages[k]["met"] = None if stages[k]["median_s"] is None else stages[k]["median_s"] <= t
     # what every hot request waits for now (kino_match's own view of the next step) + the opportunities not yet sent
-    blocking = {}
+    blocking, nexts = {}, {}
     try:
         import kino_match as M
-        for k, step in M.hot_work(match, now).items():
+        for k, step in M.hot_work(match, now, "contact", all_due=True).items():
             blocking[step] = blocking.get(step, 0) + 1
+        for k, step in M.hot_work(match, now, "research", all_due=True).items():
+            blocking["research: " + step] = blocking.get("research: " + step, 0) + 1
+        # 12-23 b (owner pt 1 + 4): every open request's persisted next action - counts and oldest wait, by lane and step
+        for p in match.get("profiles", {}).values():
+            n = p.get("next") or {}
+            if p.get("side") != "demand" or p.get("closed") or p.get("state") not in ("unread", "open") or not n:
+                continue
+            hot = M.is_hot(p, now)
+            for lane in ("contact", "research"):
+                x = n.get(lane) or {}
+                if x.get("step"):
+                    key = "%s %s: %s" % ("hot" if hot else "background", lane, x["step"])
+                    e = nexts.setdefault(key, {"n": 0, "oldest_wait_min": 0, "max_tries": 0})
+                    e["n"] += 1
+                    e["oldest_wait_min"] = max(e["oldest_wait_min"], round((now - float(x.get("since") or now)) / 60))
+                    e["max_tries"] = max(e["max_tries"], int(x.get("tries") or 0))
+            if n.get("member"):
+                key = "member's customer: %s" % n["member"]
+                e = nexts.setdefault(key, {"n": 0, "oldest_wait_min": 0})
+                e["n"] += 1
+                e["oldest_wait_min"] = max(e["oldest_wait_min"], round((now - float(p.get("first") or now)) / 60))
         for p in match.get("profiles", {}).values():
             s = str((p.get("route") or {}).get("state") or "")
             if M.is_hot(p, now) and s.startswith("his own job - waiting"):
@@ -132,10 +257,12 @@ def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, w
         except Exception:
             fast = None
     return {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(now)), "window_h": window_s / 3600,
-            "requests_found": rows, "stages": stages, "blocking_now": blocking, "fast_lane_last": fast,
+            "requests_found": rows, "stages": stages, "blocking_now": blocking, "next_actions": nexts,
+            "replies": rp, "channels": channels(now, window_s, leads, match, opps), "fast_lane_last": fast,
             "people": people,
-            "note": "medians over requests found in the window; reply_seen_s = their reply noticed after his first "
-                    "contact (mail); stages with n=0 have no measured case yet"}
+            "note": "medians over requests found in the window; reply_detect_s = the reply's own time -> his books saw it; "
+                    "reply_response_s = seen -> his next message to them; stages with n=0 have no measured case yet; "
+                    "qualification_accuracy = qualified requests not dropped later (None = no case yet)"}
 
 
 def write(bridge=None, now=None, data=None):

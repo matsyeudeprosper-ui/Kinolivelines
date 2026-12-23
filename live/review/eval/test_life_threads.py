@@ -9,6 +9,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROBOTS = os.path.join(os.path.dirname(os.path.dirname(HERE)), "robots")
 sys.path.insert(0, ROBOTS)
 T = tempfile.mkdtemp(prefix="klife_")
+import kino_wallet as _KWal                 # 12-23 test isolation: his wallet's day book in temp, with its own lock
+_KWal.STORE = os.path.join(T, "wallet.json")
+_KWal._LK = __import__("kino_state").xlock("kctest_life_wallet")
 
 
 def _tags(s):

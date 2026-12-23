@@ -129,11 +129,21 @@ match = {"profiles": {"P": {"id": "P", "side": "demand", "url": "at://did:plc:a/
                             "read_at": now - 280, "route": {"t": now - 275}, "matched_at": now - 260}},
          "matches": {"X": {"id": "X", "demand": "P", "offered": now - 250}}}
 opps = {"o": {"url": "", "extra": {"match": "X"}, "applied": now - 200, "answered_at": now - 150}}
-S = KSp.build(now=now, leads=leads, match=match, opps=opps, people={"messaged": 1}, fast={})
+# 12-23 b (owner pt 3): reply arrival -> detection -> his response, separately, from the conversation notes
+online = {"people": {"@x.test": {"where": "bluesky", "said": [
+    {"t": now - 200, "dir": "out", "kind": "reply", "text": "t"},
+    {"t": now - 100, "at": now - 130, "dir": "in", "kind": "reply", "text": "t"},
+    {"t": now - 40, "dir": "out", "kind": "reply", "text": "t"}]},
+    "@first.test": {"where": "bluesky", "said": [{"t": now - 90, "at": now - 95, "dir": "in", "kind": "mention", "text": "t"}]}}}
+S = KSp.build(now=now, leads=leads, match=match, opps=opps, people={"messaged": 1}, fast={}, mail={}, online=online)
 st = S["stages"]
 check("every stage timed (at:// and bsky.app are one request)", st["assess_s"]["median_s"] == 30.0
       and st["to_match_s"]["median_s"] == 10.0 and st["match_s"]["median_s"] == 30.0 and st["offer_s"]["median_s"] == 50.0
-      and st["first_contact_s"]["median_s"] == 100.0 and st["reply_seen_s"]["median_s"] == 50.0)
+      and st["first_contact_s"]["median_s"] == 100.0)
+check("reply: arrival -> detection, detection -> his response, and the whole, apart", st["reply_detect_s"]["median_s"] == 30.0
+      and st["reply_response_s"]["median_s"] == 60.0 and st["reply_arrival_to_response_s"]["median_s"] == 90.0)
+check("someone writing first is not counted as a reply", S["replies"]["replies"] == 1 and S["replies"]["not_answered_yet"] == 0)
+check("reply detection target judged", st["reply_detect_s"]["met"] is True)
 check("targets judged", st["assess_s"]["met"] is True and st["first_contact_s"]["met"] is True)
 check("no text, no names in the report", "bsky" not in json.dumps(S))
 check("write once, clock-only change -> no commit", KSp.write(bridge=T, data=S) == KSp.OUT

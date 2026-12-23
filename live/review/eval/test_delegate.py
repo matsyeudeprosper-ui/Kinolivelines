@@ -20,6 +20,23 @@ T = tempfile.mkdtemp(prefix="delegtest_")
 KC.LOG = KD.LOG = DL.LOG = os.path.join(T, "x.log")
 NOW = 1_900_000_000.0
 DL.FIT_ASK = lambda s, u: {"fits": True, "why": ""}     # the rule reader is scripted (never a real model in tests)
+DL.MEDIA = os.path.join(T, "media_default")             # 12-23 test isolation: never the live delegated_media folder
+# 12-23 test isolation: kino_coordination._dl() reloads kino_delegate every round / chat_job / mission_job, which put MEDIA
+# back on the live folder and FIT_ASK back on the real model. Keep this test's settings across those reloads.
+DL.PICK_ANY = lambda s, u: None     # the any-teammate reader too: "no pick" (what the old, guard-blocked model call gave)
+_KEEP = ("MEDIA", "FIT_ASK", "PICK_ANY", "LOG")
+_dl_real = KC._dl
+
+
+def _dl_keep():
+    keep = {k: getattr(DL, k) for k in _KEEP}
+    m = _dl_real()
+    for k, v in keep.items():
+        setattr(DL, k, v)
+    return m
+
+
+KC._dl = _dl_keep
 ok = fail = 0
 
 

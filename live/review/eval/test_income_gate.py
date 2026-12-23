@@ -32,6 +32,9 @@ I._get = _no_net
 I._brain = I._brain_json = _no_net
 KB._gh_or = _no_net
 KSRC.repo_alive = lambda repo, **k: (True, "synthetic", False)
+import kino_promotedby as _KPb             # 12-23 test isolation: run_once polls PromotedBy - its book and log in temp, no network
+_KPb.FILE, _KPb.HERE = os.path.join(T, "promotedby.json"), T
+_KPb._call = lambda *a, **k: (0, {})
 KB._room = lambda: ({"steps": 400}, 0.05)
 I.COSTS_FILE = os.path.join(T, "no_costs.jsonl")          # no cost log -> the default measured step cost (0.05)
 I._STEP.update(t=0.0, usd=None, n=0)

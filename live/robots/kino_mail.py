@@ -245,7 +245,8 @@ def check(first_run_quiet=True):
             allow(a)
             try:
                 import kino_online as KON
-                KON.note(a, "email", "%s - %s" % (x["subject"], x["text"][:300]), "in", "mail:" + x["id"], kind="reply")
+                KON.note(a, "email", "%s - %s" % (x["subject"], x["text"][:300]), "in", "mail:" + x["id"], kind="reply",
+                         at=KON.when(x.get("date")))
             except Exception:
                 pass
     return new

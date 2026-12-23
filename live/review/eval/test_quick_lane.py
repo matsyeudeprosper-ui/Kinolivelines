@@ -21,6 +21,12 @@ import kino_three as K3
 import kino_work as KW
 
 M.STORE, M.OUTBOX = os.path.join(tmp, "missions.json"), os.path.join(tmp, "outbox.json")
+import kino_recall as _KR, kino_spend_guard as _SG     # 12-23 test isolation: the recall hold and the guard's
+_KR.HOLD_FILE = os.path.join(tmp, "recall_hold.txt")     # reservations / capacity files in temp, the guard on its own lock
+for _n in ("RES_FILE", "CAP_FILE", "LIMITS_FILE"):
+    setattr(_SG, _n, os.path.join(tmp, _SG._NAMES[_n]))
+_SG._lock = lambda _x=__import__("kino_state").xlock("kctest_quick_lane_sg"): _x
+__import__("kino_missions")._guard_ok = lambda: False    # as before the move: this temp job book never holds room
 M._LK = threading.RLock()                      # own lock: never the live cross-process one
 M._release = lambda *a, **k: None              # no spend-guard state touched
 M._guard_ok = lambda: False

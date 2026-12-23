@@ -98,6 +98,7 @@ check("share: a broken read never blocks the round", M._share_tight() == "")
 G.cfg, G._load, G._used = cfg0, load0, used0
 src = open(M.__file__, encoding="utf-8").read()
 body = src[src.index("def round_("):src.index("# ----", src.index("def round_("))]
+body = body[body.index("_tight = bool("):]    # 12-23 b: the full pass (the model-pause branch makes no call and skips reading)
 check("round: privacy check right after intake, before anything goes out",
       body.index("privacy_round") < body.index("offer_round") < body.index("hunt_round") < body.index("answers_round") < body.index("read_round"))
 cl = G.cfg()["ceilings"]

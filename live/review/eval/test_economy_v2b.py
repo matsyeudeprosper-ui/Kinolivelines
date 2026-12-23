@@ -34,6 +34,12 @@ E.CFG = os.path.join(tmp, "cfg.json")
 E.STORE = os.path.join(tmp, "eco.json")
 E.USAGE = os.path.join(tmp, "usage.json")
 M.STORE = os.path.join(tmp, "missions.json")
+import kino_recall as _KR, kino_spend_guard as _SG     # 12-23 test isolation: the recall hold and the guard's
+_KR.HOLD_FILE = os.path.join(tmp, "recall_hold.txt")     # reservations / capacity files in temp, the guard on its own lock
+for _n in ("RES_FILE", "CAP_FILE", "LIMITS_FILE"):
+    setattr(_SG, _n, os.path.join(tmp, _SG._NAMES[_n]))
+_SG._lock = lambda _x=__import__("kino_state").xlock("kctest_economy_v2b_sg"): _x
+__import__("kino_missions")._guard_ok = lambda: False    # as before the move: this temp job book never holds room
 M.OUTBOX = os.path.join(tmp, "outbox.json")
 P.STORE = os.path.join(tmp, "earnings.json")
 I.STORE = os.path.join(tmp, "income.json")
@@ -178,8 +184,11 @@ g = lambda u: (True, "")
 r1 = M.admit("client_b", "client_b_c", "logo for my perfume brand", goodwill=g)
 r2 = M.admit("client_b", "client_b_c", "design the bottle label", goodwill=g)
 check("a logo and a bottle in the same chat stay two jobs", r1["ok"] and r2["ok"] and r1["mid"] != r2["mid"] and not r2["joined"])
-check("the project judge is told: different deliverable = separate, unsure = separate",
-      any("DIFFERENT deliverable is a separate project" in q and "When unsure, it is separate" in q for q, _ in ask_log))
+# 12-11 (6888642d "one outcome = one job"): "When unsure, it is separate" was replaced on purpose - the steps of ONE
+# outcome are one job, separate only for a genuinely different result
+check("the project judge is told: different deliverable = separate, the steps of one outcome = one job",
+      any("DIFFERENT deliverable is a separate project" in q and "the steps of ONE outcome are one job" in q
+          and "Separate only for a genuinely different result" in q for q, _ in ask_log))
 
 print("point 9 / 2 - admission before a promise")
 notes.clear()

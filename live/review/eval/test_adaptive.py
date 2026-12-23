@@ -11,8 +11,20 @@ os.environ["KINO_SKILLS_DIR"] = tmp
 import kino_missions as M
 import kino_skills as S
 M.STORE = os.path.join(tmp, "missions.json")
+import kino_recall as _KR, kino_spend_guard as _SG     # 12-23 test isolation: the recall hold and the guard's
+_KR.HOLD_FILE = os.path.join(tmp, "recall_hold.txt")     # reservations / capacity files in temp, the guard on its own lock
+for _n in ("RES_FILE", "CAP_FILE", "LIMITS_FILE"):
+    setattr(_SG, _n, os.path.join(tmp, _SG._NAMES[_n]))
+_SG._lock = lambda _x=__import__("kino_state").xlock("kctest_adaptive_sg"): _x
+__import__("kino_missions")._guard_ok = lambda: False    # as before the move: this temp job book never holds room
 M.OUTBOX = os.path.join(tmp, "outbox.json")
 M._name_it = lambda *a, **k: None
+import kino_verify as _KV                  # 12-09: a close with done_when now needs an independent second look (kino_verify.review, a model call) - scripted here: offline, never a real model
+_KV.LOG = os.path.join(tmp, "verify.log")
+_KV.review = lambda *a, **k: {"ok": True, "ran": True, "level": "verified", "points": [], "missing": [], "untried": ""}
+import kino_wisdom as _KWis              # a passed close now records what was learned (kino_wisdom) - in temp, own lock
+_KWis.STORE, _KWis.LOG = os.path.join(tmp, "wisdom.json"), os.path.join(tmp, "wisdom.log")
+_KWis._LOCK = __import__("kino_state").xlock("kctest_adaptive_wisdom")
 S.distill_bg = lambda m, **kw: None             # closing in the test does not start a thread; distill is tested directly
 ok = fail = 0
 

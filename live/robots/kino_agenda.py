@@ -228,11 +228,24 @@ def items(now=None):
             blind.append("deal book (%s)" % str(e)[:60])
         try:                               # 12-22 night (owner): a member's "I find you clients" card left unanswered -
             import kino_fb as KFb           # nothing reminded him; once, after 2 days, in his own words when it fits
+            _wait_ = {}                     # 12-23 b (owner pt 4: a provider's mandate has the same urgency as his own
+            try:                            # customers): customers found for that member, still open, waiting on their yes
+                import kino_match as KMa
+                for p_ in KMa.load()["profiles"].values():
+                    mm_ = (p_.get("mandate") or {}).get("member")
+                    if mm_ and p_.get("state") == "open" and not p_.get("closed") and \
+                            now - float(p_.get("first") or 0) < 2 * 86400:
+                        _wait_[mm_] = _wait_.get(mm_, 0) + 1
+            except Exception:
+                pass
             for uid_, c_ in (json.load(open(KFb.STORE, encoding="utf-8")).get("clients") or {}).items():
                 t_ = float(c_.get("asked_t") or c_.get("brief_t") or 0)
-                if c_.get("consent") == "asked" and t_ and now - t_ >= 2 * 86400:
+                nw_ = _wait_.get(KFb._cid(uid_), 0) if hasattr(KFb, "_cid") else 0
+                if c_.get("consent") == "asked" and t_ and (now - t_ >= 2 * 86400 or nw_):
                     _row(R, "customer", "%s: your offer to find them clients is still unanswered" % uid_, t_,
-                         "you offered %s ago; they have not said yes or no" % _ago(t_, now),
+                         "you offered %s ago; they have not said yes or no%s" % (
+                             _ago(t_, now), "; %d possible customer(s) for them found in the last 2 days are waiting "
+                                            "on that yes" % nw_ if nw_ else ""),
                          "when it fits your talk with them, bring it up once in your own words (what it would bring "
                          "them, that they choose); if they say no or stay silent after that, leave it", True,
                          "fbconsent:" + uid_, "fbconsent:%s" % c_.get("card"))

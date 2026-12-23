@@ -5,6 +5,9 @@ import kino_commit as K
 T = tempfile.mkdtemp()
 K.LEDGER = os.path.join(T, "commit.json")
 K._LOCK = threading.Lock()
+import kino_missions as _KM             # 12-23 test isolation: the job book (promised_by / risk_tick) in temp, own lock
+_KM.STORE, _KM.OUTBOX = os.path.join(T, "missions.json"), os.path.join(T, "outbox.json")
+_KM._LK = __import__("kino_state").xlock("kctest_norobot_m")
 now = time.time()
 def item(cid, n):
     return {"id": "c%d" % n, "uid": "kctest_nr", "cid": cid, "t": now - 600, "what": "lancer le test", "kind": "test",

@@ -9,6 +9,9 @@ tmp = tempfile.mkdtemp()
 R.STORE = os.path.join(tmp, "radar.json")
 R.LOG = os.path.join(tmp, "radar.log")
 R.HUNT_PAUSE = os.path.join(tmp, "PAUSE.flag")
+import kino_life as _KL                    # 12-23 test isolation: his journal (radar._remember) in temp, with its own lock
+_KL.F = os.path.join(tmp, "life_before.json")
+_KL._LOCK = __import__("kino_state").xlock("kctest_radar_life")
 ok = fail = 0
 
 

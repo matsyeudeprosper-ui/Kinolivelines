@@ -828,12 +828,23 @@ def agenda_job(rec):
     return ("agenda:%s:%s" % (k, key))[:200] if key and agenda_lane(k, key) in ("jobs", "leads") else ""
 
 
-_AGC = {"t": 0.0, "rows": []}
+_AGC = {"t": 0.0, "rows": [], "src": None}
 _CIRC = {"busy": False, "t": 0.0}
 
 
+def _agenda_src():
+    """12-23 b (owner pt 2: "prioritise legitimate first contact as soon as the necessary checks pass"): the books a new
+    agenda lead comes from - a change means fresh rows now, not after the 60 s cache"""
+    try:
+        return os.path.getmtime(os.path.join(HERE, "kino_income.json"))      # leads + introductions both land here
+    except Exception:
+        return None
+
+
 def _agenda_rows(now):
-    if now - _AGC["t"] > 60:
+    _src = _agenda_src()
+    if now - _AGC["t"] > 60 or (_src is not None and _src != _AGC.get("src")):
+        _AGC["src"] = _src
         try:
             import kino_agenda as KAGp
             _AGC["rows"] = KAGp.items(now)[0]
