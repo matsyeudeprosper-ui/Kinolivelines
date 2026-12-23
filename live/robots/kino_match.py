@@ -101,6 +101,23 @@ def is_hot(p, now=None):
     return (p.get("fresh") or "") in ("hot", "warm", "warm_ext") and now - float(p.get("first") or 0) < HOT_KEEP_S
 
 
+EARLY_FRESH = ("hot", "warm", "warm_ext")
+EARLY_MAX_AGE_S = 3 * 86400       # 12-23 b: a hot/warm request still gets its first word after it left the fast lane
+
+
+def early_ok(p, now=None):
+    """12-23 b (live check after 8afc8cb9: six outside requests showed "first contact" as their next step while
+    early_round only took requests under HOT_KEEP_S - a promised step that never ran). ONE rule for both: a hot/warm
+    request gets its first conversation before the provider search ends, in the fast lane while hot, in the background
+    after, up to EARLY_MAX_AGE_S. Less urgent ones wait for a provider (shown as such, never silent)."""
+    now = now or time.time()
+    if is_hot(p, now):
+        return not p.get("mandate")
+    return ((p or {}).get("side") == "demand" and p.get("state") == "open" and not p.get("closed")
+            and not p.get("mandate") and p.get("privacy") != "refuse" and (p.get("fresh") or "") in EARLY_FRESH
+            and now - float(p.get("first") or 0) < EARLY_MAX_AGE_S)
+
+
 def _scoped(pid):
     """the lane a round runs in: fast = only its hot profiles; background = what existed at its start, minus the hot ones"""
     sc = getattr(_SCOPE, "v", None)
@@ -2351,6 +2368,8 @@ def _round_bg(now, ask, path, R):
         # 12-23 (owner: "first determine whether Kino can complete the job himself"): who delivers, before any outside step
         R["routed"] = len(route_round(now, ask, path, pending_only=_tight))
         R["own"] = len(own_round(now, path))
+        # 12-23 b: hot/warm requests that left the fast lane still get their first word here (early_ok)
+        R["early"] = len(early_round(now, path)) if path is None else 0   # a test store never writes the live income book
         # 12-23 (owner: "prioritise actionable communications over discovering additional profiles when qualified
         # opportunities are already waiting"): matches already found are checked and put on his agenda FIRST, then the
         # provider search for real requests, and only then reading / matching new profiles
@@ -2496,7 +2515,7 @@ def next_action(p, d, now, pend=None, offered=None, sup_read=0.0):
         return out
     n = (p.get("last_match") or {}).get("n")
     talking = bool(p.get("early")) or k in offered or _approached(d["matches"], p)
-    if not talking:
+    if not talking and early_ok(p, now):
         out["contact"] = "early"
     if not n:
         h, a0 = p.get("hunt") or {}, p.get("asked") or {}
@@ -2508,7 +2527,8 @@ def next_action(p, d, now, pend=None, offered=None, sup_read=0.0):
             out["research"] = "hunt"
         elif (p.get("fresh") or "") in ("hot", "warm", "warm_ext") and not a0:
             out["research"] = "ask"
-    out["why"] = ("first contact not made yet" if out["contact"] else "in conversation, waiting for their reply") + \
+    out["why"] = ("first contact not made yet" if out["contact"] else "in conversation, waiting for their reply" if talking
+                  else "not urgent enough for a first word before a provider is found") + \
         (" | provider search: %s" % out["research"] if out["research"] else
          " | provider found, introduction on his agenda" if n else
          " | provider search done (match, web search, teammates) - waiting for a provider or a research answer")
@@ -2623,7 +2643,7 @@ def early_round(now, path=None, leads=None, to_income=None, opps=None, suppliers
     done, upd, need_ctx = [], {}, []
     for p in sorted(d["profiles"].values(), key=lambda p: (FRESH_RANK.get(p.get("fresh") or "", 3), -float(p.get("first") or 0))):
         if p.get("side") != "demand" or p.get("state") != "open" or p.get("closed") or p.get("early") \
-                or not _scoped(p["id"]) or not is_hot(p, now) or p.get("mandate") or p.get("privacy") != "ok" \
+                or not _scoped(p["id"]) or not early_ok(p, now) or p.get("privacy") != "ok" \
                 or not outside_ok(p):
             continue                                       # 12-23 b (owner pt 2): contact first, not after the matching
         if _approached(d["matches"], p) or any(not m.get("offered") and not m.get("cancelled") and not m.get("skip_final")
