@@ -791,9 +791,11 @@ def own_round(now, path=None, leads=None, opps=None, to_income=None, post=None, 
             continue                           # his own offer did not fit in this round: next round
         pupd[p["id"]] = state or ("his own job" if own else "nobody takes it")
         out.append(p["id"])
-    made = {}
+    made, own_ctx = {}, []
     for p in conv:
         ok, w = eligible(p, leads, now)
+        if ok is None and len(own_ctx) < CTX_PER_ROUND:
+            own_ctx.append(p)                  # 12-23 b (live: two of his own jobs waited on a check nobody asked for)
         dr = door(p, leads) if ok is True else None
         if ok is not True or not dr:
             pupd[p["id"]] = "his own job - waiting for %s (not outsourced)" % ("a permitted door" if ok is True else
@@ -856,6 +858,11 @@ def own_round(now, path=None, leads=None, opps=None, to_income=None, post=None, 
                         oo.setdefault("extra", {})["skip_why"] = "matchmaking %s: %s" % (
                             time.strftime("%m-%d %H:%M", time.gmtime(now)), why[:200])
             KI._mut(g)
+    if own_ctx and not path:                   # the same context check every lead gets; the verdict is read next round
+        try:
+            check_requests(own_ctx, leads, now, None, None, save=True)
+        except Exception as e:
+            _log("OWN context check failed: %s" % str(e)[:150])
     gone = []
     for p in wd:
         a = p["asked"]
