@@ -27,4 +27,12 @@ check("remote unknown, no place -> asked (was silently dropped)", "s u" in subj)
 check("...to Dot, as work at a distance", any(to == "dot" and "s u" in s and "anywhere (work at a distance)" in b for to, s, b in posts))
 check("a known local need with no place -> still not asked", "s l" not in subj)
 check("remote work still asked", "s r" in subj)
+# buyer first: an open (not hot) buyer is not capped at ASK_BASE while providers use the full ceiling
+S3 = os.path.join(tmp, "m3.json")
+def fill(d):
+    d["asks"].update({"old%d" % i: {"t": now - 600, "to": "x", "answered": True} for i in range(M.ASK_BASE + 1)})
+    q = prof("o", "yes", "CRM consulting"); q["fresh"] = "open"; d["profiles"]["o"] = q
+M._mut(fill, S3)
+posts.clear(); M.ask_round(now, S3, post=post)
+check("an open buyer past ASK_BASE (under ASK_MAX) is still asked", any("s o" in s for _, s, _ in posts))
 print("%d ok, %d failed" % (ok, fail)); sys.exit(1 if fail else 0)

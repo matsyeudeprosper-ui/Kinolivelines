@@ -2157,7 +2157,10 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
     cand.sort(key=lambda x: (x[0]["side"] != "demand", FRESH_RANK.get(x[0].get("fresh") or "", 3), not x[0].get("verified")))
     out = []
     for p, key, missing in cand:
-        good = (p["side"] == "demand" and (p.get("fresh") or "") in ("hot", "warm")) or bool(p.get("verified"))
+        # 12-24 (final remediation, buyer first): every buyer still open enough to research (RESEARCH_FRESH, checked above)
+        # gets the full ceiling - a flexible open request (the Zoho set-up) was capped at ASK_BASE while verified providers'
+        # asks used the full one
+        good = p["side"] == "demand" or bool(p.get("verified"))
         if sent_today + len(out) >= (ASK_MAX if good else ASK_BASE):
             continue
         if key in {k for _, k in out}:
