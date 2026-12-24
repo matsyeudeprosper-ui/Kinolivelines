@@ -982,9 +982,12 @@ def block(uid=""):
                                               "free help is used for now (%s) - a real job gets a fair quote; talking stays free." % why))
         F = funds()
         L.append("- MONEY, five separate words: received %.2f USD (verified) | expected %.2f (quotes, contracts, pending - NOT money) | "
-                 "committed %.2f (clients' money for others, refunds owed) | available %.2f | profit over 30 days %.2f (AI cost %.2f). "
+                 "committed %.2f (clients' money for others, refunds owed) | available %.2f | AI over 30 days: %.2f USD real money paid "
+                 "per call, plus about %.2f USD of use inside the owner's fixed monthly plans priced at API rates (an ESTIMATE of "
+                 "value used, NOT money spent or owed - never say you 'cost' or are 'in the red' by that amount). "
                  "Never spend from expected money; your own spending has hard limits in code whatever you decide."
-                 % (F["received_usd"], F["expected_usd"], F["committed_usd"], F["available_usd"], F["profit_30d_usd"], F["ai_cost_30d_usd"]))
+                 % (F["received_usd"], F["expected_usd"], F["committed_usd"], F["available_usd"],
+                    F.get("ai_cash_30d_usd", 0.0), F.get("ai_plan_equiv_30d_usd", F["ai_cost_30d_usd"])))
         _ol = _opp_lines(opportunities(), member=False)
         if _ol:
             L.append("- Business openings (yours to judge, never a push):\n" + "\n".join(_ol))
