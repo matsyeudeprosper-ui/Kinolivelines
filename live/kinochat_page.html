@@ -777,7 +777,7 @@ function paint(force){try{jobDock();quickDock();ordDock()}catch(e){}if(GID)retur
  var nAi=(C&&C.msgs||[]).filter(function(m){return m.role==='ai'}).length;if(!atEnd&&!force&&nAi>NAI0&&NAI0)NEWN+=nAi-NAI0;NAI0=nAi;
  morph(ch,h);pinPaint();downPaint();afterPaint(M,th);$('st').textContent=th?T('écrit…','typing…'):(C&&{happy:T('de bonne humeur ☀️','in a good mood ☀️'),sleepy:T('somnole 😴','half asleep 😴'),worried:T('un peu soucieux','a bit worried')}[C.km])||T('en ligne','online');$('st').className=th?'typ':'';
  if(atEnd||force)ch.scrollTop=ch.scrollHeight}
-function load(force,strict){if(!CID)return strict?Promise.reject(new Error('missing chat')):Promise.resolve(false);return getJ('chat_get?id='+encodeURIComponent(CID)+'&ui='+(EN?'en':'fr')).then(function(j){if(j&&!j.err&&Array.isArray(j.msgs)){C=j;
+function load(force,strict){if(!CID)return strict?Promise.reject(new Error('missing chat')):Promise.resolve(false);return getJ('chat_get?id='+encodeURIComponent(CID)+'&ui='+(EN?'en':'fr')).then(function(j){if(j&&!j.err&&Array.isArray(j.msgs)){C=j;if(C.status==='listening')C.status='thinking';
   if(PEND.length){var mine=(C.msgs||[]).filter(function(m){return m.role==='user'}).map(function(m){return (m.text||'').trim()});PEND=PEND.filter(function(p){return mine.indexOf(p.trim())<0})}
   paint(force);return true}throw new Error('chat unavailable')}).catch(function(e){if(strict)throw e;var st=$('st');if(st)st.textContent=T('Connexion interrompue · nouvel essai…','Connection interrupted · retrying…');return false})}
 var LASTLOOP=Date.now();setInterval(function(){if(CID&&document.visibilityState==='visible'&&Date.now()-LASTLOOP>45000)loop()},15000);
@@ -812,7 +812,7 @@ tx.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&match
 // Never retry a write with unknown outcome: the current server has no client message idempotency key.
 function send(){if(GID)return grpSend();var t=tx.value.trim();if(!t||!CID)return;
  if(Array.from(t).length>1500){toast(T('Ton message dépasse 1 500 caractères. Divise-le en plusieurs messages ou joins un document.','Your message exceeds 1,500 characters. Split it into messages or attach a document.'),5000);return}
- var SB={id:CID,text:t};if(REPLY&&!REPLY.g)SB.reply=REPLY;tx.value='';auto();PEND.push(t);sndSend();var fk=fxFor(t);if(fk)setTimeout(function(){fx(fk)},200);replyClear();paint(true);FAST=Date.now()+90000;
+ var SB={id:CID,text:t};if(REPLY&&!REPLY.g)SB.reply=REPLY;tx.value='';auto();PEND.push(t);if(C)C.status='thinking';sndSend();var fk=fxFor(t);if(fk)setTimeout(function(){fx(fk)},200);replyClear();paint(true);FAST=Date.now()+90000;
  function fail(){var i=PEND.indexOf(t);if(i>=0)PEND.splice(i,1);var draft=tx.value;tx.value=t+(draft?'\n\n'+draft:'');auto();paint(true)}
  post('chat_send',SB).then(function(j){
   if(!j||j.ok!==true){fail();if(j&&j.err==='cap')capSh(j);else toast(j&&j.err==='busy'?T('Kino répond encore. Le message est conservé.','Kino is still answering. Your message is kept.'):T('Envoi non confirmé. Vérifie la discussion avant de réessayer.','Send not confirmed. Check the conversation before retrying.'),5000)}

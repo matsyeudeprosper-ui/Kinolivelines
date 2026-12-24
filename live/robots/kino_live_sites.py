@@ -184,12 +184,47 @@ def check_live(url, fold, rels):
 
 # ---- the asking and the yes ----
 
+def _no_job_text(mid, m, site):
+    import kino_missions as KM
+    head = ("refused: %s is not an open job (%s)" % (mid, m.get("status")) if m else
+            "refused: no job with id %r" % str(mid)[:40])
+    try:
+        sv = site_of(site)
+        uids = owners_of(sv[1]) if sv else set()
+    except Exception:
+        uids = set()
+    if not uids:
+        return (head + ". Put the id of an open job (from your job list) in the field \"job\" of site_ask - not the "
+                "'job' action, that is the sales desk. A live site is changed only for an open job of its own person.")
+    try:
+        L = [x for x in KM._load()["missions"] if x.get("uid") in uids and x.get("status") in KM.OPEN]
+    except Exception:
+        L = []
+    w = waiting_for(uids)
+    out = [head + "."]
+    if w:
+        out.append("ALREADY ASKED, waiting for their yes: " + " | ".join(
+            "job %s [%s] %s (asked %s)" % (mid_, a["id"], a["change"][:160], time.strftime("%d/%m %H:%M", time.gmtime(a["t"])))
+            for mid_, a in w) + ". Nothing to redo and nothing to ask anyone else: it goes live with site_publish once they say yes.")
+    if L:
+        out.append("Open jobs of this site's person: " + " | ".join(
+            "%s (%s) %s" % (x["id"], x.get("status"), str(x.get("title") or x.get("what") or "")[:80]) for x in L[:6]) +
+            ". Use one of these ids in the field \"job\" of site_ask (not the 'job' action - that is the sales desk).")
+    else:
+        out.append("This site's person has no open job: a site change for them starts as a job of their own, opened when "
+                   "they ask for it.")
+    return " ".join(out)
+
+
 def ask(mid, site, change, person_uid=None):
     """site_ask: record what he wants to publish on this job (staged fingerprint) -> text for him"""
     import kino_missions as KM
     m = KM.get(mid)
     if not m or m.get("status") not in KM.OPEN:
-        return "refused: give one of your open jobs (job) - a live site is changed only for a job"
+        # 2026-12-24 (owner audit, Providence): "(job)" was read as the separate 'job' action (the sales desk), which
+        # answered "no prospect" -> he told the owner no job existed while her job was open and her yes already asked.
+        # The refusal now names the real open jobs of this site's person and any ask already waiting for their yes.
+        return _no_job_text(mid, m, site)
     if KM.foreign(mid):
         return "refused: that job is another person's - it is opened only in a session for them"
     sv = site_of(site)
@@ -204,8 +239,16 @@ def ask(mid, site, change, person_uid=None):
     d = diff(fold, st)
     if not (d["changed"] or d["added"] or d["removed"]):
         return "nothing to publish: the staging copy %s is the same as the live site - make the change there first" % st
+    _sig = fingerprint(st)
+    _pa = m.get("publish_ask") or {}
+    if _pa.get("sig") == _sig and (m.get("publish_grant") or {}).get("id") != _pa.get("id") \
+            and time.time() - float(_pa.get("t") or 0) < GRANT_H * 3600:
+        # 2026-12-24 (owner audit): the same version asked again in the next sittings - he did not remember his own ask
+        return ("already asked [%s] on %s (%s) for exactly this version: waiting for their yes. Nothing to redo and nobody "
+                "else to ask; when they say yes, site_publish with this job." % (
+                    _pa["id"], time.strftime("%d/%m %H:%M", time.gmtime(_pa["t"])), _pa.get("change", "")[:160]))
     a = {"id": "p%d" % int(time.time()), "url": url, "fold": fold, "change": " ".join(str(change or "").split())[:400],
-         "sig": fingerprint(st), "files": (d["changed"] + d["added"] + ["-" + x for x in d["removed"]])[:30], "t": time.time()}
+         "sig": _sig, "files": (d["changed"] + d["added"] + ["-" + x for x in d["removed"]])[:30], "t": time.time()}
     KM._mut(lambda D: [x.__setitem__("publish_ask", a) for x in D["missions"] if x["id"] == mid])
     KM.update(mid, note="LIVE SITE: asked their yes to publish on %s: %s (%s)" % (url, a["change"][:200], ", ".join(a["files"][:6])))
     return ("asked [%s]: waiting for their yes to publish on %s - %s. Tell them yourself, in your own words, what will change "

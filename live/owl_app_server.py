@@ -24801,7 +24801,9 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             # IS a look coming back waits for its looks here, it never starts another one in the background
             _back_turn = str(event or "").startswith(("YOUR LOOK CAME BACK", "YOU COULD NOT ANSWER", "YOUR WORK CAME BACK"))
             _cf.wait([f_ for _, f_ in _futs], timeout=60 if _back_turn else 15)
-            if any(not f_.done() for _, f_ in _futs) and c.get("app") == "kinochat" and say and not _back_turn:
+            # 2026-12-24 (owner latency audit: his own chat waited up to 198 s on looks - app None fell through to an unbounded
+            # result()): every chat answers first, the look comes back as YOUR LOOK CAME BACK
+            if any(not f_.done() for _, f_ in _futs) and say and not _back_turn:
                 _KO._log(cid, "LOOKUP_LATER", " | ".join(q_[:80] for q_, _ in _futs))
                 _asked.update(q_ for q_, _ in _futs)
 

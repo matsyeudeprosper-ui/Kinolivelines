@@ -171,7 +171,28 @@ def _take_slot(deadline, urgent):
                 pass
 
 
+BG_CHUNK = 4
+
+
 def _ollama(texts, timeout, keys=None):
+    """2026-12-24 (owner latency audit: a reply's 5-character check waited 17.9 s behind a background bulk request already
+    running - urgent callers go first in the queue but cannot stop a request in flight): background work is sent in small
+    pieces, one slot each, so a reply waits for one small piece at most, never for a whole bulk batch"""
+    if len(texts) <= BG_CHUNK or _urgent():
+        return _ollama1(texts, timeout, keys)
+    t0, out = time.time(), []
+    for i in range(0, len(texts), BG_CHUNK):
+        left = timeout - (time.time() - t0)
+        if left <= 0.5:
+            raise TimeoutError("timed out between background pieces (%d of %d done)" % (len(out), len(texts)))
+        E = _ollama1(texts[i:i + BG_CHUNK], left, keys[i:i + BG_CHUNK] if keys else None)
+        if not E:
+            return None
+        out += E
+    return out
+
+
+def _ollama1(texts, timeout, keys=None):
     _calm()
     t0 = time.time()
     urgent = _urgent()
