@@ -50,4 +50,18 @@ M.offer_round(now + 900, S, leads={}, to_income=NOAG, opps={}, suppliers={"one.t
 m2 = M.load(S)["matches"]["d2~s1"]
 check("once the first is sent, the 2nd request is its own item in that conversation (offered, #r= url)",
       m2.get("offered") and any("#r=d2" in str(u) for u in AG) and "has not gone out yet" not in str(m2.get("skip")))
+# the dispatcher's unsent window passes while it waits: the customer moves on, the request is NOT lost for this business
+S2 = os.path.join(tmp, "m2.json"); DS2 = S2 + ".dispatch"; AG.clear()
+M._mut(build, S2)
+D.round_(now, mpath=S2, path=DS2, opps={}, door=door, fb={"clients": {}, "props": {}})
+M.offer_round(now, S2, leads={}, to_income=NOAG, opps={}, suppliers={"one.test": {"status": "verified"}, "threads": {"d1": {}, "d2": {}}, "orders": []})
+check("the waiting match names what it waits behind", M.load(S2)["matches"]["d2~s1"].get("behind") == "d1~s1")
+D.round_(now + 2 * 3600, mpath=S2, path=DS2, opps={}, door=door, fb={"clients": {}, "props": {}})
+tr = D.load(DS2)["demands"]["d2"].get("tried") or {}
+check("unsent window passed -> recorded as business_busy (not a plain no-show)", (tr.get("d2~s1") or {}).get("out") == "business_busy")
+M._mut(lambda d: d["matches"]["d1~s1"].update(sent=now + 2 * 3600), S2)
+D.round_(now + 2 * 3600 + 60, mpath=S2, path=DS2, opps={}, door=door, fb={"clients": {}, "props": {}})
+st = D.load(DS2)["demands"]["d2"]
+check("first message sent -> this provider is back for the 2nd customer (head again)", "d2~s1" not in (st.get("tried") or {})
+      and (st.get("head") or {}).get("match") == "d2~s1")
 print("%d ok, %d failed" % (ok, fail)); sys.exit(1 if fail else 0)

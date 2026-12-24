@@ -1845,7 +1845,8 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
             # this business has not gone out, a second customer's request waits (non-final) instead of becoming another
             # first contact. Once the first is sent, it becomes its own item in that conversation (below).
             upd[m["id"]] = {"skip": "waits: his first message to this business (%s) has not gone out yet - one first "
-                                    "contact per business" % prior["id"], "skip_final": False, "checked": now}
+                                    "contact per business" % prior["id"], "skip_final": False, "checked": now,
+                            "behind": prior["id"]}
             continue
         if t is sup and prior and prior.get("demand") != m["demand"]:
             # 12-23 b (owner pt 7: "a provider can receive several distinct customer opportunities through the same

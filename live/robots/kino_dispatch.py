@@ -394,15 +394,24 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
                 out = "declined"
             elif not hm.get("sent") and (hm.get("skip_final") or now - float(head.get("t") or now) >= unsent_s(dem)):
                 out = "not_sent"                               # pt 1: his message to them never went out in time: next one
+                if hm.get("behind") and str(hm.get("skip") or "").startswith("waits:"):
+                    # 12-24 (ChatGPT 20:14: "one business conversation does not lose distinct customer requests"): it only
+                    # waited behind his first message to that business - the customer moves on, but this provider
+                    # comes back into the queue once that first message is sent (or dropped)
+                    out = "business_busy"
                 if hm.get("offered") and hm.get("agenda"):
                     withdraw_items.append((hm["id"], hm["agenda"]))
             if out:
                 tried[head["match"]] = {"out": out, "t": now, "provider": head.get("provider")}
                 events.append((out, {"demand": dk, "match": head["match"], "provider": head.get("provider")}))
-                R["timeouts" if out in ("no_answer", "not_sent") else "declines"] += 1
+                R["timeouts" if out in ("no_answer", "not_sent", "business_busy") else "declines"] += 1
                 _log("NEXT %s: %s %s -> next provider" % (dk, head.get("provider"), out))
                 head = {}
         # the queue: reachable providers (an email door that invites enquiries, or a member on the Free plan)
+        for k in [k for k, v in tried.items() if v.get("out") == "business_busy"]:
+            bm = MS.get(str((MS.get(k) or {}).get("behind") or "")) or {}
+            if not bm or bm.get("sent") or bm.get("cancelled"):
+                tried.pop(k)                               # the business is free again: this request is not lost
         cand = [m for m in ms if m["id"] not in tried]
         reach = []
         for m in cand:
