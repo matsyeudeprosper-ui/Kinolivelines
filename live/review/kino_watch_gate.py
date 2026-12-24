@@ -115,6 +115,41 @@ try:
 except Exception:
     pass
 
+# 2026-12-24 (owner: "keep a watch at ChatGPT and messages"): ChatGPT also writes straight into the private Bridge git
+# (e.g. messages/claude/2026-12-24-durable-team-delivery.md) - those never reach the Team API inbox. New ChatGPT files
+# addressed to Claude, or any file another writer put in Claude's folder -> GO. Read-only: fetch + ls-tree + show.
+try:
+    import subprocess as _sp
+    _B, _seenf = "C:/Projects/KinoLab-Bridge", "C:/ProgramData/kino_watch/bridge_seen.json"
+    _g = lambda *a: _sp.run(["git", "-C", _B] + list(a), capture_output=True, text=True, timeout=60).stdout
+    _g("fetch", "-q")
+    _M = "radar/coordination/messages/"
+    _all = [f for f in _g("ls-tree", "-r", "--name-only", "origin/main", _M + "chatgpt", _M + "claude").split("\n")
+            if f and (f.startswith(_M + "chatgpt/") or not os.path.basename(f).startswith("claude-"))]
+    try:
+        _seen = set(json.load(open(_seenf, encoding="utf-8")))
+    except Exception:
+        _seen = None                                   # first run: everything already there counts as seen
+    _new = []
+    for f in _all if _seen is not None else []:
+        if f in _seen:
+            continue
+        if f.startswith(_M + "chatgpt/") and f.endswith(".json"):
+            try:
+                _to = json.loads(_g("show", "origin/main:" + f)).get("to") or []
+                if _to and "claude" not in _to:
+                    continue                           # ChatGPT talking to someone else
+            except Exception:
+                pass
+        _new.append(f)
+    os.makedirs(os.path.dirname(_seenf), exist_ok=True)
+    json.dump(sorted(set(_all)), open(_seenf, "w", encoding="utf-8"))
+    if _new:
+        why.append("%d new Bridge message(s) for Claude (git show origin/main:<path> in %s): %s" % (
+            len(_new), _B, ", ".join(_new[:5])))
+except Exception as _e:
+    why.append("Bridge check failed: %s" % str(_e)[:80])
+
 # 3. the heartbeat: a long silence is looked at too
 if now - since >= HEARTBEAT_H * 3600:
     why.append("%.1f h since the last look" % ((now - since) / 3600))
