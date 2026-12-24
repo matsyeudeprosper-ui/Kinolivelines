@@ -129,5 +129,11 @@ check("the live one stays open, stamped", not P4["a1"].get("closed") and (P4["a1
 n0 = len(looked)
 M.posts_gone(M.load(S4), now + 600, S4, fake_fetch)
 check("a post is not looked at again within 2 h", len(looked) == n0)
+d5 = {"profiles": {"e1": {"id": "e1", "side": "demand", "state": "open", "url": "at://did:plc:test/app.bsky.feed.post/gone3",
+                          "early": {"t": now, "status": "lead_act"}},
+                   "e2": {"id": "e2", "side": "demand", "state": "open", "url": "at://did:plc:test/app.bsky.feed.post/gone4",
+                          "early": {"t": now, "status": "applied"}}}, "matches": {}}
+g5, _s5 = M.posts_gone(d5, now, "x", fake_fetch)
+check("a planned (not yet sent) early contact is checked; a sent one is not", "e1" in g5 and "e2" not in g5)
 M.ruled_out = _ro
 print("\n%d ok, %d failed" % (ok, fail))

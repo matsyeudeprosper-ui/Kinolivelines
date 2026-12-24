@@ -3284,6 +3284,23 @@ POST_ALIVE_S = 2 * 3600       # a public post is looked at again at its source a
 POST_CHECK_N = 4              # posts looked at per round (plain public GETs, no model call)
 
 
+def _post_state(u):
+    """-> {"status": ok|gone|error}. A Bluesky post by getPosts (an empty list = deleted; getPostThread answers a deleted
+    post with HTTP 400, never 'gone'); any other address by kino_source_check.fetch (404/410 = gone)"""
+    if u.startswith("at://"):
+        import urllib.parse
+        import kino_demand as KD
+        try:
+            got = KD._xget("app.bsky.feed.getPosts?uris=" + urllib.parse.quote(u, safe=""))
+        except Exception as e:
+            return {"status": "error", "why": str(e)[:80]}
+        if isinstance(got, dict) and isinstance(got.get("posts"), list):
+            return {"status": "ok"} if got["posts"] else {"status": "gone", "why": "post deleted (Bluesky)"}
+        return {"status": "error", "why": "unreadable answer"}
+    import kino_source_check as SC
+    return SC.fetch(u)
+
+
 def posts_gone(d, now, path=None, fetch=None, limit=POST_CHECK_N):
     """12-24 (owner+GPT: "revalidate stale contacts before sending"; watch: a Bluesky CPA request was deleted by its
     author, yet it stayed open, was matched 5 times and its reply was retried for 13 h) -> ({id: why}, {id: stamp}).
@@ -3293,13 +3310,14 @@ def posts_gone(d, now, path=None, fetch=None, limit=POST_CHECK_N):
     if path is not None and fetch is None:
         return {}, {}
     if fetch is None:
-        import kino_source_check as SC
-        fetch = SC.fetch
+        fetch = _post_state
     pend, offered = _pend_offered(d)
     cand = []
     for k, p in d["profiles"].items():
-        if p.get("side") != "demand" or p.get("closed") or p.get("state") != "open" or p.get("mandate") or p.get("early"):
+        if p.get("side") != "demand" or p.get("closed") or p.get("state") != "open" or p.get("mandate"):
             continue
+        if str((p.get("early") or {}).get("status") or "lead_act") not in ("lead_act", "lead_hold_match", "lead_skip"):
+            continue                                       # his early contact went out: that conversation decides
         u = str(p.get("url") or "")
         if not u.startswith(("at://", "http://", "https://")):
             continue                                       # fb: entries / private records: their own path checks them
