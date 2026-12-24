@@ -2145,8 +2145,11 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
         if p["side"] == "demand" and (p.get("fresh") or "") not in RESEARCH_FRESH:
             continue                                       # a stale request is not worth a teammate's search
         r = p.get("read") or {}
-        if r.get("remote") != "yes" and not r.get("country"):
+        if r.get("remote") not in ("yes", "unknown") and not r.get("country"):
             continue                                       # a local need with no known place: nobody could search for it
+        # 12-24 (ChatGPT 20:14, 2 buyer asks waited 279 min): "remote unknown" with no place is not a local need - the
+        # reader just could not tell. Those were dropped here every round (a Zoho set-up, a serial-display design). They are
+        # searched as work at a distance (Dot, online); a provider who needs to be on site says so in the answer.
         key = "%s|%s|%s|%s" % (p["side"], str(r.get("sector") or "").lower(), r.get("country") or "", str(r.get("city") or "").lower())
         if now - float((d["asks"].get(key) or {}).get("t") or 0) < ASK_DEDUP_S:
             continue
@@ -2160,7 +2163,7 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
         if key in {k for _, k in out}:
             continue
         r = p.get("read") or {}
-        local = r.get("remote") != "yes"
+        local = r.get("remote") != "yes" and not (r.get("remote") == "unknown" and not r.get("country"))
         to = "muse" if (local or p.get("where") in ("facebook", "radar")) else "dot"
         if open_by.get(to, 0) >= ASK_OPEN_PER_MATE:
             continue                                       # she still has this many of his requests open
