@@ -186,7 +186,10 @@ def open_deal(lead, mode, method, need="", supplier="", buyer="", why="", now=No
 
     def f(d):
         for x in d["deals"].values():          # one open deal per lead and supplier
-            if x["lead"] == rec["lead"] and x.get("supplier") == rec["supplier"] and x["status"] not in ("void", "completed"):
+            # 12-24 MD Pabel: a second sitting opened a coordination_fee deal with no supplier beside the open
+            # referral_commission one for the same lead - an unnamed side matches any open deal of that lead
+            if x["lead"] == rec["lead"] and x["status"] not in ("void", "completed") and \
+                    (x.get("supplier") == rec["supplier"] or not x.get("supplier") or not rec["supplier"]):
                 return x["id"]
         d["deals"][did] = rec
         return did
