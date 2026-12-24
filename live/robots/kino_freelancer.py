@@ -182,7 +182,7 @@ def _http(env, method, route, tok, query=None, body=None, timeout=25):
             return e.code, None
 
 
-def call(env, method, route, query=None, body=None, transport=None, secret=None, path=None, now=None, meta=None):
+def call(env, method, route, query=None, body=None, transport=None, secret=None, path=None, now=None, meta=None, fp=None):
     """-> (result dict, "") or (None, why). A 401/403 marks this token invalid until a new one is created.
     meta (a dict) gets "code" and "uncertain" (True when a WRITE may have landed: network error, 5xx, 3xx, bad shape)."""
     meta = meta if meta is not None else {}
@@ -190,6 +190,8 @@ def call(env, method, route, query=None, body=None, transport=None, secret=None,
     tok, why = token(env, secret, now, path)
     if not tok:
         return None, why
+    if fp is not None and _fp(tok) != fp:            # one account for the whole read -> claim -> write sequence
+        return None, "the token changed during this sequence - stopped"
     tries = 2 if method == "GET" else 1               # only reads are retried
     for i in range(tries):
         try:
@@ -457,32 +459,65 @@ def approve(env, did, by, evidence, digest, verify=None, path=None, now=None):
     return _mut(env, f, path)
 
 
-def _self_id(env, transport, secret, path, now):
+def _self_id(env, transport, secret, path, now, expect=None):
     """our own user id, cached per token fingerprint (a new token = a new check of who we are)"""
     tok, why = token(env, secret, now, path)
     if not tok:
         return None, why
     fp = _fp(tok)
+    if expect is not None and fp != expect:
+        return None, "the token changed during this sequence - stopped"
     cached = (load(env, path)["auth"].get("self_ids") or {}).get(fp)
     if isinstance(cached, int):
         return cached, ""
-    res, why = call(env, "GET", "/users/0.1/self/", transport=transport, secret=secret, path=path, now=now)
-    if res is None or not isinstance(res.get("id"), int):
+    res, why = call(env, "GET", "/users/0.1/self/", transport=transport, secret=secret, path=path, now=now, fp=fp)
+    if res is None or not isinstance(res.get("id"), int) or isinstance(res.get("id"), bool) or res["id"] <= 0:
         return None, why or "no user id"
     _mut(env, lambda dd: dd["auth"].setdefault("self_ids", {}).update({fp: res["id"]}), path)
     return res["id"], ""
 
 
-def our_bids(env, pid, me, transport=None, secret=None, path=None, now=None):
-    """-> (list of our bids on this project, "") or (None, why) - the platform's own record, not ours"""
-    res, why = call(env, "GET", "/projects/0.1/bids/", {"projects[]": [int(pid)], "bidders[]": [int(me)]},
-                    transport=transport, secret=secret, path=path, now=now)
-    if res is None:
-        return None, why
-    if not isinstance(res.get("bids"), list):
-        return None, "unexpected response shape (no bid list)"
-    return [b for b in res["bids"] if isinstance(b, dict) and b.get("project_id") == int(pid)
-            and b.get("bidder_id") == int(me) and isinstance(b.get("id"), int)], ""
+BIDS_PAGE, BIDS_MAX_PAGES = 50, 10
+
+
+def _is_id(v):
+    return isinstance(v, int) and not isinstance(v, bool) and v > 0
+
+
+def our_bids(env, pid, me, transport=None, secret=None, path=None, now=None, fp=None, bid_ids=None):
+    """-> (list of OUR bids on this project, "") or (None, why) - the platform's own record, read to the end.
+    Paginated with explicit limit/offset, bounded; any malformed entry, a bad page or an unfinished read -> None (an
+    unreadable answer never means 'no earlier bid')."""
+    q = {"projects[]": [int(pid)], "bidders[]": [int(me)], "limit": BIDS_PAGE}
+    if bid_ids:
+        q["bids[]"] = [int(b) for b in bid_ids]
+    out = []
+    for page in range(BIDS_MAX_PAGES):
+        res, why = call(env, "GET", "/projects/0.1/bids/", dict(q, offset=page * BIDS_PAGE), transport=transport,
+                        secret=secret, path=path, now=now, fp=fp)
+        if res is None:
+            return None, why
+        bl = res.get("bids")
+        if not isinstance(bl, list) or len(bl) > BIDS_PAGE:
+            return None, "unexpected response shape (bid list)"
+        for b in bl:
+            if not (isinstance(b, dict) and _is_id(b.get("id")) and _is_id(b.get("project_id"))
+                    and _is_id(b.get("bidder_id"))):
+                return None, "a malformed bid in the platform's answer - not trusted"
+            if b["project_id"] == int(pid) and b["bidder_id"] == int(me):
+                out.append(b)
+        if len(bl) < BIDS_PAGE:
+            return out, ""
+    return None, "the bid list did not end within %d pages - not trusted" % BIDS_MAX_PAGES
+
+
+def _matches(b, x, me, since):
+    """the platform's bid is exactly the approved one"""
+    ts = _num(b.get("time_submitted"))
+    return (_is_id(b.get("id")) and b.get("project_id") == int(x["project"]) and b.get("bidder_id") == me
+            and _num(b.get("amount")) == x["amount"] and b.get("period") == x["period"]
+            and b.get("description") == x["text"] and b.get("retracted") is False
+            and ts is not None and ts >= since - 300)
 
 
 def _autobid_ok(env, x, gates, verify_exception):
@@ -527,7 +562,7 @@ def place(env, did, transport=None, secret=None, path=None, gates=None, now=None
     if fresh is None:
         def fresh(pid):
             res, _w = call(env, "GET", "/projects/0.1/projects/%d/" % pid, {"full_description": "true"},
-                           transport=transport, secret=secret, path=path, now=now)
+                           transport=transport, secret=secret, path=path, now=now, fp=x.get("account"))
             return norm(res) if res and isinstance(res.get("id"), int) else None
     p = fresh(x["project"])
     if not p:
@@ -543,10 +578,11 @@ def place(env, did, transport=None, secret=None, path=None, gates=None, now=None
     if not ok:
         _mut(env, lambda dd: dd["drafts"][did].update(state="expired", why=why), path)
         return "no longer eligible: " + why
-    me, why = _self_id(env, transport, secret, path, now)
+    fp = x.get("account")
+    me, why = _self_id(env, transport, secret, path, now, expect=fp)
     if not me:
         return "auth: " + why
-    have, why = our_bids(env, x["project"], me, transport, secret, path, now)
+    have, why = our_bids(env, x["project"], me, transport, secret, path, now, fp=fp)
     if have is None:
         return "could not check our existing bids: " + why
     if have:
@@ -584,14 +620,20 @@ def place(env, did, transport=None, secret=None, path=None, gates=None, now=None
     res, why = call(env, "POST", "/projects/0.1/bids/", body={
         "project_id": int(x["project"]), "bidder_id": me, "amount": x["amount"], "period": x["period"],
         "milestone_percentage": 100, "description": x["text"]}, transport=transport, secret=secret, path=path, now=now,
-        meta=meta)
-    bid_id = res.get("id") if isinstance(res, dict) and isinstance(res.get("id"), int) else None
-    if res is not None and bid_id is None:
-        meta["uncertain"] = True                      # a 2xx without a bid id is not proof
-    if bid_id is None and meta.get("uncertain"):
-        found, _w = our_bids(env, x["project"], me, transport, secret, path, now)
-        m = [b for b in (found or []) if _num(b.get("amount")) == x["amount"]]
-        if m:
+        meta=meta, fp=fp)
+    bid_id = None
+    if res is not None:
+        rid = res.get("id")
+        meta["uncertain"] = True                      # a receipt is proof only once the platform shows that exact bid
+        if _is_id(rid):
+            got, _w = our_bids(env, x["project"], me, transport, secret, path, now, fp=fp, bid_ids=[rid])
+            if got and any(b["id"] == rid and _matches(b, x, me, now) for b in got):
+                bid_id = rid
+    receipt_bad = res is not None and _is_id(res.get("id")) and bid_id is None
+    if bid_id is None and meta.get("uncertain") and not receipt_bad:   # a receipt naming another bid = a person looks
+        found, _w = our_bids(env, x["project"], me, transport, secret, path, now, fp=fp)
+        m = [b for b in (found or []) if _matches(b, x, me, now)]
+        if len(m) == 1:
             bid_id = m[0]["id"]
 
     def done(dd):

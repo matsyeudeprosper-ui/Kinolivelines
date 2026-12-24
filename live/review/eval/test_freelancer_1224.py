@@ -50,12 +50,17 @@ def transport(env, method, route, tok, query=None, body=None):
     if route == "/users/0.1/self/":
         return 200, {"status": "success", "result": {"id": 888 if tok == "TOK2" else 777}}
     if route == "/projects/0.1/bids/" and method == "GET":
-        pids = query.get("projects[]")
-        return 200, {"status": "success", "result": {"bids": [b for b in PLATFORM_BIDS if b["project_id"] in pids]}}
+        pids, bids = query.get("projects[]"), query.get("bids[]")
+        rows = [b for b in PLATFORM_BIDS if b["project_id"] in pids and (not bids or b["id"] in bids)]
+        if MODE.get("bids_bad"):
+            rows = rows + [{"id": "x"}]
+        o, lim = query["offset"], query["limit"]
+        return 200, {"status": "success", "result": {"bids": rows[o:o + lim]}}
     if route == "/projects/0.1/bids/":
         m = MODE["post"]
         b = {"id": 9000 + body["project_id"], "project_id": body["project_id"], "bidder_id": body["bidder_id"],
-             "amount": body["amount"]}
+             "amount": body["amount"], "period": body["period"], "description": body["description"],
+             "retracted": False, "time_submitted": now}
         if m == "ok":
             PLATFORM_BIDS.append(b)
             return 200, {"status": "success", "result": {"id": b["id"]}}
@@ -71,6 +76,12 @@ def transport(env, method, route, tok, query=None, body=None):
             return 400, {"status": "error", "message": "You must have a verified email"}
         if m == "redirect":
             return 302, None
+        if m == "wrong_id":            # a receipt that names someone else's bid
+            PLATFORM_BIDS.append(b)
+            return 200, {"status": "success", "result": {"id": 1}}
+        if m == "altered":             # landed, but not with the approved text
+            PLATFORM_BIDS.append(dict(b, description="something else"))
+            return 200, {"status": "success", "result": {"id": b["id"]}}
     return 404, {}
 
 
@@ -278,6 +289,52 @@ n0 = nbids()
 check("an uncertain bid is never retried", "already" in F.place("sandbox", "fd-sandbox-242", **pk) and nbids() == n0)
 posts = [c for c in calls if c[1] == "POST"]
 check("writes are never retried (one POST per attempt)", len(posts) == len({c[4]["project_id"] for c in posts}))
+# Dot 12-24 22:10: pagination, receipts, exact reconcile, token bound across the sequence
+print("-- review 2")
+for n, mode in enumerate(["wrong_id", "altered"]):
+    pid = 250 + n
+    PROJECTS[pid] = proj(pid)
+    dd_, _ = F.draft("sandbox", F.norm(PROJECTS[pid]), "exact approved text", 100, 3, now=now, **kw)
+    approve(dd_)
+    MODE["post"] = mode
+    r8 = F.place("sandbox", dd_, **pk)
+    check("receipt %s -> not counted as sent, kept blocked" % mode, "uncertain" in r8 and
+          F.load("sandbox", S)["bids"][str(pid)]["state"] == "uncertain")
+MODE["post"] = "ok"
+PROJECTS[260] = proj(260)
+for i in range(120):               # other bidders crowd the project's bid list: our bid is on page 3
+    PLATFORM_BIDS.append({"id": 70000 + i, "project_id": 260, "bidder_id": 5000 + i, "amount": 50})
+PLATFORM_BIDS.append({"id": 71000, "project_id": 260, "bidder_id": 777, "amount": 50, "retracted": True})
+got = F.our_bids("sandbox", 260, 777, transport, SEC, S, now)
+check("pagination reads to the end and finds our bid on page 3", got[1] == "" and [b["id"] for b in got[0]] == [71000])
+F.BIDS_MAX_PAGES = 2
+check("unfinished pagination -> not trusted (never 'no earlier bid')", F.our_bids(
+    "sandbox", 260, 777, transport, SEC, S, now)[0] is None)
+F.BIDS_MAX_PAGES = 10
+MODE["bids_bad"] = True
+PROJECTS[261] = proj(261)
+d261, _ = F.draft("sandbox", F.norm(PROJECTS[261]), "t", 100, 3, now=now, **kw)
+approve(d261)
+n0 = nbids()
+check("malformed bid list -> nothing sent", "could not check" in F.place("sandbox", d261, **pk) and nbids() == n0)
+MODE["bids_bad"] = False
+PROJECTS[262] = proj(262)
+d262, _ = F.draft("sandbox", F.norm(PROJECTS[262]), "t", 100, 3, now=now, **kw)
+approve(d262)
+
+
+def rotating_fresh(pid):           # the token is replaced while we read
+    json.dump({"sandbox": {"token": "TOK2", "created": now - 60}}, open(SEC, "w"))
+    return F.norm(PROJECTS[pid])
+
+
+n0 = nbids()
+r9 = F.place("sandbox", d262, **dict(pk, fresh=rotating_fresh))
+check("token rotated during the read sequence -> stopped, nothing sent", "token changed" in r9 and nbids() == n0
+      and "262" not in F.load("sandbox", S)["bids"])
+json.dump({"sandbox": {"token": "SANDTOK", "created": now - 86400}}, open(SEC, "w"))
+check("a normal send is verified by GET bid id with the exact terms", F.place("sandbox", d262, **pk) == ""
+      and F.load("sandbox", S)["bids"]["262"]["bid_id"] == 9262)
 # (8) redirects refused by the real opener; reads retried, schema checked
 check("real opener refuses redirects", F._NoRedirect().redirect_request(None, None, 302, "", {}, "http://x") is None)
 flaky = {"n": 0}
@@ -329,6 +386,6 @@ check("restart: bids and drafts persist (idempotent)", len(F2.load("sandbox", S)
       and F2.load("sandbox", S)["bids"]["242"]["state"] == "uncertain")
 check("separate stores per environment", F2.store("sandbox") != F2.store("prod"))
 check("state lives outside the public repo", not F2.store("prod").startswith(F2.HERE))
-check("status shows uncertain bids for a person to look at", F2.status("sandbox", S, G)["bids"]["uncertain"] == 2)
+check("status shows uncertain bids for a person to look at", F2.status("sandbox", S, G)["bids"]["uncertain"] == 4)
 print("%d ok, %d fail" % (ok, fail))
 sys.exit(1 if fail else 0)
