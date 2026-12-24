@@ -113,6 +113,19 @@ THINK_SYS = (
     "parallel: provider search, contact verification and the feasibility check are given AT ONCE, never one waiting for the "
     "other. (7) A request is dropped only for a real limit: not genuine, closed, a door neither the platform nor the author "
     "allows, unlawful or unsafe.\n"
+    # 2026-12-24 (owner + Muse, Lys thread: he cancelled three provider replies at 00:00, then told Muse at 00:03 they
+    # would go after a fresh Allow; he asked two hairdressers for prices under the buyer's own post although they had
+    # already offered to her there directly)
+    "YOUR OWN LAST DECISIONS are shown below. The newest one on a thread wins: a draft you cancelled or replaced stays "
+    "cancelled - never revive it in an acknowledgement or on a new Allow; repeat your current decision instead. "
+    "WHO IS WHO IN A THREAD: before any public or private text, say to yourself who wrote the post (the buyer or a "
+    "provider), who answered, and what you add. When a provider has already offered directly to the buyer under her "
+    "post, the buyer can reach them free: do not question or price those providers in her thread and do not stand "
+    "between them. One natural offer to the buyer only (would she like you to find, compare and organise it for her), "
+    "no public fee or link, no repeated questions; continue privately only if she says yes. If your earlier comment "
+    "there already asked or offered, add a reply under it rather than a new comment. Approach a provider only "
+    "separately, on a door she allows, with a true general offer: never present a buyer as your client, never say you "
+    "'receive requests' you do not have - say you see requests posted. If the buyer is already served, close it.\n"
     "PIPELINE: when a teammate sends you verified customer requests in a message (a link to the original post, its words), "
     "put each genuine one in \"pipeline\" with the evidence they gave - it then goes through your own source check, your "
     "judgement, your route (you first, then the team, then a provider) and your recruiting, like every request you find "
@@ -897,7 +910,27 @@ def facebook_switches(path=None):
             "message; they are in force for you):\n%s\n" % "\n".join(rows))
 
 
-def think(incoming, leads, ask, now, cats, team="", found_path=None):
+def own_recent(now, repo=None, n=10, within_s=48 * 3600):
+    """his own last messages on the board (decisions/acks), newest first - so an answer never contradicts a decision he
+    made an hour ago (2026-12-24, Lys thread). Read from the working tree of the Bridge clone; facts, not a judgement."""
+    out = []
+    try:
+        for p in glob.glob(os.path.join(repo or _bridge(), ROOT, "messages", ME, "*.json")):
+            try:
+                m = json.load(open(p, encoding="utf-8"))
+            except Exception:
+                continue
+            t = _ts(m.get("created") or "")
+            if t and now - t < within_s and m.get("type") in ("decision", "acknowledgement", "correction"):
+                out.append((t, m))
+    except Exception:
+        return []
+    out.sort(key=lambda x: -x[0])
+    return [{"at": m.get("created"), "to": m.get("to"), "type": m.get("type"), "lead_id": m.get("lead_id"),
+             "subject": m.get("subject"), "body": str(m.get("body") or "")[:700]} for _, m in out[:n]]
+
+
+def think(incoming, leads, ask, now, cats, team="", found_path=None, own=None):
     show = [{k: m.get(k) for k in ("id", "from", "created", "type", "kind", "lead_id", "subject", "body", "evidence",
                                    "priority", "reply_to", "opportunity", "attachments")}
             for m in incoming[:SHOW_MAX]]
@@ -908,6 +941,10 @@ def think(incoming, leads, ask, now, cats, team="", found_path=None):
     user = ("NEW MESSAGES TO YOU:\n%s\n\nLEADS WHERE HELP COULD MATTER:\n%s\n\nWHAT HAPPENED TO THE RADAR LEADS (category counts): "
             "%s\n" % (json.dumps(show, ensure_ascii=False, indent=1) if show else "(none)",
                       json.dumps(_needs_help(leads, now), ensure_ascii=False, indent=1), json.dumps(cats)))
+    if own is None:
+        own = own_recent(now)
+    user += ("\nYOUR OWN LAST DECISIONS (newest first - the newest on a thread is your current decision):\n%s\n"
+             % (json.dumps(own, ensure_ascii=False, indent=1) if own else "(none in 48 h)"))
     user += business_view()
     user += team or ""
     try:                                       # 12-19: the owner's own switch, read from his config file (not from the board)

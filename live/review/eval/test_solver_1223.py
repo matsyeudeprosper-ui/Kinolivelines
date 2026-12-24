@@ -241,5 +241,19 @@ check("pt 7: leads share only while more than half is free, else the small backg
 check("the round uses the guarded solve ask", "reconsider(leads, _ask_solve if ask is _ask else ask, now)"
       in open(KC.__file__, encoding="utf-8").read())
 
+# 12-24 Lys: his own last decisions come with every think(); the newest on a thread wins; role rule in the prompt
+import tempfile as _tf, json as _js, os as _os
+_rp = _tf.mkdtemp()
+_d = _os.path.join(_rp, KC.ROOT, "messages", KC.ME); _os.makedirs(_d)
+for _i, (_ty, _sub) in enumerate([("decision", "HOLD three replies"), ("decision", "Lys: ask if she wants help"), ("research_request", "x")]):
+    _js.dump({"id": "kino-t%d" % _i, "created": KC._iso(time.time() - 600 + _i * 60), "type": _ty, "subject": _sub, "body": "b"},
+             open(_os.path.join(_d, "kino-t%d.json" % _i), "w", encoding="utf-8"))
+_o = KC.own_recent(time.time(), repo=_rp)
+check("own_recent: decisions only, newest first", [x["subject"] for x in _o] == ["Lys: ask if she wants help", "HOLD three replies"])
+_seen = []
+KC.think([], {}, lambda s_, u: _seen.append((s_, u)) or {"messages": []}, time.time(), {}, "", found_path=_os.path.join(_rp, "f.json"), own=_o)
+check("think shows his own last decisions", "YOUR OWN LAST DECISIONS" in _seen[0][1] and "Lys: ask if she wants help" in _seen[0][1])
+check("prompt: cancelled stays cancelled + who is who", "stays cancelled" in KC.THINK_SYS and "WHO IS WHO" in KC.THINK_SYS
+      and "see requests posted" in KC.THINK_SYS)
 print("%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)
