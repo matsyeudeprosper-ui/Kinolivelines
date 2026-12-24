@@ -426,6 +426,15 @@ def archive_spool(repo, path=None):
                 fh.write(data)
             os.replace(dst + ".tmp", dst)
             out.append(rel)
+        elif path is None:
+            # 12-24: a copy a wake round (no push) wrote was never committed; 'same' then skipped it forever - Dot saw two
+            # done jobs missing from Git. A copy Git does not hold yet goes with this round's commit.
+            try:
+                import kino_coordination as KC
+                if (KC._git("status", "--porcelain", "--", rel, repo=repo).stdout or "").strip():
+                    out.append(rel)
+            except Exception:
+                pass
     return out
 
 
