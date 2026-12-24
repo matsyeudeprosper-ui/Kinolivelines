@@ -901,7 +901,10 @@ def scan(place, kind, max_sites=40):
         kind, place, len(sites), len(weak), sum(1 for x in weak if x["emails"]), len(nosite)))
     # 2026-11-06 (owner: "turn leads into emails" - a hunt found 65 reachable businesses and wrote to none): the reachable ones
     # are recorded at once, so they wait on his desk as READY TO CONTACT
-    cc = country_code(str(r.get("place") or "").split(",")[-1].strip())
+    # 2026-12-24 (watch: three Valencia restaurants got Spanish emails with an English footer; 57 scan leads had no country
+    # and lang "en"): the map answers the place in ITS language ("..., España") which country_code does not know - the place
+    # as he asked for it ("Valencia, Spain") is read first. No country = no country rules (consent-first) - never guessed.
+    cc = country_code(str(place or "").split(",")[-1].strip()) or country_code(str(r.get("place") or "").split(",")[-1].strip())
     try:                                       # 2026-11-07: the language of every country he hunts in
         import kino_places as _KPLl
         _lw = _KPLl.lang_of(cc) if cc in _KPLl.WORLD else None
