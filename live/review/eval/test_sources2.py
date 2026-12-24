@@ -14,6 +14,7 @@ import kino_feeds as F
 
 T = tempfile.mkdtemp()
 I.STORE, I.LOG, I.MAIL = os.path.join(T, "income.json"), os.path.join(T, "income.log"), os.path.join(T, "mail.json")
+I.REVIEW = os.path.join(T, "review.json")
 C.STORE = os.path.join(T, "calib.json")
 
 

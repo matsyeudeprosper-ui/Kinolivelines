@@ -1033,13 +1033,33 @@ def _mailbox(path=None):
     return T
 
 
-def sync_applied(now=None, mail_path=None):
+REVIEW = None                                              # his review store (kino_review.STORE); a test sets its own
+
+
+def _review_drops(path=None):
+    """contact -> (when, why) of his latest letter he DROPPED after review (kino_review) - read-only"""
+    try:
+        d = json.load(open(path or __import__("kino_review").STORE, encoding="utf-8"))
+    except Exception:
+        return {}
+    out = {}
+    for it in (d.get("items") or {}).values():
+        a = str(it.get("to") or "").strip().lower()
+        t = float((it.get("decision") or {}).get("at") or it.get("t") or 0)
+        if not a or t <= (out.get(a) or (0, ""))[0]:
+            continue
+        out[a] = (t, str((it.get("decision") or {}).get("why") or "")[:200]) if it.get("state") == "dropped" else (t, None)
+    return {a: v for a, v in out.items() if v[1] is not None}
+
+
+def sync_applied(now=None, mail_path=None, review_path=None):
     """what he actually did, from his mailbox: an offer sent to a lead's contact -> 'applied' (+ kino_calib outcome); their
     answer -> 'answered' (the register and agenda take it from there); an untouched lead past LEAD_FRESH_D -> 'lead_stale'"""
     now = now or time.time()
     T = _mailbox(mail_path)
-    out = {"applied": 0, "answered": 0, "stale": 0}
+    out = {"applied": 0, "answered": 0, "stale": 0, "written_before": 0, "dropped": 0}
     calib = []
+    DR = _review_drops(review_path or REVIEW)
 
     def f(d):
         for oid, o in d["opps"].items():
@@ -1058,6 +1078,17 @@ def sync_applied(now=None, mail_path=None):
                     th, we = got[0][0], 0.0
                     o["extra"]["contact"], o["extra"]["contact_from_form"] = got[0][1], c
             since = float(o.get("judged") or o.get("first") or 0)
+            # 12-24 (watch: ANB, the two WordPress posts stayed "queued" for 12 h): a lead he already wrote to BEFORE it was
+            # judged is a letter waiting for its answer (one touch), and a letter he dropped after review is his decision -
+            # neither goes back on his agenda to be drafted and reviewed again
+            if o["status"] == "lead_act" and 0 < we < since and th < we:
+                o["status"], o["applied"], o["applied_before"] = "applied", we, True
+                out["written_before"] += 1
+                continue
+            if o["status"] == "lead_act" and c in DR and DR[c][0] >= since > 0:
+                o["status"], o["skip_why"] = "lead_skip", "dropped after review: " + DR[c][1]
+                out["dropped"] += 1
+                continue
             if o["status"] == "lead_act" and we >= since > 0:
                 o["status"], o["applied"] = "applied", we
                 out["applied"] += 1
