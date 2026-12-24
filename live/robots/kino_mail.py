@@ -496,7 +496,10 @@ def chat_invite(addr, body):
                                "answers come within seconds, any hour; they can ask or change things there. Same language as "
                                "the email and the same register - match the relationship it shows: a business exchange about "
                                "work -> short (under 25 words), plain, professional, one useful reason; a personal or friendly "
-                               "exchange -> warm. No hype, no exclamation marks, no emojis. End with the %%s placeholder exactly "
+                               "exchange -> warm. It comes right after the email's last line: if that line already asks them to reply, do not "
+                               "ask again - offer the chat only as the other way (e.g. 'Or, if easier, ...'), never repeat "
+                               "the offer or the reply request (12-24: two reply requests in a row). No hype, no exclamation "
+                               "marks, no emojis. End with the %%s placeholder exactly "
                                "once, keep the name 'Kino Chat'. Answer with the sentence only.\n\nOLD WORDING, for meaning only: " + line,
                                "EMAIL:\n" + str(body)[:1200], model="haiku", timeout=40, warm=False) or "").strip()
             if _o.count("%s") == 1 and len(_o) < 320:
