@@ -105,6 +105,19 @@ def gate(to, subject, body, why="", now=None, path=None, post=None):
         return "held", ("HELD FOR REVIEW - Dot is reviewing this first letter (sent to her at %s UTC). Her notes come "
                         "back to you to decide (or you decide alone if she does not answer); nothing to do now."
                         % time.strftime("%H:%M", time.gmtime(float(it["t"]))))
+    # 2026-12-23 night (Dot + watch: Mimic Proxy and Cyber Samurai rewritten, reviewed and dropped 3 times in 2 h - each
+    # new draft lost fixes the last review had made): a letter to an address he DROPPED in the last DROP_COOL_S is not
+    # sent for a new review; he gets his own decision and Dot's last notes back. By the address and the times only.
+    last = max([v for v in (d.get("items") or {}).values() if v.get("to") == to and v.get("state") == "dropped"
+                and now - float((v.get("decision") or {}).get("at") or v.get("t") or 0) < DROP_COOL_S] or [None],
+               key=lambda v: float((v or {}).get("t") or 0))
+    if last:
+        return "held", ("NOT SENT - at %s UTC you decided not to write to them: %s. Dot's last notes on that letter: %s. "
+                        "Nothing about them has changed since; write again only when it has (a reply, a new fact on the "
+                        "record), keeping every fix those notes asked for." % (
+                            time.strftime("%H:%M", time.gmtime(float((last.get("decision") or {}).get("at") or last["t"]))),
+                            (last.get("decision") or {}).get("why") or "dropped",
+                            str((last.get("review") or {}).get("text") or "none")[:600]))
     if sum(1 for v in (d.get("items") or {}).values() if v.get("state") == "waiting") >= MAX_WAIT:
         return "held", ("NOT SENT - %d first letters already wait for review; this one is not queued. Write it again later "
                         "if it still matters." % MAX_WAIT)
@@ -177,6 +190,7 @@ DECIDE_SYS = ("You are Kino. Before your first letter to someone new left, it we
               "rules, a mandatory requirement you do not meet, or a record showing the request closed.")
 STALE_S = 24 * 3600              # a first letter older than this is not sent from the queue (written again if still right)
 MAX_WAIT = 20                    # bounded queue
+DROP_COOL_S = 6 * 3600          # after he drops a letter, no new review of the same address for 6 h
 
 
 def settle(now=None, ask=None, send=None, repo=None, path=None):

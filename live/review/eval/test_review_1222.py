@@ -91,6 +91,17 @@ check("bounded queue: the next one is not queued", R.gate("over@q.test", "s", "b
 def bad(m): raise RuntimeError("down")
 check("Bridge down: letter goes unreviewed", R.gate("f@six.test", "x", "y", "", now, store + ".2", bad)[0] == "go")
 check("verdict word read only in capitals", R.verdict_of("I pass on details. HOLD") == "hold" and R.verdict_of("looks fine") == "")
+# 12-23 night: a dropped address is not re-reviewed for 6 h; he gets his decision + Dot's notes back
+st3 = store + ".cool"
+R.gate("cool@x.test", "S", "first try", "lead", now, st3, post)
+dd = R._load(st3); it = list(dd["items"].values())[0]
+it.update(state="dropped", decision={"action": "drop", "why": "post closed", "at": now + 60}, review={"text": "keep ORCHID"})
+R._save(dd, st3)
+g = R.gate("cool@x.test", "S", "second try", "lead", now + 3600, st3, post)
+check("cooldown: new draft to a dropped address is held with his reason and Dot's notes",
+      g[0] == "held" and "post closed" in g[1] and "keep ORCHID" in g[1])
+check("cooldown ends after 6 h", R.gate("cool@x.test", "S", "third try", "lead", now + 7 * 3600, st3, post)[1].startswith("HELD FOR REVIEW"))
+check("cooldown is per address", R.gate("other@x.test", "S", "b", "lead", now + 3600, st3, post)[1].startswith("HELD FOR REVIEW"))
 # 12-23 night: the final decision sees the record (open check, requirements vs preferences, letters that left)
 L = {"https://x.test/job": {"reach": {"detail": "boss@x.test"}, "posted": now - 5 * 86400, "open_checked_at": now - 3600,
                             "source_check": {"still_open": True}, "prefers": "an individual", "eligible": True,
