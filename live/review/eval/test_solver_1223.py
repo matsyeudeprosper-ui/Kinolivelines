@@ -254,6 +254,6 @@ _seen = []
 KC.think([], {}, lambda s_, u: _seen.append((s_, u)) or {"messages": []}, time.time(), {}, "", found_path=_os.path.join(_rp, "f.json"), own=_o)
 check("think shows his own last decisions", "YOUR OWN LAST DECISIONS" in _seen[0][1] and "Lys: ask if she wants help" in _seen[0][1])
 check("prompt: cancelled stays cancelled + who is who", "stays cancelled" in KC.THINK_SYS and "WHO IS WHO" in KC.THINK_SYS
-      and "see requests posted" in KC.THINK_SYS)
+      and "see requests posted" in KC.THINK_SYS and "ONE TOUCH PER PERSON" in KC.THINK_SYS)
 print("%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)
