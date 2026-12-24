@@ -388,8 +388,44 @@ def _commit_push(paths, msg, repo=None):
         pr = _git("push", "-q", timeout=120, repo=repo)
         if pr.returncode == 0:
             return True
-        _git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=repo)
+        pl = _git("pull", "-q", "--rebase", "--autostash", "origin", "main", timeout=120, repo=repo)
+        if pl.returncode != 0:
+            _unstick(repo)
     _log("push failed: %s" % (pr.stderr or "")[:200])
+    return False
+
+
+def _rebasing(repo=None):
+    for d in ("rebase-merge", "rebase-apply"):
+        q = (_git("rev-parse", "--git-path", d, repo=repo).stdout or "").strip()
+        if q and os.path.isdir(q if os.path.isabs(q) else os.path.join(repo or _bridge(), q)):
+            return True
+    return False
+
+
+def _unstick(repo=None):
+    """12-24: a pull --rebase that stopped on a conflict was never finished - the clone sat mid-rebase for hours and
+    nothing he wrote reached Git (128 commits). A teammate's own message file that he also archived from the Team API
+    (same id, both added) -> keep the teammate's Git copy; anything else -> abort, so the clone is never left stuck."""
+    try:
+        for _ in range(20):
+            u = [x for x in (_git("diff", "--name-only", "--diff-filter=U", repo=repo).stdout or "").split() if x]
+            if not u:
+                break
+            if not all(x.startswith("radar/coordination/messages/") and not x.startswith("radar/coordination/messages/kino/")
+                       for x in u):
+                break
+            _git("checkout", "--ours", "--", *u, repo=repo)     # in a rebase "ours" = the upstream (their Git copy)
+            _git("add", "--", *u, repo=repo)
+            c = _git("-c", "core.editor=true", "rebase", "--continue", timeout=120, repo=repo)
+            if c.returncode == 0:
+                _log("pull conflict on teammate message copies resolved (theirs kept): %s" % ", ".join(u)[:200])
+                return True
+        if _rebasing(repo):
+            _git("rebase", "--abort", repo=repo)
+            _log("pull rebase stopped on a conflict - aborted so the clone is not left stuck")
+    except Exception as e:
+        _log("unstick failed: %s" % str(e)[:200])
     return False
 
 
