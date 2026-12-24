@@ -2199,23 +2199,38 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
                    "on a completed booking and only if they agree it in writing), and they show a public way to ask for work "
                    "(a contact email or booking page that invites enquiries). Several good ones is better than one."
                    if p["side"] == "demand" else ""))
+        # 12-24 (Muse: Hair Tendance asked at 19:20 and again at 19:30): a restart killed the round after the request was
+        # written (the Team API served it) but before it was recorded, so the next round asked again. The record is now
+        # reserved BEFORE sending: a crash mid-send loses at most one ask, never sends one twice. A send that fails cleanly
+        # gives the reservation back.
+        def f(dd, p=p, key=key, to=to, mid=None):
+            prev = (dd["asks"].get(key), (dd["profiles"].get(p["id"]) or {}).get("asked"))
+            dd["asks"][key] = {"t": now, "to": to, "msg": mid, "profile": p["id"]}
+            if p["id"] in dd["profiles"]:
+                tries = int((dd["profiles"][p["id"]].get("asked") or {}).get("tries") or 0) + (0 if mid else 1)
+                dd["profiles"][p["id"]]["asked"] = {"t": now, "to": to, "msg": mid, "tries": tries, "fp": p.get("fp"),
+                                                    "place": _place(p)}
+            return prev
+        prev = _mut(f, path)
         try:
             mid = (post or _post)(to, subj, body, _pub_url(p) or None, now)
         except Exception as e:
             _log("ASK failed %s: %s" % (p["id"], str(e)[:150]))
+
+            def g(dd, p=p, key=key, prev=prev):
+                for store, k, old in ((dd["asks"], key, (prev or (None, None))[0]),
+                                      ((dd["profiles"].get(p["id"]) or {}), "asked", (prev or (None, None))[1])):
+                    if old is None:
+                        store.pop(k, None)
+                    else:
+                        store[k] = old
+            _mut(g, path)
             continue
         out.append((p["id"], key))
         _log("ASK %s %s -> %s %s" % (p["side"], (r.get("service") or "")[:50], to, mid))
 
         open_by[to] = open_by.get(to, 0) + 1
-
-        def f(dd, p=p, key=key, to=to, mid=mid):
-            dd["asks"][key] = {"t": now, "to": to, "msg": mid, "profile": p["id"]}
-            if p["id"] in dd["profiles"]:
-                tries = int((dd["profiles"][p["id"]].get("asked") or {}).get("tries") or 0) + 1
-                dd["profiles"][p["id"]]["asked"] = {"t": now, "to": to, "msg": mid, "tries": tries, "fp": p.get("fp"),
-                                                    "place": _place(p)}
-        _mut(f, path)
+        _mut(lambda dd, f=f, mid=mid: f(dd, mid=mid), path)
     return out
 
 
@@ -2275,19 +2290,22 @@ def door_round(now, path=None, post=None, live=None, suppliers=None):
                 "Answer with the business as a counterpart (name, website, contact {channel, detail, url}).\nNothing is "
                 "sent to them by you; I check their page myself before any first message.\n%s" % (
                     sup.get("name") or sid, web, r.get("service") or "?", _place(dm), r.get("urgency") or "?", ASK_SYS_NOTE))
+        def f(dd, key=key, to=to, mid=None, pid_=sp["id"], sid=sid, web=web):   # reserved before sending (see ask_round)
+            prev = dd["asks"].get(key)
+            dd["asks"][key] = {"t": now, "to": to, "msg": mid, "profile": pid_, "door": sid, "website": web}
+            return prev
+        prev = _mut(f, path)
         try:
             mid = (post or _post)(to, subj, body, web, now)
         except Exception as e:
             _log("DOOR ASK failed %s: %s" % (sid, str(e)[:150]))
+            _mut(lambda dd, key=key, prev=prev: dd["asks"].pop(key, None) if prev is None else dd["asks"].__setitem__(key, prev), path)
             continue
         open_by[to] = open_by.get(to, 0) + 1
         left -= 1
         out.append((sid, to))
         _log("DOOR ASK %s -> %s %s" % (sid, to, mid))
-
-        def f(dd, key=key, to=to, mid=mid, pid_=sp["id"], sid=sid, web=web):
-            dd["asks"][key] = {"t": now, "to": to, "msg": mid, "profile": pid_, "door": sid, "website": web}
-        _mut(f, path)
+        _mut(lambda dd, f=f, mid=mid: f(dd, mid=mid), path)
     return out
 
 
