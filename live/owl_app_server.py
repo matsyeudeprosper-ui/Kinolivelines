@@ -20543,6 +20543,15 @@ def _chat_quick(cid, user, event=None, notify=False, important=False):
             _KDJ.on_member_turn(cid)
     except Exception:
         pass
+    try:                                              # 2026-12-24 (owner: talks too much): his own news in a burst is told
+        import kino_evfold as _KEF                    # together, a self-correction once per 20 min, his unprompted words
+        _KEF.SEND = _KEF.SEND or (lambda _c, _u, _e: _chat_quick(_c, _u, event=_e, notify=True))   # wait at 3 unanswered
+        if event and _KEF.family(event):
+            _msgs_ef = (json.load(open(_chat_path(cid), encoding="utf-8")).get("msgs") or [])[-20:]
+            if _KEF.absorb(cid, user, str(event), _msgs_ef, important=important):
+                return
+    except Exception:
+        pass
     _t_read = time.time()                             # 12-12: when this turn read the chat
     try:
         _chat_quick0(cid, user, event, notify, important)

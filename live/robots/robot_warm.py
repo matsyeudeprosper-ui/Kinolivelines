@@ -115,15 +115,58 @@ def bg_paused():
 _REPLYING = {}
 
 
+# 2026-12-24 (owner latency audit: 3331 background brain calls a day against ~20 member turns; the cognition, operations
+# and trading workers are OTHER processes and never yielded): a reply in progress leaves a small file here, seen by every
+# process. A background call of another process waits for it (30 s at most) before reaching a brain. Calls of the replying
+# process itself never wait on it (its helpers may be part of the reply), nor member turns, customer lanes or chat logs.
+REPLY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "replying")
+REPLY_STALE_S = 180
+REPLY_WAIT_S = 30
+
+
+def _reply_file(key):
+    import hashlib as _h
+    return os.path.join(REPLY_DIR, "%d_%s" % (os.getpid(), _h.md5(str(key).encode("utf-8")).hexdigest()[:10]))
+
+
 def reply_begin(key):
     _REPLYING[key] = time.time()
     _TL.replying = True
     _TL.stages = [("start", time.time())]
+    try:
+        os.makedirs(REPLY_DIR, exist_ok=True)
+        open(_reply_file(key), "w").close()
+    except Exception:
+        pass
 
 
 def reply_end(key):
     _REPLYING.pop(key, None)
     _TL.replying = False
+    try:
+        os.remove(_reply_file(key))
+    except Exception:
+        pass
+
+
+def replies_elsewhere(now=None):
+    """a reply is being written in ANOTHER process (fresh file, not ours)"""
+    now = now or time.time()
+    me = "%d_" % os.getpid()
+    try:
+        for n in os.listdir(REPLY_DIR):
+            if n.startswith(me):
+                continue
+            f = os.path.join(REPLY_DIR, n)
+            try:
+                if now - os.path.getmtime(f) < REPLY_STALE_S:
+                    return True
+                os.remove(f)                   # a reply that crashed without its end: never holds anyone
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return False
 
 
 # ---- 2026-12-04 (owner: "instrument every stage of the reply"): marks of this reply thread, and every brain call it made
@@ -676,6 +719,17 @@ def _wait_focus(log=None):
     if log and os.sep + "chats" + os.sep in os.path.normpath(str(log)):
         return
     t0 = time.time()
+    if not (getattr(_TL, "replying", False) or getattr(_TL, "commercial", False) or getattr(_TL, "hot", False)):
+        while replies_elsewhere() and time.time() - t0 < REPLY_WAIT_S:
+            time.sleep(0.5)
+        if time.time() - t0 > 1 and log:
+            try:
+                _say = "%s waited %.0fs for a reply in another process" % (time.strftime("%m-%d %H:%M:%S"), time.time() - t0)
+                open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kino_yield.log"), "a", encoding="utf-8").write(
+                    _say + " | " + os.path.basename(str(log)) + "\n")
+            except Exception:
+                pass
+        t0 = time.time()
     while _FOCUS["n"] > 0 and time.time() - t0 < 60:
         if time.time() - _FOCUS["t"] > 240:       # a focus never released (an exception path): it does not hold forever
             _FOCUS["n"] = 0

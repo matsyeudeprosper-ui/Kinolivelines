@@ -480,3 +480,6 @@ live/robots/kino_dispatch.log
 live/robots/emb_slots/
 live/robots/kino_form_evidence/
 live/robots/kino_form.log
+live/robots/replying/
+live/robots/kino_yield.log
+live/robots/kino_evfold.log
