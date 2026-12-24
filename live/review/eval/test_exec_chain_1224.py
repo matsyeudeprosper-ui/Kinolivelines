@@ -102,4 +102,32 @@ try:
 except Exception as e:
     check("a review request whose push failed is not reviewed twice: %s" % e, False)
 KCo.write_files, KCo.commit_push, KCo.doorbell = _w, _c, _db
+# a deleted public post is closed with its reason, looked at once per 2 h, never on the fast lane, never once contacted
+S4 = os.path.join(tempfile.mkdtemp(), "m4.json")
+d4 = {"profiles": {
+    "g1": {"id": "g1", "side": "demand", "state": "open", "url": "at://did:plc:test/app.bsky.feed.post/gone1", "src": "lead"},
+    "a1": {"id": "a1", "side": "demand", "state": "open", "url": "https://masto.test/@x/1", "src": "lead"},
+    "c1": {"id": "c1", "side": "demand", "state": "open", "url": "at://did:plc:test/app.bsky.feed.post/gone2", "src": "lead"},
+    "s1": {"id": "s1", "side": "supply", "state": "open", "url": "https://prov.test", "src": "registry"}},
+    "matches": {"c1~s1": {"id": "c1~s1", "demand": "c1", "supply": "s1", "offered": now - 60, "fit": "good", "found": now}}}
+json.dump(d4, open(S4, "w", encoding="utf-8"))
+looked = []
+def fake_fetch(u):
+    looked.append(u)
+    return {"status": "gone", "why": "post not found (deleted?)"} if "gone" in u else {"status": "ok"}
+_ro = M.ruled_out
+M.ruled_out = lambda d, n, path=None, leads=None: {}
+g, st = M.posts_gone(M.load(S4), now, S4, fake_fetch)
+check("a deleted post is found gone, a live one is not", "g1" in g and "a1" not in g)
+check("a request already contacted is never closed by its post", "c1" not in g and not any("gone2" in u for u in looked))
+M.note_next(S4, now, set(), "contact", fetch=fake_fetch)
+check("the contact (fast) lane never looks at a web page", len(looked) == 2 and not M.load(S4)["profiles"]["g1"].get("closed"))
+M.note_next(S4, now, set(), "research", fetch=fake_fetch)
+P4 = M.load(S4)["profiles"]
+check("research lane closes the deleted one with its reason", "no longer exists" in str((P4["g1"].get("closed") or {}).get("why")))
+check("the live one stays open, stamped", not P4["a1"].get("closed") and (P4["a1"].get("post_alive") or {}).get("status") == "ok")
+n0 = len(looked)
+M.posts_gone(M.load(S4), now + 600, S4, fake_fetch)
+check("a post is not looked at again within 2 h", len(looked) == n0)
+M.ruled_out = _ro
 print("\n%d ok, %d failed" % (ok, fail))

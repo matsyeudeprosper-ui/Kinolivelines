@@ -3280,11 +3280,64 @@ def ruled_out(d, now, path=None, leads=None):
     return out
 
 
-def note_next(path, now, before, lane, leads=None):
+POST_ALIVE_S = 2 * 3600       # a public post is looked at again at its source at most this often
+POST_CHECK_N = 4              # posts looked at per round (plain public GETs, no model call)
+
+
+def posts_gone(d, now, path=None, fetch=None, limit=POST_CHECK_N):
+    """12-24 (owner+GPT: "revalidate stale contacts before sending"; watch: a Bluesky CPA request was deleted by its
+    author, yet it stayed open, was matched 5 times and its reply was retried for 13 h) -> ({id: why}, {id: stamp}).
+    The open requests with a contact still to make whose public post its own source says no longer exists (the post API
+    or HTTP 404/410 - kino_source_check.fetch "gone"), looked at once per POST_ALIVE_S, the oldest look first. A
+    request he already contacted is never closed here. A live store only, unless a test passes fetch."""
+    if path is not None and fetch is None:
+        return {}, {}
+    if fetch is None:
+        import kino_source_check as SC
+        fetch = SC.fetch
+    pend, offered = _pend_offered(d)
+    cand = []
+    for k, p in d["profiles"].items():
+        if p.get("side") != "demand" or p.get("closed") or p.get("state") != "open" or p.get("mandate") or p.get("early"):
+            continue
+        u = str(p.get("url") or "")
+        if not u.startswith(("at://", "http://", "https://")):
+            continue                                       # fb: entries / private records: their own path checks them
+        if k in offered or _approached(d["matches"], p):
+            continue                                       # a contact already made: its conversation decides, not the post
+        last = float((p.get("post_alive") or {}).get("t") or 0)
+        if now - last >= POST_ALIVE_S:
+            cand.append((last, k, u))
+    gone, stamps = {}, {}
+    for last, k, u in sorted(cand)[:limit]:
+        try:
+            r = fetch(u) or {}
+        except Exception:
+            continue
+        stamps[k] = {"t": now, "status": r.get("status")}
+        if r.get("status") == "gone":
+            gone[k] = "its post no longer exists at its source (%s)" % str(r.get("why") or r.get("code") or "gone")[:80]
+    return gone, stamps
+
+
+def note_next(path, now, before, lane, leads=None, fetch=None):
     """persist every open request's next action, per lane: the step, since when, tries without moving, when it is due
     again (+ what it waits for) -> the soonest due time in this lane (it sleeps until then unless something new arrives)"""
     d = load(path)
     gone = ruled_out(d, now, path, leads)
+    try:
+        # the research lane only: the contact (fast) lane never waits on a web page
+        g2, stamps = posts_gone(d, now, path, fetch) if lane == "research" else ({}, {})
+    except Exception:
+        g2, stamps = {}, {}
+    gone.update(g2)
+    if stamps:
+        def st_(dd, stamps=stamps):
+            for k, x in stamps.items():
+                if k in dd["profiles"]:
+                    dd["profiles"][k]["post_alive"] = x
+            return []
+        _mut(st_, path)
     if gone:
         def cl(dd, gone=gone):
             for k, why in gone.items():
