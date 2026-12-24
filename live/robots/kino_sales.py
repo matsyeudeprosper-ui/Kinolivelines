@@ -923,8 +923,22 @@ def scan(place, kind, max_sites=40):
                      need="%s %s with a weak site (%d/10): %s" % (kind, city, x["score"], "; ".join(x["problems"][:4])),
                      notes="scan %s | phone %s | %s" % (time.strftime("%d/%m"), x["phone"] or "-", x["address"] or city))
             n += 1
+    try:
+        _have = {str(q.get("email") or "").lower() for q in _j(STORE, {"items": []})["items"] if q.get("email")}
+    except Exception:
+        _have = set()
     for x in nosite:
         if n < 20:
+            # 2026-12-24 (watch: Restaurace Pod Radyni was told "I found no website of yours" - the map had no site, but its
+            # address info@restauracepodradyni.cz IS its own domain with a live site, already on file from the site scan):
+            # a business already on file by that address is not added twice, and one whose address is at its own domain is
+            # checked for a site before "NO website" is ever claimed
+            _em = str(x.get("email") or "").lower()
+            if _em and _em in _have:
+                continue
+            _dom = _em.split("@")[-1] if "@" in _em else ""
+            if _dom and _dom not in WEBMAIL and _site_alive(_dom):
+                continue
             prospect(x["name"], url=x["facebook"] if x["facebook"] and str(x["facebook"]).startswith("http") else None,
                      key=None if x["facebook"] and str(x["facebook"]).startswith("http") else "osm:" + x["osm"].rsplit("/", 1)[-1],
                      email_=x["email"], country=cc, lang=lang, stage="found",
@@ -933,6 +947,28 @@ def scan(place, kind, max_sites=40):
                                                                             x["address"] or city, x["osm"]))
             n += 1
     return {"ok": True, "place": r["place"], "total": r["total"], "audited": len(sites), "weak": weak, "nosite": nosite}
+
+
+WEBMAIL = {"gmail.com", "googlemail.com", "hotmail.com", "hotmail.es", "hotmail.fr", "hotmail.it", "hotmail.co.uk", "outlook.com",
+           "outlook.fr", "outlook.es", "live.com", "live.fr", "msn.com", "yahoo.com", "yahoo.fr", "yahoo.es", "yahoo.it",
+           "yahoo.co.uk", "ymail.com", "icloud.com", "me.com", "aol.com", "gmx.de", "gmx.net", "gmx.at", "gmx.ch", "web.de",
+           "t-online.de", "orange.fr", "wanadoo.fr", "free.fr", "sfr.fr", "laposte.net", "libero.it", "virgilio.it", "seznam.cz",
+           "email.cz", "centrum.cz", "post.cz", "wp.pl", "o2.pl", "onet.pl", "interia.pl", "mail.ru", "yandex.ru", "proton.me",
+           "protonmail.com", "zoho.com", "neuf.fr", "yahoo.gr", "yahoo.de", "yahoo.com.br", "hotmail.de", "outlook.de", "terra.com.br", "uol.com.br", "bol.com.br", "telefonica.net", "sapo.pt", "bluewin.ch"}
+# (a webmail address says nothing about a website; a company domain does - identity of the domain, not meaning of words)
+
+
+def _site_alive(dom):
+    """their own domain answers with a page (http or https) -> True; unknown or dead -> False"""
+    import urllib.request
+    for u in ("https://www." + dom, "https://" + dom, "http://www." + dom):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=8) as r:
+                if r.status < 400:
+                    return True
+        except Exception:
+            continue
+    return False
 
 
 def page_images(url, n=30):
