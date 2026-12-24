@@ -104,7 +104,7 @@ check("round: privacy check right after intake, before anything goes out",
 cl = G.cfg()["ceilings"]
 parts = sum(float(cl.get(k) or 0) for k in ("demand_stream_usd_day", "demand_hunt_usd_day", "demand_contacts_usd_day", "demand_commerce_usd_day",
                                              "demand_suppliers_usd_day", "demand_match_usd_day"))
-check("spend: match share 8.0 (12-24 owner: Raise to $8), the demand parts sum to the demand total 14", cl.get("demand_match_usd_day") == 8.0 and abs(parts - 14.0) < 1e-9)
+check("spend: match share 12.0 (12-24 eve owner: everything goes higher), the demand parts sum to the demand total 18", cl.get("demand_match_usd_day") == 12.0 and abs(parts - 18.0) < 1e-9)
 
 print("\n%d ok, %d failed" % (ok, fail))
 sys.exit(1 if fail else 0)

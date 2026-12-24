@@ -366,7 +366,7 @@ check("wake: backlog -> round after 5 min", w4.startswith("backlog"))
 import kino_spend_guard as G
 check("spend: matchmaking calls are their own part of the demand lane", G.lane_of("kino_match:_ask") == "demand" and G.demand_part("kino_match:_ask") == "match"
       and G.demand_part("kino_match:_ctx_brain") == "match" and G.demand_part("kino_demand:_ask") == "hunt")
-check("spend: the match part has its own ceiling", ("demand_match_usd_day", 8.0) in G._applies("demand", "plan", "match")
+check("spend: the match part has its own ceiling", ("demand_match_usd_day", 12.0) in G._applies("demand", "plan", "match")
       and not any(k == "demand_match_usd_day" for k, _ in G._applies("demand", "plan", "hunt")))
 import importlib.util as _iu
 _sp = _iu.spec_from_file_location("robot_warm_real", os.path.join(os.path.dirname(M.__file__), "robot_warm.py"))
