@@ -178,7 +178,7 @@ def _st():
 
 def _fix(d):
     d = d if isinstance(d, dict) else {}
-    for k in ("profiles", "matches", "asks", "calls"):
+    for k in ("profiles", "matches", "asks", "calls", "outbox"):
         if not isinstance(d.get(k), dict):
             d[k] = {}
     return d
@@ -1142,32 +1142,21 @@ def own_round(now, path=None, leads=None, opps=None, to_income=None, post=None, 
 def _withdraw_own(to, msg_id, p, now):
     """tell the teammate to stop a provider search for a job Kino delivers himself"""
     import kino_coordination as KCo
-    m = KCo.new_msg(to, "correction", "NO PROVIDER NEEDED - " + str((p.get("read") or {}).get("service") or "")[:70],
-                    "I withdraw my provider search %s. I can deliver this job myself (%s), so please do not look for "
-                    "outside providers for it and do not contact anyone about it." % (
-                        msg_id, str((p.get("route") or {}).get("why") or "")[:200]),
-                    lead_id=p.get("id"), priority="normal", reply_to=msg_id, now=now)
-    rel = KCo.write_files([m])
-    if not KCo.commit_push(rel, "coordination: kino withdraws a provider search (he does the job himself)"):
-        _log("WITHDRAW %s: Git push failed, the message stays on file (Team API serves it, next push carries it)" % m["id"])
+    _out_go(to, "NO PROVIDER NEEDED - " + str((p.get("read") or {}).get("service") or "")[:70],
+            "I withdraw my provider search %s. I can deliver this job myself (%s), so please do not look for "
+            "outside providers for it and do not contact anyone about it." % (
+                msg_id, str((p.get("route") or {}).get("why") or "")[:200]),
+            p.get("id"), now, "withdraw", kind="correction", reply_to=msg_id, priority="normal", expires_h=None)
 
 
 def _withdraw(to, msg_id, o, now):
     """tell the teammate to drop a research request he sent for a request he now refuses"""
     import kino_coordination as KCo
-    m = KCo.new_msg(to, "correction", "WITHDRAWN: do not search - " + str((o.get("read") or {}).get("service") or "")[:70],
-                    "I withdraw my research request %s. On a second read this request asks to identify, locate or look into a "
-                    "specific person, or needs an authority they have not shown (%s). I do not broker that: please do not "
-                    "search for it and do not contact anyone about it." % (msg_id, str(o.get("privacy_why") or "")[:160]),
-                    lead_id=o.get("id"), priority="high", reply_to=msg_id, now=now)
-    rel = KCo.write_files([m])
-    if not KCo.commit_push(rel, "coordination: kino withdraws a research request (privacy)"):
-        _log("WITHDRAW %s: Git push failed, the message stays on file (Team API serves it, next push carries it)" % m["id"])
-    if to == "dot":
-        try:
-            KCo.doorbell([m])
-        except Exception:
-            pass
+    _out_go(to, "WITHDRAWN: do not search - " + str((o.get("read") or {}).get("service") or "")[:70],
+            "I withdraw my research request %s. On a second read this request asks to identify, locate or look into a "
+            "specific person, or needs an authority they have not shown (%s). I do not broker that: please do not "
+            "search for it and do not contact anyone about it." % (msg_id, str(o.get("privacy_why") or "")[:160]),
+            o.get("id"), now, "withdraw", kind="correction", reply_to=msg_id, priority="high", expires_h=None)
 
 
 # --------------------------------------------------------------------------------------------- matching
@@ -2119,8 +2108,12 @@ ASK_SYS_NOTE = ("Kino defines WHAT is needed; you decide HOW to search. Public s
                 "(leads for customers, suppliers for providers); nobody is contacted by you.")
 
 
-def ask_round(now, path=None, post=None, done=None, leads=None):
+def ask_round(now, path=None, post=None, done=None, leads=None, accepted=None):
     """promising profiles with nobody on the other side -> research requests to Muse / Dot (bounded, deduplicated)"""
+    try:
+        outbox_round(now, path, post, accepted)
+    except Exception as e:
+        _log("outbox round failed: %s" % str(e)[:150])
     if leads is None and path is None:
         import kino_demand as KD
         leads = KD._j(None).get("leads") or {}
@@ -2200,38 +2193,26 @@ def ask_round(now, path=None, post=None, done=None, leads=None):
                    "on a completed booking and only if they agree it in writing), and they show a public way to ask for work "
                    "(a contact email or booking page that invites enquiries). Several good ones is better than one."
                    if p["side"] == "demand" else ""))
-        # 12-24 (Muse: Hair Tendance asked at 19:20 and again at 19:30): a restart killed the round after the request was
-        # written (the Team API served it) but before it was recorded, so the next round asked again. The record is now
-        # reserved BEFORE sending: a crash mid-send loses at most one ask, never sends one twice. A send that fails cleanly
-        # gives the reservation back.
-        def f(dd, p=p, key=key, to=to, mid=None):
-            prev = (dd["asks"].get(key), (dd["profiles"].get(p["id"]) or {}).get("asked"))
-            dd["asks"][key] = {"t": now, "to": to, "msg": mid, "profile": p["id"]}
+        # 12-24 (Muse: Hair Tendance asked at 19:20 and again at 19:30; ChatGPT: never lose one either): the ask record and
+        # its outbox entry are written together, WITH the final message id, before sending. A crash anywhere after that is
+        # reconciled by outbox_round: on file -> accepted, not on file -> resent with the same id. Never twice, never lost.
+        mid0, e0 = _out_new(to, subj, body, _pub_url(p) or None, now, "ask", key=key)
+
+        def f(dd, p=p, key=key, to=to, mid=mid0, e=e0):
+            dd["asks"][key] = {"t": now, "to": to, "msg": mid, "profile": p["id"], "state": "pending"}
+            dd["outbox"][mid] = e
             if p["id"] in dd["profiles"]:
-                tries = int((dd["profiles"][p["id"]].get("asked") or {}).get("tries") or 0) + (0 if mid else 1)
+                tries = int((dd["profiles"][p["id"]].get("asked") or {}).get("tries") or 0) + 1
                 dd["profiles"][p["id"]]["asked"] = {"t": now, "to": to, "msg": mid, "tries": tries, "fp": p.get("fp"),
                                                     "place": _place(p)}
-            return prev
-        prev = _mut(f, path)
-        try:
-            mid = (post or _post)(to, subj, body, _pub_url(p) or None, now)
-        except Exception as e:
-            _log("ASK failed %s: %s" % (p["id"], str(e)[:150]))
-
-            def g(dd, p=p, key=key, prev=prev):
-                for store, k, old in ((dd["asks"], key, (prev or (None, None))[0]),
-                                      ((dd["profiles"].get(p["id"]) or {}), "asked", (prev or (None, None))[1])):
-                    if old is None:
-                        store.pop(k, None)
-                    else:
-                        store[k] = old
-            _mut(g, path)
+        _mut(f, path)
+        st = _out_attempt(mid0, e0, now, path, post, accepted)
+        open_by[to] = open_by.get(to, 0) + 1
+        if st != "accepted":
+            _log("ASK %s: not delivered yet (%s) - kept in the outbox, retried with the same id %s" % (p["id"], st, mid0))
             continue
         out.append((p["id"], key))
-        _log("ASK %s %s -> %s %s" % (p["side"], (r.get("service") or "")[:50], to, mid))
-
-        open_by[to] = open_by.get(to, 0) + 1
-        _mut(lambda dd, f=f, mid=mid: f(dd, mid=mid), path)
+        _log("ASK %s %s -> %s %s" % (p["side"], (r.get("service") or "")[:50], to, (load(path)["asks"].get(key) or {}).get("msg")))
     return out
 
 
@@ -2239,13 +2220,17 @@ DOOR_ASK_MAX = 6                 # 12-23 b (owner pt 5): contact checks a day fo
 DOOR_DEDUP_S = 72 * 3600
 
 
-def door_round(now, path=None, post=None, live=None, suppliers=None):
+def door_round(now, path=None, post=None, live=None, suppliers=None, accepted=None):
     """owner pt 5 ("expand permitted provider contact routes through Muse and Dot where supported and appropriate. Do not
     treat email as the only possible contact channel"): a provider matched to a request IN PROGRESS with no permitted door
     -> one contact_discovery request to a teammate (both declare it): the channel THAT BUSINESS ITSELF invites for new
     work (own-site email, contact or booking page, a booking platform's messages, its Facebook page), quoted and linked.
     What comes back is only a claim: his own page check (kino_suppliers.verify_one) must confirm it before any door opens.
     Bounded (DOOR_ASK_MAX a day, one per provider per 72 h, the teammates' open-request limit). -> [(supplier, teammate)]"""
+    try:
+        outbox_round(now, path, post, accepted)
+    except Exception as e:
+        _log("outbox round failed: %s" % str(e)[:150])
     d = load(path)
     if live is None:
         live = committed_ids(d, now) if path is None else set()
@@ -2291,40 +2276,217 @@ def door_round(now, path=None, post=None, live=None, suppliers=None):
                 "Answer with the business as a counterpart (name, website, contact {channel, detail, url}).\nNothing is "
                 "sent to them by you; I check their page myself before any first message.\n%s" % (
                     sup.get("name") or sid, web, r.get("service") or "?", _place(dm), r.get("urgency") or "?", ASK_SYS_NOTE))
-        def f(dd, key=key, to=to, mid=None, pid_=sp["id"], sid=sid, web=web):   # reserved before sending (see ask_round)
-            prev = dd["asks"].get(key)
-            dd["asks"][key] = {"t": now, "to": to, "msg": mid, "profile": pid_, "door": sid, "website": web}
-            return prev
-        prev = _mut(f, path)
-        try:
-            mid = (post or _post)(to, subj, body, web, now)
-        except Exception as e:
-            _log("DOOR ASK failed %s: %s" % (sid, str(e)[:150]))
-            _mut(lambda dd, key=key, prev=prev: dd["asks"].pop(key, None) if prev is None else dd["asks"].__setitem__(key, prev), path)
-            continue
+        mid0, e0 = _out_new(to, subj, body, web, now, "door", key=key)    # durable outbox (see ask_round)
+
+        def f(dd, key=key, to=to, mid=mid0, e=e0, pid_=sp["id"], sid=sid, web=web):
+            dd["asks"][key] = {"t": now, "to": to, "msg": mid, "profile": pid_, "door": sid, "website": web,
+                               "state": "pending"}
+            dd["outbox"][mid] = e
+        _mut(f, path)
+        st = _out_attempt(mid0, e0, now, path, post, accepted)
         open_by[to] = open_by.get(to, 0) + 1
         left -= 1
+        if st != "accepted":
+            _log("DOOR ASK %s: not delivered yet (%s) - kept in the outbox, same id %s" % (sid, st, mid0))
+            continue
         out.append((sid, to))
-        _log("DOOR ASK %s -> %s %s" % (sid, to, mid))
-        _mut(lambda dd, f=f, mid=mid: f(dd, mid=mid), path)
+        _log("DOOR ASK %s -> %s %s" % (sid, to, (load(path)["asks"].get(key) or {}).get("msg")))
     return out
 
 
-def _post(to, subject, body, lead_id, now):
+def _post(to, subject, body, lead_id, now, mid=None, kind="research_request", reply_to=None, priority="high", expires_h=48,
+          note="coordination: kino matchmaking research request"):
+    """one team message on the Bridge (the Team API serves it from there). 12-24 durable outbox: a given id is stable - the
+    file is created exclusively, so sending the same id again never makes a second copy (it is already accepted)."""
     import kino_coordination as KCo
-    m = KCo.new_msg(to, "research_request", subject, body, lead_id=lead_id, priority="high", expires_h=48, now=now)
-    rel = KCo.write_files([m])
-    if not KCo.commit_push(rel, "coordination: kino matchmaking research request"):
+    m = KCo.new_msg(to, kind, subject, body, lead_id=lead_id, priority=priority, expires_h=expires_h, reply_to=reply_to,
+                    now=now)
+    if mid:
+        m["id"] = mid
+    try:
+        rel, fresh = KCo.write_files([m]), True
+    except FileExistsError:
+        rel, fresh = ["%s/messages/%s/%s.json" % (KCo.ROOT, KCo.ME, m["id"])], False
+        _log("OUTBOX %s was already on file (accepted before) - not written twice" % m["id"])
+    if not KCo.commit_push(rel, note):
         # 12-24 execution audit (watch: one Juvisy request was asked of Muse 33 times in 1h44 while the Bridge push failed):
         # the file is written - the Team API serves it at once and the next push carries it (stranded files). Written =
         # sent; raising here made every round write the same request again.
         _log("ASK %s: Git push failed, the request stays on file (Team API serves it, next push carries it)" % m["id"])
     try:
-        if to == "dot":
+        if to == "dot" and fresh:
             KCo.doorbell([m])
     except Exception:
         pass
     return m["id"]
+
+
+# --------------------------------------------------------------------------------------------- durable team outbox
+# 12-24 (ChatGPT after b0f32ded: reserving before sending prevents duplicates but may lose an ask on a crash). Every team
+# message these rounds send is first written to the store's outbox WITH its final id, in the same write as its ask
+# record; then sent. States: pending -> accepted (its file is on the Bridge, the Team API serves it) -> processed (the
+# teammate acknowledged it on the Team API, or answered). A pending entry is reconciled each round: found on file ->
+# accepted, never resent; not on file -> resent with the SAME id (exclusive create = no second copy), backoff doubling
+# from 1 min to 1 h; after OUT_TRIES failures -> dead, logged and told to the owner. Only internal team messages go
+# through here - an outside customer message is never resent by this.
+OUT_TRIES = 5
+OUT_BACKOFF_S = 60
+OUT_CLAIM_S = 300
+OUT_KEEP_S = 7 * 86400
+
+
+def _out_file(mid, repo=None):
+    import kino_coordination as KCo
+    return os.path.join(repo or KCo._bridge(), KCo.ROOT, "messages", KCo.ME, str(mid) + ".json")
+
+
+def _accepted(mid):
+    try:
+        return bool(mid) and os.path.exists(_out_file(mid))
+    except Exception:
+        return False
+
+
+def _receipt(mid):
+    """processed: the time a teammate confirmed receipt on the Team API, or None"""
+    try:
+        import kino_team_api as KT
+        c = KT._db()
+        try:
+            r = c.execute("SELECT MIN(t) FROM deliveries WHERE msg_id=?", (str(mid),)).fetchone()
+        finally:
+            c.close()
+        return float(r[0]) if r and r[0] else None
+    except Exception:
+        return None
+
+
+def _out_new(to, subject, body, lead, now, purpose, key=None, kind="research_request", reply_to=None, priority="high",
+             expires_h=48):
+    """-> (stable id, outbox entry) - nothing is written yet"""
+    import kino_coordination as KCo
+    mid = KCo.new_msg(to, "question", "", "", now=now)["id"]
+    return mid, {"to": to, "subject": subject, "body": body, "lead": lead, "t": now, "purpose": purpose, "key": key,
+                 "kind": kind, "reply_to": reply_to, "priority": priority, "expires_h": expires_h, "state": "pending",
+                 "tries": 0, "next": now}
+
+
+def _out_send(mid, e, post=None):
+    if post is not None:                                   # a test transport
+        return post(e["to"], e["subject"], e["body"], e.get("lead"), e["t"]) or mid
+    return _post(e["to"], e["subject"], e["body"], e.get("lead"), e["t"], mid=mid, kind=e.get("kind") or "research_request",
+                 reply_to=e.get("reply_to"), priority=e.get("priority") or "high", expires_h=e.get("expires_h"),
+                 note="coordination: kino %s (outbox)" % (e.get("purpose") or "message"))
+
+
+def _out_done(dd, mid, got, now):
+    e = dd["outbox"].get(mid)
+    if not e:
+        return
+    e.update(state="accepted", accepted=now, msg=got)
+    a = dd["asks"].get(e.get("key") or "")
+    if a and a.get("msg") == mid:
+        a["msg"], a["accepted"] = got, now
+        a.pop("state", None)
+        pr = (dd["profiles"].get(a.get("profile") or "") or {}).get("asked")
+        if isinstance(pr, dict) and pr.get("msg") == mid:
+            pr["msg"] = got
+
+
+def _out_fail(dd, mid, err, now):
+    e = dd["outbox"].get(mid)
+    if not e:
+        return None
+    e["tries"] = int(e.get("tries") or 0) + 1
+    e["error"] = str(err)[:200]
+    if e["tries"] >= OUT_TRIES:
+        e.update(state="dead", dead=now)
+        a = dd["asks"].get(e.get("key") or "")
+        if a and a.get("msg") == mid:
+            a["state"] = "dead"
+    else:
+        e["next"] = now + min(3600, OUT_BACKOFF_S * 2 ** e["tries"])
+    return e["state"]
+
+
+def _out_dead(mid, e, path):
+    line = ("A team message could not be delivered after %d tries: to %s, %s (%s). Nothing outside was sent; it waits "
+            "for you or Claude." % (OUT_TRIES, e.get("to"), str(e.get("subject") or "")[:90], str(e.get("error") or "")[:90]))
+    _log("OUTBOX DEAD %s: %s" % (mid, line))
+    if path is None:
+        try:
+            import kino_pay as KPay
+            KPay._owner_note(line)
+        except Exception:
+            pass
+
+
+def _out_attempt(mid, e, now, path=None, post=None, accepted=None):
+    """one send of a pending entry -> "accepted" | "pending" | "dead" """
+    acc = accepted or (_accepted if path is None else (lambda m: False))
+    try:
+        got = _out_send(mid, e, post)
+    except Exception as ex:
+        if acc(mid):                      # the server took it, the answer was lost: accepted, not failed
+            _mut(lambda dd: _out_done(dd, mid, mid, now), path)
+            _log("OUTBOX %s: the send raised (%s) but it is on file - accepted" % (mid, str(ex)[:100]))
+            return "accepted"
+        st = _mut(lambda dd: _out_fail(dd, mid, ex, now), path)
+        _log("OUTBOX %s send failed (%s) -> %s" % (mid, str(ex)[:120], st))
+        if st == "dead":
+            _out_dead(mid, e, path)
+        return st or "pending"
+    _mut(lambda dd: _out_done(dd, mid, got, now), path)
+    return "accepted"
+
+
+def outbox_round(now, path=None, post=None, accepted=None, receipt=None):
+    """restart reconciliation + bounded retry of pending team messages, and processed receipts -> [(id, outcome)]"""
+    acc = accepted or (_accepted if path is None else (lambda m: False))
+    rec = receipt or (_receipt if path is None else (lambda m: None))
+    out = []
+    for mid, e in list(load(path)["outbox"].items()):
+        if e.get("state") == "accepted" and not e.get("processed"):
+            t = rec(mid if not e.get("msg") else e["msg"])
+            if t:
+                _mut(lambda dd, mid=mid, t=t: (dd["outbox"].get(mid) or {}).__setitem__("processed", t), path)
+                out.append((mid, "processed"))
+            continue
+        if e.get("state") != "pending" or now < float(e.get("next") or 0):
+            continue
+
+        def claim(dd, mid=mid):                # one worker per entry: a concurrent round skips it for OUT_CLAIM_S
+            x = dd["outbox"].get(mid)
+            if not x or x.get("state") != "pending" or now < float(x.get("next") or 0):
+                return None
+            x["next"] = now + OUT_CLAIM_S
+            return dict(x)
+        x = _mut(claim, path)
+        if not x:
+            continue
+        if acc(mid):
+            _mut(lambda dd, mid=mid: _out_done(dd, mid, mid, now), path)
+            _log("OUTBOX %s found on file (accepted before a crash) - recorded, not resent" % mid)
+            out.append((mid, "reconciled"))
+            continue
+        st = _out_attempt(mid, x, now, path, post, accepted)
+        _log("OUTBOX %s retry (%s, try %d) -> %s" % (mid, x.get("purpose"), int(x.get("tries") or 0) + 1, st))
+        out.append((mid, st))
+
+    def prune(dd):
+        for k in [k for k, x in dd["outbox"].items() if x.get("state") == "accepted"
+                  and now - float(x.get("accepted") or 0) > OUT_KEEP_S]:
+            dd["outbox"].pop(k, None)
+    _mut(prune, path)
+    return out
+
+
+def _out_go(to, subject, body, lead, now, purpose, path=None, **kw):
+    """a one-off team message through the outbox (live store) -> its id"""
+    mid, e = _out_new(to, subject, body, lead, now, purpose, **kw)
+    _mut(lambda dd: dd["outbox"].__setitem__(mid, e), path)
+    _out_attempt(mid, e, now, path)
+    return mid
 
 
 # --------------------------------------------------------------------------------------------- research answers (owner pt 8)
