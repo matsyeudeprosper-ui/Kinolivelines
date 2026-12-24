@@ -375,6 +375,7 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
                     "found": s.get("first"), "fresh": "", "lang": "", "fp": pid(txt), "verified": s.get("status") == "verified",
                     "consented": (s.get("consent") or {}).get("state") == "yes",
                     "contact": s.get("contact"), "contacts": s.get("contacts") or [], "approach": s.get("approach"),
+                    "regulated": s.get("regulated"),
                     "supplier_kind": ({"type": "true_supplier", "why": "agreed in writing"} if s.get("status") == "consented"
                                       else s.get("route"))})   # NOT "route": a profile's route is its delivery route
     if not (path and fb is None):                          # a test store never reads the live Facebook book
@@ -393,7 +394,9 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
             o = d["profiles"].get(x["id"])
             if o and o.get("fp") == x["fp"]:
                 o.update({k: x[k] for k in ("fresh", "posted", "alive_at") if x.get(k)})
-                for k in ("contact", "contacts", "approach", "mandate"):   # a re-verification can grant or withdraw the door
+                # a re-verification can grant or withdraw the door; 12-24: what the business is (supplier_kind) and its
+                # professional fee rules (regulated) follow the registry too - they were frozen at the first reading
+                for k in ("contact", "contacts", "approach", "mandate", "supplier_kind", "regulated"):
                     if k in x:
                         o[k] = _carry_mandate(o, x[k], now) if k == "mandate" else x[k]
                 continue
@@ -1900,7 +1903,18 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
             note = ("A NEW, DISTINCT REQUEST for a provider you already write to (your earlier item: %s, another customer). "
                     "Write in that same conversation, as a separate request - never merge the two customers. " % (
                         same.get("agenda") or "")) + note
-        if t is sup and not KDp_agreed(sup, agr):
+        _fb = None
+        if t is sup:
+            import kino_suppliers as KSf
+            _fb = KSf.fee_blocked(sup.get("regulated"))
+        if _fb:
+            # 12-24 (Dot, a German law firm: referral fees for legal instructions are prohibited there): a regulated
+            # profession whose fee rules are restricted or unknown is never offered a commission or per-client fee
+            note += (" NO FEE FROM THIS PROVIDER: %s. If you write, it is a free introduction for the customer's sake only - "
+                     "no commission, no success fee, no per-client fee, no Free-plan fee terms; never relay anyone's "
+                     "confidential details (debts, health, legal files) - the customer contacts them through their own "
+                     "intake." % _fb)
+        elif t is sup and not KDp_agreed(sup, agr):
             note += (" RECRUITING FIRST: this provider has no written agreement with you yet. Ask about availability and "
                      "price for this request, and propose the Free plan (no subscription; a success fee only if you both "
                      "agree it, only on a completed booking). Record their written yes with #accord before the customer "
@@ -1908,7 +1922,9 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
         rt = dem.get("route") or {}
         if rt.get("model"):                                # 12-23 (owner): how he earns was chosen with the route
             note += " Who delivers: an outside provider (%s). How you earn: %s." % (
-                rt.get("better_outside") or rt.get("why") or "the team cannot deliver it well", rt["model"])
+                rt.get("better_outside") or rt.get("why") or "the team cannot deliver it well",
+                "never from this provider (see NO FEE) - only a fee the customer agrees for your own help, if any" if _fb
+                else rt["model"])
         p = {"src": "match", "where": t.get("where") if t.get("src") == "lead" else "registry", "text": t.get("text") or "",
              "who": t.get("who") or "", "posted": t.get("posted"), "fresh": t.get("fresh") or "", "lang": t.get("lang") or "",
              "country": tr.get("country") or "", "currency": tr.get("currency") or "", "url": rurl,

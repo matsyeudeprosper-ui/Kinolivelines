@@ -70,7 +70,28 @@ VERIFY_SYS = (
     "partners, resellers or business enquiries. platform_directory = a marketplace or directory listing other people's "
     "work, with no partner invitation. customer_booking = a page where a customer books or asks for herself. Only the first "
     "two may receive a commercial approach or a commission ask; for the last two the buyer can book there directly), "
+    "\"regulated\": {\"profession\": \"the regulated profession if this business practises one (lawyer, notary, doctor, "
+    "pharmacist, financial adviser, insurance broker, real-estate agent...), else empty\", \"jurisdiction\": \"country/state "
+    "it practises in\", \"referral_fee\": \"allowed|restricted|unknown\", \"why\": \"short\"} (12-24 Dot, a German law "
+    "firm: some professions may not pay or receive a fee for a referred client. restricted = their professional rules in "
+    "that jurisdiction limit referral fees or commissions; allowed only when you are confident they do not; unknown "
+    "otherwise. This is a caution flag, not legal advice), "
     "\"concerns\": \"anything doubtful, or empty\", \"why\": \"one short line\"}")
+REG_FEES = ("allowed", "restricted", "unknown")
+
+
+def fee_blocked(reg):
+    """12-24 (Dot): a regulated profession whose referral-fee rules are restricted or unknown -> why no fee may be proposed,
+    else "". Only a reader's explicit 'allowed' (or no regulated profession at all) lets a fee be asked."""
+    reg = reg if isinstance(reg, dict) else {}
+    prof = str(reg.get("profession") or "").strip()
+    if not prof or reg.get("referral_fee") == "allowed":
+        return ""
+    return "%s%s: referral fees %s by their professional rules - no commission or per-client fee is proposed" % (
+        prof, (" (%s)" % reg["jurisdiction"]) if reg.get("jurisdiction") else "",
+        "restricted" if reg.get("referral_fee") == "restricted" else "possibly restricted (unknown)")
+
+
 ROUTE_TYPES = ("true_supplier", "partner_invited_channel", "platform_directory", "customer_booking", "unknown")
 ROUTE_COMMERCIAL = ("true_supplier", "partner_invited_channel")
 
@@ -293,7 +314,11 @@ def verify_one(s, ask, fetch=None):
     rt = res.get("route") if isinstance(res.get("route"), dict) else {}
     route = {"type": rt.get("type") if rt.get("type") in ROUTE_TYPES else "unknown",
              "quote": " ".join(str(rt.get("quote") or "").split())[:300], "why": str(rt.get("why") or "")[:200]}
-    return {"status": "verified", "route": route, "approach": {"ok": ap_ok, "quote": aq[:300], "why": str(ap.get("why") or "")[:200]}, "name": str(res.get("name") or s.get("name"))[:120],
+    rg = res.get("regulated") if isinstance(res.get("regulated"), dict) else {}
+    regulated = {"profession": str(rg.get("profession") or "").strip()[:80], "jurisdiction": str(rg.get("jurisdiction") or "")[:60],
+                 "referral_fee": rg.get("referral_fee") if rg.get("referral_fee") in REG_FEES else "unknown",
+                 "why": str(rg.get("why") or "")[:200]}
+    return {"status": "verified", "route": route, "regulated": regulated, "approach": {"ok": ap_ok, "quote": aq[:300], "why": str(ap.get("why") or "")[:200]}, "name": str(res.get("name") or s.get("name"))[:120],
             "services": [str(x)[:80] for x in (res.get("services") or [])][:12],
             "coverage": [str(x)[:60] for x in (res.get("coverage") or [])][:12],
             "availability": str(res.get("availability") or "unknown")[:200],

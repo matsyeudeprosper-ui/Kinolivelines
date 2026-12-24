@@ -151,6 +151,16 @@ def open_deal(lead, mode, method, need="", supplier="", buyer="", why="", now=No
     if method == "subcontract_margin" and not gate("pass_through_payments", gates):
         return None, ("not now: the owner prefers separate payments to start with (the buyer pays the supplier, you charge your "
                       "own fee). Choose coordination_fee or referral_commission")
+    if method in EARNS_FROM_SUPPLIER and supplier:
+        # 12-24 (Dot, a German law firm): no earning from a regulated profession whose referral-fee rules are restricted
+        # or unknown - the customer's own coordination_fee stays possible
+        try:
+            import kino_suppliers as KS
+            _why = KS.fee_blocked((KS.load(path_sup)["suppliers"].get(supplier) or {}).get("regulated"))
+        except Exception:
+            _why = ""
+        if _why:
+            return None, "not from this supplier: %s. Choose coordination_fee (the customer's agreed fee for your help) or none" % _why
     if method == "direct_fee" and mode != "direct":
         return None, "direct_fee is for work you do yourself (mode direct); for a supplier's work choose another method"
     did = "deal-%s-%s" % (time.strftime("%Y%m%d", time.gmtime(now)), uuid.uuid4().hex[:6])
