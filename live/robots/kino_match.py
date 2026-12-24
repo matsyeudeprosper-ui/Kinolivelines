@@ -284,6 +284,29 @@ def _pub_url(p):
     return p["url"] if p.get("src") == "lead" else str(p.get("post_url") or "") if p.get("src") == "fb" else ""
 
 
+# 2026-12-24 (owner concern relayed by ChatGPT; terms checked by Claude): AlloVoisins CGU of 17-04-2026, art. 10.1 (private)
+# and 11.1 (professional) "Usage direct et non-concurrence": the service may not be used to search offers or demands for an
+# activity that feeds a matchmaking platform or a database matching offers and demands. So no AlloVoisins record (demand or
+# provider, or a provider found FOR one) enters the register, is matched, routed or contacted - also not through a contact
+# found elsewhere. A request found independently on another source stands on its own evidence. Source identity only.
+SOURCE_BLOCKED = {"allovoisins.": "AlloVoisins terms (CGU 17-04-2026 art. 10.1/11.1) forbid sourcing its offers or demands "
+                                  "for a matchmaking service - source blocked"}
+
+
+def source_blocked(p):
+    """-> why, if this record comes from a blocked source (its own address, its place, or the leads it was found for)"""
+    if not isinstance(p, dict):
+        p = {"url": p}
+    refs = [p.get("url"), p.get("where"), p.get("lead_id"), p.get("source_url")] + list(p.get("leads") or [])
+    refs += [(p.get("mandate") or {}).get("url")]
+    for r in refs:
+        r = str(r or "").lower()
+        for k, why in SOURCE_BLOCKED.items():
+            if k in r or (k.rstrip(".") == r.strip()):
+                return why
+    return ""
+
+
 def intake(now, leads=None, suppliers=None, path=None, fb=None):
     """new demand / supply records -> profiles waiting to be read (never twice; a changed text is read again)"""
     import kino_demand as KD
@@ -295,9 +318,13 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
         except Exception:
             suppliers = {}
     new = []
+    blocked = 0
     for u, r in (leads or {}).items():
         sd = side_of(r)
         if not sd:
+            continue
+        if source_blocked(dict(r, url=u)):
+            blocked += 1
             continue
         t = float(r.get("posted") or r.get("found") or 0)
         alive = sd == "demand" and _alive(r, now)
@@ -314,6 +341,10 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
     for i, s in (suppliers or {}).items():
         if s.get("status") != "verified":
             continue
+        _sl = [l for l in (s.get("leads") or []) if l]
+        if source_blocked({"url": s.get("url"), "where": s.get("contact")}) or (_sl and all(source_blocked(l) for l in _sl)):
+            blocked += 1                                   # listed there, or found only FOR a blocked-source request
+            continue
         txt = "%s - %s. Coverage: %s. Availability: %s. Price: %s. Quality: %s" % (
             s.get("name"), s.get("services"), s.get("coverage"), s.get("availability"), s.get("price_for_buyer"),
             s.get("quality"))
@@ -326,6 +357,11 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
 
     def f(d):
         n = 0
+        for k, o in d["profiles"].items():                 # already in the register: closed, kept only as a minimal trace
+            _w = source_blocked(o)
+            if _w and not (o.get("closed") or {}).get("source_blocked"):
+                o["closed"] = {"why": _w, "at": now, "source_blocked": True}
+                o["text"] = ""
         for x in new:
             o = d["profiles"].get(x["id"])
             if o and o.get("fp") == x["fp"]:
@@ -349,6 +385,8 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
                     and now - float(o.get("alive_at") or 0) > 2 * 86400:
                 d["profiles"].pop(k, None)
         return n
+    if blocked:
+        _log("INTAKE source-blocked %d record(s) skipped" % blocked)
     return _mut(f, path)
 
 
@@ -1279,6 +1317,9 @@ def eligible(p, leads=None, now=None, sup=None):
 
 def _eligible(p, leads=None, now=None, sup=None):
     now = now or time.time()
+    _sb = source_blocked(p)
+    if _sb:
+        return False, "closed: " + _sb
     if p.get("closed"):
         return False, "closed: %s" % str((p["closed"] or {}).get("why") or "")[:120]
     if p.get("src") == "registry":
@@ -1964,8 +2005,9 @@ def _attach(items, now):
 
 
 ASK_SYS_NOTE = ("Kino defines WHAT is needed; you decide HOW to search. Public sources only, no login bypass, no guessed or "
-                "harvested private contacts - your OWN logged-in accounts are welcome (Leboncoin, AlloVoisins, Yoojo, "
-                "Facebook groups and Marketplace: the owner says they are yours to use for this); for each find: the public post or page URL, place, price if shown, reliability "
+                "harvested private contacts - your OWN logged-in accounts are welcome (Leboncoin, Yoojo, Facebook groups and "
+                "Marketplace: the owner says they are yours to use for this; check each site's terms before using it for "
+                "matchmaking). NEVER AlloVoisins: its terms forbid sourcing its offers or demands for a matchmaking service; for each find: the public post or page URL, place, price if shown, reliability "
                 "signs, the contact route the source itself publishes, and when you saw it. Add finds to your radar file "
                 "(leads for customers, suppliers for providers); nobody is contacted by you.")
 
