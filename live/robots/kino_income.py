@@ -1052,7 +1052,18 @@ def _review_drops(path=None):
     return {a: v for a, v in out.items() if v[1] is not None}
 
 
-def sync_applied(now=None, mail_path=None, review_path=None):
+def _match_closed(path=None):
+    """public url -> why, for the requests matchmaking closed by its own gates (kino_match next_action) - read-only"""
+    try:
+        import kino_match as KMc
+        P = KMc.load(path)["profiles"]
+    except Exception:
+        return {}
+    return {str(p.get("url")): str(p["closed"].get("why") or "")[:200] for p in P.values()
+            if p.get("side") == "demand" and p.get("url") and (p.get("closed") or {}).get("by") == "next_action"}
+
+
+def sync_applied(now=None, mail_path=None, review_path=None, match_path=None):
     """what he actually did, from his mailbox: an offer sent to a lead's contact -> 'applied' (+ kino_calib outcome); their
     answer -> 'answered' (the register and agenda take it from there); an untouched lead past LEAD_FRESH_D -> 'lead_stale'"""
     now = now or time.time()
@@ -1060,10 +1071,19 @@ def sync_applied(now=None, mail_path=None, review_path=None):
     out = {"applied": 0, "answered": 0, "stale": 0, "written_before": 0, "dropped": 0}
     calib = []
     DR = _review_drops(review_path or REVIEW)
+    MC = _match_closed(match_path) if (match_path or mail_path is None) else {}   # a test passes its own stores
 
     def f(d):
         for oid, o in d["opps"].items():
             if o.get("status") not in ("lead_act", "applied"):
+                continue
+            mc = MC.get(str(o.get("url") or "")) if o.get("status") == "lead_act" else None
+            if mc:
+                # 12-24 execution audit (watch: the deleted Bluesky CPA post stayed on his agenda 13 h after its request
+                # was gone): the request matchmaking closed (post deleted, contact not welcome, not genuine...) leaves the
+                # agenda with that reason - one record of it, never a reply to a post that no longer exists
+                o["status"], o["skip_why"] = "lead_skip", "closed: " + mc
+                out["dropped"] += 1
                 continue
             c = str((o.get("extra") or {}).get("contact") or "").lower()
             th, we = (T or {}).get(c, (0.0, 0.0)) if c else (0.0, 0.0)
