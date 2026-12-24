@@ -240,9 +240,34 @@ def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, w
                 blocking["own job: no permitted door yet"] = blocking.get("own job: no permitted door yet", 0) + 1
     except Exception:
         pass
-    waiting_send = sum(1 for o in opps.values() if o.get("status") == "lead_act" and now - float(o.get("first") or 0) < window_s)
-    if waiting_send:
-        blocking["first contact queued, not sent yet"] = waiting_send
+    # 12-24 (Dot/Kino ticket): "first contact queued" counted every recent lead_act, sent or not, with nobody named. Now
+    # split: genuinely queued = an order a teammate must send (named); actionable = Kino's own next step (his door, his
+    # words, not written yet); each listed with id, owner, channel, since, next event
+    try:
+        import kino_fb as KFb
+        prov = KFb.load().get("prov") or {}
+    except Exception:
+        prov = {}
+    queue = []
+    for k, o in opps.items():
+        if o.get("status") != "lead_act" or now - float(o.get("first") or 0) >= window_s:
+            continue
+        ex = o.get("extra") or {}
+        ch = ex.get("channel") or "?"
+        po = next((v for v in prov.values() if v.get("agenda") == k), None)
+        if po and not po.get("sent"):
+            kind, owner, nxt = "queued", "muse", "teammate sends order %s and logs it" % po.get("order")
+        elif po:
+            kind, owner, nxt = "sent_awaiting", "kino", "their answer"
+        else:
+            kind, owner, nxt = "actionable", "kino", "Kino writes and sends via %s (his own door)" % ch
+        queue.append({"id": k[:80], "state": kind, "owner": owner, "channel": ch,
+                      "since_min": round((now - float(o.get("first") or now)) / 60), "next": nxt})
+    for kind, label in (("queued", "first contact queued for a teammate, not sent yet"),
+                        ("actionable", "actionable: Kino's own first contact not written yet")):
+        n = sum(1 for q in queue if q["state"] == kind)
+        if n:
+            blocking[label] = n
     if people is None:
         try:
             import kino_funnel as KF
@@ -259,10 +284,12 @@ def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, w
     return {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(now)), "window_h": window_s / 3600,
             "requests_found": rows, "stages": stages, "blocking_now": blocking, "next_actions": nexts,
             "replies": rp, "channels": channels(now, window_s, leads, match, opps), "fast_lane_last": fast,
+            "contact_queue": queue,
             "people": people,
             "note": "medians over requests found in the window; reply_detect_s = the reply's own time -> his books saw it; "
                     "reply_response_s = seen -> his next message to them; stages with n=0 have no measured case yet; "
-                    "qualification_accuracy = qualified requests not dropped later (None = no case yet)"}
+                    "qualification_accuracy = qualified requests not dropped later (None = no case yet); first_contact_s = "
+                    "request found -> his first send recorded (applied), not match -> verified delivery"}
 
 
 def write(bridge=None, now=None, data=None):
