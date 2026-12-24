@@ -394,6 +394,9 @@ def new_job(to, task_type, brief, inputs=None, priority="normal", deadline_h=Non
             "reply_to_message": msg or None}
 
 
+REUSE_S = 24 * 3600          # a done check on the same lead is reused this long
+
+
 def submit(repo, spec, caps, now=None, path=None, fit=None):
     """spec from his decision: {to: agent|"best"|"local", task_type, brief, lead_id, inputs, priority, deadline_hours}.
     -> {"job": .., "rel": path or None, "to", "why"} ; a "local" job waits in his own queue (run_local), never blocks"""
@@ -412,6 +415,21 @@ def submit(repo, spec, caps, now=None, path=None, fit=None):
     if not TYPE_RE.match(tt) or not str(spec.get("brief") or "").strip():
         return {"to": None, "why": "a job needs a task type and a brief"}
     st = _load(path)
+    # 12-24 (Dot: "the same brief already answered twice today"): the same check on the same lead is not sent again while
+    # one is open or a done one is fresh - he gets that result instead. A real change of facts says so (material_change).
+    _lid = str(spec.get("lead_id") or (spec.get("inputs") or {}).get("lead_id") or "").strip()
+    if _lid and want != "local" and not spec.get("material_change"):       # teammates' time; his own queue keeps its rules
+        for _jid, _j in sorted(st["jobs"].items(), key=lambda kv: -float(kv[1].get("t") or 0)):
+            if _j.get("to") == "local" or _j.get("type") != tt or str(_j.get("lead_id") or "") != _lid:
+                continue
+            if _j.get("status") not in TERMINAL:
+                return {"to": None, "why": "the same %s on this lead is already with %s (%s) - wait for it" % (tt, _j.get("to"), _jid)}
+            if _j.get("status") == "done" and now - float(_j.get("end_t") or _j.get("t") or 0) < REUSE_S:
+                _res = json.dumps(_j.get("result") or {}, ensure_ascii=False)[:600]
+                _log("REUSE %s %s -> %s" % (tt, _lid[:80], _jid))
+                return {"to": None, "why": "already done by %s %.0f h ago (%s) - use that result, do not ask again unless a "
+                        "material fact changed: %s" % (_j.get("to"), (now - float(_j.get("end_t") or _j.get("t") or 0)) / 3600, _jid, _res)}
+            break
     if want == "local":
         r = {"to": "local", "why": "his choice"} if tt in LOCAL else route(tt, caps, st, now, None, spec.get("deadline_hours"))
     else:
