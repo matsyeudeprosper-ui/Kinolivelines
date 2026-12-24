@@ -1240,6 +1240,29 @@ def _lessons(d):
         "%s %d/%d/%d/%d/%d" % (k, v["offered"], v["pursued"], v["deal"], v["settled"], v["lost"]) for k, v in rows) + "."
 
 
+def _matchable(P):
+    """the profiles his matching works on (one definition for match_round and the next-action planner)"""
+    return [p for p in P.values() if p.get("state") == "open" and p.get("privacy") == "ok"   # 12-23 (owner pt 6)
+            and outside_ok(p)              # 12-23 (owner): only requests his route decision sends outside are matched
+            and not (p.get("mandate") or {}).get("member")]   # a member's Facebook customers are handled with that member
+
+
+def _pool_of(p, other):
+    """the other side's profiles p can be paired with"""
+    dem_of = (lambda q: (p, q)) if p["side"] == "demand" else (lambda q: (q, p))
+    # 12-23 (owner pt 1): mandates filter the pool itself; the mandating provider needs no place check (they chose it)
+    return [q for q in other if mandate_pair_ok(*dem_of(q))
+            and (_compatible(p, q) or ((dem_of(q)[0].get("mandate") or {}).get("provider") == dem_of(q)[1].get("id")))]
+
+
+def _pool_grew(p, d, last):
+    """12-24 execution audit: a compatible provider read after the last matching (what match_round reruns on). The planner
+    used ANY provider read anywhere, so a hair stylist read in Yvelines put a Brazilian translation request on 'match' -
+    a step match_round never takes: it aged 10 h as 'background research: match' in the speed report"""
+    sup = [q for q in _matchable(d["profiles"]) if q["side"] == "supply" and float(q.get("read_at") or 0) > float(last)]
+    return bool(sup and _pool_of(p, sup))
+
+
 def match_round(now, ask=None, path=None):
     """open profiles not matched yet (or whose other side grew) -> his matching; -> list of (profile id, result)"""
     d = load(path)
@@ -1255,17 +1278,11 @@ def match_round(now, ask=None, path=None):
         d = load(path)
         P = d["profiles"]
         _log("MANDATE cancelled %d unsent pair(s) with a provider other than the mandating one" % len(bad))
-    opn = [p for p in P.values() if p.get("state") == "open" and p.get("privacy") == "ok"   # 12-23 (owner pt 6)
-           and outside_ok(p)              # 12-23 (owner): only requests his route decision sends outside are matched
-           and not (p.get("mandate") or {}).get("member")]   # a member's Facebook customers are handled with that member
+    opn = _matchable(P)
     by_side = {"demand": [p for p in opn if p["side"] == "demand"], "supply": [p for p in opn if p["side"] == "supply"]}
 
     def due(p):
-        other = by_side["supply" if p["side"] == "demand" else "demand"]
-        dem_of = (lambda q: (p, q)) if p["side"] == "demand" else (lambda q: (q, p))
-        # 12-23 (owner pt 1): mandates filter the pool itself; the mandating provider needs no place check (they chose it)
-        pool = [q for q in other if mandate_pair_ok(*dem_of(q))
-                and (_compatible(p, q) or ((dem_of(q)[0].get("mandate") or {}).get("provider") == dem_of(q)[1].get("id")))]
+        pool = _pool_of(p, by_side["supply" if p["side"] == "demand" else "demand"])
         last = p.get("matched_at")
         if not last:
             return pool, True
@@ -3190,7 +3207,7 @@ def next_action(p, d, now, pend=None, offered=None, sup_read=0.0):
     if not n:
         h, a0 = p.get("hunt") or {}, p.get("asked") or {}
         lm = float(p.get("matched_at") or 0)
-        if not lm or (sup_read > lm and now - lm >= REMATCH_S / 4):
+        if not lm or (sup_read > lm and now - lm >= REMATCH_S / 4 and _pool_grew(p, d, lm)):
             out["research"] = "match"
         elif (p.get("fresh") or "") in RESEARCH_FRESH and int(h.get("tries") or 0) < HUNT_TRIES \
                 and now - float(h.get("t") or 0) >= HUNT_AGAIN_S:
@@ -3372,6 +3389,10 @@ def note_next(path, now, before, lane, leads=None, fetch=None):
     pend, offered = _pend_offered(d)
     sr = _sup_read(d)
     upd, soon = {}, now + 300
+    # 12-24 execution audit: with the day share tight the background matcher stops and only requests in progress
+    # (committed_ids) are matched - an older request's 'match' showed as a task pending 10 h with no reason. It says why now.
+    tight = _share_tight() if (lane == "research" and path is None) else ""
+    live = committed_ids(d, now) if tight else set()
     for k, p in d["profiles"].items():
         if p.get("side") != "demand" or p.get("closed") or p.get("state") not in ("unread", "open"):
             continue
@@ -3388,6 +3409,8 @@ def note_next(path, now, before, lane, leads=None, fetch=None):
         if st and tries and k not in before and x.get("step") == st and x.get("due"):
             due = float(x["due"])                      # 12-24 (watch): not worked this pass -> its due time stands
         y = {"step": st, "since": since, "tries": tries, "due": due} if st else {}
+        if st == "match" and tight and k not in live and not is_hot(p, now):
+            y["blocked"] = "matchmaking day share %s: requests in progress first, this one at the next share" % tight
         why = na["why"][:400]
         if y != x or x0.get("why") != why or x0.get("member") != na.get("member"):
             upd[k] = (y, why, na.get("member"))

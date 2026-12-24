@@ -62,7 +62,13 @@ check("the background leaves out only hot ids with a step", "p7" not in M.fast_i
 
 # research: a new provider read after the last matching -> matched again (after REMATCH_S/4)
 d6 = dict(d["profiles"]["p6"], matched_at=now - M.REMATCH_S)
-check("a new provider since the last matching -> match again", M.next_action(d6, d, now, sup_read=now - 10)["research"] == "match")
+check("a provider read elsewhere, none compatible -> no phantom 'match' step",
+      M.next_action(d6, d, now, sup_read=now - 10)["research"] != "match")
+dS = dict(d, profiles=dict(d["profiles"], s9={"id": "s9", "side": "supply", "state": "open", "privacy": "ok",
+                                             "read_at": now - 10, "read": {"remote": "yes", "country": "FR"}}))
+d6r = dict(d6, read=dict(d6.get("read") or {}, remote="yes"))
+check("a new compatible provider since the last matching -> match again",
+      M.next_action(d6r, dS, now, sup_read=now - 10)["research"] == "match")
 
 # ---- persistence + backoff
 soon = M.note_next(S, now, set(), "contact")

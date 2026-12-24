@@ -224,7 +224,8 @@ def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, w
             for lane in ("contact", "research"):
                 x = n.get(lane) or {}
                 if x.get("step"):
-                    key = "%s %s: %s" % ("hot" if hot else "background", lane, x["step"])
+                    key = "%s %s: %s%s" % ("hot" if hot else "background", lane, x["step"],
+                                           " (blocked: day share)" if x.get("blocked") else "")
                     e = nexts.setdefault(key, {"n": 0, "oldest_wait_min": 0, "max_tries": 0})
                     e["n"] += 1
                     e["oldest_wait_min"] = max(e["oldest_wait_min"], round((now - float(x.get("since") or now)) / 60))
