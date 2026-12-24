@@ -249,15 +249,37 @@ def _ts(s):
 
 
 def _state():
-    try:
-        return json.load(open(STATE, encoding="utf-8"))
-    except Exception:
-        return {}
+    # 12-24: four processes share this file; a read that failed for a moment (Windows file swap) gave {} and the next save
+    # wrote that back - 291 'seen' ids vanished and 328 old messages looked new. Retry, and _save never shrinks 'seen'.
+    for i in range(5):
+        try:
+            return json.load(open(STATE, encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        except Exception:
+            time.sleep(0.2 * (i + 1))
+    return {}
 
 
 def _save(st):
-    tmp = STATE + ".tmp"
-    json.dump(st, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+    import tempfile
+    try:
+        disk = json.load(open(STATE, encoding="utf-8"))
+    except Exception:
+        disk = {}
+    mine = list(st.get("seen") or [])
+    have = set(mine)
+    st = dict(disk, **st)                                   # keys another process wrote meanwhile are kept
+    st["seen"] = ([i for i in (disk.get("seen") or []) if i not in have] + mine)[-3000:]
+    fd, tmp = tempfile.mkstemp(prefix="kino_coordination.", suffix=".tmp", dir=os.path.dirname(STATE))
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False)
+    for i in range(5):
+        try:
+            os.replace(tmp, STATE)
+            return
+        except PermissionError:
+            time.sleep(0.2 * (i + 1))
     os.replace(tmp, STATE)
 
 
@@ -1180,6 +1202,7 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
     if store is None:                   # 12-23: what the commercial inbox holds is decided there (fast, its own round)
         try:
             import kino_inbox as KI
+            KI.ingest(repo or _bridge(), now)          # 12-24: stored there FIRST, so the two lanes never answer one message twice
             held = KI.pending_ids() | KI.processed_ids()
             incoming = [m for m in incoming if m["id"] not in held]
         except Exception as e:
