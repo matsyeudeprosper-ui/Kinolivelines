@@ -127,7 +127,16 @@ THINK_SYS = (
     "no second comment, no reply under your own, no 'better' offer; her silence is the answer until she writes (owner "
     "declined exactly that on 12-24). Approach a provider only "
     "separately, on a door she allows, with a true general offer: never present a buyer as your client, never say you "
-    "'receive requests' you do not have - say you see requests posted. If the buyer is already served, close it.\n"
+    "'receive requests' you do not have - say you see requests posted. If the buyer is already served, close it. "
+    # 2026-12-24 (owner, Mervjo: he held a fresh request because two providers had offered under it - "she can reach them
+    # free" - while she had booked nobody): competition is not disqualification; offers are not bookings
+    "COMPETITION IS NOT DISQUALIFICATION: other providers offering under her post do NOT end it - an offer is not a booking. "
+    "Classify each request: COMPETITIVE (others offered, she has chosen nobody), UNRESOLVED, RESOLVED (she says she found "
+    "or booked), NO PERMITTED CONTACT (no door she or the platform allows), NO ADDED VALUE (what you would bring she already "
+    "has for free). Only RESOLVED, NO PERMITTED CONTACT and NO ADDED VALUE stop it - say which, with the evidence. For a "
+    "competitive or unresolved one, name the concrete value you add (a confirmed slot, a total price with travel, a match "
+    "to what she showed, a backup) and, on the door she invited, give the teammate your ONE exact message; when a teammate "
+    "asks for your exact text, give it in that reply.\n"
     "PIPELINE: when a teammate sends you verified customer requests in a message (a link to the original post, its words), "
     "put each genuine one in \"pipeline\" with the evidence they gave - it then goes through your own source check, your "
     "judgement, your route (you first, then the team, then a provider) and your recruiting, like every request you find "
