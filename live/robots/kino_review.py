@@ -173,7 +173,9 @@ def _post(m):
     import kino_coordination as KCo
     rel = KCo.write_files([m])
     if not KCo.commit_push(rel, "coordination: kino content review request"):
-        raise RuntimeError("push failed")
+        # 12-24 execution audit: the file is written - the Team API serves it to Dot at once and the next push carries it.
+        # Written = sent (raising made Claude review it too while Dot still received it).
+        _log("REQUEST %s: Git push failed, the request stays on file (Team API serves it)" % m["id"])
     try:
         KCo.doorbell([m])
     except Exception:

@@ -82,4 +82,24 @@ M._found_for = lambda d, ids, path: set()
 R = {}
 M._live_round(now, None, S3, R)
 check("live lane runs for a consented provider even with no request in progress", ("read", {"p_yes"}) in calls and ("match", {"p_yes"}) in calls)
+# a Git outage never turns one research request into many: written = sent (12-24: 33 copies of one Juvisy ask)
+import kino_coordination as KCo, kino_review as KRv
+written = []
+_w, _c, _db = KCo.write_files, KCo.commit_push, KCo.doorbell
+KCo.write_files = lambda msgs, repo=None: written.extend(m["id"] for m in msgs) or ["x"]
+KCo.commit_push = lambda paths, msg, repo=None: False
+KCo.doorbell = lambda msgs: None
+M._log = lambda line: None
+KRv._log = lambda line: None
+try:
+    mid = M._post("muse", "FIND PROVIDERS: test", "synthetic body", None, now)
+    check("a failed push still returns the message id (no retry loop)", mid in written)
+except Exception as e:
+    check("a failed push still returns the message id (no retry loop): %s" % e, False)
+try:
+    KRv._post({"id": "rev-test-1", "to": ["dot"]})
+    check("a review request whose push failed is not reviewed twice (no exception)", True)
+except Exception as e:
+    check("a review request whose push failed is not reviewed twice: %s" % e, False)
+KCo.write_files, KCo.commit_push, KCo.doorbell = _w, _c, _db
 print("\n%d ok, %d failed" % (ok, fail))

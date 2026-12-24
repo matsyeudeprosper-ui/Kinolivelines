@@ -1144,7 +1144,7 @@ def _withdraw_own(to, msg_id, p, now):
                     lead_id=p.get("id"), priority="normal", reply_to=msg_id, now=now)
     rel = KCo.write_files([m])
     if not KCo.commit_push(rel, "coordination: kino withdraws a provider search (he does the job himself)"):
-        raise RuntimeError("push failed")
+        _log("WITHDRAW %s: Git push failed, the message stays on file (Team API serves it, next push carries it)" % m["id"])
 
 
 def _withdraw(to, msg_id, o, now):
@@ -1157,7 +1157,7 @@ def _withdraw(to, msg_id, o, now):
                     lead_id=o.get("id"), priority="high", reply_to=msg_id, now=now)
     rel = KCo.write_files([m])
     if not KCo.commit_push(rel, "coordination: kino withdraws a research request (privacy)"):
-        raise RuntimeError("push failed")
+        _log("WITHDRAW %s: Git push failed, the message stays on file (Team API serves it, next push carries it)" % m["id"])
     if to == "dot":
         try:
             KCo.doorbell([m])
@@ -2243,7 +2243,10 @@ def _post(to, subject, body, lead_id, now):
     m = KCo.new_msg(to, "research_request", subject, body, lead_id=lead_id, priority="high", expires_h=48, now=now)
     rel = KCo.write_files([m])
     if not KCo.commit_push(rel, "coordination: kino matchmaking research request"):
-        raise RuntimeError("push failed")
+        # 12-24 execution audit (watch: one Juvisy request was asked of Muse 33 times in 1h44 while the Bridge push failed):
+        # the file is written - the Team API serves it at once and the next push carries it (stranded files). Written =
+        # sent; raising here made every round write the same request again.
+        _log("ASK %s: Git push failed, the request stays on file (Team API serves it, next push carries it)" % m["id"])
     try:
         if to == "dot":
             KCo.doorbell([m])
