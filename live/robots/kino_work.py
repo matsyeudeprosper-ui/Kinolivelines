@@ -3102,6 +3102,7 @@ def _act0(j, person, W=None):
         _rs = KP.mastodon(W, j.get("text") or j.get("content") or "", reply_to=j.get("url"), log=os.path.join(HERE, "kino_post_calls.log"))
         if j.get("url") and not _pend and str(_rs).lower().startswith("posted"):
             KFG.met(_who or "?", "mastodon", j.get("url"), j.get("text") or j.get("content") or "")
+            KFG.sale_note(_who or "?", "mastodon", j.get("url"), j.get("text") or j.get("content") or "")
         if j.get("url") and str(_rs).lower().startswith("posted"):
             KFG.maybe_expect(_who, "mastodon", j.get("text") or j.get("content") or "")
         return _rs
@@ -3901,6 +3902,7 @@ def _act0(j, person, W=None):
                          image=_img, alt=j.get("alt") or "")
         if j.get("url") and not _pend and str(_rs).lower().startswith("posted"):
             KFG.met(_who or "?", "bluesky", j.get("url"), j.get("text") or j.get("content") or "")
+            KFG.sale_note(_who or "?", "bluesky", j.get("url"), j.get("text") or j.get("content") or "")
         if j.get("url") and str(_rs).lower().startswith("posted"):
             KFG.maybe_expect(_who, "bluesky", j.get("text") or j.get("content") or "")
         return _rs

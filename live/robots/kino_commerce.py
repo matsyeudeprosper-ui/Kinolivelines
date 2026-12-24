@@ -226,6 +226,9 @@ def note(key, channel, who, text, t=None, path=None, ref=""):
         p = d["people"].setdefault(k, {"stage": "cold", "first": t, "channels": [], "lines": []})
         if any(x.get("t") == int(t) and x.get("who") == who and x.get("text") == text[:600] for x in p.get("lines") or []):
             return                                 # the same line seen again (a channel re-reads its history)
+        if who == "them" and ref and any(x.get("who") == "them" and x.get("ref") == str(ref)[:120] and x.get("text") == text[:600]
+                                         for x in p.get("lines") or []):
+            return                                 # 12-24: their same post at the same place, noted again - not a new line
         p["lines"] = (p.get("lines") or [])[-(LINES_KEPT - 1):] + [{"t": int(t), "ch": channel, "who": who, "text": text[:600],
                                                                     "ref": str(ref)[:120]}]
         if channel not in (p.get("channels") or []):

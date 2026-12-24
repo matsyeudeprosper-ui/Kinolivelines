@@ -26243,8 +26243,11 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             elif k == "reaction" and v and not event:
                 _em = v.strip().split()[0][:8]
 
-                def _rx(cc, _em=_em):           # on their last message; it counts as an answer (the watchdog stays asleep)
-                    lm_ = next((x for x in reversed(cc.get("msgs") or []) if x.get("role") == "user"), None)
+                def _rx(cc, _em=_em, _st=locals().get("_seen_t", 0)):  # on their last message; it counts as an answer (the watchdog stays asleep)
+                    # 12-24 (owner: "Thx same to you", then a question 32 s later while this turn ran): the emoji went on the
+                    # QUESTION, which marked it answered, and the re-run never read it - only a message this turn READ
+                    lm_ = next((x for x in reversed(cc.get("msgs") or []) if x.get("role") == "user"
+                                and (not _st or float(x.get("t") or 0) <= _st)), None)
                     if lm_ is not None:
                         lm_["react"] = _em
                         lm_["answered"] = True
@@ -26549,8 +26552,12 @@ def _chat_quick0(cid, user, event=None, notify=False, important=False):
         def put(c):
             if (q.get("react") or not q.get("say")) and not event:
                 # 2026-10-19 (owner): Kino may just react to the message, or not answer at all - like a person
+                try:                                   # 12-24: only a message this turn read (a newer one waits its turn)
+                    _st = float(_seen_t or 0)
+                except NameError:
+                    _st = 0
                 for mm in reversed(c.get("msgs") or []):
-                    if mm.get("role") in ("user", "show", "image", "doc"):
+                    if mm.get("role") in ("user", "show", "image", "doc") and not (_st and float(mm.get("t") or 0) > _st):
                         if q.get("react"):
                             mm["react"] = q["react"]
                         mm["answered"] = True              # a chosen silence, not a lost reply

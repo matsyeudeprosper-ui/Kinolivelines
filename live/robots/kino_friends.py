@@ -474,17 +474,31 @@ def first(who, where, url, text):
             _ok, _why = KCo.may_sell(_ck)
             if not _ok:
                 return "not sent - " + _why
-            try:
-                import kino_demand as KDc
-                _their = ((KDc._j().get("leads") or {}).get(url) or {}).get("text") or ""
-            except Exception:
-                _their = ""
-            if _their:
-                KCo.note(_ck, where, "them", _their, ref=url)
-            KCo.note(_ck, where, "kino", text, ref=url)
         except Exception:
             pass
     return None
+
+
+def sale_note(who, where, url, text):
+    """12-24 (watch): the sale record gets his public reply only once it is POSTED, and their request with the time they
+    posted it - before, every refused or failed try wrote both again, and their own post counted as 'they answered him'"""
+    try:
+        import kino_match as KMt
+        if not (KMt.is_match_customer(url) or _asked(url)):
+            return
+        import kino_commerce as KCo
+        _ck = KCo.key_of(where, who)
+        try:
+            import kino_demand as KDc
+            _l = (KDc._j().get("leads") or {}).get(url) or {}
+        except Exception:
+            _l = {}
+        if _l.get("text"):
+            _pt = float(_l.get("posted") or _l.get("first") or 0) or None
+            KCo.note(_ck, where, "them", _l["text"], t=_pt, ref=url)
+        KCo.note(_ck, where, "kino", text, ref=url)
+    except Exception:
+        pass
 
 
 _ISO = ("EUR USD GBP CHF JPY CNY INR BRL CAD AUD NZD MXN ZAR NGN KES GHS XOF XAF MAD TND EGP AED SAR QAR TRY RUB UAH PLN "
