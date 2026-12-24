@@ -1,0 +1,85 @@
+"""12-24 execution audit (owner+GPT): phantom retries closed with a reason, provider-side matching only for registry
+providers, consented providers read + matched even with the share tight - synthetic data, temp stores, never live"""
+import os, sys, tempfile, time, json
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
+import kino_match as M, kino_suppliers as KS
+M.STORE = os.path.join(tempfile.mkdtemp(), "never_live.json")
+ok = fail = 0
+def check(name, cond):
+    global ok, fail
+    if cond: ok += 1; print("ok   ", name)
+    else: fail += 1; print("FAIL ", name)
+now = time.time()
+S = os.path.join(tempfile.mkdtemp(), "m.json")
+fp = "fp1"
+rt = {"route": "external", "fp": fp, "by": "judgement"}
+base = {"side": "demand", "state": "open", "privacy": "ok", "src": "lead", "fresh": "hot", "first": now - 600,
+        "fp": fp, "route": rt, "matched_at": now - 500, "last_match": {"n": 0}}
+P = {"no": dict(base, id="no", url="https://x.test/no"), "gone": dict(base, id="gone", url="https://x.test/gone"),
+     "yes": dict(base, id="yes", url="https://x.test/yes"),
+     "talk": dict(base, id="talk", url="https://x.test/talk", early={"t": now - 100})}
+M._mut(lambda d: d["profiles"].update(P), S)
+leads = {"https://x.test/no": {"found": now - 600, "ctx": {"genuine_buyer": True, "still_open": True, "contact_ok": False}},
+         "https://x.test/talk": {"found": now - 600, "ctx": {"genuine_buyer": True, "still_open": True, "contact_ok": False}},
+         "https://x.test/yes": {"found": now - 600, "ctx": {"genuine_buyer": True, "still_open": True, "contact_ok": True}}}
+_el = M.eligible   # the eligible case: classify() itself is covered by its own suites
+M.eligible = lambda p, l=None, n=None, sup=None: (True, "") if p["id"] == "yes" else _el(p, l, n, sup)
+g = M.ruled_out(M.load(S), now, S, leads)
+check("contact not welcome -> ruled out", g.get("no") == "contact not welcome")
+check("gone from his records -> ruled out", g.get("gone") == "no longer in his records")
+check("an eligible request is not touched", "yes" not in g)
+check("someone already talking is never closed here", "talk" not in g)
+check("a test store without leads never reads the live books", M.ruled_out(M.load(S), now, S) == {})
+M.note_next(S, now, set(), "research", leads=leads)
+d = M.load(S)["profiles"]
+check("note_next closes ruled-out ones with the reason", "contact not welcome" in (d["no"].get("closed") or {}).get("why", ""))
+check("... and no step is planned for them any more", not (d["no"]["next"].get("research") or {}).get("step"))
+check("... the eligible one keeps its life", not d["yes"].get("closed"))
+check("closed ones leave the hot list", "no" not in M.hot_work(M.load(S), now, "research", all_due=True))
+
+# provider-side matching: registry only
+S2 = os.path.join(tempfile.mkdtemp(), "m2.json")
+dem = dict(base, id="d1", url="https://x.test/d1", matched_at=None, last_match={}, text="faux locks Juvisy")
+del dem["matched_at"]
+sl = {"id": "s_lead", "side": "supply", "state": "open", "privacy": "ok", "src": "lead", "url": "https://x.test/s1", "read_at": now}
+sr = {"id": "s_reg", "side": "supply", "state": "open", "privacy": "ok", "src": "registry", "url": "supplier:salon.test", "read_at": now}
+M._mut(lambda d: d["profiles"].update({"d1": dem, "s_lead": sl, "s_reg": sr}), S2)
+M._compatible = lambda a, b: True
+_oo = M.outside_ok; M.outside_ok = lambda p: True
+seen = []
+def ask(sys_, user):
+    seen.append(user.split("\n", 1)[0]); return {"matches": [], "approach": "none", "earn": "", "missing": ""}
+M._calls_left = lambda d, n: 99
+M._spend = lambda *a, **k: None
+res = M.match_round(now, ask, S2)
+ids = [k for k, _ in res]
+check("the request itself is matched", "d1" in ids)
+check("a registry provider is matched from its side", "s_reg" in ids)
+check("a scraped provider is NOT matched from its side (the request's rematch covers it)", "s_lead" not in ids)
+M.outside_ok = _oo
+
+# consented providers: found even when nothing is in progress
+S3 = os.path.join(tempfile.mkdtemp(), "m3.json")
+pr = {"id": "p_yes", "side": "supply", "state": "unread", "src": "registry", "url": "supplier:instagram.com/yes_style"}
+pn = {"id": "p_cold", "side": "supply", "state": "unread", "src": "registry", "url": "supplier:cold.test"}
+M._mut(lambda d: d["profiles"].update({"p_yes": pr, "p_cold": pn}), S3)
+sup = {"suppliers": {"instagram.com/yes_style": {"id": "instagram.com/yes_style", "status": "consented",
+       "consents": {"c1": {"state": "yes"}}}, "cold.test": {"id": "cold.test", "status": "found"}}}
+json.dump(sup, open(S3 + ".suppliers", "w"))
+_u = KS.usable; KS.usable = lambda s: s.get("status") == "consented"
+_l = KS.load; KS.load = lambda path=None: json.load(open(path))
+c = M.consented_ids(M.load(S3), S3)
+check("a provider who agreed in writing is picked for read + match", c == {"p_yes"})
+KS.usable, KS.load = _u, _l
+calls = []
+M.committed_ids = lambda d, n: set()
+M.read_round = lambda n, a, p: calls.append(("read", set(M._SCOPE.v[1]))) or 0
+M.privacy_round = lambda n, a, p: 0
+M.match_round = lambda n, a, p: calls.append(("match", set(M._SCOPE.v[1]))) or []
+M.hunt_round = lambda n, p, a=None: []
+M.consented_ids = lambda d, path=None: {"p_yes"}
+M._found_for = lambda d, ids, path: set()
+R = {}
+M._live_round(now, None, S3, R)
+check("live lane runs for a consented provider even with no request in progress", ("read", {"p_yes"}) in calls and ("match", {"p_yes"}) in calls)
+print("\n%d ok, %d failed" % (ok, fail))

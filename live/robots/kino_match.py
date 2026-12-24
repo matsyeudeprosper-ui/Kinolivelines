@@ -545,9 +545,12 @@ def _live_round(now, ask, path, R):
     """with the share tight: the requests in progress still get their provider matching and search (booked _ask_live)"""
     d = load(path)
     ids = committed_ids(d, now)
-    if not ids:
+    # 12-24 (owner+GPT: "consenting providers automatically considered against existing demands"): a provider who said yes
+    # in writing waited "unread" for hours behind the share pause - providers who agreed are read + matched here, always
+    reg = consented_ids(d, path)
+    if not ids and not reg:
         return
-    sup = _found_for(d, ids, path)
+    sup = _found_for(d, ids, path) | reg
     prev = getattr(_SCOPE, "v", None)
     _SCOPE.v = ("live", ids | sup)
     try:
@@ -561,6 +564,28 @@ def _live_round(now, ask, path, R):
         R["live_hunted"] = len(hunt_round(now, path, ask))
     finally:
         _SCOPE.v = prev
+
+
+def consented_ids(d, path=None):
+    """registry providers who agreed in writing (kino_suppliers.usable) not yet read or matched -> their profile ids"""
+    try:
+        import kino_suppliers as KS
+        sup = KS.load(None if path is None else path + ".suppliers")["suppliers"] if path is None or \
+            os.path.exists(path + ".suppliers") else {}
+    except Exception:
+        return set()
+    out = set()
+    for k, p in d["profiles"].items():
+        if p.get("side") != "supply" or p.get("src") != "registry" or p.get("closed") or p.get("matched_at") \
+                or p.get("state") not in ("unread", "open"):
+            continue
+        s = sup.get(str(p.get("url") or "").split(":", 1)[-1]) or {}
+        try:
+            if KS.usable(s):
+                out.add(k)
+        except Exception:
+            pass
+    return out
 
 
 def _dispatch(now, path, R):
@@ -1260,7 +1285,11 @@ def match_round(now, ask=None, path=None):
     lessons = _lessons(d)
     # 12-22 (owner pt 2): requests first, but SUPPLY_SLOTS of every round are kept for providers (longest waiting first)
     dem_t = [x for x in todo if x[0]["side"] == "demand"]
-    sup_t = sorted([x for x in todo if x[0]["side"] == "supply"],
+    # 12-24 (owner+GPT execution audit): 290 of 315 matching calls in 24 h were scraped providers matched against every
+    # request - 0 introductions - while the requests' own matching waited 11 h behind the spent share. A request is matched
+    # again whenever its pool grows, so a scraped provider is already considered there; only registry providers (verified
+    # or consented - someone who agreed to receive requests) are matched from their side
+    sup_t = sorted([x for x in todo if x[0]["side"] == "supply" and x[0].get("src") == "registry"],
                    key=lambda x: (bool(x[0].get("matched_at")), float(x[0].get("matched_at") or x[0].get("read_at") or 0)))
     todo = dem_t[:MATCH_PER_ROUND - min(SUPPLY_SLOTS, len(sup_t))]
     todo += sup_t[:MATCH_PER_ROUND - len(todo)]
@@ -3219,10 +3248,53 @@ def fast_ids(d, now):
     return ids
 
 
-def note_next(path, now, before, lane):
+def ruled_out(d, now, path=None, leads=None):
+    """12-24 (owner+GPT: "resolve or explicitly close each with reason, prevent retry loops"): open requests his own gates
+    have finally refused (contact not welcome, gone from his records, expired, not genuine...) - the research lane planned
+    "hunt" for them 21 times while hunt_round skipped them every time. -> {id: why}. A request someone is already talking
+    with is never closed here (its conversation goes on in the inbox); a live store only (a test store passes leads)."""
+    if path is not None and leads is None:
+        return {}
+    if leads is None:
+        try:
+            import kino_demand as KD
+            leads = KD._j(None).get("leads") or {}
+        except Exception:
+            return {}
+    pend, offered = _pend_offered(d)
+    out = {}
+    for k, p in d["profiles"].items():
+        if p.get("side") != "demand" or p.get("closed") or p.get("state") != "open" or p.get("mandate"):
+            continue
+        if p.get("early") or k in offered or _approached(d["matches"], p):
+            continue
+        try:
+            ok, why = eligible(p, leads if p.get("src") == "lead" else None, now)
+        except Exception:
+            continue
+        if ok is False:
+            out[k] = why
+    return out
+
+
+def note_next(path, now, before, lane, leads=None):
     """persist every open request's next action, per lane: the step, since when, tries without moving, when it is due
     again (+ what it waits for) -> the soonest due time in this lane (it sleeps until then unless something new arrives)"""
     d = load(path)
+    gone = ruled_out(d, now, path, leads)
+    if gone:
+        def cl(dd, gone=gone):
+            for k, why in gone.items():
+                if k in dd["profiles"] and not dd["profiles"][k].get("closed"):
+                    dd["profiles"][k]["closed"] = {"t": now, "why": "ruled out: %s" % why, "by": "next_action"}
+                    n = dict(dd["profiles"][k].get("next") or {})
+                    n.update(contact={}, research={}, why="closed - ruled out: %s" % why[:200], t=now)
+                    dd["profiles"][k]["next"] = n
+            return []
+        _mut(cl, path)
+        for k, why in gone.items():
+            _log("CLOSED %s - ruled out by his own gates: %s (no step left to plan)" % (k, why[:160]))
+        d = load(path)
     pend, offered = _pend_offered(d)
     sr = _sup_read(d)
     upd, soon = {}, now + 300

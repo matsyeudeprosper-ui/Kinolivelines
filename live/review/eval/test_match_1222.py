@@ -76,8 +76,9 @@ out = dict(M.match_round(now, match_ask, S))
 dem = M.pid("https://bsky.test/cust-lyon")
 check("Lyon customer pool: Lyon provider + remote supplier, not Brooklyn", "home hairdressing" in pools[dem] and "Brooklyn" not in pools[dem])
 check("a match is kept only with a real id from the pool", len(out[dem]["matches"]) == 1)
-check("Brooklyn provider: nobody on the other side -> no model call", M.pid("https://bsky.test/hair-nyc") not in pools
-      and out[M.pid("https://bsky.test/hair-nyc")]["matches"] == [])
+# 12-24 execution audit: a scraped provider is no longer matched from its own side (the requests' rematch covers it)
+check("Brooklyn provider (scraped): no model call, not matched from its side", M.pid("https://bsky.test/hair-nyc") not in pools
+      and M.pid("https://bsky.test/hair-nyc") not in out)
 mt = M.load(S)["matches"]
 check("one match recorded demand~supply", list(mt) == ["%s~%s" % (dem, M.pid("https://bsky.test/hair-lyon"))])
 n_calls = len(pools)
