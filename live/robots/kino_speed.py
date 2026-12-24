@@ -31,12 +31,13 @@ def _date(x):
         return None
 
 
-def replies(now, window_s, mail=None, online=None):
+def replies(now, window_s, mail=None, online=None, sup=None):
     """12-23 b (owner pt 3: "measure incoming reply arrival -> detection -> Kino's response, separately"): every reply from
     someone he wrote to first, in the window -> arrival (the platform's own time), detection (when his books recorded it),
     his response (his next message to them). Email: the Date header / the mailbox record / his next sent mail.
     Bluesky / Mastodon: the post's own time / the conversation note / his next note to them."""
     rows = []
+    own_data = mail is not None or online is not None
     if mail is None:
         try:
             mail = json.load(open(MAIL, encoding="utf-8"))
@@ -60,10 +61,29 @@ def replies(now, window_s, mail=None, online=None):
             arr = _f(z.get("at")) or arrived.get(str(z.get("url") or ""))   # older notes: the mailbox's Date header
             rows.append({"ch": p.get("where") or "online", "arrival_to_detect_s": _d(arr, det),
                          "detect_to_response_s": _d(det, resp), "arrival_to_response_s": _d(arr, resp),
-                         "answered": bool(resp)})
+                         "answered": bool(resp), "side": "unknown"})
+    # 12-24 final remediation (reply counters showed 0 while Siikaa had said yes in writing): a provider's written answer
+    # that came through a teammate's channel (Instagram DM via Muse) lives in the registry, not in his mail / notes ->
+    # counted here as a provider reply: arrival = her message's own time, detection = when the registry recorded it.
+    # His response time to her is not known from the registry -> left out of the response medians (never invented).
+    if sup is None and own_data:      # a caller with its own mail / notes (a test) never reads the live registry
+        sup = {}
+    if sup is None:
+        try:
+            sup = json.load(open(os.path.join(HERE, "kino_suppliers.json"), encoding="utf-8")).get("suppliers") or {}
+        except Exception:
+            sup = {}
+    for s_ in sup.values():
+        c = s_.get("consent") or {}
+        arr, det = _f(c.get("at")), _f(s_.get("first"))
+        if not c.get("state") or not arr or now - arr > window_s:
+            continue
+        rows.append({"ch": c.get("channel") or "teammate", "arrival_to_detect_s": _d(arr, det), "detect_to_response_s": None,
+                     "arrival_to_response_s": None, "answered": None, "side": "provider"})
     out = {k: _med([r[k] for r in rows]) for k in ("arrival_to_detect_s", "detect_to_response_s", "arrival_to_response_s")}
     out["replies"] = len(rows)
-    out["not_answered_yet"] = sum(1 for r in rows if not r["answered"])
+    out["not_answered_yet"] = sum(1 for r in rows if r["answered"] is False)
+    out["by_side"] = dict(__import__("collections").Counter(r["side"] for r in rows))
     out["by_channel"] = dict(__import__("collections").Counter(r["ch"] for r in rows))
     return out
 

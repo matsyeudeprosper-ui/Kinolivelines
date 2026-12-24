@@ -29,4 +29,12 @@ check("first contact queued, not sent yet" not in b, "old catch-all label gone")
 check(b.get("actionable: Kino's own first contact not written yet") == 1 and
       b.get("first contact queued for a teammate, not sent yet") == 1, "blocking counts split")
 check("not match -> verified delivery" in d["note"], "first_contact_s relabelled")
+# 12-24 final remediation: a provider's written yes through a teammate's channel counts as a provider reply (synthetic)
+rp = K.replies(now, 86400, {}, {}, sup={"ig/x": {"first": now - 600, "consent": {"state": "yes", "at": now - 3600,
+                                                                                "channel": "instagram_dm"}},
+                                        "ig/old": {"first": now - 9e5, "consent": {"state": "yes", "at": now - 9e5}}})
+check(rp["replies"] == 1 and rp["by_side"] == {"provider": 1} and rp["arrival_to_detect_s"]["median_s"] == 3000.0
+      and rp["detect_to_response_s"]["n"] == 0 and rp["not_answered_yet"] == 0,
+      "teammate-channel consent counted as a provider reply, detection timed, response not invented")
+check(K.replies(now, 86400, {}, {})["replies"] == 0, "own mail/notes given -> the live registry is never read")
 print("\n%d ok, %d failed" % (ok, bad))
