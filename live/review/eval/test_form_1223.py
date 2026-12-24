@@ -123,6 +123,14 @@ n = len(fails)
 out = KW.contactform_action({"id": "demand:x4", "text": MSG}, opps=O, sender=sender(ok_=False, submitted=False, retry=True),
                             failed=lambda *a: fails.append(a), now=3000.0)
 check("a passing error (page down) -> stays open, no failure recorded", O["demand:x4"]["status"] == "lead_act" and len(fails) == n)
+# 12-24 final remediation (PG Concept): a review hold is not a failed door - no route_failed, the item stays open
+O["demand:x6"] = opp("demand:x6", contact="https://held.test/contact", mid="m6")
+n = len(fails)
+out = KW.contactform_action({"id": "demand:x6", "text": MSG}, opps=O,
+                            sender=lambda u, t, subject="": {"ok": False, "why": "NOT SENT YET - REVIEW: already wrote 49 h ago", "held": True},
+                            failed=lambda *a: fails.append(a), now=3000.0)
+check("a review hold -> no route_failed, item stays lead_act, the review words come back",
+      len(fails) == n and O["demand:x6"]["status"] == "lead_act" and "REVIEW" in out)
 O["demand:x5"] = opp("demand:x5", contact="https://optout.test/contact")
 out = KW.contactform_action({"id": "demand:x5", "text": MSG}, opps=O, sender=sender(), now=3000.0)
 check("an opted-out business -> nothing sent", "asked not to be written" in out and O["demand:x5"]["status"] == "lead_act")

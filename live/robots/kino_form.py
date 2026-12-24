@@ -241,7 +241,7 @@ def send(url, text, subject="", ask=None, dry=False):
             _g, _w = importlib.reload(KRV).gate("form:" + host, subject, text, "contact form " + url[:200],
                                                 channel="contact form", fresh=False)
             if _g == "held":
-                return {"ok": False, "why": _w}
+                return {"ok": False, "why": _w, "held": True}    # the reviewer held it: the door works, nothing failed
         except Exception:
             pass
     seen = _host_memo().get(host) or {}

@@ -2485,6 +2485,12 @@ def contactform_action(j, opps=None, sender=None, failed=None, now=None):
                    "submitted, but the page showed no clear confirmation - do not send it again"))
     if r.get("retry"):
         return "not sent (%s) - you can try this item again later" % str(r.get("why") or "")[:150]
+    if r.get("held"):
+        # 12-24 final remediation (PG Concept 17:30-17:35 UTC): a review hold was read as a failed door -> route_failed ->
+        # the offer round re-offered the same business through its OTHER form, twice in 5 min, while the reviewer held it
+        # for the very reason that he had already written to them (12-22, unanswered). A hold is not a channel failure:
+        # the item stays as it is, the door stays open, nothing is re-routed; he rewrites or lets it wait - his decision.
+        return str(r.get("why") or "held by the review - nothing sent")[:1200]
     if mid:
         (failed or __import__("kino_match").route_failed)(mid, "form", url, r.get("why") or "refused", now)
 
