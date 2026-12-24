@@ -677,13 +677,17 @@ def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=Tru
                     return {"ok": False, "why": "not sent - the check said: %s" % why2}
             except Exception:
                 pass
-        if _free and a != OWNER_EMAIL and not files and not owner_asked_t:
+        if a != OWNER_EMAIL:
             # 12-22 (owner: "I have asked Dot to be Kino's content reviewer ... do it fast"): a first letter to someone new
-            # waits for Dot's review (kino_review); it leaves by itself on her PASS or after the wait, and he decides on notes
+            # waits for Dot's review (kino_review); it leaves by itself on her PASS or after the wait, and he decides on notes.
+            # 12-24 (owner via ChatGPT: "you or Dot review ALL Kino messages going out as fast as possible"): every letter
+            # out, not only first ones. A first letter to someone new goes to Dot when she is active (minutes); a reply, a
+            # delivery with files or a letter the owner asked for gets the independent Claude review at once, inline.
             try:
                 import importlib
                 import kino_review as KRV
-                _g, _gw = importlib.reload(KRV).gate(a, subject, body, why)
+                _g, _gw = importlib.reload(KRV).gate(a, subject, body, why, channel="email",
+                                                     fresh=None if (_free and not files and not owner_asked_t) else False)
                 if _g == "held":
                     return {"ok": False, "why": _gw}
             except Exception:

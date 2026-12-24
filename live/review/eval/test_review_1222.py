@@ -16,6 +16,13 @@ repo = os.path.join(tmp, "bridge")
 os.makedirs(os.path.join(repo, KCo.ROOT, "messages", "dot"))
 R.on = lambda: True
 R.LOG = os.path.join(tmp, "rev.log")
+R.CASES = os.path.join(tmp, "cases.jsonl")
+R.dot_fresh = lambda now=None: True          # Dot active in these tests (12-24 flow: Claude reviews when she is not)
+CLAUDE = []
+def claude_stub(to, s_, b, why="", ch="email", now=None, ask=None):
+    CLAUDE.append((to, b)); return {"by": "claude", "verdict": "pass" if "Revised" in b else "revise", "text": "say it is AI-assisted",
+                                    "error_class": "identity", "principle": "say plainly an AI writes"}
+R.claude_review = claude_stub
 posted, sent = [], []
 post = posted.append
 def send(to, s, b, w):
@@ -40,7 +47,7 @@ asked = []
 def ask(sys_, user):
     asked.append(user); return {"action": "send", "subject": SUB, "body": BODY, "why": "still open, words verified"}
 r = R.settle(now + 300, ask=ask, send=send, repo=repo, path=store)
-check("PASS is advice: Kino still decides (model asked, told not permission)", asked and "PASS" in asked[0] and "not permission" in asked[0])
+check("PASS (12-24 fast): his own send decision stands - no second decision call", not asked)
 check("PASS + his send: sent", r == {"sent": 1} and sent == [(TO, SUB, BODY)])
 check("after his decision the gate lets that letter go", R.gate(TO, SUB, BODY, "", now + 400, store, post)[0] == "go")
 
@@ -54,7 +61,7 @@ def ask2(sys_, user):
 r = R.settle(now + 600, ask=ask2, send=send, repo=repo, path=store)
 check("REVISE: Kino reads Dot's notes", asked and "has not confirmed" in asked[0] and "REVISE" in asked[0])
 check("REVISE: his revision is sent", r == {"sent": 1} and sent[-1] == ("b@two.test", "Offer", "Revised body"))
-check("his revised words pass the gate (no second review)", R.gate("b@two.test", "Offer", "Revised body", "", now + 700, store, post)[0] == "go")
+check("his revised words pass the gate (re-reviewed: PASS)", R.gate("b@two.test", "Offer", "Revised body", "", now + 700, store, post)[0] == "go")
 check("the original unrevised words do not pass", R.gate("b@two.test", "Offer", B2, "", now + 700, store, post)[0] == "held")
 
 # HOLD -> he drops it
@@ -80,7 +87,8 @@ check("before the wait: no decision asked", R.settle(t5 + R.WAIT_S - 5, ask=lamb
 asked.clear()
 n = len(sent)
 r = R.settle(t5 + R.WAIT_S + 5, ask=lambda s_, u: asked.append(u) or {"action": "drop", "why": "need gone"}, send=send, repo=repo, path=store)
-check("no answer: UNREVIEWED goes back to Kino, nothing auto-sent", asked and "UNREVIEWED" in asked[0] and len(sent) == n and r == {"dropped": 1})
+check("Dot silent past the wait: Claude reviews, notes go back to Kino, nothing auto-sent",
+      asked and "CLAUDE'S REVIEW (REVISE" in asked[0] and len(sent) == n and r == {"dropped": 1})
 
 # bounded queue
 for i in range(R.MAX_WAIT):
@@ -89,7 +97,8 @@ check("bounded queue: the next one is not queued", R.gate("over@q.test", "s", "b
 
 # Bridge down -> letter not stuck
 def bad(m): raise RuntimeError("down")
-check("Bridge down: letter goes unreviewed", R.gate("f@six.test", "x", "y", "", now, store + ".2", bad)[0] == "go")
+g = R.gate("f@six.test", "x", "y", "", now, store + ".2", bad)
+check("Bridge down: Claude reviews at once instead (never unreviewed)", g[0] == "held" and "REVIEW (Claude" in g[1])
 check("verdict word read only in capitals", R.verdict_of("I pass on details. HOLD") == "hold" and R.verdict_of("looks fine") == "")
 # 12-23 night: a dropped address is not re-reviewed for 6 h; he gets his decision + Dot's notes back
 st3 = store + ".cool"

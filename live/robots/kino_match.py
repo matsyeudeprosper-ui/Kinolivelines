@@ -1344,6 +1344,13 @@ def _eligible(p, leads=None, now=None, sup=None):
     if ok is None:
         if not (r.get("ctx_by") == "matchmaking" and "open_to_paid" in ctx):
             return None, why                               # never read with today's questions: his check comes first (once)
+        # 12-24 (watch: 3 requests looped "ask"/"hunt" with 0 progress all evening on "uncertain: context unclear" - his
+        # check had left contact_ok unanswered): a genuine buyer whose public request is still open asked the public for
+        # help; not saying "contact me" is not a refusal. One natural first contact where they asked (the review gate and
+        # one-touch-per-person still apply); an explicit no (False) stays a no.
+        if ctx.get("genuine_buyer") is True and ctx.get("still_open") is True and ctx.get("contact_ok") is None \
+                and ctx.get("open_to_paid") is not False:
+            return True, "contact not stated - one natural reply where they asked, budget clarified in the conversation"
         return False, "uncertain: %s" % why
     return False, why
 
@@ -3145,6 +3152,8 @@ def note_next(path, now, before, lane):
         else:
             tries, since = 0, now
         due = now + min(NEXT_BACKOFF[1], NEXT_BACKOFF[0] * 2 ** max(tries - 1, 0)) if st and tries else now
+        if st and tries and k not in before and x.get("step") == st and x.get("due"):
+            due = float(x["due"])                      # 12-24 (watch): not worked this pass -> its due time stands
         y = {"step": st, "since": since, "tries": tries, "due": due} if st else {}
         why = na["why"][:400]
         if y != x or x0.get("why") != why or x0.get("member") != na.get("member"):
@@ -3200,7 +3209,8 @@ def early_round(now, path=None, leads=None, to_income=None, opps=None, suppliers
                 or not outside_ok(p):
             continue                                       # 12-23 b (owner pt 2): contact first, not after the matching
         if _approached(d["matches"], p) or any(not m.get("offered") and not m.get("cancelled") and not m.get("skip_final")
-                                               and m.get("demand") == p["id"] for m in d["matches"].values()):
+                                               and not m.get("skip") and m.get("demand") == p["id"]
+                                               for m in d["matches"].values()):
             continue                                       # a provider is already in play: the introduction goes first
         ex = (opps or {}).get(_opp_id(p["url"]))
         if ex is not None and str((ex or {}).get("status") or "") not in SELF_BLOCKED:

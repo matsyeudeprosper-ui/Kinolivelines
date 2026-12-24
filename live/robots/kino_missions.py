@@ -1698,12 +1698,21 @@ def sync_paused(now=None, force=False):
     if not force and now - _PSYNC["t"] < 60:
         return
     _PSYNC["t"] = now
+    # 12-24 (audit): set_paused wakes every paused hold NOT in the list - a test store reaching the live guard, or an
+    # unreadable store read as empty, would wake them all. Same guard as the reservations; no file -> no list, no write.
+    if not _guard_ok() or not os.path.exists(STORE):
+        return
+    try:
+        with open(STORE, encoding="utf-8") as f:
+            ms = json.load(f)["missions"]
+    except Exception as e:
+        print("sync_paused: store unreadable, holds left as they are: %s" % str(e)[:120])
+        return
     try:
         import kino_spend_guard as _G
-        W = [m["id"] for m in _load()["missions"] if m.get("status") == "waiting"]
-        _G.set_paused(W)
-    except Exception:
-        pass
+        _G.set_paused([m["id"] for m in ms if m.get("status") == "waiting"])
+    except Exception as e:
+        print("sync_paused failed: %s" % str(e)[:150])
 
 
 def due(now=None):

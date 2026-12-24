@@ -23,7 +23,10 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_content_review.json")
 LOG = os.path.join(HERE, "kino_review.log")
-WAIT_S = 45 * 60                 # Dot answers within ~30 min when awake (her backup cycle); then it goes, marked unreviewed
+WAIT_S = 6 * 60                  # 12-24 (owner: "as fast as possible"): Dot gets 6 min when she is active, then Claude reviews
+DOT_FRESH_S = 20 * 60            # Dot counts as active when her Team API heartbeat or a message of hers is this recent
+MAX_REVIEWS_H = 4                # reviews of letters to one address within an hour; then he waits (no review loop)
+CASES = os.path.join(HERE, "kino_review_cases.jsonl")      # the learning loop: every REVISE / HOLD, redacted
 KEEP_S = 7 * 86400
 SWITCH_KEY = "dot_review"        # in kino_outreach_gates.json: "on" (default) / "off"
 
@@ -74,11 +77,12 @@ def _redact(text):
     return re.sub(r"[\w.+-]+@([\w-]+\.[\w.-]+)", r"[address]@\1", t)
 
 
-def request_msg(to, subject, body, why, now):
+def request_msg(to, subject, body, why, now, channel="email"):
     import kino_coordination as KCo
     dom = str(to).split("@")[-1]
-    txt = ("CONTENT REVIEW - a first letter from Kino to someone new (not sent yet; it waits for you up to %d min).\n"
-           "Recipient: a business at @%s (address published by them).\nWhy he writes / context: %s\n\n"
+    txt = ("CONTENT REVIEW - a message from Kino (" + str(channel) + ", not sent yet; it waits for you up to %d min, then "
+           "Claude reviews it instead).\n"
+           "Recipient: @%s.\nWhy he writes / context: %s\n\n"
            "SUBJECT: %s\n\n%s\n\n(His Kino Chat invitation line is added under the signature at sending.) Please answer "
            "with reply_to = this id: PASS / REVISE / HOLD and the 2-5 changes that matter."
            % (WAIT_S // 60, dom, _redact(why)[:600] or "(not given)", _redact(subject)[:200], _redact(body)[:2200]))
@@ -86,54 +90,83 @@ def request_msg(to, subject, body, why, now):
                        expires_h=24, now=now)
 
 
-def gate(to, subject, body, why="", now=None, path=None, post=None):
-    """kino_mail calls this for a first letter to someone new. -> ("go", note) or ("held", why for him)"""
+def gate(to, subject, body, why="", now=None, path=None, post=None, channel="email", fresh=None, review=None):
+    """kino_mail (and the other outside channels) call this before a letter leaves. -> ("go", note) | ("held", why for him)
+    12-24 (owner, via ChatGPT: "you or Dot review ALL Kino messages going out as fast as possible; if Dot is not available,
+    Claude reviews; amend Kino each time he makes a mistake"): every outside message, not only first letters. Dot reviews
+    when she is active (Team API, 6 min); otherwise an independent Claude review runs at once. PASS goes; REVISE / HOLD
+    come back to him with the notes - he rewrites (the new words are reviewed again) or drops it."""
     now = now or time.time()
     if not on():
         return "go", ""
     k = _key(to, subject, body)
     d = _load(path)
-    it = (d.get("items") or {}).get(k)
+    items = d.setdefault("items", {})
+    it = items.get(k)
     if it:
         if it.get("state") == "decided":
             return "go", "decided after review"
         if it.get("state") == "revised":
             return "held", "you revised this letter after the review; only your revised words go"
+        if it.get("state") == "returned":
+            return "held", it.get("note") or "this exact letter came back from review; rewrite it with the notes"
         if it.get("state") in ("dropped", "stale"):
             return "held", "you %s this letter after the review step" % ("dropped" if it["state"] == "dropped" else
                                                                          "left (too old)")
-        return "held", ("HELD FOR REVIEW - Dot is reviewing this first letter (sent to her at %s UTC). Her notes come "
-                        "back to you to decide (or you decide alone if she does not answer); nothing to do now."
-                        % time.strftime("%H:%M", time.gmtime(float(it["t"]))))
+        return "held", ("HELD FOR REVIEW - it is being reviewed (since %s UTC). The verdict comes back to you; nothing to "
+                        "do now." % time.strftime("%H:%M", time.gmtime(float(it["t"]))))
     # 2026-12-23 night (Dot + watch: Mimic Proxy and Cyber Samurai rewritten, reviewed and dropped 3 times in 2 h - each
     # new draft lost fixes the last review had made): a letter to an address he DROPPED in the last DROP_COOL_S is not
-    # sent for a new review; he gets his own decision and Dot's last notes back. By the address and the times only.
-    last = max([v for v in (d.get("items") or {}).values() if v.get("to") == to and v.get("state") == "dropped"
+    # sent for a new review; he gets his own decision and the last notes back. By the address and the times only.
+    last = max([v for v in items.values() if v.get("to") == to and v.get("state") == "dropped"
                 and now - float((v.get("decision") or {}).get("at") or v.get("t") or 0) < DROP_COOL_S] or [None],
                key=lambda v: float((v or {}).get("t") or 0))
     if last:
-        return "held", ("NOT SENT - at %s UTC you decided not to write to them: %s. Dot's last notes on that letter: %s. "
-                        "Nothing about them has changed since; write again only when it has (a reply, a new fact on the "
-                        "record), keeping every fix those notes asked for." % (
+        return "held", ("NOT SENT - at %s UTC you decided not to write to them: %s. The last review notes on that letter: "
+                        "%s. Nothing about them has changed since; write again only when it has (a reply, a new fact on "
+                        "the record), keeping every fix those notes asked for." % (
                             time.strftime("%H:%M", time.gmtime(float((last.get("decision") or {}).get("at") or last["t"]))),
                             (last.get("decision") or {}).get("why") or "dropped",
                             str((last.get("review") or {}).get("text") or "none")[:600]))
-    if sum(1 for v in (d.get("items") or {}).values() if v.get("state") == "waiting") >= MAX_WAIT:
-        return "held", ("NOT SENT - %d first letters already wait for review; this one is not queued. Write it again later "
+    if sum(1 for v in items.values() if v.get("to") == to and now - float(v.get("t") or 0) < 3600) >= MAX_REVIEWS_H:
+        return "held", ("NOT SENT - %d versions of a letter to them were reviewed in the last hour. Stop rewriting: take "
+                        "the last notes, or leave it for later." % MAX_REVIEWS_H)
+    if sum(1 for v in items.values() if v.get("state") == "waiting") >= MAX_WAIT:
+        return "held", ("NOT SENT - %d letters already wait for review; this one is not queued. Write it again later "
                         "if it still matters." % MAX_WAIT)
-    m = request_msg(to, subject, body, why, now)
-    try:
-        (post or _post)(m)
-    except Exception as e:
-        _log("REQUEST failed %s: %s - letter goes unreviewed" % (to, str(e)[:150]))
-        return "go", "unreviewed (Bridge unavailable)"
-    d.setdefault("items", {})[k] = {"t": now, "to": to, "subject": subject, "body": body, "why": why, "msg": m["id"],
-                                    "state": "waiting"}
+    base = {"t": now, "to": to, "subject": subject, "body": body, "why": why, "channel": channel}
+    if (dot_fresh(now) if fresh is None else fresh):
+        m = request_msg(to, subject, body, why, now, channel)
+        try:
+            (post or _post)(m)
+        except Exception as e:
+            _log("REQUEST failed %s: %s - Claude reviews instead" % (to, str(e)[:150]))
+        else:
+            items[k] = dict(base, msg=m["id"], state="waiting", reviewer="dot")
+            _save(d, path)
+            _log("REQUEST %s (%s) -> dot %s" % (to, channel, m["id"]))
+            return "held", ("HELD FOR REVIEW - Dot is reviewing it (she has %d min, then Claude reviews). Her verdict "
+                            "comes back to you. Tell the person nothing yet - nothing has gone out." % (WAIT_S // 60))
+    r = claude_review(to, subject, body, why, channel, now, ask=review)
+    if not r:                                              # the reviewer is out: it waits, retried every poll (STALE_S)
+        items[k] = dict(base, state="waiting", reviewer="claude")
+        _save(d, path)
+        _log("CLAUDE REVIEW unavailable %s - queued, retried each poll" % to)
+        return "held", "HELD FOR REVIEW - the reviewer is busy; it is retried in a few minutes. Nothing has gone out."
+    items[k] = dict(base, review=r)
+    if r["verdict"] == "pass":
+        items[k]["state"] = "decided"
+        _save(d, path)
+        _log("PASS %s (%s) by claude" % (to, channel))
+        return "go", "reviewed: PASS (Claude)"
+    note = ("NOT SENT YET - REVIEW (Claude, independent reviewer; advice on the words - you decide): %s. %s\nRewrite it "
+            "with these fixes and send the new version (it is reviewed again), or leave it if it should not go."
+            % (r["verdict"].upper(), r["text"]))
+    items[k].update(state="returned", note=note)
     _save(d, path)
-    _log("REQUEST %s -> dot %s" % (to, m["id"]))
-    return "held", ("HELD FOR REVIEW - the owner asked Dot to review every first letter to someone new. Sent to her now; "
-                    "you decide on her notes when they arrive (or alone after %d min without her answer)."
-                    " Tell the person nothing yet - nothing has gone out." % (WAIT_S // 60))
+    _case(items[k], r, "returned to him")
+    _log("%s %s (%s) by claude: %s" % (r["verdict"].upper(), to, channel, r["text"][:160]))
+    return "held", note
 
 
 def _post(m):
@@ -193,17 +226,17 @@ MAX_WAIT = 20                    # bounded queue
 DROP_COOL_S = 6 * 3600          # after he drops a letter, no new review of the same address for 6 h
 
 
-def settle(now=None, ask=None, send=None, repo=None, path=None):
-    """the coordination poll: once Dot has answered (or WAIT_S passed with no answer = UNREVIEWED), Kino decides himself
-    on every letter - PASS included (12-22 Dot + Kino: a review is advice, never a send approval). Every existing send
-    rule runs again at sending (kino_mail.send). -> counts"""
+def settle(now=None, ask=None, send=None, repo=None, path=None, review=None):
+    """the coordination poll (every ~2 min). Dot answered -> PASS goes as written; REVISE / HOLD -> he decides on her
+    notes. No answer from Dot within WAIT_S, or Claude was busy -> the independent Claude review runs now, same rule.
+    A revision he makes after notes is reviewed again before it goes. Every existing send rule still runs at sending."""
     now = now or time.time()
     d = _load(path)
     items = d.get("items") or {}
     wait = {k: v for k, v in items.items() if v.get("state") == "waiting"}
     if not wait:
         return {}
-    ans = answers(repo)
+    ans = answers(repo) if any(v.get("msg") for v in wait.values()) else {}
     R = {}
     for k, it in wait.items():
         age = now - float(it["t"])
@@ -213,36 +246,59 @@ def settle(now=None, ask=None, send=None, repo=None, path=None):
             _log("STALE %s - not sent from the queue" % it["to"])
             _save(d, path)
             continue
-        a = ans.get(it.get("msg"))
+        a = ans.get(it.get("msg")) if it.get("msg") else None
         if a:
             v = verdict_of("%s\n%s" % (a.get("subject") or "", a.get("body") or ""))
-            it["review"] = {"id": a["id"], "verdict": v or "?", "text": str(a.get("body") or "")[:3000]}
-            head = "DOT'S REVIEW (%s - advice on the words, not permission):\n%s" % (v.upper() or "no verdict word",
-                                                                                   it["review"]["text"])
-        elif age >= WAIT_S:
-            it["review"] = {"verdict": "unreviewed"}
-            head = "UNREVIEWED: Dot did not answer within %d min. Decide alone." % (WAIT_S // 60)
+            it["review"] = {"by": "dot", "id": a["id"], "verdict": v or "?", "text": str(a.get("body") or "")[:3000]}
+        elif it.get("reviewer") == "claude" or age >= WAIT_S:
+            r = claude_review(it["to"], it["subject"], it["body"], it.get("why") or "", it.get("channel") or "email", now,
+                              ask=review)
+            if not r:
+                continue                                     # retried next poll (STALE_S bounds it)
+            it["review"] = r
         else:
             continue
-        res = None
-        try:
-            res = (ask or _ask)(DECIDE_SYS, "YOUR LETTER (written %d min ago) to a business at @%s\nWhy: %s\nSUBJECT: %s\n\n%s"
-                                "\n\n%s\n\n%s" % (age // 60, str(it["to"]).split("@")[-1], it.get("why") or "",
-                                                  it["subject"], it["body"], head, record(it["to"], now)))
-        except Exception as e:
-            _log("DECIDE failed %s: %s" % (it["to"], str(e)[:150]))
-        if not isinstance(res, dict) or res.get("action") not in ("send", "drop"):
-            continue                                         # his brain is out: tried again next poll (STALE_S bounds it)
-        it["decision"] = {"action": res["action"], "why": str(res.get("why") or "")[:300], "at": now}
-        if res["action"] == "drop":
-            it["state"] = "dropped"
-            R["dropped"] = R.get("dropped", 0) + 1
-            _log("DROPPED %s after %s: %s" % (it["to"], it["review"]["verdict"], it["decision"]["why"]))
-            _save(d, path)
-            continue
-        final = (str(res.get("subject") or it["subject"]), str(res.get("body") or it["body"]))
+        rv = it["review"]
+        if rv["verdict"] == "pass":
+            final = (it["subject"], it["body"])
+            it["decision"] = {"action": "send", "why": "PASS (%s)" % rv.get("by"), "at": now}
+        else:
+            _case(it, rv, "he decides")
+            head = "%s'S REVIEW (%s - advice on the words, not permission):\n%s" % (
+                str(rv.get("by") or "the reviewer").upper(), str(rv["verdict"]).upper(), rv["text"])
+            res = None
+            try:
+                res = (ask or _ask)(DECIDE_SYS, "YOUR LETTER (written %d min ago) to @%s\nWhy: %s\nSUBJECT: %s\n\n%s"
+                                    "\n\n%s\n\n%s\n\n%s" % (age // 60, str(it["to"]).split("@")[-1], it.get("why") or "",
+                                                          it["subject"], it["body"], head, record(it["to"], now),
+                                                          lessons()))
+            except Exception as e:
+                _log("DECIDE failed %s: %s" % (it["to"], str(e)[:150]))
+            if not isinstance(res, dict) or res.get("action") not in ("send", "drop"):
+                continue                                     # his brain is out: tried again next poll (STALE_S bounds it)
+            it["decision"] = {"action": res["action"], "why": str(res.get("why") or "")[:300], "at": now}
+            if res["action"] == "drop":
+                it["state"] = "dropped"
+                R["dropped"] = R.get("dropped", 0) + 1
+                _log("DROPPED %s after %s: %s" % (it["to"], rv["verdict"], it["decision"]["why"]))
+                _save(d, path)
+                continue
+            final = (str(res.get("subject") or it["subject"]), str(res.get("body") or it["body"]))
+            if final != (it["subject"], it["body"]):         # his revision is reviewed again before it goes (12-24)
+                r2 = claude_review(it["to"], final[0], final[1], it.get("why") or "", it.get("channel") or "email", now,
+                                   ask=review)
+                if not r2 or r2["verdict"] != "pass":
+                    it["state"] = "dropped"
+                    it["decision"] = dict(it["decision"], action="drop",
+                                          why="his revision did not pass review: %s" % ((r2 or {}).get("text") or
+                                                                                         "reviewer unavailable")[:200])
+                    if r2:
+                        _case(dict(it, subject=final[0], body=final[1]), r2, "revision held")
+                    R["dropped"] = R.get("dropped", 0) + 1
+                    _log("DROPPED %s - revision not passed: %s" % (it["to"], it["decision"]["why"][:160]))
+                    _save(d, path)
+                    continue
         it["state"] = "decided" if final == (it["subject"], it["body"]) else "revised"
-        # his final words pass this gate (the review step is done); every other send rule still applies at sending
         items[_key(it["to"], *final)] = dict(it, subject=final[0], body=final[1], t=now, state="decided")
         _save(d, path)                                       # the decision is kept before the send (no double review)
         try:
@@ -251,10 +307,100 @@ def settle(now=None, ask=None, send=None, repo=None, path=None):
             r = {"ok": False, "why": str(e)[:200]}
         it["sent"] = {"at": now, "ok": bool((r or {}).get("sent")), "why": str((r or {}).get("why") or "")[:200]}
         R["sent" if it["sent"]["ok"] else "not_sent"] = R.get("sent" if it["sent"]["ok"] else "not_sent", 0) + 1
-        _log("DECIDED %s (%s) -> %s %s" % (it["to"], it["review"]["verdict"], "SENT" if it["sent"]["ok"] else "NOT SENT",
-                                          it["sent"]["why"]))
+        _log("DECIDED %s (%s %s) -> %s %s" % (it["to"], rv.get("by"), rv["verdict"], "SENT" if it["sent"]["ok"] else
+                                              "NOT SENT", it["sent"]["why"]))
         _save(d, path)
     return R
+
+
+# --------------------------------------------------------------------------------------------- reviewer + learning loop
+REVIEW_SYS = (
+    "You are an independent reviewer (Claude) of messages that Kino - the AI of Kinoverse, a small AI-assisted studio - is "
+    "about to send to people outside (businesses, buyers, providers). You are not Kino and you do not write for him; you "
+    "check. Judge the exact final text, its recipient and channel, against what is on record. Look for: a promise, price, "
+    "date, availability, experience or result that the record does not support; a wrong role (treating a buyer as a "
+    "provider or the reverse, standing between a buyer and a provider who already offered to her directly, presenting "
+    "someone as his client who is not); a second message to someone who has not answered the first; a repeated offer; "
+    "an unclear fee; pressure; anything that hides that Kino is an AI; the owner's name; a teammate's name; a public fee "
+    "or pitch where it does not belong; a message that does not answer what the person actually said. Do NOT block for "
+    "style or taste, and do not obstruct a correct, useful message: PASS it. Answer JSON only: {\"verdict\": \"PASS\" | "
+    "\"REVISE\" | \"HOLD\", \"notes\": [\"2-4 material changes, each one line\"], \"error_class\": \"unsupported_claim|"
+    "wrong_role|repeat_contact|unclear_fee|pressure|identity|privacy|off_target|other|none\", \"principle\": \"the "
+    "general rule he broke, one line, field-agnostic\"}. REVISE = fixable with the notes; HOLD = it should not go "
+    "(consent, safety, platform rule, role, repeat contact).")
+
+
+def claude_review(to, subject, body, why="", channel="email", now=None, ask=None):
+    """the independent fallback reviewer (owner 12-24: when Dot is not available, Claude reviews) - a separate call with
+    its own instructions, labelled as Claude. -> {"by", "verdict", "text", "error_class", "principle"} or None"""
+    now = now or time.time()
+    user = ("CHANNEL: %s\nRECIPIENT: @%s\nWHY KINO WRITES: %s\n\nSUBJECT: %s\n\n%s\n\nWHAT IS ON RECORD:\n%s"
+            % (channel, str(to).split("@")[-1], _redact(why)[:800] or "(not given)", _redact(subject)[:200],
+               _redact(body)[:3500], record(to, now)))
+    try:
+        res = (ask or _ask)(REVIEW_SYS, user)
+    except Exception as e:
+        _log("CLAUDE REVIEW failed %s: %s" % (to, str(e)[:150]))
+        return None
+    if not isinstance(res, dict):
+        return None
+    v = str(res.get("verdict") or "").strip().lower()
+    if v not in ("pass", "revise", "hold"):
+        return None
+    notes = [str(x)[:300] for x in (res.get("notes") or []) if str(x).strip()][:4]
+    return {"by": "claude", "verdict": v, "text": " | ".join(notes) or "(no notes)",
+            "error_class": str(res.get("error_class") or "")[:40], "principle": str(res.get("principle") or "")[:300]}
+
+
+def _case(it, rv, disposition, path=None):
+    """one REVISE / HOLD = one redacted case (12-24 owner: amend Kino each time he makes a mistake): original text,
+    reviewer, verdict, notes, error class, general principle, what happened. Claude reads them in the watch and turns the
+    repeated ones into durable fixes; the recent principles go back to Kino before his next letters (lessons())."""
+    try:
+        with open(path or CASES, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": time.time(), "to_domain": str(it.get("to") or "").split("@")[-1],
+                                "channel": it.get("channel") or "email", "subject": _redact(it.get("subject"))[:200],
+                                "body": _redact(it.get("body"))[:2500], "reviewer": rv.get("by"),
+                                "verdict": rv.get("verdict"), "notes": str(rv.get("text") or "")[:1200],
+                                "error_class": rv.get("error_class") or "", "principle": rv.get("principle") or "",
+                                "disposition": disposition}, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def lessons(n=6, path=None, within_s=14 * 86400):
+    """the latest distinct principles from review cases -> a short block for his letter writing and decisions"""
+    seen, out = set(), []
+    try:
+        rows = [json.loads(x) for x in open(path or CASES, encoding="utf-8") if x.strip()]
+    except Exception:
+        rows = []
+    now = time.time()
+    for r in reversed(rows):
+        pr = str(r.get("principle") or "").strip()
+        if pr and pr.lower() not in seen and now - float(r.get("t") or 0) < within_s:
+            seen.add(pr.lower())
+            out.append("- %s (%s)" % (pr, r.get("error_class") or "?"))
+        if len(out) >= n:
+            break
+    return ("LESSONS FROM YOUR LAST REVIEWED MESSAGES (keep them):\n" + "\n".join(out)) if out else ""
+
+
+def dot_fresh(now=None):
+    """Dot is active: her Team API heartbeat, or a message of hers on the board, within DOT_FRESH_S"""
+    now = now or time.time()
+    try:
+        import kino_team_api as KT
+        if now - float((KT.heartbeats(now=now).get("dot") or {}).get("t") or 0) < DOT_FRESH_S:
+            return True
+    except Exception:
+        pass
+    try:
+        import kino_coordination as KCo
+        fs = glob.glob(os.path.join(KCo._bridge(), KCo.ROOT, "messages", "dot", "*.json"))
+        return bool(fs) and now - max(os.path.getmtime(f) for f in fs) < DOT_FRESH_S
+    except Exception:
+        return False
 
 
 def record(to, now=None, leads=None, history=None):

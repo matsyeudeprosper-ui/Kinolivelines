@@ -301,7 +301,7 @@ def _record(channel, what, ok, why, url="", text=None, reply=None, image=None):
     _save(d)
 
 
-def _gate(W, channel, what, text, log):
+def _gate(W, channel, what, text, log, reply_to=None):
     if is_off():
         return "the owner has switched your posting off for now"
     if left_today(channel) <= 0:
@@ -310,7 +310,24 @@ def _gate(W, channel, what, text, log):
     if not ok:
         _record(channel, what, False, why)
         return "not posted - the check said: %s" % why
+    held = _review("%s %s" % (channel, "reply" if reply_to else "post"), text,
+                   "public:%s:%s" % (channel, str(reply_to or "own feed")[:200]), what)
+    if held:
+        _record(channel, what, False, "review: " + held[:200])
+        return held
     return None
+
+
+def _review(channel, text, to, why):
+    """12-24 (owner via ChatGPT: "you or Dot review ALL Kino messages going out"): the independent review before it leaves
+    (kino_review - Claude inline here; a REVISE / HOLD comes back to him with the notes) -> None or why it did not go"""
+    try:
+        import importlib
+        import kino_review as KRV
+        g, w = importlib.reload(KRV).gate(to, "", text, why, channel=channel, fresh=False)
+        return w if g == "held" else None
+    except Exception:
+        return None
 
 
 def slug(s):
@@ -561,7 +578,7 @@ def bluesky(W, text, log=None, reply_to=None, image=None, alt=""):
                           answering=__import__("kino_friends").text_of(reply_to) if reply_to else "")      # 2026-11-05: his own reread - same voice, strategic, no repeats
     if _held:
         return _held
-    no = _gate(W, "bluesky", text[:120], text, log)
+    no = _gate(W, "bluesky", text[:120], text, log, reply_to=reply_to)
     if no:
         return no
     import kino_github as KG
@@ -668,7 +685,7 @@ def mastodon(W, text, reply_to=None, log=None):
                           answering=__import__("kino_friends").text_of(reply_to) if reply_to else "")      # 2026-11-05: his own reread - same voice, strategic, no repeats
     if _held:
         return _held
-    no = _gate(W, "mastodon", text[:120], text, log)
+    no = _gate(W, "mastodon", text[:120], text, log, reply_to=reply_to)
     if no:
         return no
     import kino_github as KG

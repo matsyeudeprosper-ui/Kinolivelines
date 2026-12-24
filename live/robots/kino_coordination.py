@@ -947,6 +947,13 @@ def think(incoming, leads, ask, now, cats, team="", found_path=None, own=None):
         own = own_recent(now)
     user += ("\nYOUR OWN LAST DECISIONS (newest first - the newest on a thread is your current decision):\n%s\n"
              % (json.dumps(own, ensure_ascii=False, indent=1) if own else "(none in 48 h)"))
+    try:                                       # 12-24 (owner: "amend Kino each time he makes a mistake"): review lessons
+        import kino_review as _KRV
+        _ls = _KRV.lessons()
+        if _ls:
+            user += "\n" + _ls + "\n"
+    except Exception:
+        pass
     user += business_view()
     user += team or ""
     try:                                       # 12-19: the owner's own switch, read from his config file (not from the board)

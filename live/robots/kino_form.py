@@ -232,6 +232,18 @@ def send(url, text, subject="", ask=None, dry=False):
         return {"ok": False, "why": "not a public web address"}
     if len(text) < 40:
         return {"ok": False, "why": "the message is too short to send"}
+    # 12-24 (owner): every message out is reviewed first (kino_review, inline) - only the live form robot (a test moves
+    # LOG to its temp folder and never reaches the live review store or a model)
+    if not dry and os.path.normcase(os.path.dirname(os.path.abspath(LOG))) == os.path.normcase(os.path.dirname(os.path.abspath(__file__))):
+        try:
+            import importlib
+            import kino_review as KRV
+            _g, _w = importlib.reload(KRV).gate("form:" + host, subject, text, "contact form " + url[:200],
+                                                channel="contact form", fresh=False)
+            if _g == "held":
+                return {"ok": False, "why": _w}
+        except Exception:
+            pass
     seen = _host_memo().get(host) or {}
     if seen and time.time() - float(seen.get("t") or 0) < HOST_MEMO_S:     # one look per site per 3 days, not one per item
         return {"ok": False, "why": "not tried again: %s (seen %s UTC)" % (seen.get("why"), time.strftime(

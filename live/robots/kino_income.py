@@ -1091,6 +1091,9 @@ def _door_open(o):
             return False
     if ex.get("channel") not in ("bsky_reply", "fedi_reply"):
         return True
+    if isinstance(ex.get("match"), dict) and ex["match"].get("role") == "provider":
+        return True                       # 12-24 (watch: 3 offers to providers expired unseen): a provider's own post is
+        #                                   never a confirmed request - kino_match.door + send_block decide that door
     try:
         import kino_demand as KD
         return KD.asked_lead(o.get("url")) is not None
