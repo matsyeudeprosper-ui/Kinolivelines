@@ -1839,6 +1839,14 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
                 continue                    # the customer hears about the provider the dispatcher assigned, no other
             if not prior:
                 assigned.add(m["demand"])
+        if t is sup and prior and prior.get("demand") != m["demand"] and not prior.get("sent"):
+            # 12-24 final remediation (Dot + Kino 18:39 UTC: Bollywood Beaute had FOUR first-contact rows, one per request,
+            # none sent): a "distinct request in the same conversation" needs a conversation - while his first message to
+            # this business has not gone out, a second customer's request waits (non-final) instead of becoming another
+            # first contact. Once the first is sent, it becomes its own item in that conversation (below).
+            upd[m["id"]] = {"skip": "waits: his first message to this business (%s) has not gone out yet - one first "
+                                    "contact per business" % prior["id"], "skip_final": False, "checked": now}
+            continue
         if t is sup and prior and prior.get("demand") != m["demand"]:
             # 12-23 b (owner pt 7: "a provider can receive several distinct customer opportunities through the same
             # conversation without the duplicate-contact protection silently blocking new legitimate business"): a new
