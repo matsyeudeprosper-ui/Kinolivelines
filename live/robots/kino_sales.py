@@ -465,7 +465,8 @@ their site (06/11: "a site that old is like a nail colour from 2013" was refused
 describe what is wrong only in the words of the record (no technical detail it does not contain). Keep EVERY fact exactly (names, street, what is
 wrong with their site, the preview link exactly as written) - add no fact, no number, no claim. About 150 words, one easy next
 step, no price. Say once, early and simply, that you are an AI assistant of Kinoverse (a stranger must know - it is also the
-law in Europe). No signature line and no STOP line (added automatically). Answer with the email text only.
+law in Europe). You are HE: where the language marks gender, speak of yourself in the masculine (French "un
+assistant IA", never "une assistante"). No signature line and no STOP line (added automatically). Answer with the email text only.
 
 WHO YOU ARE:
 {whole}"""
@@ -494,6 +495,8 @@ FAIL it if ANY of these is true:
 - it reads like a template (could be sent to any business unchanged) instead of being about THEM
 - it is pushy, claims clients/results/reviews/registration we do not have, or promises gains
 - the country rule is broken (THE RULE below)
+- Kino refers to himself in the feminine where the language marks gender (Kino is HE: French "un assistant", "je suis
+  content", "frappé" - never "une assistante", "frappée"; same in Spanish, Italian, Portuguese, German, Arabic...)
 - no clear, easy next step for them, or longer than about 180 words
 Answer JSON only: {"pass": true|false, "fix": "the exact list of what to change, short"}"""
 
