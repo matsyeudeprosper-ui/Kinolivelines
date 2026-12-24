@@ -217,7 +217,11 @@ def _due(s, now):
         return True
     if s.get("status") == "verified":
         # 12-22 night: a record read before the approach question is read again once (permission is now part of it)
-        return now - float(s.get("verified_at") or 0) > REVERIFY_S or "approach" not in s or "route" not in s
+        # 12-24 final remediation (my own 673c163a): a failed re-read (quota said no -> "retry") kept a verified record due
+        # EVERY round - 4 records read 19 times an hour on the live (match) slice and starved reading/routing/matching.
+        # A re-read of a known firm waits RETRY_S after its last try, whatever the reason it is due.
+        return (now - float(s.get("verified_at") or 0) > REVERIFY_S or "approach" not in s or "route" not in s) \
+            and now - float(s.get("tried_at") or 0) > RETRY_S
     return int(s.get("tries") or 0) < TRIES and now - float(s.get("tried_at") or 0) > RETRY_S
 
 

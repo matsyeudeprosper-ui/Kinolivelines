@@ -26,6 +26,10 @@ check("verifier keeps the contact purpose", v["contact"].get("purpose") == "cust
 v2 = KS.verify_one(S, asker("made_up", "x"), fetch)
 check("unknown type -> 'unknown', bad purpose dropped", v2["route"]["type"] == "unknown" and "purpose" not in v2["contact"], v2)
 check("a verified record without route is re-read", KS._due({"status": "verified", "verified_at": 9e12, "approach": {}}, 9e12))
+check("...but not again within RETRY_S of a failed try (12-24 retry loop: 19 reads/hour)",
+      not KS._due({"status": "verified", "verified_at": 9e12, "approach": {}, "tried_at": 9e12 - 180}, 9e12))
+check("...and again after RETRY_S", KS._due({"status": "verified", "verified_at": 9e12, "approach": {},
+                                             "tried_at": 9e12 - KS.RETRY_S - 1}, 9e12))
 check("...and not once it has one", not KS._due({"status": "verified", "verified_at": 9e12, "approach": {}, "route": {}}, 9e12))
 
 def prof(rtype, purpose="business"):
