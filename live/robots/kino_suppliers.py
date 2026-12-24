@@ -52,9 +52,11 @@ VERIFY_SYS = (
     "say about taking new work, or unknown\", \"price_for_buyer\": \"prices shown, or unknown\", \"terms\": [{\"type\": \"referral|"
     "affiliate|reseller|wholesale|recurring_commission|subcontract|partner|none\", \"detail\": \"rate, duration, conditions\", "
     "\"quote\": \"exact words from the page\", \"url\": \"the page\"}], \"contact\": {\"channel\": \"email|form|phone|facebook_page|none\", "
-    "\"detail\": \"the public business contact exactly as printed\", \"url\": \"page where it is printed\"}, \"contacts\": [every OTHER way of contact the pages print for this business, "
+    "\"detail\": \"the public business contact exactly as printed\", \"url\": \"page where it is printed\", \"purpose\": \"business|customer_request|customer_support|general\"}, \"contacts\": [every OTHER way of contact the pages print for this business, "
     "same form plus where it is invited: {\"channel\": \"email|form|phone|whatsapp|facebook_page|booking\", \"detail\": \"exactly as "
-    "printed\", \"url\": \"page\", \"invites\": {\"ok\": true|false, \"quote\": \"exact words inviting contact there\"}}], \"quality\": "
+    "printed\", \"url\": \"page\", \"purpose\": \"business|customer_request|customer_support|general\" (customer_support = help for "
+    "existing customers or accounts: never a door for an approach), \"invites\": {\"ok\": true|false, \"quote\": \"exact words "
+    "inviting contact there\"}}], \"quality\": "
     "{\"score\": 0-5, \"evidence\": \"what you saw: portfolio, reviews, years, certifications - or why unknown\"}, "
     "\"approach\": {\"ok\": true|false, \"quote\": \"exact words from a page\", \"why\": \"short\"} (12-22 owner: a published "
     "address alone is NOT permission. Kino writes to a business about a REAL customer's request it could take (as that "
@@ -62,7 +64,15 @@ VERIFY_SYS = (
     "bookings or quotes, or business enquiries, to that contact - a booking or quote page counts, because a customer's "
     "request is exactly what it invites - quoted word for word; false when nothing invites it or a page refuses "
     "solicitation / marketing / sales approaches), "
+    "\"route\": {\"type\": \"true_supplier|partner_invited_channel|platform_directory|customer_booking|unknown\", \"quote\": "
+    "\"exact words from a page\", \"why\": \"short\"} (12-24 Dot + Kino, Zenaba: WHAT this business is to you. true_supplier = "
+    "it does the work itself (a salon, a freelancer, a firm). partner_invited_channel = a platform or firm whose pages invite "
+    "partners, resellers or business enquiries. platform_directory = a marketplace or directory listing other people's "
+    "work, with no partner invitation. customer_booking = a page where a customer books or asks for herself. Only the first "
+    "two may receive a commercial approach or a commission ask; for the last two the buyer can book there directly), "
     "\"concerns\": \"anything doubtful, or empty\", \"why\": \"one short line\"}")
+ROUTE_TYPES = ("true_supplier", "partner_invited_channel", "platform_directory", "customer_booking", "unknown")
+ROUTE_COMMERCIAL = ("true_supplier", "partner_invited_channel")
 
 MATCH_SYS = (
     "You are Kino. A buyer asked for the work below. You may connect them to a supplier or have one deliver under your "
@@ -207,7 +217,7 @@ def _due(s, now):
         return True
     if s.get("status") == "verified":
         # 12-22 night: a record read before the approach question is read again once (permission is now part of it)
-        return now - float(s.get("verified_at") or 0) > REVERIFY_S or "approach" not in s
+        return now - float(s.get("verified_at") or 0) > REVERIFY_S or "approach" not in s or "route" not in s
     return int(s.get("tries") or 0) < TRIES and now - float(s.get("tried_at") or 0) > RETRY_S
 
 
@@ -273,14 +283,22 @@ def verify_one(s, ask, fetch=None):
         iv = c.get("invites") if isinstance(c.get("invites"), dict) else {}
         iq = " ".join(str(iv.get("quote") or "").split())
         c2["invites"] = {"ok": iv.get("ok") is True and bool(iq) and iq[:60].lower() in flat, "quote": iq[:300]}
+        if str(c.get("purpose") or "") in ("business", "customer_request", "customer_support", "general"):
+            c2["purpose"] = c["purpose"]
         others.append(c2)
-    return {"status": "verified", "approach": {"ok": ap_ok, "quote": aq[:300], "why": str(ap.get("why") or "")[:200]}, "name": str(res.get("name") or s.get("name"))[:120],
+    rt = res.get("route") if isinstance(res.get("route"), dict) else {}
+    route = {"type": rt.get("type") if rt.get("type") in ROUTE_TYPES else "unknown",
+             "quote": " ".join(str(rt.get("quote") or "").split())[:300], "why": str(rt.get("why") or "")[:200]}
+    return {"status": "verified", "route": route, "approach": {"ok": ap_ok, "quote": aq[:300], "why": str(ap.get("why") or "")[:200]}, "name": str(res.get("name") or s.get("name"))[:120],
             "services": [str(x)[:80] for x in (res.get("services") or [])][:12],
             "coverage": [str(x)[:60] for x in (res.get("coverage") or [])][:12],
             "availability": str(res.get("availability") or "unknown")[:200],
             "price_for_buyer": str(res.get("price_for_buyer") or "unknown")[:200], "terms": terms,
-            "contact": {"channel": str(ct.get("channel") or "none")[:16], "detail": str(ct.get("detail") or "")[:200],
-                        "url": str(ct.get("url") or "")[:300]}, "contacts": others,
+            "contact": dict({"channel": str(ct.get("channel") or "none")[:16], "detail": str(ct.get("detail") or "")[:200],
+                             "url": str(ct.get("url") or "")[:300]},
+                            **({"purpose": res["contact"]["purpose"]} if isinstance(res.get("contact"), dict) and
+                               res["contact"].get("purpose") in ("business", "customer_request", "customer_support", "general")
+                               else {})), "contacts": others,
             "quality": {"score": max(0, min(5, int(q.get("score") or 0))) if str(q.get("score") or "0").isdigit() else 0,
                         "evidence": str(q.get("evidence") or "")[:300]},
             "concerns": str(res.get("concerns") or "")[:240], "why": str(res.get("why") or "")[:200]}

@@ -1059,8 +1059,21 @@ def _match_closed(path=None):
         P = KMc.load(path)["profiles"]
     except Exception:
         return {}
-    return {str(p.get("url")): str(p["closed"].get("why") or "")[:200] for p in P.values()
-            if p.get("side") == "demand" and p.get("url") and (p.get("closed") or {}).get("by") == "next_action"}
+    out = {str(p.get("url")): str(p["closed"].get("why") or "")[:200] for p in P.values()
+           if p.get("side") == "demand" and p.get("url") and (p.get("closed") or {}).get("by") == "next_action"}
+    # 12-24 (Dot + Kino, Zenaba): a registry business his own page check typed as a marketplace / booking page is no
+    # provider to approach - its matchmaking lead leaves the agenda (the buyer can book there herself)
+    try:
+        import kino_suppliers as KSc
+        S = KSc.load(None if path is None else os.path.join(os.path.dirname(path), "kino_suppliers.json"))["suppliers"]
+    except Exception:
+        S = {}
+    for i, s in S.items():
+        t = (s.get("route") or {}).get("type") if isinstance(s.get("route"), dict) else None
+        if s.get("status") != "consented" and t and t not in KSc.ROUTE_COMMERCIAL:
+            out["supplier:" + i] = ("not a provider to approach - his page check reads it as %s (%s)"
+                                    % (t, str(s["route"].get("why") or "")[:120]))[:200]
+    return out
 
 
 def _met_posts(met=None):

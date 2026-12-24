@@ -189,6 +189,8 @@ def options(p, opted=None, now=None, can=None):
             r["why"] = "tried and failed: %s" % str(failed.get("why") or "")[:100]   # owner pt 2: the next channel
         if not r["why"] and not inv.get("ok"):
             r["why"] = "their page does not invite enquiries there"
+        if not r["why"] and c.get("purpose") == "customer_support":
+            r["why"] = "a customer-support door, not for an approach"      # 12-24 (Dot, Zenaba support form)
         if not r["why"] and (opted(r["contact"]) or any(opted(i.split(":", 1)[1]) for i in identities(p))):
             r["why"] = "they asked not to be contacted"
         if not r["why"] and ch not in EXECUTABLE:

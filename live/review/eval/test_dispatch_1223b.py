@@ -66,7 +66,7 @@ M.DOOR_ASK_MAX = _mx
 # --- pt 5: a teammate's contact claim -> read again at source, soon (never a door by itself)
 KS.add({"name": "Salon A", "website": "https://salon.test/a"}, by="kino", now=now, path=SP)
 SID = list(KS.load(SP)["suppliers"])[0]
-KS._mut(lambda d: d["suppliers"][SID].update(status="verified", verified_at=now, tried_at=now, approach={"ok": False}), SP)
+KS._mut(lambda d: d["suppliers"][SID].update(status="verified", verified_at=now, tried_at=now, approach={"ok": False}, route={"type": "true_supplier"}), SP)
 check("_due: a verified record is not re-read before its time", not KS._due(KS.load(SP)["suppliers"][SID], now + 700))
 KS.add({"name": "Salon A", "website": "https://salon.test/a",
         "contact": {"channel": "booking page", "url": "https://salon.test/a/book"}}, by="muse", now=now + 60, path=SP)

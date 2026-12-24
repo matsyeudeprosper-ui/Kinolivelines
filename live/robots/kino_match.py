@@ -374,7 +374,9 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
                     "posted": s.get("verified_at") or (s.get("consent") or {}).get("at"),
                     "found": s.get("first"), "fresh": "", "lang": "", "fp": pid(txt), "verified": s.get("status") == "verified",
                     "consented": (s.get("consent") or {}).get("state") == "yes",
-                    "contact": s.get("contact"), "contacts": s.get("contacts") or [], "approach": s.get("approach")})
+                    "contact": s.get("contact"), "contacts": s.get("contacts") or [], "approach": s.get("approach"),
+                    "supplier_kind": ({"type": "true_supplier", "why": "agreed in writing"} if s.get("status") == "consented"
+                                      else s.get("route"))})   # NOT "route": a profile's route is its delivery route
     if not (path and fb is None):                          # a test store never reads the live Facebook book
         new += _fb_items(now, fb)
 
@@ -1573,6 +1575,9 @@ def door(p, leads=None):
         if not ap.get("ok") and not any((x.get("invites") or {}).get("ok") for x in p.get("contacts") or []
                                         if isinstance(x, dict)):
             return None                    # 12-22 owner pt 4: a published address alone is not permission - their page must invite it
+        rt = p.get("supplier_kind") if isinstance(p.get("supplier_kind"), dict) else None
+        if rt is not None and rt.get("type") not in ("true_supplier", "partner_invited_channel"):
+            return None                    # 12-24 (Dot, Zenaba): a marketplace / booking page gets no commercial approach
         if _opted(det):
             return None                    # they asked not to be written to (Kino's one opt-out list)
         # 12-23 eve (owner: "channel-independent ... a universal contact-routing system based on verified, appropriate

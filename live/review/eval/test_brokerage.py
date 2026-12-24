@@ -165,7 +165,7 @@ check("approach: an invitation quoted from the page counts", SUP.verify_one({"we
 check("approach: an invitation not on the page does not", SUP.verify_one({"website": "https://acme.example/p"}, _apa({"ok": True, "quote": "Write to us anytime"}), _ff)["approach"]["ok"] is False)
 check("approach: no answer = no permission", SUP.verify_one({"website": "https://acme.example/p"}, _ans({"channel": "email", "detail": "hello@acme.example"}), _ff)["approach"]["ok"] is False)
 check("a record verified before the approach question is read again", SUP._due({"status": "verified", "verified_at": 1e9}, 1e9 + 60)
-      and not SUP._due({"status": "verified", "verified_at": 1e9, "approach": {"ok": False}}, 1e9 + 60))
+      and not SUP._due({"status": "verified", "verified_at": 1e9, "approach": {"ok": False}, "route": {"type": "true_supplier"}}, 1e9 + 60))
 # 12-23 dispatcher: a booking platform / directory holds many providers - a second page there is a new candidate
 check("platform page = its own provider", KS.add({"name": "Salon A", "website": "https://booking.example/salon-a"}, path=SP) is True
       and KS.add({"name": "Salon B", "website": "https://booking.example/salon-b"}, path=SP) is True
