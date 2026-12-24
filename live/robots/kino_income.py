@@ -1063,7 +1063,18 @@ def _match_closed(path=None):
             if p.get("side") == "demand" and p.get("url") and (p.get("closed") or {}).get("by") == "next_action"}
 
 
-def sync_applied(now=None, mail_path=None, review_path=None, match_path=None):
+def _met_posts(met=None):
+    """public post url -> when his own reply under it went out (kino_friends 'met') - read-only"""
+    if met is None:
+        try:
+            import kino_friends as KFm
+            met = KFm._load().get("met") or []
+        except Exception:
+            return {}
+    return {str(x["url"]): float(x.get("t") or 0) for x in met if x.get("url") and float(x.get("t") or 0) > 0}
+
+
+def sync_applied(now=None, mail_path=None, review_path=None, match_path=None, met=None):
     """what he actually did, from his mailbox: an offer sent to a lead's contact -> 'applied' (+ kino_calib outcome); their
     answer -> 'answered' (the register and agenda take it from there); an untouched lead past LEAD_FRESH_D -> 'lead_stale'"""
     now = now or time.time()
@@ -1072,10 +1083,19 @@ def sync_applied(now=None, mail_path=None, review_path=None, match_path=None):
     calib = []
     DR = _review_drops(review_path or REVIEW)
     MC = _match_closed(match_path) if (match_path or mail_path is None) else {}   # a test passes its own stores
+    MET = _met_posts(met) if (met is not None or mail_path is None) else {}
 
     def f(d):
         for oid, o in d["opps"].items():
             if o.get("status") not in ("lead_act", "applied"):
+                continue
+            mt = MET.get(str(o.get("url") or "")) if o.get("status") == "lead_act" else None
+            if mt:
+                # 12-24 execution audit (watch: his public reply under beyondbarrierslife's post at 01:29 UTC left the lead
+                # 'lead_act', so every sitting was told to write a FIRST contact - a second message to the same person,
+                # stopped only by a sandbox): his comment under the post is the first touch; it waits for their answer
+                o["status"], o["applied"], o["applied_by"] = "applied", mt, "public reply"
+                out["applied"] += 1
                 continue
             mc = MC.get(str(o.get("url") or "")) if o.get("status") == "lead_act" else None
             if mc:
