@@ -1914,16 +1914,17 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
                      "no commission, no success fee, no per-client fee, no Free-plan fee terms; never relay anyone's "
                      "confidential details (debts, health, legal files) - the customer contacts them through their own "
                      "intake." % _fb)
-        elif t is sup and not KDp_agreed(sup, agr):
+        if t is sup and not KDp_agreed(sup, agr):
             note += (" RECRUITING FIRST: this provider has no written agreement with you yet. Ask about availability and "
-                     "price for this request, and propose the Free plan (no subscription; a success fee only if you both "
-                     "agree it, only on a completed booking). Record their written yes with #accord before the customer "
-                     "is introduced - until then the customer is not told who they are.")
+                     "price for this request, and propose the Free plan (no subscription; %s). Record their written yes "
+                     "with #accord before the customer is introduced - until then the customer is not told who they are."
+                     % ("NO fee of any kind - record it with fee_kind none" if _fb else
+                        "a success fee only if you both agree it, only on a completed booking"))
         rt = dem.get("route") or {}
         if rt.get("model"):                                # 12-23 (owner): how he earns was chosen with the route
             note += " Who delivers: an outside provider (%s). How you earn: %s." % (
                 rt.get("better_outside") or rt.get("why") or "the team cannot deliver it well",
-                "never from this provider (see NO FEE) - only a fee the customer agrees for your own help, if any" if _fb
+                "nothing from this provider and no paid referral (see NO FEE)" if _fb
                 else rt["model"])
         p = {"src": "match", "where": t.get("where") if t.get("src") == "lead" else "registry", "text": t.get("text") or "",
              "who": t.get("who") or "", "posted": t.get("posted"), "fresh": t.get("fresh") or "", "lang": t.get("lang") or "",

@@ -219,7 +219,11 @@ check("pack: no credit -> the fee is not recorded", "no pack" in KB.step(dk2, "f
 KB.PACK = None
 
 # provider journey: provider-funded -> the customer pays nothing; needs the provider's written terms; disclosed to the buyer
-dpv, _ = KB.open_deal("fb:lead-4", "matchmaking", "referral_commission", buyer="u-cust1", supplier="", path=DP, gates=G)
+_SPC = os.path.join(tempfile.mkdtemp(), "sup.json")   # 12-24 fail closed: a commission needs a classified registry supplier
+json.dump({"suppliers": {"prov.test": {"id": "prov.test", "status": "verified", "regulated": {"profession": "",
+           "jurisdiction": "FR", "referral_fee": "unknown"}}}}, open(_SPC, "w", encoding="utf-8"))
+dpv, _ = KB.open_deal("fb:lead-4", "matchmaking", "referral_commission", buyer="u-cust1", supplier="prov.test", path=DP,
+                      gates=G, path_sup=_SPC)
 KB.step(dpv, "provider_confirmed", evidence="provider mail", what="does it, 60 EUR", path=DP)
 check("provider: no provider-paid fee without written terms", "terms" in KB.step(dpv, "fee_agreed", evidence="x", amount=0, currency="EUR", basis="provider_pays", path=DP))
 KB.step(dpv, "terms_agreed", evidence="provider mail", terms="3 EUR per client who books", path=DP)

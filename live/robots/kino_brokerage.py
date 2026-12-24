@@ -151,22 +151,38 @@ def open_deal(lead, mode, method, need="", supplier="", buyer="", why="", now=No
     if method == "subcontract_margin" and not gate("pass_through_payments", gates):
         return None, ("not now: the owner prefers separate payments to start with (the buyer pays the supplier, you charge your "
                       "own fee). Choose coordination_fee or referral_commission")
-    if method in EARNS_FROM_SUPPLIER and supplier:
-        # 12-24 (Dot, a German law firm): no earning from a regulated profession whose referral-fee rules are restricted
-        # or unknown - the customer's own coordination_fee stays possible
-        try:
-            import kino_suppliers as KS
-            _why = KS.fee_blocked((KS.load(path_sup)["suppliers"].get(supplier) or {}).get("regulated"))
-        except Exception:
-            _why = ""
-        if _why:
-            return None, "not from this supplier: %s. Choose coordination_fee (the customer's agreed fee for your help) or none" % _why
+    # 12-24 (Dot + Kino, fail closed): earning FROM a supplier needs a registry supplier whose classification is known and
+    # unregulated (or cleared by qualified review); unknown identity, an unreadable registry or a missing classification
+    # refuse. A regulated registry supplier holds EVERY paid method - renaming the fee as the customer's coordination fee
+    # does not make a paid legal referral lawful.
+    try:
+        import kino_suppliers as KS
+        _sups = KS.load(path_sup)["suppliers"] if (path_sup or not path) else {}   # a test deal book never reads the live registry
+        _i = KS.canon_id("supplier:" + str(supplier)) if supplier and not str(supplier).startswith("supplier:") else \
+            KS.canon_id(supplier)
+        _rec = _sups.get(_i) if _i else None
+        _hold = ""
+        if method in EARNS_FROM_SUPPLIER and isinstance(_rec, dict) and KS.unclassified(_rec.get("regulated")):
+            # a registry supplier not classified YET (just added, re-read pending): the deal record may open (nothing is
+            # asked or earned by opening it) but every money step stays refused until its classification is clean
+            _why, _hold = "", "its professional classification is not read yet"
+        elif method in EARNS_FROM_SUPPLIER:
+            _why = KS.fee_check("supplier:" + _i if _i else "", _sups)
+        else:
+            _why = KS.fee_blocked(_rec.get("regulated")) if isinstance(_rec, dict) and \
+                (_rec.get("regulated") or {}).get("profession") else ""
+    except Exception as e:
+        _why = "the supplier registry could not be read (%s)" % str(e)[:80]
+    if _why:
+        return None, "not with this supplier: %s" % _why
     if method == "direct_fee" and mode != "direct":
         return None, "direct_fee is for work you do yourself (mode direct); for a supplier's work choose another method"
     did = "deal-%s-%s" % (time.strftime("%Y%m%d", time.gmtime(now)), uuid.uuid4().hex[:6])
     rec = {"id": did, "lead": str(lead or "")[:300], "mode": mode, "method": method, "need": str(need or "")[:400],
            "supplier": str(supplier or "")[:80], "buyer": str(buyer or "")[:160], "why": str(why or "")[:300],
            "opened": now, "status": "open", "steps": {}, "costs": [], "fee": {}}
+    if _hold:
+        rec["fee_hold"] = _hold
 
     def f(d):
         for x in d["deals"].values():          # one open deal per lead and supplier
@@ -210,6 +226,21 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
         if why:
             return why
     prev_basis = ((load(path)["deals"].get(did) or {}).get("steps", {}).get("fee_agreed") or {}).get("basis")
+    d0 = load(path)["deals"].get(did) or {}
+    money = name in ("terms_agreed", "referred", "converted", "settled") or (name == "fee_agreed" and (
+        str(ev.get("basis") or "").lower() == "provider_pays"))
+    if money and d0.get("fee_hold"):
+        # 12-24 fail closed: opened before the supplier was classified -> its classification is read again now
+        try:
+            import kino_suppliers as KS
+            _sups = KS.load(path_sup)["suppliers"] if (path_sup or not path) else {}
+            _s = str(d0.get("supplier") or "")
+            why = KS.fee_check(_s if _s.startswith("supplier:") else "supplier:" + _s, _sups)
+        except Exception as e:
+            why = "the supplier registry could not be read (%s)" % str(e)[:80]
+        if why:
+            return "no money step yet: %s" % why
+        _mut(lambda D: (D["deals"].get(did) or {}).pop("fee_hold", None), path)
 
     def f(D):
         d = D["deals"].get(did)

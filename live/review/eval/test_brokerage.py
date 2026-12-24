@@ -33,7 +33,8 @@ good = {"exists": True, "name": "Acme Movers", "services": ["removals"], "covera
         "price_for_buyer": "unknown", "terms": [{"type": "referral", "detail": "10% of first job", "quote": "we pay 10% of the first job to any referrer", "url": "https://acme-movers.example"},
                                                 {"type": "wholesale", "detail": "20% off", "quote": "twenty percent wholesale discount", "url": "https://acme-movers.example"}],
         "contact": {"channel": "email", "detail": "hello@acme-movers.example", "url": "https://acme-movers.example"},
-        "quality": {"score": 3, "evidence": "site"}, "concerns": "", "why": "real firm"}
+        "quality": {"score": 3, "evidence": "site"}, "concerns": "", "why": "real firm",
+        "regulated": {"profession": "", "jurisdiction": "FR", "referral_fee": "unknown", "why": "movers"}}
 KS.round_(T + 10, path=SP, ask=lambda s, u: good, fetch=fetch)
 s = KS.load(SP)["suppliers"]["acme-movers.example"]
 check("verified after its own page check", s.get("status") == "verified")
@@ -56,9 +57,9 @@ check("bad mode refused", KB.open_deal("L1", "broker", "coordination_fee", path=
 check("margin refused while separate payments are preferred",
       "separate payments" in KB.open_deal("L1", "managed", "subcontract_margin", path=DP, gates=G)[1])
 check("direct_fee needs own work", KB.open_deal("L1", "matchmaking", "direct_fee", path=DP, gates=G)[0] is None)
-did, why = KB.open_deal("L1", "matchmaking", "referral_commission", supplier="acme-movers.example", now=T, path=DP, gates=G)
+did, why = KB.open_deal("L1", "matchmaking", "referral_commission", supplier="acme-movers.example", now=T, path=DP, gates=G, path_sup=SP)
 check("deal opened", did and why == "")
-check("same lead+supplier -> same deal", KB.open_deal("L1", "matchmaking", "referral_commission", supplier="acme-movers.example", path=DP, gates=G)[0] == did)
+check("same lead+supplier -> same deal", KB.open_deal("L1", "matchmaking", "referral_commission", supplier="acme-movers.example", path=DP, gates=G, path_sup=SP)[0] == did)
 check("no promise before supplier confirms", not KB.can_promise(KB.load(DP)["deals"][did]))
 check("buyer_agreed refused before provider_confirmed", "supplier" in KB.step(did, "buyer_agreed", evidence="mail 1", path=DP))
 check("step without evidence refused", "missing" in KB.step(did, "provider_confirmed", path=DP))
@@ -66,7 +67,11 @@ check("provider confirmed", KB.step(did, "provider_confirmed", evidence="their m
 check("can promise now", KB.can_promise(KB.load(DP)["deals"][did]))
 check("refer refused before disclosure", "earn" in KB.step(did, "referred", evidence="intro mail", path=DP, path_sup=SP))
 KB.step(did, "disclosed", text="I get 10% of the first job from Acme", path=DP)
-did2, _ = KB.open_deal("L2", "matchmaking", "referral_commission", supplier="unknown-firm", path=DP, gates=G)
+check("12-24 fail closed: commission from a supplier not in the registry -> refused at open",
+      KB.open_deal("L2", "matchmaking", "referral_commission", supplier="unknown-firm", path=DP, gates=G, path_sup=SP)[0] is None)
+KS._mut(lambda dd: dd["suppliers"].update({"noterms.example": {"id": "noterms.example", "status": "verified", "terms": [],
+        "regulated": {"profession": "", "jurisdiction": "FR", "referral_fee": "unknown"}}}), SP)
+did2, _ = KB.open_deal("L2", "matchmaking", "referral_commission", supplier="noterms.example", path=DP, gates=G, path_sup=SP)
 KB.step(did2, "provider_confirmed", evidence="m", what="ok", path=DP)
 KB.step(did2, "disclosed", text="I get a commission", path=DP)
 check("commission never assumed without written terms", "written" in KB.step(did2, "referred", evidence="intro", path=DP, path_sup=SP))
@@ -165,7 +170,9 @@ check("approach: an invitation quoted from the page counts", SUP.verify_one({"we
 check("approach: an invitation not on the page does not", SUP.verify_one({"website": "https://acme.example/p"}, _apa({"ok": True, "quote": "Write to us anytime"}), _ff)["approach"]["ok"] is False)
 check("approach: no answer = no permission", SUP.verify_one({"website": "https://acme.example/p"}, _ans({"channel": "email", "detail": "hello@acme.example"}), _ff)["approach"]["ok"] is False)
 check("a record verified before the approach question is read again", SUP._due({"status": "verified", "verified_at": 1e9}, 1e9 + 60)
-      and not SUP._due({"status": "verified", "verified_at": 1e9, "approach": {"ok": False}, "route": {"type": "true_supplier"}}, 1e9 + 60))
+      and not SUP._due({"status": "verified", "verified_at": 1e9, "approach": {"ok": False}, "route": {"type": "true_supplier"},
+                              "regulated": None}, 1e9 + 60)
+      and SUP._due({"status": "verified", "verified_at": 1e9, "approach": {"ok": False}, "route": {"type": "true_supplier"}}, 1e9 + 60))
 # 12-23 dispatcher: a booking platform / directory holds many providers - a second page there is a new candidate
 check("platform page = its own provider", KS.add({"name": "Salon A", "website": "https://booking.example/salon-a"}, path=SP) is True
       and KS.add({"name": "Salon B", "website": "https://booking.example/salon-b"}, path=SP) is True

@@ -20,12 +20,15 @@ DP = os.path.join(d, "deals.json")
 KB.LOG = os.path.join(d, "b.log")
 KB.FLOOR = lambda eur, service=None, buyer=None: (True, 0)
 T = 1_800_000_000.0
+SPF = os.path.join(d, "sup.json")      # 12-24 fail closed: commission deals need classified registry suppliers
+json.dump({"suppliers": {k: {"id": k, "status": "verified", "regulated": {"profession": "", "jurisdiction": "FR",
+           "referral_fee": "unknown"}} for k in ("one.test", "two.test", "sbx.test")}}, open(SPF, "w", encoding="utf-8"))
 AGR = {"supplier:one.test": {"provider": "supplier:one.test", "fee": {"kind": "percent", "value": 10.0, "currency": ""}}}
 
 
 def deal(sup="one.test", lead="https://example.test/req/1"):
     did, why = KB.open_deal(lead, "matchmaking", "referral_commission", need="haircut", supplier=sup, buyer="fb:test",
-                            now=T, path=DP)
+                            now=T, path=DP, path_sup=SPF)
     assert did, why
     return did
 

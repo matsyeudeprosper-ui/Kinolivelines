@@ -100,7 +100,7 @@ def provider_key(p):
 
 
 def agree(provider, terms, evidence, fee_kind="none", fee_value=0, fee_currency="", first_offer=False, exclusive=False,
-          by="kino", now=None, path=None, regulated=None):
+          by="kino", now=None, path=None, regulated=None, suppliers=None):
     """a provider's written yes to the Free plan -> "" or why refused. terms = their agreed words (quoted), evidence = where
     it can be read again (an email subject + date, a message id, a page). No subscription exists on this plan."""
     now = now or time.time()
@@ -123,17 +123,16 @@ def agree(provider, terms, evidence, fee_kind="none", fee_value=0, fee_currency=
     if fee_kind != "none":
         # 12-24 (Dot, a German law firm): a regulated profession whose referral-fee rules are restricted or unknown never
         # gets fee terms recorded - the gate is here, not only in his notes
+        # FAILS CLOSED (Dot + Kino review): unknown identity, a non-registry provider, an unreadable registry or a missing
+        # classification refuse fee terms; a test passes its own suppliers (a test path never reads the live registry)
         try:
             import kino_suppliers as KS
-            reg = regulated
-            if reg is None and path is None and provider.startswith("supplier:"):
-                reg = (KS.load()["suppliers"].get(provider.split(":", 1)[1]) or {}).get("regulated")
-            why = KS.fee_blocked(reg)
-        except Exception:
-            why = ""
+            why = KS.fee_blocked(regulated) if regulated is not None else \
+                KS.fee_check(provider, suppliers if suppliers is not None else ({} if path else None))
+        except Exception as e:
+            why = "the fee check failed (%s)" % str(e)[:80]
         if why:
-            return "no fee terms for this provider: %s (record fee_kind none, or have a qualified professional confirm " \
-                   "a compliant model first)" % why
+            return "no fee terms for this provider: %s (record fee_kind none)" % why
     rec = {"provider": provider, "plan": "free", "subscription": False, "terms": terms[:1500], "evidence": evidence[:400],
            "fee": {"kind": fee_kind, "value": fv, "currency": str(fee_currency or "").upper()[:3], "due": "on_completed_booking"},
            "first_offer": bool(first_offer), "exclusive": bool(exclusive), "by": by, "at": now}

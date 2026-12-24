@@ -829,7 +829,8 @@ def _deal(key, rec, summary, why, now):
     try:
         import kino_brokerage as BR
         did, err = BR.open_deal("fbp:" + key, "matchmaking", "referral_commission", need=summary,
-                                supplier=rec.get("supplier_id") or "", why=why, now=now, path=DEAL_PATH)
+                                supplier=rec.get("supplier_id") or "", why=why, now=now, path=DEAL_PATH,
+                                path_sup=SUP_PATH)
         return did or ""
     except Exception as e:
         _log("PARTNER deal failed %s: %s" % (key, str(e)[:120]))

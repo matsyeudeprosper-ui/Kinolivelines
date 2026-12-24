@@ -46,7 +46,8 @@ check("agree: no terms -> refused", D.agree("supplier:one.test", "", "mail 12-23
 check("agree: a percent fee without its amount -> refused", D.agree("supplier:one.test", "ok", "mail", "percent", 0, path=DS) != "")
 check("agree: fixed fee without currency -> refused", D.agree("supplier:one.test", "ok", "mail", "fixed", 5, path=DS) != "")
 check("agree: written terms + evidence -> on the Free plan", D.agree("supplier:one.test", "\"ok, 10% when a booking is done\"",
-      "their mail 12-23", "percent", 10, now=now, path=DS) == "")
+      "their mail 12-23", "percent", 10, now=now, path=DS,
+      suppliers={"one.test": {"regulated": {"profession": "", "referral_fee": "unknown"}}}) == "")
 a = D.load(DS)["agreements"]["supplier:one.test"]
 check("agreement: no subscription, fee only on a completed booking", a["subscription"] is False and a["plan"] == "free"
       and a["fee"]["due"] == "on_completed_booking")
@@ -158,7 +159,7 @@ NOAG = lambda *a: (_ for _ in ()).throw(AssertionError("no agenda"))
 done = M.offer_round(now + 7 * 3600, S, leads={}, to_income=NOAG, opps={}, suppliers={"one.test": {"status": "verified"}})
 check("pt 3: provider said yes but no written agreement -> the customer is NOT introduced", "dem~s1-c" not in done
       and "written agreement" in str(M.load(S)["matches"]["dem~s1-c"].get("skip")) and M.fb_intros_pending(S) == {})
-D.agree("supplier:one.test", "\"ok, 10% when a booking is done\"", "their mail 12-23", "percent", 10, now=now, path=DS)
+D.agree("supplier:one.test", "\"ok, 10% when a booking is done\"", "their mail 12-23", "percent", 10, now=now, path=DS, suppliers={"one.test": {"regulated": {"profession": "", "referral_fee": "unknown"}}})
 done = M.offer_round(now + 7 * 3600, S, leads={}, to_income=NOAG,
                      opps={}, suppliers={"one.test": {"status": "verified"}, "threads": {"e1": {}}, "orders": []})
 m = M.load(S)["matches"]["dem~s1-c"]

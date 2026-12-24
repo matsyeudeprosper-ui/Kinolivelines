@@ -72,24 +72,64 @@ VERIFY_SYS = (
     "two may receive a commercial approach or a commission ask; for the last two the buyer can book there directly), "
     "\"regulated\": {\"profession\": \"the regulated profession if this business practises one (lawyer, notary, doctor, "
     "pharmacist, financial adviser, insurance broker, real-estate agent...), else empty\", \"jurisdiction\": \"country/state "
-    "it practises in\", \"referral_fee\": \"allowed|restricted|unknown\", \"why\": \"short\"} (12-24 Dot, a German law "
+    "it practises in\", \"referral_fee\": \"restricted|unknown\", \"why\": \"short\"} (12-24 Dot, a German law "
     "firm: some professions may not pay or receive a fee for a referred client. restricted = their professional rules in "
-    "that jurisdiction limit referral fees or commissions; allowed only when you are confident they do not; unknown "
-    "otherwise. This is a caution flag, not legal advice), "
+    "that jurisdiction limit referral fees or commissions; unknown otherwise. Your reading never clears a fee: only a "
+    "qualified professional's review of that jurisdiction's rules can. This is a caution flag, not legal advice), "
     "\"concerns\": \"anything doubtful, or empty\", \"why\": \"one short line\"}")
 REG_FEES = ("allowed", "restricted", "unknown")
 
 
 def fee_blocked(reg):
-    """12-24 (Dot): a regulated profession whose referral-fee rules are restricted or unknown -> why no fee may be proposed,
-    else "". Only a reader's explicit 'allowed' (or no regulated profession at all) lets a fee be asked."""
-    reg = reg if isinstance(reg, dict) else {}
-    prof = str(reg.get("profession") or "").strip()
-    if not prof or reg.get("referral_fee") == "allowed":
+    """12-24 (Dot, then Dot + Kino fail-closed review): -> why no fee may be proposed to / earned from this provider, else "".
+    FAILS CLOSED: a missing, malformed or partial classification blocks (older records until re-read). A regulated
+    profession blocks whatever the model said ('allowed' is not legal clearance) unless reg["cleared"] records a qualified
+    professional's review of that jurisdiction's rules ({by, evidence, at}). Only a well-formed reading with no regulated
+    profession lets a fee be asked."""
+    if not isinstance(reg, dict) or not isinstance(reg.get("profession"), str) or reg.get("referral_fee") not in REG_FEES:
+        return "its professional classification is missing or unreadable (re-read pending) - no fee is proposed until it is known"
+    prof = reg["profession"].strip()
+    if not prof:
         return ""
-    return "%s%s: referral fees %s by their professional rules - no commission or per-client fee is proposed" % (
-        prof, (" (%s)" % reg["jurisdiction"]) if reg.get("jurisdiction") else "",
-        "restricted" if reg.get("referral_fee") == "restricted" else "possibly restricted (unknown)")
+    cl = reg.get("cleared")
+    if isinstance(cl, dict) and str(cl.get("by") or "").strip() and str(cl.get("evidence") or "").strip():
+        return ""
+    return ("%s%s: a regulated profession - referral fees %s, and no qualified review has cleared one; no commission, fee "
+            "or paid referral of any kind is proposed (held)" % (
+                prof, (" (%s)" % reg["jurisdiction"]) if reg.get("jurisdiction") else "",
+                "restricted by their professional rules" if reg.get("referral_fee") == "restricted" else "possibly restricted"))
+
+
+def unclassified(reg):
+    """the reading has not given a well-formed classification yet (older record, re-read pending)"""
+    return not isinstance(reg, dict) or not isinstance(reg.get("profession"), str) or reg.get("referral_fee") not in REG_FEES
+
+
+def canon_id(provider):
+    """'supplier:Anwalt-KG.de#r=x' / 'https://www.anwalt-kg.de' -> 'anwalt-kg.de' (registry key form); non-registry -> ''"""
+    k = str(provider or "").split("#")[0].strip()
+    if not k.lower().startswith("supplier:"):
+        return ""
+    k = k.split(":", 1)[1].strip().lower()
+    k = re.sub(r"^https?://", "", k)
+    return (k[4:] if k.startswith("www.") else k).rstrip("/")
+
+
+def fee_check(provider, suppliers=None):
+    """12-24 fail closed: a provider key -> why no fee, else "". Unknown identity, a non-registry provider, an unreadable
+    registry or a missing classification all block."""
+    try:
+        if suppliers is None:
+            suppliers = load()["suppliers"]
+        i = canon_id(provider)
+        if not i:
+            return "this provider is not a classified registry supplier - no fee is proposed"
+        rec = suppliers.get(i) if isinstance(suppliers, dict) else None
+        if not isinstance(rec, dict):
+            return "supplier %s is not in the registry - no fee is proposed" % i
+        return fee_blocked(rec.get("regulated"))
+    except Exception as e:
+        return "the supplier registry could not be read (%s) - no fee is proposed" % str(e)[:80]
 
 
 ROUTE_TYPES = ("true_supplier", "partner_invited_channel", "platform_directory", "customer_booking", "unknown")
@@ -241,7 +281,8 @@ def _due(s, now):
         # 12-24 final remediation (my own 673c163a): a failed re-read (quota said no -> "retry") kept a verified record due
         # EVERY round - 4 records read 19 times an hour on the live (match) slice and starved reading/routing/matching.
         # A re-read of a known firm waits RETRY_S after its last try, whatever the reason it is due.
-        return (now - float(s.get("verified_at") or 0) > REVERIFY_S or "approach" not in s or "route" not in s) \
+        return (now - float(s.get("verified_at") or 0) > REVERIFY_S or "approach" not in s or "route" not in s
+                or "regulated" not in s) \
             and now - float(s.get("tried_at") or 0) > RETRY_S
     return int(s.get("tries") or 0) < TRIES and now - float(s.get("tried_at") or 0) > RETRY_S
 
@@ -315,9 +356,11 @@ def verify_one(s, ask, fetch=None):
     route = {"type": rt.get("type") if rt.get("type") in ROUTE_TYPES else "unknown",
              "quote": " ".join(str(rt.get("quote") or "").split())[:300], "why": str(rt.get("why") or "")[:200]}
     rg = res.get("regulated") if isinstance(res.get("regulated"), dict) else {}
-    regulated = {"profession": str(rg.get("profession") or "").strip()[:80], "jurisdiction": str(rg.get("jurisdiction") or "")[:60],
-                 "referral_fee": rg.get("referral_fee") if rg.get("referral_fee") in REG_FEES else "unknown",
-                 "why": str(rg.get("why") or "")[:200]}
+    _pr = rg.get("profession")
+    regulated = {"profession": _pr.strip()[:80] if isinstance(_pr, str) else "(unreadable)",
+                 "jurisdiction": str(rg.get("jurisdiction") or "")[:60],
+                 "referral_fee": "restricted" if rg.get("referral_fee") == "restricted" else "unknown",   # 'allowed' never kept
+                 "why": str(rg.get("why") or "")[:200]} if rg else None   # no reading -> missing -> blocks (fee_blocked)
     return {"status": "verified", "route": route, "regulated": regulated, "approach": {"ok": ap_ok, "quote": aq[:300], "why": str(ap.get("why") or "")[:200]}, "name": str(res.get("name") or s.get("name"))[:120],
             "services": [str(x)[:80] for x in (res.get("services") or [])][:12],
             "coverage": [str(x)[:60] for x in (res.get("coverage") or [])][:12],
