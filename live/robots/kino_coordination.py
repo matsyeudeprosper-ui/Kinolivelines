@@ -575,10 +575,36 @@ def category(r):
     return CATEGORY.get(why, "other")
 
 
-def feedback(leads):
+def _url_key(u):
+    u = str(u or "").strip().lower().split("#")[0].split("?")[0].rstrip("/")
+    for pre in ("https://", "http://"):
+        u = u[len(pre):] if u.startswith(pre) else u
+    for pre in ("www.", "m.", "web."):
+        u = u[len(pre):] if u.startswith(pre) else u
+    return u
+
+
+def team_touches(repo=None):
+    """2026-12-24 (Juvisy: Muse posted his one comment at 13:23 for him, but it lived only in her log - his record said he
+    had written nothing, his own note about it had scrolled out, and 9 h later he asked her to post again): every public
+    text a teammate logged as SENT for him, by post -> {url key: [ISO times]}"""
+    out = {}
+    try:
+        import kino_fb as KF
+        ents = KF._muse_entries(repo or _bridge())
+    except Exception:
+        return out
+    for e in ents:
+        if e.get("post_url") and e.get("sent_at") and e.get("exact_text_sent"):
+            out.setdefault(_url_key(e["post_url"]), []).append(str(e["sent_at"]))
+    return out
+
+
+def feedback(leads, touches=None):
     """his structured feedback for every lead the radars brought (no post text, no names)"""
     import kino_demand as KD
     out = []
+    touches = team_touches() if touches is None else touches
     for u, r in leads.items():
         if r.get("via") != "radar":
             continue
@@ -605,7 +631,9 @@ def feedback(leads):
                     # 12-22 (owner, StoryFlex: Muse could not tell he had written): when it went to his agenda, when he
                     # wrote to the buyer, and the suppliers he had in hand
                     "handed_to_agenda_at": _iso(float(r["released"])) if r.get("released") else None,
-                    "wrote_to_buyer_at": _iso(float(r["replied"])) if r.get("replied") else None,
+                    "wrote_to_buyer_at": _iso(float(r["replied"])) if r.get("replied") else
+                    ((touches.get(_url_key(r.get("radar_url") or u)) or touches.get(_url_key(u)) or [None])[0]),
+                    "team_posted_for_you": touches.get(_url_key(r.get("radar_url") or u)) or touches.get(_url_key(u)) or None,
                     "suppliers_in_hand": str(r.get("shortlist") or "")[:600] or None,
                     "partner_notes": (r.get("partner_notes") or [])[-3:],
                     "first_seen": _iso(float(r.get("first_found") or r.get("found") or 0)),
