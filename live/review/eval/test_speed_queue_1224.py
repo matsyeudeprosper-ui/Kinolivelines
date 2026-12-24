@@ -7,7 +7,8 @@ def check(c, m):
     global ok, bad
     ok, bad = ok + bool(c), bad + (not c); print(("ok   " if c else "FAIL ") + m)
 now = time.time()
-opps = {"demand:a": {"status": "lead_act", "first": now - 600, "extra": {"channel": "bsky_reply"}},
+opps = {"demand:a": {"status": "lead_act", "first": now - 600, "extra": {"channel": "bsky_reply"},
+                     "url": "https://syn.example/p/1", "text": "Looking for  a synthetic\nhelper"},
         "demand:b": {"status": "lead_act", "first": now - 300, "extra": {"channel": "ig_dm"}},
         "demand:c": {"status": "lead_act", "first": now - 200, "extra": {"channel": "fb_page"}},
         "demand:old": {"status": "lead_act", "first": now - 10 * 86400},
@@ -16,6 +17,8 @@ KFb.load = lambda *a, **k: {"prov": {"o1": {"agenda": "demand:b", "order": "o1"}
                                      "o2": {"agenda": "demand:c", "order": "o2", "sent": now - 50}}}
 d = K.build(now=now, leads={}, match={"profiles": {}}, opps=opps, people={}, fast=None, mail={}, online={})
 q = {x["id"]: x for x in d["contact_queue"]}
+check(q["demand:a"]["url"] == "https://syn.example/p/1" and q["demand:a"]["post"] == "Looking for a synthetic helper",
+      "a queue entry carries the original post and its link")
 check(set(q) == {"demand:a", "demand:b", "demand:c"}, "only recent lead_act items are listed")
 check(q["demand:a"]["state"] == "actionable" and q["demand:a"]["owner"] == "kino", "no order -> Kino's own next step")
 check(q["demand:b"]["state"] == "queued" and q["demand:b"]["owner"] == "muse", "unsent teammate order -> genuinely queued, named")

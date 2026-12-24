@@ -546,7 +546,12 @@ def block(n=12, now=None):
     _n = _tries()
     for i, r in enumerate(R[:n], 1):
         _k = _n.get(r.get("key") or "", 0)
-        L.append("%d. [%s] %s - %s. Next: %s%s" % (i, r["kind"], r["what"], r["why"], r["next"],
+        # 12-24 execution audit: a first contact to a stranger [apply] was tried from his client hunt and from test-account
+        # sittings (sandboxed) as well as its own agenda session - wasted steps, refusals, retries on one item. One owner:
+        # the agenda session for that item (its task says so); every other sitting sees it as handled there
+        _nx = r["next"] if r["kind"] != "apply" else ("only the agenda session made for this item writes to them (when "
+                                                      "this sitting's task IS this item, do its next step; otherwise leave it)")
+        L.append("%d. [%s] %s - %s. Next: %s%s" % (i, r["kind"], r["what"], r["why"], _nx,
                                                  (" (already %d session(s) on it)" % _k) if _k else ""))
     if len(R) > n:
         L.append("(+%d more)" % (len(R) - n))

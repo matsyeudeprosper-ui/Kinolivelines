@@ -263,7 +263,9 @@ def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, w
         else:
             kind, owner, nxt = "actionable", "kino", "Kino writes and sends via %s (his own door)" % ch
         queue.append({"id": k[:80], "state": kind, "owner": owner, "channel": ch,
-                      "since_min": round((now - float(o.get("first") or now)) / 60), "next": nxt})
+                      "since_min": round((now - float(o.get("first") or now)) / 60), "next": nxt,
+                      # 12-24 (Kino asked): the original post and its link, so whoever acts reads the request itself
+                      "url": str(o.get("url") or "")[:300], "post": " ".join(str(o.get("text") or "").split())[:240]})
     for kind, label in (("queued", "first contact queued for a teammate, not sent yet"),
                         ("actionable", "actionable: Kino's own first contact not written yet")):
         n = sum(1 for q in queue if q["state"] == kind)
