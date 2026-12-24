@@ -451,7 +451,7 @@ def first(who, where, url, text):
         _mc = False
     if _mc:
         try:                                               # 12-22 night (owner): eligibility at the very sending gate
-            _sb = KMt.send_block(url=url)
+            _sb = KMt.send_block(url=url, bound=True)
         except Exception:
             _sb = "it could not be checked just now"
         if _sb:

@@ -307,6 +307,19 @@ def source_blocked(p):
     return ""
 
 
+def registry_blocked(s):
+    """a registry provider record -> why, when it is listed on a blocked source, or was found ONLY for blocked-source
+    requests (one independent request of its own keeps it). 12-24 (ChatGPT review): one rule for intake, the register's
+    closing pass and the send-time check - its profile ("supplier:<id>") carries no provenance of its own."""
+    s = s or {}
+    if source_blocked({"url": s.get("url"), "where": s.get("contact"), "source_url": s.get("source_url")}):
+        return source_blocked({"url": s.get("url"), "where": s.get("contact"), "source_url": s.get("source_url")})
+    sl = [l for l in (s.get("leads") or []) if l]
+    if sl and all(source_blocked(l) for l in sl):
+        return source_blocked(sl[0])
+    return ""
+
+
 def intake(now, leads=None, suppliers=None, path=None, fb=None):
     """new demand / supply records -> profiles waiting to be read (never twice; a changed text is read again)"""
     import kino_demand as KD
@@ -341,8 +354,7 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
     for i, s in (suppliers or {}).items():
         if s.get("status") != "verified":
             continue
-        _sl = [l for l in (s.get("leads") or []) if l]
-        if source_blocked({"url": s.get("url"), "where": s.get("contact")}) or (_sl and all(source_blocked(l) for l in _sl)):
+        if registry_blocked(s):
             blocked += 1                                   # listed there, or found only FOR a blocked-source request
             continue
         txt = "%s - %s. Coverage: %s. Availability: %s. Price: %s. Quality: %s" % (
@@ -359,6 +371,8 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
         n = 0
         for k, o in d["profiles"].items():                 # already in the register: closed, kept only as a minimal trace
             _w = source_blocked(o)
+            if not _w and o.get("src") == "registry" and suppliers is not None:
+                _w = registry_blocked((suppliers or {}).get(str(o.get("url") or "").split(":", 1)[-1]))
             if _w and not (o.get("closed") or {}).get("source_blocked"):
                 o["closed"] = {"why": _w, "at": now, "source_blocked": True}
                 o["text"] = ""
@@ -1330,8 +1344,11 @@ def _eligible(p, leads=None, now=None, sup=None):
             s = sup.get(str(p.get("url") or "").split(":", 1)[-1]) or {}
             if s.get("status") != "verified":
                 return False, "no longer verified"
+            _rb = registry_blocked(s)
         except Exception:
             return False, "registry unreadable"
+        if _rb:
+            return False, "closed: " + _rb
         return True, ""
     if p.get("src") == "fb":
         # Muse's Facebook find: closed there = closed here; too old = moved on. Her report (a public request, rules checked)
@@ -2353,17 +2370,30 @@ def answers_round(now, path=None, ask=None, repo=None, add_supplier=None, found=
 
 
 # --------------------------------------------------------------------------------------------- the sending gate (owner 12-22 night)
-def send_block(url=None, addr=None, now=None, path=None, leads=None):
+def send_block(url=None, addr=None, now=None, path=None, leads=None, bound=False):
     """every matchmaking message - public comment (url) or email (addr) - is checked HERE, at the moment it leaves: the offer
     still stands and both sides are still eligible. -> "" (may go, or not a matchmaking contact) or why not. Once they have
-    answered him it is a conversation, not a cold contact."""
+    answered him it is a conversation, not a cold contact - except a blocked source, which stays blocked in every case.
+    bound = the caller knows this message is a matchmaking one: an unreadable register is then 'not known', never 'allowed'."""
     now = now or time.time()
-    try:
-        d = load(path)
-    except Exception:
-        return ""
+    if url and source_blocked(url):
+        return source_blocked(url)
+    d = None
+    for _i in range(3):
+        try:
+            d = load(path)
+            break
+        except Exception:
+            time.sleep(0.3 * (_i + 1))
+    if d is None:
+        return "the match register could not be read - not sent now, it is retried" if bound else ""
     P = d["profiles"]
     a = str(addr or "").strip().lower()
+    if a:                                                  # 12-24: a contact taken from a blocked-source record, whatever stage
+        for _p in P.values():
+            if (a == str(_p.get("contact") or "").strip().lower() or a in [str(c).lower() for c in (_p.get("contacts") or [])]) \
+                    and (source_blocked(_p) or (_p.get("closed") or {}).get("source_blocked")):
+                return source_blocked(_p) or str(_p["closed"].get("why") or "source blocked")
     rel = []
     # 12-22 night (owner pt 3): a match retired by the re-judging leaves d["matches"] - a draft already written for it must
     # still meet this gate, as a cancelled offer (else it would pass as "not a matchmaking contact")

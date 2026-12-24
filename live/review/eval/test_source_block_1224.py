@@ -30,5 +30,28 @@ M.intake(now, leads={}, suppliers={}, path=tmp, fb={})
 o = M.load(tmp)["profiles"]["old"]
 check("old record closed, text dropped", (o.get("closed") or {}).get("source_blocked") and o.get("text") == "")
 check("not eligible", M._eligible({"url": "https://www.allovoisins.com/demande/5", "side": "demand"}, {}, now)[0] is False)
+# 12-24 (ChatGPT review): registry provenance
+AV = "https://www.allovoisins.com/demande/7"
+d = M.load(tmp)
+d["profiles"]["reg1"] = {"id": "reg1", "src": "registry", "url": "supplier:r1", "side": "supply", "where": "registry", "text": "x",
+                         "contact": "garage@r1.example"}
+d["profiles"]["reg2"] = {"id": "reg2", "src": "registry", "url": "supplier:r2", "side": "supply", "where": "registry", "text": "y"}
+json.dump(d, open(tmp, "w", encoding="utf-8"))
+sup2 = {"r1": {"status": "verified", "name": "R1", "leads": [AV]},
+        "r2": {"status": "verified", "name": "R2", "leads": [AV, "https://bsky.app/profile/x/post/2"]}}
+M.intake(now, leads={}, suppliers=sup2, path=tmp, fb={})
+P = M.load(tmp)["profiles"]
+check("stored registry profile with only blocked provenance closed", (P["reg1"].get("closed") or {}).get("source_blocked"))
+check("mixed independent evidence stays open", not P["reg2"].get("closed"))
+check("send time: registry only-blocked not eligible", M._eligible({"src": "registry", "url": "supplier:r1"}, {}, now, sup2)[0] is False)
+check("send time: mixed evidence eligible", M._eligible({"src": "registry", "url": "supplier:r2"}, {}, now, sup2)[0] is True)
+check("send_block: blocked url even in a conversation", M.send_block(url=AV, path=tmp))
+check("send_block: address from a blocked record", M.send_block(addr="garage@r1.example", path=tmp))
+check("send_block: unrelated address passes", M.send_block(addr="someone@else.example", path=tmp) == "")
+_ld = M.load
+M.load = lambda *a, **k: (_ for _ in ()).throw(OSError("busy"))
+check("send_block: unreadable + bound = not allowed", M.send_block(addr="a@b.c", path=tmp, bound=True) != "")
+check("send_block: unreadable, not bound = unrelated mail passes", M.send_block(addr="a@b.c", path=tmp) == "")
+M.load = _ld
 M.side_of = orig
-print("%d/7" % ok)
+print("%d/16" % ok)
