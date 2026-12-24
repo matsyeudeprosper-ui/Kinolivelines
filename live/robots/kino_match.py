@@ -1595,6 +1595,13 @@ def parked(p, r=None, leads=None):
     if r is None:
         import kino_demand as KD
         r = ((KD._j(None).get("leads") if leads is None else leads) or {}).get(p.get("url")) or {}
+    try:                                                   # 12-24 (Dot, Massy move): he DROPPED it - a closing verdict he
+        import kino_coordination as KCo                    # set himself holds every path, not only a platform-only reach
+        cl = KCo.closed_by_him(r)
+    except Exception:
+        cl = None
+    if cl:
+        return "parked: you closed this request (%s) - reopens on new evidence or your reopen" % str(cl.get("why") or "")[:120]
     rc = r.get("reach") if isinstance(r.get("reach"), dict) else {}
     if rc.get("state") != "unreachable" or rc.get("off_board_ok") is not False:
         return ""

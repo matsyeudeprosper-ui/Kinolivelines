@@ -35,5 +35,16 @@ ans = dict(lead, answered=now)
 check("answer reopens", KC.closed_by_him(ans) is None)
 ro = dict(lead, partner_notes=lead["partner_notes"] + [KC._note_rec(("u", "", "reopen"), now)])
 check("his reopen reopens", KC.closed_by_him(ro) is None)
+# 12-24 (Dot, Massy move): his closing verdict parks the request on every matchmaking path
+import kino_match as KM
+U = "https://example.org/ad/42"
+prof = {"id": "d1", "src": "lead", "side": "demand", "url": U}
+Lc = {U: {"via": "radar", "partner_notes": [KC._note_rec(("u", "Dropped", "the ad refuses commercial contact"), now)]}}
+check("closed lead parked", KM.parked(prof, None, Lc).startswith("parked: you closed"))
+check("closed lead not eligible", KM.eligible(prof, Lc, now)[0] is False)
+check("open lead not parked by this", KM.parked(prof, None, {U: {"via": "radar"}}) == "")
+check("member request never parked", KM.parked(dict(prof, src="member"), None, Lc) == "")
+Lr = {U: dict(Lc[U], partner_notes=Lc[U]["partner_notes"] + [KC._note_rec(("u", "", "reopen"), now + 1)])}
+check("reopened lead not parked", KM.parked(prof, None, Lr) == "")
 print("%d ok, %d fail" % (ok, fail))
 sys.exit(1 if fail else 0)
