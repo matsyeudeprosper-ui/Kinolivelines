@@ -222,6 +222,12 @@ def _job_doc(repo, jid, j):
 def _leases(c):
     c.execute("""CREATE TABLE IF NOT EXISTS leases(job_id TEXT PRIMARY KEY, agent TEXT, worker TEXT, lease_id TEXT,
                  lease_until REAL, claimed REAL, status TEXT, done REAL, result_hash TEXT)""")
+    # 12-24 (Dot, La Courneuve job): her first claim's 200 was lost in a timeout, the retry got 409 against her own lease.
+    # A worker may send its own claim_id: the same worker repeating the same claim_id gets the same lease back.
+    try:
+        c.execute("ALTER TABLE leases ADD COLUMN claim_id TEXT")
+    except Exception:                                  # column already there
+        pass
 
 
 def _executable(agent, jid, path, now):
@@ -290,23 +296,26 @@ def _claim(agent, jid, body, repo, path, now):
     if bad:
         return bad
     worker = str(b.get("worker") or agent)[:80]
+    cid = str(b.get("claim_id") or "")[:80]
     lease = max(60, min(LEASE_MAX, int(_num(b.get("lease_s")) or LEASE_DEFAULT)))
     c = _db(path)
     try:
         _leases(c)
         c.execute("BEGIN IMMEDIATE")
-        r = c.execute("SELECT worker, lease_id, lease_until, status FROM leases WHERE job_id=?", (jid,)).fetchone()
+        r = c.execute("SELECT worker, lease_id, lease_until, status, claim_id FROM leases WHERE job_id=?", (jid,)).fetchone()
+        same = bool(r and r[0] == worker and (b.get("lease_id") == r[1] or (cid and cid == r[4])))
         if r and r[3] == "done":
             c.execute("COMMIT")
             return 409, {"job_id": jid, "status": "done", "error": "already finished - do not run it again"}
-        if r and r[3] == "claimed" and (r[2] or 0) > now and not (r[0] == worker and b.get("lease_id") == r[1]):
+        if r and r[3] == "claimed" and (r[2] or 0) > now and not same:
             c.execute("COMMIT")
             return 409, {"job_id": jid, "status": "claimed", "worker": r[0], "lease_until": KI._iso(r[2]),
                          "error": "another worker holds it - do not run it"}
         renew = bool(r and r[3] == "claimed" and (r[2] or 0) > now)
         lid = r[1] if renew else secrets.token_hex(8)
-        c.execute("INSERT OR REPLACE INTO leases VALUES(?,?,?,?,?,?,?,?,?)",
-                  (jid, agent, worker, lid, now + lease, now, "claimed", None, None))
+        c.execute("INSERT OR REPLACE INTO leases(job_id, agent, worker, lease_id, lease_until, claimed, status, done, "
+                  "result_hash, claim_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (jid, agent, worker, lid, now + lease, now, "claimed", None, None, cid or (r[4] if renew else None)))
         c.execute("COMMIT")
     finally:
         c.close()

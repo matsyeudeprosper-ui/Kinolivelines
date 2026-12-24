@@ -211,6 +211,23 @@ ths = [threading.Thread(target=grab, args=(k,)) for k in range(12)]
 [t.join() for t in ths]
 check("12 workers claim at once -> exactly one lease", len(wins) == 1, wins)
 
+# 12-24 (Dot): the claim's 200 is lost; the same worker retries with the same claim_id -> same lease, others still 409
+JL = kino_job("muse", brief="lost response test (synthetic)")
+c, a = call("POST", "/jobs/%s/claim" % JL, TM, {"worker": "runner-L", "claim_id": "req-1"})
+LL = a.get("lease_id")                                      # the client never sees this answer
+c, a = call("POST", "/jobs/%s/claim" % JL, TM, {"worker": "runner-L"})
+check("retry WITHOUT claim_id still refused (old behaviour kept)", c == 409, a)
+c, a = call("POST", "/jobs/%s/claim" % JL, TM, {"worker": "runner-L", "claim_id": "req-1"})
+check("lost 200: same worker + same claim_id gets the same lease back", c == 200 and a["lease_id"] == LL and a["renewed"], a)
+c, a = call("POST", "/jobs/%s/claim" % JL, TM, {"worker": "runner-L", "claim_id": "req-2"})
+check("same worker, other claim_id -> refused", c == 409, a)
+c, a = call("POST", "/jobs/%s/claim" % JL, TM, {"worker": "runner-X", "claim_id": "req-1"})
+check("another worker with the same claim_id -> refused", c == 409 and "lease_id" not in a, a)
+c, a = call("POST", "/jobs/%s/claim" % JL, TD, {"worker": "runner-L", "claim_id": "req-1"})
+check("another agent with the same worker + claim_id -> not her job", c == 404, a)
+c, a = call("POST", "/jobs/%s/result" % JL, TM, dict(res, lease_id=LL))
+check("the recovered lease submits the result", c == 202, a)
+
 # files: images, documents, audio, video
 import io
 import zipfile
