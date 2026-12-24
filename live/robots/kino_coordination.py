@@ -154,7 +154,7 @@ THINK_SYS = (
     "feedback|correction|recommendation|question|decision|acknowledgement\", \"subject\": \"\", \"body\": \"\", "
     "\"lead_id\": \"the lead's url or null\", \"evidence\": [{\"url\": \"\", \"note\": \"\"}], \"priority\": \"low|normal|"
     "high\", \"expires_hours\": <number or null>, \"reply_to\": \"message id or null\"}], \"lead_notes\": [{\"lead_id\": \"\", "
-    "\"note\": \"what you now know or decided about it\"}], \"jobs\": [{\"to\": \"<assistant name>|best|local\", "
+    "\"note\": \"what you now know or decided about it\", \"final\": \"null, or the short reason you have CLOSED it (no permitted route, no fit, she declined...) - it then stays closed and nobody is asked about it again until new evidence comes (a fresh source reading, an answer); write reopen true to open it yourself\", \"reopen\": false}], \"jobs\": [{\"to\": \"<assistant name>|best|local\", "
     "\"task_type\": \"one of the listed task types\", \"brief\": \"what exactly you need, in a few lines\", \"lead_id\": "
     "\"the lead's url or null\", \"inputs\": {}, \"priority\": \"low|normal|high\", \"deadline_hours\": <number>}], "
     "\"job_ratings\": [{\"job_id\": \"\", \"quality\": <0-1>, \"why\": \"short\"}], \"pipeline\": [{\"source_url\": \"the "
@@ -614,6 +614,9 @@ def feedback(leads, touches=None):
         if side == "intermediary" and r.get("klass") == "rejected":
             reason = "not his own service - intermediary work (%s): %s" % (im.get("mode"), str(im.get("provider_needed") or "")[:110])
         sc = r.get("source_check") or {}
+        cl = closed_by_him(r)
+        if cl:
+            reason = "CLOSED BY YOU at %s: %s (stays closed until new evidence; ask nobody about it)" % (cl["at"], cl["why"][:160])
         out.append({"lead_id": r.get("radar_url") or u, "found_by": r.get("radar_by") or [],
                     "kino_class": "intermediary" if side == "intermediary" and r.get("klass") == "rejected" else (r.get("klass") or "pending"),
                     "side": side, "freshness": r.get("fresh"),
@@ -942,12 +945,47 @@ def fb_round(repo, now):
 
 
 # --------------------------------------------------------------------------------------------- his decision
+def _final_of(n):
+    """a lead note's closing verdict -> "" | "reopen" | the reason (his own field, never read from the note's words)"""
+    if n.get("reopen") is True:
+        return "reopen"
+    f = n.get("final")
+    return str(f).strip()[:300] if isinstance(f, str) and f.strip() and f.strip().lower() not in ("null", "none") else ""
+
+
+def _note_rec(x, now):
+    rec = {"from": ME, "at": _iso(now), "text": x[1], "t": now}
+    if len(x) > 2 and x[2]:
+        rec["final"] = x[2]
+    return rec
+
+
+def closed_by_him(r):
+    """2026-12-24 (Dot, Royal Road cover: Kino said HOLD, his note scrolled out of the last 3 and the 3-h freshness rule asked
+    Dot again - twice): his last closing verdict on a lead, kept in the full note list -> {"why", "t"} or None. It stands until
+    he reopens it or new evidence comes after it (a fresh good source reading, an answer)."""
+    last = None
+    for n in r.get("partner_notes") or []:
+        if isinstance(n, dict) and n.get("from") == ME and n.get("final"):
+            last = n
+    if not last or last["final"] == "reopen":
+        return None
+    t = float(last.get("t") or 0)
+    sc = r.get("source_check") or {}
+    if t and ((sc.get("status") == "ok" and float(sc.get("verified_at") or sc.get("at") or 0) > t)
+              or float(r.get("answered") or 0) > t):
+        return None
+    return {"why": last["final"], "t": t, "at": last.get("at")}
+
+
 def _needs_help(leads, now):
 
     out = []
     for u, r in leads.items():
         if now - float(r.get("found") or 0) > 7 * 86400 and not _alive(r, now):
             continue                                       # 12-23 night (owner pt 4): older but seen still open = kept
+        if closed_by_him(r):
+            continue                                       # 12-24: he closed it - nobody is asked again without new evidence
         rc, im = r.get("reach") or {}, r.get("intermediary") or {}
         late = [b for b in im.get("blockers") or [] if b.get("recoverable") and float(b.get("review_at") or 0) <= now
                 and not b.get("done")]
@@ -1071,8 +1109,8 @@ def think(incoming, leads, ask, now, cats, team="", found_path=None, own=None):
         rt = x.get("reply_to") if x.get("reply_to") in ids else None
         msgs.append(new_msg(x.get("to"), x.get("type"), x.get("subject"), x.get("body"), x.get("lead_id"), x.get("evidence"),
                             x.get("priority"), x.get("expires_hours"), rt, now))
-    notes = [(str(n.get("lead_id") or ""), str(n.get("note") or "")[:300]) for n in (res.get("lead_notes") or [])
-             if isinstance(n, dict) and n.get("note")]
+    notes = [(str(n.get("lead_id") or ""), str(n.get("note") or "")[:300], _final_of(n)) for n in (res.get("lead_notes") or [])
+             if isinstance(n, dict) and (n.get("note") or _final_of(n))]
     jobs = [x for x in (res.get("jobs") or [])[:JOBS_MAX] if isinstance(x, dict)]
     rates = [x for x in (res.get("job_ratings") or [])[:20] if isinstance(x, dict) and x.get("job_id")]
     try:
@@ -1241,10 +1279,10 @@ def apply_decision_extras(notes, jspecs, rates, repo, now, caps=None, dpath=None
     if notes and leads is not None:
         import kino_demand as KD
         add = {}
-        for lid, note in notes:
-            u = _find(leads, lid)
+        for x in notes:
+            u = _find(leads, x[0])
             if u:
-                add.setdefault(u, []).append({"from": ME, "at": _iso(now), "text": note})
+                add.setdefault(u, []).append(_note_rec(x, now))
         if add:
             def f(d):
                 for u, xs in add.items():
@@ -1357,10 +1395,10 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
             bells += ex["bells"]
             if ex["jobs"]:
                 R["jobs"] = R.get("jobs", 0) + ex["jobs"]
-    for lid, note in notes:
-        u = _find(leads, lid)
+    for x in notes:
+        u = _find(leads, x[0])
         if u:
-            attach.setdefault(u, []).append({"from": ME, "at": _iso(now), "text": note})
+            attach.setdefault(u, []).append(_note_rec(x, now))
     for u, note in R.pop("_job_notes", []):
         attach.setdefault(u, []).append(note)
     if inter or attach or ended:
