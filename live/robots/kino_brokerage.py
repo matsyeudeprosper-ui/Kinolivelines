@@ -251,6 +251,9 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
             return "no deal %s" % did
         if d["status"] in ("void", "completed"):
             return "deal %s is %s" % (did, d["status"])
+        if d.get("hold") and name != "void":
+            return "deal %s is on hold: %s (next: %s)" % (did, str(d["hold"].get("why") or "")[:160],
+                                                         str(d["hold"].get("reopen") or "")[:120])
         S = d["steps"]
         if name == "buyer_agreed" and d["mode"] != "direct" and "provider_confirmed" not in S:
             return "first the supplier's confirmation (provider_confirmed): never promise their work before they confirm"
@@ -313,7 +316,7 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
         elif name in ("buyer_agreed", "referred"):
             d["status"] = "in_progress"
         elif name == "provider_confirmed" and d["status"] == "open":
-            d["status"] = "confirmed"
+            d["status"] = "provider_confirmed"           # 12-24 (Dot): the supplier said yes - NOT a buyer agreement
         if name in ("delivered", "settled") and "delivered" in S and (S.get("settlements") or whop_fee(d).get("gross")):
             d["status"] = "completed"
             d["completed"] = now
@@ -646,12 +649,35 @@ def milestone(path=None, payments=None, costs=None, missions=None, acq=None):
 
 
 NEXT = {"open": "find / confirm a supplier (provider_confirmed) - or void it",
-        "confirmed": "agree the plan with the buyer (buyer_agreed); tell them what you earn if a supplier pays you (disclosed)",
+        "provider_confirmed": "agree the plan with the buyer (buyer_agreed); tell them what you earn if a supplier pays you (disclosed)",
         "in_progress": "follow the work to delivery (delivered) - agree your fee and when it is due first (fee_agreed), verify "
                        "the result you charge for (result_verified), then the money (settled)",
         "commission_due": "commission owed: once the completion is verified (delivered / result_verified), send the provider "
                           "their payment link (deal op provider_fee_link) - exactly the agreed fee; it settles itself when Whop "
                           "confirms the payment"}
+
+NEXT["confirmed"] = NEXT["provider_confirmed"]            # deals written before 12-24 keep their old status name
+
+
+def hold(did, why, reopen, path=None, now=None):
+    """12-24 (Dot, MD Pabel): a deal parked - no step but void until unhold(); the reason and the reopen condition are shown"""
+    def f(D):
+        d = D["deals"].get(did)
+        if not d:
+            return "no deal %s" % did
+        d["hold"] = {"why": str(why)[:300], "reopen": str(reopen)[:200], "t": now or time.time()}
+        return ""
+    return _mut(f, path)
+
+
+def unhold(did, why, path=None, now=None):
+    def f(D):
+        d = D["deals"].get(did)
+        if not d or not d.get("hold"):
+            return "no hold on %s" % did
+        d.setdefault("hold_log", []).append(dict(d.pop("hold"), lifted=now or time.time(), lifted_why=str(why)[:200]))
+        return ""
+    return _mut(f, path)
 
 
 def board(path=None, now=None):

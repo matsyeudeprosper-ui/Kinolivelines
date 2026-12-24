@@ -30,7 +30,7 @@ check("...but not again within RETRY_S of a failed try (12-24 retry loop: 19 rea
       not KS._due({"status": "verified", "verified_at": 9e12, "approach": {}, "tried_at": 9e12 - 180}, 9e12))
 check("...and again after RETRY_S", KS._due({"status": "verified", "verified_at": 9e12, "approach": {},
                                              "tried_at": 9e12 - KS.RETRY_S - 1}, 9e12))
-check("...and not once it has one", not KS._due({"status": "verified", "verified_at": 9e12, "approach": {}, "route": {}}, 9e12))
+check("...and not once it has one", not KS._due({"status": "verified", "verified_at": 9e12, "approach": {}, "route": {}, "regulated": {}}, 9e12))
 
 def prof(rtype, purpose="business"):
     p = {"src": "registry", "url": "supplier:synth.example", "approach": {"ok": True},

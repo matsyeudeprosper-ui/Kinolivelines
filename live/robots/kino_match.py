@@ -1272,7 +1272,29 @@ def match_round(now, ask=None, path=None):
         d = load(path)
         P = d["profiles"]
         _log("MANDATE cancelled %d unsent pair(s) with a provider other than the mandating one" % len(bad))
-    opn = _matchable(P)
+    # 12-24 (Dot + Kino): a parked request (platform-only buyer, no permitted route) gets no new pairs, and its unsent pairs
+    # are put aside - given back, untouched, the moment it reopens (a permitted route appears)
+    try:
+        import kino_demand as KD
+        _L = KD._j(None).get("leads") or {}
+    except Exception:
+        _L = None
+    pk = {k: parked(q, None, _L) for k, q in P.items() if q.get("src") == "lead" and q.get("side") == "demand"} if _L else {}
+    pk = {k: w for k, w in pk.items() if w}
+    park = [k for k, m in d["matches"].items() if m["demand"] in pk and not m.get("offered") and not m.get("cancelled")]
+    back = [k for k, m in d["matches"].items() if (m.get("cancelled") or {}).get("parked") and m["demand"] not in pk]
+    if park or back:
+
+        def fp(dd, park=park, back=back):
+            for k in park:
+                dd["matches"][k]["cancelled"] = {"t": now, "why": pk[dd["matches"][k]["demand"]][:200], "parked": True}
+            for k in back:
+                dd["matches"][k].pop("cancelled", None)
+        _mut(fp, path)
+        d = load(path)
+        P = d["profiles"]
+        _log("PARKED %d unsent pair(s) of platform-only requests; %d given back (reopened)" % (len(park), len(back)))
+    opn = [q for q in _matchable(P) if q["id"] not in pk]
     by_side = {"demand": [p for p in opn if p["side"] == "demand"], "supply": [p for p in opn if p["side"] == "supply"]}
 
     def due(p):
@@ -1437,6 +1459,9 @@ def _eligible(p, leads=None, now=None, sup=None):
         return True, ""
     if ctx.get("genuine_buyer") is False:
         return False, "not a genuine buyer"
+    _pk = parked(p, r, leads)
+    if _pk:
+        return False, _pk
     v = dict(r)
     v["service"] = v.get("service") or "matchmaking"
     v["eligible"] = None                                   # 12-23 night: a requirement HE cannot meet is what a provider is for
@@ -1553,6 +1578,33 @@ def fb_page_open(now=None):
         ok = False
     _FBP[:] = [now, ok]
     return ok
+
+
+PARK_REOPEN = "reopens by itself when a permitted route to the buyer is found (their own published door, or their invitation)"
+
+
+def parked(p, r=None, leads=None):
+    """12-24 (Dot + Kino, Freelancer 'Secure Four WordPress Sites': 12 provider pairs, a fee letter and a deal for a buyer
+    nobody may reach): a public request whose buyer is platform-only - his contact research ended 'unreachable' AND says no
+    outside route is allowed (off_board_ok False) - and that has no permitted door of ours, is PARKED before any
+    request-specific work: no teammate research, no pairs, no offers, no fee proposals. -> the hold reason, else ''.
+    Not parked: a research still open (off_board_ok not stated), authorised inbound buyers and members (not src 'lead').
+    The verdict is recomputed every time, so it reopens by itself when the reach changes."""
+    if (p or {}).get("src") != "lead" or p.get("side") != "demand":
+        return ""
+    if r is None:
+        import kino_demand as KD
+        r = ((KD._j(None).get("leads") if leads is None else leads) or {}).get(p.get("url")) or {}
+    rc = r.get("reach") if isinstance(r.get("reach"), dict) else {}
+    if rc.get("state") != "unreachable" or rc.get("off_board_ok") is not False:
+        return ""
+    try:
+        if door(p, leads):
+            return ""
+    except Exception:
+        pass
+    return "parked: the buyer is reachable only on their platform and no permitted route exists (%s) - %s" % (
+        str(rc.get("why") or "no authorised channel")[:120], PARK_REOPEN)
 
 
 def door(p, leads=None):
@@ -2246,7 +2298,7 @@ def door_round(now, path=None, post=None, live=None, suppliers=None, accepted=No
     for a in d["asks"].values():
         if not a.get("answered") and now - float(a.get("t") or 0) < ASK_DEDUP_S:
             open_by[a.get("to")] = open_by.get(a.get("to"), 0) + 1
-    P, out, seen = d["profiles"], [], set()
+    P, out, seen, _L = d["profiles"], [], set(), None
     for m in sorted(d["matches"].values(), key=lambda m: -float(m.get("found") or 0)):
         if left <= 0:
             break
@@ -2255,6 +2307,15 @@ def door_round(now, path=None, post=None, live=None, suppliers=None, accepted=No
         sp, dm = P.get(m.get("supply")) or {}, P.get(m.get("demand")) or {}
         if sp.get("src") != "registry" or sp["id"] in seen or door(sp) is not None:
             continue
+        if dm.get("src") == "lead":
+            if _L is None:
+                try:
+                    import kino_demand as KD
+                    _L = KD._j(None).get("leads") or {}
+                except Exception:
+                    _L = {}
+            if parked(dm, None, _L):
+                continue                                   # 12-24: no provider research for a parked (platform-only) request
         sid = str(sp.get("url") or "")[len("supplier:"):]
         sup = suppliers.get(sid) or {}
         if (sup.get("consent") or {}).get("state") == "yes":
