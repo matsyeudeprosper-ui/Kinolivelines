@@ -351,8 +351,9 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
         if r.get("for_provider") and sd == "demand":       # 12-23 (owner): found FOR a provider - their mandate
             new[-1]["mandate"] = {"provider": pid(str(r["for_provider"])), "url": str(r["for_provider"]),
                                   "by": "teammate research for that provider"}
+    import kino_suppliers as _KSu
     for i, s in (suppliers or {}).items():
-        if s.get("status") != "verified":
+        if not _KSu.usable(s):                             # 12-24: page-verified, or a provider's own written yes (match-ready)
             continue
         if registry_blocked(s):
             blocked += 1                                   # listed there, or found only FOR a blocked-source request
@@ -360,9 +361,19 @@ def intake(now, leads=None, suppliers=None, path=None, fb=None):
         txt = "%s - %s. Coverage: %s. Availability: %s. Price: %s. Quality: %s" % (
             s.get("name"), s.get("services"), s.get("coverage"), s.get("availability"), s.get("price_for_buyer"),
             s.get("quality"))
+        if s.get("status") != "verified":
+            c = s.get("consent") or {}
+            txt = ("%s - %s. Coverage: %s. A PROVIDER WHO AGREED IN WRITING to receive requests (%s, their words: \"%s\"%s). "
+                   "Facts from their own words / public profile, not a checked business page. Still unknown (ask with the "
+                   "request): %s" % (s.get("name"), s.get("services"), s.get("coverage"), c.get("channel"),
+                                     str(c.get("quote") or "")[:160],
+                                     "; their conditions: %s" % c["conditions"] if c.get("conditions") else "",
+                                     ", ".join(s.get("unknown") or []) or "nothing"))
         new.append({"id": pid("supplier:" + i), "src": "registry", "url": "supplier:" + i, "side": "supply",
-                    "where": "registry", "who": s.get("name") or i, "text": txt[:900], "posted": s.get("verified_at"),
-                    "found": s.get("first"), "fresh": "", "lang": "", "fp": pid(txt), "verified": True,
+                    "where": "registry", "who": s.get("name") or i, "text": txt[:900],
+                    "posted": s.get("verified_at") or (s.get("consent") or {}).get("at"),
+                    "found": s.get("first"), "fresh": "", "lang": "", "fp": pid(txt), "verified": s.get("status") == "verified",
+                    "consented": (s.get("consent") or {}).get("state") == "yes",
                     "contact": s.get("contact"), "contacts": s.get("contacts") or [], "approach": s.get("approach")})
     if not (path and fb is None):                          # a test store never reads the live Facebook book
         new += _fb_items(now, fb)
@@ -523,7 +534,7 @@ def _found_for(d, ids, path=None, suppliers=None):
     urls = set().union(*(same_keys(P[k].get("url")) for k in ids if k in P)) if ids else set()
     out = set()
     for i, s in suppliers.items():
-        if s.get("status") == "verified" and urls & set().union(*map(same_keys, s.get("leads") or [""])):
+        if __import__("kino_suppliers").usable(s) and urls & set().union(*map(same_keys, s.get("leads") or [""])):
             q = P.get(pid("supplier:" + i))
             if q and (q.get("state") == "unread" or q.get("privacy") is None):
                 out.add(q["id"])
@@ -1338,12 +1349,13 @@ def _eligible(p, leads=None, now=None, sup=None):
         return False, "closed: %s" % str((p["closed"] or {}).get("why") or "")[:120]
     if p.get("src") == "registry":
         try:
+            import kino_suppliers as KS
             if sup is None:
-                import kino_suppliers as KS
                 sup = KS.load()["suppliers"]
             s = sup.get(str(p.get("url") or "").split(":", 1)[-1]) or {}
-            if s.get("status") != "verified":
-                return False, "no longer verified"
+            if not KS.usable(s):
+                return False, ("no longer verified" if s.get("status") == "verified" or not s.get("consent")
+                               else "closed: provider %s" % KS.match_ready(s)[1])
             _rb = registry_blocked(s)
         except Exception:
             return False, "registry unreadable"
@@ -1521,7 +1533,8 @@ def door(p, leads=None):
         # channels and actual team capabilities"): every channel their pages print, the fastest one someone may use now
         import kino_route as KR
         return KR.best(p, _opted, can=lambda ch: "kino" if KR.CHANNELS.get(ch, ("",))[0] == "kino"
-                       else ("team" if ch == "fb_page" and fb_page_open() else ""))
+                       else ("team" if ch == "fb_page" and fb_page_open() else
+                             ("team" if ch == "ig_dm" and KR.sender("ig_dm") else "")))
     if p.get("src") == "fb":
         return None                        # the poster is answered on Facebook only, by his order to Muse (kino_fb) - never here
     import kino_contact_find as CF
@@ -2161,6 +2174,8 @@ def door_round(now, path=None, post=None, live=None, suppliers=None):
             continue
         sid = str(sp.get("url") or "")[len("supplier:"):]
         sup = suppliers.get(sid) or {}
+        if (sup.get("consent") or {}).get("state") == "yes":
+            continue                                       # 12-24: their own channel is known (their yes) - no door research
         web = str(sup.get("website") or "")
         key = "door|" + sid
         if not web.startswith(("http://", "https://")) or now - float((d["asks"].get(key) or {}).get("t") or 0) < DOOR_DEDUP_S:

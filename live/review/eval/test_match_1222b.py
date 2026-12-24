@@ -263,7 +263,7 @@ seed_offered("https://bsky.test/ok")
 _orig_mc = M.is_match_customer
 M.is_match_customer = lambda url, path=None: _orig_mc(url, S)
 _orig_sb = M.send_block
-M.send_block = lambda url=None, addr=None, now_=None, path=None, leads_=None: _orig_sb(url, addr, now, S, leads)
+M.send_block = lambda url=None, addr=None, now_=None, path=None, leads_=None, bound=False: _orig_sb(url, addr, now, S, leads, bound=bound)
 KF._demand = lambda url: ("@a.test", "bluesky")
 r1 = KF.first("@a.test", "bluesky", "https://bsky.test/ok", "Je peux vous aider - 40 € tout compris")
 r2 = KF.first("@a.test", "bluesky", "https://bsky.test/ok", "I can help with that - message me if you're interested")

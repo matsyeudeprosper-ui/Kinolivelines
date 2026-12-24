@@ -201,8 +201,8 @@ def ingest(bridge, path=None, now=None):
 
 
 def _due(s, now):
-    if s.get("status") == "rejected":
-        return False
+    if s.get("status") in ("rejected", "consented"):
+        return False                  # 12-24: a consented provider (own words, often a social profile only) is not page-read
     if s.get("recheck") and now - float(s.get("tried_at") or 0) > 600:
         return True
     if s.get("status") == "verified":
@@ -366,6 +366,10 @@ def round_(now=None, path=None, ask=None, fetch=None, bridge=None, per_round=VER
     now = now or time.time()
     if bridge:
         ingest(bridge, path=path, now=now)
+        try:
+            ingest_consents(bridge, path=path, now=now)
+        except Exception as e:
+            _log("consent ingest failed: %s" % str(e)[:160])
     if ask is None:
         import kino_contact_find as CF
         ask = _sup_ask
@@ -403,6 +407,202 @@ def round_(now=None, path=None, ask=None, fetch=None, bridge=None, per_round=VER
         done += 1
         _log("VERIFY %s -> %s | %s" % (s["id"], v["status"], str(v.get("why") or "")[:120]))
     return {"checked": done}
+
+
+# ------------------------------------------------------------------------------------------ provider consent (12-24)
+# 12-24 (owner via ChatGPT, after Siikaa said yes on Instagram and stayed a note on a lead): a provider's permitted written
+# yes to receiving requests becomes a provider record here at once - who, which channel, when, their exact words, what
+# they agreed to, the facts known (each with where it comes from) and the fields still unknown. Consented is NOT
+# match-ready: match_ready() needs their yes, what they do and where, each from their own words or their own public
+# profile, and the channel their yes came through. A no or a withdrawal closes the record for matching. No owner approval
+# is needed for this routine step; nothing here writes to anyone.
+CONSENT_FILES = (("muse", "radar/provider-consents-muse.json"), ("dot", "radar/provider-consents-dot.json"))
+CONSENT_STATES = ("yes", "ambiguous", "no", "revoked")
+FACT_KEYS = ("services", "coverage", "price_for_buyer", "availability")
+OWN_SOURCES = ("own_words", "own_public_profile")      # what counts for match-ready (a teammate's guess does not)
+SOCIAL_HOSTS = ("instagram.com", "facebook.com", "fb.com", "tiktok.com")
+CONSENT_ASK = None                                     # tests: (system, user) -> dict
+CONSENT_SYS = (
+    "You are Kino. You asked a provider (a person or small business) whether they want to receive customer requests from "
+    "you. Below: what you asked, if known, and their exact reply. Read what THEY agreed to, in any language. Answer ONLY a "
+    "JSON object {\"state\": \"yes|ambiguous|no|revoked\", \"scope\": \"what exactly they accept, in their terms, short\", "
+    "\"conditions\": \"any condition they set (area, prices, days, how to send) or empty\", \"why\": \"one short line\"}. "
+    "yes = a clear agreement to receive requests; ambiguous = polite but unclear, or a question back; no = they decline; "
+    "revoked = they had agreed and now ask to stop.")
+
+
+def _key_url(u):
+    """a profile or site address -> one registry id: a social profile keeps its path (each profile is one provider)"""
+    h = host(u)
+    if not h:
+        return ""
+    pth = _path(u)
+    return ((h + pth) if (pth and any(h == x or h.endswith("." + x) for x in SOCIAL_HOSTS)) else h)[:80]
+
+
+def identities(s):
+    """the ways one provider is known: profile/site keys, emails, phones - exact values only (dedupe across channels)"""
+    out = set()
+    for u in [s.get("website")] + [((c or {}).get("url")) for c in [s.get("contact")] + list(s.get("contacts") or [])
+                                   if isinstance(c, dict)] + list(s.get("profiles") or []):
+        k = _key_url(u) if u else ""
+        if k:
+            out.add("url:" + k)
+    for c in [s.get("contact")] + list(s.get("contacts") or []):
+        if not isinstance(c, dict):
+            continue
+        det = " ".join(str(c.get("detail") or "").split()).lower()
+        ch = str(c.get("channel") or "").lower()
+        if ch == "email" and "@" in det:
+            out.add("email:" + det)
+        elif ch in ("phone", "whatsapp") and sum(x.isdigit() for x in det) >= 8:
+            out.add("phone:" + "".join(x for x in det if x.isdigit())[-9:])
+    return out
+
+
+def _consent_ask(system, user):
+    if CONSENT_ASK is not None:
+        return CONSENT_ASK(system, user)
+    return _sup_ask_live(system, user)                  # a provider saying yes is commercial work in progress
+
+
+def consent(rec, by="kino", now=None, path=None, ask=None):
+    """one provider's reply to "may I send you requests?" -> {"id", "state", "ready", "why"} or {"error"}.
+    rec: name, profile (their profile / site url), channel (how they answered: instagram_dm, facebook_page, email...),
+    handle (their name on that channel), at (epoch or ISO), quote (their exact words), asked (what Kino asked, optional),
+    evidence (where it can be read again), facts {services|coverage|price_for_buyer|availability: {value, source,
+    evidence}}, consent_id (optional, else made from channel+at+quote)."""
+    now = now or time.time()
+    rec = rec or {}
+    prof, quote = str(rec.get("profile") or rec.get("website") or "").strip(), " ".join(str(rec.get("quote") or "").split())
+    ch = str(rec.get("channel") or "").strip().lower()
+    if not prof or not _key_url(prof):
+        return {"error": "which provider? (their profile or site address)"}
+    if not quote or not ch:
+        return {"error": "a consent needs their exact words and the channel they used"}
+    if not str(rec.get("evidence") or "").strip():
+        return {"error": "a consent needs the evidence where it can be read again"}
+    at = rec.get("at")
+    if isinstance(at, str):
+        try:
+            import datetime as _dt
+            at = _dt.datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp()
+        except Exception:
+            at = None
+    at = float(at or now)
+    import hashlib
+    cid = str(rec.get("consent_id") or hashlib.sha1(("%s|%d|%s" % (ch, int(at), quote)).encode("utf-8")).hexdigest()[:12])
+    facts = {}
+    for k in FACT_KEYS:
+        v = (rec.get("facts") or {}).get(k)
+        if isinstance(v, dict) and v.get("value") and str(v.get("source") or "") in OWN_SOURCES + ("teammate_seen",):
+            facts[k] = {"value": v["value"] if isinstance(v["value"], list) else str(v["value"])[:200],
+                        "source": str(v["source"]), "evidence": str(v.get("evidence") or "")[:300]}
+    probe = {"website": prof, "profiles": [prof], "contact": {"channel": ch, "detail": str(rec.get("handle") or ""),
+                                                             "url": prof}}
+    ids = identities(probe)
+    cur = load(path)["suppliers"]
+    same = [i for i, s in cur.items() if ids & identities(s)]
+    i = same[0] if same else _key_url(prof)
+    old = (cur.get(i) or {}).get("consents") or {}
+    if cid in old:                                       # the same reply again (a re-sent record, a restart): no new read
+        s = cur[i]
+        return {"id": i, "state": (s.get("consent") or {}).get("state"), "ready": match_ready(s)[0], "why": "already on record"}
+    res = (ask or _consent_ask)(CONSENT_SYS, "WHAT YOU ASKED:\n%s\n\nTHEIR REPLY (%s, %s):\n%s" % (
+        str(rec.get("asked") or "unknown")[:1500], ch, time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(at)), quote[:1500]))
+    st = str((res or {}).get("state") or "") if isinstance(res, dict) else ""
+    if st not in CONSENT_STATES:
+        return {"error": "the reading gave no answer - kept for the next round"}
+    entry = {"state": st, "scope": str(res.get("scope") or "")[:300], "conditions": str(res.get("conditions") or "")[:300],
+             "quote": quote[:1000], "channel": ch, "handle": str(rec.get("handle") or "")[:80], "at": at,
+             "evidence": str(rec.get("evidence") or "")[:400], "by": by, "read_at": now, "why": str(res.get("why") or "")[:200]}
+
+    def f(d):
+        s = d["suppliers"].get(i)
+        if not s:
+            s = d["suppliers"][i] = {"id": i, "name": str(rec.get("name") or rec.get("handle") or i)[:120], "website": prof,
+                                     "terms_url": "", "status": "consented", "by": by, "first": now, "claims": {},
+                                     "leads": [], "tries": 0}
+        s.setdefault("consents", {})[cid] = entry
+        s["profiles"] = sorted(set((s.get("profiles") or []) + [prof]))[-10:]
+        if rec.get("lead_id"):
+            s["leads"] = sorted(set((s.get("leads") or []) + [rec["lead_id"]]))[-50:]
+        latest = max(s["consents"].values(), key=lambda e: float(e.get("at") or 0))
+        s["consent"] = {k: latest.get(k) for k in ("state", "scope", "conditions", "quote", "channel", "handle", "at",
+                                                    "evidence", "by")}
+        own = s.setdefault("own", {})
+        for k, v in facts.items():
+            if k not in own or v["source"] in OWN_SOURCES or own[k].get("source") not in OWN_SOURCES:
+                own[k] = v
+        if s.get("status") != "verified":                # a page-verified business keeps its verified facts
+            for k in FACT_KEYS:
+                if k in own:
+                    s[k] = own[k]["value"]
+        s["unknown"] = [k for k in FACT_KEYS if not s.get(k) or s.get(k) == "unknown"]
+        c = {"channel": latest["channel"], "detail": latest.get("handle") or "", "url": prof,
+             "invites": {"ok": latest["state"] == "yes", "quote": latest["quote"][:300]}}
+        if s.get("status") == "verified":
+            s["contacts"] = [x for x in (s.get("contacts") or []) if (x or {}).get("channel") != c["channel"]] + [c]
+        else:
+            s["contact"] = c
+            s["approach"] = {"ok": latest["state"] == "yes", "quote": latest["quote"][:300],
+                             "why": "they agreed in writing to receive requests (%s)" % latest["channel"]}
+        s["ready"] = match_ready(s)
+        return s["ready"]
+    rd = _mut(f, path)
+    _log("CONSENT %s %s via %s by %s -> %s" % (i, st, ch, by, "match-ready" if rd and rd[0] else "not ready: %s" % (rd or ["", ""])[1]))
+    return {"id": i, "state": st, "ready": bool(rd and rd[0]), "why": (rd or ["", ""])[1]}
+
+
+def match_ready(s):
+    """-> (ready, why not). Ready = their latest written answer is yes, what they do and where are known from their own
+    words or own public profile, and the channel of their yes is on record. Price and availability may stay unknown: they
+    are asked with the first real request."""
+    s = s or {}
+    if s.get("status") == "rejected":
+        return False, "rejected"
+    c = s.get("consent") or {}
+    if s.get("status") == "verified" and not c:
+        return True, ""
+    if c.get("state") != "yes":
+        return False, "their answer is %s" % (c.get("state") or "missing")
+    own = s.get("own") or {}
+    if s.get("status") != "verified":
+        miss = [k for k in ("services", "coverage") if (own.get(k) or {}).get("source") not in OWN_SOURCES]
+        if miss:
+            return False, "still unknown from their own words: %s" % ", ".join(miss)
+    if not c.get("channel"):
+        return False, "no channel on record"
+    return True, ""
+
+
+def usable(s):
+    """a registry record his matching may use: a page-verified business (unless it said no), or a match-ready consent"""
+    s = s or {}
+    if (s.get("consent") or {}).get("state") in ("no", "revoked"):
+        return False
+    return s.get("status") == "verified" or (s.get("status") == "consented" and match_ready(s)[0])
+
+
+def ingest_consents(bridge, path=None, now=None, ask=None):
+    """the teammates' consent files -> records; -> counts"""
+    n = {"read": 0, "new": 0, "ready": 0, "errors": 0}
+    for by, rel in CONSENT_FILES:
+        try:
+            raw = json.load(open(os.path.join(bridge, rel), encoding="utf-8"))
+        except Exception:
+            continue
+        for x in (raw.get("consents") if isinstance(raw, dict) else raw) or []:
+            if not isinstance(x, dict):
+                continue
+            n["read"] += 1
+            r = consent(x, by=by, now=now, path=path, ask=ask)
+            if r.get("error"):
+                n["errors"] += 1
+            elif r.get("why") != "already on record":
+                n["new"] += 1
+                n["ready"] += bool(r.get("ready"))
+    return n
 
 
 def _public(s):

@@ -93,6 +93,11 @@ def _apply_next(a):
             return ("apply now: fbpage with \"id\" = %s, \"url\" = %s and \"text\" = your exact first message (a private "
                     "message from your Facebook page to their business page, sent for you; two or three short sentences, no "
                     "link, no amount - the fee is agreed in the conversation that follows) - %s%s" % (a.get("id"), a.get("contact"), who, tail))
+        if a.get("channel") == "ig_dm":             # 12-24: a provider who agreed in writing (Instagram DM) to receive requests
+            return ("apply now: fbpage with \"id\" = %s, \"url\" = %s and \"text\" = your exact message in the Instagram "
+                    "thread where they agreed to receive requests (sent for you): the real request - what, where, when, "
+                    "budget if known - and ask whether they are free and their price for it; no promise, no fee talk yet "
+                    "- %s%s" % (a.get("id"), a.get("contact"), who, tail))
         if a.get("channel") == "form":              # 12-23 night (owner: "Approved ... contact-form sending")
             return ("apply now: contactform with \"id\" = %s, \"subject\" = a short subject and \"text\" = your exact "
                     "message for their public enquiry form at %s (it is filled and sent for you, once, with only your own name, "

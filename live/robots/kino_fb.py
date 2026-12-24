@@ -583,17 +583,22 @@ FIRST_CHECK = None                  # tests: a scripted checker
 PROV_DAY_MAX = 3                    # 12-23: first page messages to providers a day (owner: no bulk, no spam)
 
 
-def provider_order(mid, agenda, page, text, why="", now=None, path=None):
+def provider_order(mid, agenda, page, text, why="", now=None, path=None, via="fb_page"):
     """12-23 (owner: "Yes I allow" - Muse sends Kino's first message to a provider's Facebook business page): his exact
     words for ONE provider about ONE request -> an order in his Facebook orders file (kind provider_first_contact, a page
     message from his page). One first message per match, PROV_DAY_MAX a day, the same first-word gate as every first word.
     The page is only the one their own site links (kino_suppliers.verify_one). Sent = Muse logs it with kino_order=<id>.
+    12-24: via="ig_dm" - a provider who agreed in writing in an Instagram DM to receive requests: the request goes to that
+    same thread (sent_as instagram, profile_url). They asked for it, so it is not a cold first word: only the length cap.
     -> "" (ordered) or why not"""
     now = now or time.time()
     t = " ".join(str(text or "").split()) if "\n" not in str(text or "") else str(text or "").strip()
     if not t:
         return "no text"
-    first = not (load(path)["prov"].get(mid) or {}).get("sent")
+    ig = via == "ig_dm"
+    dest = {"sent_as": "instagram", "channel": "instagram_dm", "profile_url": page} if ig else \
+        {"sent_as": "page", "channel": "message", "page_url": page}
+    first = not (load(path)["prov"].get(mid) or {}).get("sent") and not ig
     bad = first_word_bad(t) if first else ("too long (%d characters)" % len(t) if len(t) > 1200 else "")
     if bad:
         return "not sent: " + bad
@@ -609,9 +614,10 @@ def provider_order(mid, agenda, page, text, why="", now=None, path=None):
                 res.append("your message is sent (%s) - you write again only when they answer" % v.get("order"))
                 return
             oid = "kp-%s-%s" % (mid, secrets.token_hex(3))         # his answer to their reply, same conversation
-            x["orders"].append({"id": oid, "entry": "prov-" + mid, "action": "message", "kind": "provider_reply",
-                                "channel": "message", "sent_as": "page", "page_url": v.get("page"), "text": t,
-                                "at": _iso(now), "why": str(why or "")[:300]})
+            x["orders"].append(dict({"id": oid, "entry": "prov-" + mid, "action": "message", "kind": "provider_reply",
+                                     "text": t, "at": _iso(now), "why": str(why or "")[:300]},
+                                    **(dict(dest, profile_url=v.get("page")) if v.get("via") == "ig_dm" else
+                                       {"sent_as": "page", "channel": "message", "page_url": v.get("page")})))
             x["orders"] = x["orders"][-300:]
             v.update(order=oid, at=now, orders=list(v.get("orders") or [v.get("order")]) + [oid])
             return
@@ -620,15 +626,15 @@ def provider_order(mid, agenda, page, text, why="", now=None, path=None):
             res.append("%d provider page messages today already - the rest tomorrow" % PROV_DAY_MAX)
             return
         oid = "kp-%s-%s" % (mid, secrets.token_hex(3))
-        x["orders"].append({"id": oid, "entry": "prov-" + mid, "action": "message", "kind": "provider_first_contact",
-                            "channel": "message", "sent_as": "page", "page_url": page, "text": t, "at": _iso(now),
-                            "why": str(why or "")[:300]})
+        x["orders"].append(dict({"id": oid, "entry": "prov-" + mid, "action": "message",
+                                 "kind": "provider_request" if ig else "provider_first_contact", "text": t, "at": _iso(now),
+                                 "why": str(why or "")[:300]}, **dest))
         x["orders"] = x["orders"][-300:]
-        x["prov"][mid] = {"order": oid, "orders": [oid], "agenda": agenda, "page": page, "at": now}
+        x["prov"][mid] = {"order": oid, "orders": [oid], "agenda": agenda, "page": page, "at": now, "via": via}
     _mut(g, path)
     if res:
         return res[0]
-    _log("PROVIDER ORDER %s -> %s" % (mid, page))
+    _log("PROVIDER ORDER %s -> %s%s" % (mid, page, " (Instagram DM)" if ig else ""))
     return ""
 
 

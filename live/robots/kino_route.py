@@ -34,6 +34,7 @@ CHANNELS = {
     "bsky_reply": ("kino", 2),
     "fedi_reply": ("kino", 2),
     "fb_page": ("facebook_page_message", 3),
+    "ig_dm": ("instagram_dm", 3),    # 12-24: a provider who said yes in an Instagram DM is answered in that same thread
     "whatsapp": ("whatsapp_business_message", 3),
     "form": ("kino", 4),             # 12-23 night (owner: "Approved ... contact-form sending"): his own hand, kino_form
     "booking_message": ("booking_platform_message", 4),
@@ -43,10 +44,10 @@ CHANNELS = {
 ALIASES = {"email": "email", "facebook_page": "fb_page", "fb_page": "fb_page", "facebook": "fb_page",
            "form": "form", "contact_form": "form", "booking": "booking_message", "booking_message": "booking_message",
            "booking_platform": "booking_message", "whatsapp": "whatsapp", "whatsapp_business": "whatsapp",
-           "phone": "phone", "telephone": "phone"}
+           "phone": "phone", "telephone": "phone", "instagram": "ig_dm", "instagram_dm": "ig_dm", "ig_dm": "ig_dm"}
 # the channels his own hands can carry out today (kino_agenda: email, skeet, toot, fbpage). A channel a teammate declares
 # but Kino has no send path for yet stays closed, named in missing() - never sent as if it were an email
-EXECUTABLE = ("email", "bsky_reply", "fedi_reply", "fb_page", "form")
+EXECUTABLE = ("email", "bsky_reply", "fedi_reply", "fb_page", "form", "ig_dm")
 TEAM_TYPE = "provider_first_contact"
 TEAM_OPEN = None                 # tests: {channel name: [agents]}
 _TC = globals().get("_TC") or [0.0, {}]      # kept across reloads (kino_match reloads this module each wake)
@@ -175,6 +176,10 @@ def options(p, opted=None, now=None, can=None):
             r["contact"] = KS.fb_norm(c.get("url") or det)
             if not r["contact"]:
                 r["why"] = "no page address"
+        elif ch == "ig_dm":
+            r["contact"] = str(c.get("url") or det)
+            if not r["contact"]:
+                r["why"] = "no profile address"
         elif ch in ("form", "booking_message"):
             r["contact"] = str(c.get("url") or "")
             if not r["contact"].startswith(("http://", "https://")):

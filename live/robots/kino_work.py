@@ -1863,7 +1863,9 @@ You can make things public on your own, under your own name, with nobody approvi
 - fbhand ("url" their Facebook page, "who" the prospect, "text" your message): a business with only Facebook - Matsy
   gets your message and the link and sends it in Messenger; it is marked contacted.
 - fbpage ("id" the agenda item, "url" their Facebook page, "text" your first message): a provider match whose door is
-  their Facebook business page - your exact words go to them as a private message from your page (sent for you).
+  their Facebook business page - your exact words go to them as a private message from your page (sent for you). Also
+  for a provider who agreed in an Instagram DM to receive requests ("url" their Instagram profile): the request goes to
+  that same thread.
 - contactform ("id" the agenda item, "subject", "text" your exact message): an item whose door is their public enquiry
   form - filled and sent for you once, with only your own details (no CAPTCHA, no login); their answer comes by email.
 - xhand ("url" an X post, "text" your reply <=280 chars): X refuses your replies to people who have not mentioned you -
@@ -2404,15 +2406,27 @@ def fbpage_action(j, opps=None, page_open=None, order=None):
         o = next((x for x in O.values() if (x.get("extra") or {}).get("channel") == "fb_page"
                   and (x.get("extra") or {}).get("contact") == KSfp.fb_norm(url)
                   and x.get("status") in ("lead_act", "applied", "answered")), None)
+    if o is None and url:                  # 12-24: or the Instagram thread where the provider agreed to receive requests
+        o = next((x for x in O.values() if (x.get("extra") or {}).get("channel") == "ig_dm"
+                  and KSfp._key_url((x.get("extra") or {}).get("contact")) == KSfp._key_url(url)
+                  and x.get("status") in ("lead_act", "applied", "answered")), None)
     ex = (o or {}).get("extra") or {}
-    if not o or ex.get("channel") != "fb_page" or o.get("status") not in ("lead_act", "applied", "answered"):
-        return "fbpage is only for a provider match on your agenda whose door is their Facebook page - nothing sent"
+    if not o or ex.get("channel") not in ("fb_page", "ig_dm") or o.get("status") not in ("lead_act", "applied", "answered"):
+        return ("fbpage is only for a provider match on your agenda whose door is their Facebook page or the Instagram "
+                "thread where they agreed - nothing sent")
     page = ex.get("contact") or ""
-    if url and KSfp.fb_norm(url) != page:
-        return "that is not the page their own site links (%s) - nothing sent" % page
+    ig = ex.get("channel") == "ig_dm"
+    if url and (KSfp._key_url(url) != KSfp._key_url(page) if ig else KSfp.fb_norm(url) != page):
+        return "that is not %s (%s) - nothing sent" % ("the profile where they agreed" if ig else "the page their own site links", page)
     mid = ((ex.get("match") or {}) if isinstance(ex.get("match"), dict) else {}).get("match")
     if not mid:
         return "this agenda item has no match behind it - nothing sent"
+    if ig:
+        if not (page_open() if page_open else __import__("kino_route").sender("ig_dm")):
+            return "the Instagram route is closed right now (no teammate has declared instagram_dm) - nothing sent"
+        r = (order or __import__("kino_fb").provider_order)(mid, o["id"], page, tx, why=str(j.get("thought") or ""), via="ig_dm")
+        return r or ("ordered: your exact words go to %s in the Instagram thread where they agreed; it counts as sent once "
+                     "the teammate logs it, and their answer comes back to you" % page)
     if not (page_open() if page_open else __import__("kino_match").fb_page_open()):
         return "the Facebook page route is closed right now (Muse has not declared it) - nothing sent; email stays open"
     r = (order or __import__("kino_fb").provider_order)(mid, o["id"], page, tx, why=str(j.get("thought") or ""))
