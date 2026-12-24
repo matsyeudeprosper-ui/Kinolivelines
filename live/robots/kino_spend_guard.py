@@ -56,7 +56,7 @@ DEFAULT_CEILINGS = {
     "learn_usd_day": 1.5,
     # 2026-12-18 (owner: "a protected $1/day plan-equivalent reading budget for the 48-hour demand acquisition test, within
     # our existing overall budget"): kino_demand reads public requests every 15 min - its own share, taken OUT of inner.
-    "demand_usd_day": 13.0,        # 12-22 night: + the matchmaking part (5.0), taken from desk_usd_day (20 -> 15): rebalanced, no total raised         # 12-18 owner: "go strong" - more reading so more leads are found (was 1)
+    "demand_usd_day": 14.0,        # 12-24 owner: match part 7 -> 8        # 12-22 night: + the matchmaking part (5.0), taken from desk_usd_day (20 -> 15): rebalanced, no total raised         # 12-18 owner: "go strong" - more reading so more leads are found (was 1)
     # 2026-12-19 (owner: "Split please. And more budget to finding demand"): one activity of the hunt can no longer eat the
     # others' room (the search hunt + contact research spent 2.7 of 3.0 and the live stream stopped judging from 13:00 UTC).
     # Each part has its own ceiling inside demand_usd_day (= their sum, raised from 3.0). Which part = demand_part(caller).
@@ -68,7 +68,7 @@ DEFAULT_CEILINGS = {
     "demand_commerce_usd_day": 1.5,
     "demand_contacts_usd_day": 2.5,    # 12-23: 2.0 -> 2.5 (full on 12-22: 1.98 of 2.0)    # 12-23: 2.0 -> 2.5 (full on 12-22: 1.98 of 2.0)    # checking a lead's source page and finding its public contact
     "demand_suppliers_usd_day": 0.5,   # 12-23: 1.0 -> 0.5 (used 0.02 on 12-22)
-    "demand_match_usd_day": 7.0,       # 12-23 b: 7.5 -> 7.0 for the commerce part (6.09 used in 24 h)       # 12-23 (owner pt 5): 5.0 -> 7.5 (4.99 of 5.0 on 12-22); sum of parts still 13.0       # 12-22 night: matchmaking (read, match, context, research answers) - measured 0.93 USD/24 h
+    "demand_match_usd_day": 8.0,       # 12-24 owner: "Raise to $8" (6.00 of 7.00 used by 14:45 UTC; demand total 13 -> 14)      # 12-23 b: 7.5 -> 7.0 for the commerce part (6.09 used in 24 h)       # 12-23 (owner pt 5): 5.0 -> 7.5 (4.99 of 5.0 on 12-22); sum of parts still 13.0       # 12-22 night: matchmaking (read, match, context, research answers) - measured 0.93 USD/24 h
                                        # while starved by the hourly quota; 5 = room for the 300-profile backlog + 24/7 rounds   # supplier development: verifying suppliers, their terms and contacts
     # 2026-12-18 (owner: "Answering leads should be highest priority right now. So allocate enough budget for it, dedicated
     # budget even so we are not interrupted at all"): the sittings where he answers a public request (agenda apply:) and
