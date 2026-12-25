@@ -1,6 +1,8 @@
 import sys, random
 sys.path.insert(0, __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), "..", "..", "robots"))
 import kino_demand as KD
+import tempfile as _tf, os as _os
+KD.LOG = _os.path.join(_tf.mkdtemp(), "demand.log")   # never write the live log
 fails=[]
 def ok(c,m):
     print(("ok   " if c else "FAIL ")+m); c or fails.append(m)
