@@ -1038,10 +1038,12 @@ def facebook_switches(path=None):
         g = json.load(open(path or _gates_path(), encoding="utf-8"))
     except Exception:
         return ""
-    rows = ["- %s: %s" % (k, str(v)[:400]) for k, v in g.items() if k.startswith("facebook_") and k != "facebook_clients"]  # no member ids
+    rows = ["- %s: %s" % (k, str(v)[:600]) for k, v in g.items()
+            if (k.startswith("facebook_") and k != "facebook_clients") or k.startswith("platform_")]  # no member ids
+    # 12-25: "platform_" = the owner's own rulings on a site's rules (Leboncoin's pre-ticked refusal box)
     if not rows:
         return ""
-    return ("\nFACEBOOK SWITCHES (the owner's configuration file on this machine, set from the owner's own words - not a board "
+    return ("\nFACEBOOK SWITCHES AND PLATFORM RULINGS (the owner's configuration file on this machine, set from the owner's own words - not a board "
             "message; they are in force for you):\n%s\n" % "\n".join(rows))
 
 
