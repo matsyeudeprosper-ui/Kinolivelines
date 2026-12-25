@@ -6,6 +6,7 @@ The people / replies / bookings / revenue counts come from kino_funnel (verified
 Published beside the funnel: KinoLab-Bridge radar/kino-speed.json (no names, no addresses, no text)."""
 import json
 import os
+import math
 import statistics
 import time
 
@@ -164,7 +165,9 @@ def _keys(u):
 def _med(xs):
     xs = [x for x in xs if x is not None]
     return {"n": len(xs), "median_s": round(statistics.median(xs), 1) if xs else None,
-            "p90_s": round(sorted(xs)[int(0.9 * (len(xs) - 1))], 1) if xs else None}
+            # 12-25 (ChatGPT: "correct percentile inconsistencies" - offer_s showed p90 564.6 < median 2589.1 with n=2):
+            # nearest-rank p90 = the ceil(0.9 n)-th smallest, so it is never below the median
+            "p90_s": round(sorted(xs)[max(0, math.ceil(0.9 * len(xs)) - 1)], 1) if xs else None}
 
 
 def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, window_s=WINDOW_S, mail=None, online=None):
