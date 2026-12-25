@@ -46,4 +46,17 @@ ops["toot"] = {"kind": "toot", "state": "failed", "t": now, "params": {"url": U}
 chk(O.place_refusals("skeet", U, now=now, ops=ops) == 3, "3 recent failures counted, old/success/other kind not")
 chk(O.place_refusals("skeet", U, now=now, ops=ops) >= O.PLACE_CAP, "cap reached")
 chk(O.place_refusals("skeet", "", now=now, ops=ops) == 0 and O.place_refusals("toot", U, now=now, ops=ops) == 1, "no url / kind")
+# geography: country joined from the lead record, never from the language
+import json, tempfile, kino_match as M
+td = tempfile.mkdtemp()
+mp, dp = os.path.join(td, "m.json"), os.path.join(td, "d.json")
+json.dump({"profiles": {"a": {"id": "a", "side": "demand", "lang": "en", "url": "https://x.test/jp"},
+                        "b": {"id": "b", "side": "demand", "lang": "en", "url": "https://x.test/none"}},
+           "matches": {"ma": {"demand": "a", "found": now - 60, "sent": now - 30}, "mb": {"demand": "b", "found": now - 60}}},
+          open(mp, "w"))
+json.dump({"leads": {"https://x.test/jp": {"country": "JP"}}, "funnel": {}}, open(dp, "w"))
+g = M.geo_funnel(path=mp, demand_store=dp, now=now)
+chk(g["match_country"]["known"] == 1 and g["match_country"]["unknown"] == 1, "country join %s" % g["match_country"])
+chk(g["by_region"].get("Asia", {}).get("sent") == 1 and "unknown country" in g["by_region"], "region %s" % g["by_region"])
+chk("JP" in g["by_geography"] and "lang:en" in g["by_geography"], "english speaker in JP is JP, other stays lang:en")
 print("ALL OK", ok)

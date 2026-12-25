@@ -3137,6 +3137,13 @@ def geo_funnel(path=None, demand_store=None, now=None, days=7):
                 r["read"] += int(c[0]); r["maybe"] += int(c[1]); r["qualified"] += int(c[2])
     d = load(path)
     P = d["profiles"]
+    # 12-25 (GPT acceptance: "language is not country"): a demand profile carries no country of its own - the lead record
+    # of the same post does when it was stated/read. Joined by url; still unknown = lang:xx (never guessed from the language)
+    lead_cc = {}
+    for u, l in (KD._j(demand_store).get("leads") or {}).items():
+        if l.get("country"):
+            lead_cc[str(u)] = str(l["country"]).upper()[:2]
+    reg, cc_known = {}, [0, 0]
     for m in d["matches"].values():
         try:
             if float(m.get("found") or 0) < now - days * 86400:
@@ -3144,7 +3151,14 @@ def geo_funnel(path=None, demand_store=None, now=None, days=7):
         except Exception:
             continue
         dp = P.get(m.get("demand")) or {}
-        r = row(geo, G.geo_key(dp.get("lang"), dp.get("country")))
+        cc = dp.get("country") or lead_cc.get(str(dp.get("url") or "")) or ""
+        cc_known[0 if cc else 1] += 1
+        z = G.main_zone("", cc) if cc else ""
+        rr = row(reg, (z.split("/")[0] if z else "unknown country"))
+        rr["matches"] += 1
+        rr["sent"] += 1 if (m.get("sent") or m.get("pursued")) else 0
+        rr["replied"] += 1 if m.get("replied") else 0
+        r = row(geo, G.geo_key(dp.get("lang"), cc))
         r["matches"] += 1
         sent = m.get("sent") or m.get("pursued")
         if m.get("skip") and not sent:
@@ -3162,7 +3176,7 @@ def geo_funnel(path=None, demand_store=None, now=None, days=7):
         r["replied"] += 1 if m.get("replied") else 0
         r["deals"] += 1 if m.get("deal") else 0
         r["settled"] += 1 if isinstance(m.get("settled"), dict) and m["settled"].get("amount") else 0
-    for t in (geo, src, lh):
+    for t in (geo, src, lh, reg):
         for r in t.values():
             L = sorted(r.pop("sent_latency_s"))
             r["match_to_send_median_s"] = L[len(L) // 2] if L else None
@@ -3171,6 +3185,9 @@ def geo_funnel(path=None, demand_store=None, now=None, days=7):
                 r["empty"] = True
     clean = lambda t: {k: v for k, v in sorted(t.items(), key=lambda kv: -kv[1]["read"] - 10 * kv[1]["matches"]) if not v.get("empty")}
     return {"window_days": days, "by_geography": clean(geo), "by_source": clean(src), "by_local_hour": clean(lh),
+            "by_region": {k: {x: v[x] for x in ("matches", "sent", "replied")} for k, v in reg.items()},
+            "match_country": {"known": cc_known[0], "unknown": cc_known[1],
+                              "means": "country from the profile or its lead record (stated/read), never from the language"},
             "unknown_geography_read": (geo.get("unknown") or {}).get("read", 0),
             "markets_explored": len([k for k in geo if k != "unknown"]),
             "gaps": ["spend per stage not recorded yet", "quote/book stages live in the deal book, not joined yet",
