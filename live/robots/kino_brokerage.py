@@ -53,9 +53,18 @@ STEPS = {
     "fee_agreed": ("evidence", "amount", "currency", "basis"),   # the fee he and the payer agreed, and when it is due
     "negotiated": ("evidence", "before", "after", "currency"),   # a price he got lowered for the buyer (the provider's word)
     "result_verified": ("evidence", "what"),                     # the result he charges for, checked (confirmed booking...)
+    # 2026-12-25 (owner: pay what you want for simple matchmaking / intros / quick research): AFTER delivery he invites the
+    # customer ONCE to choose any amount, zero included; the amount they choose (their exact words) is the fee
+    "pwyw_invited": ("evidence", "text"),                        # where / what he wrote (one invitation only, never again)
+    "pwyw_chosen": ("evidence", "words", "amount", "currency"),  # their exact words and the amount they chose (0 = nothing)
 }
 # when his fee is due: after a verified result, before the work, from a pack the buyer already bought, or paid by the provider
-BASES = ("on_result", "upfront", "pack_credit", "provider_pays")
+BASES = ("on_result", "upfront", "pack_credit", "provider_pays", "pwyw")
+# 2026-12-25 pay what you want - ONLY his own service fee, never an external cost (a provider, a purchase, a domain: those are
+# quoted, accepted and prepaid in full before he spends - kino_spend client_job). Voluntary money is still taxable revenue.
+PWYW_METHODS = ("direct_fee", "coordination_fee")
+PWYW_MIN_EUR = 1.0                  # below this a card payment costs more than it brings: thank them, record 0
+PWYW_CAP_EUR = 150.0                # a larger voluntary amount is unusual: the owner looks first
 FLOOR = None                        # tests: a scripted floor check (eur, service) -> (ok, floor)
 PACK = None                         # tests: a scripted pack credit (buyer, deal, what) -> "" or why refused
 PACK_EVENT = None                   # tests: a scripted (op "consume"|"release", deal, why) - else kino_commerce
@@ -270,6 +279,41 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
                     return "settled needs the amount actually received"
             except Exception:
                 return "settled needs the amount actually received (a number)"
+        if name == "fee_agreed" and str(ev.get("basis") or "").lower() == "pwyw":
+            return "a pay-what-you-want fee is set by the customer: steps pwyw_invited, then pwyw_chosen with their words"
+        if name == "pwyw_invited":
+            if d["method"] not in PWYW_METHODS:
+                return "pay what you want is only for your own fee (direct_fee or coordination_fee)"
+            if not any(k in S for k in ("delivered", "referred", "result_verified")):
+                return "pay what you want comes AFTER delivery: record delivered / referred (the introduction) first"
+            if "pwyw_invited" in S:
+                return "you already invited them once (%s) - never ask again; wait for their answer" % \
+                    time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(float(S["pwyw_invited"].get("at") or 0)))
+            if "fee_agreed" in S:
+                return "a fee is already agreed for this deal (%s %s) - no second charge" % (
+                    S["fee_agreed"].get("amount"), S["fee_agreed"].get("currency"))
+        if name == "pwyw_chosen":
+            if "pwyw_invited" not in S:
+                return "first the invitation (pwyw_invited), after delivery"
+            if whop_fee(d).get("gross"):
+                return "they already paid - nothing to change"
+            try:
+                amt = round(float(ev.get("amount")), 2)
+            except Exception:
+                return "pwyw_chosen needs the amount they chose (a number, 0 when they choose nothing)"
+            if amt < 0:
+                return "an amount cannot be negative"
+            if amt > 0:
+                eur = _eur(amt, ev.get("currency"))
+                if eur is None:
+                    return "%s cannot be converted to EUR yet - ask them in EUR, USD, GBP, CHF, CAD or AUD" % str(ev.get("currency"))[:8]
+                if eur < PWYW_MIN_EUR - 0.005:
+                    return ("%.2f EUR is below %.0f EUR: a card payment would cost more than it brings - thank them warmly and "
+                            "record amount 0" % (eur, PWYW_MIN_EUR))
+                if eur > PWYW_CAP_EUR + 0.005:
+                    return ("%.2f EUR is unusually large for a voluntary amount (over %.0f EUR): the owner looks first - ask "
+                            "them through #ask_owner, no link yet" % (eur, PWYW_CAP_EUR))
+            ev["amount"] = amt
         if name == "fee_agreed":
             basis = str(ev.get("basis") or "").lower()
             if basis not in BASES:
@@ -309,6 +353,17 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
             S["settled"] = x
         else:
             S[name] = x
+        if name == "pwyw_chosen":
+            if x["amount"] > 0:          # their chosen amount becomes the agreed fee: the card link must be exactly it
+                S["fee_agreed"] = {"evidence": x["evidence"], "amount": x["amount"], "currency": str(x["currency"]).upper()[:3],
+                                   "basis": "pwyw", "at": now}
+                d["pwyw"] = "chosen"
+            else:                        # zero: thanked, closed - no link, never asked again
+                S.pop("fee_agreed", None)
+                d["pwyw"] = "zero"
+                d["status"], d["completed"] = "completed", now
+        elif name == "pwyw_invited":
+            d["pwyw"] = "invited"
         if name == "void":
             d["status"] = "void"
         elif name in ("converted",):
@@ -382,7 +437,12 @@ def fee_link(did, amount, currency="EUR", title="Kinoverse", path=None, checkout
     eur = _eur(amount, currency)                     # 12-23 (owner pt 2): the floor is in EUR
     if eur is None:
         return {"ok": False, "err": "cannot convert %s to EUR to check the floor" % str(currency)[:8]}
-    ok, floor = floor_check(eur, fa.get("service"), d.get("buyer"))
+    if fa["basis"] == "pwyw":                        # 12-25 the customer's own choice: no floor, but never above the cap
+        ok, floor = eur <= PWYW_CAP_EUR + 0.005 and amount > 0, PWYW_CAP_EUR
+    else:
+        ok, floor = floor_check(eur, fa.get("service"), d.get("buyer"))
+    if not ok and fa["basis"] == "pwyw":
+        return {"ok": False, "err": "a pay-what-you-want link is for 1 to %.0f EUR" % PWYW_CAP_EUR}
     if not ok:
         return {"ok": False, "err": "%.2f %s (= %.2f EUR) is below your honest floor (%s EUR)" % (amount, str(currency).upper()[:3], eur, floor)}
     if checkout is None:
@@ -501,6 +561,47 @@ def provider_fee_paid(d, payments=None):
     return out
 
 
+def reconcile_own_fees(path=None, payments=None, now=None):
+    """12-25: HIS fee paid by card (deal:<id>) - Whop's confirmed payment is recorded as the settlement once, and the deal
+    completes when the work was delivered (an introduction counts for pay what you want). Never a pending payment."""
+    now = now or time.time()
+    out = []
+    for did, d in load(path)["deals"].items():
+        if not (d.get("fee") or {}).get("url") or d["status"] in ("void",):
+            continue
+        w = whop_fee(d, payments)
+        net = round(w["gross"] - w["refunded"], 2)
+        S = d.get("steps") or {}
+        done = any(str(s.get("by")) == "whop-own" for s in S.get("settlements") or [])
+        if w["gross"] and not done:
+            def f(D, did=did, w=w):
+                x = D["deals"][did]
+                S = x["steps"]
+                s = {"evidence": "Whop payment (deal:%s)" % did, "amount": round(w["gross"], 2), "currency": w["currency"],
+                     "fees": round(w["fees"], 2), "at": now, "by": "whop-own"}
+                S.setdefault("settlements", []).append(s)
+                S["settled"] = s
+                if x.get("pwyw"):
+                    x["pwyw"] = "paid"
+                if "delivered" in S or "result_verified" in S or (x.get("pwyw") and "referred" in S):
+                    x["status"], x["completed"] = "completed", now
+            _mut(f, path)
+            _log("OWN FEE %s paid %.2f %s (fees %.2f)" % (did, w["gross"], w["currency"], w["fees"]))
+            out.append((did, "paid"))
+        elif done and w["refunded"] and not any(str(s.get("by")) == "whop-own-refund" for s in S.get("settlements") or []):
+            def g(D, did=did, w=w):
+                x = D["deals"][did]
+                x["steps"].setdefault("settlements", []).append({"evidence": "Whop refund (deal:%s)" % did,
+                                                                "amount": -round(w["refunded"], 2), "currency": w["currency"],
+                                                                "at": now, "by": "whop-own-refund"})
+                if x.get("pwyw"):
+                    x["pwyw"] = "refunded"
+            _mut(g, path)
+            _log("OWN FEE %s refunded %.2f" % (did, w["refunded"]))
+            out.append((did, "refunded"))
+    return out
+
+
 def reconcile_provider_fees(path=None, payments=None, now=None):
     """due vs paid vs refunded, per deal: a confirmed Whop payment of the right amount settles the deal once (evidence =
     the Whop payment id); a short or refunded payment is shown, never counted as settled -> [(deal, state)]"""
@@ -592,7 +693,8 @@ def acquisition_eur(d, lines=None, released=None):
 
 def contribution(d, payments=None, costs=None, acq=None):
     """-> {revenue_eur (SETTLED only), costs by kind, contribution_eur, expected_eur (never counted)}"""
-    rev = sum(_eur(x.get("amount"), x.get("currency")) or 0 for x in (d.get("steps") or {}).get("settlements") or [])
+    rev = sum(_eur(x.get("amount"), x.get("currency")) or 0 for x in (d.get("steps") or {}).get("settlements") or []
+              if x.get("by") not in ("whop-own", "whop-own-refund"))      # 12-25: his own card fee is read from Whop below
     w = whop_fee(d, payments)
     wr = _eur(w["gross"], w["currency"] or "EUR") or 0
     C = {k: 0.0 for k in COST_KINDS}
@@ -656,7 +758,11 @@ NEXT = {"open": "find / confirm a supplier (provider_confirmed) - or void it",
                           "their payment link (deal op provider_fee_link) - exactly the agreed fee; it settles itself when Whop "
                           "confirms the payment"}
 
-NEXT["confirmed"] = NEXT["provider_confirmed"]            # deals written before 12-24 keep their old status name
+NEXT["confirmed"] = NEXT["provider_confirmed"]
+PWYW_NEXT = {"invited": "invited once to pay what they want - wait for their answer, never ask again; their amount -> "
+                        "step pwyw_chosen (their exact words), then fee_link for exactly it",
+             "chosen": "they chose an amount: send the fee_link once; Whop's confirmation settles it by itself",
+             "zero": "they chose nothing: thanked, closed"}            # deals written before 12-24 keep their old status name
 
 
 def hold(did, why, reopen, path=None, now=None):
@@ -689,7 +795,8 @@ def board(path=None, now=None):
             continue
         out.append({"id": d["id"], "lead": d["lead"][:120], "mode": d["mode"], "method": d["method"], "status": d["status"],
                     "supplier": d.get("supplier"), "days": round((now - float(d["opened"])) / 86400, 1),
-                    "next": NEXT.get(d["status"], "")})
+                    "next": PWYW_NEXT.get(d.get("pwyw")) or NEXT.get(d["status"], ""),
+                    **({"pay_what_you_want": d["pwyw"]} if d.get("pwyw") else {})})
     return out
 
 

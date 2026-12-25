@@ -1,0 +1,110 @@
+"""12-25 owner: pay what you want (his own fee only) + strict no debt. Synthetic deals in a temp book, fake Whop payments,
+fake checkout - no live store, no network, no money."""
+import os, sys, tempfile
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
+import kino_brokerage as KB
+import kino_spend as KSp
+
+fails = []
+def ok(c, m):
+    print(("ok   " if c else "FAIL ") + m)
+    if not c: fails.append(m)
+
+T = tempfile.mkdtemp(prefix="pwyw_")
+KB.LOG = os.path.join(T, "kb.log")
+BOOK = os.path.join(T, "book.json")
+links = []
+def fake_checkout(ref, amount, cur, title=""):
+    links.append((ref, amount, cur))
+    return {"ok": True, "url": "https://whop.test/c/%d" % len(links)}
+
+def new_deal(lead):
+    did, why = KB.open_deal(lead, "local", "coordination_fee", need="cleaning 3x/week", path=BOOK)
+    assert did, why
+    return did
+
+# --- the happy path: intro -> one invite -> amount -> link -> paid ------------------------------------------------
+d1 = new_deal("https://example.test/ad/1")
+ok("refused" in KB.act({"op": "step", "id": d1, "step": "pwyw_invited", "evidence": "msg 1", "text": "..."}, BOOK) or
+   KB.step(d1, "pwyw_invited", path=BOOK, evidence="m", text="t") != "", "no invitation before delivery")
+ok(KB.step(d1, "provider_confirmed", path=BOOK, evidence="provider msg", what="free Monday 13h") == "", "provider confirmed")
+ok(KB.step(d1, "buyer_agreed", path=BOOK, evidence="buyer msg") == "", "buyer agreed to the intro")
+ok(KB.step(d1, "referred", path=BOOK, evidence="intro sent, both said yes") == "", "introduced")
+ok("set by the customer" in KB.step(d1, "fee_agreed", path=BOOK, evidence="x", amount=5, currency="EUR", basis="pwyw"),
+   "fee_agreed basis pwyw cannot bypass the invitation")
+ok(KB.step(d1, "pwyw_invited", path=BOOK, evidence="msg 2", text="libre de choisir") == "", "one invitation after delivery")
+ok("never ask again" in KB.step(d1, "pwyw_invited", path=BOOK, evidence="msg 3", text="again?"), "a second ask is refused")
+ok(KB.fee_link(d1, 5, "EUR", path=BOOK, checkout=fake_checkout).get("ok") is False, "no link before they chose")
+ok("below" in KB.step(d1, "pwyw_chosen", path=BOOK, evidence="m", words="0,50", amount=0.5, currency="EUR"), "under 1 EUR refused")
+ok("owner looks first" in KB.step(d1, "pwyw_chosen", path=BOOK, evidence="m", words="500", amount=500, currency="EUR"), "over cap -> owner")
+ok(KB.step(d1, "pwyw_chosen", path=BOOK, evidence="msg 4", words="je vous donne 7 euros", amount=7, currency="EUR") == "",
+   "their amount recorded with their words")
+D = KB.load(BOOK)["deals"][d1]
+ok(D["steps"]["fee_agreed"]["basis"] == "pwyw" and D["steps"]["fee_agreed"]["amount"] == 7, "their amount is the agreed fee")
+ok(KB.fee_link(d1, 9, "EUR", path=BOOK, checkout=fake_checkout).get("ok") is False, "link must be exactly their amount")
+r = KB.fee_link(d1, 7, "EUR", path=BOOK, checkout=fake_checkout)
+ok(r.get("ok") and links[-1] == ("deal:" + d1, 7.0, "eur"), "link for 7 EUR, own ref, no floor check")
+ok(KB.board(BOOK)[0].get("pay_what_you_want") == "chosen", "board shows the state")
+# pending / failed -> nothing
+pend = [{"mission": "deal:" + d1, "status": "pending", "gross": 7.0, "tax": 0, "after_fees": 6.5, "currency": "eur"},
+        {"mission": "deal:" + d1, "status": "failed", "gross": 7.0, "tax": 0, "currency": "eur"}]
+ok(KB.reconcile_own_fees(BOOK, payments=pend) == [], "pending / failed payment is not money")
+ok(KB.load(BOOK)["deals"][d1]["status"] != "completed", "deal not completed on pending money")
+paid = pend + [{"mission": "deal:" + d1, "status": "paid", "gross": 7.0, "tax": 1.17, "after_fees": 5.2, "currency": "eur"}]
+ok(KB.reconcile_own_fees(BOOK, payments=paid) == [(d1, "paid")], "Whop-confirmed payment settles")
+ok(KB.reconcile_own_fees(BOOK, payments=paid) == [], "duplicate event / second reconcile does nothing")
+D = KB.load(BOOK)["deals"][d1]
+ok(D["status"] == "completed" and D["pwyw"] == "paid" and len(D["steps"]["settlements"]) == 1, "completed once")
+ok(abs(D["steps"]["settled"]["amount"] - 5.83) < 0.01, "revenue excludes tax (voluntary money is still taxed)")
+ok(abs(D["steps"]["settled"]["fees"] - 0.63) < 0.01, "payment fees recorded")
+_c = KB.contribution(D, payments=paid, costs=[], acq=0)
+ok(abs(_c["revenue_eur"] - 5.83) < 0.01 and abs(_c["costs"]["payment_fee"] - 0.63) < 0.01, "revenue counted once, fees as cost")
+ok("already paid" in KB.step(d1, "pwyw_chosen", path=BOOK, evidence="m", words="10", amount=10, currency="EUR") or
+   "completed" in KB.step(d1, "pwyw_chosen", path=BOOK, evidence="m", words="10", amount=10, currency="EUR"), "no change after payment")
+refd = [dict(paid[-1], refunded=7.0)]
+ok(KB.reconcile_own_fees(BOOK, payments=refd) == [(d1, "refunded")], "refund reverses")
+ok(KB.reconcile_own_fees(BOOK, payments=refd) == [], "refund booked once")
+ok(KB.load(BOOK)["deals"][d1]["pwyw"] == "refunded", "state refunded")
+
+# --- zero: thanked, closed, no link -----------------------------------------------------------------------------------
+d2 = new_deal("https://example.test/ad/2")
+for st, ev in (("provider_confirmed", {"evidence": "p", "what": "ok"}), ("buyer_agreed", {"evidence": "b"}),
+               ("referred", {"evidence": "intro"}), ("pwyw_invited", {"evidence": "i", "text": "libre"})):
+    assert KB.step(d2, st, path=BOOK, **ev) == "", st
+ok(KB.step(d2, "pwyw_chosen", path=BOOK, evidence="m", words="merci, rien pour l'instant", amount=0, currency="EUR") == "", "zero accepted")
+D2 = KB.load(BOOK)["deals"][d2]
+ok(D2["status"] == "completed" and D2["pwyw"] == "zero" and "fee_agreed" not in D2["steps"], "zero closes, no fee")
+n = len(links)
+ok(KB.fee_link(d2, 1, "EUR", path=BOOK, checkout=fake_checkout).get("ok") is False and len(links) == n, "zero -> no link ever")
+ok(KB.contribution(D2, payments=[], costs=[], acq=0)["revenue_eur"] == 0, "zero brings no revenue")
+
+# --- a fixed fee already agreed -> no PWYW on top; referral commission -> no PWYW ------------------------------------
+KB.FLOOR = lambda eur, svc: (True, 3.99)
+d3 = new_deal("https://example.test/ad/3")
+for st, ev in (("provider_confirmed", {"evidence": "p", "what": "ok"}), ("buyer_agreed", {"evidence": "b"}),
+               ("fee_agreed", {"evidence": "f", "amount": 9.99, "currency": "EUR", "basis": "on_result"}),
+               ("referred", {"evidence": "intro"})):
+    assert KB.step(d3, st, path=BOOK, **ev) == "", st
+ok("already agreed" in KB.step(d3, "pwyw_invited", path=BOOK, evidence="i", text="t"), "no second charge on a fixed fee")
+d4 = new_deal("https://example.test/ad/4")
+KB._mut(lambda D: D["deals"][d4].update(method="referral_commission"), BOOK)
+KB.step(d4, "provider_confirmed", path=BOOK, evidence="p", what="ok")
+ok( "only for your own fee" in KB.step(d4, "pwyw_invited", path=BOOK, evidence="i", text="t"), "PWYW only on his own fee")
+
+# --- no debt: client money only from a verified, prepaid, unrefunded budget -----------------------------------------
+import kino_missions as KMi
+KSp.STORE = os.path.join(T, "spend.json")
+KSp.OFF = os.path.join(T, "spend_off")
+M = {"m-paid": {"paid": True, "budget_eur": 40.0, "status": "open"}, "m-pend": {"paid": False, "budget_eur": 40.0},
+     "m-ref": {"paid": True, "budget_eur": 40.0, "status": "refunded"}}
+_g = KMi.get
+KMi.get = lambda mid: M.get(mid)
+try:
+    ok(KSp._check(10, "client_job", "the cleaner's first visit", "m-pend")[0] is False, "pending money is never funds")
+    ok(KSp._check(10, "client_job", "the cleaner's first visit", "m-ref")[0] is False, "refunded money is never funds")
+    ok(KSp._check(10, "client_job", "the cleaner's first visit", "m-paid")[0] is True, "verified prepaid budget can be spent")
+    ok(KSp._check(45, "client_job", "price went up to 45", "m-paid")[0] is False, "over the accepted budget (price change) -> stop")
+    ok(KSp._check(10, "client_job", "x", "nope")[0] is False, "no mission -> nothing")
+finally:
+    KMi.get = _g
+print("ALL OK" if not fails else "FAILED %d" % len(fails))

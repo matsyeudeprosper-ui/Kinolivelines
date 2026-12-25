@@ -89,6 +89,9 @@ def job_left(mission):
         return None, "no such client job (mission id)"
     if not m.get("paid"):
         return None, "the client has not paid this job yet"
+    # 2026-12-25 (owner: strict no debt): money that is pending, promised, refunded or disputed is never available funds
+    if str(m.get("status") or "").lower() in ("refunded", "disputed", "cancelled", "canceled", "void") or m.get("refunded"):
+        return None, "this job's payment was refunded, disputed or cancelled - no funds to spend"
     _d = _j()
     spent = sum(x["eur"] for x in (_d.get("spends") or []) + _live_holds(_d) if x.get("kind") == "client_job" and x.get("mission") == mission)
     return round(float(m.get("budget_eur") or 0) - spent, 2), m

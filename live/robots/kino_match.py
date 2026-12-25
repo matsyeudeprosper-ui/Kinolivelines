@@ -2959,6 +2959,7 @@ def track(now, path=None, opps=None, deals=None, met=None, leads=None):
     if path is None:
         try:                  # 12-23 b (owner pt 4): providers' success fees - Whop's confirmation settles the deal
             __import__("kino_brokerage").reconcile_provider_fees()
+            __import__("kino_brokerage").reconcile_own_fees()      # 12-25: his own fee / pay-what-you-want, Whop-confirmed
             deals = __import__("kino_brokerage").load()["deals"]
         except Exception as e:
             _log("provider fees: %s" % str(e)[:150])
