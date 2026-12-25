@@ -262,6 +262,23 @@ def sweep():
     return n[0]
 
 
+# 12-25 (acceptance gaps, point 3): the same post was tried 61 times in a day and 92 times over 4 days - every try new words,
+# so a new op, each refused by the same rule. A place that refused his reply PLACE_CAP times in PLACE_WINDOW_S is left alone
+# (no new try, no review call): the rule did not change, more words will not change it.
+PLACE_CAP = 3
+PLACE_WINDOW_S = 48 * 3600
+
+
+def place_refusals(kind, url, now=None, ops=None):
+    """how many recent ops of this kind at this url ended failed (a refusal or an error answer) - read only"""
+    if not url:
+        return 0
+    now = now or time.time()
+    ops = _load()["ops"] if ops is None else ops
+    return sum(1 for o in ops.values() if o.get("kind") == kind and o.get("state") == "failed"
+               and str((o.get("params") or {}).get("url") or "") == str(url) and (o.get("t") or 0) >= now - PLACE_WINDOW_S)
+
+
 def open_for(mission):
     """ops of a mission that are not settled (in progress / uncertain) - shown to the sitting"""
     m = str(mission or "")

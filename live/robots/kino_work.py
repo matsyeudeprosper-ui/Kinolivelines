@@ -2851,6 +2851,9 @@ def _act1(j, person, W=None):
         # sitting holds and to what makes it this action (place, words, image by content). Done once = never again; broken off
         # = uncertain, checked before any new try; succeeded only on the outside's own success answer, never on the attempt.
         import kino_ops as _KO
+        if _a in ("skeet", "toot") and j.get("url") and _KO.place_refusals(_a, j.get("url")) >= _KO.PLACE_CAP:
+            return ("not sent - this post already refused your reply %d times in two days (the rule, not the words). "
+                    "Leave this place; do not try it again - do something else." % _KO.place_refusals(_a, j.get("url")))
         with _KO.Op(_a, _ledger_params(_a, j), checked=str(j.get("checked") or "")) as _op:
             if _op.refused:
                 return "NOT DONE AGAIN - " + _op.refused if (_KO.get(_op.oid) or {}).get("state") == "succeeded" else "not done: " + _op.refused

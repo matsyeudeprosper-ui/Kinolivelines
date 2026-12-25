@@ -28,6 +28,8 @@ HOT_TARGET_S = 300                                   # owner: a HOT request cont
 HOT_FRESH = ("hot", "warm", "warm_ext")              # kino_match.is_hot's own freshness classes
 # 2026-12-25 14:05 UTC: the restart that put increments 1-3 live - the "fresh cohort" is measured from here
 COHORT_SINCE = 1798207500.0
+# 2026-12-25 15:21 UTC: the restart that put every global-matchmaking module live (geo, radius, HOT, payelig, hunt)
+COHORT_ALL_LIVE = 1798212060.0
 # which commercial stage a cost line belongs to: by its job first (a mission = delivery, an agenda = outreach), else by the
 # engine that wrote it. Anything else is not commercial (member talk, inner life...) and is shown as one "other" line.
 JOB_STAGE = (("agenda:", "outreach + conversation"), ("com:", "acquisition (commercial machine)"))
@@ -67,9 +69,29 @@ def _keys(u):
 
 
 # ------------------------------------------------------------------------------------------------------------- latency
-def hot_latency(match, leads, now, days=DAYS, since=None):
-    """HOT demand requests found in the window (or since `since`) -> per-stage durations. A stage with no case is n=0."""
+def _reviews():
+    """address -> [(asked, decided or None, decision)] from the outside-message review (kino_review), oldest first"""
+    out = collections.defaultdict(list)
+    try:
+        import kino_review as KRv
+        for v in (KRv._load().get("items") or {}).values():
+            a = str(v.get("to") or "").lower()
+            if a and _f(v.get("t")):
+                d = v.get("decision") or {}
+                out[a].append((_f(v.get("t")), _f(d.get("at")), str(d.get("action") or v.get("state") or "")))
+    except Exception:
+        pass
+    for a in out:
+        out[a].sort()
+    return out
+
+
+def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
+    """HOT demand requests found in the window (or since `since`) -> per-stage durations. A stage with no case is n=0.
+    12-25 (acceptance gaps): denominators found -> eligible (not ruled out before a letter) -> contactable (a permitted door
+    was offered) -> sent (accepted by the channel), and the door + review stages split out of matched -> sent."""
     since = max(now - days * 86400, since or 0)
+    reviews = _reviews() if reviews is None else reviews
     lk = {}
     for u, l in (leads or {}).items():
         for k in _keys(u):
@@ -78,8 +100,11 @@ def hot_latency(match, leads, now, days=DAYS, since=None):
     for m in (match.get("matches") or {}).values():
         mby[m.get("demand")].append(m)
     st = {k: [] for k in ("found_to_assessed_s", "assessed_to_matching_s", "matching_to_matched_s",
-                          "matched_to_door_offered_s", "door_offered_to_sent_s", "found_to_sent_s")}
+                          "matched_to_door_offered_s", "door_offered_to_sent_s", "found_to_sent_s",
+                          "matched_to_door_checked_s", "door_checked_to_offered_s", "offered_to_review_asked_s",
+                          "review_asked_to_decided_s", "review_decided_to_sent_s", "matched_to_channel_accepted_s")}
     n, sent_n, within, waiting = 0, 0, 0, collections.Counter()
+    eligible, contactable = 0, 0
     for p in (match.get("profiles") or {}).values():
         if p.get("side") != "demand" or str(p.get("fresh") or "") not in HOT_FRESH:
             continue
@@ -91,7 +116,9 @@ def hot_latency(match, leads, now, days=DAYS, since=None):
         assessed = _f(l.get("klass_t"))
         first = _f(p.get("first"))
         ms = mby.get(p.get("id")) or []
-        matched = _f(p.get("matched_at")) or min((_f(m.get("found")) for m in ms if _f(m.get("found"))), default=None)
+        # 12-25: the profile's matched_at is re-stamped at every later re-match (it came AFTER the send in 7 of 7 sent cases),
+        # so the first match is the earliest of all its stamps
+        matched = min([x for x in [_f(p.get("matched_at"))] + [_f(m.get("found")) for m in ms] if x], default=None)
         offered = min((_f(m.get("offered")) for m in ms if _f(m.get("offered"))), default=None)
         sent = min((_f(m.get("sent")) for m in ms if _f(m.get("sent"))), default=None)
         st["found_to_assessed_s"].append(_d(found, assessed))
@@ -100,6 +127,21 @@ def hot_latency(match, leads, now, days=DAYS, since=None):
         st["matched_to_door_offered_s"].append(_d(matched, offered))
         st["door_offered_to_sent_s"].append(_d(offered, sent))
         st["found_to_sent_s"].append(_d(found, sent))
+        st["matched_to_channel_accepted_s"].append(_d(matched, sent))
+        # the door stage: the match whose door was offered first (its own checked time = door verified)
+        mo = min((m for m in ms if _f(m.get("offered"))), key=lambda m: _f(m.get("offered")), default=None)
+        if mo:
+            chk = _f(mo.get("checked"))
+            st["matched_to_door_checked_s"].append(_d(matched, chk))
+            st["door_checked_to_offered_s"].append(_d(chk, offered))
+            rv = next((r for r in reviews.get(str(mo.get("contact") or "").lower(), []) if r[0] >= offered - 5), None)
+            if rv:
+                st["offered_to_review_asked_s"].append(_d(offered, rv[0]))
+                st["review_asked_to_decided_s"].append(_d(rv[0], rv[1]))
+                st["review_decided_to_sent_s"].append(_d(rv[1], sent))
+        closed_before = p.get("closed") and not sent
+        eligible += 0 if closed_before else 1
+        contactable += 1 if offered else 0
         if sent:
             sent_n += 1
             within += 1 if sent - found <= HOT_TARGET_S else 0
@@ -109,10 +151,15 @@ def hot_latency(match, leads, now, days=DAYS, since=None):
                 else "no permitted door / offer" if not offered else "offer not sent"
             waiting[stage] += 1
     stages = {k: _med(v) for k, v in st.items()}
-    part = {k: v for k, v in stages.items() if k != "found_to_sent_s" and v["median_s"] is not None}
+    MAIN = ("found_to_assessed_s", "assessed_to_matching_s", "matching_to_matched_s", "matched_to_door_offered_s",
+            "door_offered_to_sent_s")
+    part = {k: v for k, v in stages.items() if k in MAIN and v["median_s"] is not None}
     slow = max(part.items(), key=lambda kv: kv[1]["median_s"])[0] if part else None
     tot = stages["found_to_sent_s"]
     return {"since": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(since)), "hot_requests": n, "sent": sent_n,
+            "funnel": {"found": n, "eligible": eligible, "contactable": contactable, "sent": sent_n,
+                       "means": "eligible = not ruled out/closed before a letter; contactable = a permitted door was offered; "
+                                "sent = accepted by the channel"},
             "sent_within_target": within, "target_s": HOT_TARGET_S,
             "target_met": None if tot["median_s"] is None else tot["median_s"] <= HOT_TARGET_S,
             "stages": stages, "slowest_stage": slow, "not_sent_why": dict(waiting.most_common(8)),
@@ -353,8 +400,10 @@ def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, wh
             "delivery": delivery(now, ops, match.get("outbox") or {}),
             "hot_latency": hot_latency(match, leads, now),
             "hot_latency_fresh_cohort": hot_latency(match, leads, now, since=COHORT_SINCE),
+            "hot_latency_all_live_cohort": hot_latency(match, leads, now, since=COHORT_ALL_LIVE),
             "note": "facts from his books; unique people; money per currency; zero is zero. hot_latency_fresh_cohort = HOT "
-                    "requests found after the 12-25 14:05 UTC deploy."}
+                    "requests found after the 12-25 14:05 UTC deploy; hot_latency_all_live_cohort = after the 15:21 UTC deploy of "
+                    "every global-matchmaking module."}
 
 
 def body(now=None, me="kino"):

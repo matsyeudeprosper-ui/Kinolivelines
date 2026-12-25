@@ -1,0 +1,49 @@
+"""12-25 acceptance gaps: HOT funnel denominators, door + review stages, earliest match time, per-place refusal cap.
+Synthetic only: in-memory match/leads/reviews/ops, no live store is read or written."""
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
+import kino_comreport as R
+import kino_ops as O
+ok = 0
+def chk(c, m):
+    global ok
+    if not c:
+        print("FAIL", m); sys.exit(1)
+    ok += 1
+now = 1_800_000_000.0
+f0 = now - 3600
+prof = {
+    "d1": {"id": "d1", "side": "demand", "fresh": "hot", "found": f0, "first": f0 + 2, "url": "https://x.test/1",
+           "matched_at": f0 + 3000},                         # re-stamped after the send: must not be used
+    "d2": {"id": "d2", "side": "demand", "fresh": "hot", "found": f0, "first": f0 + 2, "url": "https://x.test/2",
+           "closed": {"why": "ruled out: contact not welcome"}},
+    "d3": {"id": "d3", "side": "demand", "fresh": "warm", "found": f0, "first": f0 + 2, "url": "https://x.test/3"},
+    "d4": {"id": "d4", "side": "demand", "fresh": "cold", "found": f0, "first": f0 + 2, "url": "https://x.test/4"},
+}
+match = {"profiles": prof, "matches": {
+    "m1": {"demand": "d1", "found": f0 + 60, "checked": f0 + 100, "offered": f0 + 160, "sent": f0 + 900,
+           "contact": "Shop@Example.test"},
+    "m3": {"demand": "d3", "found": f0 + 60, "offered": f0 + 200, "contact": "b@example.test"}}}
+leads = {"https://x.test/1": {"klass_t": f0 + 1}}
+reviews = {"shop@example.test": [(f0 + 400, f0 + 700, "send")]}
+h = R.hot_latency(match, leads, now, reviews=reviews)
+chk(h["funnel"]["found"] == 3, "cold is not HOT %s" % h["funnel"])
+chk(h["funnel"]["eligible"] == 2 and h["funnel"]["contactable"] == 2 and h["funnel"]["sent"] == 1, "funnel %s" % h["funnel"])
+S = {k: v["median_s"] for k, v in h["stages"].items()}
+chk(S["matched_to_channel_accepted_s"] == 840.0, "earliest match time, not the re-stamp: %s" % S)
+chk(S["matched_to_door_checked_s"] == 40.0 and S["door_checked_to_offered_s"] == 60.0, "door stage %s" % S)
+chk(S["offered_to_review_asked_s"] == 240.0 and S["review_asked_to_decided_s"] == 300.0
+    and S["review_decided_to_sent_s"] == 200.0, "review stage %s" % S)
+chk(h["slowest_stage"] in ("door_offered_to_sent_s", "matched_to_door_offered_s", "found_to_assessed_s",
+                           "assessed_to_matching_s", "matching_to_matched_s"), "slowest from main stages only")
+chk(R.hot_latency(match, leads, now, since=f0 + 10, reviews=reviews)["funnel"]["found"] == 0, "cohort cut by since")
+# per-place refusal cap (read only over a given ops dict)
+U = "at://did:plc:test/app.bsky.feed.post/abc"
+ops = {"o%d" % i: {"kind": "skeet", "state": "failed", "t": now - 100 * i, "params": {"url": U}} for i in range(3)}
+ops["old"] = {"kind": "skeet", "state": "failed", "t": now - 3 * 86400, "params": {"url": U}}
+ops["ok"] = {"kind": "skeet", "state": "succeeded", "t": now, "params": {"url": U}}
+ops["toot"] = {"kind": "toot", "state": "failed", "t": now, "params": {"url": U}}
+chk(O.place_refusals("skeet", U, now=now, ops=ops) == 3, "3 recent failures counted, old/success/other kind not")
+chk(O.place_refusals("skeet", U, now=now, ops=ops) >= O.PLACE_CAP, "cap reached")
+chk(O.place_refusals("skeet", "", now=now, ops=ops) == 0 and O.place_refusals("toot", U, now=now, ops=ops) == 1, "no url / kind")
+print("ALL OK", ok)
