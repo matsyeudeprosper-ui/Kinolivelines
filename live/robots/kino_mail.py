@@ -595,7 +595,7 @@ def review_note(to, subject, body, why=""):
         pass
 
 
-def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=True, owner_asked_t=0.0):
+def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=True, owner_asked_t=0.0, verbatim=False):
     """he writes: to an allowed contact it goes now; to someone new it waits for the owner's yes"""
     a = email.utils.parseaddr(to)[1].lower()
     if not a or "@" not in a:
@@ -717,7 +717,9 @@ def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=Tru
                 if (KO.get(op.oid) or {}).get("state") == "succeeded":
                     return {"ok": True, "sent": True, "duplicate": True, "why": "not sent twice: this same email to %s was %s" % (a, op.refused)}
                 return {"ok": False, "why": "not sent: " + op.refused}
-            if a != OWNER_EMAIL and "/kinochat" not in str(body) and not known_person(a) and not _invited_before(a):   # 12-15: never to a member
+            # 12-24 (Freelancer API support: the owner approved an EXACT text and the chat invitation was added to it):
+            # an exact owner-approved letter (verbatim) leaves as approved - nothing appended
+            if not verbatim and a != OWNER_EMAIL and "/kinochat" not in str(body) and not known_person(a) and not _invited_before(a):   # 12-15: never to a member
                 # (12-18 owner: "this coming back over and over is necessary?" - the chat invitation goes in his FIRST mail
                 # to someone, not in every reply of the thread)
                 body = str(body).rstrip() + "\n\n" + chat_invite(a, body)
@@ -1453,18 +1455,19 @@ def _defer(a, sit, subject, body, why, seen_v=None, mid=""):
 
 
 def send(to, subject, body, why="", files=None, checked="", seen_thread=True, owner_asked_t=0.0, sit="", seen_v=None,
-         covers=None, mid=""):
+         covers=None, mid="", verbatim=False):
     """one letter from him, coordinated (see ONE VOICE above). sit = the work sitting writing it (kino_work); seen_v = the
     version of this person's state that sitting has read (None: not read yet). Other callers (a conversation that asked
     for the mail) are coordinated too: claim, record, and the prepared letters of other sittings are folded or shown."""
     a = email.utils.parseaddr(str(to or ""))[1].lower()
+    verbatim = bool(verbatim and owner_asked_t)    # only an owner-approved exact text leaves untouched
     if not a or "@" not in a or a == OWNER_EMAIL:
         return _send_one(to, subject, body, why=why, files=files, checked=checked, seen_thread=seen_thread,
-                         owner_asked_t=owner_asked_t)
+                         owner_asked_t=owner_asked_t, verbatim=verbatim)
     try:
         import kino_state as _KSs
         if _KSs.is_sink_address(a) and a not in contacts():
-            return _send_one(to, subject, body, why=why, files=files, checked=checked, seen_thread=True)
+            return _send_one(to, subject, body, why=why, files=files, checked=checked, seen_thread=True, verbatim=verbatim)
     except Exception:
         pass
     me = sit or "x:%d:%d" % (os.getpid(), threading.get_ident())
@@ -1511,7 +1514,7 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
         x = _vmut(lambda d: _intent_put(d, a, me, subject, body, "sending", why, seen_v, mid))
         try:
             r = _send_one(to, subject, body, why=why, files=files, checked=checked, seen_thread=True if sit else seen_thread,
-                          owner_asked_t=owner_asked_t)
+                          owner_asked_t=owner_asked_t, verbatim=verbatim)
         except Exception as e:
             _intent_set(x["id"], "pending", "failed before hand-over: %s" % str(e)[:120])
             raise
