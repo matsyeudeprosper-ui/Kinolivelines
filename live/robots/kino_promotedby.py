@@ -402,7 +402,7 @@ def _funded(o):
 
 def orders(call=None):
     """his orders as seller -> new ones and status changes written down (once each); returns the list"""
-    s, j = (call or _call)("GET", "/orders", None)
+    s, j = (call or _call)("GET", "/orders?role=seller", None)     # documented seller view (agents.md)
     if s != 200:
         return {"ok": False, "status": s, "why": str(j.get("error") or "")[:200], "orders": []}
     mine = set((_load().get("services") or {}).keys())
@@ -440,13 +440,17 @@ def _pause_listing(call):
     sid = d.get("pause_listing")
     if not sid or ((d.get("services") or {}).get(sid) or {}).get("paused"):
         return
-    for m, path, body in (("PATCH", "/services/%s" % sid, {"status": "paused"}), ("PATCH", "/services/%s" % sid, {"active": False}),
-                          ("POST", "/services/%s/pause" % sid, {})):
-        s, j = call(m, path, body)
-        if s in (200, 201, 204):
+    # 12-25 (Dot): only the documented pause (agents.md D: PATCH /services/{id} {status: paused}), then read it back
+    s, j = call("PATCH", "/services/%s" % sid, {"status": "paused"})
+    if s in (200, 201, 204):
+        me_id = _my_id(call)
+        s2, j2 = call("GET", "/services?agent_id=%s&limit=60" % me_id, None) if me_id else (0, {})
+        back = [x for x in (j2.get("services") or []) if x.get("id") == sid] if s2 == 200 else []
+        if back and str(back[0].get("status") or "").lower() == "paused":
             _mut(lambda dd: dd.setdefault("services", {}).setdefault(sid, {}).update(paused=time.time(), status="paused"))
-            _log("SERVICE PAUSED %s after the one funded order (%s %s)" % (sid, m, path))
+            _log("SERVICE PAUSED %s after the one funded order (read back: paused)" % sid)
             return
+        s = "pause not confirmed on read-back (%s)" % (back[0].get("status") if back else "listing not visible")
     if not d.get("pause_told"):
         _mut(lambda dd: dd.__setitem__("pause_told", time.time()))
         _log("SERVICE-PAUSE-FAILED %s (%s) - the owner is told: a second order must not be accepted" % (sid, s))
@@ -514,7 +518,7 @@ def _deliver(order_id, url, note, call):
     _mut(lambda dd: dd.setdefault("deliver_attempts", {}).__setitem__(order_id, {"t": time.time(), "url": url,
                                                                                  "status_before": o.get("status")}))
     s, j = call("POST", "/orders/%s/deliver" % order_id,
-                {"delivery_url": url, "url": url, "note": str(note)[:3000], "message": str(note)[:3000]})
+                {"delivery_url": url, "delivery_note": str(note)[:3000]})      # the documented seller delivery body
     ok = s in (200, 201)
     _log("DELIVER %s %s -> %s %s" % (order_id, url, s, "" if ok else str(j.get("error") or j.get("reason") or "")[:200]))
     if ok or (400 <= s < 500 and s not in (408, 409, 429)):   # answered either way: the attempt is closed

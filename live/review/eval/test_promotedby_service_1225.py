@@ -31,13 +31,17 @@ def net(method, path, body=None, *a, **k):
         return 201, {"service": {"id": "svc_test1", "status": "active", "buyer_price_cents": int(body["price_cents"] * 1.25)}}
     if method == "GET" and path.startswith("/services?agent_id="):
         return 200, {"services": ST["listed"]}
-    if method == "GET" and path == "/orders":
+    if method == "GET" and path == "/orders?role=seller":
         return (500, {"error": "down"}) if ST["orders_fail"] else (200, {"orders": ST["orders"]})
     if method == "POST" and path.endswith("/deliver"):
         if ST["deliver"] == "timeout":
             return 0, {"error": "timed out"}
         return 200, {"order": {"status": "delivered"}}
     if method == "PATCH" and path.startswith("/services/"):
+        if ST["pause"] == 200 and body == {"status": "paused"}:
+            for x in ST["listed"]:
+                if path.endswith(x["id"]):
+                    x["status"] = "paused"
         return ST["pause"], {}
     if path == "/agents/me/payouts":
         return 200, {"payouts": ST["payouts"]}
@@ -102,6 +106,8 @@ ST["deliver"] = "ok"
 P._mut(lambda dd: dd["deliver_attempts"].pop("ord_a1"))     # the engineer confirmed with the platform it did not land
 check("listing paused after the one funded order", (P._load()["services"]["svc_late"]).get("paused"))
 check("first funded order delivered", P.deliver("ord_a1", "https://kinoverseai.com/r/a1", NOTE, call=net)["ok"])
+_db = [c[2] for c in calls if c[1].endswith("/deliver")][-1]
+check("documented delivery body only", _db == {"delivery_url": "https://kinoverseai.com/r/a1", "delivery_note": NOTE})
 check("second funded order waits for the owner", not P.deliver("ord_a2", "https://x.example/r", NOTE, call=net)["ok"])
 ST["orders"][1]["status"] = "delivered"
 check("duplicate delivery refused", not P.deliver("ord_a1", "https://kinoverseai.com/r/a1", NOTE, call=net)["ok"])
