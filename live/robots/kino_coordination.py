@@ -658,6 +658,15 @@ def _geo_funnel():
         return {"error": str(e)[:200]}
 
 
+def _commercial_report(now=None):
+    """12-25 integrated report (kino_comreport): funnel + radar + deal stages + spend per stage + payments + HOT latency"""
+    try:
+        import kino_comreport as KR
+        return KR.build(now)
+    except Exception as e:
+        return {"error": str(e)[:200]}
+
+
 def scoreboard(leads, opps):
     """which sources lead to real results: judged -> confirmed -> reachable -> offered -> answered -> won"""
     import kino_demand as KD
@@ -1502,6 +1511,12 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
                                                                 "-> deal per geography / source / local hour, last 7 days, "
                                                                 "unknown geography kept as its own bucket.",
                                                         "funnel": _geo_funnel()},
+                 ROOT + "/state/kino-commercial-report.json": {"schema_version": 1, "written_by": ME, "updated": _iso(now),
+                                                              "note": "12-25 one commercial report, last 7 days: people "
+                                                                      "(unique, verified evidence), search funnel, Muse/Dot "
+                                                                      "radar, deal stages, AI spend per stage, money per "
+                                                                      "currency, HOT request latency per stage (5 min target).",
+                                                              "report": _commercial_report(now)},
                  PL.VERDICTS: {"schema_version": 1, "written_by": ME, "updated": _iso(now),
                                "note": "Kino's own judgement of each radar lead. Read-only for the radars.",
                                "verdicts": PL.verdicts(leads)[-500:]}}

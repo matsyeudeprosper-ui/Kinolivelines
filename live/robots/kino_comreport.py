@@ -1,0 +1,367 @@
+"""kino_comreport.py - 2026-12-25 (owner directive "complete today", ChatGPT PM: "integrated funnel/spend/quote/book/payment
+reporting" + "fresh contact latency instrumentation"). ONE read-only report over his own books, last 7 days:
+
+  people      unique people messaged / replied / booked / served / paid (kino_funnel: verified evidence only)
+  search      the search funnel per geography / source / local hour (kino_match.geo_funnel)
+  radar       Muse's and Dot's finds: judged, qualified, matched, contacted, answered (closes gap 3 of geo_funnel)
+  deals       the deal book by stage: quoted (fee/terms agreed) -> buyer agreed -> booked (verified) -> delivered ->
+              settled, pay-what-you-want states, one buyer once (closes gap 2)
+  spend       measured AI cost per commercial stage, cash vs plan estimate (closes gap 1)
+  payments    Whop production money by currency, own-fee payment states, Promotedby listing / orders
+  hot_latency each HOT request found in the window: found -> assessed -> in matching -> matched -> door verified and
+              offered -> message SENT (agenda applied after the mail server accepted it, or a teammate's logged send);
+              median / p90 / n per stage, the 5-minute target, and the slowest stage
+
+Facts only: zero shows as zero, money stays in its own currency, no names / addresses / text. Written to the Bridge as
+radar/coordination/state/kino-commercial-report.json by kino_coordination beside the geo funnel."""
+import collections
+import json
+import math
+import os
+import statistics
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REL = "state/kino-commercial-report.json"           # under the coordination ROOT (radar/coordination)
+DAYS = 7
+HOT_TARGET_S = 300                                   # owner: a HOT request contacted within 5 minutes
+HOT_FRESH = ("hot", "warm", "warm_ext")              # kino_match.is_hot's own freshness classes
+# 2026-12-25 14:05 UTC: the restart that put increments 1-3 live - the "fresh cohort" is measured from here
+COHORT_SINCE = 1798207500.0
+# which commercial stage a cost line belongs to: by its job first (a mission = delivery, an agenda = outreach), else by the
+# engine that wrote it. Anything else is not commercial (member talk, inner life...) and is shown as one "other" line.
+JOB_STAGE = (("agenda:", "outreach + conversation"), ("com:", "acquisition (commercial machine)"))
+SRC_STAGE = {"kino_demand": "search + assessment", "kino_stream": "search + assessment", "kino_jetstream": "search + assessment",
+             "kino_partner_leads": "search + assessment", "kino_match": "matching", "kino_suppliers": "matching",
+             "kino_route": "matching", "kino_dispatch": "matching", "kino_contact_find": "door finding",
+             "kino_fb": "door finding", "kino_sales": "outreach + conversation", "kino_commerce": "outreach + conversation",
+             "kino_mail": "outreach + conversation", "kino_brokerage": "deals + payments", "kino_coordination": "team coordination",
+             "kino_promotedby": "marketplaces"}
+
+
+def _f(x):
+    try:
+        v = float(x)
+        return v if v > 0 else None
+    except Exception:
+        return None
+
+
+def _d(a, b):
+    a, b = _f(a), _f(b)
+    return round(b - a, 1) if a is not None and b is not None and b >= a else None
+
+
+def _med(xs):
+    xs = sorted(x for x in xs if x is not None)
+    return {"n": len(xs), "median_s": round(statistics.median(xs), 1) if xs else None,
+            "p90_s": round(xs[max(0, math.ceil(0.9 * len(xs)) - 1)], 1) if xs else None}
+
+
+def _keys(u):
+    try:
+        import kino_speed as KS
+        return KS._keys(u)
+    except Exception:
+        return [str(u or "")]
+
+
+# ------------------------------------------------------------------------------------------------------------- latency
+def hot_latency(match, leads, now, days=DAYS, since=None):
+    """HOT demand requests found in the window (or since `since`) -> per-stage durations. A stage with no case is n=0."""
+    since = max(now - days * 86400, since or 0)
+    lk = {}
+    for u, l in (leads or {}).items():
+        for k in _keys(u):
+            lk[k] = l
+    mby = collections.defaultdict(list)
+    for m in (match.get("matches") or {}).values():
+        mby[m.get("demand")].append(m)
+    st = {k: [] for k in ("found_to_assessed_s", "assessed_to_matching_s", "matching_to_matched_s",
+                          "matched_to_door_offered_s", "door_offered_to_sent_s", "found_to_sent_s")}
+    n, sent_n, within, waiting = 0, 0, 0, collections.Counter()
+    for p in (match.get("profiles") or {}).values():
+        if p.get("side") != "demand" or str(p.get("fresh") or "") not in HOT_FRESH:
+            continue
+        found = _f(p.get("found")) or _f(p.get("first"))
+        if not found or found < since:
+            continue
+        n += 1
+        l = next((lk[k] for k in _keys(p.get("url")) if k in lk), {})
+        assessed = _f(l.get("klass_t"))
+        first = _f(p.get("first"))
+        ms = mby.get(p.get("id")) or []
+        matched = _f(p.get("matched_at")) or min((_f(m.get("found")) for m in ms if _f(m.get("found"))), default=None)
+        offered = min((_f(m.get("offered")) for m in ms if _f(m.get("offered"))), default=None)
+        sent = min((_f(m.get("sent")) for m in ms if _f(m.get("sent"))), default=None)
+        st["found_to_assessed_s"].append(_d(found, assessed))
+        st["assessed_to_matching_s"].append(_d(assessed or found, first))
+        st["matching_to_matched_s"].append(_d(first, matched))
+        st["matched_to_door_offered_s"].append(_d(matched, offered))
+        st["door_offered_to_sent_s"].append(_d(offered, sent))
+        st["found_to_sent_s"].append(_d(found, sent))
+        if sent:
+            sent_n += 1
+            within += 1 if sent - found <= HOT_TARGET_S else 0
+        else:
+            stage = ("closed: " + str((p.get("closed") or {}).get("why") or "")[:40]) if p.get("closed") else \
+                "no assessment time recorded" if not assessed else "not in matching" if not first else "not matched" if not matched \
+                else "no permitted door / offer" if not offered else "offer not sent"
+            waiting[stage] += 1
+    stages = {k: _med(v) for k, v in st.items()}
+    part = {k: v for k, v in stages.items() if k != "found_to_sent_s" and v["median_s"] is not None}
+    slow = max(part.items(), key=lambda kv: kv[1]["median_s"])[0] if part else None
+    tot = stages["found_to_sent_s"]
+    return {"since": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(since)), "hot_requests": n, "sent": sent_n,
+            "sent_within_target": within, "target_s": HOT_TARGET_S,
+            "target_met": None if tot["median_s"] is None else tot["median_s"] <= HOT_TARGET_S,
+            "stages": stages, "slowest_stage": slow, "not_sent_why": dict(waiting.most_common(8)),
+            "sent_means": "his letter left (agenda applied after the mail server accepted it) or a teammate logged the "
+                          "send - accepted by the channel, not read by the person"}
+
+
+# --------------------------------------------------------------------------------------------------------------- radar
+def radar(leads, match, opps, now, days=DAYS):
+    since = now - days * 86400
+    pk = {}
+    for p in (match.get("profiles") or {}).values():
+        for k in _keys(p.get("url")):
+            pk[k] = p
+    sent_dem = {m.get("demand") for m in (match.get("matches") or {}).values() if m.get("sent")}
+    rep_dem = {m.get("demand") for m in (match.get("matches") or {}).values() if m.get("replied")}
+    out = {}
+    for u, r in (leads or {}).items():
+        by = r.get("radar_by") or []
+        if not by or (_f(r.get("first_found") or r.get("found")) or 0) < since:
+            continue
+        p = next((pk[k] for k in _keys(u) if k in pk), None)
+        o = (opps or {}).get(r.get("opp")) or {}
+        for b in (by if isinstance(by, list) else [by]):
+            x = out.setdefault(str(b), {"found": 0, "judged": 0, "qualified": 0, "in_matching": 0, "contacted": 0,
+                                        "answered": 0, "classes": collections.Counter()})
+            x["found"] += 1
+            if r.get("klass"):
+                x["judged"] += 1
+                x["classes"][r["klass"]] += 1
+            x["qualified"] += 1 if r.get("qualified") else 0
+            x["in_matching"] += 1 if p else 0
+            c = bool(o.get("applied")) or bool(p and p.get("id") in sent_dem)
+            x["contacted"] += 1 if c else 0
+            x["answered"] += 1 if (o.get("status") in ("answered", "won", "done", "delivered", "paid")
+                                   or (p and p.get("id") in rep_dem)) else 0
+    for x in out.values():
+        x["classes"] = dict(x["classes"].most_common(8))
+    return out
+
+
+# --------------------------------------------------------------------------------------------------------------- deals
+STAGES = (("quoted", ("fee_agreed", "terms_agreed")), ("buyer_agreed", ("buyer_agreed",)),
+          ("booked_verified", ("result_verified", "converted")), ("delivered", ("delivered",)),
+          ("settled", ("settled",)), ("pwyw_invited", ("pwyw_invited",)), ("pwyw_chosen", ("pwyw_chosen",)))
+
+
+def deals(book, now, days=DAYS):
+    since = now - days * 86400
+    D = [x for x in (book or {}).values() if (_f(x.get("opened")) or 0) >= since]
+    who = lambda x: str(x.get("buyer") or x.get("buyer_email") or x.get("lead") or x.get("id"))
+    ev = lambda x, n: bool(str(((x.get("steps") or {}).get(n) or {}).get("evidence") or "").strip())
+    r = {"opened": len(D), "void": sum(1 for x in D if x.get("status") == "void"),
+         "by_status": dict(collections.Counter(str(x.get("status") or "?") for x in D)),
+         "by_mode": dict(collections.Counter(str(x.get("mode") or "?") for x in D)),
+         "unique_buyers": {}, "fees_agreed": {}}
+    live = [x for x in D if x.get("status") != "void"]
+    for name, steps in STAGES:
+        r["unique_buyers"][name] = len({who(x) for x in live if any(ev(x, s) for s in steps)})
+    for x in live:
+        s = (x.get("steps") or {}).get("fee_agreed") or {}
+        if s.get("amount") is not None:
+            c = str(s.get("currency") or "?").upper()[:3]
+            try:
+                r["fees_agreed"][c] = round(r["fees_agreed"].get(c, 0) + float(s["amount"]), 2)
+            except Exception:
+                pass
+    return r
+
+
+# --------------------------------------------------------------------------------------------------------------- spend
+def _stage_of(j):
+    job = str(j.get("job") or "")
+    for pre, name in JOB_STAGE:
+        if job.startswith(pre):
+            return name
+    if job and job[0] == "m" and len(job.split(",")[0]) == 9:
+        return "delivery (paid missions)"
+    return SRC_STAGE.get(str(j.get("src") or "").split(":")[0], "other (not commercial)")
+
+
+COSTS = os.path.join(HERE, "brain_costs.jsonl")
+_CL = {"path": None, "off": 0, "rows": []}
+
+
+def _cost_lines(since, path=None):
+    """cost lines newer than `since` with their engine (src) - kino_economy._lines drops src. Read once, then only the
+    bytes written since; the first read starts ~9 days back from the end (a line is ~200 bytes, never all 55 MB twice)."""
+    path = path or COSTS
+    size = os.path.getsize(path)
+    if _CL["path"] != path or size < _CL["off"]:
+        _CL.update(path=path, off=max(0, size - 40_000_000), rows=[])
+    with open(path, "rb") as f:
+        f.seek(_CL["off"])
+        if _CL["off"] and not _CL["rows"]:
+            f.readline()                                   # a cut first line
+        for raw in f:
+            if not raw.endswith(b"\n"):
+                break                                      # a line still being written: read it next time
+            _CL["off"] += len(raw)
+            try:
+                j = json.loads(raw)
+                _CL["rows"].append({k: j.get(k) for k in ("t", "usd", "m", "api", "src", "job")})
+            except Exception:
+                pass
+    _CL["rows"] = [r for r in _CL["rows"] if (_f(r.get("t")) or 0) >= since - 86400]
+    return [r for r in _CL["rows"] if (_f(r.get("t")) or 0) >= since]
+
+
+def spend(now, days=DAYS, lines=None):
+    if lines is None:
+        try:
+            lines = _cost_lines(now - days * 86400)
+        except Exception as e:
+            return {"error": str(e)[:160]}
+    try:
+        import kino_spend_guard as SG
+        payer = lambda j: SG.payer_of(j.get("m"), j.get("api"))
+    except Exception:
+        payer = lambda j: "plan"
+    S = {}
+    since = now - days * 86400
+    for j in lines:
+        if (_f(j.get("t")) or 0) < since:
+            continue
+        u = float(j.get("usd") or 0)
+        if not u:
+            continue
+        x = S.setdefault(_stage_of(j), {"calls": 0, "cash_usd": 0.0, "plan_estimate_usd": 0.0})
+        x["calls"] += 1
+        x["cash_usd" if payer(j) == "cash" else "plan_estimate_usd"] += u
+    for x in S.values():
+        x["cash_usd"], x["plan_estimate_usd"] = round(x["cash_usd"], 2), round(x["plan_estimate_usd"], 2)
+    com = [v for k, v in S.items() if not k.startswith("other")]
+    return {"by_stage": dict(sorted(S.items(), key=lambda kv: -(kv[1]["cash_usd"] + kv[1]["plan_estimate_usd"]))),
+            "commercial_cash_usd": round(sum(v["cash_usd"] for v in com), 2),
+            "commercial_plan_estimate_usd": round(sum(v["plan_estimate_usd"] for v in com), 2),
+            "note": "cash = paid per call (API keys); plan estimate = API price of calls made on the flat plan, not money spent"}
+
+
+# ------------------------------------------------------------------------------------------------------------ payments
+def payments(book, whop=None, promo=None):
+    if whop is None:
+        try:
+            import kino_funnel as KF
+            whop = KF.whop_money(ids=True)
+        except Exception:
+            whop = ({}, {}, 0, set())
+    real, tests, sb = whop[0], whop[1], whop[2]
+    own = collections.Counter()
+    for x in (book or {}).values():
+        for st in ((x.get("own_payments") or {}).values()):
+            own[str((st or {}).get("state") if isinstance(st, dict) else st)] += 1
+    if promo is None:
+        try:
+            import kino_promotedby as KPb
+            promo = KPb._load()
+        except Exception:
+            promo = {}
+    sv = promo.get("services") or {}
+    return {"whop_money_received": real, "whop_owner_tests_not_counted": tests, "whop_sandbox_ignored": sb,
+            "own_fee_payments_by_state": dict(own),
+            "promotedby": {"listings": {k: v.get("status") for k, v in sv.items()},
+                           "orders": len(promo.get("orders") or []) + sum(len(v.get("orders") or []) for v in sv.values()),
+                           "paid": len(promo.get("paid") or [])},
+            "rails": "Whop card links; Promotedby USDC on Base to the owner's wallet; Stripe off (owner 12-25)"}
+
+
+# ------------------------------------------------------------------------------------------------------------ delivery
+def delivery(now, ops=None, outbox=None, days=DAYS):
+    """outside actions (kino_ops ledger: persisted before the call, in_progress -> succeeded / failed / uncertain, never
+    retried blind) + team messages (kino_match outbox: stable id, exclusive Bridge file, backoff to dead after 5 tries)"""
+    if ops is None:
+        try:
+            ops = json.load(open(os.path.join(HERE, "kino_ops.json"), encoding="utf-8")).get("ops") or {}
+        except Exception:
+            ops = {}
+    if outbox is None:
+        try:
+            import kino_match as M
+            outbox = M.load().get("outbox") or {}
+        except Exception:
+            outbox = {}
+    since = now - days * 86400
+    K = {}
+    for o in ops.values():
+        if (_f(o.get("t")) or 0) >= since:
+            x = K.setdefault(str(o.get("kind") or "?"), collections.Counter())
+            x[str(o.get("state") or "?")] += 1
+    return {"outside_actions_by_kind": {k: dict(v) for k, v in sorted(K.items())},
+            "team_outbox_by_state": dict(collections.Counter(str((x or {}).get("state") or "?") for x in outbox.values())),
+            "note": "uncertain = started then broke: reconciled before any new try (no blind resend); in_progress older "
+                    "than its process = becomes uncertain at the next try"}
+
+
+# --------------------------------------------------------------------------------------------------------------- build
+def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, whop=None, promo=None, people=None, search=None,
+          ops=None):
+    now = now or time.time()
+    if match is None:
+        import kino_match as M
+        match = M.load()
+    if leads is None:
+        import kino_demand as KD
+        leads = KD._j(None).get("leads") or {}
+    if opps is None:
+        try:
+            import kino_income as KI
+            opps = json.load(open(KI.STORE, encoding="utf-8")).get("opps") or {}
+        except Exception:
+            opps = {}
+    if book is None:
+        try:
+            book = __import__("kino_brokerage").load()["deals"]
+        except Exception:
+            book = {}
+    if people is None:
+        try:
+            import kino_funnel as KF
+            F = KF.build(now)
+            people = {k: F.get(k) for k in ("messaged", "messaged_own_offer", "messaged_introduction", "replied",
+                                            "in_conversation", "quoted", "agreed", "verified_bookings", "served",
+                                            "paid_orders", "money_received")}
+        except Exception as e:
+            people = {"error": str(e)[:160]}
+    if search is None:
+        try:
+            import kino_match as M
+            g = M.geo_funnel(now=now)
+            search = {"by_geography": g.get("by_geography"), "by_source": g.get("by_source"),
+                      "by_local_hour": g.get("by_local_hour"),
+                      "markets_explored": g.get("markets_explored"), "unknown_geography_read": g.get("unknown_geography_read")}
+        except Exception as e:
+            search = {"error": str(e)[:160]}
+    return {"window_days": DAYS, "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
+            "people": people, "search": search, "radar": radar(leads, match, opps, now),
+            "deals": deals(book, now), "spend": spend(now, lines=lines), "payments": payments(book, whop, promo),
+            "delivery": delivery(now, ops, match.get("outbox") or {}),
+            "hot_latency": hot_latency(match, leads, now),
+            "hot_latency_fresh_cohort": hot_latency(match, leads, now, since=COHORT_SINCE),
+            "note": "facts from his books; unique people; money per currency; zero is zero. hot_latency_fresh_cohort = HOT "
+                    "requests found after the 12-25 14:05 UTC deploy."}
+
+
+def body(now=None, me="kino"):
+    b = build(now)
+    b.update(schema_version=1, written_by=me)
+    return b
+
+
+if __name__ == "__main__":
+    print(json.dumps(build(), ensure_ascii=False, indent=1, default=str)[:6000])
