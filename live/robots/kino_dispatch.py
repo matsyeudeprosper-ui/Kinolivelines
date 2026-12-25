@@ -449,7 +449,7 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
             k = rank_key(m, dem, P[m["supply"]], agr, _record(D, provider_key(P[m["supply"]]), now))
             try:
                 import kino_value as KV
-                vb = -round(KV.score(m, dem, P[m["supply"]], MS, book, _sreg(), now)["score"], 1)
+                vb = -round(KV.score(m, dem, P[m["supply"]], MS, book, _sreg(), now, profiles=P)["score"], 1)
             except Exception:
                 vb = -0.5
             return k[:2] + (vb,) + k[2:]

@@ -456,7 +456,8 @@ READ_SYS = (
     "\"remote\": \"yes\"|\"no\"|\"unknown\" (can it be done at a distance), \"lat\": number or null, \"lon\": number or null "
     "(the stated city's or area's centre, only when a city or area is stated), \"radius_km\": number or 0 (how far a provider "
     "says they travel, or the area a request covers; 0 = not stated), \"amount\": number or 0 (budget or price stated), "
-    "\"currency\": \"ISO code or empty\", \"urgency\": \"now\"|\"soon\"|\"flexible\"|\"unknown\", \"reliability\": \"what in the "
+    "\"amount_unit\": \"job\"|\"hour\"|\"day\"|\"item\"|\"month\"|\"other\"|\"\" (what that amount is for; empty "
+    "when no amount), \"currency\": \"ISO code or empty\", \"urgency\": \"now\"|\"soon\"|\"flexible\"|\"unknown\", \"reliability\": \"what in the "
     "post shows they are real and good (reviews, portfolio, years, business page) or empty\", \"contact_ok\": true|false "
     "(the post itself invites people to get in touch - asks for offers, says DM / write / book), \"privacy\": \"ok\"|\"refuse\" "
     + PRIVACY_RULE + ", \"privacy_why\": \"one line\", \"why\": \"one line\"}]}. "
@@ -673,8 +674,8 @@ def read_round(now, ask=None, path=None):
                 if not x or not o:
                     continue
                 sd = x.get("side") if x.get("side") in ("demand", "supply") else "none"
-                o["read"] = {k: x.get(k) for k in ("service", "sector", "city", "region", "remote", "amount", "currency",
-                                                   "urgency", "reliability", "contact_ok", "why")}
+                o["read"] = {k: x.get(k) for k in ("service", "sector", "city", "region", "remote", "amount", "amount_unit",
+                                                   "currency", "urgency", "reliability", "contact_ok", "why")}
                 o["read"]["country"] = str(x.get("country") or "").upper()[:2]
                 for _k in ("lat", "lon", "radius_km"):         # 12-25 b: the local radius (kino_geo.km)
                     try:
@@ -1266,7 +1267,9 @@ MATCH_SYS = (
     "proposed openly and agreed in writing before anything. If nobody fits, say what kind of counterpart is missing and where "
     "it could be found. %s Answer JSON only: {\"matches\": [{\"id\": \"...\", \"fit\": \"strong\"|\"good\", \"why\": \"one "
     "line\", \"capability\": \"what shows they do this exact work\", \"place_ok\": \"what shows the place works\", "
-    "\"availability\": \"what shows they can take it, or empty\", \"experience\": \"reviews, years, portfolio, or empty\"}], \"approach\": \"customer\"|\"provider\"|\"both\"|\"none\", \"earn\": \"how and roughly how much, one line\", "
+    "\"availability\": \"what shows they can take it, or empty\", \"avail\": \"confirmed_for_request\" (their own words show "
+    "they can take THIS request: its date, size or scope) | \"open_now\" (open for work now, nothing about this date or scope) | "
+    "\"not_available\" (closed, full, away, not for this date) | \"unknown\", \"experience\": \"reviews, years, portfolio, or empty\"}], \"approach\": \"customer\"|\"provider\"|\"both\"|\"none\", \"earn\": \"how and roughly how much, one line\", "
     "\"missing\": \"what counterpart to look for and where, if none fits, else empty\"}")
 
 
@@ -1423,8 +1426,11 @@ def match_round(now, ask=None, path=None):
                 if k in dd["matches"]:
                     continue
                 dd["matches"][k] = {"id": k, "demand": dem, "supply": sup, "fit": m["fit"], "why": str(m.get("why") or "")[:300],
-                                    "evidence": {x: str(m.get(x) or "")[:200] for x in ("capability", "place_ok", "availability",
-                                                                                         "experience")},
+                                    "evidence": dict({x: str(m.get(x) or "")[:200] for x in ("capability", "place_ok", "availability",
+                                                                                              "experience")},
+                                                     avail=m.get("avail") if m.get("avail") in (
+                                                         "confirmed_for_request", "open_now", "not_available") else "unknown"),
+                                    "avail_t": now,
                                     "approach": res.get("approach") or "", "earn": str(res.get("earn") or "")[:300],
                                     "sector": ((o or {}).get("read") or {}).get("sector") or "", "found": now,
                                     "from": p["side"], "fresh": p.get("fresh") or ""}
@@ -1875,10 +1881,14 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
     vals = {}
     for m in cand:
         try:
-            vals[m["id"]] = KV.score(m, P[m["demand"]], P[m["supply"]], d["matches"], leads, sup_reg, now)
+            vals[m["id"]] = KV.score(m, P[m["demand"]], P[m["supply"]], d["matches"], leads, sup_reg, now,
+                                     profiles=P, deals=deals)
         except Exception as e:
-            _log("VALUE %s failed: %s" % (m["id"], str(e)[:120]))
-    cand.sort(key=lambda m: (heads.get(m["demand"]) != m["id"], m["fit"] != "strong",
+            # 12-25 eve (Dot): fail closed - a pair whose value cannot be checked waits, it is never sent past the gate
+            vals[m["id"]] = {"error": "%s: %s" % (type(e).__name__, str(e)[:100])}
+            _log("VALUE %s failed (deferred): %s" % (m["id"], vals[m["id"]]["error"]))
+    # 12-25 eve (Dot): an eligible urgent request keeps its place ahead of value - value orders within the same urgency
+    cand.sort(key=lambda m: (heads.get(m["demand"]) != m["id"], m["fit"] != "strong", not is_hot(P[m["demand"]], now),
                              -round(float((vals.get(m["id"]) or {}).get("score") or 0.5), 1),
                              FRESH_RANK.get(P[m["demand"]].get("fresh") or "", 3), -m["found"]))
     done, upd, taken, attach, need_ctx = [], {}, set(), [], []
@@ -1913,8 +1923,13 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
             upd[m["id"]] = {"skip": bad[0], "skip_final": bad[1], "checked": now}
             continue
         val = vals.get(m["id"])
+        if not val or val.get("error"):
+            upd[m["id"]] = {"skip": "added value: value check could not run - waits until it can (%s)" % (
+                (val or {}).get("error") or "no score"), "skip_final": False, "checked": now}
+            continue
         if val:
             vrec = {"score": val["score"], "discovery": val["discovery"], "concrete": val["concrete"], "nodata": val["nodata"],
+                    "research": val.get("research") or [],
                     "parts": {k: x["v"] for k, x in val["parts"].items()}, "t": now}
             if (m.get("value") or {}).get("score") != val["score"] or (m.get("value") or {}).get("park") != val["park"]:
                 _log("VALUE %s %s" % (m["id"], KV.line(val)))

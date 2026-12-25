@@ -36,6 +36,12 @@ NO_VALUE = "they can already reach each other; nothing extra to offer yet"
 COST_EUR = 0.05            # what one introduction costs him in model calls (spend guard: ~0.003 USD a call, ~15 calls)
 FEE_FULL_EUR = 10.0        # a net fee this size or more = full marks on profit
 CANCELLED = ("lead_skip", "dropped", "expired", "lead_stale", "declined", "gone", "rejected", "cancelled")
+# 12-25 eve (Dot review of 6fd494a0): availability counts only as TYPED evidence his matching gave for this request
+# (MATCH_SYS "avail"), or a provider's own confirmation on the deal, and only while it is fresh. Free text never unlocks.
+AVAIL = {"confirmed_for_request": 0.85, "open_now": 0.6, "not_available": 0.05}
+AVAIL_FRESH_S = 48 * 3600          # his matching's reading of their availability, this old at most
+CONFIRM_FRESH_S = 7 * 86400        # a provider's own confirmation on the deal
+FX_FRESH_S = 14 * 86400            # a cached exchange rate this old at most (kino_treasury's cache, never a network call)
 
 
 def _u(x):
@@ -109,14 +115,68 @@ def _num(x):
         return 0.0
 
 
-def _fee_eur(dem):
-    """his fee for this route, from the structured route price ('3.99 EUR'); None when not known"""
+def _fx_cached(cur):
+    """-> units of cur per 1 EUR from kino_treasury's stored rates (fresh only), None if not stored. Never a network call."""
+    cur = str(cur or "").upper()
+    if cur == "EUR":
+        return 1.0
+    try:
+        import kino_treasury as KT
+        e = (KT._j().get("fx") or {}).get(cur) or {}
+        if e.get("r") and time.time() - float(e.get("t") or 0) < FX_FRESH_S:
+            return float(e["r"])
+    except Exception:
+        pass
+    return None
+
+
+def _fee_eur(dem, fx=None):
+    """his fee for this route in EUR, from the structured route price ('3.99 EUR', '5 USD'): -> (eur or None, why).
+    The currency is the one written; another currency is converted at a stored rate, or it is 'no data' - never read as EUR."""
     pr = str(((dem or {}).get("route") or {}).get("price") or "")
-    m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*(EUR|USD|GBP)?\s*$", pr, re.I)   # a number field, not meaning
-    return float(m.group(1).replace(",", ".")) if m else None
+    m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*([A-Za-z]{3})?\s*$", pr)   # a number field + ISO code, not meaning
+    if not m:
+        return None, "no fee set for this route"
+    amt, cur = float(m.group(1).replace(",", ".")), (m.group(2) or "").upper()
+    if not cur:
+        return None, "fee %s has no currency" % amt
+    r = (fx or _fx_cached)(cur)
+    if not r:
+        return None, "fee %s %s: no stored rate to EUR" % (amt, cur)
+    return amt / r, "own fee %s %s" % (amt, cur)
 
 
-def score(m, dem, sup, matches=None, leads=None, sup_reg=None, now=None, fee_blocked=None, pay_state=None):
+def _sides_meet(dem, sup, sup_reg):
+    dc, _, _ = sides(dem, sup_reg)
+    sc, _, _ = sides(sup, sup_reg)
+    return bool(dc & sc)
+
+
+def avail_of(m, deals=None, now=None):
+    """-> (state, value or None, why). state: confirmed (provider said yes on the deal) | confirmed_for_request | open_now |
+    not_available | stale | unknown. Only typed fields: his matching's 'avail' verdict and the deal's provider_confirmed step."""
+    now = now or time.time()
+    m = m or {}
+    dl = (deals or {}).get(m.get("deal") or "") or {}
+    conf = (dl.get("steps") or {}).get("provider_confirmed") or {}
+    ct = float(conf.get("t") or conf.get("at") or 0) if isinstance(conf, dict) else 0.0
+    if conf and ct and now - ct < CONFIRM_FRESH_S:
+        return "confirmed", 0.95, "the provider confirmed it on the deal %.0f h ago" % ((now - ct) / 3600)
+    if conf and ct:
+        return "stale", None, "the provider's confirmation is %.0f days old - ask again" % ((now - ct) / 86400)
+    st = str((m.get("evidence") or {}).get("avail") or "")
+    if st not in AVAIL:
+        return "unknown", None, "nothing typed shows they can take it"
+    if st == "not_available":
+        return st, AVAIL[st], "his matching read them as not available"
+    age = now - float(m.get("avail_t") or m.get("found") or 0)
+    if age > AVAIL_FRESH_S:
+        return "stale", None, "%s read %.0f h ago - not fresh" % (st, age / 3600)
+    return st, AVAIL[st], "%s (read %.0f h ago)" % (st, age / 3600)
+
+
+def score(m, dem, sup, matches=None, leads=None, sup_reg=None, now=None, fee_blocked=None, pay_state=None, profiles=None,
+          deals=None, fx=None):
     """-> {"score", "parts": {name: {"v", "ev", "prior"}}, "discovery": kind, "concrete": [what he adds],
            "park": reason or "", "nodata": [parts with nothing on disk]}"""
     now = now or time.time()
@@ -164,11 +224,14 @@ def score(m, dem, sup, matches=None, leads=None, sup_reg=None, now=None, fee_blo
 
     # price
     budget, price = _num(dr.get("amount")), _num(sr.get("amount"))
-    same_cur = (dr.get("currency") or "") == (sr.get("currency") or "")
-    if budget and price and same_cur:
-        put("price", 0.9 if price <= budget else 0.2, "provider %s vs budget %s %s" % (price, budget, dr.get("currency")))
+    dcur, scur = str(dr.get("currency") or "").upper(), str(sr.get("currency") or "").upper()
+    dun, sun = str(dr.get("amount_unit") or ""), str(sr.get("amount_unit") or "")
+    if budget and price and dcur and dcur == scur and dun and dun == sun and dun != "other":
+        put("price", 0.9 if price <= budget else 0.2, "provider %s vs budget %s %s %s" % (price, budget, dcur, dun))
     else:
-        put("price", PRIOR["price"], "no data -> prior: both prices not known", True)
+        put("price", PRIOR["price"], "no data -> prior: not comparable (%s)" % (
+            "a price missing" if not (budget and price) else "currency %s/%s" % (dcur or "?", scur or "?")
+            if not (dcur and dcur == scur) else "unit %s/%s" % (dun or "?", sun or "?")), True)
 
     # urgency
     ur = str(dr.get("urgency") or "")
@@ -178,24 +241,41 @@ def score(m, dem, sup, matches=None, leads=None, sup_reg=None, now=None, fee_blo
         put("urgency", PRIOR["urgency"], "no data -> prior: urgency unknown", True)
 
     # availability
-    av = str(ev.get("availability") or "").strip()
-    if av:
-        put("availability", 0.85, "shown: " + av)
-    elif "availability" in [str(x) for x in ((sup_reg or {}).get(_u(sup.get("url")).split(":", 1)[-1]) or {}).get("unknown") or []]:
-        put("availability", 0.25, "provider's availability recorded as unknown")
+    ast_, av_v, av_why = avail_of(m, deals, now)
+    research = []
+    if av_v is not None:
+        put("availability", av_v, av_why)
     else:
-        put("availability", PRIOR["availability"], "no data -> prior: nothing shows it", True)
+        put("availability", PRIOR["availability"], "no data -> prior: " + av_why, True)
+        research.append("verify the provider's availability for this exact request (%s)" % av_why)
 
     # alternatives: other providers he holds for this request
-    alts = set()
+    # 12-25 eve (Dot): only USABLE alternatives count - an open match, not blocked, from a source independent of the
+    # customer's own community, with a provider whose eligibility is on record and whose availability is not ruled out
+    alts, seen_alt = set(), 0
     for o in (matches or {}).values():
-        if o.get("demand") == m.get("demand") and o.get("supply") != m.get("supply") and not o.get("cancelled") \
-                and o.get("fit") in ("strong", "good") and not o.get("skip_final"):
-            alts.add(o.get("supply"))
-    if matches is not None:
-        put("alternatives", min(1.0, 0.3 + 0.35 * len(alts)), "%d other provider(s) for this request" % len(alts))
+        if o.get("demand") != m.get("demand") or o.get("supply") == m.get("supply"):
+            continue
+        seen_alt += 1
+        if o.get("cancelled") or o.get("skip_final") or o.get("fit") not in ("strong", "good"):
+            continue
+        if o.get("skip") and not str(o.get("skip")).startswith("added value"):
+            continue                                       # not eligible / waiting for a check: not usable yet
+        ap = (profiles or {}).get(o.get("supply")) if profiles is not None else None
+        if not ap or ap.get("privacy") != "ok" or ap.get("state") not in (None, "open"):
+            continue
+        if not (ap.get("verified") or ap.get("consented")):
+            continue                                       # eligibility not verified at their own pages / no written yes
+        if _sides_meet(dem, ap, sup_reg):
+            continue                                       # from the customer's own community: nothing they cannot see
+        a_st, _, _ = avail_of(o, deals, now)
+        if a_st in ("not_available", "stale"):
+            continue
+        alts.add(o.get("supply"))
+    if matches is not None and profiles is not None:
+        put("alternatives", min(1.0, 0.3 + 0.35 * len(alts)), "%d usable other provider(s) of %d" % (len(alts), seen_alt))
     else:
-        put("alternatives", PRIOR["alternatives"], "no data -> prior", True)
+        put("alternatives", PRIOR["alternatives"], "no data -> prior: providers not given to check", True)
 
     # reliability
     r, bits = 0.25, []
@@ -232,34 +312,38 @@ def score(m, dem, sup, matches=None, leads=None, sup_reg=None, now=None, fee_blo
             pay_state = KP.eligible(dr.get("country") or "")[0]
         except Exception:
             pay_state = None
-    if budget:
+    if pay_state is False:                 # 12-25 eve (Dot): a stated budget never overrides a blocked payer
+        put("pay", 0.05, "this country cannot pay on his rail")
+    elif budget:
         put("pay", 0.9, "budget stated: %s %s" % (budget, dr.get("currency") or ""))
     elif pay_state is True:
         put("pay", 0.65, "country passes the payment rail's country check (not proof the card works)")
-    elif pay_state is False:
-        put("pay", 0.05, "this country cannot pay on his rail")
     else:
         put("pay", PRIOR["pay"], "no data -> prior: payer country unknown", True)
 
     # profit
-    fee = _fee_eur(dem)
+    fee, fwhy = _fee_eur(dem, fx)
     if fee_blocked:
         put("profit", 0.0, "no fee may be asked: " + str(fee_blocked)[:100])
+    elif pay_state is False:
+        put("profit", 0.0, "no fee can be paid from this country on his rail")
     elif fee is not None:
-        put("profit", (fee - COST_EUR) / FEE_FULL_EUR, "own fee %.2f, cost ~%.2f" % (fee, COST_EUR))
+        put("profit", (fee - COST_EUR) / FEE_FULL_EUR, "%s = %.2f EUR, cost ~%.2f EUR" % (fwhy, fee, COST_EUR))
     else:
-        put("profit", PRIOR["profit"], "no data -> prior: no fee set for this route", True)
+        put("profit", PRIOR["profit"], "no data -> prior: " + fwhy, True)
 
     s = sum(WEIGHTS[k] * P[k]["v"] for k in WEIGHTS)
     concrete = []
-    if not P["availability"]["prior"] and P["availability"]["v"] >= 0.8:
-        concrete.append("availability shown")
+    if ast_ in ("confirmed", "confirmed_for_request"):
+        concrete.append("availability %s" % ("confirmed by the provider" if ast_ == "confirmed" else "shown for this request"))
     if alts:
         concrete.append("%d alternative provider(s)" % len(alts))
     if ur in ("now", "soon") and P["resolution"]["v"] >= 0.85 and P["time_saved"]["v"] >= 0.6:
         concrete.append("urgent, verified still open, nobody answered")
     if not P["price"]["prior"] and P["price"]["v"] >= 0.9:
         concrete.append("price within budget")
+    if P["price"]["prior"]:
+        research.append("compare prices in the same currency and unit")
     park = ""
     if kind == "same_community" and not concrete:
         park = NO_VALUE
@@ -267,7 +351,7 @@ def score(m, dem, sup, matches=None, leads=None, sup_reg=None, now=None, fee_blo
         park = "nothing worth offering yet (added value %.2f): %s" % (s, ", ".join(
             k for k in sorted(P, key=lambda k: P[k]["v"])[:3]))
     return {"score": round(s, 3), "parts": P, "discovery": kind or "unknown", "concrete": concrete, "park": park,
-            "nodata": [k for k in WEIGHTS if P[k]["prior"]]}
+            "nodata": [k for k in WEIGHTS if P[k]["prior"]], "research": research[:3]}
 
 
 def line(v):
