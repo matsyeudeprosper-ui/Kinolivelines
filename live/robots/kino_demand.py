@@ -626,7 +626,7 @@ def plan_queries(now=None, brain=None, store=None, force=False):
     if not force and P.get("q") and now - float(P.get("t") or 0) < PLAN_EVERY_S:
         return P["q"]
     n_lo, n_hi = 60, 100
-    res = (brain or _ask)(PLAN_SYS % (_catalogue(), time.strftime("%H:%M", time.gmtime(now)), market_lines(d), n_lo, n_hi),
+    res = (brain or _ask)(PLAN_SYS % (_catalogue(), time.strftime("%H:%M", time.gmtime(now)) + awake_line(now), market_lines(d), n_lo, n_hi),
                           "Write the plan now.", "sonnet")
     items = _clean_plan(res)
     if len(items) < 10:
@@ -641,6 +641,16 @@ def plan_queries(now=None, brain=None, store=None, force=False):
     langs = sorted(set(x["lang"] or "?" for x in plan))
     _log("PLAN %d searches, %d languages (%s), %d kept for their results" % (len(plan), len(langs), ",".join(langs)[:300], len(keep)))
     return plan
+
+
+def awake_line(now):
+    """12-25: the plan sees each language's own clock (share of its people awake now), not only UTC"""
+    try:
+        import kino_geo as G
+        xs = sorted(((lg, G.awake(lg, "", now)) for lg in G.LANG), key=lambda x: -x[1])
+        return " (share of speakers awake now, their own clocks: %s)" % ", ".join("%s %d%%" % (lg, round(a * 100)) for lg, a in xs)
+    except Exception:
+        return ""
 
 
 def _mweight(M, key):
@@ -661,8 +671,63 @@ def pick_queries(plan, d, now, n=SEARCH_MAX, rnd=None):
         if not q.get("last"):
             return 1e9 + rnd.random()
         age_h = min(6.0, (now - float(q["last"])) / 3600.0)
-        return _mweight(M, _mkey(it["platform"], it["lang"])) * (0.25 + age_h) * rnd.uniform(0.8, 1.2)
+        return _mweight(M, _mkey(it["platform"], it["lang"])) * (0.25 + age_h) * clock_weight(it.get("lang"), M, it["platform"], now) \
+            * rnd.uniform(0.8, 1.2)
     return sorted(plan, key=lambda it: -score(it))[:n]
+
+
+AWAKE_FLOOR = 0.35   # 12-25 (global PM): a market whose people sleep keeps a third of its turn - exploration everywhere
+LH_MIN_READ = 30     # posts read in a market at a local hour before what was found there counts more than the clock
+
+
+def clock_weight(lang, M=None, platform="", now=None):
+    """12-25: search where people are awake now (their own clock, DST included); learned per market and local hour once
+    enough was read there; unknown geography = neutral 1.0 (never starved)"""
+    try:
+        import kino_geo as G
+        a = G.awake(lang, "", now)
+    except Exception:
+        return 1.0
+    if a is None:
+        return 1.0
+    w = AWAKE_FLOOR + (1.0 - AWAKE_FLOOR) * a
+    try:
+        z = G.main_zone(lang, "")
+        lh = (((M or {}).get(_mkey(platform, lang)) or {}).get("lh") or {}).get("%02d" % G.local_hour(z, now)) or [0, 0]
+        if int(lh[0]) >= LH_MIN_READ:   # observed demand at this local hour beats the prior
+            mv = (M or {}).get(_mkey(platform, lang)) or {}
+            base = (1.0 + float(mv.get("qualified", 0))) / (1.0 + float(mv.get("read", 0)))
+            here = (1.0 + float(lh[1])) / (1.0 + float(lh[0]))
+            w *= max(0.5, min(2.0, here / base))
+    except Exception:
+        pass
+    return w
+
+
+FUNNEL_DAYS = 14
+
+
+def funnel_add(d, rec, now):
+    """12-25 (global PM: country/language/source/hour funnel with an unknown bucket, written every round): durable counts
+    by day | source | geography | language | local hour - leads judged 'not a customer' are purged after days, these stay"""
+    try:
+        import kino_geo as G
+        lang, cc = rec.get("lang") or "", rec.get("country") or ""
+        z = G.main_zone(lang, cc)
+        lh = "%02d" % G.local_hour(z, now) if z else "??"
+        g = G.geo_key(lang, cc)
+    except Exception:
+        lang, lh, g = rec.get("lang") or "", "??", "unknown"
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    F = d.setdefault("funnel", {})
+    k = "|".join((str(rec.get("src") or rec.get("where") or "?"), g, str(lang or "?")[:5], lh))
+    c = F.setdefault(day, {}).setdefault(k, [0, 0, 0])      # read, maybe, qualified
+    c[0] += 1
+    c[1] += 1 if rec.get("scan") in ("help", "pay") and not rec.get("seller") else 0
+    c[2] += 1 if rec.get("qualified") else 0
+    for old in sorted(F)[:-FUNNEL_DAYS]:
+        F.pop(old, None)
+    return lh
 
 
 # ------------------------------------------------------------------------------------------------ the round
@@ -999,6 +1064,10 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         for u, rec in recs.items():
             m = M.setdefault(_mkey(rec["where"], rec.get("lang")), {})
             m["read"] = int(m.get("read", 0)) + 1
+            _lh = funnel_add(d, rec, now)
+            _cell = m.setdefault("lh", {}).setdefault(_lh, [0, 0])      # 12-25: what this market gives at its local hour
+            _cell[0] += 1
+            _cell[1] += 1 if rec.get("qualified") else 0
             if rec.get("scan") in ("help", "pay") and not rec.get("seller"):
                 m["maybe"] = int(m.get("maybe", 0)) + 1
             if rec.get("qualified"):
