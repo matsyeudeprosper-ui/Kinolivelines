@@ -51,7 +51,30 @@ ok(KB.step(did, "payer_country", path=BOOK, evidence="msg 3 'actually I pay from
    "their own correction recorded")
 r = KB.fee_link(did, 20, "EUR", path=BOOK, checkout=fake_checkout)
 ok(r["ok"] and len(links) == 1, "known served country -> the link")
-ok((KB.load(BOOK)["deals"][did].get("pay_state") or {}).get("buyer") == "ok", "pay_state ok")
+ok((KB.load(BOOK)["deals"][did].get("pay_state") or {}).get("buyer") == "link_created", "pay_state link_created (Whop answered)")
+
+# 12-25 c: a country gate is not currency / method / merchant / service eligibility
+w = KP.eligible("FR")[1]
+ok("country check" in w and "card" in w and "currency" in w and "only a link" in w, "a passed country says it is only a country check")
+ok("can pay on" not in w, "never 'X can pay' from a country alone")
+did2, _ = KB.open_deal("https://example.test/req/pay2", "direct", "direct_fee", need="logo", path=BOOK)
+KB.step(did2, "fee_agreed", path=BOOK, evidence="msg 1", amount=15, currency="EUR", basis="upfront")
+KB.step(did2, "payer_country", path=BOOK, evidence="msg 2 'I am in Lyon'", who="buyer", country="FR")
+ok(KB.pay_gate(KB.load(BOOK)["deals"][did2], "buyer", "whop", BOOK) == "", "FR passes the country gate")
+ok((KB.load(BOOK)["deals"][did2].get("pay_state") or {}).get("buyer") == "country_ok", "state is country_ok, not 'ok'")
+def fail_checkout(ref, amount, cur, title="", local=None):
+    return {"ok": False, "err": "currency not enabled for this company"}
+r = KB.fee_link(did2, 15, "EUR", path=BOOK, checkout=fail_checkout)
+ok(not r["ok"] and r.get("state") == "link_failed" and "Do not tell them" in r.get("say", ""), "Whop refuses -> link_failed + what not to say")
+ok((KB.load(BOOK)["deals"][did2].get("pay_state") or {}).get("buyer") == "link_failed", "link_failed recorded")
+ok(not (KB.load(BOOK)["deals"][did2].get("fee") or {}).get("url"), "no url stored when Whop refused")
+r = KB.fee_link(did2, 15, "EUR", path=BOOK, checkout=lambda *a, **k: {"ok": True})
+ok(not r["ok"] and r.get("state") == "link_failed", "ok without a url is not a link")
+r = KB.fee_link(did2, 15, "EUR", path=BOOK, checkout=fake_checkout)
+ok(r["ok"] and r.get("url") and (KB.load(BOOK)["deals"][did2].get("pay_state") or {}).get("buyer") == "link_created",
+   "retry that Whop accepts -> link_created")
+ok("only after provider_fee_link answered ok" in KB.NEXT["commission_due"] and "promise nothing" in KB.PWYW_NEXT["chosen"],
+   "his next-step notes wait for the link")
 
 print("ALL OK" if not fails else "FAILED %d" % len(fails))
 sys.exit(1 if fails else 0)

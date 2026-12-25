@@ -443,7 +443,7 @@ def pay_gate(d, who="buyer", rail="whop", path=None):
     import kino_payelig as KP
     pc = (d.get("payer_country") or {}).get(who) or {}
     ok, why = KP.eligible(pc.get("country"), rail, pc.get("region") or "")
-    st = "ok" if ok else ("unsupported" if ok is False else "country_needed")
+    st = "country_ok" if ok else ("unsupported" if ok is False else "country_needed")   # 12-25 c: country only, not "can pay"
     if d.get("id") and (d.get("pay_state") or {}).get(who) != st:
         _mut(lambda D: D["deals"][d["id"]].setdefault("pay_state", {}).__setitem__(who, st) if d["id"] in D["deals"] else None, path)
     if ok:
@@ -452,6 +452,21 @@ def pay_gate(d, who="buyer", rail="whop", path=None):
         return ("%s - record it with step payer_country (who %s, country = the code of what they said), then the link"
                 % (why, who))
     return "no payment request: %s. A free conversation is still fine; never another rail to get round it" % why
+
+
+LINK_FAILED_SAY = ("Whop did not create the link (%s). Do not tell them a payment link is coming or that they can pay: "
+                   "nothing exists to pay yet. Try the link again later, or tell them honestly the payment step is not ready")
+
+
+def _link_result(did, who, r, path=None):
+    """12-25 c (GPT acceptance: 'require Whop link creation success before Kino promises payment'): the rail's own answer
+    is the only proof a link exists - recorded as pay_state link_created | link_failed, and a failure says what not to say"""
+    ok = bool(r.get("ok") and r.get("url"))
+    st = "link_created" if ok else "link_failed"
+    _mut(lambda D: D["deals"][did].setdefault("pay_state", {}).__setitem__(who, st) if did in D["deals"] else None, path)
+    if not ok:
+        r = dict(r, ok=False, state=st, say=LINK_FAILED_SAY % str(r.get("err") or "no url in Whop's answer")[:160])
+    return r
 
 
 def fee_link(did, amount, currency="EUR", title="Kinoverse", path=None, checkout=None):
@@ -496,12 +511,12 @@ def fee_link(did, amount, currency="EUR", title="Kinoverse", path=None, checkout
         import kino_whop as KW
         checkout = KW.checkout_ref
     r = checkout("deal:" + did, amount, str(currency or "EUR").lower(), title=title)
-    if r.get("ok"):
+    if r.get("ok") and r.get("url"):
         def f(D):
             D["deals"][did]["fee"] = {"amount": float(amount), "currency": str(currency).upper(), "url": r.get("url"),
                                       "checkout": r.get("id"), "at": time.time()}   # 12-25 Dot: the one checkout it is paid by
         _mut(f, path)
-    return r
+    return _link_result(did, "buyer", r, path)
 
 
 # ---------------------------------------------------------------------------------- 12-23 b: the provider's success fee (pt 4)
@@ -582,14 +597,14 @@ def provider_fee_link(did, path=None, checkout=None, agr=None, sandbox=False):
         checkout = KW.checkout_ref
     r = checkout("deal:" + did + PFEE, amt, cur.lower(), title="Kinoverse success fee",
                  local={"deal": did, "payer": "provider", "sandbox_payer": bool(sandbox)})
-    if r.get("ok"):
+    if r.get("ok") and r.get("url"):
         def f(D):
             D["deals"][did]["provider_fee"] = dict(D["deals"][did].get("provider_fee") or {}, amount=amt, currency=cur,
                                                    link=r.get("url"), env="sandbox" if sandbox else "production",
                                                    asked=time.time())
         _mut(f, path)
         _log("PROVIDER FEE %s %.2f %s requested (%s)" % (did, amt, cur, "sandbox" if sandbox else "production"))
-    return r
+    return _link_result(did, "provider", r, path)
 
 
 def provider_fee_paid(d, payments=None):
@@ -856,13 +871,15 @@ NEXT = {"open": "find / confirm a supplier (provider_confirmed) - or void it",
                        "the result you charge for (result_verified), then the money (settled)",
         "commission_due": "commission owed: once the completion is verified (delivered / result_verified), send the provider "
                           "their payment link (deal op provider_fee_link) - exactly the agreed fee, once their country is on "
-                          "record (step payer_country who provider); it settles itself when Whop confirms the payment"}
+                          "record (step payer_country who provider); it settles itself when Whop confirms the payment. Mention a "
+                          "payment link to them only after provider_fee_link answered ok with a url"}
 
 NEXT["confirmed"] = NEXT["provider_confirmed"]
 PWYW_NEXT = {"invited": "invited once to pay what they want - wait for their answer, never ask again; their amount -> "
                         "step pwyw_chosen (their exact words), then fee_link for exactly it",
              "chosen": "they chose an amount: send the fee_link once (their country on record first - step payer_country, "
-                       "what THEY said); Whop's confirmation settles it by itself",
+                       "what THEY said); a passed country check is not a link - promise nothing until fee_link answered "
+                       "ok with a url; Whop's confirmation settles it by itself",
              "zero_said": "they chose zero: you may answer ONCE, gently, that the smallest voluntary amount is 1 EUR (step "
                           "pwyw_min_offered) - or close now with pwyw_chosen amount 0",
              "min_offered": "you named the 1 EUR minimum once - never again; their amount -> pwyw_chosen; a no or no answer "

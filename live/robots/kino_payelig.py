@@ -55,7 +55,11 @@ def eligible(country, rail="whop", region=""):
             return None, "region_needed: Ukraine - some regions are under sanctions; ask which region they pay from"
         if any(b in r for b in UA_BLOCKED_REGIONS):
             return False, "Ukraine, %s cannot pay on %s (sanctions list, %s)" % (region, rail, WHOP_SOURCE)
-    return True, "%s can pay on %s" % (c, rail)
+    # 12-25 c (GPT acceptance): a country gate is not currency / card / method / merchant / service eligibility - say so
+    return True, ("%s passes the %s country check (not on its sanctions list) - that is all it proves: not that their card, "
+                  "currency or payment method works, nor that %s accepts this service; only a link %s actually created "
+                  "(fee_link answered ok with a url) can be offered, and only a confirmed payment is money"
+                  % (c, rail, rail, rail))
 
 
 def rails(country, region=""):
