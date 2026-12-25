@@ -3,6 +3,18 @@ fake checkout - no live store, no network, no money."""
 import json, os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
 import kino_brokerage as KB
+
+# 12-25 payment eligibility (fail closed): these synthetic deals have payers who said they pay from France
+_od_1225 = KB.open_deal
+def _open_fr_1225(*a, **k):
+    did, why = _od_1225(*a, **k)
+    if did:
+        KB._mut(lambda D: D["deals"][did].setdefault("payer_country", {"buyer": {"country": "FR", "evidence": "test"},
+                                                                      "provider": {"country": "FR", "evidence": "test"}})
+                if did in D["deals"] else None, k.get("path"))
+    return did, why
+KB.open_deal = _open_fr_1225
+
 import kino_spend as KSp
 
 fails = []

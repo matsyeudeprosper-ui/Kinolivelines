@@ -59,7 +59,11 @@ STEPS = {
     "pwyw_chosen": ("evidence", "words", "amount", "currency"),  # their exact words and the amount they chose (0 = nothing)
     # 12-25 owner clarification: a first zero gets ONE gentle reply naming the 1 EUR minimum; a second zero / no answer closes
     "pwyw_min_offered": ("evidence", "text"),
+    # 12-25 (global PM: country-level payment eligibility, fail closed): the payer's country in THEIR words - buyer (his own
+    # fee) or provider (their success fee). Optional "region" (Ukraine: some regions are under sanctions)
+    "payer_country": ("evidence", "who", "country"),
 }
+PAYERS = ("buyer", "provider")
 # when his fee is due: after a verified result, before the work, from a pack the buyer already bought, or paid by the provider
 BASES = ("on_result", "upfront", "pack_credit", "provider_pays", "pwyw")
 # 2026-12-25 pay what you want - ONLY his own service fee, never an external cost (a provider, a purchase, a domain: those are
@@ -341,6 +345,15 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
                             "sell at a loss" % (amt, str(ev.get("currency")).upper()[:3], eur,
                                                 floor if floor is not None else "unknown - not checked"))
             ev["basis"], ev["amount"] = basis, amt
+        if name == "payer_country":
+            import kino_payelig as KP
+            who = str(ev.get("who") or "").lower()
+            if who not in PAYERS:
+                return "who must be buyer or provider"
+            c = KP.norm(ev.get("country"))
+            if not c:
+                return "country must be the two-letter code of the country THEY said (FR, US, GB...) - never a guess"
+            ev["who"], ev["country"] = who, c
         if name == "negotiated":
             try:
                 if not 0 <= float(ev.get("after")) < float(ev.get("before")):
@@ -356,6 +369,10 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
         if name == "settled":
             S.setdefault("settlements", []).append(x)
             S["settled"] = x
+        elif name == "payer_country":
+            d.setdefault("payer_country", {})[x["who"]] = {"country": x["country"], "region": str(ev.get("region") or "")[:60],
+                                                          "evidence": x["evidence"], "at": now}
+            S[name] = x
         else:
             S[name] = x
         if name == "pwyw_chosen":
@@ -420,6 +437,23 @@ def cost(did, kind, amount_eur, note="", now=None, path=None):
     return _mut(f, path)
 
 
+def pay_gate(d, who="buyer", rail="whop", path=None):
+    """12-25 (global PM, fail closed): -> "" when this payer's country is known and the rail serves it, else why (and the
+    deal's pay_state is set: country_needed | unsupported). A free first conversation is never blocked by this."""
+    import kino_payelig as KP
+    pc = (d.get("payer_country") or {}).get(who) or {}
+    ok, why = KP.eligible(pc.get("country"), rail, pc.get("region") or "")
+    st = "ok" if ok else ("unsupported" if ok is False else "country_needed")
+    if d.get("id") and (d.get("pay_state") or {}).get(who) != st:
+        _mut(lambda D: D["deals"][d["id"]].setdefault("pay_state", {}).__setitem__(who, st) if d["id"] in D["deals"] else None, path)
+    if ok:
+        return ""
+    if ok is None:
+        return ("%s - record it with step payer_country (who %s, country = the code of what they said), then the link"
+                % (why, who))
+    return "no payment request: %s. A free conversation is still fine; never another rail to get round it" % why
+
+
 def fee_link(did, amount, currency="EUR", title="Kinoverse", path=None, checkout=None):
     """his own fee (direct_fee / coordination_fee) -> a Whop card link, ref deal:<id>. Never the supplier's money."""
     d = load(path)["deals"].get(did)
@@ -444,6 +478,9 @@ def fee_link(did, amount, currency="EUR", title="Kinoverse", path=None, checkout
         return {"ok": False, "err": "this one is paid from their pack - use their pack balance, no new link"}
     if fa["basis"] == "on_result" and "result_verified" not in d["steps"]:
         return {"ok": False, "err": "agreed on result: the link comes once the result is verified (step result_verified)"}
+    _pg = pay_gate(d, "buyer", "whop", path)          # 12-25: the payer's country, known and served - fail closed
+    if _pg:
+        return {"ok": False, "err": _pg, "state": (load(path)["deals"][did].get("pay_state") or {}).get("buyer")}
     eur = _eur(amount, currency)                     # 12-23 (owner pt 2): the floor is in EUR
     if eur is None:
         return {"ok": False, "err": "cannot convert %s to EUR to check the floor" % str(currency)[:8]}
@@ -537,6 +574,9 @@ def provider_fee_link(did, path=None, checkout=None, agr=None, sandbox=False):
     amt, cur, why = provider_fee_due(d, agr)
     if why:
         return {"ok": False, "err": why}
+    _pg = pay_gate(d, "provider", "whop", path)       # 12-25: the provider's country, known and served - fail closed
+    if _pg:
+        return {"ok": False, "err": _pg, "state": (load(path)["deals"][did].get("pay_state") or {}).get("provider")}
     if checkout is None:
         import kino_whop as KW
         checkout = KW.checkout_ref
@@ -815,13 +855,14 @@ NEXT = {"open": "find / confirm a supplier (provider_confirmed) - or void it",
         "in_progress": "follow the work to delivery (delivered) - agree your fee and when it is due first (fee_agreed), verify "
                        "the result you charge for (result_verified), then the money (settled)",
         "commission_due": "commission owed: once the completion is verified (delivered / result_verified), send the provider "
-                          "their payment link (deal op provider_fee_link) - exactly the agreed fee; it settles itself when Whop "
-                          "confirms the payment"}
+                          "their payment link (deal op provider_fee_link) - exactly the agreed fee, once their country is on "
+                          "record (step payer_country who provider); it settles itself when Whop confirms the payment"}
 
 NEXT["confirmed"] = NEXT["provider_confirmed"]
 PWYW_NEXT = {"invited": "invited once to pay what they want - wait for their answer, never ask again; their amount -> "
                         "step pwyw_chosen (their exact words), then fee_link for exactly it",
-             "chosen": "they chose an amount: send the fee_link once; Whop's confirmation settles it by itself",
+             "chosen": "they chose an amount: send the fee_link once (their country on record first - step payer_country, "
+                       "what THEY said); Whop's confirmation settles it by itself",
              "zero_said": "they chose zero: you may answer ONCE, gently, that the smallest voluntary amount is 1 EUR (step "
                           "pwyw_min_offered) - or close now with pwyw_chosen amount 0",
              "min_offered": "you named the 1 EUR minimum once - never again; their amount -> pwyw_chosen; a no or no answer "
