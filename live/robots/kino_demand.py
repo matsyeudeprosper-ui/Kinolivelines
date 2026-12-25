@@ -500,13 +500,33 @@ def scan(posts, brain=None):
     return {int(v.get("i")): v for v in res or [] if isinstance(v, dict) and str(v.get("i", "")).isdigit()} if res else None
 
 
+def teammate_vetted(p):
+    """12-25 (Kino + Dot verdicts on the pre-scan audit): a recent request a teammate already verified at its source (source
+    url, publication and verification times written) skips only the cheap first read - that read sees the text alone, so a
+    7-word classified ad looked like nothing. Every later check (his full reading, freshness, eligibility, channel) stays."""
+    if not p.get("radar_by") or p.get("fresh") in ("old", "undated", None):
+        return False
+    return any(isinstance(ev, dict) and ev.get("source_url") and ev.get("published_at") and ev.get("verified_at")
+               for ev in (p.get("radar_evidence") or {}).values())
+
+
+def _origin(p):
+    """where a teammate-verified request came from, written for his full reading (facts only, his own judgement decides)"""
+    if not teammate_vetted(p):
+        return ""
+    ev = next(e for e in p["radar_evidence"].values() if isinstance(e, dict) and e.get("verified_at"))
+    return ("[picked as a buyer request by teammate %s at %s, published %s, checked %s; contact door: %s]\n" % (
+        "/".join(p["radar_by"]), str(ev.get("source_url"))[:200], str(ev.get("published_at"))[:30],
+        str(ev.get("verified_at"))[:30], str(ev.get("permitted_contact") or "unknown")[:80]))
+
+
 def qualify(posts, brain=None):
     """his real judgement (sonnet) on the few that may be asking: -> {i: verdict}"""
     if not posts:
         return {}
     user = "\n\n".join("POST %d (%s, %s, %s replies so far):\n%s" % (k + 1, p["where"], p.get("age", ""),
                                                                      "unknown" if p.get("replies") is None else p.get("replies"),
-                                                                     str(p.get("text") or "")[:1500]) for k, p in enumerate(posts))
+                                                                     _origin(p) + str(p.get("text") or "")[:1500]) for k, p in enumerate(posts))
     res = (brain or _ask)(QUAL_SYS % _catalogue(), user, "sonnet")
     return {int(v.get("i")): v for v in res or [] if isinstance(v, dict) and str(v.get("i", "")).isdigit()} if res else None
 
@@ -823,8 +843,8 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         _mut(lambda d: d["rounds"].append(R) or d.update(rounds=d["rounds"][-800:]), store)
         return R
     R["scanned"] = len(fresh)
-    maybe = [p for k, p in enumerate(fresh) if str((sv.get(k + 1) or {}).get("level")) in ("help", "pay")
-             and not (sv.get(k + 1) or {}).get("seller")]
+    maybe = [p for k, p in enumerate(fresh) if (str((sv.get(k + 1) or {}).get("level")) in ("help", "pay")
+             and not (sv.get(k + 1) or {}).get("seller")) or teammate_vetted(p)]
     R["maybe"] = len(maybe)
     qv = qualify(maybe, brain) if maybe else {}
     recs = {}
