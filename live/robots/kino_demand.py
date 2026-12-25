@@ -257,6 +257,21 @@ CTX_SYS = (
     "[{\"i\":1,\"genuine_buyer\":null,\"still_open\":null,\"contact_ok\":null,\"open_to_paid\":null,\"why\":\"\"}]")
 CTX_KEYS = ("genuine_buyer", "still_open", "contact_ok", "open_to_paid")
 
+
+def platform_rulings(path=None):
+    """12-25 (owner: "Let Kino send those emails" - a pre-ticked Leboncoin refusal box had blocked every reply): the owner's
+    own rulings on a site's rules, from his configuration file on this machine (keys "platform_"), read by the context check"""
+    import json
+    try:
+        if path is None:
+            import kino_contact_find as CF
+            path = CF.GATES
+        g = json.load(open(path, encoding="utf-8"))
+    except Exception:
+        return ""
+    rows = ["- %s" % str(v)[:600] for k, v in g.items() if k.startswith("platform_")]
+    return ("\nTHE OWNER'S RULINGS ON SITE RULES (his own words, in force):\n%s" % "\n".join(rows)) if rows else ""
+
 NONCOM = ("advice", "donation", "complaint", "wish", "joke", "job_ad", "news", "other")
 CLASSES = ("confirmed_hot", "confirmed_warm", "confirmed_extended", "confirmed_open", "provider", "uncertain", "noncommercial", "rejected")
 FAST_LANE = ("hot", "warm")     # 12-23 (owner): genuine hot and warm requests get a first conversation even with an unknown budget
@@ -455,7 +470,7 @@ def check_context(cands, brain=None, fetch=None):
                                                                  str(c["page"])[:2500]) if c.get("page") else ""))
     if not items:
         return {}
-    res = (brain or _ask)(CTX_SYS, "\n\n".join(items), "sonnet")
+    res = (brain or _ask)(CTX_SYS + platform_rulings(), "\n\n".join(items), "sonnet")
     if not res:
         return None
     return {idx[int(v["i"])]: v for v in res if isinstance(v, dict) and str(v.get("i", "")).isdigit() and int(v["i"]) in idx}
