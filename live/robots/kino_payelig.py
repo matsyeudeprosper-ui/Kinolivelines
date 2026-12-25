@@ -15,6 +15,7 @@ import re
 
 CHECKED = "2026-12-25"
 WHOP_SOURCE = "https://docs.whop.com/trust-and-safety/trust-safety-overview/sanctioned-countries"
+LOCAL_METHODS_SOURCE = "https://docs.whop.com/fr/payments-and-billing/local-payment-methods"   # 12-25 20:18 (ChatGPT)
 # ISO 3166-1 alpha-2 of Whop's list (whole countries)
 WHOP_BLOCKED = {
     "AF": "Afghanistan", "BY": "Belarus", "BI": "Burundi", "CF": "Central African Republic", "KM": "Comoros", "CU": "Cuba",
@@ -58,8 +59,11 @@ def eligible(country, rail="whop", region=""):
     # 12-25 c (GPT acceptance): a country gate is not currency / card / method / merchant / service eligibility - say so
     return True, ("%s passes the %s country check (not on its sanctions list) - that is all it proves: not that their card, "
                   "currency or payment method works, nor that %s accepts this service; only a link %s actually created "
-                  "(fee_link answered ok with a url) can be offered, and only a confirmed payment is money"
-                  % (c, rail, rail, rail))
+                  "(fee_link answered ok with a url) can be offered, and only a confirmed payment is money. Even a created "
+                  "link does not prove a given local method (a local wallet, bank transfer, pay-later) is open to this "
+                  "buyer: %s shows local methods only when the currency, amount, pricing type, checkout surface and the "
+                  "merchant's activation allow it (%s) - say a link is ready, never that a named method will work"
+                  % (c, rail, rail, rail, rail, LOCAL_METHODS_SOURCE))
 
 
 def rails(country, region=""):

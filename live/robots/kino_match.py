@@ -1929,7 +1929,8 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
             continue
         if val:
             vrec = {"score": val["score"], "discovery": val["discovery"], "concrete": val["concrete"], "nodata": val["nodata"],
-                    "research": val.get("research") or [],
+                    "research": val.get("research") or [], "discovery_why": val.get("discovery_why") or "",
+                    "sources": val.get("sources") or {},
                     "parts": {k: x["v"] for k, x in val["parts"].items()}, "t": now}
             if (m.get("value") or {}).get("score") != val["score"] or (m.get("value") or {}).get("park") != val["park"]:
                 _log("VALUE %s %s" % (m["id"], KV.line(val)))

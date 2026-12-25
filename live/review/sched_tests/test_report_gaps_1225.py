@@ -37,6 +37,26 @@ chk(S["offered_to_review_asked_s"] == 240.0 and S["review_asked_to_decided_s"] =
 chk(h["slowest_stage"] in ("door_offered_to_sent_s", "matched_to_door_offered_s", "found_to_assessed_s",
                            "assessed_to_matching_s", "matching_to_matched_s"), "slowest from main stages only")
 chk(R.hot_latency(match, leads, now, since=f0 + 10, reviews=reviews)["funnel"]["found"] == 0, "cohort cut by since")
+# 12-25 20:18 (ChatGPT: fresh cohort eligible 0 but contactable 2): counted at EVENT time, contactable within eligible
+p2 = {"e1": {"id": "e1", "side": "demand", "fresh": "hot", "found": f0, "first": f0 + 2, "url": "https://x.test/e1",
+             "closed": {"why": "the owner took a source off the radar - source blocked", "at": f0 + 600}},   # door, then closed
+      "e2": {"id": "e2", "side": "demand", "fresh": "hot", "found": f0, "first": f0 + 2, "url": "https://x.test/e2",
+             "closed": {"why": "ruled out: contact not welcome", "t": f0 + 20}},                            # closed first
+      "e3": {"id": "e3", "side": "demand", "fresh": "hot", "found": f0, "first": f0 + 2, "url": "https://x.test/e3"}}
+m2 = {"profiles": p2, "matches": {
+    "x1": {"demand": "e1", "found": f0 + 60, "offered": f0 + 300, "contact": "a@example.test"},
+    "x2": {"demand": "e2", "found": f0 + 3000, "skip": "not eligible (demand): closed", "skip_final": True},  # after close
+    "x3": {"demand": "e3", "found": f0 + 30}}}
+h2 = R.hot_latency(m2, {}, now)
+F = h2["funnel"]
+chk(F["found"] == 3 and F["eligible"] == 2 and F["contactable"] == 1 and F["matched"] == 2 and F["sent"] == 0,
+    "event-time funnel %s" % F)
+chk(F["contactable"] <= F["eligible"] and F["matched"] <= F["eligible"], "contactable/matched within eligible")
+chk(F["eligible_now"] == 1, "current state shown apart: only e3 still open now %s" % F)
+chk(F["excluded_before_eligible"] == {"ruled out: contact not welcome": 1}
+    and list(F["closed_after_door_not_sent"].values()) == [1], "exclusions per stage %s" % F)
+chk(h2["stages"]["matching_to_matched_s"]["n"] == 2, "a match made after the request closed is not its match %s"
+    % h2["stages"]["matching_to_matched_s"])
 # per-place refusal cap (read only over a given ops dict)
 U = "at://did:plc:test/app.bsky.feed.post/abc"
 ops = {"o%d" % i: {"kind": "skeet", "state": "failed", "t": now - 100 * i, "params": {"url": U}} for i in range(3)}

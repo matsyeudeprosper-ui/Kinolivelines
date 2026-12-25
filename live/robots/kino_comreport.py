@@ -104,7 +104,8 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
                           "matched_to_door_checked_s", "door_checked_to_offered_s", "offered_to_review_asked_s",
                           "review_asked_to_decided_s", "review_decided_to_sent_s", "matched_to_channel_accepted_s")}
     n, sent_n, within, waiting = 0, 0, 0, collections.Counter()
-    eligible, contactable = 0, 0
+    eligible, contactable, eligible_now, matched_n, reviewed_n = 0, 0, 0, 0, 0
+    excluded = {"before_eligible": collections.Counter(), "after_offer_not_sent": collections.Counter()}
     for p in (match.get("profiles") or {}).values():
         if p.get("side") != "demand" or str(p.get("fresh") or "") not in HOT_FRESH:
             continue
@@ -115,7 +116,13 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
         l = next((lk[k] for k in _keys(p.get("url")) if k in lk), {})
         assessed = _f(l.get("klass_t"))
         first = _f(p.get("first"))
-        ms = mby.get(p.get("id")) or []
+        # 12-25 20:18 (ChatGPT: eligible 0 but contactable 2; matching p90 4929.7 s): everything is counted AT EVENT TIME.
+        # A match made after the request was closed (a provider added later, skipped at once as "not eligible (demand)")
+        # is not a match of this request, and a door offered before a later closure was a real door at that time.
+        _c = p.get("closed") if isinstance(p.get("closed"), dict) else {}
+        closed_t = (_f(_c.get("t")) or _f(_c.get("at")) or now) if p.get("closed") else None   # no time stored -> treat as now
+        ms = [m for m in (mby.get(p.get("id")) or []) if not m.get("skip_final")
+              and not (closed_t and _f(m.get("found")) and _f(m.get("found")) > closed_t)]
         # 12-25: the profile's matched_at is re-stamped at every later re-match (it came AFTER the send in 7 of 7 sent cases),
         # so the first match is the earliest of all its stamps
         matched = min([x for x in [_f(p.get("matched_at"))] + [_f(m.get("found")) for m in ms] if x], default=None)
@@ -139,9 +146,18 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
                 st["offered_to_review_asked_s"].append(_d(offered, rv[0]))
                 st["review_asked_to_decided_s"].append(_d(rv[0], rv[1]))
                 st["review_decided_to_sent_s"].append(_d(rv[1], sent))
-        closed_before = p.get("closed") and not sent
-        eligible += 0 if closed_before else 1
-        contactable += 1 if offered else 0
+        why_closed = str((p.get("closed") or {}).get("why") or "")[:60]
+        elig_t = not closed_t or bool(sent) or bool(offered and offered < closed_t)
+        eligible += 1 if elig_t else 0
+        eligible_now += 0 if (p.get("closed") and not sent) else 1
+        contactable += 1 if (elig_t and offered) else 0
+        matched_n += 1 if (elig_t and matched) else 0
+        reviewed_n += 1 if (elig_t and mo and reviews and any(r[0] >= (offered or 0) - 5 for r in
+                                                                reviews.get(str(mo.get("contact") or "").lower(), []))) else 0
+        if not elig_t:
+            excluded["before_eligible"][why_closed or "closed"] += 1
+        elif closed_t and not sent:
+            excluded["after_offer_not_sent"][why_closed or "closed"] += 1
         if sent:
             sent_n += 1
             within += 1 if sent - found <= HOT_TARGET_S else 0
@@ -157,9 +173,14 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
     slow = max(part.items(), key=lambda kv: kv[1]["median_s"])[0] if part else None
     tot = stages["found_to_sent_s"]
     return {"since": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(since)), "hot_requests": n, "sent": sent_n,
-            "funnel": {"found": n, "eligible": eligible, "contactable": contactable, "sent": sent_n,
-                       "means": "eligible = not ruled out/closed before a letter; contactable = a permitted door was offered; "
-                                "sent = accepted by the channel"},
+            "funnel": {"found": n, "eligible": eligible, "contactable": contactable, "matched": matched_n,
+                       "review_asked": reviewed_n, "sent": sent_n, "eligible_now": eligible_now,
+                       "excluded_before_eligible": dict(excluded["before_eligible"]),
+                       "closed_after_door_not_sent": dict(excluded["after_offer_not_sent"]),
+                       "means": "EVENT TIME (historical): eligible = not closed before its first door was offered (or never "
+                                "closed); contactable = eligible and a permitted door was offered; matched / review_asked = of "
+                                "those eligible; sent = accepted by the channel. eligible_now = CURRENT state (not closed "
+                                "today). Matches made after the request closed are not counted."},
             "sent_within_target": within, "target_s": HOT_TARGET_S,
             "target_met": None if tot["median_s"] is None else tot["median_s"] <= HOT_TARGET_S,
             "stages": stages, "slowest_stage": slow, "not_sent_why": dict(waiting.most_common(8)),
@@ -356,16 +377,30 @@ def delivery(now, ops=None, outbox=None, days=DAYS):
 
 
 # --------------------------------------------------------------------------------------------------------------- build
-def added_value(match, now, days=DAYS):
+def added_value(match, now, days=DAYS, sup_reg=None):
     """12-25 (owner, added value): what the offer round decided from kino_value - same-source vs cross-source pairs, score
     spread, how many were parked because the two sides can already reach each other, and what he added on those sent"""
     out = {"scored": 0, "by_discovery": {}, "score_buckets": {}, "parked_no_value": 0, "parked_low_score": 0,
-           "passed_value_gate": 0, "passed_same_community": 0, "added_on_same_community": {}, "parts_without_data": {}}
+           "passed_value_gate": 0, "passed_same_community": 0, "added_on_same_community": {}, "parts_without_data": {},
+           # 12-25 20:18 (ChatGPT): a prior-only part is a placeholder, never added value. Each match is split into the parts
+           # with evidence on disk and the parts that are only the prior; "with_evidence_value" counts matches with at least
+           # one evidence-based part above its prior (discovery counts only when it is cross-source on recorded sources).
+           "evidence_parts": {}, "prior_only_parts": {}, "with_evidence_value": 0, "prior_only_score": 0,
+           "evidence_only_score_buckets": {},
+           # provenance re-checked NOW from both sides' recorded addresses (read-only): stored kind -> kind today
+           "provenance_recheck": {"checked": 0, "changed": 0, "by_kind_now": {}, "changes": {}, "examples": []}}
     try:
         import kino_value as KV
         nv = KV.NO_VALUE
     except Exception:
-        nv = "they can already reach each other"
+        KV, nv = None, "they can already reach each other"
+    if sup_reg is None and KV is not None:
+        try:
+            import kino_suppliers as KS
+            sup_reg = KS.load()["suppliers"]
+        except Exception:
+            sup_reg = {}
+    profiles = match.get("profiles") or {}
     for m in (match.get("matches") or {}).values():
         v = m.get("value") or {}
         if not v or now - float(v.get("t") or 0) > days * 86400:
@@ -377,6 +412,45 @@ def added_value(match, now, days=DAYS):
         out["score_buckets"][b] = out["score_buckets"].get(b, 0) + 1
         for x in v.get("nodata") or []:
             out["parts_without_data"][x] = out["parts_without_data"].get(x, 0) + 1
+        now_k = None
+        if KV is not None and m.get("demand") in profiles and m.get("supply") in profiles:
+            try:
+                dc, dp, _ = KV.sides(profiles[m["demand"]], sup_reg)
+                sc, sp, own = KV.sides(profiles[m["supply"]], sup_reg)
+                now_k = ("same_community" if dc & sc else "own_network" if own else "cross_community" if dc and sc
+                         else "same_platform" if dp & sp else "independent" if (dc or dp) and (sc or sp) else "unknown")
+                pr = out["provenance_recheck"]
+                pr["checked"] += 1
+                pr["by_kind_now"][now_k] = pr["by_kind_now"].get(now_k, 0) + 1
+                if now_k != k:
+                    pr["changed"] += 1
+                    ck = "%s -> %s" % (k, now_k)
+                    pr["changes"][ck] = pr["changes"].get(ck, 0) + 1
+                    if len(pr["examples"]) < 5:
+                        pr["examples"].append({"match": m.get("id"), "stored": k, "now": now_k,
+                                               "demand_sources": sorted(dc | dp)[:3], "supply_sources": sorted(sc | sp)[:3]})
+            except Exception:
+                pass
+        parts, nod = v.get("parts") or {}, set(v.get("nodata") or [])
+        evk = [x for x in parts if x not in nod]
+        for x in evk:
+            out["evidence_parts"][x] = out["evidence_parts"].get(x, 0) + 1
+        for x in nod:
+            out["prior_only_parts"][x] = out["prior_only_parts"].get(x, 0) + 1
+        prior = getattr(KV, "PRIOR", {}) if KV else {}
+        wts = getattr(KV, "WEIGHTS", {}) if KV else {}
+        above = [x for x in evk if x in prior and float(parts.get(x) or 0) > float(prior.get(x) or 0)
+                 and (x != "discovery" or (now_k or k) in ("cross_community", "own_network", "independent"))]
+        out["with_concrete_addition"] = out.get("with_concrete_addition", 0) + (1 if v.get("concrete") else 0)
+        if above:
+            out["with_evidence_value"] += 1
+        else:
+            out["prior_only_score"] += 1
+        if wts:
+            es = sum(wts[x] * float(parts.get(x) or 0) for x in evk if x in wts)
+            ew = sum(wts[x] for x in evk if x in wts)
+            eb = "%.1f" % (min(9, int((es / ew if ew else 0) * 10)) / 10.0)
+            out["evidence_only_score_buckets"][eb] = out["evidence_only_score_buckets"].get(eb, 0) + 1
         pk = str(v.get("park") or "")
         if pk == nv:
             out["parked_no_value"] += 1
@@ -389,6 +463,11 @@ def added_value(match, now, days=DAYS):
                 for c in v.get("concrete") or []:
                     out["added_on_same_community"][c] = out["added_on_same_community"].get(c, 0) + 1
     out["score_buckets"] = dict(sorted(out["score_buckets"].items()))
+    out["evidence_only_score_buckets"] = dict(sorted(out["evidence_only_score_buckets"].items()))
+    out["means"] = ("score = stored Added Value Score (priors fill parts with no data); evidence_only_score = the same "
+                    "weights over evidence-based parts only; with_evidence_value = matches with >=1 evidence-based part "
+                    "above its prior; prior_only_score = matches whose score rests on priors only - NOT added value. "
+                    "provenance_recheck = discovery kind recomputed today from both sides' recorded addresses")
     return out
 
 

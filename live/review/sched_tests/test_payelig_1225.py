@@ -76,5 +76,20 @@ ok(r["ok"] and r.get("url") and (KB.load(BOOK)["deals"][did2].get("pay_state") o
 ok("only after provider_fee_link answered ok" in KB.NEXT["commission_due"] and "promise nothing" in KB.PWYW_NEXT["chosen"],
    "his next-step notes wait for the link")
 
+# 12-25 20:18 (ChatGPT, Whop local-payment-methods docs): a created link is not proof a local method works
+ok("local method" in w and "currency, amount, pricing type, checkout surface" in w and "merchant's activation" in w
+   and "never that a named method will work" in w and KP.LOCAL_METHODS_SOURCE in w,
+   "country note: a link is not proof the buyer's local method is open")
+ok("may say a payment link is ready" in r.get("say", "") and "Never promise a particular local method" in r.get("say", ""),
+   "link_created -> he may say ready, never promise a local method")
+did3, _ = KB.open_deal("https://example.test/req/pay3", "direct", "direct_fee", need="logo", path=BOOK)
+KB.step(did3, "fee_agreed", path=BOOK, evidence="msg 1", amount=15, currency="EUR", basis="upfront")
+KB.step(did3, "payer_country", path=BOOK, evidence="msg 2", who="buyer", country="FR")
+_real = KB.fee_link
+KB.fee_link = lambda *a, **k: _real(*a, **dict(k, checkout=fake_checkout))
+txt = KB.act({"op": "fee_link", "id": did3, "amount": 15}, path=BOOK)
+KB.fee_link = _real
+ok(txt.startswith("card link for your fee: ") and "Never promise a particular local method" in txt,
+   "what he sees back after fee_link carries the local-method caution")
 print("ALL OK" if not fails else "FAILED %d" % len(fails))
 sys.exit(1 if fails else 0)

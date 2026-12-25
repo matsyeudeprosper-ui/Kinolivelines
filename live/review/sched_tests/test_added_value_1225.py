@@ -48,7 +48,7 @@ s_reg = sup("s9", "supplier:insta.test/x", src="registry", consented=True)
 v = KV.score({"demand": "d1", "supply": "s9", "fit": "good"}, d_same, s_reg, {}, {}, reg, now)
 check("own-network provider found in the same group -> same_community", v["discovery"] == "same_community" and v["park"])
 v = KV.score({"demand": "d1", "supply": "s9", "fit": "good"}, d_same, s_reg, {}, {}, {"insta.test/x": {"leads": []}}, now)
-check("own-network provider found elsewhere -> independent", v["discovery"] == "independent" and not v["park"])
+check("own-network provider found elsewhere -> own_network (not same group)", v["discovery"] == "own_network" and not v["park"])
 
 # cross-source with nothing else: not automatically high
 d_x = dem("dx", "https://facebook.com/groups/222/permalink/5", urgency="unknown")
@@ -225,5 +225,42 @@ check("scorer exception: nothing offered, pair deferred with the reason, not fin
                                     for k in ("h1~hs", "c1~cs")))
 log = open(M.LOG, encoding="utf-8").read()
 check("scorer exception logged", "failed (deferred)" in log)
+
+# 12-25 20:18 (ChatGPT: all 22 scored matches "independent"): a kino_fb post (fb:<entry>, keyed by group NAME) and a provider
+# found in that same group (numeric id from its address) are the same community - read from the post's own address
+d_fb = dict(dem("fb1", "fb:fb-x-post-55", ), src="fb", where="facebook", who="Some Group Name",
+            post_url="https://facebook.com/groups/777/permalink/55/")
+reg_fb = {"salon.test": {"leads": ["fb:fb-x-post-55", "https://facebook.com/groups/777/permalink/55/"]}}
+s_fb = sup("sfb", "supplier:salon.test", src="registry", verified=True)
+v = KV.score({"demand": "fb1", "supply": "sfb", "fit": "good", "evidence": {}}, d_fb, s_fb, {}, {}, reg_fb, now)
+check("fb post + provider found in the same group by id -> same_community, parked", v["discovery"] == "same_community"
+      and v["park"] == KV.NO_VALUE and "777" in v["discovery_why"])
+reg_fb2 = {"salon.test": {"leads": ["https://facebook.com/groups/888/permalink/9/"]}}
+v = KV.score({"demand": "fb1", "supply": "sfb", "fit": "good", "evidence": {}}, d_fb, s_fb, {}, {}, reg_fb2, now)
+check("verified provider found in ANOTHER group -> own_network, says where", v["discovery"] == "own_network"
+      and "888" in v["discovery_why"] and v["sources"]["supply"])
+d_fb_noid = dict(d_fb, post_url="")
+v = KV.score({"demand": "fb1", "supply": "sfb", "fit": "good", "evidence": {}}, d_fb_noid, s_fb, {}, {}, reg_fb, now)
+check("fb post with no address: group-name key only, no false same_community", v["discovery"] == "own_network")
+
+# the report: prior-only parts are never shown as added value; provenance re-checked from the stored sources
+import kino_comreport as R
+mm = {"profiles": {"fb1": d_fb, "sfb": s_fb},
+      "matches": {"fb1~sfb": {"id": "fb1~sfb", "demand": "fb1", "supply": "sfb",
+                              "value": {"score": 0.6, "discovery": "independent", "concrete": [], "t": now, "park": "",
+                                        "nodata": ["time_saved", "price", "urgency", "availability", "alternatives",
+                                                   "reliability", "resolution", "pay", "profit"],
+                                        "parts": {"discovery": 0.9, "time_saved": 0.5, "price": 0.5, "urgency": 0.5,
+                                                  "availability": 0.4, "alternatives": 0.3, "reliability": 0.5,
+                                                  "resolution": 0.5, "pay": 0.5, "profit": 0.5}}}}}
+av = R.added_value(mm, now + 60, sup_reg=reg_fb)
+check("report: stored 'independent' re-checked as same_community", av["provenance_recheck"]["changes"]
+      == {"independent -> same_community": 1})
+check("report: score resting on priors (+ same-group discovery) counted prior-only, not added value",
+      av["prior_only_score"] == 1 and av["with_evidence_value"] == 0 and av["prior_only_parts"].get("price") == 1)
+mm["matches"]["fb1~sfb"]["value"]["nodata"].remove("alternatives")
+mm["matches"]["fb1~sfb"]["value"]["parts"]["alternatives"] = 1.0
+av = R.added_value(mm, now + 60, sup_reg=reg_fb)
+check("report: one evidence-based part above its prior -> with_evidence_value", av["with_evidence_value"] == 1)
 
 print("ALL OK %d" % ok if not fail else "%d FAILED" % fail)

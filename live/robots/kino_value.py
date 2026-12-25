@@ -29,7 +29,9 @@ WEIGHTS = {"discovery": 0.18, "time_saved": 0.08, "price": 0.06, "urgency": 0.10
            "alternatives": 0.06, "reliability": 0.10, "resolution": 0.12, "pay": 0.10, "profit": 0.08}
 PRIOR = {"discovery": 0.5, "time_saved": 0.5, "price": 0.5, "urgency": 0.5, "availability": 0.4, "alternatives": 0.3,
          "reliability": 0.4, "resolution": 0.6, "pay": 0.5, "profit": 0.4}
-DISCOVERY = {"same_community": 0.15, "same_platform": 0.45, "cross_community": 0.75, "independent": 0.9}
+DISCOVERY = {"same_community": 0.15, "same_platform": 0.45, "cross_community": 0.75, "own_network": 0.9, "independent": 0.9}
+# own_network (12-25 20:18): a provider HE verified / who agreed to his requests, found outside the customer's group - kept
+# apart from "independent" (two unrelated sources) so the report shows which of the two it really is
 URGENCY = {"now": 1.0, "soon": 0.8, "flexible": 0.3}
 VALUE_MIN = 0.3            # below this nothing he adds is worth a first message yet (parked, comes back on new evidence)
 NO_VALUE = "they can already reach each other; nothing extra to offer yet"
@@ -86,6 +88,15 @@ def sides(p, sup_reg=None):
             comm.add(c)
         if pl:
             plat.add(pl)
+        # 12-25 20:18 (ChatGPT: all 22 scored matches came out "independent"): a kino_fb post is stored as fb:<entry id>
+        # and keyed by the group's NAME, while providers carry the group's numeric id from the address they were found
+        # at - the two keys never met. The post's own address (post_url) names the group by id: use it too.
+        for extra in (p.get("post_url"), p.get("source_url")):
+            c3, pl3 = community(extra)
+            if c3:
+                comm.add(c3)
+            if pl3:
+                plat.add(pl3)
         w = str(p.get("where") or "")
         if w in ("bluesky", "mastodon", "facebook"):
             plat.add(w)
@@ -95,9 +106,11 @@ def sides(p, sup_reg=None):
     key = _u(p.get("url")).split(":", 1)[-1]
     rec = (sup_reg or {}).get(key) or {}
     for l in rec.get("leads") or []:
-        c2, _ = community(l)
+        c2, pl2 = community(l)
         if c2:
             comm.add(c2)
+        if pl2:                          # where he found them is also an open network the customer can search
+            plat.add(pl2)
     return comm, plat, bool(p.get("verified") or p.get("consented"))
 
 
@@ -195,7 +208,8 @@ def score(m, dem, sup, matches=None, leads=None, sup_reg=None, now=None, fee_blo
     if dc & sc:
         kind, why = "same_community", "both in %s" % sorted(dc & sc)[0]
     elif own:
-        kind, why = "independent", "provider from his own network (verified or agreed to receive requests)"
+        kind, why = "own_network", "provider from his own network (verified or agreed to receive requests), found %s" % (
+            ("in " + sorted(sc)[0]) if sc else ("on " + sorted(sp)[0]) if sp else "outside any group")
     elif dc and sc:
         kind, why = "cross_community", "different communities (%s / %s)" % (sorted(dc)[0], sorted(sc)[0])
     elif dp & sp:
@@ -351,7 +365,8 @@ def score(m, dem, sup, matches=None, leads=None, sup_reg=None, now=None, fee_blo
         park = "nothing worth offering yet (added value %.2f): %s" % (s, ", ".join(
             k for k in sorted(P, key=lambda k: P[k]["v"])[:3]))
     return {"score": round(s, 3), "parts": P, "discovery": kind or "unknown", "concrete": concrete, "park": park,
-            "nodata": [k for k in WEIGHTS if P[k]["prior"]], "research": research[:3]}
+            "nodata": [k for k in WEIGHTS if P[k]["prior"]], "research": research[:3], "discovery_why": why[:160],
+            "sources": {"demand": sorted(dc | dp)[:3], "supply": sorted(sc | sp)[:3]}}
 
 
 def line(v):

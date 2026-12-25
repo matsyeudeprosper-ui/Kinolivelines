@@ -454,6 +454,13 @@ def pay_gate(d, who="buyer", rail="whop", path=None):
     return "no payment request: %s. A free conversation is still fine; never another rail to get round it" % why
 
 
+# 12-25 20:18 (ChatGPT, Whop docs local-payment-methods): a created link is not proof the buyer's local method works - Whop
+# offers a local method only when currency, amount, pricing type, checkout surface and merchant activation allow it
+LINK_OK_SAY = ("The link exists: you may say a payment link is ready. Never promise a particular local method (a local "
+               "wallet, bank transfer, pay-later): Whop shows those only when the currency, amount, pricing type, checkout "
+               "surface and the merchant's activation allow it (https://docs.whop.com/fr/payments-and-billing/"
+               "local-payment-methods). They see at checkout what is open to them; if their method is missing, card is the "
+               "fallback - say so honestly")
 LINK_FAILED_SAY = ("Whop did not create the link (%s). Do not tell them a payment link is coming or that they can pay: "
                    "nothing exists to pay yet. Try the link again later, or tell them honestly the payment step is not ready")
 
@@ -466,6 +473,8 @@ def _link_result(did, who, r, path=None):
     _mut(lambda D: D["deals"][did].setdefault("pay_state", {}).__setitem__(who, st) if did in D["deals"] else None, path)
     if not ok:
         r = dict(r, ok=False, state=st, say=LINK_FAILED_SAY % str(r.get("err") or "no url in Whop's answer")[:160])
+    else:
+        r = dict(r, state=st, say=LINK_OK_SAY)
     return r
 
 
@@ -938,10 +947,11 @@ def act(j, path=None):
         return r and "refused: " + r or "cost recorded"
     if op == "fee_link":
         r = fee_link(j.get("id") or j.get("deal"), j.get("amount"), j.get("currency") or "EUR", j.get("title") or "Kinoverse", path=path)
-        return ("card link for your fee: %s" % r["url"]) if r.get("ok") else "refused: %s" % r.get("err")
+        return ("card link for your fee: %s. %s" % (r["url"], LINK_OK_SAY)) if r.get("ok") else "refused: %s" % r.get("err")
     if op == "provider_fee_link":
         r = provider_fee_link(j.get("id") or j.get("deal"), path=path)
-        return ("payment link for the provider's agreed success fee (send it to them): %s" % r["url"]) if r.get("ok") \
+        return ("payment link for the provider's agreed success fee (send it to them): %s. %s" % (r["url"], LINK_OK_SAY)) \
+            if r.get("ok") \
             else "refused: %s" % r.get("err")
     if op == "milestone":
         m = milestone(path)
