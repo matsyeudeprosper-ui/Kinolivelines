@@ -460,6 +460,13 @@ def round_(now=None, path=None, ask=None, fetch=None, bridge=None, per_round=VER
             ingest_consents(bridge, path=path, now=now)
         except Exception as e:
             _log("consent ingest failed: %s" % str(e)[:160])
+        if path is None:
+            # 12-25 (global PM): the international provider lane - candidates only, never consent; it writes to nobody
+            try:
+                import kino_provider_hunt as PH
+                PH.round_(bridge, now)
+            except Exception as e:
+                _log("provider hunt failed: %s" % str(e)[:160])
     if ask is None:
         import kino_contact_find as CF
         ask = _sup_ask
@@ -652,6 +659,10 @@ def match_ready(s):
     if s.get("status") == "rejected":
         return False, "rejected"
     c = s.get("consent") or {}
+    if s.get("by") == "hunt" and c.get("state") != "yes":
+        # 12-25 (global PM): a person the international lane found on a social profile is a candidate until THEIR written yes
+        # - a readable profile page is not consent
+        return False, "found by the provider hunt - their written yes is still missing"
     if s.get("status") == "verified" and not c:
         return True, ""
     if c.get("state") != "yes":
