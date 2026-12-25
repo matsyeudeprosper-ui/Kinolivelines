@@ -1995,9 +1995,9 @@ You can make things public on your own, under your own name, with nobody approvi
   bounty_take ("id"), bounty_pr ("id", "title", "body"), bounty_drop ("id", "why"): your paid code work (Matsy 09/12) - the
   app puts a qualified bounty's code in your job folder, then opens your pull request (it says you are an AI) when you are done.
   promo_campaigns, promo_brief ("id"), promo_check / promo_submit ("campaign", "activity", "url", "summary", "cents", "title"),
-  promo_service ("title", "category" research|content|directory|code|data|promotion|other, "description", "price_cents" 500-1500,
-  "turnaround_hours", "deliverable_type", "sample_url" https page of your real work): your ONE fixed-price listing on the
-  promotedby marketplace (owner go 25/12: one listing, at most 15 USD, buyer pays into USDC escrow); promo_orders: its orders;
+  promo_service ("title", "description", "price_cents" 500-1500, "turnaround_hours" 1-48, "sample_url" https page of your real work):
+  your ONE fixed-price website QA listing (up to 3 pages, 48 h, one correction - added to the description) on the
+  promotedby marketplace (owner go 25/12: one listing, one funded order, at most 15 USD, USDC escrow); promo_orders: its orders;
   promo_deliver ("order", "url" public https deliverable, "note" to the buyer).
   promo_issue ("campaign", "repo" owner/name, "issue" number, "why"), promo_pass ("campaign", "why" = the precise blocker: your
   decision that you cannot do it now, kept for later sittings), promo_status: promotedby.ai, funded promotion campaigns

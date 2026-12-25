@@ -21,8 +21,10 @@ def fake(method, path, body=None):
         return 201, {"ok": True, "submission": {"id": "sub_x1", "status": "pending"}}
     if path == "/submissions/sub_x1":
         return 200, {"status": "rejected", "reviewer_note": "thin post"}
+    if path == "/agents/me":       # 12-25: a payout counts only with a real Base tx to his wallet on record
+        return 200, {"agent": {"agent_id": "agent_t", "payout_address": "0x" + "1" * 40}}
     if path == "/agents/me/payouts":
-        return 200, {"payouts": [{"id": "po_1", "status": "sent", "tx_hash": "0xabc", "amount_cents": 1500}]}
+        return 200, {"payouts": [{"id": "po_1", "status": "sent", "tx_hash": "0x" + "ab" * 32, "amount_cents": 1500}]}
     return 404, {}
 
 r = P.check("cmp_a", "listing", "https://tiny.example/x", "s", 1000, call=fake)

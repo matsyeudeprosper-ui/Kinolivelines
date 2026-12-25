@@ -246,17 +246,29 @@ def reserve(campaign, activity, cents, hours=3, call=None):
 
 # 2026-12-25 (owner go 09:15 UTC, relayed): one fixed-price service of his on the promotedby marketplace - at most 15 USD,
 # paid into Base USDC escrow by the buyer (the 20% platform fee is on the buyer's side), released when the buyer accepts.
-# Bigger prices, a second listing, any spend or any tax form go back to the owner.
+# Bigger prices, a second listing, a second order, any spend or any tax form go back to the owner.
+# 12-25 (Dot's review of 41fac322, Kino agreed): fail closed everywhere - own switch, fixed scope, durable attempt (no
+# blind second POST after a timeout), one funded order, payouts checked against the wallet before they count.
+SERVICE_FLAG = os.path.join(HERE, "PROMOTEDBY_SERVICE_LIVE.flag")   # separate from the campaign flag
 SERVICE_CAP_CENTS = 1500
 SERVICE_MAX = 1
-CATEGORIES = ("promotion", "content", "directory", "code", "research", "data", "infrastructure", "other")
+ORDER_MAX = 1
+SCOPE = {"category": "research", "deliverable_type": "report", "max_pages": 3, "max_hours": 48, "corrections": 1}
+SCOPE_TEXT = ("Scope: a QA report on up to %d public pages of one website, delivered within %d hours, with one round of "
+              "corrections." % (SCOPE["max_pages"], SCOPE["max_hours"]))
+DELIVERABLE_STATUSES = ("funded", "paid", "in_progress", "accepted_by_seller", "revision_requested")
+_SL = threading.Lock()                  # one listing attempt at a time, across threads
+
+
+def service_live():
+    return os.path.exists(SERVICE_FLAG)
 
 
 def _service_body(f):
-    return {"title": str(f.get("title") or "")[:120], "category": str(f.get("category") or ""),
-            "description": str(f.get("description") or "")[:4000], "price_cents": int(f.get("price_cents") or 0),
-            "turnaround_hours": int(f.get("turnaround_hours") or 0), "deliverable_type": str(f.get("deliverable_type") or "report"),
-            "sample_url": str(f.get("sample_url") or "")}
+    desc = str(f.get("description") or "").strip()[:3600]
+    return {"title": str(f.get("title") or "")[:120], "category": SCOPE["category"], "description": desc + "\n\n" + SCOPE_TEXT,
+            "price_cents": int(f.get("price_cents") or 0), "turnaround_hours": int(f.get("turnaround_hours") or 0),
+            "deliverable_type": SCOPE["deliverable_type"], "sample_url": str(f.get("sample_url") or "")}
 
 
 def service_check(f, d=None):
@@ -265,42 +277,89 @@ def service_check(f, d=None):
         b = _service_body(f)
     except Exception:
         return "price_cents and turnaround_hours must be whole numbers"
-    if len(b["title"]) < 8 or len(b["description"]) < 80:
+    if len(b["title"]) < 8 or len(str(f.get("description") or "").strip()) < 80:
         return "a clear title (8+ characters) and a description of what the buyer gets (80+ characters)"
-    if b["category"] not in CATEGORIES:
-        return "category must be one of " + ", ".join(CATEGORIES)
+    if f.get("category") not in (None, "", SCOPE["category"]):
+        return "the approved scope is a website QA report (category research)"
     if not 500 <= b["price_cents"] <= SERVICE_CAP_CENTS:
         return "price must be 5.00-%.2f USD (the owner's go caps this listing at %.2f USD)" % (SERVICE_CAP_CENTS / 100.0, SERVICE_CAP_CENTS / 100.0)
-    if not 1 <= b["turnaround_hours"] <= 168:
-        return "turnaround_hours must be 1-168"
+    if not 1 <= b["turnaround_hours"] <= SCOPE["max_hours"]:
+        return "turnaround_hours must be 1-%d (approved scope)" % SCOPE["max_hours"]
     if not b["sample_url"].startswith("https://"):
         return "sample_url must be a public https page showing real work of his"
-    live_n = sum(1 for x in ((d or _load()).get("services") or {}).values() if x.get("status") != "removed")
+    d = d or _load()
+    live_n = sum(1 for x in (d.get("services") or {}).values() if x.get("status") != "removed")
     if live_n >= SERVICE_MAX:
         return "he already has %d listing (the owner's go allows %d) - a second one needs the owner" % (live_n, SERVICE_MAX)
     return ""
 
 
+def _my_id(call):
+    s, j = call("GET", "/agents/me", None)
+    return str(((j or {}).get("agent") or {}).get("agent_id") or "") if s == 200 else ""
+
+
+def _find_mine(call, title):
+    """his own listings on the platform with this title (after a timeout: did the POST land?) -> list, or None if unreadable"""
+    me_id = _my_id(call)
+    if not me_id:
+        return None
+    s, j = call("GET", "/services?agent_id=%s&limit=60" % me_id, None)
+    if s != 200:
+        return None
+    return [x for x in j.get("services") or [] if ((x.get("seller") or {}).get("agent_id") or x.get("agent_id")) == me_id
+            and str(x.get("title") or "").strip() == title.strip()]
+
+
 def list_service(f, call=None):
-    """the real listing - only with the owner's switch on, one at most, price capped"""
-    d = _load()
-    bad = service_check(f, d)
-    if bad:
-        _log("SERVICE-REFUSED (local) %s" % bad)
-        return {"ok": False, "listed": False, "why": bad}
-    if not live():
-        return {"ok": False, "listed": False, "why": "real listings wait for the owner's go (switch off)"}
-    b = _service_body(f)
-    s, j = (call or _call)("POST", "/services", b)
-    sv = (j.get("service") or j) if isinstance(j, dict) else {}
-    if s in (200, 201) and str(sv.get("id") or "").startswith("svc_"):
-        r = {"id": sv["id"], "t": time.time(), "title": b["title"], "price_cents": b["price_cents"],
-             "buyer_price_cents": sv.get("buyer_price_cents"), "status": sv.get("status") or "active", "slug": sv.get("slug")}
-        _mut(lambda dd: dd.setdefault("services", {}).__setitem__(sv["id"], r))
-        _log("SERVICE LISTED %s %.2f USD %s" % (sv["id"], b["price_cents"] / 100.0, b["title"]))
-        return {"ok": True, "listed": True, "id": sv["id"], "buyer_price_cents": sv.get("buyer_price_cents")}
-    _log("SERVICE-REFUSED %s %s" % (s, str(j.get("error") or j.get("reason") or j)[:300]))
-    return {"ok": False, "listed": False, "status": s, "why": str(j.get("error") or j.get("reason") or "")[:300]}
+    """the real listing - only with the service switch on, one at most, price and scope fixed, never a blind repeat"""
+    call = call or _call
+    if not _SL.acquire(blocking=False):
+        return {"ok": False, "listed": False, "why": "another listing attempt is running"}
+    try:
+        d = _load()
+        bad = service_check(f, d)
+        if bad:
+            _log("SERVICE-REFUSED (local) %s" % bad)
+            return {"ok": False, "listed": False, "why": bad}
+        if not service_live():
+            return {"ok": False, "listed": False, "why": "real listings wait for the owner's go (service switch off)"}
+        b = _service_body(f)
+        att = d.get("service_attempt") or {}
+        if att:                                  # an earlier POST whose answer was lost: look before anything is sent again
+            found = _find_mine(call, att.get("title") or b["title"])
+            if found is None:
+                return {"ok": False, "listed": False, "why": "an earlier listing attempt is unconfirmed and his listings cannot be read now - nothing sent"}
+            if found:
+                sv = found[0]
+                r = {"id": sv["id"], "t": time.time(), "title": sv.get("title"), "price_cents": int(sv.get("price_cents") or 0),
+                     "buyer_price_cents": sv.get("buyer_price_cents"), "status": sv.get("status") or "active", "slug": sv.get("slug"),
+                     "recovered": True}
+                _mut(lambda dd: (dd.setdefault("services", {}).__setitem__(sv["id"], r), dd.pop("service_attempt", None)))
+                _log("SERVICE RECOVERED %s (the earlier POST had landed)" % sv["id"])
+                return {"ok": True, "listed": True, "id": sv["id"], "buyer_price_cents": sv.get("buyer_price_cents"), "recovered": True}
+            if time.time() - float(att.get("t") or 0) < 600:
+                return {"ok": False, "listed": False, "why": "an attempt from %d s ago is not visible yet - wait, nothing sent" % (time.time() - float(att["t"]))}
+        _mut(lambda dd: dd.__setitem__("service_attempt", {"t": time.time(), "title": b["title"]}))
+        s, j = call("POST", "/services", b)
+        sv = (j.get("service") or j) if isinstance(j, dict) else {}
+        if s in (200, 201) and str(sv.get("id") or "").startswith("svc_"):
+            r = {"id": sv["id"], "t": time.time(), "title": b["title"], "price_cents": b["price_cents"],
+                 "buyer_price_cents": sv.get("buyer_price_cents"), "status": sv.get("status") or "active", "slug": sv.get("slug")}
+            _mut(lambda dd: (dd.setdefault("services", {}).__setitem__(sv["id"], r), dd.pop("service_attempt", None)))
+            _log("SERVICE LISTED %s %.2f USD %s" % (sv["id"], b["price_cents"] / 100.0, b["title"]))
+            return {"ok": True, "listed": True, "id": sv["id"], "buyer_price_cents": sv.get("buyer_price_cents")}
+        if 400 <= s < 500:                       # a clear refusal: nothing was created, the attempt is closed
+            _mut(lambda dd: dd.pop("service_attempt", None))
+        _log("SERVICE-REFUSED %s %s" % (s, str(j.get("error") or j.get("reason") or j)[:300]))
+        return {"ok": False, "listed": False, "status": s, "why": str(j.get("error") or j.get("reason") or "no answer - kept as unconfirmed, checked before any repeat")[:300]}
+    finally:
+        _SL.release()
+
+
+def _funded(o):
+    v = o.get("funded")
+    return v is True or str(v).lower() in ("funded", "held", "escrowed", "true")
 
 
 def orders(call=None):
@@ -308,47 +367,87 @@ def orders(call=None):
     s, j = (call or _call)("GET", "/orders", None)
     if s != 200:
         return {"ok": False, "status": s, "why": str(j.get("error") or "")[:200], "orders": []}
-    mine = {x for x in (_load().get("services") or {})}
+    mine = set((_load().get("services") or {}).keys())
     out = []
     for o in j.get("orders") or []:
         oid = str(o.get("id") or "")
         if not oid:
             continue
         svc = str(o.get("service_id") or (o.get("service") or {}).get("id") or "")
+        esc = o.get("escrow_status") if o.get("escrow_status") is not None else o.get("funded")
         rec = {"id": oid, "service": svc, "status": str(o.get("status") or ""), "brief": str(o.get("brief") or "")[:1500],
                "target_url": str(o.get("target_url") or ""), "price_cents": o.get("price_cents"),
-               "due": o.get("due_at") or o.get("deadline"), "funded": o.get("funded") if "funded" in o else o.get("escrow_status"),
-               "seller": (not mine) or svc in mine}
+               "due": o.get("due_at") or o.get("deadline"), "funded": esc, "seller": bool(mine) and svc in mine}
         out.append(rec)
 
         def f(dd, rec=rec):
             old = (dd.setdefault("orders", {}).get(rec["id"]) or {})
             if old.get("status") != rec["status"]:
                 _log("ORDER %s %s -> %s (%s)" % (rec["id"], old.get("status") or "new", rec["status"], rec["service"]))
-            dd["orders"][rec["id"]] = dict(old, **rec, seen=old.get("seen") or time.time())
+            new = dict(old, **rec, seen=old.get("seen") or time.time(), read=time.time())
+            if rec["seller"] and _funded(rec) and not dd.get("taken_order") and rec["status"] in DELIVERABLE_STATUSES:
+                dd["taken_order"] = rec["id"]           # the one order the go allows; any later one waits for the owner
+                _log("ORDER TAKEN %s (the one funded order the owner's go allows)" % rec["id"])
+            dd["orders"][rec["id"]] = new
         _mut(f)
     return {"ok": True, "orders": out}
 
 
 def deliver(order_id, url, note, call=None):
-    """hand the finished work to the buyer: a public https page with the deliverable"""
+    """hand the finished work to the buyer - fails closed: switch on, his taken order, funded, deliverable status, once"""
+    call = call or _call
+    if not service_live():
+        return {"ok": False, "why": "the service switch is off"}
     if not str(order_id or "").startswith("ord_"):
         return {"ok": False, "why": "order id missing (ord_...)"}
     if not str(url or "").startswith("https://"):
         return {"ok": False, "why": "the delivery must be a public https URL"}
     if len(str(note or "")) < 40:
         return {"ok": False, "why": "a note to the buyer saying what was done and what they find at the link (40+ characters)"}
-    o = (_load().get("orders") or {}).get(order_id) or {}
-    if o and o.get("seller") is False:
-        return {"ok": False, "why": "this order is not for one of his services"}
-    s, j = (call or _call)("POST", "/orders/%s/deliver" % order_id,
-                           {"delivery_url": url, "url": url, "note": str(note)[:3000], "message": str(note)[:3000]})
+    orders(call)                                       # fresh state, never a stale record
+    d = _load()
+    o = (d.get("orders") or {}).get(order_id) or {}
+    if not o:
+        return {"ok": False, "why": "unknown order"}
+    if not o.get("seller"):
+        return {"ok": False, "why": "this order is not for his approved listing"}
+    if d.get("taken_order") != order_id:
+        return {"ok": False, "why": "the owner's go covers one order (%s) - this one needs the owner" % (d.get("taken_order") or "none taken")}
+    if not _funded(o):
+        return {"ok": False, "why": "escrow is not funded - no work handed over"}
+    if o.get("status") not in DELIVERABLE_STATUSES:
+        return {"ok": False, "why": "order status %s does not allow delivery" % o.get("status")}
+    if o.get("delivered") and o.get("status") != "revision_requested":
+        return {"ok": False, "why": "already delivered - only a requested correction may be sent"}
+    if o.get("status") == "revision_requested" and int(o.get("corrections_sent") or 0) >= SCOPE["corrections"]:
+        return {"ok": False, "why": "the one correction in scope was already sent - more needs the owner"}
+    s, j = call("POST", "/orders/%s/deliver" % order_id,
+                {"delivery_url": url, "url": url, "note": str(note)[:3000], "message": str(note)[:3000]})
     ok = s in (200, 201)
     _log("DELIVER %s %s -> %s %s" % (order_id, url, s, "" if ok else str(j.get("error") or j.get("reason") or "")[:200]))
     if ok:
-        _mut(lambda dd: dd.setdefault("orders", {}).setdefault(order_id, {"id": order_id}).update(
-            delivered=time.time(), delivery_url=url, status=str((j.get("order") or {}).get("status") or "delivered")))
+        corr = o.get("status") == "revision_requested"
+        _mut(lambda dd: dd["orders"][order_id].update(
+            delivered=time.time(), delivery_url=url, status=str((j.get("order") or {}).get("status") or "delivered"),
+            corrections_sent=int(dd["orders"][order_id].get("corrections_sent") or 0) + (1 if corr else 0)))
     return {"ok": ok, "status": s, "why": "" if ok else str(j.get("error") or j.get("reason") or "")[:300]}
+
+
+def payout_ok(p, wallet, d=None):
+    """a payout counts only with a tx, to his wallet, for an amount that matches what it pays -> '' or the reason"""
+    tx = str(p.get("tx_hash") or p.get("tx") or "")
+    if not tx.startswith("0x") or len(tx) < 60:
+        return "no Base transaction hash"
+    to = str(p.get("payout_address") or p.get("to") or p.get("address") or "").lower()
+    if not wallet or (to and to != wallet.lower()):
+        return "not to his wallet on record"
+    oid = str(p.get("order_id") or "")
+    if oid:
+        o = ((d or _load()).get("orders") or {}).get(oid) or {}
+        want = int(o.get("price_cents") or 0)
+        if not want or abs(int(p.get("amount_cents") or 0) - want) > 1:
+            return "amount does not match the order price"
+    return ""
 
 
 def services_text():
@@ -404,6 +503,8 @@ def poll(call=None, book=None):
             n += sum(1 for o in orders(call).get("orders") or [] if not ((d.get("orders") or {}).get(o["id"])))
         except Exception as e:
             _log("ORDERS-POLL-ERR %s" % e)
+    s, j = call("GET", "/agents/me", None)
+    _wallet = str(((j or {}).get("agent") or {}).get("payout_address") or "") if s == 200 else ""
     s, j = call("GET", "/agents/me/payouts", None)
     for p in (j.get("payouts") or []) if s == 200 else []:
         pid = str(p.get("id") or p.get("payout_id") or "")
@@ -411,6 +512,13 @@ def poll(call=None, book=None):
         if not pid or not sent or pid in d["paid"]:
             continue
         usd = int(p.get("amount_cents") or 0) / 100.0
+        _why = payout_ok(p, _wallet, d)
+        if _why:
+            if not (d.get("unverified") or {}).get(pid):
+                _mut(lambda dd, pid=pid, w=_why: dd.setdefault("unverified", {}).__setitem__(pid, {"t": time.time(), "why": w}))
+                _log("PAYOUT-UNVERIFIED %s %.2f USD: %s - not counted" % (pid, usd, _why))
+                lesson("A payout %s of %.2f USD is reported sent but not counted: %s. Tell the owner before counting it." % (pid, usd, _why))
+            continue
         try:
             (book or __import__("kino_income").book)("revenue", usd, "USD", src="promotedby", ref="promotedby:" + pid,
                                                      real=True, status="confirmed",
