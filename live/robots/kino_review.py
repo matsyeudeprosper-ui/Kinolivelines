@@ -105,6 +105,16 @@ def request_msg(to, subject, body, why, now, channel="email", wait_s=None):
                        expires_h=24, now=now)
 
 
+def _tm(it, **kw):
+    """12-25 (Dot a82985): per-letter timing - requested_at, answer_at, decision_at, sent_at, fallback_reason. Records
+    only, never a send rule. A stamp already set is kept (the first arrival / decision counts)."""
+    t = it.setdefault("tm", {})
+    for k, v in kw.items():
+        if v is not None and (t.get(k) is None or k in ("sent_at", "send_ok", "retries")):
+            t[k] = v
+    return t
+
+
 def gate(to, subject, body, why="", now=None, path=None, post=None, channel="email", fresh=None, review=None, hot=None):
     """kino_mail (and the other outside channels) call this before a letter leaves. -> ("go", note) | ("held", why for him)
     12-24 (owner, via ChatGPT: "you or Dot review ALL Kino messages going out as fast as possible; if Dot is not available,
@@ -112,6 +122,7 @@ def gate(to, subject, body, why="", now=None, path=None, post=None, channel="ema
     when she is active (Team API, 6 min); otherwise an independent Claude review runs at once. PASS goes; REVISE / HOLD
     come back to him with the notes - he rewrites (the new words are reviewed again) or drops it."""
     now = now or time.time()
+    t0 = time.time()
     if not on():
         return "go", ""
     k = _key(to, subject, body)
@@ -153,12 +164,17 @@ def gate(to, subject, body, why="", now=None, path=None, post=None, channel="ema
     wait_s = HOT_WAIT_S if (_hot_to(to, now) if hot is None else hot) else WAIT_S
     if wait_s != WAIT_S:
         base["wait"] = wait_s
-    if (dot_fresh(now) if fresh is None else fresh):
+    base["tm"] = {"requested_at": now, "hot": wait_s != WAIT_S}
+    dot_on = dot_fresh(now) if fresh is None else fresh
+    if not dot_on:
+        _tm(base, fallback_reason="dot_inactive")
+    if dot_on:
         m = request_msg(to, subject, body, why, now, channel, wait_s=wait_s)
         try:
             (post or _post)(m)
         except Exception as e:
             _log("REQUEST failed %s: %s - Claude reviews instead" % (to, str(e)[:150]))
+            _tm(base, fallback_reason="dot_request_failed")
         else:
             items[k] = dict(base, msg=m["id"], state="waiting", reviewer="dot")
             _save(d, path)
@@ -166,14 +182,18 @@ def gate(to, subject, body, why="", now=None, path=None, post=None, channel="ema
             return "held", ("HELD FOR REVIEW - Dot is reviewing it (she has %d min, then Claude reviews). Her verdict "
                             "comes back to you. Tell the person nothing yet - nothing has gone out." % (wait_s // 60))
     r = claude_review(to, subject, body, why, channel, now, ask=review)
-    if not r:                                              # the reviewer is out: it waits, retried every poll (STALE_S)
+    el = round(time.time() - t0, 1)
+    if not r:
+        _tm(base, retries=1)                                              # the reviewer is out: it waits, retried every poll (STALE_S)
         items[k] = dict(base, state="waiting", reviewer="claude")
         _save(d, path)
         _log("CLAUDE REVIEW unavailable %s - queued, retried each poll" % to)
         return "held", "HELD FOR REVIEW - the reviewer is busy; it is retried in a few minutes. Nothing has gone out."
     items[k] = dict(base, review=r)
+    _tm(items[k], answer_at=now + el, reviewer="claude")
     if r["verdict"] == "pass":
         items[k]["state"] = "decided"
+        _tm(items[k], decision_at=now + el, decision="send", released_at=now + el)   # the channel sends it next
         _save(d, path)
         _log("PASS %s (%s) by claude" % (to, channel))
         return "go", "reviewed: PASS (Claude)"
@@ -181,6 +201,7 @@ def gate(to, subject, body, why="", now=None, path=None, post=None, channel="ema
             "with these fixes and send the new version (it is reviewed again), or leave it if it should not go."
             % (r["verdict"].upper(), r["text"]))
     items[k].update(state="returned", note=note)
+    _tm(items[k], decision_at=now + el, decision="returned")
     _save(d, path)
     _case(items[k], r, "returned to him")
     _log("%s %s (%s) by claude: %s" % (r["verdict"].upper(), to, channel, r["text"][:160]))
@@ -246,6 +267,16 @@ MAX_WAIT = 20                    # bounded queue
 DROP_COOL_S = 6 * 3600          # after he drops a letter, no new review of the same address for 6 h
 
 
+def _created(m, now):
+    """when a teammate's message was written (its 'created' ISO time); unreadable -> now (the poll that saw it)"""
+    try:
+        import calendar
+        c = str(m.get("created") or m.get("created_at") or "")[:19]
+        return float(calendar.timegm(time.strptime(c, "%Y-%m-%dT%H:%M:%S")))
+    except Exception:
+        return now
+
+
 def settle(now=None, ask=None, send=None, repo=None, path=None, review=None):
     """the coordination poll (every ~2 min). Dot answered -> PASS goes as written; REVISE / HOLD -> he decides on her
     notes. No answer from Dot within WAIT_S, or Claude was busy -> the independent Claude review runs now, same rule.
@@ -258,8 +289,10 @@ def settle(now=None, ask=None, send=None, repo=None, path=None, review=None):
         return {}
     ans = answers(repo) if any(v.get("msg") for v in wait.values()) else {}
     R = {}
+    t0 = time.time()
     for k, it in wait.items():
         age = now - float(it["t"])
+        _tm(it, requested_at=float(it["t"]), hot=bool(it.get("wait")))
         if age >= STALE_S:
             it["state"] = "stale"
             R["stale"] = R.get("stale", 0) + 1
@@ -270,18 +303,24 @@ def settle(now=None, ask=None, send=None, repo=None, path=None, review=None):
         if a:
             v = verdict_of("%s\n%s" % (a.get("subject") or "", a.get("body") or ""))
             it["review"] = {"by": "dot", "id": a["id"], "verdict": v or "?", "text": str(a.get("body") or "")[:3000]}
+            _tm(it, answer_at=_created(a, now), reviewer="dot")
         elif it.get("reviewer") == "claude" or age >= float(it.get("wait") or WAIT_S):
             r = claude_review(it["to"], it["subject"], it["body"], it.get("why") or "", it.get("channel") or "email", now,
                               ask=review)
+            _tm(it, fallback_reason="dot_late" if it.get("reviewer") == "dot" else None)
             if not r:
+                _tm(it, fallback_reason="reviewer_out", retries=int((it.get("tm") or {}).get("retries") or 0) + 1)
+                _save(d, path)
                 continue                                     # retried next poll (STALE_S bounds it)
             it["review"] = r
+            _tm(it, answer_at=now + round(time.time() - t0, 1), reviewer="claude")
         else:
             continue
         rv = it["review"]
         if rv["verdict"] == "pass":
             final = (it["subject"], it["body"])
             it["decision"] = {"action": "send", "why": "PASS (%s)" % rv.get("by"), "at": now}
+            _tm(it, decision_at=now + round(time.time() - t0, 1), decision="send")
         else:
             _case(it, rv, "he decides")
             head = "%s'S REVIEW (%s - advice on the words, not permission):\n%s" % (
@@ -297,6 +336,7 @@ def settle(now=None, ask=None, send=None, repo=None, path=None, review=None):
             if not isinstance(res, dict) or res.get("action") not in ("send", "drop"):
                 continue                                     # his brain is out: tried again next poll (STALE_S bounds it)
             it["decision"] = {"action": res["action"], "why": str(res.get("why") or "")[:300], "at": now}
+            _tm(it, decision_at=now + round(time.time() - t0, 1), decision=res["action"])
             if res["action"] == "drop":
                 it["state"] = "dropped"
                 R["dropped"] = R.get("dropped", 0) + 1
@@ -328,6 +368,10 @@ def settle(now=None, ask=None, send=None, repo=None, path=None, review=None):
         except Exception as e:
             r = {"ok": False, "why": str(e)[:200]}
         it["sent"] = {"at": now, "ok": bool((r or {}).get("sent")), "why": str((r or {}).get("why") or "")[:200]}
+        _tm(it, sent_at=(now + round(time.time() - t0, 1)) if it["sent"]["ok"] else None, send_ok=it["sent"]["ok"])
+        kept = items.get(_key(it["to"], *final))                # 12-25: the kept copy carries the send record too
+        if kept is not None and kept is not it:
+            kept["sent"] = it["sent"]
         R["sent" if it["sent"]["ok"] else "not_sent"] = R.get("sent" if it["sent"]["ok"] else "not_sent", 0) + 1
         _log("DECIDED %s (%s %s) -> %s %s" % (it["to"], rv.get("by"), rv["verdict"], "SENT" if it["sent"]["ok"] else
                                               "NOT SENT", it["sent"]["why"]))

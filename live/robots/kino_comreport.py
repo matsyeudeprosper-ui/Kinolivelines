@@ -494,6 +494,64 @@ def added_value(match, now, days=DAYS, sup_reg=None):
     return out
 
 
+def review_timing(now, days=DAYS, items=None):
+    """12-25 (Dot a82985): each outside letter through the review - requested -> reviewer answer -> decision -> verified
+    send, with the fallback reason. Only letters stamped since the timing went live (older ones carry no stamps and are
+    counted apart). Synthetic / dry-run addresses (*.test, *.invalid, example.*) never count. HOT and normal apart."""
+    if items is None:
+        try:
+            import kino_review as KRv
+            items = KRv._load().get("items") or {}
+        except Exception as e:
+            return {"error": str(e)[:160]}
+    since = now - days * 86400
+
+    def fake(a):
+        a = str(a or "").lower()
+        dom = a.split("@")[-1]
+        return dom.endswith((".test", ".invalid", ".example")) or dom.startswith("example.")
+    out, unstamped, skipped_fake = {}, 0, 0
+    for lane in ("hot", "normal"):
+        out[lane] = {"letters": 0, "fallback": collections.Counter(), "decisions": collections.Counter(), "st": collections.defaultdict(list),
+                     "sent": 0, "sent_within_300s": 0}
+    for v in (items or {}).values():
+        if not isinstance(v, dict) or (_f(v.get("t")) or 0) < since or v.get("state") == "revised":
+            continue                                   # a revised letter's stamps live on its reviewed copy
+        if fake(v.get("to")) or (v.get("tm") or {}).get("dry_run"):
+            skipped_fake += 1
+            continue
+        tm = v.get("tm")
+        if not tm:
+            unstamped += 1
+            continue
+        L = out["hot" if tm.get("hot") else "normal"]
+        L["letters"] += 1
+        L["fallback"][tm.get("fallback_reason") or "none (first reviewer answered)"] += 1
+        L["decisions"][tm.get("decision") or "pending"] += 1
+        rq, an, de, se = (_f(tm.get(k)) for k in ("requested_at", "answer_at", "decision_at", "sent_at"))
+        L["st"]["requested_to_answer"].append(_d(rq, an))
+        L["st"]["answer_to_decision"].append(_d(an, de))
+        L["st"]["decision_to_verified_send"].append(_d(de, se))
+        tot = _d(rq, se)
+        L["st"]["requested_to_verified_send"].append(tot)
+        if se:
+            L["sent"] += 1
+            if tot is not None and tot <= 300:
+                L["sent_within_300s"] += 1
+    res = {}
+    for lane, L in out.items():
+        res[lane] = {"letters_stamped": L["letters"], "verified_sent": L["sent"],
+                     "verified_sent_within_300s": "%d of %d verified sends" % (L["sent_within_300s"], L["sent"]),
+                     "fallback_reason": dict(L["fallback"]), "decision": dict(L["decisions"]),
+                     "stages": {k: _med(xs) for k, xs in L["st"].items()}}
+    res["denominators"] = ("letters_stamped = outside letters reviewed in the last %d days with timing stamps; each stage n = "
+                           "letters that reached both ends of it; sends inside the review step only (gate PASS letters are "
+                           "released to their channel, whose own send is counted in delivery)" % days)
+    res["excluded"] = {"letters_before_timing_live": unstamped, "synthetic_or_dry_run": skipped_fake}
+    res["note"] = "live letters only; a dry-run or estimate is never part of these numbers"
+    return res
+
+
 def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, whop=None, promo=None, people=None, search=None,
           ops=None):
     now = now or time.time()
@@ -537,6 +595,7 @@ def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, wh
             "deals": deals(book, now), "spend": spend(now, lines=lines), "payments": payments(book, whop, promo),
             "delivery": delivery(now, ops, match.get("outbox") or {}),
             "added_value": added_value(match, now),
+            "review_timing": review_timing(now),
             "hot_latency": hot_latency(match, leads, now),
             "hot_latency_fresh_cohort": hot_latency(match, leads, now, since=COHORT_SINCE),
             "hot_latency_all_live_cohort": hot_latency(match, leads, now, since=COHORT_ALL_LIVE),
