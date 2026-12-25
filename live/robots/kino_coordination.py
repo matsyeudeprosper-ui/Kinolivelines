@@ -889,6 +889,11 @@ def business_view(sup_path=None, deal_path=None):
                 % (json.dumps(KB.board(deal_path), ensure_ascii=False)[:2500], m["profitable"], m["goal"]))
     except Exception as e:
         out += "YOUR DEALS: unreadable (%s)\n" % str(e)[:80]
+    try:                                       # 12-25: he told Dot 'no listing in my record' while svc_... was live
+        import kino_promotedby as KPb
+        out += "YOUR PROMOTEDBY.AI MARKETPLACE (read from its own state file, not a guess):\n%s\n" % KPb.status_text()[:1500]
+    except Exception as e:
+        out += "YOUR PROMOTEDBY.AI STATE: unreadable (%s)\n" % str(e)[:80]
     return out
 
 

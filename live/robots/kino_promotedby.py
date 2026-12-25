@@ -616,8 +616,10 @@ def services_text():
     d = _load()
     L = []
     for x in (d.get("services") or {}).values():
-        L.append("listing %s %s %.2f USD (buyer pays %s) %s" % (x["id"], x.get("title"), x["price_cents"] / 100.0,
-                 ("%.2f" % (x["buyer_price_cents"] / 100.0)) if x.get("buyer_price_cents") else "?", x.get("status")))
+        L.append("listing %s %s %.2f USD (buyer pays %s) %s, listed %s UTC, public page https://promotedby.ai/marketplace/%s" % (
+                 x["id"], x.get("title"), x["price_cents"] / 100.0,
+                 ("%.2f" % (x["buyer_price_cents"] / 100.0)) if x.get("buyer_price_cents") else "?", x.get("status"),
+                 time.strftime("%m-%d %H:%M", time.gmtime(float(x.get("t") or 0))), x.get("slug") or x["id"]))
     for o in sorted((d.get("orders") or {}).values(), key=lambda r: -float(r.get("seen") or 0))[:6]:
         L.append("order %s %s for %s - %s" % (o["id"], o.get("status"), o.get("service"), (o.get("brief") or "")[:200]))
     return "\n".join(L) or "no listing and no order yet (the owner's go: one listing, at most 15 USD)"
