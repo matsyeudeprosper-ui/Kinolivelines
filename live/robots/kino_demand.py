@@ -571,7 +571,7 @@ PLAN_SYS = (
     "answered):\n%s\n\n%s"
     "Answer ONLY a JSON array of %d to %d items: "
     "[{\"platform\":\"bluesky\",\"lang\":\"ja\",\"q\":\"...\"}, {\"platform\":\"mastodon\",\"lang\":\"de\",\"q\":\"tag\","
-    "\"host\":\"mastodon.social\"}]")
+    "\"host\":\"mastodon.social\"}]%s")
 PROV_PLAN = (
     "PROVIDERS WHO WAIT FOR WORK (people and businesses you can bring buyers to; those marked YES agreed in writing - they "
     "come first):\n%s\n\nAbout %d%% of your searches find people who want to pay for what THESE providers do, in the "
@@ -660,7 +660,9 @@ def plan_queries(now=None, brain=None, store=None, force=False, providers=None):
     n_lo, n_hi = 60, 100
     pl = provider_lines() if providers is None else providers
     res = (brain or _ask)(PLAN_SYS % (_catalogue(), time.strftime("%H:%M", time.gmtime(now)) + awake_line(now), market_lines(d),
-                                      PROV_PLAN % (pl, round(PROVIDER_SHARE * 100)) if pl else "", n_lo, n_hi),
+                                      PROV_PLAN % (pl, round(PROVIDER_SHARE * 100)) if pl else "", n_lo, n_hi,
+                                      (" - a search for a provider adds its id: {\"platform\":\"bluesky\",\"lang\":\"fr\","
+                                       "\"q\":\"...\",\"for\":\"<provider id>\"}") if pl else ""),
                           "Write the plan now.", "sonnet")
     items = _clean_plan(res)
     if len(items) < 10:
