@@ -506,15 +506,39 @@ def teammate_vetted(p):
     7-word classified ad looked like nothing. Every later check (his full reading, freshness, eligibility, channel) stays."""
     if not p.get("radar_by") or p.get("fresh") in ("old", "undated", None):
         return False
-    return any(isinstance(ev, dict) and ev.get("source_url") and ev.get("published_at") and ev.get("verified_at")
-               for ev in (p.get("radar_evidence") or {}).values())
+    return bool(_vetted_ev(p))
+
+
+def _iso(x):
+    import datetime as _dt
+    try:
+        t = _dt.datetime.fromisoformat(str(x).replace("Z", "+00:00"))
+        return (t if t.tzinfo else t.replace(tzinfo=_dt.timezone.utc)).timestamp()
+    except Exception:
+        return None
+
+
+def _vetted_ev(p, now=None):
+    """the named teammate's own evidence for THIS url (Dot 12-25: never another agent's evidence or another link):
+    source url = this lead's link, publication <= verification <= now"""
+    _n = lambda u: str(u or "").strip().lower().rstrip("/")
+    mine = {_n(p.get("url")), _n(p.get("radar_url"))} - {""}
+    now = now or time.time()
+    for by in p.get("radar_by") or []:
+        ev = (p.get("radar_evidence") or {}).get(by)
+        if not isinstance(ev, dict) or _n(ev.get("source_url")) not in mine:
+            continue
+        pub, ver = _iso(ev.get("published_at")), _iso(ev.get("verified_at"))
+        if pub and ver and pub <= ver + 60 and ver <= now + 300:
+            return ev
+    return None
 
 
 def _origin(p):
     """where a teammate-verified request came from, written for his full reading (facts only, his own judgement decides)"""
     if not teammate_vetted(p):
         return ""
-    ev = next(e for e in p["radar_evidence"].values() if isinstance(e, dict) and e.get("verified_at"))
+    ev = _vetted_ev(p)
     return ("[picked as a buyer request by teammate %s at %s, published %s, checked %s; contact door: %s]\n" % (
         "/".join(p["radar_by"]), str(ev.get("source_url"))[:200], str(ev.get("published_at"))[:30],
         str(ev.get("verified_at"))[:30], str(ev.get("permitted_contact") or "unknown")[:80]))
@@ -836,15 +860,25 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             _n8n_body(p)
     fresh = [p for p in fresh if str(p.get("text") or "").strip()]
     R["new"] = len(fresh)
-    sv = scan(fresh, brain) if fresh else {}
-    if sv is None:                                         # refused / no answer: nothing marked seen, next round retries
-        _log("ROUND scan got no answer (budget or model) - %d posts wait" % len(fresh))
+    # 12-25 (Dot's review of 25b48351): teammate-verified requests never wait on the cheap read - only the rest is scanned,
+    # and a failed scan holds back only the unscanned rest (not marked seen), never the verified ones
+    vet = [p for p in fresh if teammate_vetted(p)]
+    raw = [p for p in fresh if not teammate_vetted(p)]
+    svr = scan(raw, brain) if raw else {}
+    if svr is None:                                        # refused / no answer: nothing raw marked seen, next round retries
+        _log("ROUND scan got no answer (budget or model) - %d posts wait%s" % (
+            len(raw), (", %d teammate-verified go on" % len(vet)) if vet else ""))
         R["note"] = "scan refused"
-        _mut(lambda d: d["rounds"].append(R) or d.update(rounds=d["rounds"][-800:]), store)
-        return R
-    R["scanned"] = len(fresh)
-    maybe = [p for k, p in enumerate(fresh) if (str((sv.get(k + 1) or {}).get("level")) in ("help", "pay")
-             and not (sv.get(k + 1) or {}).get("seller")) or teammate_vetted(p)]
+        if not vet:
+            _mut(lambda d: d["rounds"].append(R) or d.update(rounds=d["rounds"][-800:]), store)
+            return R
+        raw, svr = [], {}
+    fresh = vet + raw
+    sv = {k + 1: {"level": "teammate_verified"} for k in range(len(vet))}
+    sv.update({len(vet) + k: v for k, v in svr.items()})
+    R["scanned"] = len(raw)
+    maybe = vet + [p for k, p in enumerate(raw) if str((svr.get(k + 1) or {}).get("level")) in ("help", "pay")
+                   and not (svr.get(k + 1) or {}).get("seller")]
     R["maybe"] = len(maybe)
     qv = qualify(maybe, brain) if maybe else {}
     recs = {}
