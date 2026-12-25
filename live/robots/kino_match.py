@@ -3678,10 +3678,20 @@ def note_next(path, now, before, lane, leads=None, fetch=None):
     # (committed_ids) are matched - an older request's 'match' showed as a task pending 10 h with no reason. It says why now.
     tight = _share_tight() if (lane == "research" and path is None) else ""
     live = committed_ids(d, now) if tight else set()
+    try:                                           # 12-25 (Muse, stalled 'background research: match' 242 min): match_round
+        import kino_demand as KD                   # skips a PARKED request, but this planner still gave it 'match' - a
+        _L = leads if leads is not None else (KD._j(None).get("leads") or {})   # step nobody takes. Parked = no step
+    except Exception:
+        _L = None
     for k, p in d["profiles"].items():
         if p.get("side") != "demand" or p.get("closed") or p.get("state") not in ("unread", "open"):
             continue
         na = next_action(p, d, now, pend, offered, sr)
+        _pk = parked(p, None, _L) if _L is not None and p.get("src") == "lead" else ""
+        if _pk:
+            na = dict(na, why=("%s | %s" % (na.get("why") or "", _pk)).strip(" |"))
+            na.pop("contact", None)
+            na.pop("research", None)
         st = na.get(lane)
         x0 = p.get("next") or {}
         x = dict(x0.get(lane) or {})
