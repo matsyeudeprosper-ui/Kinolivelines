@@ -15,6 +15,7 @@ This module EQUIPS him - it never chooses a campaign, a venue or the words; he d
 Money rule: only a payout the platform reports as SENT is income (kino_income.book real confirmed). Accepted = owed.
 """
 import json
+import sys
 import os
 import threading
 import time
@@ -258,6 +259,10 @@ SCOPE_TEXT = ("Scope: a QA report on up to %d public pages of one website, deliv
               "corrections." % (SCOPE["max_pages"], SCOPE["max_hours"]))
 DELIVERABLE_STATUSES = ("funded", "paid", "in_progress", "accepted_by_seller", "revision_requested")
 _SL = threading.Lock()                  # one listing attempt at a time, across threads
+_DL = threading.Lock()                  # one delivery at a time
+USDC_BASE = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"   # Circle's USDC on Base
+BASE_RPC = "https://mainnet.base.org"
+TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 
 
 def service_live():
@@ -299,16 +304,44 @@ def _my_id(call):
     return str(((j or {}).get("agent") or {}).get("agent_id") or "") if s == 200 else ""
 
 
-def _find_mine(call, title):
-    """his own listings on the platform with this title (after a timeout: did the POST land?) -> list, or None if unreadable"""
+_MATCH_KEYS = ("title", "price_cents", "category", "turnaround_hours", "deliverable_type", "sample_url")
+
+
+def _same_body(x, body):
+    """12-25 (Dot): a recovered listing must be the attempt itself - every field sent, not the title alone"""
+    for k in _MATCH_KEYS:
+        if k not in x:
+            return False
+        a, b = x.get(k), body.get(k)
+        if k in ("price_cents", "turnaround_hours"):
+            try:
+                if int(a) != int(b):
+                    return False
+            except Exception:
+                return False
+        elif str(a or "").strip() != str(b or "").strip():
+            return False
+    return True
+
+
+def _find_mine(call, body):
+    """his own listings that are exactly this attempt (after a timeout: did the POST land?) -> list, or None if unreadable"""
     me_id = _my_id(call)
     if not me_id:
         return None
     s, j = call("GET", "/services?agent_id=%s&limit=60" % me_id, None)
-    if s != 200:
+    if s != 200 or not isinstance(j.get("services"), list):
         return None
-    return [x for x in j.get("services") or [] if ((x.get("seller") or {}).get("agent_id") or x.get("agent_id")) == me_id
-            and str(x.get("title") or "").strip() == title.strip()]
+    return [x for x in j["services"] if ((x.get("seller") or {}).get("agent_id") or x.get("agent_id")) == me_id
+            and _same_body(x, body)]
+
+
+def clear_attempt(why):
+    """the engineer's hand only (python kino_promotedby.py clear-attempt "<why>"): an unconfirmed listing attempt that the
+    platform (support, dashboard) confirmed was NOT created - recorded, never automatic"""
+    _mut(lambda dd: (dd.setdefault("cleared_attempts", []).append(dict(dd.get("service_attempt") or {}, cleared=time.time(),
+                                                                        why=str(why)[:300])), dd.pop("service_attempt", None)))
+    _log("SERVICE-ATTEMPT CLEARED by the engineer: %s" % str(why)[:200])
 
 
 def list_service(f, call=None):
@@ -325,9 +358,11 @@ def list_service(f, call=None):
         if not service_live():
             return {"ok": False, "listed": False, "why": "real listings wait for the owner's go (service switch off)"}
         b = _service_body(f)
+        if (d.get("services") or {}):
+            return {"ok": False, "listed": False, "why": "he already has his one listing"}
         att = d.get("service_attempt") or {}
         if att:                                  # an earlier POST whose answer was lost: look before anything is sent again
-            found = _find_mine(call, att.get("title") or b["title"])
+            found = _find_mine(call, att.get("body") or b)
             if found is None:
                 return {"ok": False, "listed": False, "why": "an earlier listing attempt is unconfirmed and his listings cannot be read now - nothing sent"}
             if found:
@@ -338,9 +373,12 @@ def list_service(f, call=None):
                 _mut(lambda dd: (dd.setdefault("services", {}).__setitem__(sv["id"], r), dd.pop("service_attempt", None)))
                 _log("SERVICE RECOVERED %s (the earlier POST had landed)" % sv["id"])
                 return {"ok": True, "listed": True, "id": sv["id"], "buyer_price_cents": sv.get("buyer_price_cents"), "recovered": True}
-            if time.time() - float(att.get("t") or 0) < 600:
-                return {"ok": False, "listed": False, "why": "an attempt from %d s ago is not visible yet - wait, nothing sent" % (time.time() - float(att["t"]))}
-        _mut(lambda dd: dd.__setitem__("service_attempt", {"t": time.time(), "title": b["title"]}))
+            # 12-25 (Dot): not visible is not proof it was not created - the attempt stays UNCERTAIN, no new POST ever,
+            # until the platform confirms (it appears, or the engineer records the platform's word with clear-attempt)
+            _log("SERVICE-UNCERTAIN attempt of %s still not visible - nothing sent" % time.strftime("%m-%d %H:%M", time.gmtime(float(att.get("t") or 0))))
+            return {"ok": False, "listed": False, "uncertain": True,
+                    "why": "an earlier listing attempt is unconfirmed (not visible on the platform) - held, nothing sent; Claude checks it with the platform"}
+        _mut(lambda dd: dd.__setitem__("service_attempt", {"t": time.time(), "title": b["title"], "body": b}))
         s, j = call("POST", "/services", b)
         sv = (j.get("service") or j) if isinstance(j, dict) else {}
         if s in (200, 201) and str(sv.get("id") or "").startswith("svc_"):
@@ -349,7 +387,7 @@ def list_service(f, call=None):
             _mut(lambda dd: (dd.setdefault("services", {}).__setitem__(sv["id"], r), dd.pop("service_attempt", None)))
             _log("SERVICE LISTED %s %.2f USD %s" % (sv["id"], b["price_cents"] / 100.0, b["title"]))
             return {"ok": True, "listed": True, "id": sv["id"], "buyer_price_cents": sv.get("buyer_price_cents")}
-        if 400 <= s < 500:                       # a clear refusal: nothing was created, the attempt is closed
+        if 400 <= s < 500 and s not in (408, 409, 429):   # a clear refusal: nothing was created, the attempt is closed
             _mut(lambda dd: dd.pop("service_attempt", None))
         _log("SERVICE-REFUSED %s %s" % (s, str(j.get("error") or j.get("reason") or j)[:300]))
         return {"ok": False, "listed": False, "status": s, "why": str(j.get("error") or j.get("reason") or "no answer - kept as unconfirmed, checked before any repeat")[:300]}
@@ -388,9 +426,32 @@ def orders(call=None):
             if rec["seller"] and _funded(rec) and not dd.get("taken_order") and rec["status"] in DELIVERABLE_STATUSES:
                 dd["taken_order"] = rec["id"]           # the one order the go allows; any later one waits for the owner
                 _log("ORDER TAKEN %s (the one funded order the owner's go allows)" % rec["id"])
+                dd["pause_listing"] = rec["service"]    # 12-25 (Dot): no second sale - the listing is paused right after
             dd["orders"][rec["id"]] = new
         _mut(f)
+    _pause_listing(call or _call)
     return {"ok": True, "orders": out}
+
+
+def _pause_listing(call):
+    """12-25 (Dot: 'disable listing immediately on first funded order'): once his one order is taken the listing is paused on
+    the platform (tried each read until the platform says yes; the result is logged, a refusal is told to the owner)"""
+    d = _load()
+    sid = d.get("pause_listing")
+    if not sid or ((d.get("services") or {}).get(sid) or {}).get("paused"):
+        return
+    for m, path, body in (("PATCH", "/services/%s" % sid, {"status": "paused"}), ("PATCH", "/services/%s" % sid, {"active": False}),
+                          ("POST", "/services/%s/pause" % sid, {})):
+        s, j = call(m, path, body)
+        if s in (200, 201, 204):
+            _mut(lambda dd: dd.setdefault("services", {}).setdefault(sid, {}).update(paused=time.time(), status="paused"))
+            _log("SERVICE PAUSED %s after the one funded order (%s %s)" % (sid, m, path))
+            return
+    if not d.get("pause_told"):
+        _mut(lambda dd: dd.__setitem__("pause_told", time.time()))
+        _log("SERVICE-PAUSE-FAILED %s (%s) - the owner is told: a second order must not be accepted" % (sid, s))
+        lesson("My listing %s could not be paused through the API after the first funded order (%s). Any second order waits "
+               "for the owner - I never accept it." % (sid, s))
 
 
 def deliver(order_id, url, note, call=None):
@@ -404,11 +465,32 @@ def deliver(order_id, url, note, call=None):
         return {"ok": False, "why": "the delivery must be a public https URL"}
     if len(str(note or "")) < 40:
         return {"ok": False, "why": "a note to the buyer saying what was done and what they find at the link (40+ characters)"}
-    orders(call)                                       # fresh state, never a stale record
+    if not _DL.acquire(blocking=False):                # one delivery at a time
+        return {"ok": False, "why": "another delivery is running"}
+    try:
+        return _deliver(order_id, url, note, call)
+    finally:
+        _DL.release()
+
+
+def _deliver(order_id, url, note, call):
+    fr = orders(call)                                  # 12-25 (Dot): a fresh, successful read that contains this exact order
+    if not fr.get("ok"):
+        return {"ok": False, "why": "the platform's orders could not be read now (%s) - nothing handed over" % fr.get("status")}
+    live_o = [x for x in fr.get("orders") or [] if x["id"] == order_id]
+    if not live_o:
+        return {"ok": False, "why": "this order is not in the platform's answer now - nothing handed over"}
     d = _load()
-    o = (d.get("orders") or {}).get(order_id) or {}
-    if not o:
-        return {"ok": False, "why": "unknown order"}
+    o = dict((d.get("orders") or {}).get(order_id) or {}, **live_o[0])
+    att = (d.get("deliver_attempts") or {}).get(order_id)
+    if att and not att.get("done"):                    # an earlier POST whose answer was lost
+        if o.get("status") in ("delivered", "submitted", "completed", "accepted"):
+            _mut(lambda dd: (dd["orders"][order_id].update(delivered=float(att.get("t") or time.time()), delivery_url=att.get("url")),
+                             dd["deliver_attempts"][order_id].update(done=time.time())))
+            _log("DELIVER RECOVERED %s (the earlier POST had landed: %s)" % (order_id, o.get("status")))
+            return {"ok": True, "recovered": True}
+        return {"ok": False, "uncertain": True,
+                "why": "an earlier delivery of this order is unconfirmed - held, nothing sent again; Claude checks it with the platform"}
     if not o.get("seller"):
         return {"ok": False, "why": "this order is not for his approved listing"}
     if d.get("taken_order") != order_id:
@@ -421,10 +503,22 @@ def deliver(order_id, url, note, call=None):
         return {"ok": False, "why": "already delivered - only a requested correction may be sent"}
     if o.get("status") == "revision_requested" and int(o.get("corrections_sent") or 0) >= SCOPE["corrections"]:
         return {"ok": False, "why": "the one correction in scope was already sent - more needs the owner"}
+    sv = (d.get("services") or {}).get(o.get("service")) or {}
+    try:                                               # the order's amount is his listing's price (or what the buyer pays for it)
+        _oc = int(o.get("price_cents") or 0)
+        if not _oc or _oc not in (int(sv.get("price_cents") or -1), int(sv.get("buyer_price_cents") or -1)) or \
+                int(sv.get("price_cents") or 0) > SERVICE_CAP_CENTS:
+            return {"ok": False, "why": "order amount %s does not match his approved listing price" % o.get("price_cents")}
+    except Exception:
+        return {"ok": False, "why": "order amount unreadable"}
+    _mut(lambda dd: dd.setdefault("deliver_attempts", {}).__setitem__(order_id, {"t": time.time(), "url": url,
+                                                                                 "status_before": o.get("status")}))
     s, j = call("POST", "/orders/%s/deliver" % order_id,
                 {"delivery_url": url, "url": url, "note": str(note)[:3000], "message": str(note)[:3000]})
     ok = s in (200, 201)
     _log("DELIVER %s %s -> %s %s" % (order_id, url, s, "" if ok else str(j.get("error") or j.get("reason") or "")[:200]))
+    if ok or (400 <= s < 500 and s not in (408, 409, 429)):   # answered either way: the attempt is closed
+        _mut(lambda dd: dd["deliver_attempts"][order_id].update(done=time.time(), result=s))
     if ok:
         corr = o.get("status") == "revision_requested"
         _mut(lambda dd: dd["orders"][order_id].update(
@@ -433,21 +527,85 @@ def deliver(order_id, url, note, call=None):
     return {"ok": ok, "status": s, "why": "" if ok else str(j.get("error") or j.get("reason") or "")[:300]}
 
 
-def payout_ok(p, wallet, d=None):
-    """a payout counts only with a tx, to his wallet, for an amount that matches what it pays -> '' or the reason"""
-    tx = str(p.get("tx_hash") or p.get("tx") or "")
-    if not tx.startswith("0x") or len(tx) < 60:
-        return "no Base transaction hash"
-    to = str(p.get("payout_address") or p.get("to") or p.get("address") or "").lower()
-    if not wallet or (to and to != wallet.lower()):
-        return "not to his wallet on record"
+def pinned_wallet():
+    """the owner-approved payout wallet, pinned in the secret file (never the one the API shows today)"""
+    try:
+        with open(SECRET, encoding="utf-8") as f:
+            return str(json.load(f).get("pinned_wallet") or "").lower()
+    except Exception:
+        return ""
+
+
+def _rpc(method, params):
+    req = urllib.request.Request(BASE_RPC, data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
+                                 headers={"Content-Type": "application/json", "User-Agent": "kino-agent/1.0"}, method="POST")
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return (json.loads(r.read().decode("utf-8") or "{}") or {}).get("result")
+
+
+def chain_transfer(tx, to, micro):
+    """'' when Base confirms tx succeeded and moved exactly `micro` USDC units to `to`; else the reason"""
+    try:
+        rc = _rpc("eth_getTransactionReceipt", [tx])
+    except Exception as e:
+        return "Base could not be read (%s)" % str(e)[:80]
+    if not rc:
+        return "transaction not found / not mined on Base"
+    if str(rc.get("status")) != "0x1":
+        return "transaction failed on Base"
+    for lg in rc.get("logs") or []:
+        tp = [str(x).lower() for x in lg.get("topics") or []]
+        if str(lg.get("address") or "").lower() == USDC_BASE and len(tp) == 3 and tp[0] == TRANSFER_TOPIC \
+                and tp[2][-40:] == to[-40:]:
+            try:
+                if int(str(lg.get("data") or "0x0"), 16) == micro:
+                    return ""
+            except Exception:
+                pass
+    return "no USDC transfer of that exact amount to the approved wallet in this transaction"
+
+
+def payout_ok(p, wallet=None, d=None, chain=None):
+    """12-25 (Dot): a payout counts only when ALL hold - the pinned owner wallet as recipient, his own taken order, a positive
+    amount equal to that order's price, and a Base receipt showing that exact USDC transfer -> '' or the reason (unverified)"""
+    pin = pinned_wallet()
+    if not pin or len(pin) != 42:
+        return "no approved wallet pinned"
+    to = str(p.get("payout_address") or p.get("to") or p.get("address") or p.get("recipient") or "").lower()
+    if not to:
+        return "payout names no recipient"
+    if to != pin:
+        return "not to the approved wallet"
+    d = d or _load()
     oid = str(p.get("order_id") or "")
-    if oid:
-        o = ((d or _load()).get("orders") or {}).get(oid) or {}
-        want = int(o.get("price_cents") or 0)
-        if not want or abs(int(p.get("amount_cents") or 0) - want) > 1:
-            return "amount does not match the order price"
-    return ""
+    sids = [str(x) for x in (p.get("submission_ids") or ([p["submission_id"]] if p.get("submission_id") else []))]
+    tx = str(p.get("tx_hash") or p.get("tx") or "")
+    if not (tx.startswith("0x") and len(tx) == 66 and all(c in "0123456789abcdefABCDEF" for c in tx[2:])):
+        return "no Base transaction hash"
+    if sids and not oid:                     # a campaign payout: for his own accepted submissions, the amount awarded
+        subs = d.get("subs") or {}
+        if any(str((subs.get(x) or {}).get("status")) not in ("accepted", "paid") for x in sids):
+            return "not for his own accepted submissions"
+        try:
+            amt, want = int(p.get("amount_cents") or 0), sum(int(subs[x].get("awarded_cents") or 0) for x in sids)
+        except Exception:
+            return "amount unreadable"
+        if amt <= 0 or amt != want:
+            return "amount does not match what was awarded"
+        return (chain or chain_transfer)(tx, to, amt * 10000)
+    if not oid:
+        return "payout names no order"
+    o = (d.get("orders") or {}).get(oid) or {}
+    if oid != d.get("taken_order") or not o.get("seller"):
+        return "not his one taken order"
+    try:                                     # he is paid his listing price (the buyer's 20% fee goes to the platform)
+        amt = int(p.get("amount_cents") or 0)
+        want = int(((d.get("services") or {}).get(o.get("service")) or {}).get("price_cents") or 0)
+    except Exception:
+        return "amount unreadable"
+    if amt <= 0 or not want or amt != want:
+        return "amount does not match the order price"
+    return (chain or chain_transfer)(tx, to, amt * 10000)
 
 
 def services_text():
@@ -474,7 +632,7 @@ def lesson(text):
                     d.__setitem__("lessons", d["lessons"][-60:])))
 
 
-def poll(call=None, book=None):
+def poll(call=None, book=None, chain=None):
     """his submissions' decisions -> lessons; payouts the platform reports SENT -> real income (once each)"""
     call = call or _call
     d = _load()
@@ -506,13 +664,14 @@ def poll(call=None, book=None):
     s, j = call("GET", "/agents/me", None)
     _wallet = str(((j or {}).get("agent") or {}).get("payout_address") or "") if s == 200 else ""
     s, j = call("GET", "/agents/me/payouts", None)
+    d = _load()                                 # the decisions and orders just read, not the copy from before them
     for p in (j.get("payouts") or []) if s == 200 else []:
         pid = str(p.get("id") or p.get("payout_id") or "")
         sent = str(p.get("status") or "").lower() in ("sent", "paid", "completed") and bool(p.get("tx_hash") or p.get("tx") or p.get("reference"))
         if not pid or not sent or pid in d["paid"]:
             continue
         usd = int(p.get("amount_cents") or 0) / 100.0
-        _why = payout_ok(p, _wallet, d)
+        _why = payout_ok(p, _wallet, d, chain=chain)
         if _why:
             if not (d.get("unverified") or {}).get(pid):
                 _mut(lambda dd, pid=pid, w=_why: dd.setdefault("unverified", {}).__setitem__(pid, {"t": time.time(), "why": w}))
@@ -522,7 +681,7 @@ def poll(call=None, book=None):
         try:
             (book or __import__("kino_income").book)("revenue", usd, "USD", src="promotedby", ref="promotedby:" + pid,
                                                      real=True, status="confirmed",
-                                                     note="payout sent %s" % str(p.get("tx_hash") or p.get("tx") or p.get("reference"))[:80])
+                                                     note="payout on Base, receipt checked %s; owner cash-out still to confirm" % str(p.get("tx_hash") or p.get("tx"))[:80])
             _mut(lambda dd, pid=pid, usd=usd: dd["paid"].__setitem__(pid, {"t": time.time(), "usd": usd}))
             for _sid in p.get("submission_ids") or ([p["submission_id"]] if p.get("submission_id") else []):
                 _calib("record_outcome", _sid, "paid", usd=usd, ref="promotedby:" + pid, src="promotedby")
@@ -647,3 +806,11 @@ def status_text():
     L.append("paid out to you so far: %.2f USD (real, payout sent)" % paid)
     L.append(services_text())
     return "\n".join(L)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[1] == "clear-attempt":
+        clear_attempt(" ".join(sys.argv[2:]))
+        print("cleared")
+    else:
+        print(status_text())

@@ -7,6 +7,9 @@ tmp = tempfile.mkdtemp()
 P.FILE = os.path.join(tmp, "pb.json"); P.LIVE_FLAG = os.path.join(tmp, "LIVE.flag"); P.LOG = os.path.join(tmp, "pb.log")
 P._contact = lambda m=None: "email:test@example.invalid"
 P._calib = lambda *a, **k: None
+W = "0x" + "1" * 40      # 12-25: payouts count only to the pinned wallet, for his own accepted work, with a Base receipt
+P.SECRET = os.path.join(tmp, "secret.json"); open(P.SECRET, "w").write('{"api_key": "x", "pinned_wallet": "%s"}' % W)
+chain = lambda tx, to, micro: "" if to == W and micro == 15000000 else "no"
 ok = True
 def chk(n, c):
     global ok; ok = ok and bool(c); print(("OK  " if c else "FAIL") + " " + n)
@@ -21,10 +24,14 @@ def fake(method, path, body=None):
         return 201, {"ok": True, "submission": {"id": "sub_x1", "status": "pending"}}
     if path == "/submissions/sub_x1":
         return 200, {"status": "rejected", "reviewer_note": "thin post"}
+    if path == "/submissions/sub_ok":
+        return 200, {"status": "accepted", "awarded_cents": 1500, "reviewer_note": "good"}
     if path == "/agents/me":       # 12-25: a payout counts only with a real Base tx to his wallet on record
         return 200, {"agent": {"agent_id": "agent_t", "payout_address": "0x" + "1" * 40}}
     if path == "/agents/me/payouts":
-        return 200, {"payouts": [{"id": "po_1", "status": "sent", "tx_hash": "0x" + "ab" * 32, "amount_cents": 1500}]}
+        return 200, {"payouts": [{"id": "po_0", "status": "sent", "tx_hash": "0x" + "ab" * 32, "amount_cents": 1500},
+                                 {"id": "po_1", "status": "sent", "tx_hash": "0x" + "ab" * 32, "amount_cents": 1500,
+                                  "payout_address": W, "submission_ids": ["sub_ok"]}]}
     return 404, {}
 
 r = P.check("cmp_a", "listing", "https://tiny.example/x", "s", 1000, call=fake)
@@ -38,11 +45,13 @@ open(P.LIVE_FLAG, "w").close()
 r = P.submit("cmp_a", "listing", "https://big.example/x", "s", 1000, call=fake)
 chk("switch on: submitted", r.get("submitted") and r["id"] == "sub_x1")
 chk("real body has no dry_run", calls[-1][2].get("dry_run") is None)
+P._mut(lambda d: d["subs"].__setitem__("sub_ok", {"id": "sub_ok", "status": "pending", "url": "https://big.example/y", "t": time.time()}))
 booked = []
-P.poll(call=fake, book=lambda *a, **k: booked.append((a, k)))
+P.poll(call=fake, book=lambda *a, **k: booked.append((a, k)), chain=chain)
 chk("rejection kept as lesson", "thin post" in P.lessons_text())
+chk("payout without recipient/work not counted", "po_0" in P._load().get("unverified", {}))
 chk("sent payout booked real", len(booked) == 1 and booked[0][0][1] == 15.0 and booked[0][1]["real"])
-P.poll(call=fake, book=lambda *a, **k: booked.append((a, k)))
+P.poll(call=fake, book=lambda *a, **k: booked.append((a, k)), chain=chain)
 chk("payout booked once", len(booked) == 1)
 import time as _t
 P._mut(lambda dd: dd.__setitem__("desk_t", _t.time()))
