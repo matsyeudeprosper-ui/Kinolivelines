@@ -149,4 +149,22 @@ def publish(sid, repo, description=""):
             n += 1
     url = "https://github.com/%s/%s" % (ACCOUNT, repo)
     _log("PUBLISH %s -> %s (%d files)" % (sid, url, n))
+    if os.path.isfile(os.path.join(src, "index.html")):
+        pages_on(repo)              # 12-25: the qa-sample's Pages address was 404 - Pages had never been switched on
     return url
+
+
+def pages_on(repo):
+    """12-25: an index.html repo is also served as a page (https://<account>.github.io/<repo>/). Idempotent; a failure
+    is logged, never raised (the repo itself is published)."""
+    try:
+        st, d = _call("GET", "/repos/%s/%s/pages" % (ACCOUNT, repo))
+        if st == 200:
+            return d.get("html_url")
+        br = (_call("GET", "/repos/%s/%s" % (ACCOUNT, repo))[1] or {}).get("default_branch") or "main"
+        st, d = _call("POST", "/repos/%s/%s/pages" % (ACCOUNT, repo), {"source": {"branch": br, "path": "/"}})
+        _log("PAGES %s -> %s %s" % (repo, st, (d or {}).get("html_url") or (d or {}).get("message")))
+        return (d or {}).get("html_url") if st in (200, 201) else None
+    except Exception as e:
+        _log("PAGES %s failed: %s" % (repo, str(e)[:150]))
+        return None
