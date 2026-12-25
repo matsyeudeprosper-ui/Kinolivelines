@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "robots")
 import kino_promotedby as P
 
 tmp = tempfile.mkdtemp()
-P.FILE = os.path.join(tmp, "pb.json"); P.LIVE_FLAG = os.path.join(tmp, "LIVE.flag")
+P.FILE = os.path.join(tmp, "pb.json"); P.LIVE_FLAG = os.path.join(tmp, "LIVE.flag"); P.LOG = os.path.join(tmp, "pb.log")
 P._contact = lambda m=None: "email:test@example.invalid"
 P._calib = lambda *a, **k: None
 ok = True

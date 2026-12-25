@@ -33,9 +33,12 @@ ACTIVITIES = ("article", "listing", "community", "social", "review", "newsletter
 _L = threading.Lock()
 
 
+LOG = os.path.join(HERE, "kino_promotedby.log")     # 12-25: a variable, so tests write their own log (a 12-15 test run wrote here)
+
+
 def _log(line):
     try:
-        with open(os.path.join(HERE, "kino_promotedby.log"), "a", encoding="utf-8") as f:
+        with open(LOG, "a", encoding="utf-8") as f:
             f.write(time.strftime("%m-%d %H:%M:%S ") + str(line)[:600] + "\n")
     except Exception:
         pass
