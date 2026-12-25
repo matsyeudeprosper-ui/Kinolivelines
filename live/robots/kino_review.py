@@ -304,13 +304,15 @@ def settle(now=None, ask=None, send=None, repo=None, path=None, review=None):
                 _save(d, path)
                 continue
             final = (str(res.get("subject") or it["subject"]), str(res.get("body") or it["body"]))
-            if final != (it["subject"], it["body"]):         # his revision is reviewed again before it goes (12-24)
+            # his revision is reviewed again before it goes (12-24); a HOLD is never overridden with the same words:
+            # unchanged text after a HOLD needs its own fresh PASS too, else it does not go (Dot 12-25 a82985)
+            if final != (it["subject"], it["body"]) or rv["verdict"] == "hold":
                 r2 = claude_review(it["to"], final[0], final[1], it.get("why") or "", it.get("channel") or "email", now,
                                    ask=review)
                 if not r2 or r2["verdict"] != "pass":
                     it["state"] = "dropped"
                     it["decision"] = dict(it["decision"], action="drop",
-                                          why="his revision did not pass review: %s" % ((r2 or {}).get("text") or
+                                          why=("his revision" if final != (it["subject"], it["body"]) else "the held letter") + " did not pass review: %s" % ((r2 or {}).get("text") or
                                                                                          "reviewer unavailable")[:200])
                     if r2:
                         _case(dict(it, subject=final[0], body=final[1]), r2, "revision held")
