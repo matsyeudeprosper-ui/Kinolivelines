@@ -122,6 +122,12 @@ def to_post(by, x, get=None):
     text = x.get("exact_request") or x.get("text")
     if not url0 or not str(text or "").strip():
         return None
+    try:                                                   # 12-25: a blocked source (AlloVoisins, Leboncoin) never enters
+        import kino_match as _KM
+        if _KM.source_blocked({"url": url0, "source_url": x.get("source_url")}):
+            return None
+    except ImportError:
+        pass
     url, where, handle = norm_url(url0, get)
     author = str(x.get("requester") or x.get("author") or "")
     contact = str(x.get("permitted_contact") or x.get("contact") or "")

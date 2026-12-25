@@ -290,7 +290,10 @@ def _pub_url(p):
 # provider, or a provider found FOR one) enters the register, is matched, routed or contacted - also not through a contact
 # found elsewhere. A request found independently on another source stands on its own evidence. Source identity only.
 SOURCE_BLOCKED = {"allovoisins.": "AlloVoisins terms (CGU 17-04-2026 art. 10.1/11.1) forbid sourcing its offers or demands "
-                                  "for a matchmaking service - source blocked"}
+                                  "for a matchmaking service - source blocked",
+                  # 2026-12-25 (owner: "We remove Leboncoin off our radar going forward"): no new Leboncoin demand,
+                  # provider or match - searched, matched or contacted - from now on
+                  "leboncoin.": "the owner took Leboncoin off the radar (12-25) - source blocked"}
 
 
 def source_blocked(p):
@@ -2160,9 +2163,9 @@ def _attach(items, now):
 
 
 ASK_SYS_NOTE = ("Kino defines WHAT is needed; you decide HOW to search. Public sources only, no login bypass, no guessed or "
-                "harvested private contacts - your OWN logged-in accounts are welcome (Leboncoin, Yoojo, Facebook groups and "
+                "harvested private contacts - your OWN logged-in accounts are welcome (Yoojo, Facebook groups and "
                 "Marketplace: the owner says they are yours to use for this; check each site's terms before using it for "
-                "matchmaking). NEVER AlloVoisins: its terms forbid sourcing its offers or demands for a matchmaking service; for each find: the public post or page URL, place, price if shown, reliability "
+                "matchmaking). NEVER AlloVoisins: its terms forbid sourcing its offers or demands for a matchmaking service. NEVER Leboncoin: the owner took it off the radar on 12-25 - no searches, finds or messages there; for each find: the public post or page URL, place, price if shown, reliability "
                 "signs, the contact route the source itself publishes, and when you saw it. Add finds to your radar file "
                 "(leads for customers, suppliers for providers); nobody is contacted by you.")
 

@@ -1066,7 +1066,7 @@ CHAT_NOT = ("claude",)            # the engineer's documented work (code changes
 # 2026-12-22 (owner, said directly): what a teammate can do that their document does not say yet - shown beside it, until the
 # document itself says it (then this note is the same fact twice and can go)
 OWNER_SAYS = {
-    "muse": "the owner says: Muse searches WITH HER OWN LOGGED-IN ACCOUNTS - Leboncoin, Yoojo, Facebook groups (NEVER AlloVoisins: its terms forbid sourcing for a matchmaking service) "
+    "muse": "the owner says: Muse searches WITH HER OWN LOGGED-IN ACCOUNTS - Yoojo, Facebook groups (NEVER AlloVoisins: its terms forbid sourcing for a matchmaking service; NEVER Leboncoin: the owner took it off the radar on 12-25) "
             "and Marketplace - and any other search that needs a login: ask her (supplier_search, lead_research, "
             "price_check or social_public_search, and say which site) instead of saying a site is closed to you. On Facebook "
             "she can ADD a group comment but never edit or delete one (owner 12-23): the words must be final before she posts",
