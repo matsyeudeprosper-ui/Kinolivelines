@@ -36,6 +36,8 @@ TEST_H = 0                     # 12-19: continuous (the owner's 48 h test became
 SEARCH_MAX = 48                # searches a round (reading is free; the model's reading is what costs - READ_MAX)
 PLAN_EVERY_S = 6 * 3600        # his model rewrites the search plan (time zones turn, markets learn)
 PLAN_MAX = 120                 # searches kept in the plan
+PROVIDER_SHARE = 0.4           # 12-25 (owner): a share of each round hunts buyers for the providers he already has - the rest
+                               # stays for everything else (never all of it)
 MASTO_HOSTS_MAX = 8            # fediverse servers read (any server his plan names, checked to be a public Mastodon API)
 FEW_REPLIES = 2                 # 12-22: a still-open post with this many answers or fewer is not taken yet
 OPEN_SEEN_S = 6 * 3600          # 12-22 (owner pt 3): "few comments do not prove it is still open" - an EXTENDED warm needs a
@@ -566,9 +568,16 @@ PLAN_SYS = (
     "language code. Mastodon: hashtags people use there to hire or ask for paid help (no '#'), and the public server "
     "where that language is used most (e.g. mastodon.social or a big local server). Avoid phrases that mostly find people "
     "OFFERING services.\n\nYOUR RESULTS SO FAR (market = platform|language: searches, fresh posts read, maybe, qualified, "
-    "answered):\n%s\n\nAnswer ONLY a JSON array of %d to %d items: "
+    "answered):\n%s\n\n%s"
+    "Answer ONLY a JSON array of %d to %d items: "
     "[{\"platform\":\"bluesky\",\"lang\":\"ja\",\"q\":\"...\"}, {\"platform\":\"mastodon\",\"lang\":\"de\",\"q\":\"tag\","
     "\"host\":\"mastodon.social\"}]")
+PROV_PLAN = (
+    "PROVIDERS WHO WAIT FOR WORK (people and businesses you can bring buyers to; those marked YES agreed in writing - they "
+    "come first):\n%s\n\nAbout %d%% of your searches find people who want to pay for what THESE providers do, in the "
+    "languages and places they serve (a local service: its city and language; a remote one: anywhere). Mark each such "
+    "search with \"for\": the provider's id from the list. The other searches stay for your own services and the rest "
+    "of the world, as above.\n\n")
 _HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")   # a host name's shape (safety, not meaning)
 
 
@@ -590,6 +599,8 @@ def _clean_plan(items):
         if pf not in ("bluesky", "mastodon") or not q or len(q) > 80:
             continue
         it = {"platform": pf, "lang": lang, "q": q}
+        if x.get("for"):
+            it["for"] = str(x["for"])[:80]
         if pf == "mastodon":
             h = str(x.get("host") or "mastodon.social").lower().strip()
             if not re.fullmatch(r"\w+", q) or not _HOST.match(h):
@@ -618,7 +629,28 @@ def market_lines(d):
         for k, v in rows[:60]) or "(nothing yet - first plan)"
 
 
-def plan_queries(now=None, brain=None, store=None, force=False):
+def provider_lines(sup=None, n=40):
+    """12-25 (owner: 'prioritise hunting the job types of the providers we have, so they get busy and we earn'): the
+    providers his matching may use - written yes first, then page-verified - as plan lines"""
+    try:
+        import kino_suppliers as KS
+        S = sup if sup is not None else (KS.load().get("suppliers") or {})
+        rows = [(i, s) for i, s in S.items() if isinstance(s, dict) and KS.usable(s)]
+    except Exception:
+        return ""
+    rows.sort(key=lambda r: (r[1].get("status") != "consented", -float(r[1].get("verified_at") or r[1].get("first") or 0)
+                             if str(r[1].get("verified_at") or r[1].get("first") or "").replace(".", "").isdigit() else 0))
+    out = []
+    for i, s in rows[:n]:
+        sv = s.get("services")
+        sv = ", ".join(str(x) for x in sv[:4]) if isinstance(sv, list) else str(sv or "")
+        cv = s.get("coverage")
+        cv = "; ".join(str(x) for x in cv[:2]) if isinstance(cv, list) else str(cv or "")
+        out.append("- %s%s: %s (where: %s)" % (i, " [YES]" if s.get("status") == "consented" else "", sv[:160], cv[:120]))
+    return "\n".join(out)
+
+
+def plan_queries(now=None, brain=None, store=None, force=False, providers=None):
     """his model writes the search plan (every PLAN_EVERY_S). Searches that brought qualified leads are kept."""
     now = now or time.time()
     d = _j(store)
@@ -626,7 +658,9 @@ def plan_queries(now=None, brain=None, store=None, force=False):
     if not force and P.get("q") and now - float(P.get("t") or 0) < PLAN_EVERY_S:
         return P["q"]
     n_lo, n_hi = 60, 100
-    res = (brain or _ask)(PLAN_SYS % (_catalogue(), time.strftime("%H:%M", time.gmtime(now)) + awake_line(now), market_lines(d), n_lo, n_hi),
+    pl = provider_lines() if providers is None else providers
+    res = (brain or _ask)(PLAN_SYS % (_catalogue(), time.strftime("%H:%M", time.gmtime(now)) + awake_line(now), market_lines(d),
+                                      PROV_PLAN % (pl, round(PROVIDER_SHARE * 100)) if pl else "", n_lo, n_hi),
                           "Write the plan now.", "sonnet")
     items = _clean_plan(res)
     if len(items) < 10:
@@ -639,7 +673,8 @@ def plan_queries(now=None, brain=None, store=None, force=False):
     plan = _clean_plan(keep + items)[:PLAN_MAX]
     _mut(lambda dd: dd.update(plan={"t": now, "q": plan, "by": "model"}), store)
     langs = sorted(set(x["lang"] or "?" for x in plan))
-    _log("PLAN %d searches, %d languages (%s), %d kept for their results" % (len(plan), len(langs), ",".join(langs)[:300], len(keep)))
+    _log("PLAN %d searches, %d languages (%s), %d kept for their results, %d for providers" % (
+        len(plan), len(langs), ",".join(langs)[:300], len(keep), sum(1 for x in plan if x.get("for"))))
     return plan
 
 
@@ -673,7 +708,12 @@ def pick_queries(plan, d, now, n=SEARCH_MAX, rnd=None):
         age_h = min(6.0, (now - float(q["last"])) / 3600.0)
         return _mweight(M, _mkey(it["platform"], it["lang"])) * (0.25 + age_h) * clock_weight(it.get("lang"), M, it["platform"], now) \
             * rnd.uniform(0.8, 1.2)
-    return sorted(plan, key=lambda it: -score(it))[:n]
+    ranked = sorted(plan, key=lambda it: -score(it))
+    # 12-25 (owner): about PROVIDER_SHARE of the round hunts for the providers he has; the rest by the usual order
+    k = int(round(n * PROVIDER_SHARE))
+    first = [it for it in ranked if it.get("for")][:k]
+    ids = set(id(x) for x in first)
+    return first + [it for it in ranked if id(it) not in ids][:n - len(first)]
 
 
 AWAKE_FLOOR = 0.35   # 12-25 (global PM): a market whose people sleep keeps a third of its turn - exploration everywhere
