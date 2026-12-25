@@ -499,9 +499,13 @@ def chat_invite(addr, body):
                                "exchange -> warm. It comes right after the email's last line: if that line already asks them to reply, do not "
                                "ask again - offer the chat only as the other way (e.g. 'Or, if easier, ...'), never repeat "
                                "the offer or the reply request (12-24: two reply requests in a row). No hype, no exclamation "
-                               "marks, no emojis. End with the %%s placeholder exactly "
+                               "marks, no emojis. End with the %s placeholder exactly "
                                "once, keep the name 'Kino Chat'. Answer with the sentence only.\n\nOLD WORDING, for meaning only: " + line,
                                "EMAIL:\n" + str(body)[:1200], model="haiku", timeout=40, warm=False) or "").strip()
+            # 12-25 (watch: '%https://chat...' in a Vietnamese mail): the prompt once showed '%%s' (not %-formatted), the
+            # model copied it and only '%s' was replaced - a doubled placeholder is folded back before the check
+            while "%%s" in _o:
+                _o = _o.replace("%%s", "%s")
             if _o.count("%s") == 1 and len(_o) < 320:
                 line = _o
         except Exception:
