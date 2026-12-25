@@ -270,7 +270,7 @@ def save(uid, day=None, W=None):
         D = {}
     D.setdefault(S["day"], {})[S["uid"]] = S          # keyed by person (all their logins)
     os.makedirs(os.path.dirname(F), exist_ok=True)
-    tmp = F + ".tmp"
+    tmp = F + ".%d.%d.tmp" % (os.getpid(), __import__("threading").get_ident())   # 12-25: two savers shared one .tmp
     io.open(tmp, "w", encoding="utf-8").write(json.dumps(D, ensure_ascii=False, indent=1))
     os.replace(tmp, F)
     return S
