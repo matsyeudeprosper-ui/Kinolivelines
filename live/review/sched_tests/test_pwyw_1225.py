@@ -46,12 +46,13 @@ r = KB.fee_link(d1, 7, "EUR", path=BOOK, checkout=fake_checkout)
 ok(r.get("ok") and links[-1] == ("deal:" + d1, 7.0, "eur"), "link for 7 EUR, own ref, no floor check")
 ok(KB.board(BOOK)[0].get("pay_what_you_want") == "chosen", "board shows the state")
 # pending / failed -> nothing
-pend = [{"mission": "deal:" + d1, "status": "pending", "gross": 7.0, "tax": 0, "after_fees": 6.5, "currency": "eur"},
-        {"mission": "deal:" + d1, "status": "failed", "gross": 7.0, "tax": 0, "currency": "eur"}]
+pend = [{"id": "pay_p", "mission": "deal:" + d1, "status": "pending", "gross": 7.0, "tax": 0, "after_fees": 6.5, "currency": "eur"},
+        {"id": "pay_f", "mission": "deal:" + d1, "status": "failed", "gross": 7.0, "tax": 0, "currency": "eur"}]
 ok(KB.reconcile_own_fees(BOOK, payments=pend) == [], "pending / failed payment is not money")
 ok(KB.load(BOOK)["deals"][d1]["status"] != "completed", "deal not completed on pending money")
-paid = pend + [{"mission": "deal:" + d1, "status": "paid", "gross": 7.0, "tax": 1.17, "after_fees": 5.2, "currency": "eur"}]
+paid = pend + [{"id": "pay_1", "mission": "deal:" + d1, "status": "paid", "gross": 7.0, "tax": 1.17, "after_fees": 5.2, "currency": "eur"}]
 ok(KB.reconcile_own_fees(BOOK, payments=paid) == [(d1, "paid")], "Whop-confirmed payment settles")
+ok(abs(KB.load(BOOK)["deals"][d1]["fee"]["received_net"] - 5.2) < 0.01, "net = charge - tax - fees")
 ok(KB.reconcile_own_fees(BOOK, payments=paid) == [], "duplicate event / second reconcile does nothing")
 D = KB.load(BOOK)["deals"][d1]
 ok(D["status"] == "completed" and D["pwyw"] == "paid" and len(D["steps"]["settlements"]) == 1, "completed once")
@@ -61,10 +62,39 @@ _c = KB.contribution(D, payments=paid, costs=[], acq=0)
 ok(abs(_c["revenue_eur"] - 5.83) < 0.01 and abs(_c["costs"]["payment_fee"] - 0.63) < 0.01, "revenue counted once, fees as cost")
 ok("already paid" in KB.step(d1, "pwyw_chosen", path=BOOK, evidence="m", words="10", amount=10, currency="EUR") or
    "completed" in KB.step(d1, "pwyw_chosen", path=BOOK, evidence="m", words="10", amount=10, currency="EUR"), "no change after payment")
-refd = [dict(paid[-1], refunded=7.0)]
-ok(KB.reconcile_own_fees(BOOK, payments=refd) == [(d1, "refunded")], "refund reverses")
-ok(KB.reconcile_own_fees(BOOK, payments=refd) == [], "refund booked once")
-ok(KB.load(BOOK)["deals"][d1]["pwyw"] == "refunded", "state refunded")
+part = [dict(paid[-1], refunded=2.0)]
+ok(KB.reconcile_own_fees(BOOK, payments=part) == [(d1, "refunded 2.00")], "partial refund reversed")
+ok(KB.reconcile_own_fees(BOOK, payments=part) == [], "same partial not reversed twice")
+ok(KB.load(BOOK)["deals"][d1]["pwyw"] == "paid", "partly refunded stays paid")
+full = [dict(paid[-1], refunded=7.0)]
+ok(KB.reconcile_own_fees(BOOK, payments=full) == [(d1, "refunded 5.00")], "later increment reversed (cumulative)")
+D = KB.load(BOOK)["deals"][d1]
+ok(D["pwyw"] == "refunded" and sum(x["amount"] for x in D["steps"]["settlements"]) == round(5.83 - 7.0, 2), "full refund state")
+
+def paid_deal(lead, amt):
+    did = new_deal(lead)
+    for st, ev in (("provider_confirmed", {"evidence": "p", "what": "ok"}), ("buyer_agreed", {"evidence": "b"}),
+                   ("referred", {"evidence": "intro"}), ("pwyw_invited", {"evidence": "i", "text": "libre"}),
+                   ("pwyw_chosen", {"evidence": "c", "words": "x", "amount": amt, "currency": "EUR"})):
+        assert KB.step(did, st, path=BOOK, **ev) == "", st
+    assert KB.fee_link(did, amt, "EUR", path=BOOK, checkout=fake_checkout)["ok"]
+    return did
+d5 = paid_deal("https://example.test/ad/5", 10)
+ok(KB.reconcile_own_fees(BOOK, payments=[{"id": "s1", "mission": "deal:" + d5, "status": "paid", "gross": 4.0, "currency": "eur"}])
+   == [(d5, "short")] and KB.load(BOOK)["deals"][d5]["status"] != "completed", "short payment never settles")
+d6 = paid_deal("https://example.test/ad/6", 10)
+ok(KB.reconcile_own_fees(BOOK, payments=[{"id": "w1", "mission": "deal:" + d6, "status": "paid", "gross": 10.0, "currency": "usd"}])
+   == [(d6, "wrong_currency")] and not KB.load(BOOK)["deals"][d6]["steps"].get("settlements"), "wrong currency never settles")
+d7 = paid_deal("https://example.test/ad/7", 10)
+ok(KB.reconcile_own_fees(BOOK, payments=[{"id": "r1", "mission": "deal:" + d7, "status": "refunded", "gross": 10.0, "refunded": 10.0,
+   "currency": "eur"}]) == [(d7, "refunded_before_settle")] and KB.load(BOOK)["deals"][d7]["status"] != "completed",
+   "already refunded payment never settles")
+d8 = paid_deal("https://example.test/ad/8", 10)
+dup = [{"id": "x1", "mission": "deal:" + d8, "status": "paid", "gross": 10.0, "currency": "eur"}] * 2
+ok(KB.reconcile_own_fees(BOOK, payments=dup) == [(d8, "paid")] and
+   len(KB.load(BOOK)["deals"][d8]["steps"]["settlements"]) == 1, "same payment id twice -> booked once")
+ok(KB.reconcile_own_fees(BOOK, payments=[{"id": "q1", "mission": "deal:" + d8 + ":pfee", "status": "paid", "gross": 10.0,
+   "currency": "eur"}]) == [], "a provider-fee payment is never his own fee")
 
 # --- zero: thanked, closed, no link -----------------------------------------------------------------------------------
 d2 = new_deal("https://example.test/ad/2")

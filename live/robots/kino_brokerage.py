@@ -561,44 +561,82 @@ def provider_fee_paid(d, payments=None):
     return out
 
 
+def _own_payments(did, payments=None):
+    """Whop's own production records for his fee ref deal:<id> (never a provider fee :pfee) - paid or later refunded"""
+    if payments is None:
+        import kino_whop as KW
+        payments = KW._load("production").get("payments") or []
+    return [p for p in payments if p.get("mission") == "deal:" + did and p.get("id")
+            and (p.get("status") == "paid" or float(p.get("refunded") or 0) > 0)]
+
+
 def reconcile_own_fees(path=None, payments=None, now=None):
-    """12-25: HIS fee paid by card (deal:<id>) - Whop's confirmed payment is recorded as the settlement once, and the deal
-    completes when the work was delivered (an introduction counts for pay what you want). Never a pending payment."""
+    """12-25 (Dot review of eed682a0): HIS fee paid by card (deal:<id>). One locked step per deal:
+    - only Whop's production records, each payment id counted once (a webhook retry or a second reconcile adds nothing)
+    - paid = the tax-inclusive charge matches the link he sent (amount and currency); short or another currency is shown,
+      never settled; a payment already fully refunded is never settled
+    - every refund increment (partial or full) is reversed, once, by its cumulative total per payment id
+    - net = charge - tax - Whop fees - refunds. Paid is NOT withdrawn: the payout is tracked by Whop, not here."""
     now = now or time.time()
     out = []
-    for did, d in load(path)["deals"].items():
-        if not (d.get("fee") or {}).get("url") or d["status"] in ("void",):
+    for did, d0 in load(path)["deals"].items():
+        if not (d0.get("fee") or {}).get("url") or d0["status"] == "void":
             continue
-        w = whop_fee(d, payments)
-        net = round(w["gross"] - w["refunded"], 2)
-        S = d.get("steps") or {}
-        done = any(str(s.get("by")) == "whop-own" for s in S.get("settlements") or [])
-        if w["gross"] and not done:
-            def f(D, did=did, w=w):
-                x = D["deals"][did]
-                S = x["steps"]
-                s = {"evidence": "Whop payment (deal:%s)" % did, "amount": round(w["gross"], 2), "currency": w["currency"],
-                     "fees": round(w["fees"], 2), "at": now, "by": "whop-own"}
-                S.setdefault("settlements", []).append(s)
-                S["settled"] = s
-                if x.get("pwyw"):
-                    x["pwyw"] = "paid"
-                if "delivered" in S or "result_verified" in S or (x.get("pwyw") and "referred" in S):
-                    x["status"], x["completed"] = "completed", now
-            _mut(f, path)
-            _log("OWN FEE %s paid %.2f %s (fees %.2f)" % (did, w["gross"], w["currency"], w["fees"]))
-            out.append((did, "paid"))
-        elif done and w["refunded"] and not any(str(s.get("by")) == "whop-own-refund" for s in S.get("settlements") or []):
-            def g(D, did=did, w=w):
-                x = D["deals"][did]
-                x["steps"].setdefault("settlements", []).append({"evidence": "Whop refund (deal:%s)" % did,
-                                                                "amount": -round(w["refunded"], 2), "currency": w["currency"],
-                                                                "at": now, "by": "whop-own-refund"})
-                if x.get("pwyw"):
-                    x["pwyw"] = "refunded"
-            _mut(g, path)
-            _log("OWN FEE %s refunded %.2f" % (did, w["refunded"]))
-            out.append((did, "refunded"))
+        P = _own_payments(did, payments)
+        if not P:
+            continue
+
+        def f(D, did=did, P=P):
+            x = D["deals"][did]
+            fee = x.get("fee") or {}
+            due, cur = round(float(fee.get("amount") or 0), 2), str(fee.get("currency") or "").upper()
+            S = x["steps"]
+            book = x.setdefault("own_payments", {})          # payment id -> what was booked from it
+            ev = []
+            for p in P:
+                pid = str(p["id"])
+                gross, tax = round(float(p.get("gross") or 0), 2), round(float(p.get("tax") or 0), 2)
+                pcur, refd = str(p.get("currency") or "").upper(), round(float(p.get("refunded") or 0), 2)
+                af = float(p.get("after_fees") or 0)
+                fees = round(max(0.0, gross - tax - af), 2) if af else round(float(p.get("fees") or 0), 2)
+                b = book.get(pid)
+                if b is None:
+                    if pcur != cur or abs(gross - due) > 0.01 and abs(gross - tax - due) > 0.01:
+                        state = "wrong_currency" if pcur != cur else ("short" if gross < due else "over")
+                    elif refd >= gross - 0.01:
+                        state = "refunded_before_settle"
+                    else:
+                        state = "paid"
+                    b = book[pid] = {"state": state, "gross": gross, "tax": tax, "fees": fees, "currency": pcur,
+                                     "refunded": 0.0, "at": now}
+                    if state == "paid":
+                        s = {"evidence": "Whop payment %s" % pid, "amount": round(gross - tax, 2), "currency": pcur,
+                             "fees": fees, "tax": tax, "payment": pid, "at": now, "by": "whop-own"}
+                        S.setdefault("settlements", []).append(s)
+                        S["settled"] = s
+                    ev.append((pid, state))
+                if b["state"] == "paid" and refd > b["refunded"] + 0.005:     # each new refund increment, once
+                    inc = round(refd - b["refunded"], 2)
+                    S.setdefault("settlements", []).append({"evidence": "Whop refund %s" % pid, "amount": -inc,
+                                                            "currency": pcur, "payment": pid, "at": now,
+                                                            "by": "whop-own-refund"})
+                    b["refunded"] = refd
+                    ev.append((pid, "refunded %.2f" % inc))
+            paid = [b for b in book.values() if b["state"] == "paid"]
+            net = round(sum(b["gross"] - b["tax"] - b["fees"] - b["refunded"] for b in paid), 2)
+            fully_refunded = paid and all(b["refunded"] >= b["gross"] - 0.01 for b in paid)
+            x["fee"]["received_net"] = net
+            if x.get("pwyw"):
+                x["pwyw"] = "refunded" if fully_refunded else "paid" if paid else (
+                    "payment_problem" if book else x["pwyw"])
+            if paid and not fully_refunded and x["status"] != "completed" and (
+                    "delivered" in S or "result_verified" in S or (x.get("pwyw") and "referred" in S)):
+                x["status"], x["completed"] = "completed", now
+            return ev
+        ev = _mut(f, path) or []
+        for pid, st in ev:
+            _log("OWN FEE %s %s -> %s" % (did, pid, st))
+            out.append((did, st))
     return out
 
 
