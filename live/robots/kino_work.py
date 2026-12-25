@@ -854,12 +854,64 @@ def _agenda_rows(now):
     return _AGC["rows"]
 
 
+_HOTW = {"t": 0.0, "key": None}
+_YIELDED = {"t": 0.0, "key": None}
+HOT_YIELD_CACHE_S = 30
+
+
+def hot_lead_waiting(now=None, rows=None, opps=None, store=None):
+    """12-25 22:20 (owner via Kino: the 5-min SLA runs from an eligible HOT match to its delivered letter; trace: a HOT
+    provider letter waited 6.3 min behind a client-hunt sitting) -> the agenda key of a first letter to the door of a HOT
+    request that waits for a sitting, else None. By stored ids only (no words). Cached 30 s; any error -> None (no yield)."""
+    now = now or time.time()
+    if rows is None and now - _HOTW["t"] < HOT_YIELD_CACHE_S:
+        return _HOTW["key"]
+    key = None
+    try:
+        R = [r for r in (_agenda_rows(now) if rows is None else rows)
+             if str(r.get("key") or "").startswith("apply:") and r.get("act") and not r.get("job")]
+        if R:
+            if opps is None:
+                import kino_income as KIh
+                opps = KIh._j().get("opps") or {}
+            if store is None:
+                import kino_match as KMh
+                store = KMh.load()
+            import kino_match as KMh
+            P, Mt = store.get("profiles") or {}, store.get("matches") or {}
+            for r in R:
+                ex = (opps.get(str(r["key"])[len("apply:"):]) or {}).get("extra") or {}
+                mid = (ex.get("match") or {}).get("match") if isinstance(ex.get("match"), dict) else None
+                m = Mt.get(mid) or {}
+                if m and not (m.get("sent") or m.get("pursued") or m.get("cancelled")) and \
+                        KMh.is_hot(P.get(m.get("demand")), now):
+                    key = r["key"]
+                    break
+    except Exception:
+        key = None
+    if rows is None:
+        _HOTW.update(t=now, key=key)
+    return key
+
+
+def yield_for_hot(rec, asked=False, quick=False, now=None):
+    """-> the HOT key this sitting should step aside for, or None. Only optional sittings step aside (his own hunt, ideas,
+    building, a non-lead agenda item); a person's ask, a paid / owed job, a customer, a quick job or a lead sitting never."""
+    if asked or quick or str((rec or {}).get("care") or "") in ("missions", "owed", "customer", "letter"):
+        return None
+    if str((rec or {}).get("agenda_key") or "").startswith(LEAD_KEYS) or \
+            str((rec or {}).get("agenda_kind") or "") in ("customer", "letter", "owed"):
+        return None
+    return hot_lead_waiting(now)
+
+
 def agenda_pick(now=None, d=None):
     """-> a next_task dict for the most valuable agenda item he can move now, or None. Reads only (marks nothing)."""
     now = now or time.time()
     d = d if d is not None else _load()
     _gap = now - float(_last_main(d))
-    if _gap < LEAD_GAP_S:
+    _yk = _YIELDED.get("key") if now - float(_YIELDED.get("t") or 0) < 600 else None
+    if _gap < LEAD_GAP_S and not _yk:          # 12-25: a sitting that stepped aside for a HOT letter -> no breath first
         return None                                     # 12-18: a lead waits only a short breath after his last sitting
     _full = sum(1 for s in d.get("sessions") or [] if s.get("agenda_key") and not str(s.get("agenda_key")).startswith(LEAD_KEYS)
                 and now - float(s.get("t") or 0) < 86400) >= AGENDA_DAY      # 12-18: leads never count against the day
@@ -4358,6 +4410,15 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                 rec["summary"] = ("CALLED OFF at step %d (%s) - nothing more was done after that. What had been done before: "
                                   "see the steps. Task was: %s" % (i + 1, _co, str(task)[:300]))
                 break
+            if i and lane == "on":                 # 12-25 22:20: a HOT request's first letter does not wait behind this sitting
+                _hk = yield_for_hot(rec, asked=_asked, quick=bool(_qmid))
+                if _hk:
+                    _YIELDED.update(t=time.time(), key=_hk)
+                    _log("%s YIELD at step %d - a HOT request's letter waits (%s); this sitting stops here, nothing is lost"
+                         % (person, i + 1, _hk))
+                    rec["summary"] = ("STEPPED ASIDE at step %d for a HOT request's first letter - what was done before: see "
+                                      "the steps; the task can be taken up again later: %s" % (i + 1, str(task)[:300]))
+                    break
             if i and _fallback():                  # 13/11: Claude's limit hit mid-session - stop, the backup brain does no desk work
                 _log("%s PAUSED at step %d - backup brain (Claude limit)" % (person, i + 1))
                 break

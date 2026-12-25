@@ -86,7 +86,41 @@ def _reviews():
     return out
 
 
-def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
+def _mail_rows():
+    try:
+        import kino_mailevents as KME
+        return KME._rows()
+    except Exception:
+        return []
+
+
+def _delivery(ms, after, rows):
+    """12-25 22:20 (owner via Kino: the SLA ends at VERIFIED contact delivery): the earliest delivery evidence for any of
+    these matches after `after` -> (t, evidence, provider_id, status). Evidence, strongest first: the mail provider's
+    'delivered' receipt for the door address (kino_mailevents, with its message id); a teammate's logged post (Muse posted his
+    intro - a channel receipt, labelled as such). A bounce = failed. Accepted by the mail service but no receipt yet = pending.
+    A draft, a review PASS or a queued letter is never delivery."""
+    best, bounced, accepted = None, None, None
+    for m in ms:
+        a = str(m.get("contact") or "").strip().lower()
+        for r in rows if a else ():
+            t = _f(r.get("t"))
+            if not t or t < (after or 0) - 5 or a not in [str(x).lower() for x in (r.get("to") or [])]:
+                continue
+            k = r.get("kind")
+            if k == "delivered" and (best is None or t < best[0]):
+                best = (t, "mail provider delivered receipt", str(r.get("id") or ""), "delivered")
+            elif k == "bounced" and str(r.get("bounce")).lower() != "transient":
+                bounced = bounced or (t, "mail provider bounce", str(r.get("id") or ""), "failed")
+            elif k == "sent":
+                accepted = accepted or (t, "accepted by the mail service, no delivered receipt yet", str(r.get("id") or ""),
+                                        "pending")
+        if m.get("fb_intro") and _f(m.get("sent")) and (best is None or _f(m["sent"]) < best[0]):
+            best = (_f(m["sent"]), "teammate logged the post (channel receipt, no provider id)", "", "delivered")
+    return best or bounced or accepted
+
+
+def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None, mail_rows=None):
     """HOT demand requests found in the window (or since `since`) -> per-stage durations. A stage with no case is n=0.
     12-25 (acceptance gaps): denominators found -> eligible (not ruled out before a letter) -> contactable (a permitted door
     was offered) -> sent (accepted by the channel), and the door + review stages split out of matched -> sent."""
@@ -109,6 +143,8 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
     n, sent_n, within, waiting = 0, 0, 0, collections.Counter()
     eligible, contactable, eligible_now, matched_n, reviewed_n = 0, 0, 0, 0, 0
     sla_sent, sla_within = 0, 0
+    rows = _mail_rows() if mail_rows is None else mail_rows
+    d_cases, d_s = [], []
     excluded = {"before_eligible": collections.Counter(), "after_offer_not_sent": collections.Counter()}
     for p in (match.get("profiles") or {}).values():
         if p.get("side") != "demand" or str(p.get("fresh") or "") not in HOT_FRESH:
@@ -165,6 +201,25 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
         matched_n += 1 if (elig_t and matched) else 0
         reviewed_n += 1 if (elig_t and mo and reviews and any(r[0] >= (offered or 0) - 5 for r in
                                                                 reviews.get(str(mo.get("contact") or "").lower(), []))) else 0
+        # 12-25 22:20: the owner SLA = eligible match -> VERIFIED delivery, case by case (ids only, no names / addresses)
+        if matched:
+            ev = _delivery(ms, offered or matched, rows)
+            cs = {"demand": str(p.get("id") or "")[:24], "matched_at": round(matched), "eligible_at_time": bool(elig_t)}
+            if not elig_t:
+                cs.update(status="excluded", why="closed before a door was offered: %s" % (why_closed or "closed"))
+            elif ev and ev[3] == "delivered":
+                cs.update(status="delivered", delivered_at=round(ev[0]), match_to_delivery_s=_d(matched, ev[0]),
+                          evidence=ev[1], provider_id=bool(ev[2]))
+                d_s.append(_d(matched, ev[0]))
+            elif ev:
+                cs.update(status=ev[3], why=ev[1])
+            elif sent:
+                cs.update(status="pending", why="marked sent but no delivery evidence found")
+            elif closed_t:
+                cs.update(status="excluded", why="closed after the door, nothing sent: %s" % (why_closed or "closed"))
+            else:
+                cs.update(status="pending", why="no permitted door offered yet" if not offered else "offered, not sent yet")
+            d_cases.append(cs)
         if not elig_t:
             excluded["before_eligible"][why_closed or "closed"] += 1
         elif closed_t and not sent:
@@ -203,6 +258,18 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
                     "met": None if not sla_sent else sla_within == sla_sent,
                     "means": "of the requests eligible at the time: how many were sent, and how many within target_s of being "
                              "found. None = no eligible request was sent (not a pass, not a failure)"},
+            "sla_match_to_verified_delivery": {
+                "target_s": HOT_TARGET_S, "eligible_matched": sum(1 for c in d_cases if c["eligible_at_time"]),
+                "delivered": len(d_s), "delivered_within_target": sum(1 for x in d_s if x is not None and x <= HOT_TARGET_S),
+                "time": _med(d_s),
+                "by_status": dict(collections.Counter(c["status"] for c in d_cases)),
+                "cases": sorted(d_cases, key=lambda c: -c["matched_at"])[:40],
+                "means": "THE OWNER SLA: from the first match of a request eligible at that time to VERIFIED delivery of the "
+                         "contact (mail provider 'delivered' receipt with its id, or a teammate's logged post). Denominator = "
+                         "eligible matched requests. Drafts, review PASS, queued and 'accepted by the mail service' are NOT "
+                         "delivery (pending). Excluded = closed before a door was offered. Separate from discovery_to_send."},
+            "discovery_to_channel_accepted": {"time": stages["found_to_sent_s"], "within_target": within, "of_sent": sent_n,
+                                              "means": "found -> letter accepted by the channel (all found HOT, not the SLA)"},
             "diagnostic_all_candidates": {"stages": {k: _med(v) for k, v in diag.items()}, "candidates": n,
                                           "means": "DIAGNOSTIC ONLY - every HOT candidate incl. closed / excluded ones; "
                                                    "never an SLA figure"},
