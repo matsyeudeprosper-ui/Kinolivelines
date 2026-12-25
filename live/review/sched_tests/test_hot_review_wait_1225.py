@@ -16,6 +16,7 @@ chk(R._hot_to("hot@example.test", now, st) is True, "hot door found by address, 
 chk(R._hot_to("cold@example.test", now, st) is False, "cold request -> normal wait")
 chk(R._hot_to("x@example.test", now, {"profiles": None, "matches": 5}) is False, "bad store -> False (fail safe)")
 tmp = os.path.join(tempfile.mkdtemp(), "rv.json")
+R.LOG = os.path.join(tempfile.mkdtemp(), "review.log")   # never the live log
 R.on = lambda: True
 posted = []
 g, w = R.gate("hot@example.test", "s", "b", "why", now=now, path=tmp, post=posted.append, fresh=True, hot=True)
