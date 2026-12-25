@@ -462,7 +462,7 @@ def fee_link(did, amount, currency="EUR", title="Kinoverse", path=None, checkout
     if r.get("ok"):
         def f(D):
             D["deals"][did]["fee"] = {"amount": float(amount), "currency": str(currency).upper(), "url": r.get("url"),
-                                      "at": time.time()}
+                                      "checkout": r.get("id"), "at": time.time()}   # 12-25 Dot: the one checkout it is paid by
         _mut(f, path)
     return r
 
@@ -583,8 +583,10 @@ def _own_payments(did, payments=None):
 def reconcile_own_fees(path=None, payments=None, now=None):
     """12-25 (Dot review of eed682a0): HIS fee paid by card (deal:<id>). One locked step per deal:
     - only Whop's production records, each payment id counted once (a webhook retry or a second reconcile adds nothing)
-    - paid = the tax-inclusive charge matches the link he sent (amount and currency); short or another currency is shown,
-      never settled; a payment already fully refunded is never settled
+    - paid = the tax-inclusive charge EXACTLY equals the link he sent (gross == amount, same currency, same checkout id);
+      short, over, another currency or another checkout is shown, never settled; a payment already fully refunded is never
+      settled
+    - 12-25 Dot: only ONE payment settles a deal - a second successful payment id is a duplicate for review, never a 2nd fee
     - every refund increment (partial or full) is reversed, once, by its cumulative total per payment id
     - net = charge - tax - Whop fees - refunds. Paid is NOT withdrawn: the payout is tracked by Whop, not here."""
     now = now or time.time()
@@ -600,6 +602,7 @@ def reconcile_own_fees(path=None, payments=None, now=None):
             x = D["deals"][did]
             fee = x.get("fee") or {}
             due, cur = round(float(fee.get("amount") or 0), 2), str(fee.get("currency") or "").upper()
+            ck = fee.get("checkout")
             S = x["steps"]
             book = x.setdefault("own_payments", {})          # payment id -> what was booked from it
             ev = []
@@ -611,10 +614,14 @@ def reconcile_own_fees(path=None, payments=None, now=None):
                 fees = round(max(0.0, gross - tax - af), 2) if af else round(float(p.get("fees") or 0), 2)
                 b = book.get(pid)
                 if b is None:
-                    if pcur != cur or abs(gross - due) > 0.01 and abs(gross - tax - due) > 0.01:
+                    if pcur != cur or abs(gross - due) > 0.01:
                         state = "wrong_currency" if pcur != cur else ("short" if gross < due else "over")
+                    elif ck and str(p.get("checkout") or "") != str(ck):
+                        state = "wrong_checkout"
                     elif refd >= gross - 0.01:
                         state = "refunded_before_settle"
+                    elif any(v["state"] == "paid" for v in book.values()):
+                        state = "duplicate_payment"          # a 2nd card payment for one fee: review + refund, never revenue
                     else:
                         state = "paid"
                     b = book[pid] = {"state": state, "gross": gross, "tax": tax, "fees": fees, "currency": pcur,
@@ -624,6 +631,8 @@ def reconcile_own_fees(path=None, payments=None, now=None):
                              "fees": fees, "tax": tax, "payment": pid, "at": now, "by": "whop-own"}
                         S.setdefault("settlements", []).append(s)
                         S["settled"] = s
+                    if state != "paid":
+                        x["fee"]["review"] = "payment %s: %s" % (pid, state)     # shown to Kino/owner, never counted
                     ev.append((pid, state))
                 if b["state"] == "paid" and refd > b["refunded"] + 0.005:     # each new refund increment, once
                     inc = round(refd - b["refunded"], 2)
@@ -696,8 +705,11 @@ def whop_fee(d, payments=None):
         if payments is None:
             import kino_whop as KW
             payments = KW._load("production").get("payments") or []
+        bk = d.get("own_payments")
+        ok_ids = None if bk is None else {k for k, v in bk.items() if v.get("state") == "paid"}
         for p in payments:
-            if p.get("mission") == "deal:" + d["id"] and p.get("status") == "paid":
+            if p.get("mission") == "deal:" + d["id"] and p.get("status") == "paid" and (
+                    ok_ids is None or str(p.get("id")) in ok_ids):     # 12-25 Dot: only the ONE payment booked as paid
                 out["gross"] += float(p.get("gross") or 0) - float(p.get("tax") or 0)
                 af = float(p.get("after_fees") or 0)
                 out["fees"] += max(0.0, float(p.get("gross") or 0) - float(p.get("tax") or 0) - af) if af else 0.0
