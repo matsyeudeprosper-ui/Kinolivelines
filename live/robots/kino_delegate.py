@@ -415,12 +415,21 @@ def submit(repo, spec, caps, now=None, path=None, fit=None):
     if not TYPE_RE.match(tt) or not str(spec.get("brief") or "").strip():
         return {"to": None, "why": "a job needs a task type and a brief"}
     try:                                   # 12-25 (Dot: a Leboncoin request reached her as a blocker job): a request from a
-        import kino_match as _KMb          # source the owner blocked never becomes anyone's work
-        _ins = spec.get("inputs") if isinstance(spec.get("inputs"), dict) else {}
-        _bw = _KMb.source_blocked({"lead_id": spec.get("lead_id"), "url": _ins.get("url"), "source_url": _ins.get("lead_id"),
-                                   "where": " ".join(re.findall(r"https?://\S+", str(spec.get("brief") or "")))})
-    except Exception:
-        _bw = ""
+        import kino_match as _KMb          # source the owner blocked never becomes anyone's work. Every value anywhere in
+        _vals = []                         # the job (brief, inputs, lead, provenance, nested) is a reference; the whole
+        def _walk(o):                      # job as text is one more. Fail closed (Dot 17:39Z): no check -> no job.
+            if isinstance(o, dict):
+                for v in o.values():
+                    _walk(v)
+            elif isinstance(o, (list, tuple)):
+                for v in o:
+                    _walk(v)
+            elif o is not None:
+                _vals.append(str(o))
+        _walk(spec)
+        _bw = _KMb.source_blocked({"leads": _vals, "where": json.dumps(spec, ensure_ascii=False, default=str)})
+    except Exception as _e:
+        _bw = "the source check could not run (%s) - not given until it can" % type(_e).__name__
     if _bw:
         _log("REFUSED (blocked source) %s: %s" % (tt, _bw))
         return {"to": None, "why": "not given: %s" % _bw}
