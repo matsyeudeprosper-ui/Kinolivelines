@@ -414,6 +414,16 @@ def submit(repo, spec, caps, now=None, path=None, fit=None):
         _log("NAMED %s -> type %s" % (nm, tt))
     if not TYPE_RE.match(tt) or not str(spec.get("brief") or "").strip():
         return {"to": None, "why": "a job needs a task type and a brief"}
+    try:                                   # 12-25 (Dot: a Leboncoin request reached her as a blocker job): a request from a
+        import kino_match as _KMb          # source the owner blocked never becomes anyone's work
+        _ins = spec.get("inputs") if isinstance(spec.get("inputs"), dict) else {}
+        _bw = _KMb.source_blocked({"lead_id": spec.get("lead_id"), "url": _ins.get("url"), "source_url": _ins.get("lead_id"),
+                                   "where": " ".join(re.findall(r"https?://\S+", str(spec.get("brief") or "")))})
+    except Exception:
+        _bw = ""
+    if _bw:
+        _log("REFUSED (blocked source) %s: %s" % (tt, _bw))
+        return {"to": None, "why": "not given: %s" % _bw}
     st = _load(path)
     # 12-24 (Dot: "the same brief already answered twice today"): the same check on the same lead is not sent again while
     # one is open or a done one is fresh - he gets that result instead. A real change of facts says so (material_change).
