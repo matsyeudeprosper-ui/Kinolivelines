@@ -688,7 +688,10 @@ def awake_line(now):
     try:
         import kino_geo as G
         xs = sorted(((lg, G.awake(lg, "", now)) for lg in G.LANG), key=lambda x: -x[1])
-        return " (share of speakers awake now, their own clocks: %s)" % ", ".join("%s %d%%" % (lg, round(a * 100)) for lg, a in xs)
+        hol = G.holidays_today(now)                       # 12-25 b: where people rest today (a local service may be shut)
+        hl = ("; public holidays today: %s" % ", ".join("%s %s" % kv for kv in sorted(hol.items())[:30])) if hol else ""
+        return " (share of speakers awake now, their own clocks: %s%s)" % (
+            ", ".join("%s %d%%" % (lg, round(a * 100)) for lg, a in xs), hl)
     except Exception:
         return ""
 

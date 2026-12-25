@@ -453,7 +453,9 @@ READ_SYS = (
     "that someone could pay for - not spam, not a joke, not a political or personal post, not an AI-generated filler), "
     "\"side\": \"demand\"|\"supply\"|\"none\", \"service\": \"what is needed / offered, short, in English\", \"sector\": \"the "
     "trade, one or two English words\", \"city\": \"\" , \"region\": \"\", \"country\": \"ISO 3166 two-letter code or empty\", "
-    "\"remote\": \"yes\"|\"no\"|\"unknown\" (can it be done at a distance), \"amount\": number or 0 (budget or price stated), "
+    "\"remote\": \"yes\"|\"no\"|\"unknown\" (can it be done at a distance), \"lat\": number or null, \"lon\": number or null "
+    "(the stated city's or area's centre, only when a city or area is stated), \"radius_km\": number or 0 (how far a provider "
+    "says they travel, or the area a request covers; 0 = not stated), \"amount\": number or 0 (budget or price stated), "
     "\"currency\": \"ISO code or empty\", \"urgency\": \"now\"|\"soon\"|\"flexible\"|\"unknown\", \"reliability\": \"what in the "
     "post shows they are real and good (reviews, portfolio, years, business page) or empty\", \"contact_ok\": true|false "
     "(the post itself invites people to get in touch - asks for offers, says DM / write / book), \"privacy\": \"ok\"|\"refuse\" "
@@ -673,6 +675,12 @@ def read_round(now, ask=None, path=None):
                 o["read"] = {k: x.get(k) for k in ("service", "sector", "city", "region", "remote", "amount", "currency",
                                                    "urgency", "reliability", "contact_ok", "why")}
                 o["read"]["country"] = str(x.get("country") or "").upper()[:2]
+                for _k in ("lat", "lon", "radius_km"):         # 12-25 b: the local radius (kino_geo.km)
+                    try:
+                        if x.get(_k) is not None and str(x.get(_k)).strip() != "":
+                            o["read"][_k] = float(x[_k])
+                    except (TypeError, ValueError):
+                        pass
                 o["read_at"] = now
                 if x.get("privacy") in ("ok", "refuse"):
                     o["privacy"], o["privacy_why"], o["privacy_at"] = x["privacy"], str(x.get("privacy_why") or "")[:200], now
@@ -1188,11 +1196,48 @@ def _compatible(a, b):
         return True
     if rb.get("remote") == "yes" and ra.get("remote") in ("yes", "unknown"):
         return True
+    if ca and cb and ca != cb:
+        return False
+    if too_far(ra, rb):                     # 12-25 b: a local job beyond the provider's radius
+        return False
     if not ca or not cb:
         # 12-22 night (owner pt 4): an unknown country hid the profile from every match (3 open needs had no pool at all);
         # now his matching judges the place itself - it sees "place unknown" and must show a workable place to keep a match
         return not (ra.get("remote") == "no" and rb.get("remote") == "no")
     return ca == cb
+
+
+DEFAULT_RADIUS_KM = 40           # 12-25 b (owner/GPT "local radius"): a local service with no stated radius serves ~40 km
+
+
+def too_far(ra, rb):
+    """two readings of a LOCAL job (neither side works at a distance) with known places further apart than the provider's
+    stated radius (the larger of the two, else DEFAULT_RADIUS_KM). Unknown coordinates are never 'too far' - his match
+    judgement sees the place itself."""
+    if ra.get("remote") == "yes" or rb.get("remote") == "yes":
+        return False
+    try:
+        a, b = (float(ra["lat"]), float(ra["lon"])), (float(rb["lat"]), float(rb["lon"]))
+    except (KeyError, TypeError, ValueError):
+        return False
+    import kino_geo as G
+    lim = max(float(ra.get("radius_km") or 0), float(rb.get("radius_km") or 0)) or DEFAULT_RADIUS_KM
+    return G.km(a[0], a[1], b[0], b[1]) > lim
+
+
+def rest_note(p, now=None):
+    """12-25 b (owner/GPT "holidays"): a local job's place rests today -> one line for his judgement, else \"\" """
+    r = (p or {}).get("read") or {}
+    c = str(r.get("country") or "").upper()[:2]
+    if not c or r.get("remote") == "yes":
+        return ""
+    try:
+        import kino_geo as G
+        h = G.holiday(c, now)
+        return (" | public holiday there today (%s): businesses may be closed; next working day %s"
+                % (h, G.next_working_day(c, now))) if h else ""
+    except Exception:
+        return ""
 
 
 def _line(p):
@@ -1201,7 +1246,7 @@ def _line(p):
     return ("[%s] %s | %s | %s | remote %s | %s | urgency %s | %s%s | %s" % (
         p["id"], r.get("service") or "?", r.get("sector") or "?", _place(p), r.get("remote") or "?", money,
         r.get("urgency") or "?", "VERIFIED business. " if p.get("verified") else "", r.get("reliability") or "",
-        " ".join(str(p.get("text") or "").split())[:220]))
+        " ".join(str(p.get("text") or "").split())[:220])) + rest_note(p)
 
 
 MATCH_SYS = (
@@ -3607,7 +3652,30 @@ def hot_work(d, now, lane="contact", all_due=False):
         st = next_action(p, d, now, pend, offered, sr).get(lane)
         if st and (all_due or _due(p, lane, st, now)):
             out[k] = st
-    return out
+    P = d["profiles"]                                   # 12-25 b (owner/GPT "HOT priority"): most pressing first
+    return dict(sorted(out.items(), key=lambda kv: -hot_priority(P.get(kv[0]) or {}, now)))
+
+
+def hot_priority(p, now=None):
+    """order inside the fast lane: a provider's mandate, then urgency 'now', then the freshest; a local job whose place is
+    asleep or resting today waits behind one that can be answered now (remote work is never held back by a clock)"""
+    now = now or time.time()
+    r = p.get("read") or {}
+    s = 100.0 if p.get("mandate") else 0.0
+    s += {"now": 40, "soon": 20, "flexible": 0}.get(r.get("urgency"), 10)
+    s += {"hot": 20, "warm": 10, "warm_ext": 5}.get(p.get("fresh") or "", 0)
+    s += max(0.0, 10.0 - (now - float(p.get("first") or now)) / 1800.0)      # -1 per half hour of age, 10 max
+    if r.get("remote") != "yes" and r.get("country"):
+        try:
+            import kino_geo as G
+            a = G.awake("", r["country"], now)
+            if a is not None and a < 0.5:
+                s -= 15
+            if G.holiday(r["country"], now):
+                s -= 5
+        except Exception:
+            pass
+    return s
 
 
 def fast_ids(d, now):

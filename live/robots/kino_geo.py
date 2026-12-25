@@ -8,6 +8,13 @@ a country maps to the IANA time zones where its people live (rough population we
   local_hour(zone, now)       -> 0..23 at that place, DST included
   awake(lang, country, now)   -> 0..1 share of those people in their active hours (08:00-22:59 local)
   geo_key(lang, country)      -> country code, else "lang:xx", else "unknown"
+  holiday(country, now)       -> the public holiday's name at that place today (its own date), else ""
+  holidays_today(now)         -> {country: name} for the countries above that rest today
+  next_working_day(country, now) -> "YYYY-MM-DD", the next local day that is no weekend and no public holiday
+  km(lat1, lon1, lat2, lon2)  -> great-circle distance (local radius)
+
+12-25 b (owner/GPT "holidays, local radius, HOT priority"): holidays come from the python-holidays reference tables (local
+date in the country's main zone); without the library every day is a working day (never an error).
 """
 import time
 from zoneinfo import ZoneInfo
@@ -94,3 +101,65 @@ def geo_key(lang="", country=""):
         return c
     lg = str(lang or "").lower().split("-")[0][:3]
     return ("lang:" + lg) if lg in LANG else "unknown"
+
+
+def _local_date(country, now=None):
+    import datetime
+    z = main_zone("", country) or "UTC"
+    return datetime.datetime.fromtimestamp(now or time.time(), ZoneInfo(z)).date()
+
+
+_HOL = {}
+
+
+def _table(country):
+    c = str(country or "").upper()[:2]
+    if c not in _HOL:
+        try:
+            import holidays as _h
+            _HOL[c] = _h.country_holidays(c, language="en_US") if c else None
+        except Exception:
+            try:
+                import holidays as _h
+                _HOL[c] = _h.country_holidays(c)
+            except Exception:
+                _HOL[c] = None
+    return _HOL[c]
+
+
+def holiday(country, now=None):
+    t = _table(country)
+    if t is None:
+        return ""
+    try:
+        return str(t.get(_local_date(country, now)) or "")
+    except Exception:
+        return ""
+
+
+def holidays_today(now=None):
+    out = {}
+    for c in COUNTRY:
+        h = holiday(c, now)
+        if h:
+            out[c] = h
+    return out
+
+
+def next_working_day(country, now=None):
+    import datetime
+    d = _local_date(country, now)
+    t = _table(country)
+    for _ in range(14):
+        d = d + datetime.timedelta(days=1)
+        if d.weekday() < 5 and not (t is not None and d in t):
+            return d.isoformat()
+    return d.isoformat()
+
+
+def km(lat1, lon1, lat2, lon2):
+    import math
+    p1, p2 = math.radians(float(lat1)), math.radians(float(lat2))
+    dp, dl = p2 - p1, math.radians(float(lon2) - float(lon1))
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 6371.0 * 2 * math.asin(min(1.0, math.sqrt(a)))
