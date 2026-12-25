@@ -57,6 +57,8 @@ STEPS = {
     # customer ONCE to choose any amount, zero included; the amount they choose (their exact words) is the fee
     "pwyw_invited": ("evidence", "text"),                        # where / what he wrote (one invitation only, never again)
     "pwyw_chosen": ("evidence", "words", "amount", "currency"),  # their exact words and the amount they chose (0 = nothing)
+    # 12-25 owner clarification: a first zero gets ONE gentle reply naming the 1 EUR minimum; a second zero / no answer closes
+    "pwyw_min_offered": ("evidence", "text"),
 }
 # when his fee is due: after a verified result, before the work, from a pack the buyer already bought, or paid by the provider
 BASES = ("on_result", "upfront", "pack_credit", "provider_pays", "pwyw")
@@ -292,6 +294,9 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
             if "fee_agreed" in S:
                 return "a fee is already agreed for this deal (%s %s) - no second charge" % (
                     S["fee_agreed"].get("amount"), S["fee_agreed"].get("currency"))
+        if name == "pwyw_min_offered":
+            if d.get("pwyw") != "zero_said":
+                return "only after their first zero (pwyw_chosen amount 0), and only once"
         if name == "pwyw_chosen":
             if "pwyw_invited" not in S:
                 return "first the invitation (pwyw_invited), after delivery"
@@ -358,12 +363,17 @@ def step(did, name, now=None, path=None, path_sup=None, **ev):
                 S["fee_agreed"] = {"evidence": x["evidence"], "amount": x["amount"], "currency": str(x["currency"]).upper()[:3],
                                    "basis": "pwyw", "at": now}
                 d["pwyw"] = "chosen"
-            else:                        # zero: thanked, closed - no link, never asked again
+            elif d.get("pwyw") in ("invited", "chosen"):   # a first zero: one gentle reply allowed (pwyw_min_offered)
+                S.pop("fee_agreed", None)
+                d["pwyw"] = "zero_said"
+            else:                        # zero again / no answer after the gentle reply: thanked, closed - no link, never again
                 S.pop("fee_agreed", None)
                 d["pwyw"] = "zero"
                 d["status"], d["completed"] = "completed", now
         elif name == "pwyw_invited":
             d["pwyw"] = "invited"
+        elif name == "pwyw_min_offered":
+            d["pwyw"] = "min_offered"
         if name == "void":
             d["status"] = "void"
         elif name in ("converted",):
@@ -800,6 +810,10 @@ NEXT["confirmed"] = NEXT["provider_confirmed"]
 PWYW_NEXT = {"invited": "invited once to pay what they want - wait for their answer, never ask again; their amount -> "
                         "step pwyw_chosen (their exact words), then fee_link for exactly it",
              "chosen": "they chose an amount: send the fee_link once; Whop's confirmation settles it by itself",
+             "zero_said": "they chose zero: you may answer ONCE, gently, that the smallest voluntary amount is 1 EUR (step "
+                          "pwyw_min_offered) - or close now with pwyw_chosen amount 0",
+             "min_offered": "you named the 1 EUR minimum once - never again; their amount -> pwyw_chosen; a no or no answer "
+                            "-> pwyw_chosen amount 0 (words: their no, or 'no answer') closes it",
              "zero": "they chose nothing: thanked, closed"}            # deals written before 12-24 keep their old status name
 
 

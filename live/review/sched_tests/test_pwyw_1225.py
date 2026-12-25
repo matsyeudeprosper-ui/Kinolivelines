@@ -102,6 +102,10 @@ for st, ev in (("provider_confirmed", {"evidence": "p", "what": "ok"}), ("buyer_
                ("referred", {"evidence": "intro"}), ("pwyw_invited", {"evidence": "i", "text": "libre"})):
     assert KB.step(d2, st, path=BOOK, **ev) == "", st
 ok(KB.step(d2, "pwyw_chosen", path=BOOK, evidence="m", words="merci, rien pour l'instant", amount=0, currency="EUR") == "", "zero accepted")
+ok(KB.load(BOOK)["deals"][d2]["pwyw"] == "zero_said" and KB.load(BOOK)["deals"][d2]["status"] != "completed", "first zero: not closed yet")
+ok(KB.step(d2, "pwyw_min_offered", path=BOOK, evidence="m2", text="même 1 € serait apprécié") == "", "one gentle 1 EUR reply")
+ok("only once" in KB.step(d2, "pwyw_min_offered", path=BOOK, evidence="m3", text="again"), "the 1 EUR reply never twice")
+ok(KB.step(d2, "pwyw_chosen", path=BOOK, evidence="m4", words="non merci", amount=0, currency="EUR") == "", "second zero closes")
 D2 = KB.load(BOOK)["deals"][d2]
 ok(D2["status"] == "completed" and D2["pwyw"] == "zero" and "fee_agreed" not in D2["steps"], "zero closes, no fee")
 n = len(links)
@@ -137,4 +141,15 @@ try:
     ok(KSp._check(10, "client_job", "x", "nope")[0] is False, "no mission -> nothing")
 finally:
     KMi.get = _g
+
+# --- first zero, gentle 1 EUR reply, then they give 1 EUR ----------------------------------------------------------
+d9 = new_deal("https://example.test/ad/9")
+for st, ev in (("provider_confirmed", {"evidence": "p", "what": "ok"}), ("buyer_agreed", {"evidence": "b"}),
+               ("referred", {"evidence": "intro"}), ("pwyw_invited", {"evidence": "i", "text": "libre"})):
+    assert KB.step(d9, st, path=BOOK, **ev) == "", st
+ok("only after" in KB.step(d9, "pwyw_min_offered", path=BOOK, evidence="m", text="1 €"), "no 1 EUR mention before a zero")
+KB.step(d9, "pwyw_chosen", path=BOOK, evidence="m", words="rien", amount=0, currency="EUR")
+KB.step(d9, "pwyw_min_offered", path=BOOK, evidence="m", text="1 €")
+ok(KB.step(d9, "pwyw_chosen", path=BOOK, evidence="m", words="d'accord, 1 €", amount=1, currency="EUR") == "" and
+   KB.fee_link(d9, 1, "EUR", path=BOOK, checkout=fake_checkout)["ok"], "1 EUR after the gentle reply -> link")
 print("ALL OK" if not fails else "FAILED %d" % len(fails))
