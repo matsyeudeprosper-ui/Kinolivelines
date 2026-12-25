@@ -20530,7 +20530,22 @@ def _demo_later(cid, user, sh):
     threading.Thread(target=wait, daemon=True).start()
 
 
+_QUICK_RUN = {}                                       # cid -> quick turns running now (12-25: the stale-queue reaper reads it)
+_CHAT_Q_SINCE = {}
+
+
 def _chat_quick(cid, user, event=None, notify=False, important=False):
+    """2026-12-25 (watch): the desk had not sat down for 1.5 h - the owner's chat counted 2 queued turns that were never
+    released (an event absorbed by kino_evfold / kino_docjob returned before the turn that releases the queue). Every quick
+    turn is counted while it runs, and an absorbed event releases its queue place itself."""
+    _QUICK_RUN[cid] = _QUICK_RUN.get(cid, 0) + 1
+    try:
+        _chat_quick1(cid, user, event, notify, important)
+    finally:
+        _QUICK_RUN[cid] = max(0, _QUICK_RUN.get(cid, 1) - 1)
+
+
+def _chat_quick1(cid, user, event=None, notify=False, important=False):
     """one quick turn (_chat_quick0), then - 2026-10-19 (owner item 1) - if the member wrote while Kino was answering,
     Kino listens again and answers that too"""
     user = _thread_user(cid, user)                    # 2026-10-27: one person, one thread, one account context
@@ -20538,6 +20553,7 @@ def _chat_quick(cid, user, event=None, notify=False, important=False):
         import kino_docjob as _KDJ
         _KDJ.SEND = _KDJ.SEND or _docjob_send
         if event and _KDJ.absorb(cid, str(event)):
+            _CHAT_Q[cid] = max(0, _CHAT_Q.get(cid, 1) - 1)   # 12-25: absorbed = no turn will release it
             return
         if not event:
             _KDJ.on_member_turn(cid)
@@ -20549,6 +20565,7 @@ def _chat_quick(cid, user, event=None, notify=False, important=False):
         if event and _KEF.family(event):
             _msgs_ef = (json.load(open(_chat_path(cid), encoding="utf-8")).get("msgs") or [])[-20:]
             if _KEF.absorb(cid, user, str(event), _msgs_ef, important=important):
+                _CHAT_Q[cid] = max(0, _CHAT_Q.get(cid, 1) - 1)   # 12-25: absorbed = no turn will release it
                 return
     except Exception:
         pass
@@ -23968,6 +23985,20 @@ def _lane_state_pub():
         try:
             if not _lane_any_worker():
                 continue
+            try:                                     # 12-25: a queue place held 10 min with no turn running, building or
+                _nw = time.time()                    # waiting is a leak - it froze his urge tick and his desk for 1.5 h
+                for _qc, _qn in list(_CHAT_Q.items()):
+                    if _qn and not _QUICK_RUN.get(_qc) and _qc not in _CHAT_B and _qc not in _CHAT_WAIT and \
+                            _qc not in (getattr(_rc().W, "_REPLYING", None) or {}):
+                        _t0q = _CHAT_Q_SINCE.setdefault(_qc, _nw)
+                        if _nw - _t0q > 600:
+                            _CHAT_Q[_qc] = 0
+                            _CHAT_Q_SINCE.pop(_qc, None)
+                            _lane_log("CHAT_Q_LEAK %s held %s for %.0fs - released" % (_qc, _qn, _nw - _t0q))
+                    else:
+                        _CHAT_Q_SINCE.pop(_qc, None)
+            except Exception:
+                pass
             _ks.write(_APP_STATE_F, {"t": time.time(), "pid": os.getpid(),
                                      "CHAT_Q": dict(_CHAT_Q), "CHAT_B": list(_CHAT_B), "CHAT_WAIT": list(_CHAT_WAIT),
                                      "CHAT_SEEN": {k: list(v) if isinstance(v, (list, tuple)) else v for k, v in list(_CHAT_SEEN.items())},
@@ -30015,6 +30046,9 @@ def _urge_tick():
             if not c or not (c.get("brain") == "one" or _person_uids(uid)[1:]):
                 continue
             if cid in _CHAT_B or _CHAT_Q.get(cid) or cid in _CHAT_WAIT:
+                if pm == "kino" and time.time() - float(globals().get("_URGE_SKIP_T") or 0) > 600:   # 12-25 watch
+                    globals()["_URGE_SKIP_T"] = time.time()
+                    _lane_log("URGE_SKIP kino %s busy=%s q=%s wait=%s" % (cid, cid in _CHAT_B, _CHAT_Q.get(cid), cid in _CHAT_WAIT))
                 continue
             M = c.get("msgs") or []
             try:                                       # 2026-11-03 (kino_rumination): a quiet moment for this person
@@ -30227,8 +30261,13 @@ def _urge_tick():
                                    1 if _pl >= 0 else -1, 0.45, 0.55)
                 except Exception:
                     pass
-            except Exception:
-                pass
+            except Exception as _e_will:
+                # 2026-12-25 (watch): ops_ctx.json stale since 09:04 UTC = this block failed silently and his desk never
+                # sat down again (no session 03:11 -> 04:45 CST); the failure is now written to the workers log, 1 per 10 min
+                if time.time() - float(globals().get("_WILL_ERR_T") or 0) > 600:
+                    globals()["_WILL_ERR_T"] = time.time()
+                    import traceback as _tbw
+                    _lane_log("URGE_ERR %s %s" % (pm, _tbw.format_exc()[-600:].replace(chr(10), " | ")))
             # now and then, in their hours, something of their life comes back to him
             if ctx["their_hour"] and now - _URGE_SOUV.get(pm, 0) > 6 * 3600 and _rd.random() < 0.02:
                 _URGE_SOUV[pm] = now
@@ -30412,7 +30451,10 @@ def _urge_tick():
                     _CHAT_Q[cid] = max(0, _CHAT_Q.get(cid, 1) - 1)
             threading.Timer(_rd.uniform(5, 40) if ctx["in_talk"] else _rd.uniform(30, 300), go).start()
         except Exception:
-            pass
+            if time.time() - float(globals().get("_URGE_ERR_T") or 0) > 600:      # 2026-12-25 (watch): was silent
+                globals()["_URGE_ERR_T"] = time.time()
+                import traceback as _tbu
+                _lane_log("URGE_ERR2 %s %s" % (pm, _tbu.format_exc()[-600:].replace(chr(10), " | ")))
 
 
 def _companion_loop():
