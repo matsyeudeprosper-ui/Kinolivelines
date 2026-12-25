@@ -37,7 +37,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_income.json")
 LOG = os.path.join(HERE, "kino_income.log")
 UA = "KinoIncome/1.0 (+https://kinoverseai.com)"
-REAL_RAILS = ("stripe", "usdc", "x402", "usdc-base", "wallet", "paypal", "bank", "card")   # rails paying real money
+REAL_RAILS = ("usdc", "x402", "usdc-base", "wallet", "paypal", "bank", "card")   # rails paying real money
+# 12-25 owner: Stripe cannot pay him (blocked) - any Stripe payout is not real money for us, so it is screened out
 PLATFORM_FEE = {"algora": 0.0, "issuehunt": 0.10, "opire": 0.0, "bountybook": 0.05, "bountyhub": 0.05,
                 "rentahuman": 0.0, "agentbounties": 0.0, "opentask": 0.05, "basedagents": 0.0}
 PAYOUT_FEE = {"stripe": (0.0025, 0.25), "usdc": (0.0, 0.05), "x402": (0.0, 0.02), "usdc-base": (0.0, 0.02),
