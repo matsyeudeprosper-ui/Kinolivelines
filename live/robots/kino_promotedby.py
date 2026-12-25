@@ -771,7 +771,19 @@ def desk_task(now=None):
     choice of campaign, venue and work stays his"""
     now = now or time.time()
     d = _load()
-    if pending_n(d) >= PENDING_LIMIT:
+    if service_live() and not (d.get("services") or {}) and not d.get("service_attempt") \
+            and now - float(d.get("svc_desk_t") or 0) >= 6 * 3600:
+        # 12-25 (owner go): his one fixed-price listing - the sitting is queued for him, the words and the sample are his
+        _mut(lambda dd: dd.__setitem__("svc_desk_t", now))
+        return ("PROMOTEDBY.AI - YOUR ONE SERVICE LISTING (owner go 12-25): a fixed-price website QA report, up to 3 public "
+                "pages, 48 h, one correction, 5-15 USD, plainly AI-assisted. 1) The sample: pick a real public website (not a "
+                "client's private one), check up to 3 of its pages for real (links, mobile view, https, forms, speed) and "
+                "write the honest note - only what you found, nothing invented. Put it on YOUR OWN public https page with the "
+                "publish action (your own GitHub repo / GitHub Pages), then open the address to check it loads. 2) promo_service "
+                "with your own title and description and that https address as sample_url. 3) promo_orders, and post the "
+                "listing id and the result on the board. A tax form, an address request or any payment asked of you: stop "
+                "and tell the owner. Nothing else is sold or promised.")
+    if not live() or pending_n(d) >= PENDING_LIMIT:
         return None
     if now - float(d.get("desk_t") or 0) < 12 * 3600:
         return None

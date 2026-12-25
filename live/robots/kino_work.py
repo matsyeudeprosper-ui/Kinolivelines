@@ -1615,7 +1615,7 @@ def due(person, ctx, now=None):
     if not d.get("next_task") and (not d.get("sessions") or now - float(_last_main(d)) >= 900):
         try:
             import kino_promotedby as KPbe
-            _pte = KPbe.desk_task(now) if KPbe.live() else None
+            _pte = KPbe.desk_task(now) if (KPbe.live() or KPbe.service_live()) else None
             if _pte:
                 _mut(lambda dd, _pte=_pte: dd.__setitem__("next_task", {"do": _pte, "project": "paid work",
                                                                        "why": "my paid promotion work", "care": "bounty"}))
@@ -2678,7 +2678,10 @@ def _not_delegated(a, j):
         return ""
     if not ref:
         care = getattr(_CARE, "kind", None)       # unset (an unknown caller) = not his own business -> closed
-        if (a in NEEDS_MISSION or act in ("purchase", "commit", "publish")) and care not in OWN_CARES:
+        if (a in NEEDS_MISSION or act in ("purchase", "commit", "publish")) and care not in OWN_CARES \
+                and not (care == "bounty" and a == "publish"):
+            # 12-25: his paid-work sitting (Promotedby, owner go) publishes his own sample page to HIS OWN repos - that is his
+            # business, no one's mission; any other outward act there still needs a mission
             # 2026-12-18 OWNER YES ("definitely let him"): an answer to a business of HIS OWN sales that already wrote back
             # to him is his own business, not anyone's mission - a mixed sitting refused it and he asked the owner to invent a
             # job while a warm lead waited. Only an email, only to a prospect at 'replied' or later, never to one who opted out.
