@@ -570,8 +570,9 @@ PLAN_SYS = (
     "OFFERING services.\n\nYOUR RESULTS SO FAR (market = platform|language: searches, fresh posts read, maybe, qualified, "
     "answered):\n%s\n\n%s"
     "Answer ONLY a JSON array of %d to %d items: "
-    "[{\"platform\":\"bluesky\",\"lang\":\"ja\",\"q\":\"...\"}, {\"platform\":\"mastodon\",\"lang\":\"de\",\"q\":\"tag\","
-    "\"host\":\"mastodon.social\"}]%s")
+    "[{\"platform\":\"bluesky\",\"lang\":\"ja\",\"q\":\"...\",\"reach\":\"remote\"}, {\"platform\":\"mastodon\",\"lang\":\"de\","
+    "\"q\":\"tag\",\"host\":\"mastodon.social\",\"reach\":\"local\"}] - reach: remote = work done online for anyone anywhere "
+    "(a site, design, writing, research); local = someone must be there in person (cleaning, hair, repairs)%s")
 PROV_PLAN = (
     "PROVIDERS WHO WAIT FOR WORK (people and businesses you can bring buyers to; those marked YES agreed in writing - they "
     "come first):\n%s\n\nAbout %d%% of your searches find people who want to pay for what THESE providers do, in the "
@@ -601,6 +602,8 @@ def _clean_plan(items):
         it = {"platform": pf, "lang": lang, "q": q}
         if x.get("for"):
             it["for"] = str(x["for"])[:80]
+        if str(x.get("reach") or "").lower() in ("remote", "local"):
+            it["reach"] = str(x["reach"]).lower()     # 12-25 (global PM): remote digital work is searched at any hour
         if pf == "mastodon":
             h = str(x.get("host") or "mastodon.social").lower().strip()
             if not re.fullmatch(r"\w+", q) or not _HOST.match(h):
@@ -660,7 +663,7 @@ def plan_queries(now=None, brain=None, store=None, force=False, providers=None):
     n_lo, n_hi = 60, 100
     pl = provider_lines() if providers is None else providers
     res = (brain or _ask)(PLAN_SYS % (_catalogue(), time.strftime("%H:%M", time.gmtime(now)) + awake_line(now), market_lines(d),
-                                      PROV_PLAN % (pl, round(PROVIDER_SHARE * 100)) if pl else "", n_lo, n_hi,
+                                      PROV_PLAN % (pl, round(provider_share(d) * 100)) if pl else "", n_lo, n_hi,
                                       (" - a search for a provider adds its id: {\"platform\":\"bluesky\",\"lang\":\"fr\","
                                        "\"q\":\"...\",\"for\":\"<provider id>\"}") if pl else ""),
                           "Write the plan now.", "sonnet")
@@ -708,14 +711,32 @@ def pick_queries(plan, d, now, n=SEARCH_MAX, rnd=None):
         if not q.get("last"):
             return 1e9 + rnd.random()
         age_h = min(6.0, (now - float(q["last"])) / 3600.0)
-        return _mweight(M, _mkey(it["platform"], it["lang"])) * (0.25 + age_h) * clock_weight(it.get("lang"), M, it["platform"], now) \
-            * rnd.uniform(0.8, 1.2)
+        cw = 1.0 if it.get("reach") == "remote" else clock_weight(it.get("lang"), M, it["platform"], now)
+        return _mweight(M, _mkey(it["platform"], it["lang"])) * (0.25 + age_h) * cw * rnd.uniform(0.8, 1.2)
     ranked = sorted(plan, key=lambda it: -score(it))
-    # 12-25 (owner): about PROVIDER_SHARE of the round hunts for the providers he has; the rest by the usual order
-    k = int(round(n * PROVIDER_SHARE))
+    # 12-25 (owner): a share of the round hunts for the providers he has; the rest by the usual order. 12-25 b (global PM):
+    # the share follows what each lane really yields (provider_share), starting from PROVIDER_SHARE
+    k = int(round(n * provider_share(d)))
     first = [it for it in ranked if it.get("for")][:k]
     ids = set(id(x) for x in first)
     return first + [it for it in ranked if id(it) not in ids][:n - len(first)]
+
+
+SHARE_MIN, SHARE_MAX, SHARE_PRIOR_RUNS = 0.15, 0.65, 40
+
+
+def provider_share(d):
+    """12-25 b (global PM: 'replace fixed reverse-matchmaking allocation with evidence-driven steering'): the part of a
+    round that hunts buyers for his providers, from each lane's real yield (posts that ask for help or to pay, per
+    search run), smoothed by a prior worth SHARE_PRIOR_RUNS searches at PROVIDER_SHARE; kept inside 15-65 %% so neither
+    lane is ever starved"""
+    L = (d or {}).get("lanes") or {}
+    f, o = L.get("for") or {}, L.get("own") or {}
+    base = 0.05                                       # the prior's yield per run, the same for both lanes
+    yf = (float(f.get("maybe", 0)) + base * SHARE_PRIOR_RUNS) / (float(f.get("runs", 0)) + SHARE_PRIOR_RUNS)
+    yo = (float(o.get("maybe", 0)) + base * SHARE_PRIOR_RUNS) / (float(o.get("runs", 0)) + SHARE_PRIOR_RUNS)
+    w = (PROVIDER_SHARE * yf) / (PROVIDER_SHARE * yf + (1 - PROVIDER_SHARE) * yo)
+    return round(max(SHARE_MIN, min(SHARE_MAX, w)), 3)
 
 
 AWAKE_FLOOR = 0.35   # 12-25 (global PM): a market whose people sleep keeps a third of its turn - exploration everywhere
@@ -1095,7 +1116,13 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
 
     def f(d):
         M, Q = d.setdefault("markets", {}), d.setdefault("qstats", {})
+        LN, lane_of = d.setdefault("lanes", {}), {}          # 12-25 b: what each lane yields (provider_share reads it)
         for it, n in ran:                                  # 12-19: results by market (platform|language) and by search
+            if it.get("platform") in ("bluesky", "mastodon"):
+                ln = "for" if it.get("for") else "own"
+                lane_of[_qid(it)] = ln
+                c = LN.setdefault(ln, {})
+                c["runs"] = int(c.get("runs", 0)) + 1
             if it.get("platform") not in ("bluesky", "mastodon", "n8n"):
                 continue
             m = M.setdefault(_mkey(it["platform"], it.get("lang")), {})
@@ -1112,6 +1139,9 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             _cell[1] += 1 if rec.get("qualified") else 0
             if rec.get("scan") in ("help", "pay") and not rec.get("seller"):
                 m["maybe"] = int(m.get("maybe", 0)) + 1
+                ln = lane_of.get(rec.get("qid") or "")
+                if ln:
+                    LN[ln]["maybe"] = int(LN[ln].get("maybe", 0)) + 1
             if rec.get("qualified"):
                 m["qualified"] = int(m.get("qualified", 0)) + 1
                 if rec.get("qid"):
