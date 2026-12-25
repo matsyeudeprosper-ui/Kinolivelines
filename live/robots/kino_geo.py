@@ -110,6 +110,17 @@ def _local_date(country, now=None):
 
 
 _HOL = {}
+HOL_ERR = {}         # 12-25 c (GPT acceptance: "holiday dependency health"): why holiday data is missing - shown, never silent
+
+
+def holidays_ok():
+    """-> (True, version) | (False, why): is the python-holidays library usable here. Fail-safe either way: no data =
+    nobody is treated as resting (no job is held back), and the gap is said aloud by whoever reads it"""
+    try:
+        import holidays as _h
+        return True, "holidays %s" % getattr(_h, "__version__", "?")
+    except Exception as e:
+        return False, "holiday data unavailable (python-holidays: %s)" % str(e)[:80]
 
 
 def _table(country):
@@ -118,12 +129,14 @@ def _table(country):
         try:
             import holidays as _h
             _HOL[c] = _h.country_holidays(c, language="en_US") if c else None
-        except Exception:
+        except Exception as e1:
             try:
                 import holidays as _h
                 _HOL[c] = _h.country_holidays(c)
-            except Exception:
+            except Exception as e2:
                 _HOL[c] = None
+                if c:
+                    HOL_ERR[c] = "%s / %s" % (str(e1)[:60], str(e2)[:60])
     return _HOL[c]
 
 

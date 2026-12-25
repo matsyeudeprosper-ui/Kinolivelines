@@ -460,7 +460,8 @@ READ_SYS = (
     "post shows they are real and good (reviews, portfolio, years, business page) or empty\", \"contact_ok\": true|false "
     "(the post itself invites people to get in touch - asks for offers, says DM / write / book), \"privacy\": \"ok\"|\"refuse\" "
     + PRIVACY_RULE + ", \"privacy_why\": \"one line\", \"why\": \"one line\"}]}. "
-    "Location only from what the post or its author's page says - never guessed. Empty when unknown.")
+    "Location only from what the post or its author's page says - never guessed; the language a post is written in "
+    "is never its country (English is not US, French is not FR, Spanish is not ES). Empty when unknown.")
 
 
 def _ask(system, user, model="sonnet"):
@@ -1233,6 +1234,9 @@ def rest_note(p, now=None):
         return ""
     try:
         import kino_geo as G
+        hok, hwhy = G.holidays_ok()
+        if not hok:                                   # 12-25 c: said to his judgement, nothing held back (fail-safe)
+            return " | public holidays there not checked (%s)" % hwhy
         h = G.holiday(c, now)
         return (" | public holiday there today (%s): businesses may be closed; next working day %s"
                 % (h, G.next_working_day(c, now))) if h else ""

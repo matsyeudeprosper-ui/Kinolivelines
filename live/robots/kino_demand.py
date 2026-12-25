@@ -234,7 +234,7 @@ QUAL_SYS = (
     "eligible: false ONLY if a mandatory requirement excludes you, honestly presented, from delivering it yourself; true if "
     "none does; null if unclear;\n"
     "why: one short line: why this is or is not a paying customer for you;\n"
-    "lang: the post's language, ISO 639-1; country: ISO 3166 code ONLY if clearly shown, else ''; currency: the ISO 4217 "
+    "lang: the post's language, ISO 639-1; country: ISO 3166 code ONLY if clearly shown (the post's language is never its country), else ''; currency: the ISO 4217 "
     "code they would pay in if clear, else ''.\n"
     "Answer ONLY a JSON array: "
     "[{\"i\":1,\"intent\":\"\",\"asks\":false,\"can_pay\":\"unknown\",\"buyer\":\"\",\"unresolved\":true,\"service\":\"\","
@@ -690,6 +690,10 @@ def awake_line(now):
         xs = sorted(((lg, G.awake(lg, "", now)) for lg in G.LANG), key=lambda x: -x[1])
         hol = G.holidays_today(now)                       # 12-25 b: where people rest today (a local service may be shut)
         hl = ("; public holidays today: %s" % ", ".join("%s %s" % kv for kv in sorted(hol.items())[:30])) if hol else ""
+        hok, hwhy = G.holidays_ok()
+        if not hok:                                       # 12-25 c: a missing library is said, never read as "no holiday"
+            hl = "; public holidays NOT known today (%s)" % hwhy
+            _log("HOLIDAYS %s" % hwhy)
         return " (share of speakers awake now, their own clocks: %s%s)" % (
             ", ".join("%s %d%%" % (lg, round(a * 100)) for lg, a in xs), hl)
     except Exception:
@@ -719,7 +723,13 @@ def pick_queries(plan, d, now, n=SEARCH_MAX, rnd=None):
     ranked = sorted(plan, key=lambda it: -score(it))
     # 12-25 (owner): a share of the round hunts for the providers he has; the rest by the usual order. 12-25 b (global PM):
     # the share follows what each lane really yields (provider_share), starting from PROVIDER_SHARE
-    k = int(round(n * provider_share(d)))
+    al = allocation(d, now)
+    d["alloc"] = al
+    try:
+        _log(alloc_line(al))
+    except Exception:
+        pass
+    k = int(round(n * al["share"]))
     first = [it for it in ranked if it.get("for")][:k]
     ids = set(id(x) for x in first)
     return first + [it for it in ranked if id(it) not in ids][:n - len(first)]
@@ -728,18 +738,199 @@ def pick_queries(plan, d, now, n=SEARCH_MAX, rnd=None):
 SHARE_MIN, SHARE_MAX, SHARE_PRIOR_RUNS = 0.15, 0.65, 40
 
 
-def provider_share(d):
-    """12-25 b (global PM: 'replace fixed reverse-matchmaking allocation with evidence-driven steering'): the part of a
-    round that hunts buyers for his providers, from each lane's real yield (posts that ask for help or to pay, per
-    search run), smoothed by a prior worth SHARE_PRIOR_RUNS searches at PROVIDER_SHARE; kept inside 15-65 %% so neither
-    lane is ever starved"""
-    L = (d or {}).get("lanes") or {}
-    f, o = L.get("for") or {}, L.get("own") or {}
-    base = 0.05                                       # the prior's yield per run, the same for both lanes
-    yf = (float(f.get("maybe", 0)) + base * SHARE_PRIOR_RUNS) / (float(f.get("runs", 0)) + SHARE_PRIOR_RUNS)
-    yo = (float(o.get("maybe", 0)) + base * SHARE_PRIOR_RUNS) / (float(o.get("runs", 0)) + SHARE_PRIOR_RUNS)
-    w = (PROVIDER_SHARE * yf) / (PROVIDER_SHARE * yf + (1 - PROVIDER_SHARE) * yo)
-    return round(max(SHARE_MIN, min(SHARE_MAX, w)), 3)
+MATCH_STORE = os.path.join(HERE, "kino_match.json")         # read only: provider fit per lead (tests point it elsewhere)
+SPEND_STORE = os.path.join(HERE, "kino_spend_guard.json")   # read only: what the demand searches cost per hour
+ALLOC_DAYS = 14                # leads this recent count as the evidence of a lane
+ALLOC_PRIOR = {"margin_eur": 10.0, "pay": 0.8, "fit": 0.5, "conv": 0.1}   # used only where the disk has nothing
+ALLOC_QUAL = {"confirmed_hot": 1.0, "confirmed_warm": 1.0, "confirmed_open": 1.0, "confirmed_extended": 1.0,
+              "uncertain": 0.3}  # how much a judged lead counts as genuine demand; unjudged maybe = MAYBE_Q, the rest 0
+MAYBE_Q = 0.1
+SEARCH_SRCS = ("demand_bsky", "demand_fedi")   # the leads a lane's own search runs produce (lanes count those runs)
+CONV_K = 10.0                  # contacts the prior conversion is worth
+
+
+def _lead_lane(rec, plan_lane):
+    if rec.get("lane") in ("for", "own"):
+        return rec["lane"]
+    if rec.get("for_provider") or rec.get("mandate_for"):
+        return "for"
+    return plan_lane.get(rec.get("qid") or "")
+
+
+def _jload(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        return None
+
+
+def allocation(d, now=None):
+    """12-25 c (global PM: 'allocate every round from genuine qualified reachable demand, provider fit, net margin, cost,
+    conversion and payment feasibility, with an exploration floor'): the provider lane's share of a round, recomputed
+    from what is on disk. Each lead of a lane is worth  quality x reachable x payable x fit x margin x lane conversion;
+    a lane's worth is that sum plus its counted maybes, per search run, smoothed by a prior worth SHARE_PRIOR_RUNS runs
+    at the owner's 40 %%. Any signal with no data on disk says so in 'nodata' and uses ALLOC_PRIOR. Kept in 15-65 %%."""
+    now = float(now or time.time())
+    d = d or {}
+    L = d.get("lanes") or {}
+    plan_lane = {}
+    for it in ((d.get("plan") or {}).get("q") or []):
+        try:
+            plan_lane[_qid(it)] = "for" if it.get("for") else "own"
+        except Exception:
+            pass
+    ms = _jload(MATCH_STORE) or {}
+    prof_by_url = {}
+    for pid, pr in (ms.get("profiles") or {}).items():
+        if pr.get("side") == "demand" and pr.get("url"):
+            prof_by_url[pr["url"]] = pid
+    fit_of = {}
+    for m in (ms.get("matches") or {}).values():
+        f = 1.0 if m.get("fit") in ("good", "strong") else 0.6 if m.get("fit") in ("ok", "possible", "fair") else 0.2
+        fit_of[m.get("demand")] = max(fit_of.get(m.get("demand"), 0.0), f)
+    try:
+        import kino_payelig as PE
+    except Exception:
+        PE = None
+    nodata = set()
+    if not ms:
+        nodata.add("fit(match store)")
+    if PE is None:
+        nodata.add("pay(kino_payelig)")
+    lanes = {}
+    unmapped = not_search = 0
+    for ln in ("for", "own"):
+        lanes[ln] = {"runs": int((L.get(ln) or {}).get("runs", 0)), "maybe_count": int((L.get(ln) or {}).get("maybe", 0)),
+                     "leads": 0, "genuine": 0.0, "reachable": 0, "pay_yes": 0, "pay_no": 0, "pay_unknown": 0,
+                     "fit_known": 0, "margin_known": 0, "contacted": 0, "replied": 0, "value": 0.0, "maybe_leads": 0}
+    rows = []
+    for u, r in (d.get("leads") or {}).items():
+        try:
+            if now - float(r.get("found") or 0) > ALLOC_DAYS * 86400:
+                continue
+        except Exception:
+            continue
+        if r.get("src") not in SEARCH_SRCS:          # radar / stream leads are not what a lane's searches found
+            not_search += 1
+            continue
+        ln = _lead_lane(r, plan_lane)
+        if ln not in lanes:
+            unmapped += 1
+            continue
+        a = lanes[ln]
+        a["leads"] += 1
+        if r.get("income_status") == "applied" or r.get("replied"):
+            a["contacted"] += 1
+        if r.get("replied"):
+            a["replied"] += 1
+        kl = r.get("klass")
+        if r.get("seller"):
+            q = 0.0
+        elif kl in ALLOC_QUAL:
+            q = ALLOC_QUAL[kl]
+        elif kl is None and r.get("scan") in ("help", "pay"):
+            q = MAYBE_Q
+            a["maybe_leads"] += 1
+        else:
+            q = 0.0
+        if r.get("qualified") and q < 1.0 and kl not in ("rejected", "noncommercial") and not r.get("seller"):
+            q = 1.0
+        if q <= 0:
+            continue
+        a["genuine"] += q
+        reach = 1.0 if (r.get("channel") or r.get("contact")) else 0.3
+        a["reachable"] += 1 if reach == 1.0 else 0
+        pay = None
+        if PE is not None:
+            try:
+                pay = PE.eligible(r.get("country") or "", "whop")[0]
+            except Exception:
+                pay = None
+        if pay is True:
+            a["pay_yes"] += 1
+            pv = 1.0
+        elif pay is False:
+            a["pay_no"] += 1
+            pv = 0.0
+        else:
+            a["pay_unknown"] += 1
+            pv = None
+        pid = prof_by_url.get(u)
+        if pid in fit_of:
+            fv = fit_of[pid]
+            a["fit_known"] += 1
+        elif ln == "own" and r.get("catalogue_eur"):
+            fv = 1.0                                   # his own catalogue service - he delivers it himself
+            a["fit_known"] += 1
+        else:
+            fv = None
+        try:
+            mv = float(r.get("catalogue_eur") or r.get("budget_eur") or 0) or None
+        except Exception:
+            mv = None
+        if mv:
+            a["margin_known"] += 1
+        rows.append((ln, q, reach, pv, fv, mv))
+    for ln, a in lanes.items():
+        a["conv"] = round((a["replied"] + ALLOC_PRIOR["conv"] * CONV_K) / (a["contacted"] + CONV_K), 4)
+        if not a["contacted"]:
+            nodata.add("conv(%s)" % ln)
+        if not a["genuine"]:
+            nodata.add("demand(%s: no genuine lead in %d days - counted maybes + prior only)" % (ln, ALLOC_DAYS))
+    for ln, q, reach, pv, fv, mv in rows:
+        a = lanes[ln]
+        if pv is None:
+            nodata.add("pay(%s: country unknown x%d)" % (ln, a["pay_unknown"]))
+        if fv is None:
+            nodata.add("fit(%s)" % ln)
+        if mv is None:
+            nodata.add("margin(%s)" % ln)
+        a["value"] += q * reach * (ALLOC_PRIOR["pay"] if pv is None else pv) * (ALLOC_PRIOR["fit"] if fv is None else fv) * \
+            (ALLOC_PRIOR["margin_eur"] if mv is None else mv) * a["conv"]
+    unit = MAYBE_Q * ALLOC_PRIOR["pay"] * ALLOC_PRIOR["fit"] * ALLOC_PRIOR["margin_eur"] * ALLOC_PRIOR["conv"]
+    base = 0.05 * unit                                 # the prior's worth per run, the same for both lanes
+    for ln, a in lanes.items():
+        extra = max(0, a["maybe_count"] - a["maybe_leads"])    # counted maybes with no lead record left (or tests)
+        a["value"] += extra * unit * a["conv"] / ALLOC_PRIOR["conv"]
+        a["per_run"] = (a["value"] + base * SHARE_PRIOR_RUNS) / (a["runs"] + SHARE_PRIOR_RUNS)
+        a["value"] = round(a["value"], 4)
+        a["genuine"] = round(a["genuine"], 2)
+    # cost: the spend guard books demand searches as one lane; there is no split by provider/own lane on disk, so the
+    # cost per run is the same for both and does not move the share - it is shown so the round's price is visible
+    cost = None
+    sg = _jload(SPEND_STORE) or {}
+    usd = sum(float((v or {}).get("demand") or 0) for k, v in (sg.get("hours") or {}).items()
+              if now - float(k) <= 86400) if sg.get("hours") else 0.0
+    runs24 = sum(int(x.get("searches") or 0) for x in (d.get("rounds") or []) if isinstance(x, dict)
+                 and now - float(x.get("t") or 0) <= 86400)
+    if usd and runs24:
+        cost = round(usd / runs24, 4)
+    else:
+        nodata.add("cost(spend guard)")
+    yf, yo = lanes["for"]["per_run"], lanes["own"]["per_run"]
+    w = (PROVIDER_SHARE * yf) / (PROVIDER_SHARE * yf + (1 - PROVIDER_SHARE) * yo) if (yf + yo) > 0 else PROVIDER_SHARE
+    share = round(max(SHARE_MIN, min(SHARE_MAX, w)), 3)
+    for a in lanes.values():
+        a["per_run"] = round(a["per_run"], 5)
+    return {"t": now, "share": share, "raw": round(w, 3), "lanes": lanes, "cost_usd_per_run": cost,
+            "unmapped_leads": unmapped, "not_search_leads": not_search, "nodata": sorted(nodata), "prior": dict(ALLOC_PRIOR)}
+
+
+def provider_share(d, now=None):
+    """the part of a round that hunts buyers for his providers - see allocation()"""
+    return allocation(d, now)["share"]
+
+
+def alloc_line(a):
+    def one(ln):
+        x = a["lanes"][ln]
+        return "%s runs=%d leads=%d genuine=%s reach=%d pay=%d/%d/%d(yes/no/unknown) fit=%d margin=%d conv=%s worth/run=%s" % (
+            ln, x["runs"], x["leads"], x["genuine"], x["reachable"], x["pay_yes"], x["pay_no"], x["pay_unknown"],
+            x["fit_known"], x["margin_known"], x["conv"], x["per_run"])
+    return "ALLOC share=%s (raw %s) | %s | %s | cost/run=%s USD (same both lanes) | unmapped=%d not_search=%d | prior for: %s" % (
+        a["share"], a["raw"], one("for"), one("own"), a["cost_usd_per_run"], a["unmapped_leads"], a["not_search_leads"],
+        ", ".join(a["nodata"]) or "-")
 
 
 AWAKE_FLOOR = 0.35   # 12-25 (global PM): a market whose people sleep keeps a third of its turn - exploration everywhere
@@ -1134,6 +1325,8 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                 q = Q.setdefault(_qid(it), {})
                 q["last"], q["runs"], q["hits"] = now, int(q.get("runs", 0)) + 1, int(q.get("hits", 0)) + n
         for u, rec in recs.items():
+            if lane_of.get(rec.get("qid") or ""):
+                rec["lane"] = lane_of[rec["qid"]]          # 12-25 c: allocation() reads it later
             m = M.setdefault(_mkey(rec["where"], rec.get("lang")), {})
             m["read"] = int(m.get("read", 0)) + 1
             _lh = funnel_add(d, rec, now)
