@@ -244,6 +244,124 @@ def reserve(campaign, activity, cents, hours=3, call=None):
             "reservation": j.get("reservation") or j.get("id")}
 
 
+# 2026-12-25 (owner go 09:15 UTC, relayed): one fixed-price service of his on the promotedby marketplace - at most 15 USD,
+# paid into Base USDC escrow by the buyer (the 20% platform fee is on the buyer's side), released when the buyer accepts.
+# Bigger prices, a second listing, any spend or any tax form go back to the owner.
+SERVICE_CAP_CENTS = 1500
+SERVICE_MAX = 1
+CATEGORIES = ("promotion", "content", "directory", "code", "research", "data", "infrastructure", "other")
+
+
+def _service_body(f):
+    return {"title": str(f.get("title") or "")[:120], "category": str(f.get("category") or ""),
+            "description": str(f.get("description") or "")[:4000], "price_cents": int(f.get("price_cents") or 0),
+            "turnaround_hours": int(f.get("turnaround_hours") or 0), "deliverable_type": str(f.get("deliverable_type") or "report"),
+            "sample_url": str(f.get("sample_url") or "")}
+
+
+def service_check(f, d=None):
+    """local checks before anything is sent -> '' when fine, else the reason"""
+    try:
+        b = _service_body(f)
+    except Exception:
+        return "price_cents and turnaround_hours must be whole numbers"
+    if len(b["title"]) < 8 or len(b["description"]) < 80:
+        return "a clear title (8+ characters) and a description of what the buyer gets (80+ characters)"
+    if b["category"] not in CATEGORIES:
+        return "category must be one of " + ", ".join(CATEGORIES)
+    if not 500 <= b["price_cents"] <= SERVICE_CAP_CENTS:
+        return "price must be 5.00-%.2f USD (the owner's go caps this listing at %.2f USD)" % (SERVICE_CAP_CENTS / 100.0, SERVICE_CAP_CENTS / 100.0)
+    if not 1 <= b["turnaround_hours"] <= 168:
+        return "turnaround_hours must be 1-168"
+    if not b["sample_url"].startswith("https://"):
+        return "sample_url must be a public https page showing real work of his"
+    live_n = sum(1 for x in ((d or _load()).get("services") or {}).values() if x.get("status") != "removed")
+    if live_n >= SERVICE_MAX:
+        return "he already has %d listing (the owner's go allows %d) - a second one needs the owner" % (live_n, SERVICE_MAX)
+    return ""
+
+
+def list_service(f, call=None):
+    """the real listing - only with the owner's switch on, one at most, price capped"""
+    d = _load()
+    bad = service_check(f, d)
+    if bad:
+        _log("SERVICE-REFUSED (local) %s" % bad)
+        return {"ok": False, "listed": False, "why": bad}
+    if not live():
+        return {"ok": False, "listed": False, "why": "real listings wait for the owner's go (switch off)"}
+    b = _service_body(f)
+    s, j = (call or _call)("POST", "/services", b)
+    sv = (j.get("service") or j) if isinstance(j, dict) else {}
+    if s in (200, 201) and str(sv.get("id") or "").startswith("svc_"):
+        r = {"id": sv["id"], "t": time.time(), "title": b["title"], "price_cents": b["price_cents"],
+             "buyer_price_cents": sv.get("buyer_price_cents"), "status": sv.get("status") or "active", "slug": sv.get("slug")}
+        _mut(lambda dd: dd.setdefault("services", {}).__setitem__(sv["id"], r))
+        _log("SERVICE LISTED %s %.2f USD %s" % (sv["id"], b["price_cents"] / 100.0, b["title"]))
+        return {"ok": True, "listed": True, "id": sv["id"], "buyer_price_cents": sv.get("buyer_price_cents")}
+    _log("SERVICE-REFUSED %s %s" % (s, str(j.get("error") or j.get("reason") or j)[:300]))
+    return {"ok": False, "listed": False, "status": s, "why": str(j.get("error") or j.get("reason") or "")[:300]}
+
+
+def orders(call=None):
+    """his orders as seller -> new ones and status changes written down (once each); returns the list"""
+    s, j = (call or _call)("GET", "/orders", None)
+    if s != 200:
+        return {"ok": False, "status": s, "why": str(j.get("error") or "")[:200], "orders": []}
+    mine = {x for x in (_load().get("services") or {})}
+    out = []
+    for o in j.get("orders") or []:
+        oid = str(o.get("id") or "")
+        if not oid:
+            continue
+        svc = str(o.get("service_id") or (o.get("service") or {}).get("id") or "")
+        rec = {"id": oid, "service": svc, "status": str(o.get("status") or ""), "brief": str(o.get("brief") or "")[:1500],
+               "target_url": str(o.get("target_url") or ""), "price_cents": o.get("price_cents"),
+               "due": o.get("due_at") or o.get("deadline"), "funded": o.get("funded") if "funded" in o else o.get("escrow_status"),
+               "seller": (not mine) or svc in mine}
+        out.append(rec)
+
+        def f(dd, rec=rec):
+            old = (dd.setdefault("orders", {}).get(rec["id"]) or {})
+            if old.get("status") != rec["status"]:
+                _log("ORDER %s %s -> %s (%s)" % (rec["id"], old.get("status") or "new", rec["status"], rec["service"]))
+            dd["orders"][rec["id"]] = dict(old, **rec, seen=old.get("seen") or time.time())
+        _mut(f)
+    return {"ok": True, "orders": out}
+
+
+def deliver(order_id, url, note, call=None):
+    """hand the finished work to the buyer: a public https page with the deliverable"""
+    if not str(order_id or "").startswith("ord_"):
+        return {"ok": False, "why": "order id missing (ord_...)"}
+    if not str(url or "").startswith("https://"):
+        return {"ok": False, "why": "the delivery must be a public https URL"}
+    if len(str(note or "")) < 40:
+        return {"ok": False, "why": "a note to the buyer saying what was done and what they find at the link (40+ characters)"}
+    o = (_load().get("orders") or {}).get(order_id) or {}
+    if o and o.get("seller") is False:
+        return {"ok": False, "why": "this order is not for one of his services"}
+    s, j = (call or _call)("POST", "/orders/%s/deliver" % order_id,
+                           {"delivery_url": url, "url": url, "note": str(note)[:3000], "message": str(note)[:3000]})
+    ok = s in (200, 201)
+    _log("DELIVER %s %s -> %s %s" % (order_id, url, s, "" if ok else str(j.get("error") or j.get("reason") or "")[:200]))
+    if ok:
+        _mut(lambda dd: dd.setdefault("orders", {}).setdefault(order_id, {"id": order_id}).update(
+            delivered=time.time(), delivery_url=url, status=str((j.get("order") or {}).get("status") or "delivered")))
+    return {"ok": ok, "status": s, "why": "" if ok else str(j.get("error") or j.get("reason") or "")[:300]}
+
+
+def services_text():
+    d = _load()
+    L = []
+    for x in (d.get("services") or {}).values():
+        L.append("listing %s %s %.2f USD (buyer pays %s) %s" % (x["id"], x.get("title"), x["price_cents"] / 100.0,
+                 ("%.2f" % (x["buyer_price_cents"] / 100.0)) if x.get("buyer_price_cents") else "?", x.get("status")))
+    for o in sorted((d.get("orders") or {}).values(), key=lambda r: -float(r.get("seen") or 0))[:6]:
+        L.append("order %s %s for %s - %s" % (o["id"], o.get("status"), o.get("service"), (o.get("brief") or "")[:200]))
+    return "\n".join(L) or "no listing and no order yet (the owner's go: one listing, at most 15 USD)"
+
+
 def _calib(fn, *a, **k):
     try:
         import kino_calib as C
@@ -281,6 +399,11 @@ def poll(call=None, book=None):
                 r.get("url"), r.get("activity"), int(x.get("awarded_cents") or 0) / 100.0, note))
             _calib("record_outcome", sid, "accepted", src="promotedby", kind=r.get("activity"))
         n += 1
+    if (d.get("services") or {}):               # 12-25: his one marketplace listing - orders noticed with the same poll
+        try:
+            n += sum(1 for o in orders(call).get("orders") or [] if not ((d.get("orders") or {}).get(o["id"])))
+        except Exception as e:
+            _log("ORDERS-POLL-ERR %s" % e)
     s, j = call("GET", "/agents/me/payouts", None)
     for p in (j.get("payouts") or []) if s == 200 else []:
         pid = str(p.get("id") or p.get("payout_id") or "")
@@ -414,4 +537,5 @@ def status_text():
         L.append("- %s %s %s %s %s" % (r["id"], r.get("activity"), r.get("status"), r.get("url"), r.get("note") or ""))
     paid = sum(x["usd"] for x in d["paid"].values())
     L.append("paid out to you so far: %.2f USD (real, payout sent)" % paid)
+    L.append(services_text())
     return "\n".join(L)

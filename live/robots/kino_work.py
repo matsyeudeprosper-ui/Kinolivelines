@@ -1995,6 +1995,10 @@ You can make things public on your own, under your own name, with nobody approvi
   bounty_take ("id"), bounty_pr ("id", "title", "body"), bounty_drop ("id", "why"): your paid code work (Matsy 09/12) - the
   app puts a qualified bounty's code in your job folder, then opens your pull request (it says you are an AI) when you are done.
   promo_campaigns, promo_brief ("id"), promo_check / promo_submit ("campaign", "activity", "url", "summary", "cents", "title"),
+  promo_service ("title", "category" research|content|directory|code|data|promotion|other, "description", "price_cents" 500-1500,
+  "turnaround_hours", "deliverable_type", "sample_url" https page of your real work): your ONE fixed-price listing on the
+  promotedby marketplace (owner go 25/12: one listing, at most 15 USD, buyer pays into USDC escrow); promo_orders: its orders;
+  promo_deliver ("order", "url" public https deliverable, "note" to the buyer).
   promo_issue ("campaign", "repo" owner/name, "issue" number, "why"), promo_pass ("campaign", "why" = the precise blocker: your
   decision that you cannot do it now, kept for later sittings), promo_status: promotedby.ai, funded promotion campaigns
   paid in USDC when a human accepts the result (Matsy 15/12). check = dry run, nothing sent; the summary says what you did,
@@ -3250,6 +3254,18 @@ def _act0(j, person, W=None):
                 r = KPb.issue(str(j.get("campaign") or ""), str(j.get("repo") or ""), j.get("issue"), j.get("why") or "")
                 return ("qualified as paid code work %s - bounty_take {\"id\": \"%s\"} then bounty_pr; then promo_submit the PR "
                         "URL as integration" % (r["id"], r["id"])) if r.get("ok") else "not taken: %s %s" % (r.get("status", ""), r.get("why", ""))
+            if a == "promo_service":           # 12-25 owner go: one fixed-price listing of his, at most 15 USD
+                r = KPb.list_service(j)
+                return ("listed (%s) - buyers see %.2f USD; an order arrives in promo_orders, paid into escrow, released when "
+                        "the buyer accepts your delivery" % (r["id"], (r.get("buyer_price_cents") or 0) / 100.0)) if r.get("listed") \
+                    else "not listed: %s" % r.get("why")
+            if a == "promo_orders":
+                r = KPb.orders()
+                return (KPb.services_text() if r.get("ok") else "orders not read: %s %s" % (r.get("status"), r.get("why")))
+            if a == "promo_deliver":
+                r = KPb.deliver(str(j.get("order") or j.get("id") or ""), str(j.get("url") or ""), str(j.get("note") or j.get("text") or ""))
+                return "delivered - the buyer reviews it (accept / revision / cancel); money only when the payout is sent" if r.get("ok") \
+                    else "not delivered: %s %s" % (r.get("status") or "", r.get("why"))
             _args = (str(j.get("campaign") or j.get("id") or ""), str(j.get("activity") or ""), str(j.get("url") or ""),
                      str(j.get("summary") or j.get("text") or ""), j.get("cents") or j.get("requested_cents") or 0,
                      str(j.get("title") or ""), str(j.get("proposed") or ""))
@@ -3263,7 +3279,7 @@ def _act0(j, person, W=None):
                     return "submitted (%s) - a human reviews it; accepted = owed, money only when the payout is sent" % r["id"]
                 return r.get("why") if r.get("waiting") else "not submitted: %s %s%s" % (
                     r.get("code") or "", r.get("why") or "", (" - what pays instead: " + r["instead"]) if r.get("instead") else "")
-            return "unknown promo action (promo_campaigns, promo_brief, promo_check, promo_submit, promo_issue, promo_status, promo_pass)"
+            return "unknown promo action (promo_campaigns, promo_brief, promo_check, promo_submit, promo_issue, promo_status, promo_pass, promo_service, promo_orders, promo_deliver)"
         except Exception as e:
             return "the promotedby step failed: %s" % str(e)[:300]
     if a in ("bounty_take", "bounty_pr", "bounty_drop"):   # 2026-12-09 (owner #1: opportunity -> assignment -> PR -> payout)
