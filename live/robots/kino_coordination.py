@@ -137,6 +137,10 @@ THINK_SYS = (
     "competitive or unresolved one, name the concrete value you add (a confirmed slot, a total price with travel, a match "
     "to what she showed, a backup) and, on the door she invited, give the teammate your ONE exact message; when a teammate "
     "asks for your exact text, give it in that reply.\n"
+    "CONVERSATION: when a lead shows wrote_to_buyer_at or buyer_answered, you are already talking with that person. Your next "
+    "text to them is a reply in that same conversation: no introduction again, no 'I saw your ad', and never ask what the ad or "
+    "their answer already says. When a teammate reports that a message really went to a buyer, or the buyer's answer, put it "
+    "in that lead's note (buyer_message_sent_at / buyer_answer, exact words) so it is never lost.\n"
     "PIPELINE: when a teammate sends you verified customer requests in a message (a link to the original post, its words), "
     "put each genuine one in \"pipeline\" with the evidence they gave - it then goes through your own source check, your "
     "judgement, your route (you first, then the team, then a provider) and your recruiting, like every request you find "
@@ -154,7 +158,7 @@ THINK_SYS = (
     "feedback|correction|recommendation|question|decision|acknowledgement\", \"subject\": \"\", \"body\": \"\", "
     "\"lead_id\": \"the lead's url or null\", \"evidence\": [{\"url\": \"\", \"note\": \"\"}], \"priority\": \"low|normal|"
     "high\", \"expires_hours\": <number or null>, \"reply_to\": \"message id or null\"}], \"lead_notes\": [{\"lead_id\": \"\", "
-    "\"note\": \"what you now know or decided about it\", \"final\": \"null, or the short reason you have CLOSED it (no permitted route, no fit, she declined...) - it then stays closed and nobody is asked about it again until new evidence comes (a fresh source reading, an answer); write reopen true to open it yourself\", \"reopen\": false}], \"jobs\": [{\"to\": \"<assistant name>|best|local\", "
+    "\"note\": \"what you now know or decided about it\", \"final\": \"null, or the short reason you have CLOSED it (no permitted route, no fit, she declined...) - it then stays closed and nobody is asked about it again until new evidence comes (a fresh source reading, an answer); write reopen true to open it yourself\", \"reopen\": false, \"buyer_message_sent_at\": \"ISO time a message really went to the buyer (by you or a teammate, as they reported it), else empty\", \"buyer_answer\": \"the buyer's answer in their exact words, else empty\"}], \"jobs\": [{\"to\": \"<assistant name>|best|local\", "
     "\"task_type\": \"one of the listed task types\", \"brief\": \"what exactly you need, in a few lines\", \"lead_id\": "
     "\"the lead's url or null\", \"inputs\": {}, \"priority\": \"low|normal|high\", \"deadline_hours\": <number>}], "
     "\"job_ratings\": [{\"job_id\": \"\", \"quality\": <0-1>, \"why\": \"short\"}], \"pipeline\": [{\"source_url\": \"the "
@@ -614,6 +618,7 @@ def feedback(leads, touches=None):
         if side == "intermediary" and r.get("klass") == "rejected":
             reason = "not his own service - intermediary work (%s): %s" % (im.get("mode"), str(im.get("provider_needed") or "")[:110])
         sc = r.get("source_check") or {}
+        th = thread_of(r)
         cl = closed_by_him(r)
         if cl:
             reason = "CLOSED BY YOU at %s: %s (stays closed until new evidence; ask nobody about it)" % (cl["at"], cl["why"][:160])
@@ -635,7 +640,8 @@ def feedback(leads, touches=None):
                     # wrote to the buyer, and the suppliers he had in hand
                     "handed_to_agenda_at": _iso(float(r["released"])) if r.get("released") else None,
                     "wrote_to_buyer_at": _iso(float(r["replied"])) if r.get("replied") else
-                    ((touches.get(_url_key(r.get("radar_url") or u)) or touches.get(_url_key(u)) or [None])[0]),
+                    ((touches.get(_url_key(r.get("radar_url") or u)) or touches.get(_url_key(u)) or [th.get("touched")])[0]),
+                    "buyer_answered": {"at": th.get("answer_at"), "exact_words": th["answer"]} if th.get("answer") else None,
                     "team_posted_for_you": touches.get(_url_key(r.get("radar_url") or u)) or touches.get(_url_key(u)) or None,
                     "suppliers_in_hand": str(r.get("shortlist") or "")[:600] or None,
                     "partner_notes": (r.get("partner_notes") or [])[-3:],
@@ -961,11 +967,38 @@ def _final_of(n):
     return str(f).strip()[:300] if isinstance(f, str) and f.strip() and f.strip().lower() not in ("null", "none") else ""
 
 
+def _thread_of_note(n):
+    """his own structured fields: a message really sent to the buyer, and the buyer's exact answer (never read from words)"""
+    out = {}
+    for k, kk, cap in (("buyer_message_sent_at", "buyer_touch", 40), ("buyer_answer", "buyer_answer", 1500)):
+        v = n.get(k)
+        if isinstance(v, str) and v.strip() and v.strip().lower() not in ("null", "none"):
+            out[kk] = v.strip()[:cap]
+    return out
+
+
 def _note_rec(x, now):
     rec = {"from": ME, "at": _iso(now), "text": x[1], "t": now}
     if len(x) > 2 and x[2]:
         rec["final"] = x[2]
+    if len(x) > 3 and x[3]:
+        rec.update(x[3])
     return rec
+
+
+def thread_of(r):
+    """2026-12-25 (piproune, Les Arcs: Muse sent his first message at 02:34, she answered at 11:16, his 02:34 note scrolled out
+    of the last 3 and he wrote a first-contact text again, asking what she had already said): the conversation with the buyer,
+    kept from the FULL note list -> {"touched": first send ISO, "answer": latest exact answer, "answer_at"} (empty if none)"""
+    out = {}
+    for n in r.get("partner_notes") or []:
+        if not isinstance(n, dict):
+            continue
+        if n.get("buyer_touch") and not out.get("touched"):
+            out["touched"] = n["buyer_touch"]
+        if n.get("buyer_answer"):
+            out["answer"], out["answer_at"] = n["buyer_answer"], n.get("at")
+    return out
 
 
 def closed_by_him(r):
@@ -1119,8 +1152,8 @@ def think(incoming, leads, ask, now, cats, team="", found_path=None, own=None):
         rt = x.get("reply_to") if x.get("reply_to") in ids else None
         msgs.append(new_msg(x.get("to"), x.get("type"), x.get("subject"), x.get("body"), x.get("lead_id"), x.get("evidence"),
                             x.get("priority"), x.get("expires_hours"), rt, now))
-    notes = [(str(n.get("lead_id") or ""), str(n.get("note") or "")[:300], _final_of(n)) for n in (res.get("lead_notes") or [])
-             if isinstance(n, dict) and (n.get("note") or _final_of(n))]
+    notes = [(str(n.get("lead_id") or ""), str(n.get("note") or "")[:300], _final_of(n), _thread_of_note(n))
+             for n in (res.get("lead_notes") or []) if isinstance(n, dict) and (n.get("note") or _final_of(n) or _thread_of_note(n))]
     jobs = [x for x in (res.get("jobs") or [])[:JOBS_MAX] if isinstance(x, dict)]
     rates = [x for x in (res.get("job_ratings") or [])[:20] if isinstance(x, dict) and x.get("job_id")]
     try:
