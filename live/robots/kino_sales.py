@@ -24,6 +24,7 @@ LOG = os.path.join(HERE, "kino_sales.log")
 _LK = __import__("kino_state").xlock("kino_sales")
 STAGES = ("found", "checked", "preview", "contacted", "opened", "followed_up", "replied", "quoted", "won", "delivered", "lost")
 _STOP_MEMO = {}
+_AUTO_MEMO = {}   # 12-25: same model read also says whether the mail is an automatic acknowledgement
 
 
 def _https_opens(url):
@@ -45,13 +46,18 @@ def stop_verdict(subject, text):
         return _STOP_MEMO[key]
     try:
         import robot_warm as _W
+        # 12-25 (watch: "2 of the 15 agencies answered" - one was Made by Bridge's support-ticket robot, "Thank you for
+        # contacting ... support"): the same read also says whether a human wrote it or a machine acknowledged receipt
         j = _W.ask_json("You read a message a business or a person sent back to an outreach email. Does it ask NOT to be "
                         "contacted again (unsubscribe, stop, remove me, not interested, do not write again - in ANY language)? "
-                        "A question, a price request, an 'interested', a 'later' is NOT a stop. JSON only: {\"stop\": true|false}",
+                        "A question, a price request, an 'interested', a 'later' is NOT a stop. Also: is it an AUTOMATIC message "
+                        "(ticket opened / we received your message / out of office / auto-responder) rather than a person "
+                        "answering? JSON only: {\"stop\": true|false, \"auto\": true|false}",
                         "SUBJECT: %s\n\nMESSAGE:\n%s\n\nJSON only." % key, models=("haiku", "sonnet"), timeout=45, warm=False)
         if not (isinstance(j, dict) and "stop" in j):
             return None
         v = bool(j.get("stop"))
+        _AUTO_MEMO[key] = bool(j.get("auto"))
     except Exception:
         return None
     _STOP_MEMO[key] = v
@@ -374,6 +380,9 @@ def on_mail(addr, subject, text):
         return
     if v:
         opt_out(a, "replied: " + (subject or "")[:60])
+        return
+    if _AUTO_MEMO.get((str(subject or "")[:200], str(text or "")[:600])):
+        _log("AUTO-ACK %s %s (a machine, not an answer: stage kept)" % (a, str(subject or "")[:60]))
         return
     _replied(a, subject)
 
