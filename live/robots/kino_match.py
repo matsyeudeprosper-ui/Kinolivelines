@@ -84,7 +84,7 @@ def _alive(r, now):
 # only the hot ones - route, read, match, offer, provider search, research - at once and beside the background round (which
 # leaves them alone). The day share's "keep for what is moving" part is theirs; the spend ceilings stay hard.
 HOT_KEEP_S = 6 * 3600
-HOT_RECHECK_S = 600              # owner pt 7: a hot request waiting for a door / an answer is looked at again in 10 min
+HOT_RECHECK_S = 240              # owner pt 7 (10 min); 12-25 21:18 HOT checkpoint: 4 min, under the 5-min target
 FAST_TICK_S = 10
 FAST_POLL_S = 2                  # 12-23 b (owner pt 2): the fast lanes look every 2 s (file times only) and run at once on news
 NEXT_BACKOFF = (30, 600)         # 12-23 b (owner pt 1): a step that did not move is tried again after 30 s, doubling, 10 min max
@@ -2816,6 +2816,39 @@ def answers_round(now, path=None, ask=None, repo=None, add_supplier=None, found=
 
 
 # --------------------------------------------------------------------------------------------- the sending gate (owner 12-22 night)
+def _value_at_send(m, P, matches, leads, now, path=None, sup_reg=None, deals=None):
+    """12-25 21:18 (ChatGPT HOT checkpoint: "queued pairs re-score at send time with corrected provenance"): an offer made
+    before a scoring fix is scored again at the moment its letter leaves, with today's provenance. Parked now -> not sent
+    (parked, never deleted - the offer round looks again). The score cannot run -> not sent now (fail closed, retried).
+    A provider who already said yes, or the customer's own mandated provider, is never stopped by the value gate (same
+    exemptions as the offer round). -> "" or why not."""
+    dem, sup = P.get(m.get("demand")) or {}, P.get(m.get("supply")) or {}
+    if m.get("after_provider") or (dem.get("mandate") or {}).get("provider") == sup.get("id"):
+        return ""
+    try:
+        import kino_value as KV
+        if sup_reg is None:
+            try:
+                import kino_suppliers as KS
+                sup_reg = KS.load()["suppliers"] if path is None else {}
+            except Exception:
+                sup_reg = {}
+        if deals is None:
+            try:
+                import kino_brokerage as KB
+                deals = KB.load()["deals"] if path is None else {}
+            except Exception:
+                deals = {}
+        v = KV.score(m, dem, sup, matches, leads, sup_reg, now, profiles=P, deals=deals)
+    except Exception as e:
+        _log("VALUE-AT-SEND %s failed: %s - not sent now" % (m.get("id"), str(e)[:120]))
+        return "the added-value check could not run at sending (%s) - not sent now, it is retried" % type(e).__name__
+    if v.get("park"):
+        _log("VALUE-AT-SEND %s parked: %s" % (m.get("id"), str(v["park"])[:160]))
+        return "added value at sending: " + str(v["park"])[:200]
+    return ""
+
+
 def send_block(url=None, addr=None, now=None, path=None, leads=None, bound=False):
     """every matchmaking message - public comment (url) or email (addr) - is checked HERE, at the moment it leaves: the offer
     still stands and both sides are still eligible. -> "" (may go, or not a matchmaking contact) or why not. Once they have
@@ -2891,6 +2924,8 @@ def send_block(url=None, addr=None, now=None, path=None, leads=None, bound=False
             if ok is not True:
                 bad = "the %s side is not eligible now (%s)" % ((side or {}).get("side") or "?", w or "not checked yet")
                 break
+        if not bad:
+            bad = _value_at_send(m, P, d["matches"], leads, now, path)
         if not bad:
             return ""                                      # one standing, eligible offer is enough
         live_why = live_why or bad

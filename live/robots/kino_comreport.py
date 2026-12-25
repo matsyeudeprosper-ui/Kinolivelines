@@ -103,8 +103,12 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
                           "matched_to_door_offered_s", "door_offered_to_sent_s", "found_to_sent_s",
                           "matched_to_door_checked_s", "door_checked_to_offered_s", "offered_to_review_asked_s",
                           "review_asked_to_decided_s", "review_decided_to_sent_s", "matched_to_channel_accepted_s")}
+    # 12-25 21:18 (ChatGPT): the SLA block counts ONLY requests eligible at the time; every candidate (closed / excluded ones
+    # too) is kept apart as a labelled diagnostic, never mixed into the SLA
+    diag = {k: [] for k in st}
     n, sent_n, within, waiting = 0, 0, 0, collections.Counter()
     eligible, contactable, eligible_now, matched_n, reviewed_n = 0, 0, 0, 0, 0
+    sla_sent, sla_within = 0, 0
     excluded = {"before_eligible": collections.Counter(), "after_offer_not_sent": collections.Counter()}
     for p in (match.get("profiles") or {}).values():
         if p.get("side") != "demand" or str(p.get("fresh") or "") not in HOT_FRESH:
@@ -128,6 +132,9 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
         matched = min([x for x in [_f(p.get("matched_at"))] + [_f(m.get("found")) for m in ms] if x], default=None)
         offered = min((_f(m.get("offered")) for m in ms if _f(m.get("offered"))), default=None)
         sent = min((_f(m.get("sent")) for m in ms if _f(m.get("sent"))), default=None)
+        elig_t = not closed_t or bool(sent) or bool(offered and offered < closed_t)
+        rec = {k: [] for k in st}
+        st_real, st = st, rec
         st["found_to_assessed_s"].append(_d(found, assessed))
         st["assessed_to_matching_s"].append(_d(assessed or found, first))
         st["matching_to_matched_s"].append(_d(first, matched))
@@ -146,8 +153,12 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
                 st["offered_to_review_asked_s"].append(_d(offered, rv[0]))
                 st["review_asked_to_decided_s"].append(_d(rv[0], rv[1]))
                 st["review_decided_to_sent_s"].append(_d(rv[1], sent))
+        st = st_real
+        for k, v in rec.items():
+            diag[k] += v
+            if elig_t:
+                st[k] += v
         why_closed = str((p.get("closed") or {}).get("why") or "")[:60]
-        elig_t = not closed_t or bool(sent) or bool(offered and offered < closed_t)
         eligible += 1 if elig_t else 0
         eligible_now += 0 if (p.get("closed") and not sent) else 1
         contactable += 1 if (elig_t and offered) else 0
@@ -161,6 +172,9 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
         if sent:
             sent_n += 1
             within += 1 if sent - found <= HOT_TARGET_S else 0
+            if elig_t:
+                sla_sent += 1
+                sla_within += 1 if sent - found <= HOT_TARGET_S else 0
         else:
             stage = ("closed: " + str((p.get("closed") or {}).get("why") or "")[:40]) if p.get("closed") else \
                 "no assessment time recorded" if not assessed else "not in matching" if not first else "not matched" if not matched \
@@ -183,7 +197,16 @@ def hot_latency(match, leads, now, days=DAYS, since=None, reviews=None):
                                 "today). Matches made after the request closed are not counted."},
             "sent_within_target": within, "target_s": HOT_TARGET_S,
             "target_met": None if tot["median_s"] is None else tot["median_s"] <= HOT_TARGET_S,
-            "stages": stages, "slowest_stage": slow, "not_sent_why": dict(waiting.most_common(8)),
+            "stages": stages, "stages_means": "SLA: eligible-at-the-time requests only (n per stage is of those eligible)",
+            "sla": {"denominator_eligible": eligible, "sent_of_eligible": sla_sent,
+                    "sent_within_target_of_eligible": sla_within, "target_s": HOT_TARGET_S,
+                    "met": None if not sla_sent else sla_within == sla_sent,
+                    "means": "of the requests eligible at the time: how many were sent, and how many within target_s of being "
+                             "found. None = no eligible request was sent (not a pass, not a failure)"},
+            "diagnostic_all_candidates": {"stages": {k: _med(v) for k, v in diag.items()}, "candidates": n,
+                                          "means": "DIAGNOSTIC ONLY - every HOT candidate incl. closed / excluded ones; "
+                                                   "never an SLA figure"},
+            "slowest_stage": slow, "not_sent_why": dict(waiting.most_common(8)),
             "sent_means": "his letter left (agenda applied after the mail server accepted it) or a teammate logged the "
                           "send - accepted by the channel, not read by the person"}
 

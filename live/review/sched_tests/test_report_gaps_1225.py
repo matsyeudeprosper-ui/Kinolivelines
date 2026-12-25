@@ -57,6 +57,16 @@ chk(F["excluded_before_eligible"] == {"ruled out: contact not welcome": 1}
     and list(F["closed_after_door_not_sent"].values()) == [1], "exclusions per stage %s" % F)
 chk(h2["stages"]["matching_to_matched_s"]["n"] == 2, "a match made after the request closed is not its match %s"
     % h2["stages"]["matching_to_matched_s"])
+# 12-25 21:18 (ChatGPT): SLA block = eligible-at-the-time only; excluded candidates only in the labelled diagnostic
+p3 = {"z1": {"id": "z1", "side": "demand", "fresh": "hot", "found": f0, "first": f0 + 2, "url": "https://x.test/z1",
+             "matched_at": f0 + 9000, "closed": {"why": "ruled out: context unclear", "t": f0 + 50}},
+      "z2": {"id": "z2", "side": "demand", "fresh": "hot", "found": f0, "first": f0 + 2, "url": "https://x.test/z2",
+             "matched_at": f0 + 9500, "closed": {"why": "ruled out: contact not welcome", "t": f0 + 60}}}
+h3 = R.hot_latency({"profiles": p3, "matches": {}}, {}, now)
+chk(h3["funnel"]["eligible"] == 0 and h3["stages"]["matching_to_matched_s"]["n"] == 0,
+    "excluded cases are not in the SLA stages %s" % h3["stages"]["matching_to_matched_s"])
+chk(h3["diagnostic_all_candidates"]["stages"]["matching_to_matched_s"]["n"] == 2, "but they are in the diagnostic")
+chk(h3["sla"]["denominator_eligible"] == 0 and h3["sla"]["met"] is None, "no eligible sent -> None, not pass/fail %s" % h3["sla"])
 # per-place refusal cap (read only over a given ops dict)
 U = "at://did:plc:test/app.bsky.feed.post/abc"
 ops = {"o%d" % i: {"kind": "skeet", "state": "failed", "t": now - 100 * i, "params": {"url": U}} for i in range(3)}

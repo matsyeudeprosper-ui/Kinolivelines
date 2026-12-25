@@ -23,6 +23,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_content_review.json")
 LOG = os.path.join(HERE, "kino_review.log")
+HOT_WAIT_S = 2 * 60              # 12-25 21:18 (ChatGPT HOT checkpoint, 5-min target): a letter for a HOT request gives Dot 2 min
 WAIT_S = 6 * 60                  # 12-24 (owner: "as fast as possible"): Dot gets 6 min when she is active, then Claude reviews
 DOT_FRESH_S = 20 * 60            # Dot counts as active when her Team API heartbeat or a message of hers is this recent
 MAX_REVIEWS_H = 4                # reviews of letters to one address within an hour; then he waits (no review loop)
@@ -77,7 +78,21 @@ def _redact(text):
     return re.sub(r"[\w.+-]+@([\w-]+\.[\w.-]+)", r"[address]@\1", t)
 
 
-def request_msg(to, subject, body, why, now, channel="email"):
+def _hot_to(to, now=None, store=None):
+    """is this address the door of a match whose request is HOT right now? By stored ids/addresses only (no words).
+    Any error -> False: the normal wait applies, nothing is skipped."""
+    try:
+        import kino_match as KM
+        d = store if store is not None else KM.load()
+        P = d.get("profiles") or {}
+        t = str(to or "").strip().lower()
+        return any(str(m.get("contact") or "").strip().lower() == t and KM.is_hot(P.get(m.get("demand")), now)
+                   for m in (d.get("matches") or {}).values() if m.get("contact"))
+    except Exception:
+        return False
+
+
+def request_msg(to, subject, body, why, now, channel="email", wait_s=None):
     import kino_coordination as KCo
     dom = str(to).split("@")[-1]
     txt = ("CONTENT REVIEW - a message from Kino (" + str(channel) + ", not sent yet; it waits for you up to %d min, then "
@@ -85,12 +100,12 @@ def request_msg(to, subject, body, why, now, channel="email"):
            "Recipient: @%s.\nWhy he writes / context: %s\n\n"
            "SUBJECT: %s\n\n%s\n\n(His Kino Chat invitation line is added under the signature at sending.) Please answer "
            "with reply_to = this id: PASS / REVISE / HOLD and the 2-5 changes that matter."
-           % (WAIT_S // 60, dom, _redact(why)[:600] or "(not given)", _redact(subject)[:200], _redact(body)[:2200]))
+           % ((wait_s or WAIT_S) // 60, dom, _redact(why)[:600] or "(not given)", _redact(subject)[:200], _redact(body)[:2200]))
     return KCo.new_msg("dot", "research_request", "CONTENT REVIEW: %s" % _redact(subject)[:120], txt, priority="high",
                        expires_h=24, now=now)
 
 
-def gate(to, subject, body, why="", now=None, path=None, post=None, channel="email", fresh=None, review=None):
+def gate(to, subject, body, why="", now=None, path=None, post=None, channel="email", fresh=None, review=None, hot=None):
     """kino_mail (and the other outside channels) call this before a letter leaves. -> ("go", note) | ("held", why for him)
     12-24 (owner, via ChatGPT: "you or Dot review ALL Kino messages going out as fast as possible; if Dot is not available,
     Claude reviews; amend Kino each time he makes a mistake"): every outside message, not only first letters. Dot reviews
@@ -135,8 +150,11 @@ def gate(to, subject, body, why="", now=None, path=None, post=None, channel="ema
         return "held", ("NOT SENT - %d letters already wait for review; this one is not queued. Write it again later "
                         "if it still matters." % MAX_WAIT)
     base = {"t": now, "to": to, "subject": subject, "body": body, "why": why, "channel": channel}
+    wait_s = HOT_WAIT_S if (_hot_to(to, now) if hot is None else hot) else WAIT_S
+    if wait_s != WAIT_S:
+        base["wait"] = wait_s
     if (dot_fresh(now) if fresh is None else fresh):
-        m = request_msg(to, subject, body, why, now, channel)
+        m = request_msg(to, subject, body, why, now, channel, wait_s=wait_s)
         try:
             (post or _post)(m)
         except Exception as e:
@@ -146,7 +164,7 @@ def gate(to, subject, body, why="", now=None, path=None, post=None, channel="ema
             _save(d, path)
             _log("REQUEST %s (%s) -> dot %s" % (to, channel, m["id"]))
             return "held", ("HELD FOR REVIEW - Dot is reviewing it (she has %d min, then Claude reviews). Her verdict "
-                            "comes back to you. Tell the person nothing yet - nothing has gone out." % (WAIT_S // 60))
+                            "comes back to you. Tell the person nothing yet - nothing has gone out." % (wait_s // 60))
     r = claude_review(to, subject, body, why, channel, now, ask=review)
     if not r:                                              # the reviewer is out: it waits, retried every poll (STALE_S)
         items[k] = dict(base, state="waiting", reviewer="claude")
@@ -252,7 +270,7 @@ def settle(now=None, ask=None, send=None, repo=None, path=None, review=None):
         if a:
             v = verdict_of("%s\n%s" % (a.get("subject") or "", a.get("body") or ""))
             it["review"] = {"by": "dot", "id": a["id"], "verdict": v or "?", "text": str(a.get("body") or "")[:3000]}
-        elif it.get("reviewer") == "claude" or age >= WAIT_S:
+        elif it.get("reviewer") == "claude" or age >= float(it.get("wait") or WAIT_S):
             r = claude_review(it["to"], it["subject"], it["body"], it.get("why") or "", it.get("channel") or "email", now,
                               ask=review)
             if not r:
