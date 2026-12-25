@@ -803,7 +803,7 @@ AGENDA_STUCK = (" This is my {n}th session on this item and nothing has changed 
 # 2026-12-09 (review #1): professional items (a customer, owed work, money, a deadline, a follow-up, an application, a paid
 # bounty) are work that earns or that he owes - they are gated by and booked to the protected JOBS lane, never by the optional
 # desk allowance. Only his optional items (his strategy review, reminders for Matsy) stay on the desk lane.
-AGENDA_PRO = ("customer", "letter", "owed", "money", "deadline", "follow", "apply", "bounty")
+AGENDA_PRO = ("customer", "letter", "owed", "money", "deadline", "follow", "apply", "bounty", "board")
 
 
 LEAD_GAP_S = 120                                        # 12-18: leads go first - not the 15 min gap of other agenda items
@@ -2450,6 +2450,25 @@ def contactform_action(j, opps=None, sender=None, failed=None, now=None):
     import kino_income as KIcf
     now = now or time.time()
     oid, tx, sub = str(j.get("id") or "").strip(), str(j.get("text") or "").strip(), str(j.get("subject") or "").strip()
+    if oid.startswith("dt-"):              # 12-25: a task his board decided (kino_desk_tasks) whose door is a public form
+        import kino_desk_tasks as KDTf
+        t = next((x for x in KDTf.rows(now) if x.get("id") == oid), None)
+        if not t or t.get("kind") != "form":
+            return "no open desk task %s with a form door - nothing sent" % oid
+        url = t["contact"]
+        host = (__import__("urllib.parse").parse.urlparse(url).hostname or "").lower().removeprefix("www.")
+        try:
+            if __import__("kino_sales").opted_out(url) or (host and __import__("kino_sales").opted_out("x@" + host)):
+                KDTf.close(oid, "cancelled", "opted out", now)
+                return "they asked not to be written to - nothing sent"
+        except Exception:
+            return "the opt-out list could not be read - nothing sent"
+        r = (sender or __import__("kino_hot").fresh("kino_form").send)(url, tx or t["text"], subject=sub or t.get("subject") or "")
+        if r.get("submitted"):
+            KDTf.mark_form_sent(url, now)
+            return "sent through their form (%s). Their answer comes to kino@kinoverseai.com" % (
+                "confirmed" if r.get("ok") else "submitted, no clear confirmation - do not send it again")
+        return "not sent (%s)" % str(r.get("why") or "refused")[:300]
     O = opps if opps is not None else KIcf._j()["opps"]
     o = O.get(oid) if oid else None
     ex = (o or {}).get("extra") or {}

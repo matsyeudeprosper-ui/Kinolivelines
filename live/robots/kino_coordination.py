@@ -165,7 +165,11 @@ THINK_SYS = (
     "original post\", \"exact_request\": \"its words as the teammate quoted them\", \"requester\": \"\", \"permitted_contact\": "
     "\"the contact the post itself allows, as they wrote it\", \"published_at\": \"ISO date or empty\", \"still_open\": "
     "true|false|null, \"verified_at\": \"ISO time the teammate saw it open, or empty\", \"comment_count\": <number or "
-    "null>, \"by\": \"muse|dot\", \"lang\": \"\"}]}")
+    "null>, \"by\": \"muse|dot\", \"lang\": \"\"}], \"desk\": [{\"what\": \"short\", \"contact\": \"the email address or "
+    "the public form url\", \"subject\": \"\", \"text\": \"your exact words\", \"why\": \"short\"}]}\n"
+    "DESK: here you can only write to the team. A first email or a public contact form to an outside business or person "
+    "that you decided to send yourself goes in \"desk\": your desk sends it once from kino@kinoverseai.com, with every "
+    "outside-mail rule (review, one touch per person). Never ask Claude, Muse or Dot to send it for you.")
 
 
 def _log(line):
@@ -1168,6 +1172,12 @@ def think(incoming, leads, ask, now, cats, team="", found_path=None, own=None):
                             x.get("priority"), x.get("expires_hours"), rt, now))
     notes = [(str(n.get("lead_id") or ""), str(n.get("note") or "")[:300], _final_of(n), _thread_of_note(n))
              for n in (res.get("lead_notes") or []) if isinstance(n, dict) and (n.get("note") or _final_of(n) or _thread_of_note(n))]
+    try:                                       # 12-25: what only his desk can send (email / public form) goes to his agenda
+        import kino_desk_tasks as KDT
+        for _tid, _st in KDT.add((res.get("desk") or [])[:10], now):
+            _log("DESK TASK %s %s" % (_tid or "-", _st))
+    except Exception as e:
+        _log("desk handoff failed: %s" % str(e)[:150])
     jobs = [x for x in (res.get("jobs") or [])[:JOBS_MAX] if isinstance(x, dict)]
     rates = [x for x in (res.get("job_ratings") or [])[:20] if isinstance(x, dict) and x.get("job_id")]
     try:

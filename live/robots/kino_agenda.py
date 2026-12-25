@@ -15,7 +15,7 @@ import json, os, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATES = os.path.join(HERE, "kino_agenda_dates.json")
 FOLLOW_DAYS = 4                      # a proposal with no move for this long wants a (gentle) follow-up - kino_sales' own gap
-RANK = {"customer": 0, "letter": 0, "owed": 1, "money": 2, "deadline": 3, "follow": 4, "bounty": 5, "apply": 0, "strategy": 7, "owner": 8}
+RANK = {"customer": 0, "letter": 0, "owed": 1, "money": 2, "deadline": 3, "follow": 4, "bounty": 5, "apply": 0, "strategy": 7, "owner": 8, "board": 3}
 # 2026-12-09 (owner, "the circle runs by itself"): every row also carries
 #   act  True = he can move it now within his own authority | False = the move is someone else's (wait) | "owner" = only
 #        Matsy may do it (money, signature, commitment) - he asks once, never does it himself
@@ -158,6 +158,17 @@ def items(now=None):
     """-> (rows, blind) rows = [{kind, what, why, next, t, act, key, sig}] most valuable first; blind = stores not read"""
     now = now or time.time()
     R, blind = [], []
+    try:                                   # 12-25: what his team board decided and only his desk can send
+        import kino_desk_tasks as KDT
+        for t in KDT.rows(now):
+            how = ('email action: to %s, subject "%s", body = the text below' % (t["contact"], t.get("subject") or "") if
+                   t["kind"] == "email" else 'contactform action: "id" %s (the form %s), "text" = the text below' % (t["id"], t["contact"]))
+            _row(R, "board", (t.get("what") or "send your board decision to %s" % t["contact"])[:90], t["created"],
+                 "your team board decided this (%s); only your desk can send it. Send it ONCE, your own words below "
+                 "(adapt only if something is clearly wrong); every outside-mail rule applies." % (t.get("why") or "-")[:200],
+                 how + "\n" + t["text"][:2500], True, "board:" + t["id"], t["id"])
+    except Exception:
+        blind.append("board desk tasks")
     _T, _warm_mail = {}, set()
     try:
         import kino_register as KR
