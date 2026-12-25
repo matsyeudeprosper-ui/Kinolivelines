@@ -26,6 +26,16 @@ STAGES = ("found", "checked", "preview", "contacted", "opened", "followed_up", "
 _STOP_MEMO = {}
 
 
+def _https_opens(url):
+    """the same page on https opens (valid certificate) -> True; any error -> False"""
+    try:
+        import kino_web as KWB
+        KWB._get("https://" + re.sub(r"^https?://", "", str(url)), timeout=15, cap=200_000)
+        return True
+    except Exception:
+        return False
+
+
 def stop_verdict(subject, text):
     """2026-12-09 (Operation First Revenue: a restaurant asked 'what is your price?' on 11-30 and was opted out for
     ever - the model could not be reached and 'unsure' was read as 'stop'): True / False, or None when the model cannot be
@@ -847,7 +857,12 @@ def site_audit(url):
     s = _t.time() - t0
     P, score = [], 0
     if not url.startswith("https://") and not re.search(r"https://", url):
-        P.append("no secure https");  score += 2
+        # 12-25 (watch, Il Patio Kampala): judged from the address alone - "loads without https" went out for a page that
+        # opens fine on https (the http address just does not switch). Try the https address before saying so
+        if _https_opens(url):
+            P.append("the http address does not switch to the secure https one");  score += 1
+        else:
+            P.append("no secure https");  score += 2
     if not re.search(r"<meta[^>]+name=[\"']viewport", h, re.I):
         P.append("not made for phones (no mobile viewport)");  score += 3
     yrs = [int(y) for y in re.findall(r"(?:©|&copy;|copyright)\s*(?:\d{4}\s*[-–]\s*)?(20\d\d|19\d\d)", h, re.I)]
@@ -1214,7 +1229,7 @@ def qa(ref, url=None, expect=None):
     except Exception as e:
         return {"ok": False, "issues": ["the site does not open: %s" % str(e)[:150]]}
     if not url.startswith("https://"):
-        issues.append("not served over https")
+        issues.append("the http address does not switch to https" if _https_opens(url) else "not served over https")
     if not re.search(r"<meta[^>]+name=[\"']viewport", html, re.I):
         issues.append("no mobile viewport - it will look tiny on phones")
     if not re.search(r"<title>\s*\S", html, re.I):
