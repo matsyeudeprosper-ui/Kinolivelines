@@ -595,6 +595,13 @@ def review_note(to, subject, body, why=""):
         pass
 
 
+def approved_digest(to, subject, body):
+    """the fingerprint of one exact approved letter: recipient, subject and final body"""
+    import hashlib
+    a = email.utils.parseaddr(str(to or ""))[1].lower()
+    return hashlib.sha256(("%s\n%s\n%s" % (a, str(subject or ""), str(body or ""))).encode("utf-8")).hexdigest()
+
+
 def _send_one(to, subject, body, why="", files=None, checked="", seen_thread=True, owner_asked_t=0.0, verbatim=False):
     """he writes: to an allowed contact it goes now; to someone new it waits for the owner's yes"""
     a = email.utils.parseaddr(to)[1].lower()
@@ -1460,7 +1467,9 @@ def send(to, subject, body, why="", files=None, checked="", seen_thread=True, ow
     version of this person's state that sitting has read (None: not read yet). Other callers (a conversation that asked
     for the mail) are coordinated too: claim, record, and the prepared letters of other sittings are folded or shown."""
     a = email.utils.parseaddr(str(to or ""))[1].lower()
-    verbatim = bool(verbatim and owner_asked_t)    # only an owner-approved exact text leaves untouched
+    # only an owner-approved exact text leaves untouched, bound to what was approved (Dot 12-24): verbatim is the digest
+    # approved_digest(to, subject, body) of the approved letter; anything else (True, a stale digest) appends as usual
+    verbatim = bool(owner_asked_t) and isinstance(verbatim, str) and verbatim == approved_digest(to, subject, body)
     if not a or "@" not in a or a == OWNER_EMAIL:
         return _send_one(to, subject, body, why=why, files=files, checked=checked, seen_thread=seen_thread,
                          owner_asked_t=owner_asked_t, verbatim=verbatim)
