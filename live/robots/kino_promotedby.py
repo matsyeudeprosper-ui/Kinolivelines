@@ -368,6 +368,14 @@ def pending_n(d=None):
     return sum(1 for r in d["subs"].values() if r.get("status") == "pending")
 
 
+def desk_refund():
+    """12-25 (audit, Kino approved): the sitting never started (no work room) - give the 12 h slot back, so a spend-cap
+    refusal does not cost the next look (12 of 15 sittings since 12-15 were lost this way)"""
+    t = time.time() - 11 * 3600          # try again in about 1 h, not every 15 min while the cap still holds
+    _mut(lambda dd: dd.__setitem__("desk_t", t))
+    _log("DESK slot returned - the sitting did not start (no work room)")
+
+
 def desk_task(now=None):
     """the sitting he may give to promotedby when live campaigns have free budget and he has room to submit - the
     choice of campaign, venue and work stays his"""

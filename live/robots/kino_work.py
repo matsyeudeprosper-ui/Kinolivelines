@@ -4427,6 +4427,12 @@ def session(W, person, uid, log=None, task=None, project="", lane="on", care=Non
                         _log("%s STOP no room at step %d: %s" % (person, i + 1, _sk[1]))
                         rec["summary"] = ("NOT STARTED - no work room right now (%s). Nothing ran; it is not a crash or a restart. "
                                           "It can run when room frees up: %s" % (_sk[1], task))
+                        if i == 0 and str(task).startswith("PROMOTEDBY.AI"):   # 12-25: nothing ran - give its 12 h slot back
+                            try:
+                                import kino_promotedby as KPr
+                                KPr.desk_refund()
+                            except Exception:
+                                pass
                         break
                     _log("%s STOP empty answer at step %d" % (person, i + 1))
                     break
