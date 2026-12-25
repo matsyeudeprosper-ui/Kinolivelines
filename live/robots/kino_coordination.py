@@ -644,6 +644,14 @@ def feedback(leads, touches=None):
     return sorted(out, key=lambda x: x["judged_at"])[-500:]
 
 
+def _geo_funnel():
+    try:
+        import kino_match as KM
+        return KM.geo_funnel()
+    except Exception as e:
+        return {"error": str(e)[:200]}
+
+
 def scoreboard(leads, opps):
     """which sources lead to real results: judged -> confirmed -> reachable -> offered -> answered -> won"""
     import kino_demand as KD
@@ -1451,6 +1459,11 @@ def _round(now=None, store=None, ask=None, repo=None, opps=None, sync=True, bell
                                                         "note": "Per source: how many leads became real results. Judge a "
                                                                 "source by confirmed / reachable / answered / won, not by "
                                                                 "volume.", "sources": sb},
+                 ROOT + "/state/kino-geo-funnel.json": {"schema_version": 1, "written_by": ME, "updated": _iso(now),
+                                                        "note": "12-25 global matchmaking: search -> match -> send -> reply "
+                                                                "-> deal per geography / source / local hour, last 7 days, "
+                                                                "unknown geography kept as its own bucket.",
+                                                        "funnel": _geo_funnel()},
                  PL.VERDICTS: {"schema_version": 1, "written_by": ME, "updated": _iso(now),
                                "note": "Kino's own judgement of each radar lead. Read-only for the radars.",
                                "verdicts": PL.verdicts(leads)[-500:]}}

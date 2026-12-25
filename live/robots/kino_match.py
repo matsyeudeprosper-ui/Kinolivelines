@@ -3058,6 +3058,72 @@ def track(now, path=None, opps=None, deals=None, met=None, leads=None):
     return len(upd)
 
 
+def geo_funnel(path=None, demand_store=None, now=None, days=7):
+    """2026-12-25 (ChatGPT PM, global matchmaking: "country/language/category/source/hour funnel, unknown geography bucket,
+    contact/reply/quote/book/paid, fresh stage latency, reason codes and exploration coverage"): one table per geography
+    (country, else lang:xx, else unknown) joined from the search funnel (kino_demand, durable per round) and the match
+    book (found -> skipped with reason -> sent -> replied -> deal -> settled). Bookkeeping only; nothing is estimated
+    (spend per stage is not recorded yet - reported as a gap, not guessed)."""
+    import kino_demand as KD
+    import kino_geo as G
+    now = now or time.time()
+    cut = time.strftime("%Y-%m-%d", time.gmtime(now - days * 86400))
+    F = KD._j(demand_store).get("funnel") or {}
+    geo, src, lh = {}, {}, {}
+
+    def row(t, k):
+        return t.setdefault(k, {"read": 0, "maybe": 0, "qualified": 0, "matches": 0, "skipped": 0, "sent": 0, "replied": 0,
+                                "deals": 0, "settled": 0, "skip_reasons": {}, "sent_latency_s": []})
+    for day, cells in F.items():
+        if day < cut:
+            continue
+        for k, c in cells.items():
+            sr, g, lg, h = (k.split("|") + ["?", "?", "?", "?"])[:4]
+            for t, key in ((geo, g), (src, sr), (lh, h)):
+                r = row(t, key)
+                r["read"] += int(c[0]); r["maybe"] += int(c[1]); r["qualified"] += int(c[2])
+    d = load(path)
+    P = d["profiles"]
+    for m in d["matches"].values():
+        try:
+            if float(m.get("found") or 0) < now - days * 86400:
+                continue
+        except Exception:
+            continue
+        dp = P.get(m.get("demand")) or {}
+        r = row(geo, G.geo_key(dp.get("lang"), dp.get("country")))
+        r["matches"] += 1
+        sent = m.get("sent") or m.get("pursued")
+        if m.get("skip") and not sent:
+            r["skipped"] += 1
+            why = str(m.get("skip"))[:60]
+            r["skip_reasons"][why] = r["skip_reasons"].get(why, 0) + 1
+        if sent:
+            r["sent"] += 1
+            try:
+                _lat = float(sent) - float(m.get("found"))
+                if _lat >= 0:                       # a pair found again after its send keeps its later 'found'
+                    r["sent_latency_s"].append(round(_lat, 1))
+            except Exception:
+                pass
+        r["replied"] += 1 if m.get("replied") else 0
+        r["deals"] += 1 if m.get("deal") else 0
+        r["settled"] += 1 if isinstance(m.get("settled"), dict) and m["settled"].get("amount") else 0
+    for t in (geo, src, lh):
+        for r in t.values():
+            L = sorted(r.pop("sent_latency_s"))
+            r["match_to_send_median_s"] = L[len(L) // 2] if L else None
+            r["skip_reasons"] = dict(sorted(r["skip_reasons"].items(), key=lambda kv: -kv[1])[:5])
+            if not any(v for k, v in r.items() if k not in ("skip_reasons", "match_to_send_median_s")):
+                r["empty"] = True
+    clean = lambda t: {k: v for k, v in sorted(t.items(), key=lambda kv: -kv[1]["read"] - 10 * kv[1]["matches"]) if not v.get("empty")}
+    return {"window_days": days, "by_geography": clean(geo), "by_source": clean(src), "by_local_hour": clean(lh),
+            "unknown_geography_read": (geo.get("unknown") or {}).get("read", 0),
+            "markets_explored": len([k for k in geo if k != "unknown"]),
+            "gaps": ["spend per stage not recorded yet", "quote/book stages live in the deal book, not joined yet",
+                     "radar leads (Muse/Dot) not in the search funnel yet"]}
+
+
 def scoreboard(path=None, now=None):
     now = now or time.time()
     d = load(path)
