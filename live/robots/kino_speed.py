@@ -272,6 +272,17 @@ def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, w
         prov = KFb.load().get("prov") or {}
     except Exception:
         prov = {}
+    # 12-25 (Dot ticket: a letter the review HELD and he then dropped still counted as "actionable, 51 min"): the latest
+    # review item for the same address decides - waiting = in review, dropped = parked until new evidence (not in the SLA)
+    try:
+        import kino_review as KRv
+        _rv = {}
+        for v in (KRv._load().get("items") or {}).values():
+            _a = str(v.get("to") or "").lower()
+            if _a and float(v.get("t") or 0) >= float((_rv.get(_a) or {}).get("t") or 0):
+                _rv[_a] = v
+    except Exception:
+        _rv = {}
     queue = []
     for k, o in opps.items():
         if o.get("status") != "lead_act" or now - float(o.get("first") or 0) >= window_s:
@@ -279,7 +290,12 @@ def build(now=None, leads=None, match=None, opps=None, people=None, fast=None, w
         ex = o.get("extra") or {}
         ch = ex.get("channel") or "?"
         po = next((v for v in prov.values() if v.get("agenda") == k), None)
-        if po and not po.get("sent"):
+        _st = str((_rv.get(str(ex.get("contact") or "").lower()) or {}).get("state") or "")
+        if _st in ("dropped", "stale"):
+            kind, owner, nxt = "parked", "kino", "nothing until new evidence (review held it; he dropped the letter)"
+        elif _st == "waiting":
+            kind, owner, nxt = "in_review", "dot", "the review verdict"
+        elif po and not po.get("sent"):
             kind, owner, nxt = "queued", "muse", "teammate sends order %s and logs it" % po.get("order")
         elif po:
             kind, owner, nxt = "sent_awaiting", "kino", "their answer"
