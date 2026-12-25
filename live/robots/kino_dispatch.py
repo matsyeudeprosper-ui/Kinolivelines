@@ -326,6 +326,16 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
         except Exception:
             book = None
 
+    _SR = []
+
+    def _sreg():
+        if not _SR:
+            try:
+                _SR.append(__import__("kino_suppliers").load()["suppliers"] if mpath is None else {})
+            except Exception:
+                _SR.append({})
+        return _SR[0]
+
     def not_real(p):
         """12-23 b (pt 8 review): his own context check said no (a joke, not a buyer, contact not welcome, closed) -> no
         provider is recruited for it; it is counted apart, never as a request waiting for a provider"""
@@ -433,7 +443,17 @@ def round_(now=None, mpath=None, path=None, opps=None, leads=None, door=None, fb
             # 12-23 eve (owner: replace the email-only restriction with universal routing): any open verified channel
             if dr or provider_key(sup) in agr:
                 reach.append(m)
-        reach.sort(key=lambda m: rank_key(m, dem, P[m["supply"]], agr, _record(D, provider_key(P[m["supply"]]), now)))
+        # 12-25 (owner, added value): after suitability and shown availability, the provider who brings the customer more
+        # than they can already reach (another source, his own network, a better price) goes first (kino_value, 0.1 steps)
+        def _rk(m, dem=dem):
+            k = rank_key(m, dem, P[m["supply"]], agr, _record(D, provider_key(P[m["supply"]]), now))
+            try:
+                import kino_value as KV
+                vb = -round(KV.score(m, dem, P[m["supply"]], MS, book, _sreg(), now)["score"], 1)
+            except Exception:
+                vb = -0.5
+            return k[:2] + (vb,) + k[2:]
+        reach.sort(key=_rk)
         if head.get("match") and head["match"] not in {m["id"] for m in reach}:
             head = {}
         if not head and reach:

@@ -356,6 +356,42 @@ def delivery(now, ops=None, outbox=None, days=DAYS):
 
 
 # --------------------------------------------------------------------------------------------------------------- build
+def added_value(match, now, days=DAYS):
+    """12-25 (owner, added value): what the offer round decided from kino_value - same-source vs cross-source pairs, score
+    spread, how many were parked because the two sides can already reach each other, and what he added on those sent"""
+    out = {"scored": 0, "by_discovery": {}, "score_buckets": {}, "parked_no_value": 0, "parked_low_score": 0,
+           "passed_value_gate": 0, "passed_same_community": 0, "added_on_same_community": {}, "parts_without_data": {}}
+    try:
+        import kino_value as KV
+        nv = KV.NO_VALUE
+    except Exception:
+        nv = "they can already reach each other"
+    for m in (match.get("matches") or {}).values():
+        v = m.get("value") or {}
+        if not v or now - float(v.get("t") or 0) > days * 86400:
+            continue
+        out["scored"] += 1
+        k = v.get("discovery") or "unknown"
+        out["by_discovery"][k] = out["by_discovery"].get(k, 0) + 1
+        b = "%.1f" % (min(9, int(float(v.get("score") or 0) * 10)) / 10.0)
+        out["score_buckets"][b] = out["score_buckets"].get(b, 0) + 1
+        for x in v.get("nodata") or []:
+            out["parts_without_data"][x] = out["parts_without_data"].get(x, 0) + 1
+        pk = str(v.get("park") or "")
+        if pk == nv:
+            out["parked_no_value"] += 1
+        elif pk:
+            out["parked_low_score"] += 1
+        else:
+            out["passed_value_gate"] += 1
+            if k == "same_community":
+                out["passed_same_community"] += 1
+                for c in v.get("concrete") or []:
+                    out["added_on_same_community"][c] = out["added_on_same_community"].get(c, 0) + 1
+    out["score_buckets"] = dict(sorted(out["score_buckets"].items()))
+    return out
+
+
 def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, whop=None, promo=None, people=None, search=None,
           ops=None):
     now = now or time.time()
@@ -398,6 +434,7 @@ def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, wh
             "people": people, "search": search, "radar": radar(leads, match, opps, now),
             "deals": deals(book, now), "spend": spend(now, lines=lines), "payments": payments(book, whop, promo),
             "delivery": delivery(now, ops, match.get("outbox") or {}),
+            "added_value": added_value(match, now),
             "hot_latency": hot_latency(match, leads, now),
             "hot_latency_fresh_cohort": hot_latency(match, leads, now, since=COHORT_SINCE),
             "hot_latency_all_live_cohort": hot_latency(match, leads, now, since=COHORT_ALL_LIVE),

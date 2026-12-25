@@ -1869,10 +1869,21 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
     cand = [m for m in d["matches"].values() if _scoped(m.get("demand")) and ready(m)]
     heads = {k: str(((v or {}).get("head") or {}).get("match") or "") for k, v in (D or {}).items()}
     # the dispatcher's choice first: the other matches of the same person then become its alternatives, never a rival
+    # 12-25 (owner, "Added Value & Cross-Market Intelligence"): what he really adds to each match decides the order (after the
+    # dispatcher's choice and his fit) and whether it is worth a first message at all (kino_value)
+    import kino_value as KV
+    vals = {}
+    for m in cand:
+        try:
+            vals[m["id"]] = KV.score(m, P[m["demand"]], P[m["supply"]], d["matches"], leads, sup_reg, now)
+        except Exception as e:
+            _log("VALUE %s failed: %s" % (m["id"], str(e)[:120]))
     cand.sort(key=lambda m: (heads.get(m["demand"]) != m["id"], m["fit"] != "strong",
+                             -round(float((vals.get(m["id"]) or {}).get("score") or 0.5), 1),
                              FRESH_RANK.get(P[m["demand"]].get("fresh") or "", 3), -m["found"]))
     done, upd, taken, attach, need_ctx = [], {}, set(), [], []
     assigned = set()                     # pt 2: one provider assignment per request in this round
+    vupd = {}                            # 12-25: the added value of each match looked at this round
     for m in cand:
         dem, sup = P[m["demand"]], P[m["supply"]]
         if m.get("after_provider") and not _agreed(sup, m, agr, deals):
@@ -1901,6 +1912,19 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
         if bad:
             upd[m["id"]] = {"skip": bad[0], "skip_final": bad[1], "checked": now}
             continue
+        val = vals.get(m["id"])
+        if val:
+            vrec = {"score": val["score"], "discovery": val["discovery"], "concrete": val["concrete"], "nodata": val["nodata"],
+                    "parts": {k: x["v"] for k, x in val["parts"].items()}, "t": now}
+            if (m.get("value") or {}).get("score") != val["score"] or (m.get("value") or {}).get("park") != val["park"]:
+                _log("VALUE %s %s" % (m["id"], KV.line(val)))
+            vrec["park"] = val["park"]
+            if val["park"] and not m.get("after_provider") and (dem.get("mandate") or {}).get("provider") != sup.get("id"):
+                # parked, never deleted: the offer round looks again hourly and new evidence (availability shown, another
+                # provider, a teammate's still-open check) lets it through
+                upd[m["id"]] = {"skip": "added value: " + val["park"], "skip_final": False, "checked": now, "value": vrec}
+                continue
+            vupd[m["id"]] = vrec            # kept apart: the later steps below replace upd[m["id"]] whole
         order = {"provider": [sup, dem], "customer": [dem, sup]}.get(m.get("approach"), [dem, sup])
         if m.get("after_provider"):
             order = [dem]                   # the provider already said yes: this one is for the customer only
@@ -1997,6 +2021,8 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
                 note += (" YOUR HISTORY WITH THIS BUSINESS (one conversation, whatever the channel): %s." % "; ".join(
                     "%s via %s%s" % (h["demand"], h["channel"], ", they answered" if h.get("replied") else "")
                     for h in past[-3:]))
+        if val:
+            note = KV.note(val) + " " + note
         if budget_unknown:
             note = FIRST_CONTACT_NOTE + " " + note
         if same:
@@ -2064,7 +2090,10 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
         for k, x in upd.items():
             if k in dd["matches"]:
                 dd["matches"][k].update(x)
-    if upd:
+        for k, x in vupd.items():
+            if k in dd["matches"]:
+                dd["matches"][k]["value"] = x
+    if upd or vupd:
         _mut(f, path)
     if attach and to_income is None:
         _attach(attach, now)

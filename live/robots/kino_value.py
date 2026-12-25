@@ -1,0 +1,288 @@
+"""Added Value Score - what Kino really adds to one match (owner 2026-12-25, "Added Value & Cross-Market Intelligence").
+
+Kino sells solutions, not information people already have. For one customer request + one provider this says how much a
+connection made BY HIM is worth to them and to him, from what is stored - never from word lists on the text:
+
+  discovery     beyond their own reach: the same Facebook group / community (they can already see each other) is low, the
+                same open network or marketplace is middling, a different group, Kino's own network or an independent
+                source is high
+  time_saved    the request waited with nobody answering (its own reply count)
+  price         the provider's price within the customer's budget (only when both are known, same currency)
+  urgency       his reading of the request (now / soon / flexible)
+  availability  what shows the provider can take it (his matching's evidence)
+  alternatives  other providers he holds for the same request (a choice, a fallback)
+  reliability   verified at their own pages, a written yes to receive requests, experience shown
+  resolution    the request is still open (a teammate checked it) or closed
+  pay           the payer's country passes the payment rail's country check (kino_payelig) / a stated budget
+  profit        his own fee for the route, net of what the work costs him; nothing when no fee may be asked
+
+Each part = {"v": 0..1, "ev": what shows it, "prior": True when nothing on disk says it}. score = weighted mean.
+A same-community match goes ahead only with something concrete he adds (shown availability, an alternative, an urgent
+request still unanswered and verified open, a better price); otherwise it is parked - never deleted - with the reason
+NO_VALUE, and comes back by itself when new evidence appears (the offer round looks again hourly).
+"""
+import re
+import time
+from urllib.parse import urlparse
+
+WEIGHTS = {"discovery": 0.18, "time_saved": 0.08, "price": 0.06, "urgency": 0.10, "availability": 0.12,
+           "alternatives": 0.06, "reliability": 0.10, "resolution": 0.12, "pay": 0.10, "profit": 0.08}
+PRIOR = {"discovery": 0.5, "time_saved": 0.5, "price": 0.5, "urgency": 0.5, "availability": 0.4, "alternatives": 0.3,
+         "reliability": 0.4, "resolution": 0.6, "pay": 0.5, "profit": 0.4}
+DISCOVERY = {"same_community": 0.15, "same_platform": 0.45, "cross_community": 0.75, "independent": 0.9}
+URGENCY = {"now": 1.0, "soon": 0.8, "flexible": 0.3}
+VALUE_MIN = 0.3            # below this nothing he adds is worth a first message yet (parked, comes back on new evidence)
+NO_VALUE = "they can already reach each other; nothing extra to offer yet"
+COST_EUR = 0.05            # what one introduction costs him in model calls (spend guard: ~0.003 USD a call, ~15 calls)
+FEE_FULL_EUR = 10.0        # a net fee this size or more = full marks on profit
+CANCELLED = ("lead_skip", "dropped", "expired", "lead_stale", "declined", "gone", "rejected", "cancelled")
+
+
+def _u(x):
+    return str(x or "").strip().rstrip("/")
+
+
+def community(url, who=""):
+    """-> (community key or "", platform key or "") from the address's STRUCTURE (host and path), never its words"""
+    u = _u(url)
+    if u.startswith("fb:"):                       # kino_fb entries: the group's own name is what identifies it
+        return ("facebook-group-name:" + " ".join(str(who or "").lower().split())) if who else "", "facebook"
+    if u.startswith("at://"):
+        return "", "bluesky"
+    if u.startswith("supplier:"):
+        u = "https://" + u.split(":", 1)[1]
+    try:
+        pu = urlparse(u if "://" in u else "https://" + u)
+    except Exception:
+        return "", ""
+    host = (pu.hostname or "").lower()
+    if host.startswith("www.") or host.startswith("m."):
+        host = host.split(".", 1)[1]
+    parts = [x for x in pu.path.split("/") if x]
+    if host.endswith("facebook.com"):
+        if len(parts) >= 2 and parts[0] == "groups":
+            return "facebook-group:" + parts[1], "facebook"
+        return "", "facebook"
+    if host.endswith("reddit.com") and len(parts) >= 2 and parts[0] == "r":
+        return "reddit:" + parts[1].lower(), "reddit"
+    if len(parts) >= 1 and parts[0].startswith("@"):     # mastodon-style accounts: the instance is the open network
+        return "", "mastodon"
+    return "", host
+
+
+def sides(p, sup_reg=None):
+    """-> (set of community keys, set of platform keys, own_network) where this profile can be seen / was found"""
+    p = p or {}
+    comm, plat = set(), set()
+    c, pl = community(p.get("url"), p.get("who"))
+    if p.get("src") != "registry":
+        if c:
+            comm.add(c)
+        if pl:
+            plat.add(pl)
+        w = str(p.get("where") or "")
+        if w in ("bluesky", "mastodon", "facebook"):
+            plat.add(w)
+        return comm, plat, False
+    # Kino's own network: a provider he verified or who agreed to receive his requests. Where he FOUND them still counts:
+    # if he found them in the customer's own group, the customer can see them there too.
+    key = _u(p.get("url")).split(":", 1)[-1]
+    rec = (sup_reg or {}).get(key) or {}
+    for l in rec.get("leads") or []:
+        c2, _ = community(l)
+        if c2:
+            comm.add(c2)
+    return comm, plat, bool(p.get("verified") or p.get("consented"))
+
+
+def _lead(p, leads):
+    if not leads or not p:
+        return {}
+    u = _u(p.get("url"))
+    return leads.get(u) or leads.get(u + "/") or {}
+
+
+def _num(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _fee_eur(dem):
+    """his fee for this route, from the structured route price ('3.99 EUR'); None when not known"""
+    pr = str(((dem or {}).get("route") or {}).get("price") or "")
+    m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*(EUR|USD|GBP)?\s*$", pr, re.I)   # a number field, not meaning
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def score(m, dem, sup, matches=None, leads=None, sup_reg=None, now=None, fee_blocked=None, pay_state=None):
+    """-> {"score", "parts": {name: {"v", "ev", "prior"}}, "discovery": kind, "concrete": [what he adds],
+           "park": reason or "", "nodata": [parts with nothing on disk]}"""
+    now = now or time.time()
+    dem, sup, m = dem or {}, sup or {}, m or {}
+    dr, sr = dem.get("read") or {}, sup.get("read") or {}
+    ev = m.get("evidence") or {}
+    lead = _lead(dem, leads)
+    P = {}
+
+    def put(k, v, why, prior=False):
+        P[k] = {"v": round(max(0.0, min(1.0, float(v))), 3), "ev": str(why)[:160], "prior": bool(prior)}
+
+    # discovery
+    dc, dp, _ = sides(dem, sup_reg)
+    sc, sp, own = sides(sup, sup_reg)
+    if dc & sc:
+        kind, why = "same_community", "both in %s" % sorted(dc & sc)[0]
+    elif own:
+        kind, why = "independent", "provider from his own network (verified or agreed to receive requests)"
+    elif dc and sc:
+        kind, why = "cross_community", "different communities (%s / %s)" % (sorted(dc)[0], sorted(sc)[0])
+    elif dp & sp:
+        kind, why = "same_platform", "both on %s" % sorted(dp & sp)[0]
+    elif (dc or dp) and (sc or sp):
+        kind, why = "independent", "different sources (%s / %s)" % (sorted(dc or dp)[0], sorted(sc or sp)[0])
+    else:
+        kind, why = "", "no source recorded for one side"
+    if kind:
+        put("discovery", DISCOVERY[kind], why)
+    else:
+        put("discovery", PRIOR["discovery"], "no data -> prior: " + why, True)
+
+    # time saved: the request waited, nobody answered
+    rep = lead.get("replies")
+    hours = (now - _num(dem.get("posted") or dem.get("found") or now)) / 3600.0
+    if isinstance(rep, (int, float)):
+        if rep == 0 and hours >= 1:
+            put("time_saved", 0.85, "no answer after %.0f h" % hours)
+        elif rep == 0:
+            put("time_saved", 0.6, "no answer yet (%.1f h old)" % hours)
+        else:
+            put("time_saved", 0.35, "%d answer(s) under the post already" % rep)
+    else:
+        put("time_saved", PRIOR["time_saved"], "no data -> prior: reply count not recorded", True)
+
+    # price
+    budget, price = _num(dr.get("amount")), _num(sr.get("amount"))
+    same_cur = (dr.get("currency") or "") == (sr.get("currency") or "")
+    if budget and price and same_cur:
+        put("price", 0.9 if price <= budget else 0.2, "provider %s vs budget %s %s" % (price, budget, dr.get("currency")))
+    else:
+        put("price", PRIOR["price"], "no data -> prior: both prices not known", True)
+
+    # urgency
+    ur = str(dr.get("urgency") or "")
+    if ur in URGENCY:
+        put("urgency", URGENCY[ur], "his reading: %s" % ur)
+    else:
+        put("urgency", PRIOR["urgency"], "no data -> prior: urgency unknown", True)
+
+    # availability
+    av = str(ev.get("availability") or "").strip()
+    if av:
+        put("availability", 0.85, "shown: " + av)
+    elif "availability" in [str(x) for x in ((sup_reg or {}).get(_u(sup.get("url")).split(":", 1)[-1]) or {}).get("unknown") or []]:
+        put("availability", 0.25, "provider's availability recorded as unknown")
+    else:
+        put("availability", PRIOR["availability"], "no data -> prior: nothing shows it", True)
+
+    # alternatives: other providers he holds for this request
+    alts = set()
+    for o in (matches or {}).values():
+        if o.get("demand") == m.get("demand") and o.get("supply") != m.get("supply") and not o.get("cancelled") \
+                and o.get("fit") in ("strong", "good") and not o.get("skip_final"):
+            alts.add(o.get("supply"))
+    if matches is not None:
+        put("alternatives", min(1.0, 0.3 + 0.35 * len(alts)), "%d other provider(s) for this request" % len(alts))
+    else:
+        put("alternatives", PRIOR["alternatives"], "no data -> prior", True)
+
+    # reliability
+    r, bits = 0.25, []
+    if sup.get("verified"):
+        r += 0.3
+        bits.append("verified at their own pages")
+    if sup.get("consented"):
+        r += 0.3
+        bits.append("written yes to receive requests")
+    if str(ev.get("experience") or "").strip():
+        r += 0.15
+        bits.append("experience shown")
+    if bits:
+        put("reliability", r, ", ".join(bits))
+    else:
+        put("reliability", PRIOR["reliability"], "no data -> prior: nothing verified yet", True)
+
+    # resolution: still open?
+    sck = lead.get("source_check") or {}
+    st = str(lead.get("state") or "")
+    if dem.get("state") not in (None, "open") or st in CANCELLED:
+        put("resolution", 0.1, "request closed (%s)" % (dem.get("state") or st))
+    elif sck.get("still_open") is True:
+        put("resolution", 0.9, "checked still open by %s" % (sck.get("by") or "a teammate"))
+    elif sck.get("still_open") is False:
+        put("resolution", 0.15, "checked: no longer open")
+    else:
+        put("resolution", PRIOR["resolution"], "no data -> prior: open in his records, not re-checked", True)
+
+    # pay
+    if pay_state is None:
+        try:
+            import kino_payelig as KP
+            pay_state = KP.eligible(dr.get("country") or "")[0]
+        except Exception:
+            pay_state = None
+    if budget:
+        put("pay", 0.9, "budget stated: %s %s" % (budget, dr.get("currency") or ""))
+    elif pay_state is True:
+        put("pay", 0.65, "country passes the payment rail's country check (not proof the card works)")
+    elif pay_state is False:
+        put("pay", 0.05, "this country cannot pay on his rail")
+    else:
+        put("pay", PRIOR["pay"], "no data -> prior: payer country unknown", True)
+
+    # profit
+    fee = _fee_eur(dem)
+    if fee_blocked:
+        put("profit", 0.0, "no fee may be asked: " + str(fee_blocked)[:100])
+    elif fee is not None:
+        put("profit", (fee - COST_EUR) / FEE_FULL_EUR, "own fee %.2f, cost ~%.2f" % (fee, COST_EUR))
+    else:
+        put("profit", PRIOR["profit"], "no data -> prior: no fee set for this route", True)
+
+    s = sum(WEIGHTS[k] * P[k]["v"] for k in WEIGHTS)
+    concrete = []
+    if not P["availability"]["prior"] and P["availability"]["v"] >= 0.8:
+        concrete.append("availability shown")
+    if alts:
+        concrete.append("%d alternative provider(s)" % len(alts))
+    if ur in ("now", "soon") and P["resolution"]["v"] >= 0.85 and P["time_saved"]["v"] >= 0.6:
+        concrete.append("urgent, verified still open, nobody answered")
+    if not P["price"]["prior"] and P["price"]["v"] >= 0.9:
+        concrete.append("price within budget")
+    park = ""
+    if kind == "same_community" and not concrete:
+        park = NO_VALUE
+    elif s < VALUE_MIN:
+        park = "nothing worth offering yet (added value %.2f): %s" % (s, ", ".join(
+            k for k in sorted(P, key=lambda k: P[k]["v"])[:3]))
+    return {"score": round(s, 3), "parts": P, "discovery": kind or "unknown", "concrete": concrete, "park": park,
+            "nodata": [k for k in WEIGHTS if P[k]["prior"]]}
+
+
+def line(v):
+    """one log line: score, discovery and every part (prior parts marked *)"""
+    return "%.2f %s | %s%s" % (v["score"], v["discovery"], " ".join(
+        "%s=%.2f%s" % (k[:5], v["parts"][k]["v"], "*" if v["parts"][k]["prior"] else "") for k in WEIGHTS),
+        (" | adds: " + "; ".join(v["concrete"])) if v["concrete"] else "") + ((" | PARK: " + v["park"]) if v["park"] else "")
+
+
+def note(v):
+    """what he tells himself before writing: sell what he adds, not what they can already see"""
+    if v["discovery"] == "same_community":
+        head = ("ADDED VALUE: this customer and this provider are in the same group - they can already see each other. "
+                "Write only about what you add: %s. A bare introduction is not worth their time." % "; ".join(v["concrete"]))
+    else:
+        head = "ADDED VALUE (%.2f, %s): %s." % (v["score"], v["discovery"].replace("_", " "),
+                                                "; ".join(v["concrete"]) or "a provider from outside their own reach")
+    return head
