@@ -515,7 +515,22 @@ def sync_thread(agent, channel, ident, msgs, complete=False, path=None, now=None
     ck = ckey_of(ch, ident)
     mark_history(ck, "complete" if complete else "partial", "synced by %s" % agent, path=path)
     _log("SYNC %s by %s: %d new, %d already known" % (ck, agent, new, dup))
-    return {"ckey": ck, "new": new, "duplicates": dup, "unanswered": len(current_turn(ck, path))}
+    turn = current_turn(ck, path)
+    if new and turn and ON_INBOUND.get("fn"):
+        # 2026-12-26 (owner: the full Kino on every channel): new words from them on a hand channel -> the app's one-mind
+        # turn answers in the background; its words become a draft for the hands (claim + review at send time)
+        threading.Thread(target=_inbound, args=(ON_INBOUND["fn"], agent, ch, ident, turn), daemon=True).start()
+    return {"ckey": ck, "new": new, "duplicates": dup, "unanswered": len(turn)}
+
+
+ON_INBOUND = {"fn": None}       # set by the app (owl_app_server.outside_hand_turn); None in tests unless a test sets it
+
+
+def _inbound(fn, agent, ch, ident, turn):
+    try:
+        fn(agent, ch, ident, turn)
+    except Exception as e:
+        _log("INBOUND TURN ERROR %s:%s %r" % (ch, ident, e))
 
 
 def history_failed(agent, channel, ident, why, path=None):

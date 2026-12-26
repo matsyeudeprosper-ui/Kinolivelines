@@ -21086,6 +21086,12 @@ def _one_facts(user, c):
     """what is true this minute, in plain sentences - measured by the app, no instructions inside"""
     uid = user.get("id")
     L = []
+    if user.get("outside"):                            # 2026-12-26 (owner: the same Kino on every channel): where this talk is
+        try:
+            _rc()
+            L.append(__import__("kino_outside").channel_facts(user, c.get("lang") or "fr"))
+        except Exception:
+            pass
     try:                                               # 2026-10-27: his trading rules first
         _rf = _rules_facts(uid)
         if _rf:
@@ -27289,6 +27295,8 @@ def _kino_msg_push(user, cid, text, urgent=False):
     that the member is not looking at gets a push, like a messenger: not when that conversation is open (they see it), not
     while they are in the app (the unread dot shows it), not in their quiet hours; at night only if they wrote in the last
     15 min (awake, waiting). One notification per conversation, replaced by the next (tag)."""
+    if (user or {}).get("outside"):                    # 2026-12-26: an outside person has no app - their channel carries it
+        return None
     try:
         uid = user.get("id")
         sn = _CHAT_SEEN.get(uid)
@@ -27322,6 +27330,8 @@ def _kino_msg_push(user, cid, text, urgent=False):
 def _companion_deliver(user, cid, text, important=False):
     """a message the AI wants the member to see: live chat / takeover card / push, by what they are doing now"""
     uid = user.get("id")
+    if user.get("outside"):                            # 2026-12-26: his own words to an outside person - their channel,
+        return _outside_deliver(user, cid, text)       # behind the outside-contact gates (stop, one touch, 24 h window)
     sn = _CHAT_SEEN.get(uid)
     if sn and time.time() - sn[0] < 45 and sn[1] == cid:
         return "live"
@@ -30044,16 +30054,16 @@ def _urge_tick():
     import random as _rd
     now = time.time()
     seen = set()
-    for u in users():
+    for u in users() + _outside_users():               # 2026-12-26: outside people (Telegram/WhatsApp/IG/Messenger) too
         uid = u.get("id")
-        if not uid or u.get("public") or not kino_bg_ok(u):
+        if not uid or u.get("public") or not (u.get("outside") or kino_bg_ok(u)):
             continue
         pm = _person(uid)
         if pm in seen:
             continue
         # 2026-11-28 (owner: "most talks it's me starting them"): a Kino Chat person has no chart main thread, so his own
         # life (wish, intentions, missing them) never looked at them - their Kino Chat conversation is their main one
-        cid = _person_main(uid) or _gig_cid(uid)
+        cid = (_outside_cid(uid) if u.get("outside") else None) or _person_main(uid) or _gig_cid(uid)
         if not cid:
             continue
         seen.add(pm)
@@ -30979,6 +30989,123 @@ def kino_tg(body):
     last_user = next((m for m in reversed(c.get("msgs") or []) if m.get("role") == "user"), {})
     return {"ok": True, "say": "\n\n".join(m.get("text") or "" for m in new) or None, "react": last_user.get("react"),
             "chips": (new[-1].get("chips") if new else None) or []}
+
+
+def _outside_users():
+    """2026-12-26: outside people as his own-life loops see them (kino_outside registry; never logins)"""
+    try:
+        _rc()
+        import kino_outside as _KOx
+        return [u for u in _KOx.all_users() if _outside_cid(u["id"])]
+    except Exception:
+        return []
+
+
+def _outside_cid(uid):
+    try:
+        import kino_outside as _KOx
+        return (_KOx.of_uid(uid) or {}).get("cid") or None
+    except Exception:
+        return None
+
+
+def _outside_deliver(user, cid, text):
+    """his OWN words (wish to talk, follow-through) to an outside person: gates first, then their channel"""
+    try:
+        _rc()
+        import kino_outside as _KOx
+        c = _chat_load(user, cid) or {}
+        ok, why = _KOx.may_reach(user, c.get("msgs") or [])
+        if not ok:
+            _KOx._log("HELD own %s %s: %s" % (user.get("id"), cid, why))
+            _chat_mut(cid, lambda cc: [m.__setitem__("undelivered", why) for m in (cc.get("msgs") or [])[-1:]
+                                       if m.get("role") == "ai" and m.get("text") == text])
+            return "held"
+        return _KOx.deliver(user, text, own=True) or "failed"
+    except Exception as e:
+        _lane_log("OUTSIDE_DELIVER_ERR %r" % e)
+        return "failed"
+
+
+_OUT_LK = {}
+
+
+def outside_turn(channel, ident, name, lang, turn, member_uid=""):
+    """2026-12-26 (owner: "same way Kino chats in its app he should do the same in all other message systems"): an outside
+    message is answered by the SAME one-mind turn as the app (psyche, memory, beliefs, promises, #actions, voice gate).
+    turn = [{"seq", "text", "t"}] their messages not answered yet (kino_conv.current_turn). A member keeps their own
+    thread; anyone else gets an outside thread (kino_outside). -> {"say", "cid", "ai_t": [...]} ; say None = no reply."""
+    _rc()
+    import kino_outside as _KOx
+    if member_uid:
+        u = next((x for x in users() if x.get("id") == member_uid), None)
+        if not u:
+            return {"say": None, "why": "member not found"}
+        cid = _person_main(member_uid) or _gig_cid(member_uid) or ((chat_list(u).get("chats") or [{}])[0].get("id"))
+    else:
+        uid = _KOx.uid_for(channel, ident, name=name, lang=lang)
+        u = _KOx.user(uid)
+        if not u:
+            return {"say": None, "why": "no outside identity"}
+        cid = _outside_cid(uid)
+        if not cid or not os.path.exists(_chat_path(cid)):
+            cid = chat_start(u, {"lang": "en" if not str(lang or "fr").startswith("fr") else "fr", "brain": "one",
+                                 "app": "kinochat"}).get("id")      # talks as a person, his deeds as in Kino Chat
+            if not cid:
+                return {"say": None, "why": "no thread"}
+            _KOx.set_cid(uid, cid)
+            _chat_mut(cid, lambda cc: cc.__setitem__("outside", dict(u["outside"])))
+    if not cid:
+        return {"say": None, "why": "no thread"}
+    lk = _OUT_LK.setdefault(cid, threading.Lock())
+    with lk:                                           # one outside turn per thread at a time; the app's own turn too
+        t_end = time.time() + 150
+        while (_CHAT_Q.get(cid) or cid in _CHAT_B) and time.time() < t_end:
+            time.sleep(0.5)
+        c0 = _chat_load(u, cid) or {}
+        wm = int(c0.get("conv_seq") or 0)
+        new_in = [x for x in (turn or []) if int(x.get("seq") or 0) > wm]
+        if not new_in:
+            return {"say": None, "cid": cid, "why": "already in the thread"}
+
+        def _add(cc):
+            for x in new_in:
+                _chat_msg(cc, "user", text=str(x.get("text") or "")[:4000], via=channel)
+            cc["conv_seq"] = max(int(x.get("seq") or 0) for x in new_in)
+        _chat_mut(cid, _add)
+        n0 = len((_chat_load(u, cid) or {}).get("msgs") or [])
+        _CHAT_Q[cid] = _CHAT_Q.get(cid, 0) + 1
+        _chat_quick(cid, u)                            # synchronous: the channel waits for the reply
+        c = _chat_load(u, cid) or {}
+        new = [m for m in (c.get("msgs") or [])[n0:] if m.get("role") == "ai" and str(m.get("text") or "").strip()]
+        return {"say": "\n\n".join(m.get("text") or "" for m in new) or None, "cid": cid,
+                "ai_t": [m.get("t") for m in new]}
+
+
+def outside_drop(cid, ai_t, why):
+    """the core dropped this reply (a newer message came while he wrote): it stays in his thread marked as not delivered"""
+    if not cid or not ai_t:
+        return
+    _chat_mut(cid, lambda cc: [m.__setitem__("undelivered", why or "newer message") for m in cc.get("msgs") or []
+                               if m.get("role") == "ai" and m.get("t") in ai_t])
+
+
+def outside_hand_turn(agent, channel, ident, turn):
+    """2026-12-26: Instagram / Messenger - a hand synced new words from them; the same one-mind turn answers, and his words
+    become a draft for that hand (claim = latest version + review right before it is sent). Nothing is sent from here."""
+    _rc()
+    import kino_clients as _KClh
+    import kino_conv as _KCVh
+    if not _KClh.mind_on() or channel not in ("instagram", "messenger"):
+        return
+    r = outside_turn(channel, ident, "", "", turn)
+    if not r.get("say"):
+        return
+    base = max([int(x.get("seq") or 0) for x in turn or []] or [0])
+    if base and not _KCVh.still_fresh(_KCVh.ckey_of(channel, ident), base):
+        outside_drop(r.get("cid"), r.get("ai_t"), "newer message")
+        return
+    _KCVh.draft_for_hand(channel, ident, r["say"], hand=agent, based_on=base, kind="reply", why="his reply (one mind)")
 
 
 def ai_nudge(user):
@@ -42305,6 +42432,11 @@ class H(BaseHTTPRequestHandler):
         if os.path.join(DIR, "robots") not in sys.path:
             sys.path.insert(0, os.path.join(DIR, "robots"))
         import kino_team_api as _KTA
+        try:                                           # 2026-12-26: a hand's new inbound -> the app's one-mind turn
+            import kino_conv as _KCVh
+            _KCVh.ON_INBOUND["fn"] = outside_hand_turn
+        except Exception:
+            pass
         _n = int(self.headers.get("Content-Length", 0) or 0)
         _cap = getattr(_KTA, "FILE_MAX", _KTA.MAX_BODY) if self.path.split("?")[0].rstrip("/").endswith("/files") else _KTA.MAX_BODY
         if method == "POST" and _n > _cap:             # refused before reading: a huge body never sits in memory
@@ -42505,7 +42637,8 @@ class H(BaseHTTPRequestHandler):
                 _rc()
                 import kino_clients as _KCl
                 _r = _KCl.reply(_rc().W, _b.get("tg"), _b.get("name"), _b.get("username"), _b.get("lang"), _b.get("text") or "",
-                                msg_id=_b.get("msg_id"), recv_t=_b.get("recv_t") or time.time())   # 12-26 one conversation core
+                                msg_id=_b.get("msg_id"), recv_t=_b.get("recv_t") or time.time(),   # 12-26 one conversation core
+                                mind=(outside_turn, outside_drop))           # 12-26 the full one mind, as in the app
             except Exception as _ex:
                 _r = {"say": "", "err": repr(_ex)[:200]}
             self._send(json.dumps(_r, ensure_ascii=False), "application/json")

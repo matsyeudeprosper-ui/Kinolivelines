@@ -75,6 +75,14 @@ def _log(t):
         pass
 
 
+MIND_FLAG = os.path.join(HERE, "kino_outside_mind.off")
+
+
+def mind_on():
+    """the full one mind on outside channels (ON unless this flag file exists - a kill switch, not a setting)"""
+    return not os.path.exists(MIND_FLAG)
+
+
 def _known_member(key):
     try:
         return __import__("kino_chatapp").uid_of(key)
@@ -101,7 +109,7 @@ def _conv_id(tg):
     return ("whatsapp", re.sub(r"[^0-9]", "", str(tg))) if str(tg).startswith("wa:") else ("telegram", str(tg))
 
 
-def reply(W, tg, name, username, lang, text, msg_id=None, recv_t=None):
+def reply(W, tg, name, username, lang, text, msg_id=None, recv_t=None, mind=None):
     """a message from a client on Telegram / WhatsApp -> {"say", "note", "call"}.
     2026-12-26 (owner: "One Kino on every private channel"): every message goes into the one conversation core first
     (kino_conv: durable, ordered, a replayed webhook = one message); a burst is answered once, latest question first; his
@@ -220,7 +228,27 @@ def reply(W, tg, name, username, lang, text, msg_id=None, recv_t=None):
 
     raw = {}
 
+    def _mind(ctx):
+        """2026-12-26 (owner: "same way Kino chats in its app ... the full Kino awareness"): the app's one-mind turn on
+        their whole unanswered turn; None = it could not run (the channel reply below answers instead)"""
+        if not mind or not KCV or not mind_on():
+            return None
+        try:
+            turn = KCV.current_turn(KCV.ckey_of(_ch, _id))
+            r = mind[0](_ch, _id, name or username or "", lang or "", turn, member_uid=_known_member(key) or "")
+        except Exception as e:
+            _log("mind turn error %r" % e)
+            return None
+        raw["mind"] = r
+        if r.get("say") is None and r.get("why") == "already in the thread":
+            return ""                          # an earlier call is answering this turn
+        return r.get("say")
+
     def shown(ctx):                            # the core keeps what they see; the desk tags are acted on below
+        m = _mind(ctx)
+        if m is not None:
+            raw["o"] = str(m).strip()
+            return raw["o"]
         raw["o"] = _finish(compose(ctx), lang)
         return _tags(raw["o"], tg, text, act=False)[0]
 
@@ -231,6 +259,12 @@ def reply(W, tg, name, username, lang, text, msg_id=None, recv_t=None):
             _log("conv turn error %r" % e)
             r = {"say": shown(None), "why": ""}
         if not r.get("say"):
+            _rm = raw.get("mind") or {}
+            if mind and _rm.get("ai_t"):           # his words stay in his thread, marked as not delivered
+                try:
+                    mind[1](_rm.get("cid"), _rm.get("ai_t"), r.get("why") or "newer message")
+                except Exception:
+                    pass
             _log("%s @%s | them: %s | (no reply from this call: %s)" % (tg, username, str(text)[:100], r.get("why")))
             return {"say": "", "note": None, "call": None, "why": r.get("why")}
     else:

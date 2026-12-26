@@ -489,3 +489,7 @@ live/robots/kino_conv.db
 live/robots/kino_conv.db-wal
 live/robots/kino_conv.db-shm
 live/robots/kino_conv.log
+live/robots/kino_outside.json
+live/robots/kino_outside.json.tmp
+live/robots/kino_outside.log
+live/robots/kino_outside_mind.off
