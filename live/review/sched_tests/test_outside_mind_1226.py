@@ -134,6 +134,12 @@ ok(calls[-1][3] == "tu1", "1d a linked member runs in their own thread (member u
 r = KCL.reply(W, "wa:15550001", "Wa", "", "en", "hi on whatsapp", msg_id="m-3", mind=mind)
 ok(calls[-1][0] == "whatsapp" and calls[-1][1] == "15550001", "1e WhatsApp the same way")
 
+warmed = []
+r = KCL.reply(W, "9100004", "Wm", "wm", "en", "warm me", msg_id="w-1",
+              mind=(fake_turn, mind[1], lambda ch, ident, mu: warmed.append((ch, ident, mu))))
+time.sleep(0.2)
+ok(warmed == [("telegram", "9100004", "")], "1j memory warmed for the thread when the message lands")
+
 # fallback: the mind cannot run -> the channel reply answers (never silence)
 r = KCL.reply(W, "9100002", "Fb", "fb", "en", "fallback please", msg_id="m-4",
               mind=(lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")), mind[1]))
@@ -227,6 +233,19 @@ for _f in ast.walk(_t):
         _st = {x.id for x in ast.walk(_f) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)}
         _called = {x.func.id for x in ast.walk(_f) if isinstance(x, ast.Call) and isinstance(x.func, ast.Name)}
         _bad += ["%s:%s" % (_f.name, n) for n in _st & _top & _called]
+_src = open(os.path.join(R, "..", "owl_app_server.py"), encoding="utf-8").read()
+_g = {"time": time}
+for _f in _t.body:
+    if isinstance(_f, ast.FunctionDef) and _f.name == "_outside_render":
+        exec(compile(ast.Module([_f], []), "srv", "exec"), _g)
+_R = _g["_outside_render"]
+ok(_R({"role": "ai", "text": "hello", "link": "https://x.test/a"}) == "hello\nhttps://x.test/a", "5b his words + a link")
+ok(_R({"role": "pay", "pay": {"what": "Website", "eur": 40, "url": "https://pay.test/i"}}) == "Website - 40.00 EUR: https://pay.test/i",
+   "5c a payment card = amount + link in words")
+ok(_R({"role": "card", "kind": "order", "text": "order card: x - waiting for his Confirm tap", "args": {"txt": "Buy 1"}}) ==
+   "[Buy 1]", "5d a card = its title; no 'tap' that cannot happen there")
+ok(_R({"role": "sys", "text": "internal"}) == "" and _R({"role": "pay", "pay": {}}) == "", "5e internal notes never shown")
+ok("Reminder set: call" in _R({"role": "remind", "what": "call", "at": 1798250000}), "5f a reminder in words")
 ok(not _bad, "5a no request handler rebinds a module helper it calls (UnboundLocalError on /kino_client): %s" % _bad)
 
 print("\n%s" % ("ALL OK" if not fails else "FAILED: %s" % fails))

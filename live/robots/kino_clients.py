@@ -135,6 +135,11 @@ def reply(W, tg, name, username, lang, text, msg_id=None, recv_t=None, mind=None
         d = _load(tg)
     key = ckey(tg)
     wa = str(tg).startswith("wa:")
+    if mind and len(mind) > 2 and not dup and KCV is not None and mind_on():
+        try:                                   # 2026-12-25 (speed): his memory is prepared during the burst wait
+            threading.Thread(target=mind[2], args=(_ch, _id, _known_member(key) or ""), daemon=True).start()
+        except Exception:
+            pass
     p = KS.find(key)
     if not dup:
         KS.prospect((p or {}).get("name") or name or username or key, key=key, lang=lang,

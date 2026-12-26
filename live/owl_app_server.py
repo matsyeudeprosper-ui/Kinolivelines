@@ -18961,6 +18961,11 @@ def chat_start(user, body):
         except Exception:
             pass
         return {"ok": True, "id": cid}
+    if not rid and not known and body.get("outside"):
+        # 2026-12-25 (speed, measured 58 s): someone who wrote on Telegram/WhatsApp/IG already started the talk - their message
+        # is the meeting, answered by the turn that follows; a separate hello turn first only made them wait
+        _chat_save(c)
+        return {"ok": True, "id": cid}
     if not rid and not known and str(body.get("app") or "") == "kinochat":
         # 2026-11-08 (owner: "not all users will be traders"): someone who came through the Kino Chat app meets Kino the person,
         # not the trading-robot builder - no trading unless THEY bring it up
@@ -24630,6 +24635,23 @@ def _one_turn_body(cid, user, c, event=None, notify=False, important=False):
             _tf0 = time.time()
             _ff, _mm1 = _one_facts(user, c), _pre[2]          # facts (trades, balance) always fresh; the heavy memory prepared
             _split = "pre/facts%.1f" % (time.time() - _tf0)
+        elif user.get("outside"):              # 2026-12-25 (outside speed): facts and memory are independent - side by side
+            _ts0 = time.time(); _mmb = {}
+
+            def _mm_build():
+                try:
+                    _mmb["v"] = _one_memory(user, c)
+                except Exception as _emm:
+                    _mmb["e"] = _emm
+            _mmt = threading.Thread(target=_mm_build, daemon=True)
+            _mmt.start()
+            _ff = _one_facts(user, c)
+            _ts1 = time.time()
+            _mmt.join(timeout=60)
+            if "e" in _mmb:
+                raise _mmb["e"]
+            _mm1 = _mmb.get("v") or ""
+            _split = "par/facts%.1f/mem%.1f" % (_ts1 - _ts0, time.time() - _ts0)
         else:                                  # 2026-11-03: each part timed (kino_timing.log "split=") to find the slow one
             _ts0 = time.time(); _ff = _one_facts(user, c)
             _ts1 = time.time(); _mm1 = _one_memory(user, c)
@@ -31050,7 +31072,7 @@ def outside_turn(channel, ident, name, lang, turn, member_uid=""):
         cid = _outside_cid(uid)
         if not cid or not os.path.exists(_chat_path(cid)):
             cid = chat_start(u, {"lang": "en" if not str(lang or "fr").startswith("fr") else "fr", "brain": "one",
-                                 "app": "kinochat"}).get("id")      # talks as a person, his deeds as in Kino Chat
+                                 "app": "kinochat", "outside": dict(u["outside"])}).get("id")      # talks as a person, his deeds as in Kino Chat
             if not cid:
                 return {"say": None, "why": "no thread"}
             _KOx.set_cid(uid, cid)
@@ -31058,6 +31080,13 @@ def outside_turn(channel, ident, name, lang, turn, member_uid=""):
     if not cid:
         return {"say": None, "why": "no thread"}
     lk = _OUT_LK.setdefault(cid, threading.Lock())
+    try:                                               # 2026-12-25 (speed): his slow-moving memory is prepared while the
+        _pre = _ONE_PRE.get(cid)                       # thread waits its turn, so the turn itself only builds what moves
+        if not _pre or time.time() - _pre[0] > 300:
+            threading.Thread(target=_one_prefetch, args=(u, cid), kwargs={"chain": False}, daemon=True).start()
+    except Exception:
+        pass
+    t_wait = time.time()
     with lk:                                           # one outside turn per thread at a time; the app's own turn too
         t_end = time.time() + 150
         while (_CHAT_Q.get(cid) or cid in _CHAT_B) and time.time() < t_end:
@@ -31075,19 +31104,106 @@ def outside_turn(channel, ident, name, lang, turn, member_uid=""):
         _chat_mut(cid, _add)
         n0 = len((_chat_load(u, cid) or {}).get("msgs") or [])
         _CHAT_Q[cid] = _CHAT_Q.get(cid, 0) + 1
+        _tq = time.time()
         _chat_quick(cid, u)                            # synchronous: the channel waits for the reply
         c = _chat_load(u, cid) or {}
-        new = [m for m in (c.get("msgs") or [])[n0:] if m.get("role") == "ai" and str(m.get("text") or "").strip()]
-        return {"say": "\n\n".join(m.get("text") or "" for m in new) or None, "cid": cid,
-                "ai_t": [m.get("t") for m in new]}
+        en = str(c.get("lang") or lang or "fr")[:2] != "fr"
+        new = [m for m in (c.get("msgs") or [])[n0:] if m.get("role") != "user"]
+        parts = [x for x in (_outside_render(m, en) for m in new) if x]
+        _outside_lat(channel, ident, cid, _tq, t_wait)
+        return {"say": "\n\n".join(parts) or None, "cid": cid,
+                "ai_t": [m.get("t") for m in new if m.get("role") == "ai"]}
+
+
+def _outside_render(m, en=True):
+    """2026-12-25 (coordinator pt 4): what a message of his turn reads as on a plain-text channel. Cards and buttons cannot be
+    tapped there: each becomes readable words (its title and what it says), a payment its amount and link, a reminder its
+    time; nothing that only the app can act on is presented as if it could be tapped."""
+    r = m.get("role")
+    tx = str(m.get("text") or "").strip()
+    if r == "ai":
+        extra = [str(m.get(k)) for k in ("link",) if isinstance(m.get(k), str) and m.get(k).startswith("http")]
+        return "\n".join([tx] + [x for x in extra if x not in tx]).strip()
+    if r == "pay":
+        p = m.get("pay") or {}
+        if not p.get("url"):
+            return ""
+        return ("%s - %s: %s" if en else "%s - %s : %s") % (p.get("what") or ("Payment" if en else "Paiement"),
+                                                            ("%.2f EUR" % float(p.get("eur") or 0)), p["url"])
+    if r == "remind":
+        try:
+            at = time.strftime("%d/%m %H:%M UTC", time.gmtime(int(m.get("at") or 0)))
+        except Exception:
+            at = ""
+        return (("Reminder set: %s (%s)" if en else "Rappel noté : %s (%s)") % (m.get("what") or "", at)).strip()
+    if r == "card":
+        a = m.get("args") or {}
+        title = str(a.get("title") or a.get("txt") or "").strip()
+        body = tx if not tx.startswith(("sharing card", "order card", "carte d")) else ""
+        if not (title or body):
+            return ""
+        return ("[%s]%s" % (title, (" " + body) if body else "")) if title else body
+    if r == "gig":
+        g = m.get("gig") or {}
+        return str(g.get("what") or g.get("title") or "").strip()
+    return ""
+
+
+def _outside_lat(channel, ident, cid, t_turn, t_wait):
+    """2026-12-25 (coordinator pt 2): the outside turn, stage by stage, into the conversation core's latency table (p50/p95 per
+    channel in kino_comreport): wait (thread busy), then the app turn's own marks (setup, context, brain, after-checks)"""
+    try:
+        import kino_conv as _KCVl
+        ck = _KCVl.ckey_of(channel, ident)
+        _KCVl.lat(channel, ck, "mind.wait", (t_turn - t_wait) * 1000)
+        _KCVl.lat(channel, ck, "mind.turn", (time.time() - t_turn) * 1000)
+        with open(STAGES_F, "rb") as f:
+            f.seek(0, 2); f.seek(max(0, f.tell() - 200000))
+            L = f.read().decode("utf-8", "replace").splitlines()
+        row = next((json.loads(x) for x in reversed(L[1:]) if ('"cid": "%s"' % cid) in x), None)
+        if not row or row.get("t", 0) < t_turn - 5:
+            return
+        mk = dict((k, v) for k, v in row.get("marks") or [])
+        seg = (("mind.setup", "start", "facts+memory"), ("mind.context", "facts+memory", "context ready"),
+               ("mind.brain", "context ready", "brain back"), ("mind.after", "brain back", "shown"))
+        for name, a, b in seg:
+            if a in mk and b in mk:
+                _KCVl.lat(channel, ck, name, max(0, mk[b] - mk[a]))
+    except Exception:
+        pass
+
+
+def outside_warm(channel, ident, member_uid=""):
+    """2026-12-25 (speed): a message just came in on an outside channel - prepare his slow-moving memory for that thread while
+    the burst wait runs (the turn then builds only what moves). Nothing is created here; an unknown thread is left alone."""
+    try:
+        import kino_outside as _KOw
+        if member_uid:
+            u = next((x for x in users() if x.get("id") == member_uid), None)
+            cid = u and (_person_main(member_uid) or _gig_cid(member_uid))
+        else:
+            o = _KOw._load().get(_KOw.ckey(channel, ident)) or {}
+            u = o.get("uid") and _KOw.user(o["uid"])
+            cid = o.get("cid")
+        _pre = _ONE_PRE.get(cid) if cid else None
+        if u and cid and os.path.exists(_chat_path(cid)) and (not _pre or time.time() - _pre[0] > 300):
+            _one_prefetch(u, cid, chain=False)
+    except Exception:
+        pass
 
 
 def outside_drop(cid, ai_t, why):
-    """the core dropped this reply (a newer message came while he wrote): it stays in his thread marked as not delivered"""
+    """the core dropped this reply (a newer message came while he wrote, and the next turn answers both): 2026-12-25 it is
+    SUPERSEDED, not a failed delivery - kept for the record under role "superseded" (no turn reads it as said to them), so his
+    thread holds only what they really saw"""
     if not cid or not ai_t:
         return
-    _chat_mut(cid, lambda cc: [m.__setitem__("undelivered", why or "newer message") for m in cc.get("msgs") or []
-                               if m.get("role") == "ai" and m.get("t") in ai_t])
+
+    def _sup(cc):
+        for m in cc.get("msgs") or []:
+            if m.get("role") == "ai" and m.get("t") in ai_t:
+                m["role"], m["was"], m["superseded"] = "superseded", "ai", why or "newer message"
+    _chat_mut(cid, _sup)
 
 
 def outside_hand_turn(agent, channel, ident, turn):
@@ -42638,7 +42754,7 @@ class H(BaseHTTPRequestHandler):
                 import kino_clients as _KCl
                 _r = _KCl.reply(_rc().W, _b.get("tg"), _b.get("name"), _b.get("username"), _b.get("lang"), _b.get("text") or "",
                                 msg_id=_b.get("msg_id"), recv_t=_b.get("recv_t") or time.time(),   # 12-26 one conversation core
-                                mind=(outside_turn, outside_drop))           # 12-26 the full one mind, as in the app
+                                mind=(outside_turn, outside_drop, outside_warm))           # 12-26 the full one mind, as in the app
             except Exception as _ex:
                 _r = {"say": "", "err": repr(_ex)[:200]}
             self._send(json.dumps(_r, ensure_ascii=False), "application/json")
