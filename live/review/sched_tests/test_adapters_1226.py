@@ -97,7 +97,7 @@ body = {}
 out = KD.read_ted(NOW, post=lambda u, b: body.update(b) or {"notices": [
     {"publication-number": "123-2026", "notice-title": {"eng": "Website redesign"}, "buyer-name": {"fra": ["Ville X"]},
      "buyer-country": ["FRA"], "publication-date": "2026-12-25+01:00", "deadline-receipt-tender-date-lot": []}]}, q="website")
-ok('FT~("website")' in body["query"] and "classification-cpv" not in body["query"] and out[0]["q"] == "website",
+ok('(FT~(website))' in body["query"] and "classification-cpv" not in body["query"] and out[0]["q"] == "website",
    "TED full-text query built safely; the lead remembers its search")
 x = dict(out[0])
 ok(SR.ingest_gate(x, R) == "" and x["research_only"] and x["contact"] is None, "a TED find is research only: no door")

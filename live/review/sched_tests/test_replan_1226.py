@@ -159,5 +159,12 @@ try:
 finally:
     KD.replan_partial = orig2
 
+# 10. TED keywords: every word one FT clause (any order); operators and syntax characters never reach the query
+seenb = {}
+KD.read_ted(NOW, post=lambda url, body: seenb.update(b=body) or {"notices": []}, q="création site OR internet/refonte")
+qq = seenb["b"]["query"]
+ok("(FT~(création) AND FT~(site) AND FT~(internet) AND FT~(refonte))" in qq and " OR " not in qq.split("AND (")[-1],
+   "TED: keywords ANDed, operator word and '/' dropped")
+
 print("%d checks, %d failed" % (N[0], len(fails)))
 print("ALL OK %d" % N[0] if not fails else "FAILED: " + "; ".join(fails))

@@ -201,7 +201,10 @@ def read_ted(now=None, post=None, q=""):
     now = now or time.time()
     since = time.strftime("%Y%m%d", time.gmtime(now - 3 * 86400))
     # 12-26 c: a plan search (q) looks in the notice text, any kind of work; without q, Kino's own service CPV codes
-    flt = ("FT~(\"%s\")" % q) if q else ("classification-cpv IN (%s)" % " ".join(TED_CPV))
+    # 12-26 d: every keyword must appear (one FT clause each, any order) - an exact phrase found almost nothing live
+    ws = [w for w in ("".join(c if (c.isalnum() or c in "-'") else " " for c in q).split()) if w.upper() not in
+          ("AND", "OR", "NOT")][:6] if q else []
+    flt = ("(%s)" % " AND ".join("FT~(%s)" % w for w in ws)) if ws else ("classification-cpv IN (%s)" % " ".join(TED_CPV))
     body = {"query": "notice-type IN (cn-standard cn-social) AND publication-date>=%s AND %s" % (since, flt), "fields": ["publication-number", "notice-title", "buyer-name", "buyer-country",
                                               "publication-date", "deadline-receipt-tender-date-lot", "classification-cpv",
                                               "notice-type"],

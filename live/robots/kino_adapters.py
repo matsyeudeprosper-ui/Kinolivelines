@@ -58,10 +58,10 @@ ADAPTERS = {
                  "markets": "*", "categories": "*", "freshness": "posts from minutes to days old", "per_round": 48,
                  "cost": "free, anonymous public timeline"},
     "ted": {"kind": "query", "validate": _v_ted,
-            "schema": {"q": "1-6 keywords found in a tender notice's text (any EU language)", "lang": "language code",
+            "schema": {"q": "1-3 keywords that all appear in a tender notice's text (any EU language)", "lang": "language code",
                        "market": "ISO country of the buyer"},
-            "hint": "keywords (1-6 words, any EU language) that appear in public contract notices for the work you look "
-                    "for - EU public bodies buying services",
+            "hint": "1-3 distinctive keywords (any EU language) that ALL appear in a public contract notice for the work "
+                    "you look for - EU public bodies buying services; more words find fewer notices",
             "markets": "EU/EEA public buyers", "categories": "services and supplies public bodies buy",
             "freshness": "contract notices published in the last 3 days, still open", "per_round": 4,
             "cost": "free, anonymous TED Search API v3; own bound 4 searches a round",
