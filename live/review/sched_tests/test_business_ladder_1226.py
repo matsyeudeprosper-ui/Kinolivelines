@@ -65,6 +65,10 @@ ok(d.get("_new_cats") == ["boat varnishing"], "genuine unknown kind -> one new c
 ok(d["catvocab"]["boat varnishing"]["origin"] == "evidence", "new category origin = evidence (not the plan's own)")
 ok(list(d.get("pending_cats") or {}) == ["boat varnishing"] and d["pending_cats"]["boat varnishing"]["market"] == "FR",
    "new category waits for its own searches (pending_cats, with market)")
+KD._cstats_add(d, {}, {"t1": {"klass": "confirmed_warm", "category": "road works", "plan_cat": "logo design", "where": "ted",
+                              "market": "RO"}}, NOW)
+ok("road works" in d["catvocab"] and "road works" not in d["pending_cats"],
+   "a public-tender notice teaches the vocabulary but pulls no searches / scout")
 ok("crypto pump" not in d["catvocab"] and "crypto pump" not in (d.get("pending_cats") or {}), "a reject never makes a category")
 
 # 2. its own searches: partial replan, nothing replaced, cat carried, pending spent, event logged
@@ -136,8 +140,10 @@ ok(done2 == [], "not scouted again at once (RESCOUT rule)")
 dd = read()
 dd["catvocab"]["boat varnishing"]["first"] = NOW
 CL = KR.category_learning(dd, NOW + 200, gap=G)
-row = (CL["cases"] or [{}])[0]
-ok(CL["new_categories"] == 1 and row.get("category") == "boat varnishing", "report: 1 new category (plan's own left out)")
+row = next((r for r in CL["cases"] if r["category"] == "boat varnishing"), {})
+tr = next((r for r in CL["cases"] if r["category"] == "road works"), {})
+ok(CL["new_categories"] == 2 and CL["acted_on"] == 1 and row.get("acted_on") and tr.get("acted_on") is False
+   and tr.get("why_not"), "report: 2 new categories, 1 acted on, the tender one says why not (plan's own left out)")
 ok(row.get("searches_in_plan") == 3 and row.get("searches_added") and row.get("provider_scout") == {k: "scouted"},
    "report: its own searches + scout state shown: %s" % row)
 
@@ -180,7 +186,7 @@ ok(bz["customer_conversations"]["in_conversation"] == 1 and bz["quotes_negotiati
    "conversations + quotes from the funnel")
 ok(set(bz["actionable_sources"]["read_only"]) >= {"ted"} and "ted" not in bz["actionable_sources"]["public"],
    "TED is read-only, never an actionable contact source")
-ok(B["first_contact"]["contactable_found"] == 3 and B["category_learning"]["new_categories"] == 1, "both new blocks in build")
+ok(B["first_contact"]["contactable_found"] == 3 and B["category_learning"]["acted_on"] == 1, "both new blocks in build")
 B0 = KR.build(NOW, match={"profiles": {}, "matches": {}}, leads={}, opps={}, book={}, lines=[], whop=({}, {}, 0, set()),
               promo={"services": {}, "paid": []}, people={}, search={}, ops={}, cstats={}, acq={}, conv={})
 ok(B0["category_learning"]["new_categories"] == 0 and B0["business"]["providers_agreed"]["total"] == 0,

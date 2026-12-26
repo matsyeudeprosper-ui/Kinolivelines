@@ -1959,11 +1959,15 @@ def _cstats_add(d, cells, recs, now):
             c = HM.learn(V, rec, plan_q.get(rec.get("qid") or "") or rec.get("q") or "", now)   # genuine vs reject apart
             if c and not had:
                 d.setdefault("_new_cats", []).append(c)                 # only a GENUINE request makes one (learn)
-                if (V.get(c) or {}).get("origin") == "evidence":
+                src = str(rec.get("where") or rec.get("source") or "?")[:40]
+                if (V.get(c) or {}).get("origin") == "evidence" and \
+                        (AD.ADAPTERS.get(src) or {}).get("alloc") != "research_value":
+                    # a public-tender notice (TED: research value only, a buyer by definition) teaches the vocabulary
+                    # but never pulls searches / provider scouts away from people Kino could serve
                     # 12-26 (owner: prove category learning): a kind of work outside the known ones -> its own searches
                     # (partial replan, new_category) and a provider scout (kino_gapscout.learned)
                     d.setdefault("pending_cats", {})[c] = {
-                        "t": now, "source": str(rec.get("where") or rec.get("source") or "?")[:40],
+                        "t": now, "source": src,
                         "market": str(rec.get("market") or "")[:3], "lang": str(rec.get("lang") or "")[:5],
                         "sub": HM.norm(rec.get("subcategory")), "service": str(rec.get("service") or "")[:120]}
             elif not c and not had and HM.norm(rec.get("category")) != "?":

@@ -815,14 +815,22 @@ def category_learning(d, now, days=DAYS, gap=None):
         sc = {k: (g.get("state") or ("scouted" if g.get("scouts") else "open")) for k, g in gap.items()
               if k.split("|", 1)[0] == c}
         e = ev.get("new_category|" + c) or {}
-        out.append({"category": c, "first": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(float(v["first"]))),
+        try:
+            import kino_adapters as AD
+            tender = bool(v.get("sources")) and all((AD.ADAPTERS.get(x) or {}).get("alloc") == "research_value"
+                                                    for x in v.get("sources") or {})
+        except Exception:
+            tender = False
+        out.append({"category": c, "acted_on": not tender,
+                    **({"why_not": "seen only in public-tender notices: teaches the vocabulary, no searches / scout"}
+                       if tender else {}), "first": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(float(v["first"]))),
                     "genuine_requests": int(v.get("requests") or 0), "qualified": int(v.get("qualified") or 0),
                     "searches_in_plan": len(sq), "searches_added": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(
                         float(e["t"]))) if e.get("t") else None,
                     "waiting_for_searches": c in ((d or {}).get("pending_cats") or {}),
                     "provider_scout": sc or "not yet (scouted when matching finds nobody fits)"})
     out.sort(key=lambda r: r["first"], reverse=True)
-    return {"new_categories": len(out), "cases": out[:20],
+    return {"new_categories": len(out), "acted_on": sum(1 for r in out if r["acted_on"]), "cases": out[:20],
             "means": "a kind of work first seen in a genuine request (not a reject, not the plan's own label) -> its own "
                      "searches (partial replan) and a provider scout. 0 = no genuine request outside known kinds yet."}
 
