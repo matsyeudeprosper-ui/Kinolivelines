@@ -174,6 +174,15 @@ ok(not KD._door_ok({"qualified": True, "where": "web", "url": "https://x.test/1"
    "pt1: an address on an unknown-permission source is not contactable")
 ok(not KD._door_ok(dict(q, channel="email", contact="a@b.test", reach={"off_board_ok": False})),
    "pt1: off the platform where that was read as forbidden: not contactable")
+# Dot 20111b pt 1: unknown is not yes - only an explicit True for this request opens an off-platform door
+qe = dict(q, channel="email", contact="a@b.test")
+ok(not KD._door_ok(dict(qe, reach={"off_board_ok": None})), "20111b: off_board_ok null -> not contactable")
+ok(not KD._door_ok(qe) and not KD._door_ok(dict(qe, reach={})), "20111b: off_board_ok missing -> not contactable")
+ok(not KD._door_ok(dict(qe, reach={"off_board_ok": "yes"})) and not KD._door_ok(dict(qe, reach={"off_board_ok": 1})),
+   "20111b: an ambiguous reading ('yes', 1) -> not contactable")
+_ob = SR.allowed("bluesky", "off_platform_contact")[0]
+ok(KD._door_ok(dict(qe, reach={"off_board_ok": True})) == _ob,
+   "20111b: explicit True opens it only where the register also permits off-platform contact (%s)" % _ob)
 V = {}
 HM.learn(V, {"category": "Drone Survey", "klass": "rejected_advice"}, "drone", NOW)
 ok("drone survey" not in V, "pt2: a reject never creates a category")
@@ -216,6 +225,42 @@ ok(SR.note_seed_evidence("freelancer", "blocked", "platform said no", "ref") and
 ok(not SR.note_seed_evidence("freelancer", "live", "x", "ref") and SR.load()["freelancer"]["status"] == "blocked",
    "evidence can never open a seed source")
 ok(not SR.discover("t-lbc", {"domains": ["leboncoin.fr"], "reported": {"reading": "yes"}}), "owner block still refuses")
+
+# Dot 20111b pt 3: revalidation - overdue evidence fails closed, candidates rechecked before any activation
+T26 = time.mktime(time.strptime("2027-01-26", "%Y-%m-%d")) - time.timezone + 3600
+ok(not SR.overdue(SR.load()["bluesky"], NOW) and SR.overdue(SR.load()["bluesky"], T26),
+   "recheck date passed -> overdue (the due day itself still valid)")
+ok(SR.overdue({"recheck": ""}, NOW) and SR.overdue({"recheck": "garbled"}, NOW) and not SR.overdue({"recheck": "never"}, NOW),
+   "no / unreadable recheck date -> overdue; 'never' only for sources off for good")
+_save_seed = SR.SEED["mastodon"]["recheck"]
+SR.SEED["mastodon"]["recheck"] = "2026-01-01"
+ok(SR.allowed("mastodon", "discover_read")[0] is False and "overdue" in SR.allowed("mastodon", "discover_read")[1],
+   "an overdue source refuses every operation, before any worker ran")
+due = SR.revalidate(NOW)
+ok(any(x["id"] == "mastodon" for x in due) and SR.load()["mastodon"]["status"] == "evidence_review",
+   "revalidate: overdue source held at evidence_review + queued")
+ok(any(x["id"] == "t-open-data" for x in due), "revalidate: every scout candidate is queued for a recheck first")
+ok("mastodon" in SR._store(None)["recheck_queue"] and "recheck_queue" in SR.metrics(now=NOW), "the queue is in the report")
+ok(not any(x["id"] in ("leboncoin", "freelancer") for x in due), "blocked / owner-blocked sources are not queued")
+SR.SEED["mastodon"]["recheck"] = _save_seed
+SR.revalidate(NOW)
+ok(SR.load()["mastodon"]["status"] != "evidence_review" and "mastodon" not in SR._store(None)["recheck_queue"],
+   "a reviewed new date in code restores it and clears the queue")
+ok(SR.consent("t-partner2", "synthetic partner", "msg-x", ["discover_read"], now=NOW) and
+   SR.load()["t-partner2"]["recheck"] and not SR.overdue(SR.load()["t-partner2"], NOW),
+   "a consenting partner gets a recheck date")
+ok(open(SR.LOG, encoding="utf-8").read().count("RECHECK DUE") >= 1 and SR.LOG.startswith(TMP), "recheck logged to temp log")
+
+# Dot 20111b pt 2: a category seen only in rejects is reported as such, never as a learned genuine request
+d2 = {"plan": {"q": []}}
+KD._cstats_add(d2, {}, {"u1": {"klass": "rejected", "category": "brand new thing", "where": "bluesky"}}, NOW)
+ok(not d2.get("_new_cats") and d2.get("_reject_cats") == ["brand new thing"] and "brand new thing" not in d2["catvocab"],
+   "20111b: reject-only category -> 'seen only in rejects', not learned")
+KD._cstats_add(d2, {}, {"u2": {"klass": "confirmed_buyer", "category": "brand new thing", "where": "bluesky",
+                               "ctx": {"genuine_buyer": True}}}, NOW)
+ok(d2.get("_new_cats") == ["brand new thing"], "20111b: the first genuine request makes it a new category")
+line = HM.coverage_line({"coverage": {"new_cats": ["a"], "reject_cats": ["b"]}})
+ok("new categories (genuine requests) a" in line and "seen only in rejects b" in line, "COVERAGE labels genuine vs rejects")
 
 print("\n%d checks, %d failed" % (N[0], len(fails)))
 sys.exit(1 if fails else 0)

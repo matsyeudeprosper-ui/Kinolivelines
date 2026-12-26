@@ -232,7 +232,7 @@ def load(path=None):
     for sid, rt in (st.get("records") or {}).items():
         base = out.get(sid) or copy.deepcopy(UNREGISTERED)
         for k in ("status", "reason", "failures", "fail_kinds", "last_ok", "last_fail", "revoked", "status_before",
-                  "changed"):
+                  "changed", "recheck_due_since", "recheck_before"):
             if k in rt:
                 base[k] = rt[k]
         if sid not in SEED and rt.get("permissions"):
@@ -242,6 +242,7 @@ def load(path=None):
             # 12-26: a consenting partner (overflow / referral): what it allowed IN WRITING, nothing more (consent())
             pa = rt["partner"]
             base.update(access="partner_intake", wired=True, domains=list(pa.get("domains") or []),
+                        recheck=pa.get("recheck") or "",
                         markets=list(pa.get("markets") or []), categories=list(pa.get("categories") or []),
                         contact_route=pa.get("contact_route") or "", evidence=list(pa.get("evidence") or []))
             base["permissions"] = _p(**{k: v for k, v in (pa.get("permissions") or {}).items() if k in PERMS})
@@ -326,10 +327,80 @@ def allowed(sid, op, regs=None):
     st = r.get("status")
     if st in ("blocked", "suspended"):
         return False, "%s is %s: %s" % (sid, st, str(r.get("reason") or "")[:120])
+    if overdue(r):
+        return False, "%s: evidence recheck overdue (was due %s) - nothing allowed until re-checked" % (
+            sid, r.get("recheck") or "never set")
     v = (r.get("permissions") or {}).get(op, "unknown")
     if v != "yes":
         return False, "%s: permission '%s' is %s" % (sid, op, v)
     return True, ""
+
+
+RECHECK_PARTNER_D = 90
+RECHECK_SCOUT_D = 0          # a scout's candidate: its terms are re-checked before anything could activate it
+
+
+def overdue(r, now=None):
+    """12-26 (Dot 20111b, revalidation): a source whose evidence recheck date has passed - or that never had one - may do
+    nothing (fail closed). 'never' is only for sources that are off for good (owner / platform blocks)."""
+    rc = str((r or {}).get("recheck") or "").strip()
+    if rc == "never":
+        return False
+    if not rc:
+        return True
+    try:
+        due = time.mktime(time.strptime(rc[:10], "%Y-%m-%d")) - time.timezone
+    except Exception:
+        return True
+    return (now or time.time()) >= due + 86400                 # the whole due day still counts as valid
+
+
+def revalidate(now=None, path=None, regs=None):
+    """the revalidation worker (called each hunt round, local and cheap): every source past its recheck date is held at
+    evidence_review with the reason, and every scout candidate is queued for a recheck BEFORE it could ever be
+    activated. -> the recheck queue [{id, why, since}] (also kept in the store, shown in the report). Nothing here
+    re-opens a source: a recheck is done by a person / reviewed code that moves the SEED date."""
+    now = now or time.time()
+    regs = regs if regs is not None else load(path)
+    due = []
+    for sid, r in regs.items():
+        if r.get("owner_block") or r.get("status") in ("blocked", "suspended"):
+            continue
+        if overdue(r, now):
+            due.append({"id": sid, "why": "recheck date %s passed" % (r.get("recheck") or "never set")
+                        if r.get("recheck") else "no recheck date", "status": r.get("status")})
+    st = _store(path)
+    for sid in (st.get("candidates") or {}):
+        if sid in regs and not regs[sid].get("owner_block") and regs[sid].get("status") != "blocked" \
+                and not any(x["id"] == sid for x in due):
+            due.append({"id": sid, "why": "scout candidate - terms to re-check before any activation",
+                        "status": regs[sid].get("status")})
+    fresh = []
+
+    def f(d):
+        q = d.setdefault("recheck_queue", {})
+        for x in due:
+            if x["id"] not in q:
+                fresh.append(x["id"])
+            q.setdefault(x["id"], {"since": now, "why": x["why"]})["why"] = x["why"]
+            rt = d["records"].setdefault(x["id"], {})
+            if x["id"] in SEED and regs[x["id"]].get("status") in READ_OK + ("permission_needed",) \
+                    and not rt.get("recheck_due_since"):
+                rt.update(recheck_due_since=now, recheck_before=regs[x["id"]].get("status"), status="evidence_review",
+                          reason="recheck overdue: " + x["why"], changed=now)
+        for k in [k for k in q if not any(x["id"] == k for x in due)]:
+            q.pop(k, None)                                     # re-checked (new SEED date) or blocked since
+        for k, rt in d["records"].items():
+            if rt.get("recheck_due_since") and not any(x["id"] == k for x in due):
+                if rt.get("status") == "evidence_review":    # the reviewed new date is in code: back to where it was
+                    rt.update(status=rt.get("recheck_before") or "evidence_review",
+                              reason="re-checked: evidence date moved in reviewed code", changed=now)
+                rt.pop("recheck_due_since", None)
+                rt.pop("recheck_before", None)
+    _mut(f, path)
+    for sid in fresh:
+        _log("RECHECK DUE %s" % sid)
+    return due
 
 
 def may_read(sid, regs=None):
@@ -534,6 +605,7 @@ def consent(sid, by, evidence_ref, granted, scope=None, now=None, path=None):
                   partner={"by": str(by)[:60], "permissions": perms, "domains": list(scope.get("domains") or []),
                            "markets": list(scope.get("markets") or []), "categories": list(scope.get("categories") or []),
                            "contact_route": str(scope.get("contact_route") or "")[:40],
+                           "recheck": time.strftime("%Y-%m-%d", time.gmtime(now + RECHECK_PARTNER_D * 86400)),
                            "evidence": [_ev("consent-" + sid, "", time.strftime("%Y-%m-%d", time.gmtime(now)),
                                             "written agreement: " + str(evidence_ref)[:160])]})
         rt.pop("revoked", None)
@@ -634,6 +706,7 @@ def metrics(cstats=None, leads=None, match=None, opps=None, now=None, regs=None,
     for sid, r in regs.items():
         pipe[r.get("status")] = pipe.get(r.get("status"), 0) + 1
     return {"by_source": S, "discovery_pipeline": pipe,
+            "recheck_queue": dict(_store().get("recheck_queue") or {}),
             "registry": {sid: {"status": r.get("status"), "access": r.get("access"), "reason": r.get("reason"),
                                "evidence": [e.get("id") for e in r.get("evidence") or []], "recheck": r.get("recheck"),
                                "permissions": r.get("permissions")} for sid, r in regs.items()},

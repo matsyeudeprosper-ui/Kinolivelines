@@ -1287,6 +1287,11 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         reserve = chosen[w1:] + reserve                    # wave 2 draws from here (the rest of the round's budget)
         pivot_k = len(chosen) - w1
         readers = [_reader(it, tok) for it in chosen[:w1]]
+        if store is None:                                  # 12-26: revalidation worker - overdue evidence fails closed
+            try:
+                SR.revalidate(now)
+            except Exception as e:
+                _log("RECHECK failed (sources stay as they are, overdue ones still refuse): %s" % str(e)[:120])
         _regs = SR.load()
         if SR.may_read("n8n", _regs)[0]:
             readers.append((read_n8n, {"platform": "n8n", "lang": "", "q": "n8n jobs"}))
@@ -1616,6 +1621,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         d["leads"] = {u: r for u, r in d["leads"].items() if r.get("qualified") or r.get("radar_by") or now - float(r.get("found") or now) < SEEN_KEEP_S}
         _cstats_add(d, cells, recs, now)
         R["new_cats"] = d.pop("_new_cats", [])
+        R["reject_cats"] = sorted(set(d.pop("_reject_cats", [])))
         _cover(R, cells)
         d["rounds"] = (d["rounds"] + [R])[-800:]
     _mut(f, store)
@@ -1644,7 +1650,9 @@ def _blocked(p):
 
 def _door_ok(rec):
     """12-26 (Dot fb2656 pt 1): contactable = qualified AND a route the source register permits for THIS channel AND,
-    off the platform, nothing read as forbidding it (off_board_ok not False). Mere presence of an address is not enough."""
+    off the platform, nothing read as forbidding it (off_board_ok not False). Mere presence of an address is not enough.
+    12-26 (Dot 20111b): off the platform only an EXPLICIT yes for this request counts (off_board_ok is True); a missing,
+    null or ambiguous reading is not a permission."""
     ch = rec.get("channel") or ""
     if not rec.get("qualified") or rec.get("research_only") or not (ch or rec.get("contact")):
         return False
@@ -1655,7 +1663,7 @@ def _door_ok(rec):
         return False
     if ch in SR.NATIVE:
         return True
-    return bool(rec.get("contact")) and (rec.get("reach") or {}).get("off_board_ok") is not False
+    return bool(rec.get("contact")) and (rec.get("reach") or {}).get("off_board_ok") is True
 
 
 def _refusal():
@@ -1687,7 +1695,7 @@ def _cover(R, cells):
                      "markets": sorted(set(k.split("|")[2] for k in cells)), "pivot": R.get("pivot", 0),
                      "pivot_from": R.get("pivot_from", []), "skips": sk, "read_held": R.get("read_held", 0),
                      "causes": dict(causes, **({"thin_reserve": 1} if R.get("thin_reserve") else {})),
-                     "new_cats": R.get("new_cats", []), "thin_reserve": R.get("thin_reserve"),
+                     "new_cats": R.get("new_cats", []), "reject_cats": R.get("reject_cats", []), "thin_reserve": R.get("thin_reserve"),
                      "pivot_avoided": R.get("pivot_avoided") or {}, "pivot_skipped": R.get("pivot_skipped", 0),
                      "cells": {k: dict({x: c.get(x) for x in ("attempts", "hits", "fresh")},
                                        diag=HM.diagnose(c)) for k, c in list(cells.items())[:80]}}
@@ -1703,7 +1711,9 @@ def _cstats_add(d, cells, recs, now):
             had = HM.norm(rec.get("category")) in V
             c = HM.learn(V, rec, plan_q.get(rec.get("qid") or "") or rec.get("q") or "", now)   # genuine vs reject apart
             if c and not had:
-                d.setdefault("_new_cats", []).append(c)
+                d.setdefault("_new_cats", []).append(c)                 # only a GENUINE request makes one (learn)
+            elif not c and not had and HM.norm(rec.get("category")) != "?":
+                d.setdefault("_reject_cats", []).append(HM.norm(rec.get("category")))   # 12-26 Dot: shown as rejects
         ck = rec.get("cell") or HM.cell("?", rec.get("where"), "?")
         cc = cells.get(ck)
         if cc is not None:

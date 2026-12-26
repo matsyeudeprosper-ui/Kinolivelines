@@ -350,9 +350,11 @@ def vocab_lines(vocab, n=25):
 def coverage_line(R):
     cv = R.get("coverage") or {}
     return ("COVERAGE %d categories, %d sources, %d markets searched | pivot %d searches (from: %s) | skips %s | read cap held %d"
-            " | zero-stage causes %s | new categories %s | avoided units %s | thin reserve %s"
+            " | zero-stage causes %s | new categories (genuine requests) %s | seen only in rejects %s | avoided units %s"
+            " | thin reserve %s"
             % (len(cv.get("cats") or []), len(cv.get("sources") or []), len(cv.get("markets") or []),
                int(cv.get("pivot", 0)), ",".join(cv.get("pivot_from") or []) or "-",
                {k: v for k, v in (cv.get("skips") or {}).items() if v} or "{}", int(cv.get("read_held", 0)),
-               cv.get("causes") or "{}", ",".join(cv.get("new_cats") or []) or "-", cv.get("pivot_avoided") or "-",
+               cv.get("causes") or "{}", ",".join(cv.get("new_cats") or []) or "-",
+               ",".join(cv.get("reject_cats") or []) or "-", cv.get("pivot_avoided") or "-",
                cv.get("thin_reserve") or "-"))
