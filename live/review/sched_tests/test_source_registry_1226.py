@@ -200,5 +200,22 @@ ok(len(more) == 2 and all(HM.source_key(x) != "mastodon/a.social" for x in more)
 # --- live logs untouched
 ok(all(_m.LOG.startswith(TMP) for _m in (SR, KD, HM, KM, CF) if hasattr(_m, "LOG")) and SR.STORE.startswith(TMP)
    and os.path.exists(SR.LOG), "every log and store written was a temp one")
+# 12-26 Muse candidates: reported terms are kept as evidence, nothing opens
+SR.discover("t-open-data", {"domains": ["opendata.example"], "reported": {"reading": "yes", "commercial_reuse": "yes",
+            "contact": "no"}, "status": "live"})
+r = SR.load()["t-open-data"]
+ok(r["status"] == "discovered" and SR.may_read("t-open-data")[0] is False, "scout 'yes' + asked live -> discovered, unread")
+ok(all(v == "unknown" for v in r["permissions"].values()), "reported terms never become permissions")
+SR.discover("t-forum", {"reported": {"reading": "yes", "commercial_reuse": "no"}})
+ok(SR.load()["t-forum"]["status"] == "permission_needed", "commercial reuse no -> permission_needed")
+SR.discover("t-noai", {"reported": {"ai_agent_use": "no"}})
+ok(SR.load()["t-noai"]["status"] == "blocked", "AI use no -> blocked")
+ok(SR._store(None)["candidates"]["t-forum"]["reported"]["retain_commercial"] == "no", "reported ops kept under register names")
+ok(SR.note_seed_evidence("freelancer", "blocked", "platform said no", "ref") and SR.load()["freelancer"]["status"] == "blocked",
+   "new evidence can make a seed source stricter")
+ok(not SR.note_seed_evidence("freelancer", "live", "x", "ref") and SR.load()["freelancer"]["status"] == "blocked",
+   "evidence can never open a seed source")
+ok(not SR.discover("t-lbc", {"domains": ["leboncoin.fr"], "reported": {"reading": "yes"}}), "owner block still refuses")
+
 print("\n%d checks, %d failed" % (N[0], len(fails)))
 sys.exit(1 if fails else 0)

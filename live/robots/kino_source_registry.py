@@ -470,13 +470,48 @@ def discover(sid, facts, now=None, path=None):
     if _owner_blocked_rec(sid, probe) or sid in SEED:
         return False
 
+    facts = facts or {}
+    # 12-26: a scout may say what the terms seem to allow (reported) and suggest a holding status. Both are KEPT as
+    # evidence to review; neither opens anything: permissions stay unknown (= off) and the status can only be one of
+    # the not-in-use states. A reported "no" on reading, commercial reuse or AI use is reason enough to hold it blocked.
+    rep = {}
+    for k, v in (facts.get("reported") or {}).items():
+        k = SCOUT_OPS.get(k, k)
+        if k in PERMS and v in ("yes", "no", "unknown"):
+            rep[k] = v
+    st = facts.get("status") if facts.get("status") in HOLD_STATES else "discovered"
+    if any(rep.get(k) == "no" for k in ("discover_read", "retain_commercial", "ai_agent_use")) and st != "blocked":
+        st = "permission_needed" if rep.get("discover_read") != "no" and rep.get("ai_agent_use") != "no" else "blocked"
+
     def f(d):
         c = d["records"].setdefault(sid, {})
-        c.update(status=c.get("status") or "discovered", reason=str((facts or {}).get("why") or "found by a scout")[:200],
+        c.update(status=st, reason=str(facts.get("why") or "found by a scout")[:200],
                  changed=c.get("changed") or now, permissions={})
-        d.setdefault("candidates", {})[sid] = {k: (facts or {}).get(k) for k in ("domains", "markets", "categories",
-                                                                                 "access", "evidence_urls", "by")}
+        d.setdefault("candidates", {})[sid] = dict({k: facts.get(k) for k in ("domains", "markets", "categories",
+                                                                              "access", "evidence_urls", "by",
+                                                                              "checked_at", "notes")},
+                                                   reported=rep)
     _mut(f, path)
+    return True
+
+
+SCOUT_OPS = {"reading": "discover_read", "commercial_reuse": "retain_commercial", "contact": "contact_method",
+             "ai_agent_use": "ai_agent_use", "fees": "fees"}
+HOLD_STATES = ("discovered", "evidence_review", "permission_needed", "blocked")
+
+
+def note_seed_evidence(sid, status, why, ref, now=None, path=None):
+    """new outside evidence about a SEED source (e.g. a platform's 'no'): it can only make it stricter
+    (permission_needed / blocked / suspended), never open it. ref = where the evidence is kept."""
+    if sid not in SEED or status not in ("permission_needed", "blocked", "suspended"):
+        return False
+    now = now or time.time()
+
+    def f(d):
+        d["records"].setdefault(sid, {}).update(status=status, reason=(str(why)[:160] + " [" + str(ref)[:60] + "]"),
+                                                changed=now)
+    _mut(f, path)
+    _log("EVIDENCE %s -> %s: %s" % (sid, status, str(why)[:160]))
     return True
 
 
@@ -657,7 +692,7 @@ def send_scouts(cells, call=None, to=("muse", "dot")):
             " - source permission rules, partner intake, Leboncoin/AlloVoisins blocked everywhere. Report candidates in "
             "Bridge radar/source-candidates-<you>.json (fields: id, url, access, terms_url, checked_at, per-operation "
             "yes/no/unknown, cell); Kino's registry takes them in as 'discovered' and nothing is used until reviewed.")
-    mid = "claude-%s-source-scout-cells" % time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    mid = "claude-%s-source-scout-cells-%s" % (time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()), "-".join(to))   # one id per batch
     try:
         r = call("POST", "/messages", {"id": mid, "to": list(to), "type": "research_request",
                                        "subject": "Source scouting cells (bounded)", "body": body})
