@@ -15,9 +15,11 @@ import kino_dedupe as DD          # noqa: E402
 import kino_counterex as CX       # noqa: E402
 import kino_gapscout as GS        # noqa: E402
 import kino_spend_guard as SG     # noqa: E402
+import kino_source_registry as SR  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix="acq_p3_")
-for _m in (KD, HM, CR, DD, CX, GS, SG):
+SR.STORE = os.path.join(TMP, "sr.json")              # the seed registry only - never the live store
+for _m in (KD, HM, CR, DD, CX, GS, SG, SR):
     if hasattr(_m, "LOG"):
         _m.LOG = os.path.join(TMP, _m.__name__ + ".log")
 for _m in (DD, CX, GS):
@@ -114,14 +116,13 @@ ok(R3["copies"] == 0 and len(KD._j(S3)["leads"]) == 2, "short identical texts fr
 rd = DD.Round(os.path.join(TMP, "dd4.json"), NOW)
 a = post(20)
 ok(rd.dup_of(a) is None, "first copy is not a duplicate")
-b = post(21, where="facebook_groups", url="https://www.facebook.com/groups/1/posts/12345678")
-b["where"] = "facebook_groups"
-ok(rd.dup_of(b) == a["url"], "a Facebook-group copy of the same text -> its first copy")
+b = post(21, where="n8n", url="https://community.n8n.io/t/syn/12345678", src="n8n")
+ok(rd.dup_of(b) == a["url"], "a forum copy of the same text -> its first copy")
 pv = rd.commit({a["url"]: a})
 ok(pv[a["url"]][-1]["restricted"] is True and pv[a["url"]][0]["restricted"] is False,
-   "a registry-only source's copy is marked restricted in the provenance")
+   "a research-only source's copy is marked restricted in the provenance (registry rule)")
 sm = DD.summary(os.path.join(TMP, "dd4.json"), NOW)
-ok(sm["leads_with_copies"] == 1 and sm["leads_with_restricted_provenance"] == 1 and "bluesky+facebook_groups" in sm["source_overlap"],
+ok(sm["leads_with_copies"] == 1 and sm["leads_with_restricted_provenance"] == 1 and "bluesky+n8n" in sm["source_overlap"],
    "dedupe summary: copies, overlap pair, restricted provenance (counts only)")
 ok(DD.keys({"text": "x " * 3}) == set(), "no keys from an empty post")
 

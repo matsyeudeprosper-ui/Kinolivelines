@@ -13,6 +13,7 @@ import kino_agenda as KA          # noqa: E402
 T = tempfile.mkdtemp(prefix="demandtest_")
 STORE = os.path.join(T, "kino_demand.json")
 KD.LOG = os.path.join(T, "kino_demand.log")     # never the live log
+SG.STATE = os.path.join(T, "spend_guard.json")  # 12-26: SG.cfg() built a default-path spend state (live store when run live)
 KD.SR.STORE, KD.SR.LOG = os.path.join(T, "sr.json"), os.path.join(T, "sr.log")   # 12-26: never the live source register
 NOW = 1_900_000_000.0
 ok = fail = 0

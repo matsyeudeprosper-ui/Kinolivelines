@@ -76,12 +76,12 @@ def keys(p):
     return out
 
 
-def _restricted(where):
-    """a source whose operations are not all open (blocked or registry-only) - its copy's provenance says so"""
+def _restricted(p):
+    """the copy's source may not become a contact (registry: read-only, permission not a written yes, revoked, owner block)
+    - its provenance says so, and the lead keeps the stricter rule. Unknown / error -> restricted (fail closed)."""
     try:
-        import kino_hunt_mix as HM
-        s = HM.SOURCES.get(str(where or "").lower()) or {}
-        return bool(s.get("blocked")) or (bool(s) and not s.get("wired"))
+        import kino_source_registry as SR
+        return bool(SR.contact_block(dict(p, research_only=None)) or SR.stopped(p))
     except Exception:
         return True
 
@@ -89,7 +89,7 @@ def _restricted(where):
 def prov_of(p, now):
     return {"url": str(p.get("url") or "")[:300], "src": p.get("src") or "", "where": p.get("where") or "",
             "via": p.get("via") or p.get("radar_by") or "", "t": now,
-            "restricted": _restricted(p.get("where"))}
+            "restricted": _restricted(p)}
 
 
 def _fix(d):
