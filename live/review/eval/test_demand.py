@@ -147,7 +147,8 @@ check("his model writes the plan (sonnet), with the time and his market results 
 check("plan kept in the store, many languages", len(Q1) == 11 and len(set(x["lang"] for x in Q1)) >= 8)
 pcalls.clear()
 KD.plan_queries(NOW + 3600, plan_brain, S3)
-check("not rewritten before 6 h", pcalls == [])
+check("not rewritten before 6 h (12-26 d: only an event-driven PARTIAL replan may run)",
+      not any("Write your SEARCH PLAN" in sy for _, sy in pcalls))
 KD.plan_queries(NOW + 7 * 3600, lambda s, u, m: None, S3)
 check("a refused plan keeps the old one", len(KD._j(S3)["plan"]["q"]) == 11)
 dd = {"qstats": {KD._qid(Q1[0]): {"last": NOW - 600}}, "markets": {"bluesky|pt": {"qualified": 5, "read": 10}}}

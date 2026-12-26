@@ -64,7 +64,8 @@ ADAPTERS = {
                     "for - EU public bodies buying services",
             "markets": "EU/EEA public buyers", "categories": "services and supplies public bodies buy",
             "freshness": "contract notices published in the last 3 days, still open", "per_round": 4,
-            "cost": "free, anonymous TED Search API v3; own bound 4 searches a round"},
+            "cost": "free, anonymous TED Search API v3; own bound 4 searches a round",
+            "alloc": "research_value", "cost_w": 1.0},   # 12-26 d: studied by what it teaches, never a contact stand-in
     # --- fixed readers: bounded, run on their own clock by the scheduler
     "n8n": {"kind": "fixed", "every_s": 0, "markets": "*", "categories": "automation / n8n work",
             "freshness": "Jobs category topics", "per_round": 1, "cost": "free Discourse JSON"},
@@ -142,18 +143,90 @@ def validate(x, it, cat):
     return ADAPTERS[it["platform"]]["validate"](x, it)
 
 
-def quota(items, cat):
-    """keep each adapter within its per-round quota (rank order kept) -> (kept, over)"""
-    n, kept, over = {}, [], []
+RO_FLOOR = 1          # a research-only adapter always keeps this many searches a round (exploration)
+RO_TRIAL = 20         # searches before a research-only adapter's value is judged (until then: its full quota)
+
+
+def research_value(y):
+    """what a research-only adapter teaches per search: genuine requests he may study weigh most, then genuine; fresh
+    notices barely count (a tender board is always fresh). 1.0 = untried (a fair try). Counts only - never the words of a post."""
+    y = y or {}
+    a = int(y.get("attempts") or 0)
+    if a < RO_TRIAL:
+        return 1.0
+    hits = 3.0 * int(y.get("genuine_research_only") or 0) + int(y.get("genuine") or 0) + 0.01 * int(y.get("fresh") or 0)
+    return min(1.0, hits / (0.05 * a))      # 1 genuine request per 60 searches already earns the full quota
+
+
+def round_quota(aid, cat, yields=None):
+    """an adapter's searches this round. Contactable: its per_round. Research-only: per_round x research value / cost
+    weight, never under RO_FLOOR - so it is studied in proportion to what it teaches, never grown to stand in for
+    contactable demand (its quota never exceeds its own per_round, and contactable adapters keep theirs)"""
+    a = (cat or {}).get(aid) or {}
+    lim = int(a.get("per_round") or 0)
+    if not lim or a.get("alloc") != "research_value" or not a.get("ops", {}).get("research_only"):
+        return lim            # social sources: their low yield is bounded by HM.cap_sources (one rule, not two)
+    v = research_value((yields or {}).get(aid)) / float(a.get("cost_w") or 1.0)
+    return max(min(RO_FLOOR, lim), min(lim, int(round(lim * v))))
+
+
+def quota(items, cat, yields=None):
+    """keep each adapter within its round quota (rank order kept) -> (kept, over)"""
+    n, kept, over, lims = {}, [], [], {}
     for it in items:
-        a = (cat or {}).get(it.get("platform")) or {}
-        lim = int(a.get("per_round") or 0)
-        if lim and n.get(it["platform"], 0) >= lim and not it.get("for"):
+        pf = it.get("platform")
+        if pf not in lims:
+            lims[pf] = round_quota(pf, cat, yields)
+        lim = lims[pf]
+        if lim and n.get(pf, 0) >= lim and not it.get("for"):
             over.append(it)
             continue
-        n[it["platform"]] = n.get(it["platform"], 0) + 1
+        n[pf] = n.get(pf, 0) + 1
         kept.append(it)
     return kept, over
+
+
+REPLAN_MIN_S = 3600          # at most one partial replan an hour (cost bound)
+REPLAN_KEY_S = 6 * 3600      # the same trigger on the same adapter at most every 6 h
+REPLAN_MAX_ADAPTERS = 2      # adapters rewritten by one partial replan
+ZERO_ATTEMPTS = 60           # searches since its last rewrite before "sustained zero yield" fires again
+
+
+def signature(cat):
+    """what the registry lets each query adapter do now - a change is a permission event"""
+    return {aid: "%s|%s|%s|%s" % (a["eligible"], a["ops"]["status"], a["ops"]["research_only"],
+                                  a["ops"]["contact_native"] or a["ops"]["contact_off_platform"])
+            for aid, a in (cat or {}).items() if a["kind"] == "query"}
+
+
+def replan_events(cat, plan, yields, now):
+    """-> [(kind, adapter id)] that justify a PARTIAL replan now, most urgent first, within the rate limits:
+    new_adapter = eligible query adapter with no search in the plan; permission = what the registry permits changed
+    (an adapter turned on or its contact rights changed); zero_yield = a source with no fresh / genuine result over
+    ZERO_ATTEMPTS searches since its last rewrite. An adapter turned OFF needs no model: its searches are dropped."""
+    P = plan or {}
+    if now - float(P.get("partial_t") or 0) < REPLAN_MIN_S:
+        return []
+    have = {}
+    for it in P.get("q") or []:
+        have[it.get("platform")] = have.get(it.get("platform"), 0) + 1
+    old, sig, ev = P.get("sig") or {}, signature(cat), P.get("events") or {}
+    out = []
+    for aid in query_ids(cat):
+        y = (yields or {}).get(aid) or {}
+        if not have.get(aid):
+            out.append(("new_adapter", aid))
+        elif old and old.get(aid) != sig.get(aid):
+            out.append(("permission", aid))
+        else:
+            e = ev.get("zero_yield|" + aid) or {}
+            since = int(y.get("attempts") or 0) - int(e.get("attempts") or 0)
+            if since >= ZERO_ATTEMPTS and not int(y.get("genuine") or 0) and not int(y.get("genuine_research_only") or 0) \
+                    and float(y.get("fresh") or 0) / max(1, int(y.get("attempts") or 0)) < 0.02:
+                out.append(("zero_yield", aid))
+    out = [(k, a) for k, a in out if now - float((ev.get("%s|%s" % (k, a)) or {}).get("t") or 0) >= REPLAN_KEY_S]
+    rank = {"new_adapter": 0, "permission": 1, "zero_yield": 2}
+    return sorted(out, key=lambda e: rank[e[0]])[:REPLAN_MAX_ADAPTERS]
 
 
 def fixed_due(cat, last, now):

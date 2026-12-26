@@ -824,7 +824,11 @@ def plan_queries(now=None, brain=None, store=None, force=False, providers=None):
     d = _j(store)
     P = d.get("plan") or {}
     if not force and P.get("q") and now - float(P.get("t") or 0) < PLAN_EVERY_S:
-        return P["q"]
+        try:
+            return replan_partial(now, brain, store, d) or P["q"]
+        except Exception as e:                       # a failed partial replan never stops the round: the plan goes on
+            _log("REPLAN failed: %s" % str(e)[:200])
+            return P["q"]
     n_lo, n_hi = 60, 100
     pl = provider_lines() if providers is None else providers
     cat = _catalog(d)
@@ -844,10 +848,75 @@ def plan_queries(now=None, brain=None, store=None, force=False, providers=None):
     Q = d.get("qstats") or {}
     keep = [x for x in (P.get("q") or []) if int((Q.get(_qid(x)) or {}).get("qualified", 0)) > 0]
     plan = _clean_plan(keep + items, cat)[:PLAN_MAX]
-    _mut(lambda dd: dd.update(plan={"t": now, "q": plan, "by": "model"}), store)
+    _mut(lambda dd: dd.update(plan={"t": now, "q": plan, "by": "model", "sig": AD.signature(cat),
+                                     "events": P.get("events") or {}}), store)
     langs = sorted(set(x["lang"] or "?" for x in plan))
     _log("PLAN %d searches, %d languages (%s), %d kept for their results, %d for providers" % (
         len(plan), len(langs), ",".join(langs)[:300], len(keep), sum(1 for x in plan if x.get("for"))))
+    return plan
+
+
+PARTIAL_SYS = (
+    "You are Kino, an AI who sells small digital services to anyone in the world. Your services (key: what, price):\n%s\n\n"
+    "Your search plan is good except for the sources below, which need NEW searches now (why: %s). Write searches for "
+    "THESE sources only, for people who right now want to PAY someone for work - any kind of work, in every language "
+    "and region the source serves, the way people there really ask. Now it is %s UTC.\n%s\n\nTHEIR CURRENT SEARCHES "
+    "(replaced by yours; do not repeat them):\n%s\n\nAnswer ONLY a JSON array of %d to %d items, each "
+    "{\"platform\": one of the ids above, \"lang\", \"q\", the source's own fields, \"reach\": remote|local, \"cat\": "
+    "the kind of work in a few plain English words, \"sub\", \"market\": ISO country or ''}.")
+PARTIAL_LO, PARTIAL_HI = 6, 24
+
+
+def replan_partial(now, brain=None, store=None, d=None):
+    """12-26 d (owner-locked spec P0, expedited safe plan refresh): between full rewrites, a PARTIAL replan of only the
+    adapters an event names (kino_adapters.replan_events: newly approved adapter, permission change, sustained zero
+    yield). Rate limited (one an hour, the same trigger every 6 h, two adapters at most). Everything else of the plan is
+    kept as it is: mandate searches ('for' = provider / HOT work), searches that brought qualified leads, every other
+    adapter. Quotas, the yield cap and every gate still apply at selection and ingestion. An adapter the registry turned
+    off loses its searches with no model call. -> the new plan, or None (nothing to do: the plan goes on)."""
+    d = d if d is not None else _j(store)
+    P = d.get("plan") or {}
+    cat = _catalog(d)
+    on = set(AD.query_ids(cat))
+    old_q = P.get("q") or []
+    kept_on = [x for x in old_q if x.get("platform") in on]
+    if len(kept_on) < len(old_q):                    # turned off by the registry: dropped, fail closed, no model
+        gone = sorted(set(x.get("platform") for x in old_q) - on)
+        _mut(lambda dd: dd["plan"].update(q=kept_on, sig=AD.signature(cat)), store)
+        _log("REPLAN dropped %d searches of adapters now off (%s)" % (len(old_q) - len(kept_on), ",".join(map(str, gone))))
+        P = dict(P, q=kept_on)
+    Y = HM.source_yield(d.get("cstats") or {})
+    evs = AD.replan_events(cat, P, Y, now)
+    if not P.get("sig"):
+        _mut(lambda dd: dd["plan"].update(sig=AD.signature(cat)), store)
+    if not evs:
+        return P["q"] if len(kept_on) < len(old_q) else None
+    tgt = [a for _, a in evs]
+    sub = {a: cat[a] for a in tgt}
+    Q = d.get("qstats") or {}
+    cur = [x for x in P["q"] if x.get("platform") in tgt]
+    why = "; ".join("%s: %s" % (a, {"new_adapter": "newly approved, no search yet", "permission": "what it permits changed",
+                                    "zero_yield": "no result over its last searches"}[k]) for k, a in evs)
+    res = (brain or _ask)(PARTIAL_SYS % (_catalogue(), why, time.strftime("%H:%M", time.gmtime(now)),
+                                         AD.plan_section(sub, Y),
+                                         "\n".join("- %s: %s" % (x["platform"], x["q"]) for x in cur[:40]) or "(none)",
+                                         PARTIAL_LO, PARTIAL_HI), "Write the searches now.", "sonnet")
+    new = [x for x in _clean_plan(res, sub)][:PARTIAL_HI]
+    ev = dict(P.get("events") or {})
+    for k, a in evs:                                 # the trigger is spent even on a bad answer (no retry loop)
+        ev["%s|%s" % (k, a)] = {"t": now, "attempts": int((Y.get(a) or {}).get("attempts") or 0)}
+    if len(new) < 3:
+        _mut(lambda dd: dd["plan"].update(partial_t=now, events=ev, sig=AD.signature(cat)), store)
+        _log("REPLAN %s: no usable answer (%d items) - the plan goes on" % (why, len(new)))
+        return None
+    zero = {a for k, a in evs if k == "zero_yield"}
+    stay = [x for x in P["q"] if x.get("platform") not in tgt or x.get("for")
+            or int((Q.get(_qid(x)) or {}).get("qualified", 0)) > 0
+            or (x.get("platform") in zero and not (Q.get(_qid(x)) or {}).get("last"))]   # zero yield: untried ones stay
+    plan = _clean_plan(stay + new, cat)[:PLAN_MAX + PARTIAL_HI]
+    _mut(lambda dd: dd["plan"].update(q=plan, partial_t=now, events=ev, sig=AD.signature(cat)), store)
+    _log("REPLAN partial (%s): %d searches replaced by %d for %s; %d others kept as they were" % (
+        why, len(P["q"]) - len(stay), len(new), ",".join(tgt), len(stay)))
     return plan
 
 
@@ -910,7 +979,8 @@ def pick_round(plan, d, now, n=SEARCH_MAX, rnd=None):
     chosen, reserve = HM.select(ranked, n, first, CS)
     chosen, reserve, d["src_alloc"] = HM.cap_sources(chosen, reserve, CS, n)   # 12-26 b: budget follows source yield
     k0 = len(chosen)                                      # 12-26 c: each adapter within its own per-round quota
-    allk, _ = AD.quota(chosen + reserve, _catalog(d))     # (round + pivot); a freed slot goes to the next ranked search
+    allk, _ = AD.quota(chosen + reserve, _catalog(d), HM.source_yield(CS))   # (round + pivot); a freed slot goes to the
+    # next ranked search. 12-26 d: TED's quota follows its research value / cost (kino_adapters.round_quota)
     chosen, reserve = allk[:k0], allk[k0:]
     if d["src_alloc"]:
         _log("SOURCE CAP %s" % d["src_alloc"])
