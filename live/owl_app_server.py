@@ -21624,8 +21624,21 @@ def _kino_lookup(user, c, q):
             _wl = [x for x in _ww.splitlines() if x.strip()]
             import kino_recall as _KRw                # the members this question is about - by MEANING (embeddings), any language
             _sim = _KRw.similar(q, _wl) or []
+            # 2026-12-26 (watch: the owner asked about several accounts at once; only the top 2 by meaning were loaded, so
+            # he wrongly said some had no messages): every account the owner NAMES by its id is loaded
+            # (identifier match, like a URL - not meaning), then the closest by meaning, up to 8, sharing one budget
+            _ids = [_ln.split(" | ")[0] for _ln in _wl]
+            _pick = [i for i in _ids if i and len(i) > 2 and i.lower() in str(q or "").lower()]
             for _sc, _ln in sorted(zip(_sim, _wl), reverse=True)[:2]:
-                D.insert(1, "EVERYTHING ABOUT %s (owner only):\n" % _ln.split(" | ")[0] + _member_deep(_ln.split(" | ")[0], q))
+                if _ln.split(" | ")[0] not in _pick:
+                    _pick.append(_ln.split(" | ")[0])
+            _pick = _pick[:8]
+            _cap = max(4000, 40000 // max(1, len(_pick)))
+            for _id in reversed(_pick):
+                _md = _member_deep(_id, q)
+                if len(_md) > _cap:
+                    _md = "...(older cut)\n" + _md[-_cap:]
+                D.insert(1, "EVERYTHING ABOUT %s (owner only):\n" % _id + _md)
         except Exception:
             pass
     for u_ in [uid] + [x for x in (_person_uids(_person(uid)) or []) if x != uid]:
