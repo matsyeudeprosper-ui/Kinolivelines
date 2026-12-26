@@ -70,6 +70,20 @@ def _get(url, timeout=25, cap=1_500_000):
     return raw.decode(cs, "replace"), ct
 
 
+def final_url(url, timeout=15):
+    """12-26 (watch, Welcome Vegetarian Cafe): where an address really lands after its redirects (http -> https is
+    followed); any error -> None (then nothing may be claimed about its redirect)"""
+    try:
+        if _sandbox(url) or not _public(url):
+            return None
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        with _OPENER.open(req, timeout=timeout) as r:
+            r.read(2048)
+            return r.geturl()
+    except Exception:
+        return None
+
+
 def _text(h):
     h = re.sub(r"(?is)<(script|style|noscript|svg|head)\b.*?</\1>", " ", h)
     h = re.sub(r"(?i)<br\s*/?>|</p>|</li>|</h\d>|</tr>|</div>", "\n", h)

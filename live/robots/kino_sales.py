@@ -27,6 +27,20 @@ _STOP_MEMO = {}
 _AUTO_MEMO = {}   # 12-25: same model read also says whether the mail is an automatic acknowledgement
 
 
+def _https_issue(url):
+    """12-26 (watch: Welcome Vegetarian Cafe was told 'the address doesn't switch to https' - it does, 301 to https):
+    the http address is opened and its redirects followed BEFORE anything is said. Lands on https -> no issue (None);
+    https opens but http stays -> 'does not switch'; https fails -> 'no https'; the http check itself fails -> None."""
+    import kino_web as KWB
+    u = "http://" + re.sub(r"^https?://", "", str(url))
+    fin = KWB.final_url(u)
+    if fin is None:
+        return None
+    if str(fin).lower().startswith("https://"):
+        return None
+    return "switch" if _https_opens(url) else "none"
+
+
 def _https_opens(url):
     """the same page on https opens (valid certificate) -> True; any error -> False"""
     try:
@@ -868,9 +882,10 @@ def site_audit(url):
     if not url.startswith("https://") and not re.search(r"https://", url):
         # 12-25 (watch, Il Patio Kampala): judged from the address alone - "loads without https" went out for a page that
         # opens fine on https (the http address just does not switch). Try the https address before saying so
-        if _https_opens(url):
+        _hi = _https_issue(url)
+        if _hi == "switch":
             P.append("the http address does not switch to the secure https one");  score += 1
-        else:
+        elif _hi == "none":
             P.append("no secure https");  score += 2
     if not re.search(r"<meta[^>]+name=[\"']viewport", h, re.I):
         P.append("not made for phones (no mobile viewport)");  score += 3
@@ -1238,7 +1253,9 @@ def qa(ref, url=None, expect=None):
     except Exception as e:
         return {"ok": False, "issues": ["the site does not open: %s" % str(e)[:150]]}
     if not url.startswith("https://"):
-        issues.append("the http address does not switch to https" if _https_opens(url) else "not served over https")
+        _hi = _https_issue(url)
+        if _hi:
+            issues.append("the http address does not switch to https" if _hi == "switch" else "not served over https")
     if not re.search(r"<meta[^>]+name=[\"']viewport", html, re.I):
         issues.append("no mobile viewport - it will look tiny on phones")
     if not re.search(r"<title>\s*\S", html, re.I):
