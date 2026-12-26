@@ -22,6 +22,7 @@ M._mut(lambda d: d["profiles"].update(P), S)
 leads = {"https://x.test/no": {"found": now - 600, "ctx": {"genuine_buyer": True, "still_open": True, "contact_ok": False}},
          "https://x.test/talk": {"found": now - 600, "ctx": {"genuine_buyer": True, "still_open": True, "contact_ok": False}},
          "https://x.test/yes": {"found": now - 600, "ctx": {"genuine_buyer": True, "still_open": True, "contact_ok": True}}}
+M._register_block = lambda x, channel=None: ""   # 12-26 source register has its own suite; here the contact rule is tested
 _el = M.eligible   # the eligible case: classify() itself is covered by its own suites
 M.eligible = lambda p, l=None, n=None, sup=None: (True, "") if p["id"] == "yes" else _el(p, l, n, sup)
 g = M.ruled_out(M.load(S), now, S, leads)

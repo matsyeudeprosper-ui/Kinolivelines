@@ -2,6 +2,10 @@
 research answers read back, reconcile of queued items, honest stage counts, and the REAL first-comment sending gate
 (kino_friends.first) in many languages and currencies. Synthetic data, temp stores, fake models, nothing sent."""
 import json, os, sys, tempfile, time, types
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # 12-25: names with accents crashed a cp1252 console
+except Exception:
+    pass
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
 __import__("kino_source_registry").__dict__.update(STORE=__import__("os").path.join(__import__("tempfile").mkdtemp(), "sr.json"), LOG=__import__("os").path.join(__import__("tempfile").gettempdir(), "kino_sr_test.log"))   # 12-26: never the live source register
 # 12-26 b: the real Bluesky record is research only (its own rules call automated replies spam; checked in
