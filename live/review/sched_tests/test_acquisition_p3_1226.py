@@ -39,6 +39,17 @@ def ok(c, m):
     c or fails.append(m)
 
 
+# 12-26 (stale-test fix): the 12-26 platform-rule re-read made Bluesky and Mastodon research_only in the seed register, so
+# this file's synthetic posts could no longer become contacts and 3 checks failed. The rule itself is checked first, on the
+# real seed; then THIS PROCESS's copy of the seed marks the two synthetic sources contactable so the dedupe / counting
+# mechanics below are tested on their own. In memory only - no file, the live register is never touched.
+ok(DD._restricted({"src": "demand_bsky", "where": "bluesky", "url": "at://did:plc:syn0/app.bsky.feed.post/r0"}) is True,
+   "seed register 12-26: a Bluesky copy is restricted (research only, never a contact route)")
+for _sid in ("bluesky", "mastodon"):
+    SR.SEED[_sid] = dict(SR.SEED[_sid], status="pilot", permissions=dict(SR.SEED["radar"]["permissions"]),
+                         note="SYNTHETIC TEST FIXTURE")
+
+
 NOW = 1798300000.0
 LONG = "Looking for someone to redesign the website of my small bakery in Leeds, will pay a fair price, budget around 300"
 CALLS = []

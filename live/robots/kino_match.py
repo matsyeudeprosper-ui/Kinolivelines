@@ -59,6 +59,8 @@ ASK_OPEN_PER_MATE = 4            # unanswered requests one teammate may hold at 
 ASK_TRIES = 2                    # owner pt 3: a profile may be researched again when circumstances changed (at most twice)
 ASK_DEDUP_S = 48 * 3600
 DOOR_RECHECK_S = 3600            # owner pt 3: a match with no permitted door is checked again (new contact evidence) hourly
+WARM_RECHECK_S = 900             # 12-26 (first-contact speed): a hot/warm request past its 6-h fast lane but still in its
+                                 # first-word window (EARLY_MAX_AGE_S) is looked at every 15 min, not hourly - the same gates
 # the per-channel anti-spam limits stay where they are (kino_friends first words per day, mail guards, one item per person)
 CALLS_LOG = os.path.join(HERE, "kino_match_calls.log")   # robot_warm class "match": its own reserved slice of the hour
 CANCELLED = ("lead_skip", "dropped", "expired", "lead_stale", "declined", "gone", "rejected", "cancelled")
@@ -118,6 +120,22 @@ def is_hot(p, now=None):
 
 EARLY_FRESH = ("hot", "warm", "warm_ext")
 EARLY_MAX_AGE_S = 3 * 86400       # 12-23 b: a hot/warm request still gets its first word after it left the fast lane
+
+
+def _warm_window(p, now):
+    """12-26: an open hot/warm request inside its first-word window (EARLY_MAX_AGE_S), fast lane or not"""
+    if (p or {}).get("side") != "demand" or p.get("closed") or p.get("state") not in ("unread", "open"):
+        return False
+    return (p.get("fresh") or "") in EARLY_FRESH and now - float(p.get("first") or 0) < EARLY_MAX_AGE_S
+
+
+def recheck_s(p, now):
+    """12-26 (first-contact speed, diagnosis of 14 contactable requests: the wait was 'no permitted door yet', looked at
+    again only hourly once the 6-h fast lane ended): how long a skipped (not final) match waits before the offer round looks
+    at it again. Only the waiting changes - every gate still decides on each look."""
+    if is_hot(p, now):
+        return HOT_RECHECK_S
+    return WARM_RECHECK_S if _warm_window(p, now) else DOOR_RECHECK_S
 
 
 def early_ok(p, now=None):
@@ -553,10 +571,30 @@ def _found_for(d, ids, path=None, suppliers=None):
     return out
 
 
-def _live_round(now, ask, path, R):
-    """with the share tight: the requests in progress still get their provider matching and search (booked _ask_live)"""
+def warm_unmatched(d, now):
+    """12-26 (first-contact speed, diagnosis of 14 contactable requests: found -> matched was the longest stage, p50 19 h -
+    warm requests that left the 6-h fast lane were never matched while the day share was tight, "NEW PROFILES WAIT" for
+    hours): open, checked hot/warm requests inside their first-word window with no matching yet -> ids, freshest first,
+    at most LIVE_MAX. Every gate after matching (eligibility, door, value, review, consent, one touch) is unchanged."""
+    out = []
+    for k, p in d["profiles"].items():
+        if p.get("matched_at") or p.get("privacy") != "ok" or p.get("mandate") or not outside_ok(p) \
+                or not _warm_window(p, now):
+            continue
+        out.append((FRESH_RANK.get(p.get("fresh") or "", 3), -float(p.get("posted") or p.get("found") or 0), k))
+    return {k for _, _, k in sorted(out)[:LIVE_MAX]}
+
+
+def _live_round(now, ask, path, R, warm=False):
+    """with the share tight: the requests in progress still get their provider matching and search (booked _ask_live);
+    warm=True (share tight, not the fast lanes' last tenth): warm requests in their first-word window are matched too"""
     d = load(path)
     ids = committed_ids(d, now)
+    if warm:
+        wu = warm_unmatched(d, now) - set(ids)
+        if wu:
+            _log("WARM MATCH: %d warm request(s) in their first-word window matched despite the tight share" % len(wu))
+        ids = set(ids) | wu
     # 12-24 (owner+GPT: "consenting providers automatically considered against existing demands"): a provider who said yes
     # in writing waited "unread" for hours behind the share pause - providers who agreed are read + matched here, always
     reg = consented_ids(d, path)
@@ -1887,7 +1925,7 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
             return bool((d["matches"].get(m["alt_of"]) or {}).get("cancelled"))
         # owner pt 3: no skip is forever unless its reason is final - a new door or new evidence makes it eligible again
         # 12-23 (owner pt 7): a hot request is looked at again after a short backoff, not an hour; a final refusal stays final
-        wait = HOT_RECHECK_S if is_hot(P[m["demand"]], now) else DOOR_RECHECK_S
+        wait = HOT_RECHECK_S if is_hot(P[m["demand"]], now) else recheck_s(P[m["demand"]], now)
         return not m.get("skip_final") and now - float(m.get("checked") or 0) >= wait
     cand = [m for m in d["matches"].values() if _scoped(m.get("demand")) and ready(m)]
     heads = {k: str(((v or {}).get("head") or {}).get("match") or "") for k, v in (D or {}).items()}
@@ -1974,7 +2012,8 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
             # 12-23 dispatcher (owner pt 6: "complete the Facebook fulfilment path ... so accepted matches can actually
             # reach the customer"): the provider confirmed; the poster is reached the one authorised way - his own words,
             # posted by Muse from his Facebook orders (kino_fb reads fb_intros_pending, every gate of kino_fb applies)
-            x = {"offered": now, "agenda": "", "to": "customer", "channel": "fb_order", "contact": dem["url"],
+            x = {"offered": now, "first_offered": m.get("first_offered") or now,
+                 "agenda": "", "to": "customer", "channel": "fb_order", "contact": dem["url"],
                  "fb_intro": {"entry": dem["url"][3:], "t": now}, "skip": None, "skip_final": None, "wait_agree": None}
             upd[m["id"]] = x
             m.update(x)
@@ -2107,7 +2146,8 @@ def _offer_round(now, path, leads, to_income, opps, ctx_brain, context, supplier
                         "why": m.get("why"), "earn": m.get("earn"), "match": m["id"], "evidence": ev})
         if to_income is None and os.path.exists(HOLD_FLAG):
             _hold(oid)
-        x = {"offered": now, "agenda": oid, "agenda_status": st, "to": "customer" if t is dem else "provider", "channel": ch,
+        x = {"offered": now, "first_offered": m.get("first_offered") or now,   # 12-26: a route failure clears offered, not this
+             "agenda": oid, "agenda_status": st, "to": "customer" if t is dem else "provider", "channel": ch,
              "contact": str(contact or "")[:200], "skip": None, "skip_final": None, "alt_of": None, "wait_agree": None}
         if same:
             x["same_conversation"] = same.get("agenda") or ""
@@ -2420,7 +2460,10 @@ def door_round(now, path=None, post=None, live=None, suppliers=None, accepted=No
         if not a.get("answered") and now - float(a.get("t") or 0) < ASK_DEDUP_S:
             open_by[a.get("to")] = open_by.get(a.get("to"), 0) + 1
     P, out, seen, _L = d["profiles"], [], set(), None
-    for m in sorted(d["matches"].values(), key=lambda m: -float(m.get("found") or 0)):
+    # 12-26 (first-contact speed): the day's few contact checks go to hot / warm requests first, then the newest
+    for m in sorted(d["matches"].values(), key=lambda m: (not is_hot(P.get(m.get("demand")) or {}, now),
+                                                          not _warm_window(P.get(m.get("demand")) or {}, now),
+                                                          -float(m.get("found") or 0))):
         if left <= 0:
             break
         if m.get("cancelled") or m.get("demand") not in live:
@@ -3600,7 +3643,7 @@ def _round_bg(now, ask, path, R):
             R["read"], R["matched"] = 0, 0
             _log("NEW PROFILES WAIT: matchmaking's day share is %s - the rest is kept for opportunities already moving"
                  % _share_tight())
-            _live_round(now, ask, path, R)                    # 12-23 (owner pt 7): requests in progress never freeze
+            _live_round(now, ask, path, R, warm=True)         # 12-23 (owner pt 7): requests in progress never freeze
         else:
             R["read"] = read_round(now, ask, path)
             mr = match_round(now, ask, path)

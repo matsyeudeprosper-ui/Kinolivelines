@@ -752,16 +752,41 @@ def _pct(xs, q):
 FIRST_CONTACT_S = 300          # owner 12-26: first contact within 5 minutes of a contactable request being found
 
 
-def first_contact(match, now, days=DAYS, since=None):
+FIRST_CONTACT_FIX_T = 1798262915.0   # 12-26 Directive C: when the waiting fixes went live (set at deploy) - 'after' cohort from here
+
+
+def _first_draft(p, ms):
+    """the FIRST time a message to this request (or its provider) was ready: a route failure clears 'offered' and a later
+    re-offer moves it, so the kept first_offered, the current offered, an early first contact and any send all count"""
+    xs = [_f(m.get("first_offered")) for m in ms] + [_f(m.get("offered")) for m in ms] + [_f(m.get("sent")) for m in ms]
+    xs.append(_f((p.get("early") or {}).get("t")))
+    return min((x for x in xs if x), default=None)
+
+
+def _cohort(rows):
+    out = {"contactable_found": len(rows)}
+    for k, (a, b) in (("found_to_matched", ("found", "matched")), ("matched_to_first_draft", ("matched", "draft")),
+                      ("first_draft_to_send", ("draft", "sent")), ("found_to_first_draft", ("found", "draft")),
+                      ("found_to_first_send", ("found", "sent"))):
+        xs = [x for x in (_d(r[a], r[b]) for r in rows) if x is not None]
+        out[k] = {"n": len(xs), "p50_s": _pct(xs, 0.5), "p95_s": _pct(xs, 0.95),
+                  "within_target": sum(1 for x in xs if x <= FIRST_CONTACT_S)}
+    out["found_to_first_send"]["not_sent_yet"] = sum(1 for r in rows if not r["sent"])
+    return out
+
+
+def first_contact(match, now, days=DAYS, since=None, fix_t=None):
     """12-26 (owner: 'measure first contact within 5 minutes'): every CONTACTABLE request found in the window (a
-    permitted door was offered for it), any freshness -> found -> first draft ready (door offered) and found -> first
-    send accepted by the channel, p50 / p95 seconds, and how many within FIRST_CONTACT_S. Ids only, no names."""
+    permitted door was offered for it, or an early first contact made), any freshness -> found -> first draft ready and
+    found -> first send accepted by the channel, p50 / p95 seconds, how many within FIRST_CONTACT_S, per stage (found ->
+    matched -> first draft -> send) and before / after the 12-26 waiting fixes. Ids only, no names."""
     since = max(now - days * 86400, since or 0)
+    fix_t = FIRST_CONTACT_FIX_T if fix_t is None else fix_t
     mby = collections.defaultdict(list)
     for m in (match.get("matches") or {}).values():
         if not m.get("skip_final"):
             mby[m.get("demand")].append(m)
-    draft, send, n, nd, within_d, within_s, waiting = [], [], 0, 0, 0, 0, 0
+    rows = []
     for p in (match.get("profiles") or {}).values():
         if p.get("side") != "demand":
             continue
@@ -769,28 +794,23 @@ def first_contact(match, now, days=DAYS, since=None):
         if not found or found < since:
             continue
         ms = mby.get(p.get("id")) or []
-        offered = min((_f(m.get("offered")) for m in ms if _f(m.get("offered"))), default=None)
-        if not offered:
+        draft = _first_draft(p, ms)
+        if not draft:
             continue                                   # not contactable (no permitted door): not in this measure
         sent = min((_f(m.get("sent")) for m in ms if _f(m.get("sent"))), default=None)
-        n += 1
-        dd = _d(found, offered)
-        draft.append(dd)
-        within_d += 1 if dd is not None and dd <= FIRST_CONTACT_S else 0
-        if sent:
-            nd += 1
-            sd = _d(found, sent)
-            send.append(sd)
-            within_s += 1 if sd is not None and sd <= FIRST_CONTACT_S else 0
-        else:
-            waiting += 1
-    return {"target_s": FIRST_CONTACT_S, "contactable_found": n,
-            "found_to_first_draft": {"n": len([x for x in draft if x is not None]), "p50_s": _pct(draft, 0.5),
-                                     "p95_s": _pct(draft, 0.95), "within_target": within_d},
-            "found_to_first_send": {"n": nd, "p50_s": _pct(send, 0.5), "p95_s": _pct(send, 0.95),
-                                    "within_target": within_s, "not_sent_yet": waiting},
-            "means": "contactable = a permitted door was offered (draft ready); send = accepted by the channel. n=0 -> "
-                     "no contactable request in the window: unproven, not met."}
+        matched = min([x for x in [_f(p.get("matched_at"))] + [_f(m.get("found")) for m in ms] if x], default=None)
+        rows.append({"found": found, "matched": min(matched, draft) if matched else None, "draft": draft, "sent": sent})
+    allc = _cohort(rows)
+    out = {"target_s": FIRST_CONTACT_S, "contactable_found": allc["contactable_found"],
+           "found_to_first_draft": allc["found_to_first_draft"], "found_to_first_send": allc["found_to_first_send"],
+           "stages": {k: allc[k] for k in ("found_to_matched", "matched_to_first_draft", "first_draft_to_send")}}
+    if fix_t:
+        out["before_fix"] = _cohort([r for r in rows if r["found"] < fix_t])
+        out["after_fix"] = dict(_cohort([r for r in rows if r["found"] >= fix_t]),
+                                since=time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(fix_t)))
+    out["means"] = ("contactable = a permitted door was offered or an early first contact made (draft ready); send = "
+                    "accepted by the channel. n=0 -> no contactable request in the window: unproven, not met.")
+    return out
 
 
 def category_learning(d, now, days=DAYS, gap=None):
