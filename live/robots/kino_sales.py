@@ -936,7 +936,11 @@ def site_audit(url):
                 em = [e for e in dict.fromkeys(_EMAIL_RE.findall(h2)) if not re.search(r"\.(png|jpe?g|gif|webp|svg)$|example\.|sentry|wixpress", e, re.I)]
             except Exception:
                 pass
-    return {"ok": True, "url": url, "score": min(10, score), "problems": P, "emails": em[:4]}
+    # 2026-12-26 (watch: a Dutch-language salon in Flanders got a French email - the language came from the country alone,
+    # and Belgium was "fr"): the language the site declares about itself (its html lang attribute, an identifier)
+    _sl = re.search(r"<html[^>]*\slang=[\"']?([a-zA-Z]{2,3})(?:[-_][a-zA-Z0-9]+)?[\"'\s>]", h or "", re.I)
+    return {"ok": True, "url": url, "score": min(10, score), "problems": P, "emails": em[:4],
+            "lang": _sl.group(1).lower() if _sl else None}
 
 
 def scan(place, kind, max_sites=40):
@@ -959,7 +963,7 @@ def scan(place, kind, max_sites=40):
             dom = re.sub(r"^www\.", "", str(x["website"]).lower().split("//")[-1].split("/")[0])
             em = list(dict.fromkeys(([x["email"]] if x["email"] else []) + (a.get("emails") or [])))
             em.sort(key=lambda e: not e.lower().endswith("@" + dom))   # their own domain first - a footer email can be the web agency's
-            weak.append(dict(x, score=a["score"], problems=a["problems"], emails=em))
+            weak.append(dict(x, score=a["score"], problems=a["problems"], emails=em, site_lang=a.get("lang")))
     weak.sort(key=lambda x: (-bool(x["emails"]), -x["score"]))
     _log("SCAN %s in %s -> %d sites audited, %d weak (%d with email), %d no-site with email/facebook" % (
         kind, place, len(sites), len(weak), sum(1 for x in weak if x["emails"]), len(nosite)))
@@ -980,7 +984,11 @@ def scan(place, kind, max_sites=40):
     n = 0
     for x in weak:
         if x["emails"] and n < 12:
-            prospect(x["name"], url=x["website"], email_=x["emails"][0], country=cc, lang=lang, stage="found",
+            # the site's own declared language wins over the country's (BE, CH, CA, LU... have several); English
+            # declared by a site in a non-English country is often a template default, so the country language stays then
+            _xl = x.get("site_lang")
+            _xl = _xl if _xl and len(_xl) == 2 and not (_xl == "en" and lang != "en") else lang
+            prospect(x["name"], url=x["website"], email_=x["emails"][0], country=cc, lang=_xl, stage="found",
                      need="%s %s with a weak site (%d/10): %s" % (kind, city, x["score"], "; ".join(x["problems"][:4])),
                      notes="scan %s | phone %s | %s" % (time.strftime("%d/%m"), x["phone"] or "-", x["address"] or city))
             n += 1
