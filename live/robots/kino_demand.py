@@ -27,6 +27,7 @@ import urllib.request
 
 import kino_hunt_mix as HM   # 12-26: several categories a round, in-round pivot, parallel reading, yield per cell
 import kino_source_registry as SR   # 12-26: one evidence-backed source register (read / contact permissions per source)
+import kino_adapters as AD          # 12-26 c: registry-driven adapter catalog - what the plan may search, and how
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_demand.json")
@@ -194,13 +195,14 @@ def _ted_day(s):
         return None
 
 
-def read_ted(now=None, post=None):
+def read_ted(now=None, post=None, q=""):
     """one bounded TED search (contract notices, last 3 days, Kino's service CPV codes) -> posts in the standard lead shape.
     Organisations only (the buying body), never a person's name or address; contact stays the tender's own procedure."""
     now = now or time.time()
     since = time.strftime("%Y%m%d", time.gmtime(now - 3 * 86400))
-    body = {"query": "notice-type IN (cn-standard cn-social) AND publication-date>=%s AND classification-cpv IN (%s)" % (
-        since, " ".join(TED_CPV)), "fields": ["publication-number", "notice-title", "buyer-name", "buyer-country",
+    # 12-26 c: a plan search (q) looks in the notice text, any kind of work; without q, Kino's own service CPV codes
+    flt = ("FT~(\"%s\")" % q) if q else ("classification-cpv IN (%s)" % " ".join(TED_CPV))
+    body = {"query": "notice-type IN (cn-standard cn-social) AND publication-date>=%s AND %s" % (since, flt), "fields": ["publication-number", "notice-title", "buyer-name", "buyer-country",
                                               "publication-date", "deadline-receipt-tender-date-lot", "classification-cpv",
                                               "notice-type"],
             "limit": TED_LIMIT, "page": 1, "paginationMode": "PAGE_NUMBER"}
@@ -228,7 +230,7 @@ def read_ted(now=None, post=None):
                     "text": "%s\nBuyer: %s (%s). Deadline: %s. CPV: %s. Answered only through the tender's own procedure." % (
                         title, buyer, ctry, (dl[0][:10] if dl else "not given"), ", ".join((n.get("classification-cpv") or [])[:4])),
                     "title": title, "url": "https://ted.europa.eu/en/notice/-/detail/" + pn,
-                    "posted": _ted_day(n.get("publication-date")), "replies": None, "q": "ted tenders", "channel": "",
+                    "posted": _ted_day(n.get("publication-date")), "replies": None, "q": q or "ted tenders", "channel": "",
                     "contact": None, "open_board": True, "open_checked_at": now if dl_t else None, "country": ctry,
                     "deadline": dl_t, "notice_type": n.get("notice-type") or "", "lang": ""})
     return out
@@ -694,10 +696,9 @@ PLAN_SYS = (
     "The whole world is your market: write in every language where people post on these platforms - not only the big ones "
     "- the way people there really ask for paid help (their words, their culture, their usual phrasing; not translations "
     "of English). Now it is %s UTC: put more searches where it is daytime now, and more where your results say leads came "
-    "from, but keep some for every region and language. Bluesky: short phrases (2-6 words) its search finds, with the "
-    "language code. Mastodon: hashtags people use there to hire or ask for paid help (no '#'), and the public server "
-    "where that language is used most (e.g. mastodon.social or a big local server). Avoid phrases that mostly find people "
-    "OFFERING services.\n\nYOUR RESULTS SO FAR (market = platform|language: searches, fresh posts read, maybe, qualified, "
+    "from, but keep some for every region and language. Spread searches over the sources below by THEIR results: a "
+    "source that gives nothing gets few searches, an untried one gets a fair try.\n%s\nAvoid phrases that mostly find "
+    "people OFFERING services.\n\nYOUR RESULTS SO FAR (market = platform|language: searches, fresh posts read, maybe, qualified, "
     "answered):\n%s\n\n%s"
     "Answer ONLY a JSON array of %d to %d items: "
     "[{\"platform\":\"bluesky\",\"lang\":\"ja\",\"q\":\"...\",\"reach\":\"remote\"}, {\"platform\":\"mastodon\",\"lang\":\"de\","
@@ -725,13 +726,21 @@ def _seed():
             [{"platform": "mastodon", "lang": "en", "q": t, "host": h} for h, t in MASTO])
 
 
-def _clean_plan(items):
+def _catalog(d=None, regs=None):
+    """12-26 c: the adapters the plan may use now (registry permissions read live; bluesky needs its session)"""
+    return AD.catalog(regs, have={"bsky_token"})
+
+
+def _clean_plan(items, cat=None):
+    """12-26 c: a plan item must name an ELIGIBLE query adapter of the catalog and fit that adapter's schema; anything
+    else is dropped (fail closed). cat=None -> the catalog as it stands now."""
+    cat = cat if cat is not None else _catalog()
     out, seen, hosts = [], set(), set()
     for x in items or []:
         if not isinstance(x, dict):
             continue
         pf, q, lang = str(x.get("platform") or "").lower(), str(x.get("q") or "").strip().lstrip("#"), str(x.get("lang") or "").lower()[:5]
-        if pf not in ("bluesky", "mastodon") or not q or len(q) > 80:
+        if pf not in AD.query_ids(cat) or not q or len(q) > 80:
             continue
         it = {"platform": pf, "lang": lang, "q": q}
         if x.get("for"):
@@ -743,10 +752,11 @@ def _clean_plan(items):
                 it[k] = HM.norm(x[k])
         if re.fullmatch(r"[A-Za-z]{2}", str(x.get("market") or "").strip()):
             it["market"] = str(x["market"]).strip().upper()
+        it = AD.validate(x, it, cat)                  # the adapter's own query schema
+        if it is None:
+            continue
         if pf == "mastodon":
-            h = str(x.get("host") or "mastodon.social").lower().strip()
-            if not re.fullmatch(r"\w+", q) or not _HOST.match(h):
-                continue
+            h = it["host"]
             if h not in hosts and len(hosts) >= MASTO_HOSTS_MAX:
                 h = "mastodon.social"
             hosts.add(h)
@@ -817,12 +827,15 @@ def plan_queries(now=None, brain=None, store=None, force=False, providers=None):
         return P["q"]
     n_lo, n_hi = 60, 100
     pl = provider_lines() if providers is None else providers
-    res = (brain or _ask)(PLAN_SYS % (_catalogue(), time.strftime("%H:%M", time.gmtime(now)) + awake_line(now), market_lines(d) + _missed_line(store, now),
+    cat = _catalog(d)
+    res = (brain or _ask)(PLAN_SYS % (_catalogue(), time.strftime("%H:%M", time.gmtime(now)) + awake_line(now),
+                                      AD.plan_section(cat, HM.source_yield(d.get("cstats") or {})),
+                                      market_lines(d) + _missed_line(store, now),
                                       PROV_PLAN % (pl, round(provider_share(d) * 100)) if pl else "", n_lo, n_hi,
                                       (" - a search for a provider adds its id: {\"platform\":\"bluesky\",\"lang\":\"fr\","
                                        "\"q\":\"...\",\"for\":\"<provider id>\"}") if pl else ""),
                           "Write the plan now.", "sonnet")
-    items = _clean_plan(res)
+    items = _clean_plan(res, cat)
     if len(items) < 10:
         _log("PLAN got no usable answer (%d items) - the old plan or the seed goes on" % len(items))
         if not P.get("q"):
@@ -830,7 +843,7 @@ def plan_queries(now=None, brain=None, store=None, force=False, providers=None):
         return (P.get("q") or _seed())
     Q = d.get("qstats") or {}
     keep = [x for x in (P.get("q") or []) if int((Q.get(_qid(x)) or {}).get("qualified", 0)) > 0]
-    plan = _clean_plan(keep + items)[:PLAN_MAX]
+    plan = _clean_plan(keep + items, cat)[:PLAN_MAX]
     _mut(lambda dd: dd.update(plan={"t": now, "q": plan, "by": "model"}), store)
     langs = sorted(set(x["lang"] or "?" for x in plan))
     _log("PLAN %d searches, %d languages (%s), %d kept for their results, %d for providers" % (
@@ -896,6 +909,9 @@ def pick_round(plan, d, now, n=SEARCH_MAX, rnd=None):
     first = [it for it in ranked if it.get("for")][:k]
     chosen, reserve = HM.select(ranked, n, first, CS)
     chosen, reserve, d["src_alloc"] = HM.cap_sources(chosen, reserve, CS, n)   # 12-26 b: budget follows source yield
+    k0 = len(chosen)                                      # 12-26 c: each adapter within its own per-round quota
+    allk, _ = AD.quota(chosen + reserve, _catalog(d))     # (round + pivot); a freed slot goes to the next ranked search
+    chosen, reserve = allk[:k0], allk[k0:]
     if d["src_alloc"]:
         _log("SOURCE CAP %s" % d["src_alloc"])
     return chosen, reserve
@@ -1404,7 +1420,8 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             for x in got:
                 x.setdefault("lang", "")
                 x["lang"] = x["lang"] or it.get("lang") or ""
-                x["qid"] = _qid(it) if it.get("platform") in ("bluesky", "mastodon") else ""
+                x["qid"] = _qid(it) if it.get("q") and it.get("platform") in AD.ADAPTERS and \
+                    AD.ADAPTERS[it["platform"]]["kind"] == "query" else ""
                 x["q_cell"], x["q_cat"], x["q_sub"] = ck, HM.cat_of(it), HM.norm(it.get("sub"))
                 x["q_market"], x["q_reach"] = HM.market_of(it), it.get("reach") or ""
                 x["q_for"] = it.get("for") or ""          # the provider this search hunted for (lane metadata)
@@ -1501,6 +1518,11 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             _mut(lambda d: (d["rounds"].append(R), d.update(rounds=d["rounds"][-800:]), _cstats_add(d, cells, {}, now)), store)
             _log(HM.coverage_line(R))
             _log(HM.source_line((R.get("coverage") or {}).get("by_source"), R.get("source_alloc")))
+            try:                                               # 12-26 c: every adapter (query / fixed / intake), one picture
+                R["adapters"] = AD.report(_catalog(), (R.get("coverage") or {}).get("by_source"))
+                _log(AD.report_line(R["adapters"]))
+            except Exception as e:
+                _log("ADAPTERS report failed: %s" % str(e)[:120])
             return R
         raw, svr = [], {}
     fresh = vet + raw
@@ -1704,12 +1726,20 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
          % ("STREAM ROUND" if tag == "stream" else "ROUND", R["searches"], R["read"], R["fresh"], R["new"], R["maybe"], R["judged"], R["qualified"], R["acted"]))
     _log(HM.coverage_line(R))
     _log(HM.source_line((R.get("coverage") or {}).get("by_source"), R.get("source_alloc")))
+    try:                                               # 12-26 c: every adapter (query / fixed / intake), one picture
+        R["adapters"] = AD.report(_catalog(), (R.get("coverage") or {}).get("by_source"))
+        _log(AD.report_line(R["adapters"]))
+    except Exception as e:
+        _log("ADAPTERS report failed: %s" % str(e)[:120])
     return R
 
 
 def _reader(it, tok):
+    """12-26 c: one reader per query adapter of the catalog"""
     if it["platform"] == "bluesky":
         return (lambda it=it: read_bsky(it["q"], tok, it.get("lang") or "")), it
+    if it["platform"] == "ted":
+        return (lambda it=it: read_ted(q=it["q"])), it
     return (lambda it=it: read_masto(it.get("host") or "mastodon.social", it["q"])), it
 
 
