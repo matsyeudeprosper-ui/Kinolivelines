@@ -708,6 +708,15 @@ def market_lines(d):
                                 "these where they paid off AND keep exploring kinds never seen yet):\n" + vl) if vl else "")
 
 
+def _missed_line(store=None, now=None):
+    """12-26 (phase 3 pt 3): categories a daily audit found his first reading had missed - the plan searches them too"""
+    try:
+        import kino_counterex as CX
+        return CX.plan_line(None if store is None else str(store) + ".counterex.json", now)
+    except Exception:
+        return ""
+
+
 def _market_lines(d):
     M = d.get("markets") or {}
     rows = sorted(M.items(), key=lambda kv: (-int(kv[1].get("qualified", 0)), -int(kv[1].get("maybe", 0)), -int(kv[1].get("searches", 0))))
@@ -746,7 +755,7 @@ def plan_queries(now=None, brain=None, store=None, force=False, providers=None):
         return P["q"]
     n_lo, n_hi = 60, 100
     pl = provider_lines() if providers is None else providers
-    res = (brain or _ask)(PLAN_SYS % (_catalogue(), time.strftime("%H:%M", time.gmtime(now)) + awake_line(now), market_lines(d),
+    res = (brain or _ask)(PLAN_SYS % (_catalogue(), time.strftime("%H:%M", time.gmtime(now)) + awake_line(now), market_lines(d) + _missed_line(store, now),
                                       PROV_PLAN % (pl, round(provider_share(d) * 100)) if pl else "", n_lo, n_hi,
                                       (" - a search for a provider adds its id: {\"platform\":\"bluesky\",\"lang\":\"fr\","
                                        "\"q\":\"...\",\"for\":\"<provider id>\"}") if pl else ""),
@@ -1078,6 +1087,51 @@ def funnel_add(d, rec, now):
     return lh
 
 
+ACQ_DAYS = 14
+
+
+def acq_add(d, rec, now, lh):
+    """12-26 (spec 7: "per source x category x market x language x local hour"): durable daily counts - read, maybe
+    (the first reading thinks they ask), genuine (a real buyer), qualified. Kept ACQ_DAYS days; never a person's text."""
+    try:
+        A = d.setdefault("acq", {})
+        day = time.strftime("%Y-%m-%d", time.gmtime(now))
+        k = "|".join((HM.norm(rec.get("category")), str(rec.get("where") or rec.get("src") or "?")[:20],
+                      str(rec.get("market") or "?")[:12], str(rec.get("lang") or "?")[:5], str(lh or "??")))
+        c = A.setdefault(day, {}).setdefault(k, [0, 0, 0, 0])
+        genuine = bool((rec.get("ctx") or {}).get("genuine_buyer")) or str(rec.get("klass") or "").startswith("confirmed")
+        c[0] += 1
+        c[1] += 1 if rec.get("scan") in ("help", "pay") and not rec.get("seller") else 0
+        c[2] += 1 if genuine else 0
+        c[3] += 1 if rec.get("qualified") else 0
+        for old in sorted(A)[:-ACQ_DAYS]:
+            A.pop(old, None)
+    except Exception:
+        pass
+
+
+def _after_round(DDR, recs, now, store):
+    """12-26 (phase 3): copies' provenance onto their first copy; the round's 'no' verdicts into the counterexample book.
+    Separate stores, each under its own lock, after the demand store's lock is released (never nested)."""
+    if DDR is not None:
+        try:
+            pv = DDR.commit(recs)
+            if pv:
+                def g(d):
+                    for u, x in pv.items():
+                        if u in d["leads"]:
+                            d["leads"][u]["provenance"] = x
+                            d["leads"][u]["sources"] = sorted(set(y.get("where") or "?" for y in x))
+                _mut(g, store)
+        except Exception as e:
+            _log("DEDUPE commit failed: %s" % str(e)[:150])
+    try:
+        import kino_counterex as CX
+        CX.add(recs, now, None if store is None else str(store) + ".counterex.json")
+    except Exception as e:
+        _log("COUNTEREX add failed: %s" % str(e)[:150])
+
+
 # ------------------------------------------------------------------------------------------------ the round
 def _replies(p):
     """answers under the post, or None when nobody counted them (12-22 owner: unknown is never zero)"""
@@ -1212,7 +1266,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
     if TEST_H and now - start > TEST_H * 3600:
         return {"stopped": "test over"}
     R = {"t": now, "src": tag or "search", "searches": 0, "read": 0, "errors": 0, "fresh": 0, "cold": 0, "new": 0, "scanned": 0, "maybe": 0,
-         "judged": 0, "qualified": 0, "acted": 0, "ctx_checked": 0, "classes": {}}
+         "judged": 0, "qualified": 0, "acted": 0, "ctx_checked": 0, "classes": {}, "copies": 0}
     posts = []
     ran = []                                               # (search item, market key) for the stats
     seen = d0.get("seen") or {}
@@ -1311,6 +1365,13 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             R["thin_reserve"] = {"wanted": pivot_k, "found": len(more), "reserve": len(reserve)}
     R["read"] = len(posts)
     uniq, authors = {}, set()
+    # 12-26 (spec phase 3 pt 1): one request found through several sources = ONE lead; a copy is never judged nor contacted
+    DDR = None
+    try:
+        import kino_dedupe as DD
+        DDR = DD.Round(None if store is None else str(store) + ".dedupe.json", now)
+    except Exception as e:
+        _log("DEDUPE off this round: %s" % str(e)[:150])
     for p in sorted(posts, key=lambda p: -float(p.get("posted") or 0)):
         if not p.get("url") or p["url"] in seen or p["url"] in uniq:
             if p.get("url") in seen:
@@ -1323,6 +1384,10 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             continue
         if p.get("who") and p["who"] in authors:
             continue                                       # one post per author a round
+        if DDR is not None and DDR.dup_of(p):
+            R["copies"] += 1                               # its provenance goes onto the first copy (below)
+            _skip(cells, p, "duplicate")
+            continue
         authors.add(p.get("who"))
         p["fresh"], p["age"] = lab, "%d min old" % (age // 60)
         uniq[p["url"]] = p
@@ -1521,6 +1586,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             m = M.setdefault(_mkey(rec["where"], rec.get("lang")), {})
             m["read"] = int(m.get("read", 0)) + 1
             _lh = funnel_add(d, rec, now)
+            acq_add(d, rec, now, _lh)                       # 12-26: category x source x market x language x local hour
             _cell = m.setdefault("lh", {}).setdefault(_lh, [0, 0])      # 12-25: what this market gives at its local hour
             _cell[0] += 1
             _cell[1] += 1 if rec.get("qualified") else 0
@@ -1553,6 +1619,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         _cover(R, cells)
         d["rounds"] = (d["rounds"] + [R])[-800:]
     _mut(f, store)
+    _after_round(DDR, recs, now, store)
     _log("%s %d searches, %d read, %d fresh, %d new, %d maybe, %d judged, %d qualified, %d to his agenda"
          % ("STREAM ROUND" if tag == "stream" else "ROUND", R["searches"], R["read"], R["fresh"], R["new"], R["maybe"], R["judged"], R["qualified"], R["acted"]))
     _log(HM.coverage_line(R))
@@ -1752,6 +1819,18 @@ def loop(first_delay=300):
             CF.release()                                   # 12-19 owner yes: verified-door hot leads -> his agenda, 5/day
         except Exception as e:
             _log("REACH failed: %s" % str(e)[:200])
+        try:
+            import importlib
+            import kino_counterex as CX                    # 12-26 (phase 3): daily audit of first-reading 'no's (one call/day)
+            importlib.reload(CX).audit_round()
+        except Exception as e:
+            _log("COUNTEREX audit failed: %s" % str(e)[:200])
+        try:
+            import importlib
+            import kino_gapscout as GS                     # 12-26 (phase 3): a repeated 'nobody fits' -> provider scout
+            importlib.reload(GS).round_()
+        except Exception as e:
+            _log("GAPSCOUT failed: %s" % str(e)[:200])
         try:
             import importlib
             import kino_coordination as KCo                # 12-19 eve (owner): the Muse / Dot / Kino message loop (Bridge repo)

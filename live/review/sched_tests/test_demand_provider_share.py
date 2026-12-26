@@ -3,6 +3,7 @@ Synthetic plan + fake brain + temp store; no network."""
 import os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "robots"))
 import kino_demand as D
+D.LOG = os.path.join(tempfile.mkdtemp(), "d.log")        # 12-26: before the first call (pick_queries logs ALLOC lines)
 
 ok = True
 def chk(n, c):

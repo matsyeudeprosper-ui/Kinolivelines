@@ -697,17 +697,52 @@ def review_timing(now, days=DAYS, items=None):
     return res
 
 
+def acquisition(now, acq=None, days=DAYS, paths=None):
+    """12-26 (spec phase 3 + section 7): the local-hour dimension (category x source x market x language x local hour),
+    cross-source dedupe, the counterexample book with its audits, coverage gaps and their provider scouts. Counts only.
+    `paths` (tests): {"dedupe": p, "counterex": p, "gapscout": p}"""
+    paths = paths or {}
+    cut = time.strftime("%Y-%m-%d", time.gmtime(now - days * 86400))
+    by_lh, by_lang_lh, cells = {}, {}, {}
+    for day, C in (acq or {}).items():
+        if day < cut:
+            continue
+        for k, c in (C or {}).items():
+            parts = k.split("|")
+            if len(parts) != 5:
+                continue
+            cat, src, mkt, lang, lh = parts
+            for D, kk in ((by_lh, lh), (by_lang_lh, "%s|%s" % (lang, lh)), (cells, k)):
+                v = D.setdefault(kk, [0, 0, 0, 0])
+                for i in range(4):
+                    v[i] += int(c[i] if i < len(c) else 0)
+    cols = ("read", "maybe", "genuine", "qualified")
+    as_d = lambda v: dict(zip(cols, v))
+    out = {"local_hour": {"by_local_hour": {h: as_d(v) for h, v in sorted(by_lh.items())},
+                          "top_language_hours": {k: as_d(v) for k, v in sorted(by_lang_lh.items(), key=lambda kv: (-kv[1][3], -kv[1][2], -kv[1][0]))[:20]},
+                          "top_cells": {k: as_d(v) for k, v in sorted(cells.items(), key=lambda kv: (-kv[1][3], -kv[1][2], -kv[1][1]))[:25]},
+                          "cell_key": "category|source|market|language|local hour (?? = unknown geography)"}}
+    for name, mod, pk in (("dedupe", "kino_dedupe", "dedupe"), ("counterexamples", "kino_counterex", "counterex"),
+                          ("coverage_gaps", "kino_gapscout", "gapscout")):
+        try:
+            out[name] = __import__(mod).summary(paths.get(pk), now)
+        except Exception as e:
+            out[name] = {"error": str(e)[:160]}
+    return out
+
+
 def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, whop=None, promo=None, people=None, search=None,
-          ops=None, cstats=None):
+          ops=None, cstats=None, acq=None, acq_paths=None):
     now = now or time.time()
     if match is None:
         import kino_match as M
         match = M.load()
-    if leads is None or cstats is None:
+    if leads is None or cstats is None or acq is None:
         import kino_demand as KD
         _dd = KD._j(None)
         leads = (_dd.get("leads") or {}) if leads is None else leads
         cstats = (_dd.get("cstats") or {}) if cstats is None else cstats
+        acq = (_dd.get("acq") or {}) if acq is None else acq
     if opps is None:
         try:
             import kino_income as KI
@@ -745,6 +780,7 @@ def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, wh
             "review_timing": review_timing(now),
             "category_coverage": category_coverage(cstats, leads, match, opps, now),
             "source_registry": source_registry(cstats, leads, match, opps, now),
+            "acquisition": acquisition(now, acq, paths=acq_paths),
             "hot_latency": hot_latency(match, leads, now),
             "hot_latency_fresh_cohort": hot_latency(match, leads, now, since=COHORT_SINCE),
             "hot_latency_all_live_cohort": hot_latency(match, leads, now, since=COHORT_ALL_LIVE),
