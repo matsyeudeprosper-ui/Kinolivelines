@@ -312,6 +312,74 @@ def radar(leads, match, opps, now, days=DAYS):
     return out
 
 
+# ---------------------------------------------------------------------------------------------------- category coverage
+def category_coverage(cstats, leads, match, opps, now, days=DAYS):
+    """12-26 (adaptive multi-sector hunt, pt 5): per category - what was searched (category x source x market cells:
+    attempts, posts, fresh, judged, genuine, qualified, contactable, skip causes) and what happened after (contacted,
+    answered, paid, from his books). A zero = no qualified result in the coverage TESTED, never zero demand in the world."""
+    cats = {}
+
+    def row(c):
+        return cats.setdefault(c, {"cells": 0, "sources": set(), "markets": set(), "attempts": 0, "posts": 0, "fresh": 0,
+                                   "judged": 0, "genuine": 0, "qualified": 0, "contactable": 0, "to_agenda": 0,
+                                   "mandate": 0, "secs": 0.0, "skips": collections.Counter(), "leads": 0,
+                                   "contacted": 0, "answered": 0, "paid": 0})
+    for k, v in (cstats or {}).items():
+        parts = (str(k).split("|") + ["?", "?", "?"])[:3]
+        x = row(parts[0])
+        x["cells"] += 1
+        x["sources"].add(parts[1])
+        x["markets"].add(parts[2])
+        for f, g in (("attempts", "attempts"), ("posts", "coverage"), ("fresh", "fresh"), ("judged", "judged_read"),
+                     ("genuine", "genuine"), ("qualified", "qualified"), ("contactable", "contactable"),
+                     ("to_agenda", "to_agenda"), ("mandate", "mandate")):
+            x[f] += int((v or {}).get(g, 0) or 0)
+        x["secs"] += float((v or {}).get("secs", 0) or 0)
+        x["skips"].update({a: int(b) for a, b in ((v or {}).get("skips") or {}).items()})
+    since = now - days * 86400
+    sent_dem = {m.get("demand") for m in (match.get("matches") or {}).values() if m.get("sent")}
+    rep_dem = {m.get("demand") for m in (match.get("matches") or {}).values() if m.get("replied")}
+    pk = {}
+    for p in (match.get("profiles") or {}).values():
+        for k in _keys(p.get("url")):
+            pk[k] = p
+    for u, r in (leads or {}).items():
+        if not r.get("category") or (_f(r.get("first_found") or r.get("found")) or 0) < since:
+            continue
+        x = row(str(r.get("plan_cat") or r.get("category") or "?"))
+        x["leads"] += 1
+        o = (opps or {}).get(r.get("opp")) or {}
+        p = next((pk[k] for k in _keys(u) if k in pk), None)
+        x["contacted"] += 1 if (o.get("applied") or (p and p.get("id") in sent_dem)) else 0
+        x["answered"] += 1 if (o.get("status") in ("answered", "won", "done", "delivered", "paid")
+                               or (p and p.get("id") in rep_dem)) else 0
+        x["paid"] += 1 if o.get("status") == "paid" else 0
+    out = {}
+    for c, x in sorted(cats.items(), key=lambda kv: (-kv[1]["qualified"], -kv[1]["attempts"])):
+        x["sources"], x["markets"] = sorted(x["sources"]), sorted(x["markets"])
+        x["skips"] = dict(x["skips"].most_common(10))
+        x["secs"] = round(x["secs"], 1)
+        try:
+            import kino_hunt_mix as HM
+            x["zero_stage"], x["cause"] = HM.diagnose({"attempts": x["attempts"], "hits": x["posts"], "fresh": x["fresh"],
+                                                      "genuine": x["genuine"], "qualified": x["qualified"],
+                                                      "contactable": x["contactable"], "skips": x["skips"]})
+        except Exception:
+            x["zero_stage"], x["cause"] = "", ""
+        x["result"] = ("%d qualified" % x["qualified"]) if x["qualified"] else \
+            "no qualified result in the tested coverage (%d searches, %d posts)" % (x["attempts"], x["posts"])
+        out[c] = x
+    try:
+        import kino_hunt_mix as HM
+        reg = {k: {"wired": v.get("wired"), "blocked": bool(v.get("blocked")), "access": v.get("access")}
+               for k, v in HM.SOURCES.items()}
+    except Exception:
+        reg = {}
+    return {"categories": out, "n_categories": len(out), "sources_registry": reg,
+            "means": "'?' = not labelled yet (searches written before 12-26 carry no category). Zero = no qualified result in "
+                     "the coverage tested, not zero demand."}
+
+
 # --------------------------------------------------------------------------------------------------------------- deals
 STAGES = (("quoted", ("fee_agreed", "terms_agreed")), ("buyer_agreed", ("buyer_agreed",)),
           ("booked_verified", ("result_verified", "converted")), ("delivered", ("delivered",)),
@@ -620,14 +688,16 @@ def review_timing(now, days=DAYS, items=None):
 
 
 def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, whop=None, promo=None, people=None, search=None,
-          ops=None):
+          ops=None, cstats=None):
     now = now or time.time()
     if match is None:
         import kino_match as M
         match = M.load()
-    if leads is None:
+    if leads is None or cstats is None:
         import kino_demand as KD
-        leads = KD._j(None).get("leads") or {}
+        _dd = KD._j(None)
+        leads = (_dd.get("leads") or {}) if leads is None else leads
+        cstats = (_dd.get("cstats") or {}) if cstats is None else cstats
     if opps is None:
         try:
             import kino_income as KI
@@ -663,6 +733,7 @@ def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, wh
             "delivery": delivery(now, ops, match.get("outbox") or {}),
             "added_value": added_value(match, now),
             "review_timing": review_timing(now),
+            "category_coverage": category_coverage(cstats, leads, match, opps, now),
             "hot_latency": hot_latency(match, leads, now),
             "hot_latency_fresh_cohort": hot_latency(match, leads, now, since=COHORT_SINCE),
             "hot_latency_all_live_cohort": hot_latency(match, leads, now, since=COHORT_ALL_LIVE),

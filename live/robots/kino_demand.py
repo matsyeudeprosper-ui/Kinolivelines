@@ -25,6 +25,8 @@ import time
 import urllib.parse
 import urllib.request
 
+import kino_hunt_mix as HM   # 12-26: several categories a round, in-round pivot, parallel reading, yield per cell
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_demand.json")
 LOG = os.path.join(HERE, "kino_demand.log")
@@ -239,10 +241,13 @@ QUAL_SYS = (
     "why: one short line: why this is or is not a paying customer for you;\n"
     "lang: the post's language, ISO 639-1; country: ISO 3166 code ONLY if clearly shown (the post's language is never its country), else ''; currency: the ISO 4217 "
     "code they would pay in if clear, else ''.\n"
+    "category: the kind of work asked for, in a few plain English words of your own choosing (any trade or field - not "
+    "only yours; '' if none); subcategory: the narrower kind, a few words, '' if unclear.\n"
     "Answer ONLY a JSON array: "
     "[{\"i\":1,\"intent\":\"\",\"asks\":false,\"can_pay\":\"unknown\",\"buyer\":\"\",\"unresolved\":true,\"service\":\"\","
     "\"budget_stated\":0,\"budget_currency\":\"\",\"minutes\":60,\"owner_needed\":\"\",\"why\":\"\",\"lang\":\"\","
-    "\"country\":\"\",\"currency\":\"\",\"requirements\":[],\"prefers\":\"\",\"eligible\":null}]")
+    "\"country\":\"\",\"currency\":\"\",\"requirements\":[],\"prefers\":\"\",\"eligible\":null,\"category\":\"\","
+    "\"subcategory\":\"\"}]")
 
 # 12-19 (owner, commercial intelligence): before any outreach his model looks at who wrote it and what happened under it
 CTX_SYS = (
@@ -575,7 +580,11 @@ PLAN_SYS = (
     "Answer ONLY a JSON array of %d to %d items: "
     "[{\"platform\":\"bluesky\",\"lang\":\"ja\",\"q\":\"...\",\"reach\":\"remote\"}, {\"platform\":\"mastodon\",\"lang\":\"de\","
     "\"q\":\"tag\",\"host\":\"mastodon.social\",\"reach\":\"local\"}] - reach: remote = work done online for anyone anywhere "
-    "(a site, design, writing, research); local = someone must be there in person (cleaning, hair, repairs)%s")
+    "(a site, design, writing, research); local = someone must be there in person (cleaning, hair, repairs). Give every "
+    "search \"cat\": the kind of work it looks for, a few plain English words of your own choosing, \"sub\": a narrower "
+    "kind, and \"market\": the ISO 3166 country it targets ('' if it is not one country - a language is never a country). "
+    "Spread the plan over MANY kinds of work (digital and local, trades and professions, not only yours) - each round "
+    "searches several kinds and moves on from the ones that give nothing%s")
 PROV_PLAN = (
     "PROVIDERS WHO WAIT FOR WORK (people and businesses you can bring buyers to; those marked YES agreed in writing - they "
     "come first):\n%s\n\nAbout %d%% of your searches find people who want to pay for what THESE providers do, in the "
@@ -607,6 +616,11 @@ def _clean_plan(items):
             it["for"] = str(x["for"])[:80]
         if str(x.get("reach") or "").lower() in ("remote", "local"):
             it["reach"] = str(x["reach"]).lower()     # 12-25 (global PM): remote digital work is searched at any hour
+        for k in ("cat", "sub"):                      # 12-26 (adaptive hunt): open labels his model wrote (a bucket key only)
+            if str(x.get(k) or "").strip():
+                it[k] = HM.norm(x[k])
+        if re.fullmatch(r"[A-Za-z]{2}", str(x.get("market") or "").strip()):
+            it["market"] = str(x["market"]).strip().upper()
         if pf == "mastodon":
             h = str(x.get("host") or "mastodon.social").lower().strip()
             if not re.fullmatch(r"\w+", q) or not _HOST.match(h):
@@ -628,6 +642,13 @@ def _qid(it):
 
 
 def market_lines(d):
+    """markets + (12-26 b) the kinds of work real requests turned out to be (learned from evidence, not a list to stay in)"""
+    vl = HM.vocab_lines(d.get("catvocab") or {})
+    return _market_lines(d) + (("\n\nKINDS OF WORK REAL REQUESTS TURNED OUT TO BE (learned from what people asked - search "
+                                "these where they paid off AND keep exploring kinds never seen yet):\n" + vl) if vl else "")
+
+
+def _market_lines(d):
     M = d.get("markets") or {}
     rows = sorted(M.items(), key=lambda kv: (-int(kv[1].get("qualified", 0)), -int(kv[1].get("maybe", 0)), -int(kv[1].get("searches", 0))))
     return "\n".join("%s: %d searches, %d read, %d maybe, %d qualified, %d answered" % (
@@ -712,6 +733,12 @@ def _mweight(M, key):
 
 def pick_queries(plan, d, now, n=SEARCH_MAX, rnd=None):
     """the searches for this round: never-run ones first, then by market weight x time since last run (rotation)"""
+    return pick_round(plan, d, now, n, rnd)[0]
+
+
+def pick_round(plan, d, now, n=SEARCH_MAX, rnd=None):
+    """-> (searches, reserve). 12-26 (adaptive hunt): x the category's own yield; at most HM.CAT_SHARE_MAX of the round per
+    labelled category; an exploration floor for the least-tried; the reserve (rank order) is the in-round pivot budget"""
     import random
     rnd = rnd or random.Random(int(now))
     Q, M = d.get("qstats") or {}, d.get("markets") or {}
@@ -719,10 +746,12 @@ def pick_queries(plan, d, now, n=SEARCH_MAX, rnd=None):
     def score(it):
         q = Q.get(_qid(it)) or {}
         if not q.get("last"):
-            return 1e9 + rnd.random()
+            return (1e9 + rnd.random()) * HM.cat_weight(CS, HM.cat_of(it))   # never run first; among them, category yield
         age_h = min(6.0, (now - float(q["last"])) / 3600.0)
         cw = 1.0 if it.get("reach") == "remote" else clock_weight(it.get("lang"), M, it["platform"], now)
-        return _mweight(M, _mkey(it["platform"], it["lang"])) * (0.25 + age_h) * cw * rnd.uniform(0.8, 1.2)
+        return (_mweight(M, _mkey(it["platform"], it["lang"])) * (0.25 + age_h) * cw * rnd.uniform(0.8, 1.2)
+                * HM.cat_weight(CS, HM.cat_of(it)))
+    CS = d.get("cstats") or {}
     ranked = sorted(plan, key=lambda it: -score(it))
     # 12-25 (owner): a share of the round hunts for the providers he has; the rest by the usual order. 12-25 b (global PM):
     # the share follows what each lane really yields (provider_share), starting from PROVIDER_SHARE
@@ -734,8 +763,7 @@ def pick_queries(plan, d, now, n=SEARCH_MAX, rnd=None):
         pass
     k = int(round(n * al["share"]))
     first = [it for it in ranked if it.get("for")][:k]
-    ids = set(id(x) for x in first)
-    return first + [it for it in ranked if id(it) not in ids][:n - len(first)]
+    return HM.select(ranked, n, first, CS)
 
 
 SHARE_MIN, SHARE_MAX, SHARE_PRIOR_RUNS = 0.15, 0.65, 40
@@ -1127,8 +1155,10 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
          "judged": 0, "qualified": 0, "acted": 0, "ctx_checked": 0, "classes": {}}
     posts = []
     ran = []                                               # (search item, market key) for the stats
+    seen = d0.get("seen") or {}
+    cells = {}                                             # 12-26: this round, per category|source|market (HM.cell)
+    reserve, tok = [], None
     if readers is None:
-        tok = None
         try:
             tok = _bsky_tok()
         except Exception as e:
@@ -1138,37 +1168,72 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         except Exception as e:
             _log("PLAN failed: %s" % str(e)[:150])
             plan = (d0.get("plan") or {}).get("q") or _seed()
-        readers = []
-        for it in pick_queries([x for x in plan if tok or x["platform"] != "bluesky"], d0, now):
-            if it["platform"] == "bluesky":
-                fn = (lambda it=it: read_bsky(it["q"], tok, it.get("lang") or ""))
-            else:
-                fn = (lambda it=it: read_masto(it.get("host") or "mastodon.social", it["q"]))
-            readers.append((fn, it))
-        readers.append((read_n8n, {"platform": "n8n", "lang": "", "q": "n8n jobs"}))
-    for r in readers:
-        fn, it = r if isinstance(r, tuple) else (r, {"platform": "test", "lang": "", "q": "test"})
-        R["searches"] += 1
-        try:
-            got = fn()
+        chosen, reserve = pick_round([x for x in plan if tok or x["platform"] != "bluesky"], d0, now)
+        w1 = max(1, int(round(len(chosen) * HM.WAVE1_SHARE)))
+        reserve = chosen[w1:] + reserve                    # wave 2 draws from here (the rest of the round's budget)
+        pivot_k = len(chosen) - w1
+        readers = [_reader(it, tok) for it in chosen[:w1]] + [(read_n8n, {"platform": "n8n", "lang": "", "q": "n8n jobs"})]
+    else:
+        pivot_k = 0                                        # given readers (tests, the stream, the radar): one wave, no pivot
+    readers = [r if isinstance(r, tuple) else (r, {"platform": "test", "lang": "", "q": "test"}) for r in readers]
+
+    def _wave(rs):
+        """read in parallel (bounded pool; a slow source is abandoned at HM.ROUND_READ_S, never blocking the others)"""
+        out = HM.run_parallel(rs)
+        for it, got, err, secs in out:
+            R["searches"] += 1
+            ck = HM.cell(HM.cat_of(it), HM.source_of(it), HM.market_of(it))
+            c = cells.setdefault(ck, {"attempts": 0, "hits": 0, "fresh": 0, "secs": 0.0, "skips": {}})
+            c["attempts"] += 1
+            c["secs"] = round(c["secs"] + float(secs or 0), 1)
+            if got is None:
+                R["errors"] += 1
+                why = "time_cap" if err == "time_cap" else "read_error"
+                c["skips"][why] = c["skips"].get(why, 0) + 1
+                _log("read failed (%s %s): %s" % (it.get("platform"), it.get("q"), str(err)[:150]))
+                continue
+            keep = []
             for x in got:
                 x.setdefault("lang", "")
                 x["lang"] = x["lang"] or it.get("lang") or ""
                 x["qid"] = _qid(it) if it.get("platform") in ("bluesky", "mastodon") else ""
-            posts += got
-            ran.append((it, len(got)))
-        except Exception as e:
-            R["errors"] += 1
-            _log("read failed (%s %s): %s" % (it.get("platform"), it.get("q"), str(e)[:150]))
+                x["q_cell"], x["q_cat"], x["q_sub"] = ck, HM.cat_of(it), HM.norm(it.get("sub"))
+                x["q_market"], x["q_reach"] = HM.market_of(it), it.get("reach") or ""
+                x["q_for"] = it.get("for") or ""          # the provider this search hunted for (lane metadata)
+                if _blocked(x):                            # Leboncoin / AlloVoisins: never read, never judged
+                    c["skips"]["blocked"] = c["skips"].get("blocked", 0) + 1
+                    continue
+                keep.append(x)
+                if x.get("url") and x["url"] not in seen and _fresh_label(x, now)[0]:
+                    c["fresh"] += 1
+            c["hits"] += len(keep)
+            if not got:
+                c["skips"]["zero_hits"] = c["skips"].get("zero_hits", 0) + 1
+            posts.extend(keep)
+            ran.append((it, len(keep)))
+        return out
+    w1out = _wave(readers)
+    pivot_from = []
+    if pivot_k > 0 and reserve:
+        # 12-26 (owner/ChatGPT pt 2): a category that gave no fresh post this round hands the rest of the budget to other
+        # categories or sources - inside the SAME round, once (bounded: no spinning)
+        slow = set(HM.source_of(it) for it, got, err, _ in w1out if err)    # timed out or failed: try independent sources
+        more, pivot_from = HM.pivot(reserve, cells, pivot_k, slow)
+        if more:
+            _wave([_reader(it, tok) for it in more])
+        R["pivot"] = len(more) if pivot_from else 0
+        R["pivot_from"] = pivot_from
     R["read"] = len(posts)
-    seen = d0.get("seen") or {}
     uniq, authors = {}, set()
     for p in sorted(posts, key=lambda p: -float(p.get("posted") or 0)):
         if not p.get("url") or p["url"] in seen or p["url"] in uniq:
+            if p.get("url") in seen:
+                _skip(cells, p, "seen")
             continue
         lab, age = _fresh_label(p, now)
         if not lab:
             R["cold"] += 1
+            _skip(cells, p, "stale")
             continue
         if p.get("who") and p["who"] in authors:
             continue                                       # one post per author a round
@@ -1178,7 +1243,12 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
     # 12-19: which fresh posts he reads - freshness x his market's results (never only one market: every market keeps weight)
     _M = d0.get("markets") or {}
     _fw = {"hot": 3.0, "warm": 1.5, "warm_ext": 1.2, "open": 1.0, "day": 0.6, "undated": 0.4, "old": 0.3}
-    fresh = sorted(uniq.values(), key=lambda p: -(_fw.get(p["fresh"], 1.0) * _mweight(_M, _mkey(p["where"], p.get("lang")))))[:READ_MAX]
+    fresh = sorted(uniq.values(), key=lambda p: -(_fw.get(p["fresh"], 1.0) * _mweight(_M, _mkey(p["where"], p.get("lang")))))
+    # 12-26 (pt 2): one category never takes the whole reading allowance (HOT posts are never held back by that cap)
+    fresh, held = HM.cap_read(fresh, READ_MAX)
+    for p in held:
+        _skip(cells, p, "read_cap")
+    R["read_held"] = len(held)
     R["fresh"] = len(uniq)
     for p in fresh:
         if p["src"] == "demand_n8n" and not p.get("text"):
@@ -1194,8 +1264,13 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         _log("ROUND scan got no answer (budget or model) - %d posts wait%s" % (
             len(raw), (", %d teammate-verified go on" % len(vet)) if vet else ""))
         R["note"] = "scan refused"
+        _why = _refusal()
+        for p in raw:
+            _skip(cells, p, _why)
         if not vet:
-            _mut(lambda d: d["rounds"].append(R) or d.update(rounds=d["rounds"][-800:]), store)
+            _cover(R, cells)
+            _mut(lambda d: (d["rounds"].append(R), d.update(rounds=d["rounds"][-800:]), _cstats_add(d, cells, {}, now)), store)
+            _log(HM.coverage_line(R))
             return R
         raw, svr = [], {}
     fresh = vet + raw
@@ -1215,7 +1290,12 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                           "qid": p.get("qid") or "", "channel": p.get("channel") or "",
                           "replies": _replies(p), "open_board": bool(p.get("open_board")),
                           "open_checked_at": p.get("open_checked_at"),
-                          "contact": p.get("contact") if p.get("channel") == "email" else None}
+                          "contact": p.get("contact") if p.get("channel") == "email" else None,
+                          # 12-26 (pt 1): what kind of work, where, how it is reached (the qualifier may name it better below)
+                          "category": p.get("q_cat") or "?", "subcategory": p.get("q_sub") or "?", "plan_cat": p.get("q_cat") or "?",
+                          "service_reach": p.get("q_reach") or "?", "market": p.get("q_market") or "?", "source": p.get("where") or "?",
+                          "cell": p.get("q_cell") or HM.cell("?", p.get("where"), "?"),
+                          "search_for": p.get("q_for") or p.get("for_provider") or ""}
         if p.get("radar_by"):
             recs[p["url"]].update(radar_by=p["radar_by"], radar_url=p.get("radar_url") or p["url"],
                                   radar_evidence=p.get("radar_evidence") or {}, source_check=p.get("source_check") or {},
@@ -1225,8 +1305,10 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
     if qv is None:
         _log("ROUND qualify got no answer - %d maybes kept unjudged" % len(maybe))
         R["note"] = "qualify refused"
+        _why = _refusal()
         for p in maybe:
             recs.pop(p["url"], None)                       # judged next round
+            _skip(cells, p, _why)
     else:
         judged = []
         for k, p in enumerate(maybe):
@@ -1250,6 +1332,12 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                         "requirements": [{"need": str(q.get("need") or "")[:160], "you_meet": q.get("you_meet")}
                                          for q in (v.get("requirements") or [])[:8] if isinstance(q, dict)],
                         "prefers": str(v.get("prefers") or "")[:240], "eligible": v.get("eligible")})
+            if str(v.get("category") or "").strip():
+                rec["category"] = HM.norm(v.get("category"))
+            if str(v.get("subcategory") or "").strip():
+                rec["subcategory"] = HM.norm(v.get("subcategory"))
+            if rec.get("country"):
+                rec["market"] = rec["country"]
             try:
                 import kino_catalogue as C
                 rec["catalogue_eur"] = float((C.get(v.get("service")) or {}).get("eur") or 0) or None
@@ -1360,11 +1448,96 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         # 12-19 (the stream reads thousands a day): a post judged NOT a customer is kept only as long as `seen`;
         # qualified leads stay for good (the counts live in markets / rounds)
         d["leads"] = {u: r for u, r in d["leads"].items() if r.get("qualified") or r.get("radar_by") or now - float(r.get("found") or now) < SEEN_KEEP_S}
+        _cstats_add(d, cells, recs, now)
+        R["new_cats"] = d.pop("_new_cats", [])
+        _cover(R, cells)
         d["rounds"] = (d["rounds"] + [R])[-800:]
     _mut(f, store)
     _log("%s %d searches, %d read, %d fresh, %d new, %d maybe, %d judged, %d qualified, %d to his agenda"
          % ("STREAM ROUND" if tag == "stream" else "ROUND", R["searches"], R["read"], R["fresh"], R["new"], R["maybe"], R["judged"], R["qualified"], R["acted"]))
+    _log(HM.coverage_line(R))
     return R
+
+
+def _reader(it, tok):
+    if it["platform"] == "bluesky":
+        return (lambda it=it: read_bsky(it["q"], tok, it.get("lang") or "")), it
+    return (lambda it=it: read_masto(it.get("host") or "mastodon.social", it["q"])), it
+
+
+def _blocked(p):
+    try:
+        import kino_match as KM
+        return bool(KM.source_blocked(p))
+    except Exception:
+        return False
+
+
+def _refusal():
+    """a scan/qualify with no answer: the hunt's own money ceiling (budget_cap) or the model (model_fail)"""
+    try:
+        import kino_spend_guard as SG
+        return "budget_cap" if float(SG.headroom("demand_hunt_usd_day")) <= 0.05 else "model_fail"
+    except Exception:
+        return "model_fail"
+
+
+def _skip(cells, p, why):
+    ck = p.get("q_cell") or HM.cell("?", p.get("where"), "?")
+    c = cells.setdefault(ck, {"attempts": 0, "hits": 0, "fresh": 0, "secs": 0.0, "skips": {}})
+    c["skips"][why] = c["skips"].get(why, 0) + 1
+
+
+def _cover(R, cells):
+    sk, causes = {}, {}
+    for c in cells.values():
+        for k, v in (c.get("skips") or {}).items():
+            sk[k] = sk.get(k, 0) + v
+    for c in cells.values():
+        z, why = HM.diagnose(c)
+        if why:
+            causes[why] = causes.get(why, 0) + 1
+    cats = sorted(set(k.split("|")[0] for k in cells))
+    R["coverage"] = {"cats": cats, "sources": sorted(set(k.split("|")[1] for k in cells)),
+                     "markets": sorted(set(k.split("|")[2] for k in cells)), "pivot": R.get("pivot", 0),
+                     "pivot_from": R.get("pivot_from", []), "skips": sk, "read_held": R.get("read_held", 0),
+                     "causes": causes, "new_cats": R.get("new_cats", []),
+                     "cells": {k: dict({x: c.get(x) for x in ("attempts", "hits", "fresh")},
+                                       diag=HM.diagnose(c)) for k, c in list(cells.items())[:80]}}
+
+
+def _cstats_add(d, cells, recs, now):
+    """12-26 (pt 4): durable yield per category x source x market. A zero = no qualified result IN THE TESTED COVERAGE."""
+    CS = d.setdefault("cstats", {})
+    V = d.setdefault("catvocab", {})                     # 12-26 b: learned categories (words, sources, places), never a gate
+    plan_q = {_qid(x): x.get("q") for x in ((d.get("plan") or {}).get("q") or [])}
+    for rec in (recs or {}).values():
+        if rec.get("klass"):                             # judged by his model
+            had = HM.norm(rec.get("category")) in V
+            c = HM.learn(V, rec, plan_q.get(rec.get("qid") or "") or rec.get("q") or "", now)
+            if c and not had:
+                d.setdefault("_new_cats", []).append(c)
+        ck = rec.get("cell") or HM.cell("?", rec.get("where"), "?")
+        cc = cells.get(ck)
+        if cc is not None:
+            genuine = bool((rec.get("ctx") or {}).get("genuine_buyer")) or str(rec.get("klass") or "").startswith("confirmed")
+            cc["genuine"] = cc.get("genuine", 0) + (1 if genuine else 0)
+            cc["qualified"] = cc.get("qualified", 0) + (1 if rec.get("qualified") else 0)
+            cc["contactable"] = cc.get("contactable", 0) + (1 if rec.get("qualified") and (rec.get("contact") or rec.get("channel")) else 0)
+    for ck, c in cells.items():
+        HM.bump(CS, ck, attempts=c.get("attempts", 0), hits=c.get("hits", 0), coverage=c.get("hits", 0),
+                fresh=c.get("fresh", 0), secs=float(c.get("secs") or 0), skips=c.get("skips") or {}, last=now)
+    for rec in (recs or {}).values():
+        ck = rec.get("cell") or HM.cell("?", rec.get("where"), "?")
+        maybe = rec.get("scan") in ("help", "pay") and not rec.get("seller")
+        genuine = bool((rec.get("ctx") or {}).get("genuine_buyer")) or str(rec.get("klass") or "").startswith("confirmed")
+        door = bool(rec.get("contact") or rec.get("channel"))
+        inc = {"judged_read": 1, "maybe": 1 if maybe else 0, "genuine": 1 if genuine else 0,
+               "qualified": 1 if rec.get("qualified") else 0, "contactable": 1 if (rec.get("qualified") and door) else 0,
+               "mandate": 1 if rec.get("mandate_for") else 0, "to_agenda": 1 if rec.get("income_status") == "lead_act" else 0}
+        if genuine and not door:
+            inc["skips"] = {"no_contact": 1}
+        HM.bump(CS, ck, **inc)
 
 
 def asked_lead(url, store=None):
