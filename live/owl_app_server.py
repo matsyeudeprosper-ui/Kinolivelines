@@ -45085,6 +45085,20 @@ class H(BaseHTTPRequestHandler):
                     self._send(json.dumps(console_payload(), ensure_ascii=False), "application/json")
                 except Exception as e:
                     self._send(json.dumps({"err": str(e)[:120]}), "application/json")
+        elif sub in ("ops", "ops_data"):
+            # 2026-12-26 (owner): the global commercial engine live - sources, world, categories, matchmaking, providers,
+            # jobs, speed, activity. Owner only, read only; the JSON is built in the background (kino_opsdash).
+            if not (is_admin(user) or admin_cookie_ok(self.headers)):
+                self._not_found()
+                return
+            if sub == "ops":
+                self._send(open(os.path.join(DIR, "owl_ops_page.html"), encoding="utf-8").read(), "text/html; charset=utf-8")
+            else:
+                try:
+                    import kino_opsdash as _KOps
+                    self._send(json.dumps(_KOps.payload(), ensure_ascii=False, default=str), "application/json")
+                except Exception as e:
+                    self._send(json.dumps({"err": str(e)[:120]}), "application/json")
         elif sub == "ecole":                      # 2026-11-02 (owner): L'école de Kino
             self._send(open(os.path.join(DIR, "owl_school_page.html"), encoding="utf-8").read(), "text/html; charset=utf-8")
         elif sub == "robot":                      # 2026-11-02 (owner): one robot's whole story, its steps, what's next

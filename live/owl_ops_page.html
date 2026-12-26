@@ -1,0 +1,218 @@
+<!doctype html><html lang="en" translate="no" class="notranslate"><head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14"><meta name="robots" content="noindex,nofollow">
+<title>Global operations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem('owlTheme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}</script>
+<style>
+/* 2026-12-26 (owner): the global commercial engine on one live page - read only, owner only. Same tokens as the console. */
+:root{--bg:#0b0f14;--surface:#121a25;--surface2:#172130;--surface3:#1d2a3b;--border:#1f2a38;--border2:#2b3a4d;
+ --hl:inset 0 1px 0 rgba(255,255,255,.04);--text:#e8eef4;--text2:#c6d3df;--muted:#8a9bb0;
+ --accent:#338ced;--accent-soft:#8fc6ff;--accent-bg:rgba(51,140,237,.14);
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;
+ --good:#0aac23;--good-bg:rgba(10,172,35,.13);--warn:#e8c55a;--warn-bg:rgba(232,197,90,.12);--bad:#eb6263;--bad-bg:rgba(235,98,99,.12);
+ --zero:#5b6b80;--r:16px;--r-lg:22px;--sh:0 18px 50px rgba(0,0,0,.45)}
+:root[data-theme="light"]{--bg:#f3f6fa;--surface:#ffffff;--surface2:#f6f8fb;--surface3:#eef2f7;--border:#dfe6ee;--border2:#cfd8e3;
+ --text:#10161f;--text2:#2b3745;--muted:#64748b;--accent:#257de0;--accent-soft:#1d5fb0;--accent-bg:rgba(37,125,224,.1);
+ --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--good:#008a17;--good-bg:rgba(0,138,23,.1);--warn:#9a6b00;--warn-bg:rgba(242,166,0,.13);
+ --bad:#c93334;--bad-bg:rgba(236,70,71,.1);--zero:#94a3b8;--sh:0 18px 50px rgba(20,40,70,.14)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:48px;overflow-x:hidden;font-variant-numeric:tabular-nums}
+body:before{content:"";position:fixed;inset:-20% -10% auto -10%;height:60vh;pointer-events:none;z-index:0;
+ background:radial-gradient(45% 55% at 12% 20%,rgba(167,139,250,.12),transparent 70%),radial-gradient(45% 50% at 88% 10%,rgba(51,140,237,.15),transparent 70%);filter:blur(12px)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px;position:relative;z-index:1}
+header{padding:calc(16px + env(safe-area-inset-top,0px)) 0 6px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ttl{flex:1;min-width:200px}h1{font-size:1.4rem;font-weight:800;letter-spacing:-.02em;margin:0}
+.ttl div{font-size:.8rem;color:var(--muted);margin-top:2px}
+.live{font-size:.66rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--good);border:1px solid var(--good);background:var(--good-bg);border-radius:99px;padding:6px 10px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 8px var(--good);animation:blink 1.6s infinite}@keyframes blink{50%{opacity:.3}}
+.live.off{color:var(--warn);border-color:var(--warn);background:var(--warn-bg)}.live.off i{background:var(--warn);box-shadow:none;animation:none}
+.seg{display:inline-flex;border:1px solid var(--border2);border-radius:12px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:none;color:var(--muted);font:600 .82rem Inter,sans-serif;padding:8px 14px;cursor:pointer}
+.seg button.on{background:var(--accent-bg);color:var(--accent-soft)}
+.ib{width:38px;height:38px;border-radius:12px;border:1px solid var(--border2);background:var(--surface);color:var(--text2);display:inline-grid;place-items:center;cursor:pointer}
+.ib svg{width:18px;height:18px}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px;margin-top:14px}
+.card{grid-column:span 12;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px 18px;box-shadow:var(--hl);min-width:0}
+.c6{grid-column:span 6}.c4{grid-column:span 4}.c8{grid-column:span 8}
+@media(max-width:900px){.c6,.c4,.c8{grid-column:span 12}}
+.ch{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+.ch h2{font-size:.95rem;font-weight:800;margin:0;letter-spacing:-.01em}
+.ch .up{margin-left:auto;font-size:.7rem;color:var(--muted);white-space:nowrap}
+.ch .sub{font-size:.75rem;color:var(--muted)}
+.means{font-size:.72rem;color:var(--muted);margin-top:10px;line-height:1.45}
+.empty{padding:18px;border:1px dashed var(--border2);border-radius:14px;color:var(--muted);font-size:.85rem;text-align:center}
+.err{color:var(--bad);font-size:.78rem;margin:6px 0}
+.kpis>*,.grid>*{min-width:0}html,body{overflow-x:hidden}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.kpi{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:12px 13px;position:relative}
+.kpi span:not(.tag){display:block;padding-right:50px;font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.kpi b{display:block;font-size:1.65rem;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
+.kpi.zero b{color:var(--zero)}.kpi.nod b{color:var(--zero);font-size:1rem}
+.kpi small{font-size:.7rem;color:var(--muted)}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:.62rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-radius:99px;padding:2px 7px;border:1px solid}
+.t-real{color:var(--good);border-color:var(--good);background:var(--good-bg)}
+.t-zero{color:var(--muted);border-color:var(--border2)}
+.t-warn{color:var(--warn);border-color:var(--warn);background:var(--warn-bg)}
+.t-bad{color:var(--bad);border-color:var(--bad);background:var(--bad-bg)}
+.t-info{color:var(--accent-soft);border-color:var(--accent);background:var(--accent-bg)}
+.kpi .tag{position:absolute;top:10px;right:10px}
+.rev{margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:.85rem;color:var(--text2)}
+.rev b{font-size:1.1rem}
+.vol{font-size:.75rem;color:var(--muted)}
+svg text{font-family:Inter,sans-serif}
+.tbl{width:100%;border-collapse:collapse;font-size:.8rem}
+.tbl th{text-align:left;font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;padding:8px 8px;border-bottom:1px solid var(--border2);white-space:nowrap;position:sticky;top:0;background:var(--surface)}
+.tbl td{padding:8px 8px;border-bottom:1px solid var(--border);vertical-align:top;color:var(--text2)}
+.tbl td.n,.tbl th.n{text-align:right;white-space:nowrap}
+.tbl tr:hover td{background:var(--surface2)}
+.tbl td.id{font-weight:700;color:var(--text);white-space:nowrap}
+.scroll{overflow:auto;max-height:520px;border-radius:12px}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}.tbl td.rc{white-space:nowrap}.perm{min-width:170px}
+.perm{display:flex;flex-wrap:wrap;gap:3px}.perm i{font-style:normal;font-size:.64rem;padding:1px 6px;border-radius:6px;background:var(--surface3);color:var(--text2)}
+.bars .row{display:grid;grid-template-columns:minmax(90px,170px) 1fr 56px;gap:10px;align-items:center;margin:6px 0;font-size:.8rem}
+.bars .lab{color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bars .trk{height:12px;border-radius:4px;background:var(--surface3);overflow:hidden}
+.bars .trk i{display:block;height:100%;border-radius:4px;background:var(--s1)}
+.bars .v{text-align:right;font-weight:700}
+.clock{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-bottom:12px}
+.clock div{border:1px solid var(--border);border-radius:12px;padding:8px 10px;background:var(--surface2)}
+.clock div.on{border-color:var(--good);background:var(--good-bg)}
+.clock b{display:block;font-size:1rem}.clock span{font-size:.7rem;color:var(--muted)}
+.clock div.on span{color:var(--good)}
+.mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.mini div{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:9px 11px}
+.mini span{display:block;font-size:.66rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+.mini b{font-size:1.2rem;font-weight:900}
+.mini div.z b{color:var(--zero)}
+.feed{list-style:none;margin:0;padding:0;max-height:560px;overflow:auto}
+.feed li{display:grid;grid-template-columns:62px 18px 1fr;gap:8px;align-items:start;padding:8px 2px;border-bottom:1px solid var(--border);font-size:.8rem}
+.feed time{color:var(--muted);font-size:.72rem;white-space:nowrap}
+.feed .dot{width:9px;height:9px;border-radius:50%;margin-top:4px;background:var(--accent)}
+.feed .dot.good{background:var(--good)}
+.feed code{font-size:.68rem;color:var(--muted);margin-left:6px}
+.feed .k{font-size:.62rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;margin-right:6px}
+.h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:800;margin:14px 0 6px}
+.tip{position:fixed;pointer-events:none;z-index:9;background:var(--surface3);border:1px solid var(--border2);color:var(--text);border-radius:10px;padding:7px 10px;font-size:.76rem;box-shadow:var(--sh);display:none;max-width:260px}
+.lock{margin:60px auto;max-width:420px;text-align:center;color:var(--muted)}
+.sk{height:120px;border-radius:14px;background:linear-gradient(90deg,var(--surface2),var(--surface3),var(--surface2));background-size:200% 100%;animation:sh 1.4s infinite}@keyframes sh{to{background-position:-200% 0}}
+footer{margin-top:18px;color:var(--muted);font-size:.72rem;text-align:center}
+</style></head><body>
+<div class="wrap">
+<header>
+ <div class="ttl"><h1>Global operations</h1><div id="sub">Kino's commercial engine · read only</div></div>
+ <span class="live off" id="live"><i></i><span id="livet">connecting</span></span>
+ <div class="seg" role="group" aria-label="Window"><button id="w24" onclick="setW('24h')">24 h</button><button id="w7" onclick="setW('7d')">7 days</button></div>
+ <button class="ib" onclick="theme()" title="Light / dark" aria-label="Light / dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+</header>
+<div id="app"><div class="grid"><div class="card"><div class="sk"></div></div><div class="card c6"><div class="sk"></div></div><div class="card c6"><div class="sk"></div></div></div></div>
+<footer>Owner only · counts, categories and countries only - no names, addresses or messages · refreshes every 60 s</footer>
+</div>
+<div class="tip" id="tip"></div>
+<script>
+const B=location.pathname.replace(/ops\/?$/,'');
+let D=null,W=(()=>{try{return localStorage.getItem('opsWin')||'24h'}catch(e){return '24h'}})(),LAST=0,FAIL=0;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=v=>v==null?'—':(typeof v==='number'?v.toLocaleString('en-US'):esc(v));
+function dur(s){if(s==null)return '—';s=+s;if(s<90)return Math.round(s)+' s';if(s<5400)return Math.round(s/60)+' min';if(s<172800)return (s/3600).toFixed(1)+' h';return (s/86400).toFixed(1)+' d';}
+function ago(iso){if(!iso)return '';const s=(Date.now()-Date.parse(iso))/1000;return s<60?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago';}
+function hm(iso){if(!iso)return '';const d=new Date(iso);const today=new Date().toDateString()===d.toDateString();return (today?'':d.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})+' ')+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});}
+function theme(){const l=document.documentElement.getAttribute('data-theme')==='light';if(l)document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme','light');try{localStorage.setItem('owlTheme',l?'dark':'light')}catch(e){}render();}
+function setW(w){W=w;try{localStorage.setItem('opsWin',w)}catch(e){}render();}
+function tipOn(e,h){const t=$('tip');t.innerHTML=h;t.style.display='block';const x=Math.min(e.clientX+14,innerWidth-270);t.style.left=x+'px';t.style.top=(e.clientY+14)+'px';}
+function tipOff(){$('tip').style.display='none';}
+document.addEventListener('mousemove',e=>{const el=e.target.closest('[data-tip]');if(el)tipOn(e,el.getAttribute('data-tip'));else tipOff();});
+document.addEventListener('touchstart',e=>{const el=e.target.closest('[data-tip]');if(el){const t=e.touches[0];tipOn({clientX:t.clientX,clientY:t.clientY},el.getAttribute('data-tip'));}else tipOff();},{passive:true});
+function card(cls,title,sec,body,sub){const up=sec&&sec.updated?'<span class="up" title="'+esc(sec.updated)+'">updated '+esc(ago(sec.updated))+'</span>':'';
+ let inner='';if(sec&&sec.error)inner='<div class="err">This book could not be read: '+esc(sec.error)+'</div>';
+ else if(sec&&sec.has_data===false)inner='<div class="empty">No data yet</div>';else inner=body();
+ return '<section class="card '+cls+'"><div class="ch"><h2>'+esc(title)+'</h2>'+(sub?'<span class="sub">'+esc(sub)+'</span>':'')+up+'</div>'+inner+(sec&&sec.means?'<div class="means">'+esc(sec.means)+'</div>':'')+'</section>';}
+function tag(st){return st==='real'?'<span class="tag t-real">real</span>':st==='zero'?'<span class="tag t-zero">zero</span>':'<span class="tag t-zero">no data</span>';}
+function bars(obj,opt){opt=opt||{};const e=Object.entries(obj||{}).filter(x=>typeof x[1]==='number');if(!e.length)return '<div class="empty">No data yet</div>';
+ if(opt.sort!==false)e.sort((a,b)=>b[1]-a[1]);const mx=Math.max(1,...e.map(x=>x[1]));
+ return '<div class="bars">'+e.slice(0,opt.n||12).map(([k,v])=>'<div class="row" data-tip="'+esc(k)+': '+nf(v)+'"><span class="lab">'+esc(k)+'</span><span class="trk"><i style="width:'+(v>0?Math.max(1.5,100*v/mx):0)+'%;background:'+(opt.color||'var(--s1)')+'"></i></span><span class="v">'+nf(v)+'</span></div>').join('')+'</div>';}
+function mini(items){return '<div class="mini">'+items.map(([k,v,t])=>'<div class="'+(!v?'z':'')+'"'+(t?' data-tip="'+esc(t)+'"':'')+'><span>'+esc(k)+'</span><b>'+nf(v)+'</b></div>').join('')+'</div>';}
+
+function funnel(L){const S=L.steps;const top=Math.max(1,...S.map(s=>s.value||0));const rowH=34,nar=innerWidth<600,lw=nar?128:150,W0=nar?Math.max(300,innerWidth-70):720,H=S.length*rowH+8,bw=W0-lw-(nar?60:120);
+ let g='';S.forEach((s,i)=>{const v=s.value||0,y=i*rowH+4,w=v>0?Math.max(3,bw*v/top):0;const prev=i?S[i-1].value:null;
+  const conv=(i&&prev)?Math.round(100*v/prev)+'% of previous':'';const sep=(i===4)?'<line x1="0" x2="'+W0+'" y1="'+(y-2)+'" y2="'+(y-2)+'" stroke="var(--border2)" stroke-dasharray="3 4"/>':'';
+  g+=sep+'<g data-tip="'+esc(s.label)+': <b>'+nf(s.value)+'</b> ('+esc(s.scope)+')'+(conv?'<br>'+conv:'')+'"><rect x="0" y="'+y+'" width="'+W0+'" height="'+(rowH-4)+'" fill="transparent"/>'+
+  '<text x="'+(lw-10)+'" y="'+(y+rowH/2+2)+'" text-anchor="end" font-size="12.5" fill="var(--text2)">'+esc(s.label)+'</text>'+
+  '<rect x="'+lw+'" y="'+(y+7)+'" width="'+bw+'" height="'+(rowH-18)+'" rx="4" fill="var(--surface3)"/>'+
+  (w?'<rect x="'+lw+'" y="'+(y+7)+'" width="'+w+'" height="'+(rowH-18)+'" rx="4" fill="'+(i<4?'var(--s1)':'var(--s3)')+'"/>':'')+
+  '<text x="'+(lw+bw+10)+'" y="'+(y+rowH/2+2)+'" font-size="12.5" font-weight="800" fill="'+(v?'var(--text)':'var(--zero)')+'">'+nf(s.value)+'</text>'+
+  (nar?'':'<text x="'+(W0-2)+'" y="'+(y+rowH/2+2)+'" text-anchor="end" font-size="10.5" fill="var(--muted)">'+esc(s.scope)+'</text>')+'</g>';});
+ return '<svg viewBox="0 0 '+W0+' '+H+'" width="100%" role="img" aria-label="Business ladder funnel">'+g+'</svg>'+
+ '<div class="vol" style="margin-top:6px"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--s1);vertical-align:-1px"></span> requests in the window &nbsp; <span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--s3);vertical-align:-1px"></span> unique people, all time</div>';}
+
+function hist(b){const ks=['0.0','0.1','0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9','1.0'];const vs=ks.map(k=>b[k]||0);const mx=Math.max(1,...vs);const W0=440,H=150,bw=W0/ks.length;
+ let g='';ks.forEach((k,i)=>{const h=(H-34)*vs[i]/mx,x=i*bw;g+='<g data-tip="score '+k+'–'+(+k+0.1).toFixed(1)+': '+vs[i]+' matches">'+'<rect x="'+x+'" y="0" width="'+bw+'" height="'+H+'" fill="transparent"/>'+(vs[i]?'<rect x="'+(x+3)+'" y="'+(H-20-h)+'" width="'+(bw-6)+'" height="'+h+'" rx="4" fill="var(--s2)"/>':'')+
+ (vs[i]?'<text x="'+(x+bw/2)+'" y="'+(H-24-h)+'" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text2)">'+vs[i]+'</text>':'')+'<text x="'+(x+bw/2)+'" y="'+(H-5)+'" text-anchor="middle" font-size="10" fill="var(--muted)">'+k+'</text></g>';});
+ return '<svg viewBox="0 0 '+W0+' '+H+'" width="100%" role="img" aria-label="Added-value score distribution"><line x1="0" x2="'+W0+'" y1="'+(H-20)+'" y2="'+(H-20)+'" stroke="var(--border2)"/>'+g+'</svg>';}
+
+function render(){if(!D)return;$('w24').classList.toggle('on',W==='24h');$('w7').classList.toggle('on',W==='7d');
+ const w=(D.windows||{})[W]||{},L=w.ladder||{},S=D.sources||{},Wd=w.world||{},C=w.categories||{},M=w.matchmaking||{},P=w.providers||{},J=w.jobs||{},Sp=w.speed||{},A=D.activity||{};
+ let h='<div class="grid">';
+ // 1 ladder
+ h+=card('', 'Business ladder', L, ()=>{let x='<div class="kpis">'+(L.steps||[]).map(s=>'<div class="kpi '+(s.state==='zero'?'zero':s.state==='no data'?'nod':'')+'">'+tag(s.state)+'<span>'+esc(s.label)+'</span><b>'+(s.value==null?'no data':nf(s.value))+'</b><small>'+esc(s.scope)+'</small></div>').join('')+'</div>';
+  const rv=Object.entries(L.revenue||{});x+='<div class="rev"><span>Verified revenue:</span>'+(rv.length?rv.map(([c,v])=>'<b>'+nf(v)+' '+esc(c)+'</b>').join(' · ')+' <span class="tag t-real">real</span>':'<b style="color:var(--zero)">0</b> <span class="tag t-zero">zero - no verified payment yet</span>')+'</div>';
+  const v=L.volume||{};x+='<div class="vol" style="margin-top:8px">Volume in the window (for context): '+nf(v.search_rounds)+' search rounds · '+nf(v.searches)+' searches · '+nf(v.posts_read)+' posts read · '+nf(v.fresh_posts)+' fresh · '+nf(L.window_intros_sent)+' intros sent · '+nf(L.window_intro_replies)+' replies to intros</div>';return x;}, L.window?'window '+L.window:'');
+ // 2 funnel
+ h+=card('c8','Funnel',L,()=>funnel(L),'bar length relative to requests found');
+ // speed
+ h+=card('c4','Speed',Sp,()=>{const fc=Sp.first_contact;let x='';
+  if(fc){const d=fc.to_first_draft||{},s=fc.to_first_send||{};const ok=(s.p50_s!=null&&s.p50_s<=fc.target_s);
+   x+='<div class="h3" style="margin-top:0">Found → first contact <span class="tag '+(s.n?(ok?'t-real':'t-bad'):'t-zero')+'">target '+dur(fc.target_s)+'</span></div>'+mini([['Contactable found',fc.contactable_found],['Draft p50',dur(d.p50_s)],['Draft p95',dur(d.p95_s)],['Sent p50',dur(s.p50_s)],['Sent p95',dur(s.p95_s)],['Within 5 min',(s.within_target||0)+' / '+(s.n||0)]]);}
+  else x+='<div class="empty">No first-contact measure yet</div>';
+  x+='<div class="h3">First reply latency per channel</div>';
+  x+=(Sp.reply_latency||[]).length?'<table class="tbl"><tr><th>Channel</th><th>Stage</th><th class="n">n</th><th class="n">p50</th><th class="n">p95</th></tr>'+Sp.reply_latency.map(r=>'<tr><td class="id">'+esc(r.channel)+'</td><td>'+esc(r.stage)+'</td><td class="n">'+r.n+'</td><td class="n">'+dur(r.p50_s)+'</td><td class="n">'+dur(r.p95_s)+'</td></tr>').join('')+'</table>':'<div class="empty">No reply measured in this window</div>';return x;}, Sp.window);
+ // 3 sources
+ h+=card('','Sources',S,()=>{const bs=S.by_status||{};let x='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+Object.entries(bs).map(([k,v])=>'<span class="tag '+(k==='active'?'t-real':k==='blocked'?'t-bad':k==='pilot'?'t-info':'t-zero')+'">'+esc(k)+' · '+v+'</span>').join('')+(S.recheck_soon?'<span class="tag t-warn">'+S.recheck_soon+' permission rechecks due soon</span>':'')+'</div>';
+  x+='<div class="scroll"><table class="tbl"><tr><th>Source</th><th>Status</th><th>Permitted</th><th>Markets</th><th class="n">Searches</th><th class="n">Reads</th><th class="n">Fresh</th><th class="n">Genuine</th><th class="n">Qualified</th><th class="n">Yield</th><th class="n">Quota</th><th class="n">Found 24h / 7d</th><th>Recheck</th></tr>'+
+  (S.rows||[]).map(r=>{const st=r.status_label;const cl=st==='active'?'t-real':st==='blocked'?'t-bad':st==='pilot'?'t-info':st==='research only'?'t-warn':'t-zero';
+   return '<tr><td class="id">'+esc(r.id)+(r.contact_allowed?' <span class="tag t-real" title="contact permitted">contact</span>':'')+'</td><td><span class="tag '+cl+'">'+esc(st)+'</span></td><td><div class="perm">'+(r.permitted||[]).map(p=>'<i>'+esc(p.replace(/_/g,' '))+'</i>').join('')+'</div></td><td>'+esc((r.markets||[]).join(', ')||'—')+'</td><td class="n">'+nf(r.searches)+'</td><td class="n">'+nf(r.reads)+'</td><td class="n">'+nf(r.fresh)+'</td><td class="n">'+nf(r.genuine)+'</td><td class="n">'+nf(r.qualified)+'</td><td class="n">'+(r.yield_genuine_pct==null?'—':r.yield_genuine_pct+'%')+'</td><td class="n">'+(r.quota_share_pct==null?'—':r.quota_share_pct+'%')+'</td><td class="n">'+nf(r.found_24h)+' / '+nf(r.found_7d)+'</td><td class="rc">'+(r.recheck?(r.recheck_soon?'<span class="tag t-warn" title="in '+r.recheck_in_days+' days">'+esc(r.recheck)+'</span>':esc(r.recheck)):'—')+'</td></tr>';}).join('')+'</table></div>';return x;}, 'yield = genuine / reads');
+ // 4 world
+ h+=card('c6','World',Wd,()=>{let x='<div class="h3" style="margin-top:0">Local time now · green = business hours</div><div class="clock">'+(Wd.regions_now||[]).map(r=>'<div class="'+(r.business_hours?'on':'')+'"><b>'+esc(r.local_time)+'</b><span>'+esc(r.region)+(r.business_hours?' · open':r.awake?' · awake':' · night')+'</span></div>').join('')+'</div>';
+  const cc={};(Wd.countries||[]).forEach(r=>cc[r.key]=r.found);const lg={};(Wd.languages||[]).forEach(r=>lg[r.key]=r.found);
+  x+='<div class="h3">Requests found by country</div>'+bars(cc,{n:12})+'<div class="h3">By language</div>'+bars(lg,{n:10,color:'var(--s3)'});
+  const gq=(Wd.countries||[]).filter(r=>r.genuine||r.qualified);if(gq.length)x+='<div class="h3">Genuine / qualified by country</div><table class="tbl"><tr><th>Country</th><th class="n">Found</th><th class="n">Genuine</th><th class="n">Qualified</th></tr>'+gq.map(r=>'<tr><td class="id">'+esc(r.key)+'</td><td class="n">'+r.found+'</td><td class="n">'+r.genuine+'</td><td class="n">'+r.qualified+'</td></tr>').join('')+'</table>';return x;}, Wd.window);
+ // 5 categories
+ h+=card('c6','Categories',C,()=>{let x=mini([['Known kinds',C.known_total],['Learned (all)',C.learned_total],['Learned in window',C.learned_in_window],['In search plan',C.plan_categories]]);
+  x+='<div class="h3">Newly learned from genuine requests</div>'+((C.learned||[]).length?'<table class="tbl"><tr><th>Kind of work</th><th>First seen</th><th class="n">Genuine</th><th class="n">Qualified</th><th>Markets</th><th>State</th></tr>'+C.learned.map(r=>'<tr><td class="id">'+esc(r.category)+(r.new_in_window?' <span class="tag t-info">new</span>':'')+'</td><td>'+esc(hm(r.first))+'</td><td class="n">'+r.genuine_requests+'</td><td class="n">'+r.qualified+'</td><td>'+esc((r.markets||[]).join(', '))+'</td><td>'+(r.acted_on===false?'<span class="tag t-zero">vocabulary only</span>':r.waiting_for_searches?'<span class="tag t-warn">searches queued</span>':'<span class="tag t-real">searched</span>')+'</td></tr>').join('')+'</table>':'<div class="empty">No new kind of work learned yet</div>');
+  const k={};(C.known||[]).slice(0,12).forEach(r=>k[r.category]=r.reads);x+='<div class="h3">Known kinds · posts read (since tracking began)</div>'+bars(k,{n:12,color:'var(--s1)'});
+  const g=C.genuine_by_category_window||{};x+='<div class="h3">Genuine requests by kind ('+esc(C.window)+')</div>'+bars(g,{n:10,color:'var(--s3)'});return x;}, C.window);
+ // 6 matchmaking
+ h+=card('c6','Matchmaking',M,()=>{let x=mini([['Matches',M.matches],['HOT now',M.hot_now],['Intros drafted',M.offered],['Intros sent',M.intros_sent],['Replies',M.replied],['Deals',M.deals],['Value parked',M.value_parked],['Open demand',(M.profiles||{}).demand_open],['Open supply',(M.profiles||{}).supply_open]]);
+  x+='<div class="h3">Added-value score ('+nf(M.value_scored)+' scored)</div>'+(M.value_scored?hist(M.value_buckets||{}):'<div class="empty">No match scored in this window</div>');
+  x+='<div class="h3">Why matches stopped</div>'+bars(M.skip_reasons||{},{n:6,color:'var(--s4)'});
+  x+='<div class="h3">Sectors</div>'+bars(M.sectors||{},{n:8});return x;}, M.window);
+ // 7 providers
+ h+=card('c6','Providers',P,()=>{const bs=P.by_status||{};let x=mini([['Known',P.total],['Consented',P.consented],['Consented in window',P.consented_new_in_window],['Verified',bs.verified||0],['Candidates',bs.candidate||0],['New in window',P.new_in_window],['Scout people found',(P.hunt||{}).people_found]]);
+  x+='<div class="h3">Gaps - work asked for, nobody fits yet</div>'+((P.gaps||[]).length?'<table class="tbl"><tr><th>Kind</th><th>Market</th><th class="n">Requests</th><th class="n">Scouts</th><th class="n">Found</th><th class="n">Picked</th><th>State</th></tr>'+P.gaps.map(g=>'<tr><td class="id">'+esc(g.kind)+'</td><td>'+esc(g.market)+'</td><td class="n">'+g.requests+'</td><td class="n">'+g.scouts+'</td><td class="n">'+g.found+'</td><td class="n">'+g.picked+'</td><td><span class="tag '+(g.picked?'t-real':'t-zero')+'">'+esc(g.state)+'</span></td></tr>').join('')+'</table>':'<div class="empty">No gap recorded</div>');
+  x+='<div class="h3">Provider dispatch (requests)</div>'+bars(P.dispatch||{},{n:8,color:'var(--s3)'});
+  x+='<div class="h3">Services offered (verified / consented)</div>'+bars(P.services||{},{n:10});return x;}, P.window);
+ // 8 jobs
+ h+=card('c6','Jobs & missions',J,()=>{const m=J.missions||{},dj=J.direct_jobs||{},db=J.deal_book||{};let x='<div class="h3" style="margin-top:0">Client missions</div>'+mini([['Open',m.open],['In progress',m.in_progress],['Delivered',m.delivered],['Paid',m.paid]]);
+  x+='<div class="h3">Direct jobs (paid tasks found)</div>'+bars(dj.by_status||{},{n:10});
+  const nw=dj.new_in_window||{};x+='<div class="vol">New in '+esc(J.window)+': '+(Object.keys(nw).length?Object.entries(nw).map(([k,v])=>esc(k)+' '+v).join(' · '):'none')+'</div>';
+  x+='<div class="h3">Deal book (introductions with a fee)</div>'+(Object.keys(db.by_status||{}).length?bars(db.by_status,{color:'var(--s2)'}):'<div class="empty">No deal yet</div>');
+  const ub=db.unique_buyers||{};if(Object.keys(ub).length)x+=mini(Object.entries(ub).map(([k,v])=>[k.replace(/_/g,' '),v]));return x;}, J.window);
+ // 10 activity
+ h+=card('c6','Recent activity',A,()=>'<ul class="feed">'+(A.events||[]).map(e=>'<li><time title="'+esc(e.at)+'">'+esc(hm(e.at))+'</time><span class="dot '+(e.level==='good'?'good':'')+'"></span><span><span class="k">'+esc(e.kind)+'</span>'+esc(e.what)+(e.id?'<code>#'+esc(e.id)+'</code>':'')+'</span></li>').join('')+'</ul>','last 30 events');
+ h+='</div>';
+ const er=Object.keys(D.errors||{});if(er.length)h+='<div class="err" style="margin-top:10px">Books not read this time: '+esc(er.join(', '))+'</div>';
+ $('app').innerHTML=h.split('<table class="tbl">').join('<div class="tw"><table class="tbl">').split('</table>').join('</table></div>');}
+
+function liveMark(){const el=$('live'),t=$('livet');if(!LAST){return;}const s=(Date.now()-LAST)/1000;const stale=s>150||FAIL>1;el.classList.toggle('off',stale);
+ t.textContent=stale?'stale · '+Math.round(s/60)+' min':'live · '+(D&&D.updated?ago(D.updated):'');}
+async function load(){try{const r=await fetch(B+'ops_data',{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();
+  if(j.warming){$('livet').textContent='warming up';setTimeout(load,(j.retry_s||4)*1000);return;}
+  if(j.err&&!j.windows)throw 0;D=j;LAST=Date.now();FAIL=0;$('sub').textContent='Kino\'s commercial engine · read only · built '+hm(j.updated)+(j.build_secs!=null?' in '+j.build_secs+' s':'');render();
+  if(j.refreshing)setTimeout(load,6000);}
+ catch(e){FAIL++;if(!D)$('app').innerHTML='<div class="lock">The operations page does not answer. It retries every minute.</div>';}liveMark();}
+load();setInterval(load,60000);setInterval(liveMark,10000);
+</script></body></html>
