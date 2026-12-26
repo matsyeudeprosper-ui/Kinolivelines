@@ -286,7 +286,8 @@ def client_bridge(token, cid, frm, text, msg_id):
             tg(token, "sendChatAction", chat_id=cid, action="typing")
             req = urllib.request.Request("http://127.0.0.1:8787/kino_client", data=json.dumps({
                 "tg": cid, "name": " ".join(x for x in ((frm or {}).get("first_name"), (frm or {}).get("last_name")) if x),
-                "username": (frm or {}).get("username"), "lang": (frm or {}).get("language_code"), "text": text}).encode("utf-8"),
+                "username": (frm or {}).get("username"), "lang": (frm or {}).get("language_code"), "text": text,
+                "msg_id": "tg-%s-%s" % (cid, msg_id) if msg_id else None, "recv_t": time.time()}).encode("utf-8"),
                 headers={"Content-Type": "application/json", "X-Kino-Secret": sec})
             r = json.loads(urllib.request.urlopen(req, timeout=180).read().decode("utf-8"))
             for part in [x.strip() for x in (r.get("say") or "").split("\n\n") if x.strip()][:5]:

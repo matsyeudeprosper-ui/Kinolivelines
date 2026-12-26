@@ -146,10 +146,11 @@ def submit_templates():
 
 
 # ---------------------------------------------------------------- receiving
-def _reply_via_brain(ph, name, text):
+def _reply_via_brain(ph, name, text, mid=None, recv_t=None):
     sec = open(os.path.join(os.path.dirname(HERE), "kino_bridge.secret"), encoding="utf-8").read().strip()
     req = urllib.request.Request("http://127.0.0.1:8787/kino_client", data=json.dumps({
-        "tg": "wa:" + ph, "name": name or "", "username": None, "lang": None, "text": text}).encode("utf-8"),
+        "tg": "wa:" + ph, "name": name or "", "username": None, "lang": None, "text": text, "msg_id": mid,
+        "recv_t": recv_t}).encode("utf-8"),
         headers={"Content-Type": "application/json", "X-Kino-Secret": sec})
     return json.loads(urllib.request.urlopen(req, timeout=180).read().decode("utf-8"))
 
@@ -165,6 +166,14 @@ def _incoming(m):
     if dr:
         return dr in ("incoming", "inbound", "in")
     return not (m.get("isOutgoing") or m.get("fromMe") or m.get("isFromMe"))
+
+
+def _unsupported(m):
+    """12-26: a photo / voice note / file this channel cannot pass to him: kept as a fact, never silently dropped"""
+    kinds = [str(a.get("type") or a.get("mimeType") or "file") for a in (m.get("attachments") or m.get("media") or [])
+             if isinstance(a, dict)] or ([str(m.get("type"))] if m.get("type") and str(m.get("type")) != "text" else [])
+    return ("[they sent %s - this channel cannot show it to you; ask them to describe it or send it another way if it "
+            "matters]" % ", ".join(kinds[:3])) if kinds else ""
 
 
 def poll():
@@ -189,6 +198,7 @@ def poll():
         if not cid or st["upd"].get(cid) == stamp:
             continue
         st["upd"][cid] = stamp
+        new = []                               # 12-26: the whole burst goes into the one conversation core first
         for m in sorted(_msgs_of(cid, acc), key=lambda m: str(m.get("createdAt") or m.get("timestamp") or m.get("created_time") or "")):
             mid = str(m.get("id") or m.get("_id") or "")
             if not mid or mid in st["seen"] or not _incoming(m):
@@ -200,14 +210,25 @@ def poll():
                 continue
             st["conv"][ph] = cid
             st["last_in"][ph] = time.time()
-            txt = str(m.get("text") or m.get("message") or m.get("body") or "").strip()
+            txt = str(m.get("text") or m.get("message") or m.get("body") or "").strip() or _unsupported(m)
             _w(STATE, st)
             if not txt:
                 continue
             n += 1
             _log("<- %s %s" % (ph, txt[:120]))
             try:
-                rr = _reply_via_brain(ph, snd.get("name") or cv.get("participantName"), txt)
+                import kino_conv as KCV
+                KCV.ingest("whatsapp", ph, txt, ext_id="wa-" + mid, recv_t=time.time())
+            except Exception as e:
+                _log("conv ingest error %s" % e)
+            new.append((ph, mid, snd.get("name") or cv.get("participantName"), txt))
+        last = {}
+        for x in new:                          # one reply per person per burst: the call for their latest message
+            last[x[0]] = x
+        for ph, mid, nm, txt in last.values():
+            t0 = time.time()
+            try:
+                rr = _reply_via_brain(ph, nm, txt, mid="wa-" + mid, recv_t=t0)
             except Exception as e:
                 _log("brain error %s" % e)
                 continue
@@ -215,7 +236,14 @@ def poll():
             if rr.get("call"):
                 say += "\n\n\U0001F4DE %s" % rr["call"]
             if say:
-                send("wa:" + ph, say)
+                ok, err = send("wa:" + ph, say)
+                try:
+                    import kino_conv as KCV
+                    KCV.lat("whatsapp", "whatsapp:" + ph, "dispatch", (time.time() - t0) * 1000)
+                    if not ok:
+                        KCV.send_failed("whatsapp", ph, (rr.get("say") or "").strip(), err)
+                except Exception:
+                    pass
     st["seen"] = dict(sorted(st["seen"].items(), key=lambda x: x[1])[-2000:])
     _w(STATE, st)
     return n

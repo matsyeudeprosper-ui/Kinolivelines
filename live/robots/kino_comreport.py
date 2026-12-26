@@ -731,8 +731,21 @@ def acquisition(now, acq=None, days=DAYS, paths=None):
     return out
 
 
+def conversations(now, conv=None, days=DAYS):
+    """12-26 (one Kino on every private channel): per channel - people, messages in/out, failed sends, hand drafts, history
+    states, proactive events, and the measured latency per stage (receive->ingest, context, model, dispatch, delivery,
+    total) as p50/p95 seconds. Counts only - no names, no words."""
+    try:
+        r = conv if conv is not None else __import__("kino_conv").report(days=days, now=now)
+        r = dict(r)
+        r.pop("capabilities", None)
+        return r
+    except Exception as e:
+        return {"error": str(e)[:160]}
+
+
 def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, whop=None, promo=None, people=None, search=None,
-          ops=None, cstats=None, acq=None, acq_paths=None):
+          ops=None, cstats=None, acq=None, acq_paths=None, conv=None):
     now = now or time.time()
     if match is None:
         import kino_match as M
@@ -781,6 +794,7 @@ def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, wh
             "category_coverage": category_coverage(cstats, leads, match, opps, now),
             "source_registry": source_registry(cstats, leads, match, opps, now),
             "acquisition": acquisition(now, acq, paths=acq_paths),
+            "conversations": conversations(now, conv),
             "hot_latency": hot_latency(match, leads, now),
             "hot_latency_fresh_cohort": hot_latency(match, leads, now, since=COHORT_SINCE),
             "hot_latency_all_live_cohort": hot_latency(match, leads, now, since=COHORT_ALL_LIVE),

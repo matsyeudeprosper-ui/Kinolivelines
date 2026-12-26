@@ -485,3 +485,7 @@ live/robots/kino_yield.log
 live/robots/kino_evfold.log
 live/robots/kino_provider_hunt.json
 live/robots/kino_desk_tasks.json
+live/robots/kino_conv.db
+live/robots/kino_conv.db-wal
+live/robots/kino_conv.db-shm
+live/robots/kino_conv.log

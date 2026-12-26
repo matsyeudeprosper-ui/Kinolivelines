@@ -473,10 +473,53 @@ def _handle(method, path_qs, headers, body, ip, repo, path, secret, now):
         r = need("files") or (200, {"files": list_files(agent, path)})
     elif len(sub) == 2 and sub[0] == "files" and method == "GET":
         r = need("files") or get_file(agent, sub[1], path)
+    elif sub and sub[0] == "conv":            # 2026-12-26 one conversation core: a hand's channel thread in, Kino's words out
+        r = need("messages:write" if method == "POST" else "messages:read") or _conv(agent, method, sub, body, q, now)
     if r is None:
         r = 404, {"error": "unknown path or method", "api": PREFIX}
     _log("%d %s %s %s" % (r[0], agent, method, pth[len(PREFIX):][:80]))
     return r
+
+
+# ---------- one conversation core (kino_conv), 2026-12-26 ----------
+# POST conv            {"channel": "instagram", "ident": "<their handle>", "messages": [{"id", "dir": "in|out", "t", "text"}],
+#                       "complete": true|false}  -> the thread as the channel shows it (same ids = same messages)
+#                      {"channel", "ident", "error": "<why the thread could not be read>"} -> history marked missing
+# GET  conv/outbox     -> Kino's exact approved words for you to send (each once, on that channel, unchanged)
+# POST conv/outbox/<id>/result {"status": "sent|delivered|failed", "message_id", "error"} -> the same history
+def _conv(agent, method, sub, body, q, now):
+    import kino_conv as KCV
+    try:
+        b = json.loads(body or b"{}") if method == "POST" else {}
+    except Exception:
+        return 400, {"error": "body must be JSON"}
+    if sub == ["conv"] and method == "POST":
+        if not b.get("channel") or not b.get("ident"):
+            return 400, {"error": "channel and ident needed"}
+        if b.get("error"):
+            return 200, KCV.history_failed(agent, b["channel"], b["ident"], b["error"])
+        msgs = b.get("messages")
+        if not isinstance(msgs, list) or len(msgs) > 200:
+            return 400, {"error": "messages: a list of at most 200 {id, dir, t, text}"}
+        r = KCV.sync_thread(agent, b["channel"], b["ident"], msgs, complete=bool(b.get("complete")), now=now)
+        return (400 if r.get("error") else 200), r
+    if sub == ["conv", "outbox"] and method == "GET":
+        return 200, {"outbox": KCV.outbox(agent), "rule": "right before sending, POST conv/drafts/<id>/claim {sha256}; send "
+                                                         "only on 200, exactly once; then POST conv/outbox/<id>/result. A 409 "
+                                                         "means replaced, cancelled or stale: do not send."}
+    if len(sub) == 4 and sub[1] == "drafts" and sub[3] == "claim" and method == "POST":
+        try:                                   # 12-26 version guard: right before a send, exact id + text hash, once
+            did = int(sub[2])
+        except Exception:
+            return 400, {"error": "draft id is a number"}
+        return KCV.claim(agent, did, b.get("sha256"), now=now)
+    if len(sub) == 4 and sub[1] == "outbox" and sub[3] == "result" and method == "POST":
+        try:
+            did = int(sub[2])
+        except Exception:
+            return 400, {"error": "draft id is a number"}
+        return KCV.hand_result(agent, did, b.get("status"), ext_id=b.get("message_id"), error=b.get("error") or "", now=now)
+    return None
 
 
 # ---------- files (images, documents) ----------

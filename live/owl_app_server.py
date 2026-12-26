@@ -24076,6 +24076,10 @@ def _lane_app_services():
         __import__("kino_whatsapp").start()
     except Exception:
         pass
+    try:                                       # 2026-12-26: one conversation core - failed-reply retries, held proactive events
+        __import__("kino_conv").start()
+    except Exception:
+        pass
 
 
 def _lane_supervisor():
@@ -30102,6 +30106,7 @@ def _urge_tick():
                 try:                                   # 2026-11-07: WhatsApp (clients, business only) - a 20 s loop, idempotent
                     if pm == "kino" and _lane_mine("conversation"):   # 2026-12-05: clients' chats live in the app
                         __import__("kino_whatsapp").start()
+                        __import__("kino_conv").start()                   # 12-26 one conversation core loop
                 except Exception:
                     pass
                 try:                                   # 2026-11-01 (phase 3): his requests reach the owner as approve cards
@@ -42486,7 +42491,8 @@ class H(BaseHTTPRequestHandler):
             try:
                 _rc()
                 import kino_clients as _KCl
-                _r = _KCl.reply(_rc().W, _b.get("tg"), _b.get("name"), _b.get("username"), _b.get("lang"), _b.get("text") or "")
+                _r = _KCl.reply(_rc().W, _b.get("tg"), _b.get("name"), _b.get("username"), _b.get("lang"), _b.get("text") or "",
+                                msg_id=_b.get("msg_id"), recv_t=_b.get("recv_t") or time.time())   # 12-26 one conversation core
             except Exception as _ex:
                 _r = {"say": "", "err": repr(_ex)[:200]}
             self._send(json.dumps(_r, ensure_ascii=False), "application/json")

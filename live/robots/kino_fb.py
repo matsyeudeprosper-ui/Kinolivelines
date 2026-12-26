@@ -635,7 +635,46 @@ def provider_order(mid, agenda, page, text, why="", now=None, path=None, via="fb
     if res:
         return res[0]
     _log("PROVIDER ORDER %s -> %s%s" % (mid, page, " (Instagram DM)" if ig else ""))
+    if path is None:                           # 12-26 one conversation core: the same words as a hand draft (stale-checked)
+        try:
+            v_ = load()["prov"].get(mid) or {}
+            oid_ = v_.get("order")
+            ch_, id_ = conv_ident(page, ig)
+            if id_ and oid_:
+                import kino_conv as KCV
+                for o_ in (v_.get("orders") or [])[:-1]:      # those went out already (she logged them): not superseded
+                    KCV.mark_kind("fb_order:" + o_, "sent")
+                KCV.draft_for_hand(ch_, id_, t, hand="muse", kind="fb_order:" + oid_, why=why)
+        except Exception as e:
+            _log("conv draft error %s" % str(e)[:150])
     return ""
+
+
+def conv_ident(page, ig=True):
+    """a profile / page link -> (channel, ident) in the one conversation core: instagram:<handle>, messenger:<page>"""
+    import urllib.parse as U
+    u = U.urlparse(str(page or "") if "://" in str(page or "") else "https://" + str(page or ""))
+    seg = [x for x in u.path.split("/") if x]
+    if not seg:
+        return ("instagram" if ig else "messenger"), ""
+    if not ig and seg[0] == "profile.php":
+        return "messenger", (U.parse_qs(u.query).get("id") or [""])[0]
+    return ("instagram" if ig else "messenger"), seg[0].lower().lstrip("@")
+
+
+def void_order(oid, why, path=None):
+    """12-26: an unsent order that a newer message from them made stale -> void (exported without its text, never sent)"""
+    hit = []
+
+    def f(d):
+        for o in d["orders"]:
+            if o.get("id") == oid and not o.get("void"):
+                o["void"], o["void_why"] = True, str(why)[:200]
+                hit.append(oid)
+    _mut(f, path)
+    if hit:
+        _log("VOID %s: %s" % (oid, why))
+    return bool(hit)
 
 
 def provider_sync(ents, now=None, path=None, mark=None):
@@ -659,6 +698,8 @@ def provider_sync(ents, now=None, path=None, mark=None):
             ch["entry"] = str(e.get("id"))
         if len(reps) > int(v.get("n_replies") or 0):                 # a new answer from them
             ch.update(answered=now, n_replies=len(reps), replies=[x[:600] for x in reps[-5:]])
+        if path is None:                       # 12-26: the thread as Muse logged it -> the one conversation core
+            _conv_mirror(d, mid, v, e, reps)
         if ch:
             _mut(lambda x, mid=mid, ch=ch: x["prov"][mid].update(ch), path)
             v = dict(v, **ch)
@@ -666,6 +707,28 @@ def provider_sync(ents, now=None, path=None, mark=None):
             _log("PROVIDER %s %s (order %s)" % (mid, "answered" if ch.get("answered") else "sent by Muse", v.get("order")))
         (mark or _mark_lead)(v.get("agenda"), v)
     return out
+
+
+def _conv_mirror(d, mid, v, e, reps):
+    """Muse's log of one provider thread -> kino_conv: his sent words (by order id) and their replies (by position in her
+    log, so a re-read log is the same messages). Her log has no channel message ids, so the history stays 'partial'."""
+    try:
+        import kino_conv as KCV
+        ch, ident = conv_ident(v.get("page"), v.get("via") == "ig_dm")
+        if not ident:
+            return
+        texts = {o.get("id"): o.get("text") for o in d.get("orders") or [] if o.get("text")}
+        if e.get("sent_at") and e.get("exact_text_sent") and texts.get(e.get("kino_order")):
+            KCV.ingest(ch, ident, texts[e["kino_order"]], ext_id="fbo-" + str(e["kino_order"]), direction="out", via="muse",
+                       status="sent", t=KCV._when(e.get("sent_at")))
+            KCV.mark_kind("fb_order:" + str(e["kino_order"]), "sent")
+        for i, r in enumerate(reps):
+            raw = (e.get("replies") or [])[i] if i < len(e.get("replies") or []) else None
+            when = (raw.get("t") or raw.get("at") or raw.get("time")) if isinstance(raw, dict) else None
+            KCV.ingest(ch, ident, r, ext_id="fbr-%s-%d" % (e.get("id"), i), direction="in", via="muse",
+                       t=KCV._when(when) if when else None, cancel_stale=bool(when))
+    except Exception as ex:
+        _log("conv mirror error %s" % str(ex)[:150])
 
 
 def _mark_lead(oid, v):

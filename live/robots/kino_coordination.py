@@ -166,7 +166,13 @@ THINK_SYS = (
     "\"the contact the post itself allows, as they wrote it\", \"published_at\": \"ISO date or empty\", \"still_open\": "
     "true|false|null, \"verified_at\": \"ISO time the teammate saw it open, or empty\", \"comment_count\": <number or "
     "null>, \"by\": \"muse|dot\", \"lang\": \"\"}], \"desk\": [{\"what\": \"short\", \"contact\": \"the email address or "
-    "the public form url\", \"subject\": \"\", \"text\": \"your exact words\", \"why\": \"short\"}]}\n"
+    "the public form url\", \"subject\": \"\", \"text\": \"your exact words\", \"why\": \"short\"}], "
+    "\"hand_texts\": [{\"to\": \"muse|dot\", \"channel\": \"instagram|messenger\", \"ident\": \"their handle or "
+    "profile link\", \"text\": \"your exact words for that person\", \"why\": \"short\"}]}\n"
+    "HAND TEXTS: exact words that Muse or Dot should send to an outside person in a private conversation go ONLY in "
+    "\"hand_texts\", never inside a message body. Each one replaces every earlier unsent text for that person: the hand "
+    "must claim it right before sending and the older ones can no longer be sent. A message to the hand may explain, "
+    "without repeating the words.\n"
     "DESK: here you can only write to the team. A first email or a public contact form to an outside business or person "
     "that you decided to send yourself goes in \"desk\": your desk sends it once from kino@kinoverseai.com, with every "
     "outside-mail rule (review, one touch per person). Never ask Claude, Muse or Dot to send it for you.")
@@ -1167,6 +1173,10 @@ def think(incoming, leads, ask, now, cats, team="", found_path=None, own=None):
     except Exception:
         pass
     user += business_view()
+    try:                                       # 12-26 one conversation core: whole private threads waiting for him
+        user += __import__("kino_conv").waiting_block()
+    except Exception:
+        pass
     user += team or ""
     try:                                       # 12-19: the owner's own switch, read from his config file (not from the board)
         bell = str(json.load(open(_gates_path(), encoding="utf-8")).get(DOORBELL_KEY) or "off")
@@ -1188,6 +1198,8 @@ def think(incoming, leads, ask, now, cats, team="", found_path=None, own=None):
         rt = x.get("reply_to") if x.get("reply_to") in ids else None
         msgs.append(new_msg(x.get("to"), x.get("type"), x.get("subject"), x.get("body"), x.get("lead_id"), x.get("evidence"),
                             x.get("priority"), x.get("expires_hours"), rt, now))
+    msgs += hand_texts((res.get("hand_texts") or [])[:6], now)
+    supersede_marks(msgs, repo=_bridge_or_none())
     notes = [(str(n.get("lead_id") or ""), str(n.get("note") or "")[:300], _final_of(n), _thread_of_note(n))
              for n in (res.get("lead_notes") or []) if isinstance(n, dict) and (n.get("note") or _final_of(n) or _thread_of_note(n))]
     try:                                       # 12-25: what only his desk can send (email / public form) goes to his agenda
@@ -1203,6 +1215,74 @@ def think(incoming, leads, ask, now, cats, team="", found_path=None, own=None):
     except Exception as e:
         _log("pipeline handoff failed: %s" % str(e)[:150])
     return msgs, notes, jobs, rates
+
+
+def _bridge_or_none():
+    try:
+        return _bridge()
+    except Exception:
+        return None
+
+
+def hand_texts(items, now=None, path=None):
+    """2026-12-26 (production crossing 2986c869: Muse sent Kino's 01:18 text after his 01:19 text had replaced it - both
+    lived only in message bodies). His exact words for an outside person become ONE conversation-core draft (which voids
+    every earlier unsent one for that person) and the hand gets a pointer, not the words: it must claim the draft (id +
+    text hash) right before sending, and the claim refuses anything replaced, cancelled or overtaken by a newer message."""
+    import kino_conv as KCV
+    out = []
+    for x in items or []:
+        if not isinstance(x, dict) or not str(x.get("text") or "").strip():
+            continue
+        hand = x.get("to") if x.get("to") in ("muse", "dot") else None
+        ch = x.get("channel") if x.get("channel") in KCV.HAND_CHANNELS else None
+        ident = str(x.get("ident") or "").strip()
+        if not (hand and ch and ident):
+            _log("hand text refused: needs to muse|dot, channel instagram|messenger and ident")
+            continue
+        if "/" in ident:
+            import kino_fb
+            ch, ident = kino_fb.conv_ident(ident, ch == "instagram")
+        try:
+            did = KCV.draft_for_hand(ch, ident, str(x["text"]).strip(), hand=hand, kind="coord", why=x.get("why") or "",
+                                     path=path)
+        except Exception as e:
+            _log("hand text failed: %s" % str(e)[:150])
+            continue
+        h = KCV.sha(str(x["text"]).strip())
+        out.append(new_msg(hand, "decision", "Text to send: draft %s (%s)" % (did, ch),
+                           "A text of mine for one person on %s is ready: draft %s, sha256 %s. It replaces every earlier text "
+                           "of mine for that person. Read it in GET /api/team/v1/conv/outbox. Right before sending, POST "
+                           "/api/team/v1/conv/drafts/%s/claim {\"sha256\": \"%s\"}: send only if that answers 200, exactly "
+                           "the text it returns, once; then POST conv/outbox/%s/result. A 409 means do not send it. Why: %s"
+                           % (ch, did, h, did, h, did, str(x.get("why") or "")[:200]), now=now, priority="high",
+                           expires_h=24))
+    return out
+
+
+def supersede_marks(msgs, repo=None, hours=48):
+    """a new message of mine to a hand about the same lead names the earlier ones it overtakes ("supersedes": [ids]) so a
+    hand holding an older one sees, in the newest message, that the older text is no longer to be sent"""
+    if not repo:
+        return msgs
+    d = os.path.join(repo, ROOT, "messages", ME)
+    old = []
+    for p in glob.glob(os.path.join(d, "*.json")):
+        try:
+            with open(p, encoding="utf-8") as f:
+                old.append(json.load(f))
+        except Exception:
+            continue
+    cut = time.time() - hours * 3600
+    for m in msgs:
+        if not m.get("lead_id"):
+            continue
+        to = set(m.get("to") or [])
+        prev = [o["id"] for o in old if o.get("lead_id") == m["lead_id"] and set(o.get("to") or []) & to
+                and o.get("id") != m["id"] and (_ts(o.get("created")) or 0) >= cut]
+        if prev:
+            m["supersedes"] = sorted(prev)[-10:]
+    return msgs
 
 
 # --------------------------------------------------------------------------------------------- the round
