@@ -10,6 +10,11 @@ import urllib.error
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "robots"))
 __import__("kino_source_registry").__dict__.update(STORE=__import__("os").path.join(__import__("tempfile").mkdtemp(), "sr.json"), LOG=__import__("os").path.join(__import__("tempfile").gettempdir(), "kino_sr_test.log"))   # 12-26: never the live source register
 import kino_contact_find as CF    # noqa: E402
+# 12-26 b: the real Bluesky record is research only (its own rules call automated replies spam; checked in
+# sched_tests/test_source_registry_1226.py). This pipeline test exercises an approved reply lane, so its Bluesky is SYNTHETIC:
+_SRm = __import__("kino_source_registry")
+_SRm.SEED["bluesky"] = dict(_SRm.SEED["bluesky"], status="live", permissions=_SRm._p(**{k: "yes" for k in _SRm.PERMS}),
+                            reason="SYNTHETIC test lane - not the platform's terms")
 import kino_demand as KD          # noqa: E402
 import kino_source_check as SC    # noqa: E402
 
@@ -46,7 +51,9 @@ LEADS = {
     "https://jobs.example/p/4": L("https://jobs.example/p/4", who="DM Co"),
     "https://jobs.example/p/5": L("https://jobs.example/p/5", who="Hidden Co"),
     "https://jobs.example/p/6": L("https://jobs.example/p/6", klass="uncertain"),
-    "https://jobs.example/p/7": L("https://jobs.example/p/7", found=NOW - 5 * 86400),
+    # 12-26: posted 5 days ago too - the 12-23 owner rule (freshness is a priority, not an expiry) keeps a lead whose
+    # POST is recent alive however long ago it was found, so the old fixture (found old, posted 20 min ago) was alive
+    "https://jobs.example/p/7": L("https://jobs.example/p/7", found=NOW - 5 * 86400, posted=NOW - 5 * 86400),
 }
 KD._mut(lambda d: d["leads"].update(json.loads(json.dumps(LEADS))), STORE)
 

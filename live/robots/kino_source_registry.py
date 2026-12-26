@@ -17,10 +17,14 @@ now a view of this register).
              evidence and permissions live HERE, in reviewed code.
 Not an authorisation for new spending, accounts or partnership terms (the owner decides those)."""
 import copy
+import hashlib
+import html
 import json
 import os
+import re
 import time
 import urllib.parse
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_source_registry.json")
@@ -36,8 +40,13 @@ FAIL_DEGRADE = 3
 RECHECK_DAYS = 30
 
 
-def _ev(eid, url, date, says, version=""):
-    return {"id": eid, "url": url, "date": date, "version": version, "says": says}
+def _ev(eid, url, date, says, version="", sha=""):
+    """sha = the first 16 hex of sha256(_page_text(page)) when a reviewer read it - the revalidation worker re-fetches the
+    page and holds the source when it no longer matches (the terms changed since they were reviewed)"""
+    out = {"id": eid, "url": url, "date": date, "version": version, "says": says}
+    if sha:
+        out["sha"] = sha
+    return out
 
 
 def _p(**kw):
@@ -48,31 +57,60 @@ def _p(**kw):
 
 Y, N, U = "yes", "no", "unknown"
 SEED = {
+    # 12-26 (Bridge "source diversity + commercial yield"): re-verified against the platforms' OWN rules - an owner approval
+    # is not a platform permission. What the rules do not grant in writing is unknown (= no); what they forbid is no.
     "bluesky": {
         "domains": ["bsky.app", "bsky.social", "at://"], "markets": ["*"], "languages": ["*"], "categories": ["*"],
-        "access": "public", "wired": True, "status": "live",
-        "reason": "owner-approved lane since 12-19: public search with Kino's own disclosed account, one reviewed touch",
-        "evidence": [_ev("bsky-guidelines-2026-12-26", "https://bsky.social/about/support/community-guidelines", "2026-12-26",
-                         "no ban on automated or AI accounts; spam, undisclosed commercial posts and manipulation forbidden"),
+        "access": "public", "wired": True, "status": "research_only",
+        "reason": "read for research only (12-26 re-verification): Bluesky's developer guidelines call automated replies "
+                  "spam, and neither its terms nor its guidelines grant third parties commercial reuse of members' posts "
+                  "or AI-agent outreach - no contact from this source until Bluesky grants it in writing",
+        "evidence": [_ev("bsky-dev-guidelines-2026-12-26", "https://docs.bsky.app/docs/developer-guidelines", "2026-12-26",
+                         "'Don't spam' - spam includes 'Generating automated or bulk interactions, including any that "
+                         "would cause a notification to a user like a message, follow, like or reply'", sha="27df5befeb70f984"),
+                     _ev("bsky-tos-2026-12-26", "https://bsky.social/about/support/tos", "2026-12-26",
+                         "members keep ownership of their content; the licence they grant is to Bluesky only, to operate "
+                         "the service - nothing grants a third party commercial reuse", "Last Updated 14 August 2025",
+                         sha="537b04fe94ac87d7"),
+                     _ev("bsky-guidelines-2026-12-26", "https://bsky.social/about/support/community-guidelines", "2026-12-26",
+                         "no ban on automated or AI accounts; spam, undisclosed commercial posts and manipulation forbidden",
+                         "Last Updated 19 September 2025", sha="ca9f9a4652f587dc"),
                      _ev("owner-lane-2026-12-19", "kino_hunt_mix.SOURCES (d89beae3)", "2026-12-19",
-                         "owner-approved: public reply or the author's listed contact, one honest touch, reviewed")],
-        "permissions": _p(discover_read=Y, retain_commercial=Y, share=Y, contact_method=Y, platform_native_apply=Y,
-                          off_platform_contact=Y, ai_agent_use=Y, fees=Y),
+                         "owner-approved lane (an owner approval, NOT a platform permission)")],
+        "permissions": _p(discover_read=Y, retain_commercial=U, share=U, contact_method=Y, platform_native_apply=N,
+                          off_platform_contact=U, ai_agent_use=U, fees=Y),
         "costs": "free; app.bsky.feed.searchPosts rate limits per account", "recheck": "2027-01-25"},
     "jetstream": {
         "domains": [], "markets": ["*"], "languages": ["*"], "categories": ["*"], "access": "public", "wired": True,
-        "status": "live", "reason": "the public Bluesky firehose (Jetstream) - same posts, same rules as bluesky",
-        "evidence": [_ev("owner-lane-2026-12-19", "kino_jetstream.py", "2026-12-19", "Bluesky public stream, same lane")],
-        "permissions": _p(discover_read=Y, retain_commercial=Y, share=Y, contact_method=Y, platform_native_apply=Y,
-                          off_platform_contact=Y, ai_agent_use=Y, fees=Y),
+        "status": "research_only",
+        "reason": "the public Bluesky firehose (Jetstream): the same posts under the same Bluesky rules - research only",
+        "evidence": [_ev("jetstream-readme-2026-12-26", "https://raw.githubusercontent.com/bluesky-social/jetstream/main/README.md",
+                         "2026-12-26", "the software is MIT / Apache-2.0; that licenses the code, not the members' posts it "
+                         "carries", sha="aa0824fae17cba8d"),
+                     _ev("bsky-dev-guidelines-2026-12-26", "https://docs.bsky.app/docs/developer-guidelines", "2026-12-26",
+                         "same rules as bluesky (automated replies = spam)", sha="27df5befeb70f984")],
+        "permissions": _p(discover_read=Y, retain_commercial=U, share=U, contact_method=Y, platform_native_apply=N,
+                          off_platform_contact=U, ai_agent_use=U, fees=Y),
         "costs": "free", "recheck": "2027-01-25", "same_as": "bluesky"},
     "mastodon": {
         "domains": [], "markets": ["*"], "languages": ["*"], "categories": ["*"], "access": "public", "wired": True,
-        "status": "live", "reason": "owner-approved lane: public tag timelines (up to 8 servers), reply from Kino's own account",
-        "evidence": [_ev("owner-lane-2026-12-19", "kino_hunt_mix.SOURCES (d89beae3)", "2026-12-19",
-                         "owner-approved: public reply or the author's listed contact, one honest touch, reviewed")],
-        "permissions": _p(discover_read=Y, retain_commercial=Y, share=Y, contact_method=Y, platform_native_apply=Y,
-                          off_platform_contact=Y, ai_agent_use=Y, fees=Y),
+        "status": "research_only",
+        "reason": "read for research only (12-26 re-verification): public tag timelines are an open API, but each server "
+                  "sets its own rules - mastodon.social requires generative AI to be disclosed and 'Accounts may not solely "
+                  "post AI-generated content'; the other servers' rules were not reviewed - no contact from this source",
+        "evidence": [_ev("masto-timelines-api-2026-12-26", "https://docs.joinmastodon.org/methods/timelines/", "2026-12-26",
+                         "tag / public timelines: 'OAuth: Public' unless the server disabled public preview",
+                         sha="5477a7f35c651690"),
+                     _ev("masto-social-rules-2026-12-26", "https://mastodon.social/api/v1/instance/rules", "2026-12-26",
+                         "'use of generative AI must be disclosed' and 'Accounts may not solely post AI-generated content'",
+                         sha="86d45e4ef8b6a8c0"),
+                     _ev("masto-social-terms-2026-12-26", "https://mastodon.social/api/v1/instance/terms_of_service",
+                         "2026-12-26", "members keep ownership; their licence is to the server, solely to operate it",
+                         "effective 2026-08-31"),
+                     _ev("owner-lane-2026-12-19", "kino_hunt_mix.SOURCES (d89beae3)", "2026-12-19",
+                         "owner-approved lane (an owner approval, NOT a platform permission)")],
+        "permissions": _p(discover_read=Y, retain_commercial=U, share=U, contact_method=Y, platform_native_apply=N,
+                          off_platform_contact=U, ai_agent_use=N, fees=Y),
         "costs": "free; per-server rate limits", "recheck": "2027-01-25"},
     "n8n": {
         "domains": ["community.n8n.io"], "markets": ["*"], "languages": ["en"], "categories": ["automation", "n8n"],
@@ -111,6 +149,26 @@ SEED = {
                           off_platform_contact=N, ai_agent_use=Y, fees=Y),
         "contact_route": "platform_native",
         "costs": "free; no published quota - own bound: 1 call / 6 h, 10 notices", "recheck": "2027-01-25"},
+    # 12-26 (Bridge "source diversity"): the one scouted source with an EXPLICIT commercial-reuse licence (Dot's 949da7
+    # candidate, now reviewed). Read for demand research; a bid is a registered supplier's signed submission - the owner's
+    # decision - so nothing from it is ever a contact route here.
+    "gb-contracts-finder": {
+        "domains": ["contractsfinder.service.gov.uk"], "markets": ["GB"], "languages": ["en"],
+        "categories": ["public tenders"], "access": "public", "wired": True, "status": "research_only",
+        "reason": "UK public notices under the Open Government Licence: reuse (commercial too) explicitly licensed; the "
+                  "route is the tender's own procedure (supplier registration + signed bid = the owner's decision) - "
+                  "research only, Kino bids on nothing and writes to no buyer",
+        "evidence": [_ev("ogl-v3-2026-12-26", "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+                         "2026-12-26", "you are free to copy, publish, distribute, adapt and 'exploit the Information "
+                         "commercially and non-commercially', with attribution", "OGL v3", sha="98ae9f8e495b81dd"),
+                     _ev("cf-ocds-search-2026-12-26",
+                         "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search", "2026-12-26",
+                         "anonymous OCDS search; every package names license = OGL v3; buyer contact points published "
+                         "for the tender's own enquiries", "OCDS 1.1")],
+        "permissions": _p(discover_read=Y, retain_commercial=Y, share=Y, contact_method=Y, platform_native_apply=U,
+                          off_platform_contact=N, ai_agent_use=U, fees=Y),
+        "contact_route": "platform_native",
+        "costs": "free; no published quota - own bound: 1 call / 6 h, 100 notices", "recheck": "2027-01-25"},
     "radar": {
         "domains": [], "markets": ["*"], "languages": ["*"], "categories": ["*"], "access": "partner_intake",
         "wired": True, "status": "live",
@@ -142,12 +200,20 @@ SEED = {
         "costs": "free", "recheck": "2027-01-25"},
     "hn_freelance": {
         "domains": ["news.ycombinator.com"], "markets": ["*"], "languages": ["en"], "categories": ["software"],
-        "access": "public", "wired": True, "status": "live",
-        "reason": "kino_income lane: the poster's own email; the first email says he is an AI",
-        "evidence": [_ev("owner-hn-2026-12-09", "kino_sources.py SOURCE_FACTS", "2026-12-09",
-                         "monthly 'Freelancer? Seeking freelancer?' thread; contact by the poster's listed email")],
-        "permissions": _p(discover_read=Y, retain_commercial=Y, share=U, contact_method=Y, platform_native_apply=N,
-                          off_platform_contact=Y, ai_agent_use=Y, fees=Y),
+        "access": "public", "wired": True, "status": "research_only",
+        "reason": "read for research only (12-26 re-verification): Y Combinator's terms (all subdomains) forbid data "
+                  "mining, robots and scraping except as expressly authorised; the official API authorises reading, nothing "
+                  "grants commercial reuse or AI-agent outreach - the owner's yes is not YC's",
+        "evidence": [_ev("hn-api-2026-12-26", "https://raw.githubusercontent.com/HackerNews/API/master/README.md",
+                         "2026-12-26", "'we're making the public Hacker News data available' - the official read API",
+                         sha="4dfb37b5503d11af"),
+                     _ev("yc-terms-2026-12-26", "https://www.ycombinator.com/legal/", "2026-12-26",
+                         "'you will not engage in or use any data mining, robots, scraping or similar data gathering or "
+                         "extraction methods'; no copying or derivative works 'except as expressly authorized'"),
+                     _ev("owner-hn-2026-12-09", "kino_sources.py SOURCE_FACTS", "2026-12-09",
+                         "monthly 'Freelancer? Seeking freelancer?' thread (an owner approval, NOT a platform permission)")],
+        "permissions": _p(discover_read=Y, retain_commercial=U, share=U, contact_method=Y, platform_native_apply=N,
+                          off_platform_contact=U, ai_agent_use=U, fees=Y),
         "costs": "free (HN Algolia API)", "recheck": "2027-01-25"},
     "freelancer": {
         "domains": ["freelancer.com"], "markets": ["*"], "languages": ["*"], "categories": ["*"], "access": "auth_api",
@@ -231,8 +297,13 @@ def load(path=None):
     out = copy.deepcopy(SEED)
     for sid, rt in (st.get("records") or {}).items():
         base = out.get(sid) or copy.deepcopy(UNREGISTERED)
+        # 12-26: a scout candidate now reviewed in code (SEED) keeps only its runtime health; its old candidate status
+        # ("discovered") no longer applies. Holds set since (recheck / changed evidence) still do.
+        promoted = sid in SEED and sid in (st.get("candidates") or {}) and not rt.get("recheck_due_since")
         for k in ("status", "reason", "failures", "fail_kinds", "last_ok", "last_fail", "revoked", "status_before",
                   "changed", "recheck_due_since", "recheck_before"):
+            if promoted and k in ("status", "reason", "changed"):
+                continue
             if k in rt:
                 base[k] = rt[k]
         if sid not in SEED and rt.get("permissions"):
@@ -355,22 +426,131 @@ def overdue(r, now=None):
     return (now or time.time()) >= due + 86400                 # the whole due day still counts as valid
 
 
-def revalidate(now=None, path=None, regs=None):
+# 12-26 (Bridge "source diversity", pt 2): revalidation investigates - it re-reads each reviewed evidence page and compares it
+# with what the reviewer read. Changed or unreadable terms hold the source; nothing here ever moves a recheck date.
+EVIDENCE_EVERY_S = 86400       # an unchanged page is re-read once a day
+EVIDENCE_RETRY_S = 3600        # an unreadable one an hour later
+EVIDENCE_FAILS_HOLD = 3        # unreadable this many times in a row -> held (one network blip is not a terms change)
+EVIDENCE_PER_ROUND = 2         # pages re-read per hunt round (bounded: the round never waits long on this)
+EVIDENCE_UA = "Mozilla/5.0 (compatible; KinoSourceCheck/1.0; terms re-read)"
+
+
+def _page_text(raw):
+    """the readable text of a page (scripts / styles / tags dropped, spaces collapsed) - what a reviewer reads"""
+    s = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", str(raw or ""))
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
+
+
+def page_sha(raw):
+    return hashlib.sha256(_page_text(raw).encode("utf-8")).hexdigest()[:16]
+
+
+def http_fetch(url, timeout=12):
+    req = urllib.request.Request(url, headers={"User-Agent": EVIDENCE_UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read(3000000).decode("utf-8", "replace")
+
+
+def _ev_key(e):
+    return "%s|%s" % (e.get("id"), e.get("url"))
+
+
+def check_evidence(now=None, fetch=None, path=None, regs=None, limit=EVIDENCE_PER_ROUND):
+    """re-read up to `limit` reviewed evidence pages (those whose reviewer left a sha), oldest check first. -> the checks
+    made [{key, result, got}]. result: unchanged / changed / unreadable. Fetching happens outside the store lock."""
+    now = now or time.time()
+    regs = regs if regs is not None else load(path)
+    fetch = fetch or http_fetch
+    checks = _store(path).get("evidence_checks") or {}
+    todo = {}
+    for sid, r in regs.items():
+        if r.get("owner_block") or r.get("status") in ("blocked", "suspended"):
+            continue
+        for e in r.get("evidence") or []:
+            if not e.get("sha") or not str(e.get("url") or "").startswith("http"):
+                continue
+            k = _ev_key(e)
+            c = checks.get(k) or {}
+            if c.get("baseline") == e["sha"]:
+                wait = EVIDENCE_RETRY_S if c.get("result") == "unreadable" else EVIDENCE_EVERY_S
+                if now - float(c.get("at") or 0) < wait:
+                    continue
+            todo[k] = (e, float(c.get("at") or 0) if c.get("baseline") == e["sha"] else 0.0)
+    done = []
+    for k, (e, _) in sorted(todo.items(), key=lambda kv: kv[1][1])[:max(0, int(limit))]:
+        try:
+            got, err = page_sha(fetch(e["url"])), ""
+        except Exception as ex:
+            got, err = "", str(ex)[:120]
+        done.append({"key": k, "baseline": e["sha"], "got": got, "err": err,
+                     "result": "unreadable" if not got else ("unchanged" if got == e["sha"] else "changed")})
+
+    def f(d):
+        C = d.setdefault("evidence_checks", {})
+        for x in done:
+            prev = C.get(x["key"]) or {}
+            fails = (int(prev.get("fails") or 0) + 1) if x["result"] == "unreadable" and prev.get("baseline") == x["baseline"] \
+                else (1 if x["result"] == "unreadable" else 0)
+            C[x["key"]] = {"at": now, "baseline": x["baseline"], "got": x["got"], "result": x["result"], "fails": fails,
+                           "err": x["err"], "last_ok": now if x["result"] == "unchanged" else prev.get("last_ok")}
+    if done:
+        _mut(f, path)
+    for x in done:
+        if x["result"] != "unchanged":
+            _log("EVIDENCE %s %s %s" % (x["result"].upper(), x["key"], x["err"] or x["got"]))
+    return done
+
+
+def evidence_hold(r, checks):
+    """-> why a source is held on its evidence pages ('' = not held): a reviewed page that changed, or stayed unreadable"""
+    for e in (r or {}).get("evidence") or []:
+        c = (checks or {}).get(_ev_key(e)) or {}
+        if not e.get("sha") or c.get("baseline") != e["sha"]:
+            continue
+        if c.get("result") == "changed":
+            return ("terms page changed since it was reviewed: %s (reviewed %s, now %s) - held until a reviewer re-reads "
+                    "it" % (e.get("url"), e["sha"], c.get("got")))
+        if c.get("result") == "unreadable" and int(c.get("fails") or 0) >= EVIDENCE_FAILS_HOLD:
+            return "terms page unreadable %d times in a row: %s - held until it is read again" % (
+                int(c.get("fails") or 0), e.get("url"))
+    return ""
+
+
+def revalidate(now=None, path=None, regs=None, fetch=None):
     """the revalidation worker (called each hunt round, local and cheap): every source past its recheck date is held at
     evidence_review with the reason, and every scout candidate is queued for a recheck BEFORE it could ever be
     activated. -> the recheck queue [{id, why, since}] (also kept in the store, shown in the report). Nothing here
     re-opens a source: a recheck is done by a person / reviewed code that moves the SEED date."""
     now = now or time.time()
     regs = regs if regs is not None else load(path)
+    if fetch is not None:                                      # live: re-read a few reviewed pages (tests inject fetch)
+        try:
+            check_evidence(now, fetch, path, regs)
+        except Exception as e:
+            _log("EVIDENCE check failed: %s" % str(e)[:120])
+    checks = _store(path).get("evidence_checks") or {}
     due = []
     for sid, r in regs.items():
         if r.get("owner_block") or r.get("status") in ("blocked", "suspended"):
             continue
+        held = evidence_hold(r, checks)
         if overdue(r, now):
-            due.append({"id": sid, "why": "recheck date %s passed" % (r.get("recheck") or "never set")
-                        if r.get("recheck") else "no recheck date", "status": r.get("status")})
+            why = "recheck date %s passed" % (r.get("recheck") or "never set") if r.get("recheck") else "no recheck date"
+            shas = [e for e in r.get("evidence") or [] if e.get("sha")]
+            if shas and not held and all((checks.get(_ev_key(e)) or {}).get("result") == "unchanged"
+                                         and (checks.get(_ev_key(e)) or {}).get("baseline") == e["sha"] for e in shas):
+                why += (" - its evidence pages read unchanged (last %s); still held: moving the date is a reviewer's "
+                        "job, never the worker's" % time.strftime("%Y-%m-%d %H:%MZ", time.gmtime(max(
+                            float((checks.get(_ev_key(e)) or {}).get("at") or 0) for e in shas))))
+            if held:
+                why += "; " + held
+            due.append({"id": sid, "why": why, "status": r.get("status")})
+        elif held:
+            due.append({"id": sid, "why": held, "status": r.get("status")})
     st = _store(path)
     for sid in (st.get("candidates") or {}):
+        if sid in SEED:
+            continue                                           # reviewed in code since: its SEED evidence governs it
         if sid in regs and not regs[sid].get("owner_block") and regs[sid].get("status") != "blocked" \
                 and not any(x["id"] == sid for x in due):
             due.append({"id": sid, "why": "scout candidate - terms to re-check before any activation",
@@ -651,7 +831,7 @@ def metrics(cstats=None, leads=None, match=None, opps=None, now=None, regs=None,
 
     def row(s):
         return S.setdefault(s, {"attempted": 0, "read": 0, "fresh": 0, "genuine": 0, "qualified": 0, "contactable": 0,
-                                "research_only": 0, "sent": 0, "reply": 0, "booked": 0, "paid": 0, "secs": 0.0,
+                                "research_only": 0, "genuine_research_only": 0, "sent": 0, "reply": 0, "booked": 0, "paid": 0, "secs": 0.0,
                                 "failure_kinds": {}})
     for k, v in (cstats or {}).items():
         src = (str(k).split("|") + ["?", "?"])[1]
@@ -664,6 +844,7 @@ def metrics(cstats=None, leads=None, match=None, opps=None, now=None, regs=None,
         x["genuine"] += int(v.get("genuine", 0) or 0)
         x["qualified"] += int(v.get("qualified", 0) or 0)
         x["contactable"] += int(v.get("contactable", 0) or 0)
+        x["genuine_research_only"] += int(v.get("genuine_research_only", 0) or 0)   # 12-26 b: seen, never released
         x["secs"] += float(v.get("secs", 0) or 0)
         for a, b in (v.get("skips") or {}).items():
             if a in ("read_error", "time_cap", "blocked", "research_only"):

@@ -238,6 +238,68 @@ def _ted_due(d0, now):
     return now - float((d0.get("ted") or {}).get("last") or 0) >= TED_EVERY_S
 
 
+# 12-26 (Bridge "source diversity", pt 3): UK Contracts Finder - the one scouted source whose licence (OGL v3) grants
+# commercial reuse in writing. Small / medium service notices only; research only (a bid is the owner's decision).
+CF_API = "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search"
+CF_EVERY_S = 6 * 3600          # one call per 6 h ...
+CF_LIMIT = 100                 # ... of at most 100 notices (own bound: no published quota)
+CF_CPV = ("72", "48", "7934", "79822", "7953", "79416", "79341", "79342", "92111")   # software / IT, marketing, design,
+                                 # printing, translation, PR, advertising, video - what Kino's catalogue and providers deliver
+CF_VALUE_MAX = 100000.0        # GBP: above this a notice is a big procurement, not a small / medium paid request
+
+
+def read_cf(now=None, get=None):
+    """one bounded Contracts Finder OCDS search (open tenders published in the last 3 days) -> posts in the standard lead
+    shape, organisations only: the buyer's contact point (a person's name / email) is never kept; e-mail addresses in
+    the notice text are removed. The route stays the tender's own procedure."""
+    now = now or time.time()
+    q = urllib.parse.urlencode({"publishedFrom": time.strftime("%Y-%m-%d", time.gmtime(now - 3 * 86400)),
+                                "publishedTo": time.strftime("%Y-%m-%d", time.gmtime(now + 86400)),
+                                "stages": "tender", "limit": CF_LIMIT})
+    if get is None:
+        req = urllib.request.Request(CF_API + "?" + q, headers={"User-Agent": UA, "Accept": "application/json"})
+        d = json.load(urllib.request.urlopen(req, timeout=30))
+    else:
+        d = get(CF_API + "?" + q)
+    out = []
+    for r in (d.get("releases") or [])[:CF_LIMIT]:
+        t = r.get("tender") or {}
+        cpv = str((t.get("classification") or {}).get("id") or "")
+        if t.get("status") != "active" or not cpv.startswith(CF_CPV):
+            continue
+        v = t.get("value") or {}
+        try:
+            amt = float(v.get("amount")) if v.get("amount") is not None else None
+        except Exception:
+            amt = None
+        if amt is not None and (amt > CF_VALUE_MAX or str(v.get("currency") or "GBP") != "GBP"):
+            continue
+        end = _ted_day((t.get("tenderPeriod") or {}).get("endDate"))
+        if end and end + 86400 < now:
+            continue                                       # the procedure has closed
+        buyer = next((str((p.get("name") or ""))[:120] for p in r.get("parties") or [] if "buyer" in (p.get("roles") or [])),
+                     "")
+        nid = str(r.get("id") or "").rsplit("-", 1)[0]
+        if not nid or any(x["url"].endswith("/" + nid) for x in out):
+            continue                                       # an amendment of a notice already taken this call
+        title = str(t.get("title") or "")[:300]
+        desc = _EMAIL.sub("[address removed]", str(t.get("description") or ""))[:600]
+        out.append({"src": "demand_cf", "where": "gb-contracts-finder", "who": "cf:" + buyer, "name": buyer,
+                    "text": "%s\n%s\nBuyer: %s (GB). Value: %s. Deadline: %s. CPV: %s. Answered only through the tender's "
+                            "own procedure." % (title, desc, buyer, ("GBP %.0f" % amt) if amt is not None else "not given",
+                                                ((t.get("tenderPeriod") or {}).get("endDate") or "not given")[:10], cpv),
+                    "title": title, "url": "https://www.contractsfinder.service.gov.uk/Notice/" + nid,
+                    "posted": _ted_day(t.get("datePublished") or r.get("date")), "replies": None, "q": "uk small tenders",
+                    "channel": "", "contact": None, "open_board": True, "open_checked_at": now if end else None,
+                    "country": "GB", "deadline": end, "value_gbp": amt, "sme_suitable": bool((t.get("suitability") or {}).get("sme")),
+                    "lang": "en"})
+    return out
+
+
+def _cf_due(d0, now):
+    return now - float((d0.get("cf") or {}).get("last") or 0) >= CF_EVERY_S
+
+
 def _n8n_body(p):
     try:
         d = _get("https://community.n8n.io/t/%s.json" % p["tid"])
@@ -832,7 +894,11 @@ def pick_round(plan, d, now, n=SEARCH_MAX, rnd=None):
         pass
     k = int(round(n * al["share"]))
     first = [it for it in ranked if it.get("for")][:k]
-    return HM.select(ranked, n, first, CS)
+    chosen, reserve = HM.select(ranked, n, first, CS)
+    chosen, reserve, d["src_alloc"] = HM.cap_sources(chosen, reserve, CS, n)   # 12-26 b: budget follows source yield
+    if d["src_alloc"]:
+        _log("SOURCE CAP %s" % d["src_alloc"])
+    return chosen, reserve
 
 
 SHARE_MIN, SHARE_MAX, SHARE_PRIOR_RUNS = 0.15, 0.65, 40
@@ -1283,13 +1349,14 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             _log("PLAN failed: %s" % str(e)[:150])
             plan = (d0.get("plan") or {}).get("q") or _seed()
         chosen, reserve = pick_round([x for x in plan if tok or x["platform"] != "bluesky"], d0, now)
+        R["source_alloc"] = d0.get("src_alloc") or {}
         w1 = max(1, int(round(len(chosen) * HM.WAVE1_SHARE)))
         reserve = chosen[w1:] + reserve                    # wave 2 draws from here (the rest of the round's budget)
         pivot_k = len(chosen) - w1
         readers = [_reader(it, tok) for it in chosen[:w1]]
         if store is None:                                  # 12-26: revalidation worker - overdue evidence fails closed
             try:
-                SR.revalidate(now)
+                SR.revalidate(now, fetch=SR.http_fetch)    # 12-26 b: and it re-reads the reviewed terms pages
             except Exception as e:
                 _log("RECHECK failed (sources stay as they are, overdue ones still refuse): %s" % str(e)[:120])
         _regs = SR.load()
@@ -1299,6 +1366,10 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             readers.append((lambda: read_ted(now), {"platform": "ted", "lang": "", "q": "ted tenders",
                                                     "cat": "public tenders", "market": "EU"}))
             _mut(lambda d: d.update(ted={"last": now}), store)
+        if store is None and SR.may_read("gb-contracts-finder", _regs)[0] and _cf_due(d0, now):   # live only, as TED
+            readers.append((lambda: read_cf(now), {"platform": "gb-contracts-finder", "lang": "en", "q": "uk small tenders",
+                                                   "cat": "public tenders", "market": "GB"}))
+            _mut(lambda d: d.update(cf={"last": now}), store)
     else:
         pivot_k = 0                                        # given readers (tests, the stream, the radar): one wave, no pivot
     readers = [r if isinstance(r, tuple) else (r, {"platform": "test", "lang": "", "q": "test"}) for r in readers]
@@ -1309,7 +1380,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         _regs = SR.load()
         for it, got, err, secs in out:
             R["searches"] += 1
-            if it.get("platform") in ("n8n", "ted") and store is None:
+            if it.get("platform") in ("n8n", "ted", "gb-contracts-finder") and store is None:
                 try:                                       # the registry learns each reader's health (degraded on repeats)
                     SR.note_read(it["platform"], got is not None, "time_cap" if err == "time_cap" else
                                  ("read_error" if got is None else ""), secs, now)
@@ -1317,6 +1388,8 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                     pass
             if it.get("platform") == "ted" and got is not None:
                 _log("TED read %d notices (scoped pilot, research only)" % len(got))
+            if it.get("platform") == "gb-contracts-finder" and got is not None:
+                _log("CONTRACTS FINDER read %d small / medium service notices (research only)" % len(got))
             ck = HM.cell(HM.cat_of(it), HM.source_of(it), HM.market_of(it))
             c = cells.setdefault(ck, {"attempts": 0, "hits": 0, "fresh": 0, "secs": 0.0, "skips": {}})
             c["attempts"] += 1
@@ -1427,6 +1500,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
             _cover(R, cells)
             _mut(lambda d: (d["rounds"].append(R), d.update(rounds=d["rounds"][-800:]), _cstats_add(d, cells, {}, now)), store)
             _log(HM.coverage_line(R))
+            _log(HM.source_line((R.get("coverage") or {}).get("by_source"), R.get("source_alloc")))
             return R
         raw, svr = [], {}
     fresh = vet + raw
@@ -1629,6 +1703,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
     _log("%s %d searches, %d read, %d fresh, %d new, %d maybe, %d judged, %d qualified, %d to his agenda"
          % ("STREAM ROUND" if tag == "stream" else "ROUND", R["searches"], R["read"], R["fresh"], R["new"], R["maybe"], R["judged"], R["qualified"], R["acted"]))
     _log(HM.coverage_line(R))
+    _log(HM.source_line((R.get("coverage") or {}).get("by_source"), R.get("source_alloc")))
     return R
 
 
@@ -1698,7 +1773,10 @@ def _cover(R, cells):
                      "new_cats": R.get("new_cats", []), "reject_cats": R.get("reject_cats", []), "thin_reserve": R.get("thin_reserve"),
                      "pivot_avoided": R.get("pivot_avoided") or {}, "pivot_skipped": R.get("pivot_skipped", 0),
                      "cells": {k: dict({x: c.get(x) for x in ("attempts", "hits", "fresh")},
-                                       diag=HM.diagnose(c)) for k, c in list(cells.items())[:80]}}
+                                       diag=HM.diagnose(c)) for k, c in list(cells.items())[:80]},
+                     # 12-26 b (pt 4/5): this round per SOURCE, and genuine demand on research-only sources apart
+                     "by_source": HM.source_yield({k: dict(c, coverage=c.get("hits", 0)) for k, c in cells.items()}),
+                     "source_alloc": R.get("source_alloc") or {}}
 
 
 def _cstats_add(d, cells, recs, now):
@@ -1721,6 +1799,7 @@ def _cstats_add(d, cells, recs, now):
             cc["genuine"] = cc.get("genuine", 0) + (1 if genuine else 0)
             cc["qualified"] = cc.get("qualified", 0) + (1 if rec.get("qualified") else 0)
             cc["contactable"] = cc.get("contactable", 0) + (1 if _door_ok(rec) else 0)
+            cc["genuine_research_only"] = cc.get("genuine_research_only", 0) + (1 if genuine and rec.get("research_only") else 0)
     for ck, c in cells.items():
         HM.bump(CS, ck, attempts=c.get("attempts", 0), hits=c.get("hits", 0), coverage=c.get("hits", 0),
                 fresh=c.get("fresh", 0), secs=float(c.get("secs") or 0), skips=c.get("skips") or {}, last=now)
@@ -1731,6 +1810,7 @@ def _cstats_add(d, cells, recs, now):
         door = _door_ok(dict(rec, qualified=True))         # a permitted route, whatever the verdict (for no_contact below)
         inc = {"judged_read": 1, "maybe": 1 if maybe else 0, "genuine": 1 if genuine else 0,
                "qualified": 1 if rec.get("qualified") else 0, "contactable": 1 if _door_ok(rec) else 0,
+               "genuine_research_only": 1 if genuine and rec.get("research_only") else 0,
                "mandate": 1 if rec.get("mandate_for") else 0, "to_agenda": 1 if rec.get("income_status") == "lead_act" else 0}
         if genuine and not door:
             inc["skips"] = {"no_contact": 1}

@@ -30,6 +30,12 @@ def ok(c, m):
 
 
 NOW = 1798300000.0
+# 12-26 b: Bluesky / Mastodon / HN are research only since their own rules were re-read; the "approved lane" checks use a
+# synthetic source whose (synthetic) evidence grants every operation
+SR.SEED["t-approved"] = {"domains": ["approved.test"], "markets": ["*"], "languages": ["*"], "categories": ["*"],
+                         "access": "public", "wired": True, "status": "live", "reason": "synthetic approved lane",
+                         "evidence": [SR._ev("t-ev", "https://approved.test/terms", "2026-12-26", "synthetic: all granted")],
+                         "permissions": SR._p(**{k: "yes" for k in SR.PERMS}), "costs": "", "recheck": "2027-01-25"}
 R = SR.load()
 
 # --- the register itself
@@ -50,8 +56,10 @@ u = {"url": "https://example-board.test/job/1", "where": "web", "src": "lead"}
 ok(SR.resolve(u, R) == "unregistered" and SR.contact_block(u, "email", R), "an unregistered source: every door shut")
 ok(SR.contact_block({"url": "https://community.n8n.io/t/x/1", "where": "n8n"}, "email", R),
    "n8n (contact permission unknown, replies closed) never a door")
-ok(not SR.contact_block({"url": "at://did:plc:x/app.bsky.feed.post/1", "where": "bluesky"}, "bsky_reply", R),
-   "an approved lane (Bluesky reply) stays open")
+ok(not SR.contact_block({"url": "https://approved.test/p/1", "where": "web"}, "public_reply", R),
+   "an approved lane (synthetic, every permission written) stays open")
+ok(SR.contact_block({"url": "at://did:plc:x/app.bsky.feed.post/1", "where": "bluesky"}, "bsky_reply", R)
+   and SR.may_read("bluesky", R)[0], "12-26 b: Bluesky is read, never a door (its rules call automated replies spam)")
 leads = {u["url"]: {"url": u["url"], "where": "web", "posted": NOW - 600, "found": NOW - 600, "klass": "confirmed_hot"}}
 e = KM._eligible({"url": u["url"], "src": "lead", "where": "web", "side": "demand"}, leads, NOW)
 ok(e[0] is False and "source register" in e[1], "dispatch: kino_match refuses a match from an unknown-permission source")
@@ -66,7 +74,7 @@ ok(R2["bluesky"]["status"] == "suspended" and SR.ingest_gate(dict(bp), R2), "rev
 ok(not SR.may_read("bluesky", R2)[0], "revoked: the reader is not run")
 ok("source register" in KM.send_block(url=bp["url"], now=NOW, path=KM.STORE, leads={}), "revoked: dispatch stops")
 os.remove(SR.STORE)
-ok(SR.load()["bluesky"]["status"] == "live", "(clean store again)")
+ok(SR.load()["bluesky"]["status"] == "research_only", "(clean store again)")
 
 # --- blocked can't re-enter
 R = SR.load()
@@ -92,16 +100,16 @@ ok(CF.due({x["url"]: dict(x, found=NOW, klass="confirmed_hot")}, NOW) == [], "co
 _orig = CF._releasable
 CF._releasable = lambda r, now, g=None: ("email", "a@b.test", "")
 ok(CF.releasable({"url": x["url"], "where": "n8n"}, NOW) is None, "contact_find never releases it")
-ok(CF.releasable({"url": "at://did:plc:y/app.bsky.feed.post/3", "where": "bluesky"}, NOW) is not None,
+ok(CF.releasable({"url": "https://approved.test/p/3", "where": "web"}, NOW) is not None,
    "(an approved lane is still released)")
 CF._releasable = _orig
 
 # --- a source failure degrades and pivots, the others go on
 for i in range(3):
-    SR.note_read("mastodon", False, "read_error", 1.0, NOW + i)
-ok(SR.load()["mastodon"]["status"] == "degraded", "3 failed reads in a row -> degraded (recheck)")
-SR.note_read("mastodon", True, "", 1.0, NOW + 9)
-ok(SR.load()["mastodon"]["status"] == "live", "the first good read restores it")
+    SR.note_read("t-approved", False, "read_error", 1.0, NOW + i)
+ok(SR.load()["t-approved"]["status"] == "degraded", "3 failed reads in a row -> degraded (recheck)")
+SR.note_read("t-approved", True, "", 1.0, NOW + 9)
+ok(SR.load()["t-approved"]["status"] == "live", "the first good read restores it")
 
 
 def boom():
@@ -166,7 +174,7 @@ ok(got and got[0][1] == "/messages" and got[0][2]["type"] == "research_request" 
    and "44d6a94f" in got[0][2]["body"], "scouts: one research_request to Muse and Dot, pointing at the spec")
 
 # --- Dot review fb2656 of d89beae3
-q = {"qualified": True, "where": "bluesky", "url": "at://did:plc:z/app.bsky.feed.post/9", "channel": "bsky_reply"}
+q = {"qualified": True, "where": "web", "url": "https://approved.test/p/9", "channel": "public_reply"}
 ok(KD._door_ok(q) and not KD._door_ok(dict(q, qualified=False)), "pt1: contactable needs qualified + a permitted route")
 ok(not KD._door_ok({"qualified": True, "where": "n8n", "url": "https://community.n8n.io/t/a/1", "channel": "email",
                     "contact": "a@b.test"}), "pt1: an address on a research-only source is not contactable")
@@ -180,7 +188,7 @@ ok(not KD._door_ok(dict(qe, reach={"off_board_ok": None})), "20111b: off_board_o
 ok(not KD._door_ok(qe) and not KD._door_ok(dict(qe, reach={})), "20111b: off_board_ok missing -> not contactable")
 ok(not KD._door_ok(dict(qe, reach={"off_board_ok": "yes"})) and not KD._door_ok(dict(qe, reach={"off_board_ok": 1})),
    "20111b: an ambiguous reading ('yes', 1) -> not contactable")
-_ob = SR.allowed("bluesky", "off_platform_contact")[0]
+_ob = SR.allowed("t-approved", "off_platform_contact")[0]
 ok(KD._door_ok(dict(qe, reach={"off_board_ok": True})) == _ob,
    "20111b: explicit True opens it only where the register also permits off-platform contact (%s)" % _ob)
 V = {}
@@ -261,6 +269,112 @@ KD._cstats_add(d2, {}, {"u2": {"klass": "confirmed_buyer", "category": "brand ne
 ok(d2.get("_new_cats") == ["brand new thing"], "20111b: the first genuine request makes it a new category")
 line = HM.coverage_line({"coverage": {"new_cats": ["a"], "reject_cats": ["b"]}})
 ok("new categories (genuine requests) a" in line and "seen only in rejects b" in line, "COVERAGE labels genuine vs rejects")
+
+# ===== 12-26 b: source diversity + commercial yield checkpoint
+# pt 1: owner approval is not platform permission - the broad yeses were re-read against each platform's own rules
+R3 = SR.load()
+for sid in ("bluesky", "jetstream", "mastodon", "hn_freelance"):
+    r = R3[sid]
+    ok(r["status"] == "research_only" and SR.may_read(sid, R3)[0], "pt1: %s is read for research only" % sid)
+    ok(r["permissions"]["retain_commercial"] != "yes" and r["permissions"]["ai_agent_use"] != "yes",
+       "pt1: %s commercial reuse / AI use not granted by the platform -> not yes" % sid)
+    ok(any("owner" in e.get("id", "") and "NOT a platform permission" in e.get("says", "") for e in r["evidence"])
+       or sid == "jetstream", "pt1: %s the owner's lane is labelled as not a platform permission" % sid)
+ok(R3["mastodon"]["permissions"]["ai_agent_use"] == "no", "pt1: mastodon.social rules (AI disclosure, not solely AI) -> no")
+ok(SR.contact_block({"url": "https://mastodon.social/@x/1", "where": "mastodon"}, "masto_reply", R3),
+   "pt1: a Mastodon reply is no longer a door")
+ok(all(e.get("sha") for e in R3["bluesky"]["evidence"] if e["url"].startswith("http")), "pt2: reviewed pages carry a sha")
+cfr = R3["gb-contracts-finder"]
+ok(cfr["status"] == "research_only" and cfr["permissions"]["retain_commercial"] == "yes"
+   and cfr["permissions"]["off_platform_contact"] == "no", "pt3: Contracts Finder: OGL commercial reuse, tender route only")
+
+# pt 2: revalidation reads the evidence itself, never just moves a date
+SR.STORE = os.path.join(TMP, "sr_ev.json")
+EVR = {"t-ev": {"domains": ["ev.test"], "status": "live", "recheck": "2027-01-25", "permissions": SR._p(discover_read="yes"),
+                "evidence": [SR._ev("t-ev-1", "https://ev.test/terms", "2026-12-26", "synthetic", sha=SR.page_sha("<p>Terms A</p>"))]}}
+for k in ("t-ev",):
+    EVR[k] = dict(SR.load()["t-approved"], **EVR[k])
+page = {"v": "<html><script>x=1</script><p>Terms   A</p></html>"}
+got = SR.check_evidence(NOW, lambda u: page["v"], regs=EVR)
+ok(len(got) == 1 and got[0]["result"] == "unchanged", "pt2: same text (scripts / spacing ignored) -> unchanged")
+ok(not SR.evidence_hold(EVR["t-ev"], SR._store(None)["evidence_checks"]), "pt2: unchanged -> not held")
+ok(SR.check_evidence(NOW + 60, lambda u: page["v"], regs=EVR) == [], "pt2: a page is re-read at most once a day")
+page["v"] = "<p>Terms B: no bots</p>"
+got = SR.check_evidence(NOW + 86400 + 1, lambda u: page["v"], regs=EVR)
+held = SR.evidence_hold(EVR["t-ev"], SR._store(None)["evidence_checks"])
+ok(got[0]["result"] == "changed" and "changed since it was reviewed" in held, "pt2: changed terms -> held")
+due = SR.revalidate(NOW + 86400 + 2, regs=EVR)
+ok(any(x["id"] == "t-ev" and "changed" in x["why"] for x in due), "pt2: a changed page queues the source for review")
+os.remove(SR.STORE)
+def boom(u):
+    raise IOError("synthetic down")
+for i in range(3):
+    SR.check_evidence(NOW + i * 3700, boom, regs=EVR)
+ch = SR._store(None)["evidence_checks"]
+ok(list(ch.values())[0]["fails"] == 3 and "unreadable 3 times" in SR.evidence_hold(EVR["t-ev"], ch),
+   "pt2: unreadable 3 times in a row -> held")
+SR.check_evidence(NOW + 4 * 3700, lambda u: "<p>Terms A</p>", regs=EVR)
+ok(not SR.evidence_hold(EVR["t-ev"], SR._store(None)["evidence_checks"]), "pt2: read again unchanged -> hold lifts")
+OV = {"t-ev": dict(EVR["t-ev"], recheck="2026-01-01")}
+due = SR.revalidate(NOW + 4 * 3700 + 5, regs=OV)
+ok(any(x["id"] == "t-ev" and "still held" in x["why"] for x in due) and OV["t-ev"]["recheck"] == "2026-01-01",
+   "pt2: overdue + pages unchanged -> still held, the date is NOT moved")
+ok(SR.LOG.startswith(TMP) and "EVIDENCE CHANGED" in open(SR.LOG, encoding="utf-8").read(), "pt2: evidence change logged (temp)")
+SR.STORE = os.path.join(TMP, "sr.json")
+
+# pt 3: the Contracts Finder reader, synthetic OCDS
+def rel(i, cpv, amt, status="active", end="2026-12-30T12:00:00Z", rid=None):
+    return {"id": rid or "ocds-x-%03d-1" % i, "date": "2026-12-20T10:00:00Z",
+            "parties": [{"name": "Synthetic Council %d" % i, "roles": ["buyer"],
+                         "contactPoint": {"name": "Jane Doe", "email": "jane@council.test"}}],
+            "tender": {"status": status, "title": "Website %d" % i, "classification": {"id": cpv},
+                       "description": "Write to buyer%d@council.test for details" % i,
+                       "value": {"amount": amt, "currency": "GBP"} if amt is not None else {},
+                       "tenderPeriod": {"endDate": end}, "datePublished": "2026-12-20T10:00:00Z",
+                       "suitability": {"sme": True}}}
+NOWCF = time.mktime(time.strptime("2026-12-24", "%Y-%m-%d")) - time.timezone
+data = {"releases": [rel(1, "72413000", 20000), rel(2, "45000000", 5000), rel(3, "79341000", 250000),
+                     rel(4, "72000000", None), rel(5, "48000000", 9000, status="complete"),
+                     rel(6, "92111000", 8000, end="2026-12-01T00:00:00Z"), rel(7, "72413000", 21000, rid="ocds-x-001-2")]}
+cfl = KD.read_cf(NOWCF, get=lambda u: data)
+ok([x["name"] for x in cfl] == ["Synthetic Council 1", "Synthetic Council 4"],
+   "pt3: CF keeps digital CPV, <= GBP 100k or unpriced, open, not closed; an amendment once")
+blob = json.dumps(cfl)
+ok("jane" not in blob.lower() and "@council.test" not in blob, "pt3: no buyer contact point, addresses removed")
+ok(all(x["contact"] is None and x["where"] == "gb-contracts-finder" and x["url"].endswith("/ocds-x-00%s" % x["name"][-1])
+       for x in cfl), "pt3: no door, notice URL = the tender's own page")
+y = dict(cfl[0])
+ok(SR.ingest_gate(y, R3) == "" and y["research_only"], "pt3: ingested as research only (no contact permission)")
+
+# pt 4: the round's budget follows source yield
+CSY = {"web|bluesky|US": {"attempts": 80, "fresh": 1, "genuine": 0, "coverage": 400},
+       "web|mastodon|FR": {"attempts": 10, "fresh": 3, "genuine": 1},
+       "web|ted|EU": {"attempts": 70, "fresh": 9, "genuine": 2, "genuine_research_only": 2}}
+Y = HM.source_yield(CSY)
+ok(Y["bluesky"]["attempts"] == 80 and Y["bluesky"]["read"] == 400 and HM.low_yield(Y["bluesky"])
+   and not HM.low_yield(Y["mastodon"]) and not HM.low_yield(Y["ted"]), "pt4: low yield = tried 60+, nothing genuine, <2% fresh")
+ch_ = [{"platform": "bluesky", "q": "b%d" % i} for i in range(8)] + [{"platform": "bluesky", "q": "m", "for": "x"},
+                                                                     {"platform": "mastodon", "q": "m0"}]
+rs_ = [{"platform": "bluesky", "q": "rb"}, {"platform": "mastodon", "q": "m1"}, {"platform": "ted", "q": "t1"}]
+kc, kr, al = HM.cap_sources(ch_, rs_, CSY, 10)
+nb = sum(1 for x in kc if x["platform"] == "bluesky" and not x.get("for"))
+ok(nb == 4 and any(x.get("for") for x in kc), "pt4: a low-yield source keeps ceil(35%%) of the round; mandates kept (%d)" % nb)
+ok(len(kc) == 8 and {"m1", "t1"} <= {x["q"] for x in kc} and not any(x["q"] == "rb" for x in kr),
+   "pt4: freed slots go to the other sources (unfilled ones stay empty); the pivot cannot pull the capped source back")
+ok(al["bluesky"]["dropped"] == 5 and al["bluesky"]["cap"] == 4, "pt4: the move is recorded")
+ok(HM.cap_sources(ch_, rs_, {"web|bluesky|US": {"attempts": 20}}, 10)[0] == ch_, "pt4: too few searches -> no cap")
+ln = HM.source_line(Y, al)
+ok(ln.startswith("SOURCE YIELD bluesky 80 searches/400 read/1 fresh/0 genuine") and "capped 4, 5 searches moved" in ln
+   and "ted 70 searches" in ln, "pt4: the report gives yield per source")
+
+# pt 5: genuine demand on research-only sources counted apart, never released
+d5 = {"plan": {"q": []}}
+KD._cstats_add(d5, {}, {"u5": {"klass": "confirmed_buyer", "category": "web design", "where": "n8n", "research_only": True,
+                               "ctx": {"genuine_buyer": True}, "url": "https://community.n8n.io/t/a/5"}}, NOW)
+c5 = [v for k, v in d5.get("cstats", {}).items()]
+ok(c5 and sum(v.get("genuine_research_only", 0) for v in c5) == 1 and sum(v.get("contactable", 0) for v in c5) == 0,
+   "pt5: genuine research-only request counted, not contactable")
+ok("genuine_research_only" in json.dumps(SR.metrics(now=NOW)), "pt5: the register's report carries the count")
 
 print("\n%d checks, %d failed" % (N[0], len(fails)))
 sys.exit(1 if fails else 0)

@@ -15,6 +15,11 @@ STORE = os.path.join(T, "kino_demand.json")
 KD.LOG = os.path.join(T, "kino_demand.log")     # never the live log
 SG.STATE = os.path.join(T, "spend_guard.json")  # 12-26: SG.cfg() built a default-path spend state (live store when run live)
 KD.SR.STORE, KD.SR.LOG = os.path.join(T, "sr.json"), os.path.join(T, "sr.log")   # 12-26: never the live source register
+# 12-26 b: the real Bluesky record is research only (its own rules call automated replies spam; checked in
+# sched_tests/test_source_registry_1226.py). This pipeline test exercises an approved reply lane, so its Bluesky is SYNTHETIC:
+_SRm = __import__("kino_source_registry")
+_SRm.SEED["bluesky"] = dict(_SRm.SEED["bluesky"], status="live", permissions=_SRm._p(**{k: "yes" for k in _SRm.PERMS}),
+                            reason="SYNTHETIC test lane - not the platform's terms")
 NOW = 1_900_000_000.0
 ok = fail = 0
 

@@ -347,6 +347,84 @@ def vocab_lines(vocab, n=25):
         ",".join(list(v.get("langs") or {})[:6]), " / ".join(v.get("queries") or [])[:200]) for c, v in rows)
 
 
+# 12-26 (Bridge "source diversity", pt 4): the round's search budget follows each SOURCE's own yield. A source tried this
+# much with no genuine request and (almost) nothing fresh keeps only a sampling floor; the slots it frees go to the other
+# sources in rank order (or stay unused - an empty slot costs nothing, a dead search costs a read).
+SRC_MIN_ATTEMPTS = 60          # searches of a source before its yield is trusted
+SRC_LOW_FRESH = 0.02           # fresh posts per search below this (and no genuine request) = low yield
+SRC_LOW_SHARE = 0.35           # what a low-yield source keeps of a round (the floor that lets it prove itself again)
+
+
+def source_yield(cs):
+    """per source, summed over every category x market cell: attempts, read, fresh, genuine, qualified, contactable,
+    genuine_research_only (genuine requests he may only study)"""
+    out = {}
+    for k, v in (cs or {}).items():
+        src = (str(k).split("|") + ["?", "?"])[1]
+        y = out.setdefault(src, {"attempts": 0, "read": 0, "fresh": 0, "genuine": 0, "qualified": 0, "contactable": 0,
+                                 "genuine_research_only": 0})
+        for f, g in (("attempts", "attempts"), ("read", "coverage"), ("fresh", "fresh"), ("genuine", "genuine"),
+                     ("qualified", "qualified"), ("contactable", "contactable"),
+                     ("genuine_research_only", "genuine_research_only")):
+            y[f] += int((v or {}).get(g, 0) or 0)
+    return out
+
+
+def low_yield(y):
+    a = int((y or {}).get("attempts") or 0)
+    return a >= SRC_MIN_ATTEMPTS and not int(y.get("genuine") or 0) and float(y.get("fresh") or 0) / a < SRC_LOW_FRESH
+
+
+def cap_sources(chosen, reserve, cs, n):
+    """-> (chosen, reserve, alloc). Mandate searches ('for') are never dropped. A low-yield source keeps at most
+    ceil(n * SRC_LOW_SHARE) of the round, its other searches leave the round (the pivot does not draw them back); the
+    freed slots go to the next ranked searches of the other sources."""
+    Y = source_yield(cs)
+    cap = max(1, int(math.ceil(n * SRC_LOW_SHARE)))
+    low = {s for s, y in Y.items() if low_yield(y)}
+    if not low:
+        return chosen, reserve, {}
+    kept, cnt, dropped = [], {}, {}
+    for it in chosen:
+        s = source_of(it)
+        if s in low and not it.get("for"):
+            if cnt.get(s, 0) >= cap:
+                dropped[s] = dropped.get(s, 0) + 1
+                continue
+            cnt[s] = cnt.get(s, 0) + 1
+        kept.append(it)
+    rest = []
+    for it in reserve:
+        s = source_of(it)
+        if s in low and not it.get("for"):
+            if cnt.get(s, 0) >= cap:
+                dropped[s] = dropped.get(s, 0) + 1
+                continue
+            cnt[s] = cnt.get(s, 0) + 1                # a low-yield source's pivot draws count against its floor too
+        rest.append(it)
+    while len(kept) < len(chosen) and rest:
+        nxt = next((x for x in rest if source_of(x) not in low), None)
+        if nxt is None:
+            break
+        rest.remove(nxt)
+        kept.append(nxt)
+    alloc = {s: {"cap": cap, "dropped": dropped.get(s, 0), "attempts": Y[s]["attempts"], "fresh": Y[s]["fresh"],
+                 "genuine": Y[s]["genuine"]} for s in sorted(low)}
+    return kept, rest, alloc
+
+
+def source_line(by_source, alloc=None):
+    """the report's per-SOURCE yield (not category breadth): searches -> read -> fresh -> genuine -> qualified ->
+    contactable, plus the genuine requests seen on research-only sources (counted, never released)"""
+    parts = []
+    for s, y in sorted((by_source or {}).items(), key=lambda kv: -int(kv[1].get("attempts") or 0)):
+        parts.append("%s %d searches/%d read/%d fresh/%d genuine/%d qualified/%d contactable/%d genuine research-only%s" % (
+            s, y.get("attempts", 0), y.get("read", 0), y.get("fresh", 0), y.get("genuine", 0), y.get("qualified", 0),
+            y.get("contactable", 0), y.get("genuine_research_only", 0),
+            (" [capped %d, %d searches moved]" % (alloc[s]["cap"], alloc[s]["dropped"])) if s in (alloc or {}) else ""))
+    return "SOURCE YIELD " + ("; ".join(parts) or "-")
+
+
 def coverage_line(R):
     cv = R.get("coverage") or {}
     return ("COVERAGE %d categories, %d sources, %d markets searched | pivot %d searches (from: %s) | skips %s | read cap held %d"

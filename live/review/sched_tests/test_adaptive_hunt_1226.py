@@ -8,6 +8,11 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
 __import__("kino_source_registry").__dict__.update(STORE=__import__("os").path.join(__import__("tempfile").mkdtemp(), "sr.json"), LOG=__import__("os").path.join(__import__("tempfile").gettempdir(), "kino_sr_test.log"))   # 12-26: never the live source register
+# 12-26 b: the real Bluesky record is research only (its own rules call automated replies spam; checked in
+# sched_tests/test_source_registry_1226.py). This pipeline test exercises an approved reply lane, so its Bluesky is SYNTHETIC:
+_SRm = __import__("kino_source_registry")
+_SRm.SEED["bluesky"] = dict(_SRm.SEED["bluesky"], status="live", permissions=_SRm._p(**{k: "yes" for k in _SRm.PERMS}),
+                            reason="SYNTHETIC test lane - not the platform's terms")
 import kino_demand as KD          # noqa: E402
 import kino_hunt_mix as HM        # noqa: E402
 import kino_comreport as CR       # noqa: E402
