@@ -145,8 +145,7 @@ def audit_round(now=None, path=None, brain=None, qualify=None, force=False):
         return None
     pick = _pick(d["book"], now)
     if not pick:
-        _st().update(path or STORE, lambda x: _fix(x).update(last_audit=now), default=dict)
-        return {"audited": 0}
+        return None                                 # nothing booked yet: look again next round, the day is not used up
     if qualify is None:
         import kino_demand as KD
         qualify = lambda posts: KD.qualify(posts, brain)

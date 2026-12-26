@@ -156,6 +156,9 @@ ok(CX.add(recs, NOW + 60, CX_P) == 0 or len(CX.load(CX_P)["book"]) == len(B), "t
 CX.add({"e%d" % i: {"url": "https://x.example/e%d" % i, "where": "bluesky", "lang": "en", "scan": "advice", "text": "tip?"}
         for i in range(3)}, NOW, CX_P)
 ok(CX.audit_round(NOW, CX_P) is None, "a test store never calls the real model")
+E0 = os.path.join(TMP, "cx_empty.json")
+ok(CX.audit_round(NOW, E0, qualify=lambda ps: {}) is None and not CX.load(E0).get("last_audit"),
+   "an empty book does not use up the day's audit")
 SEEN = []
 
 
