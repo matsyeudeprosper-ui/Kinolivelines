@@ -420,6 +420,23 @@ def _rebasing(repo=None):
     return False
 
 
+def _clear_leftover(repo=None):
+    """12-26: a rebase interrupted before it began leaves .git/rebase-merge holding only 'autostash' (no head-name):
+    git can neither continue nor abort it, every pull fails, nothing reaches Git (seen 19:07-19:15 CST). Such a leftover
+    is moved aside (kept, never deleted: the autostash commit id stays inside it); HEAD and the files are not touched."""
+    for d in ("rebase-merge", "rebase-apply"):
+        q = (_git("rev-parse", "--git-path", d, repo=repo).stdout or "").strip()
+        q = q if (not q or os.path.isabs(q)) else os.path.join(repo or _bridge(), q)
+        if q and os.path.isdir(q) and not os.path.exists(os.path.join(q, "head-name")):
+            dst = "%s.stale-%d" % (q, int(time.time()))
+            try:
+                os.replace(q, dst)
+                _log("left-over %s with no rebase in it (only %s) moved aside to %s" % (
+                    d, ",".join(sorted(os.listdir(dst)))[:80], os.path.basename(dst)))
+            except Exception as e:
+                _log("left-over %s could not be moved: %s" % (d, str(e)[:120]))
+
+
 def _unstick(repo=None):
     """12-24: a pull --rebase that stopped on a conflict was never finished - the clone sat mid-rebase for hours and
     nothing he wrote reached Git (128 commits). A teammate's own message file that he also archived from the Team API
@@ -441,6 +458,7 @@ def _unstick(repo=None):
         if _rebasing(repo):
             _git("rebase", "--abort", repo=repo)
             _log("pull rebase stopped on a conflict - aborted so the clone is not left stuck")
+        _clear_leftover(repo)
     except Exception as e:
         _log("unstick failed: %s" % str(e)[:200])
     return False
