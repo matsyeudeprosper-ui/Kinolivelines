@@ -643,20 +643,27 @@ def outreach(W, ref, subject, body, log=None):
     # site, but its address is at its own domain, which serves its full site with the menu; the scan-path guard of 12-24
     # never ran for his own prospect action): before a FIRST email, a business with no site on file whose address is at its
     # own domain is checked; a live site is recorded and given to the check as a fact
+    # 2026-12-26 b (watch: a pizzeria "with only a Facebook page" is a branch of a chain whose site lists it, at the
+    # address's domain - its url on file was the Facebook page, so the check above was skipped): a social profile on file
+    # is not a website of their own; and the domain's site may be a parent group or chain, which the check is told
     _own = ""
-    if not sent and not p.get("url") and "@" in str(a or ""):
+    _soc = re.sub(r"^www\.|^m\.", "", str(p.get("url") or "").lower().split("//")[-1].split("/")[0]) in (
+        "facebook.com", "fb.com", "instagram.com", "tiktok.com", "x.com", "twitter.com", "linkedin.com")
+    if not sent and (not p.get("url") or _soc) and "@" in str(a or ""):
         _dm = str(a).lower().split("@")[-1].strip()
         if _dm and _dm not in WEBMAIL and _site_alive(_dm):
             _own = "https://" + _dm
-            try:
-                prospect(p["name"], url=_own, key=p["key"])
-                p["url"] = _own
-            except Exception:
-                pass
+            if not _soc:
+                try:
+                    prospect(p["name"], url=_own, key=p["key"])
+                    p["url"] = _own
+                except Exception:
+                    pass
     try:
         import kino_post as KP
-        ok, why = KP.check(W, ("FACT CHECKED JUST NOW: their own website is live at %s. Say no if the email says or implies "
-                               "they have no website of their own.\n" % _own if _own else "") + "SALES EMAIL to a business (%s, %s, country %s%s)\nSubject: %s\n\n%s\n\nThis is a first contact from an "
+        ok, why = KP.check(W, ("FACT CHECKED JUST NOW: the domain of their address has a live website at %s (theirs, or the group or "
+                               "chain they belong to - a branch listed there has a web presence). Say no if the email says or "
+                               "implies they have no website, or only a social page.\n" % _own if _own else "") + "SALES EMAIL to a business (%s, %s, country %s%s)\nSubject: %s\n\n%s\n\nThis is a first contact from an "
                               "AI assistant of Kinoverse to a business at its public professional address. Also say no if it claims "
                               "results, clients or a registration it does not have, or pressures the reader.%s" % (
                                   p["name"], p.get("url") or "", cc or "?", ", they asked for this" if p.get("asked") else "", subject, full,
