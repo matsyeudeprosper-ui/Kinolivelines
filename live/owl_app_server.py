@@ -21577,12 +21577,27 @@ def _who_is_who():
         if not uid_ or _KSw.is_test_uid(uid_) or is_admin(u):
             continue
         op = []
+        cnt = "-"
         try:
             fs = sorted([f for f in os.listdir(CHAT_DIR) if f.startswith(uid_ + "_") and f.endswith(".json")],
-                        key=lambda f: os.path.getmtime(os.path.join(CHAT_DIR, f)))[-1:]
+                        key=lambda f: os.path.getmtime(os.path.join(CHAT_DIR, f)))
+            # 2026-12-26 b (watch: the owner asked for message counts per member; members not loaded in full got "no
+            # history" and he refused to give counts): every member's real counts and first/last dates, all chats
+            _n = _nt = 0
+            _ts = []
             for f in fs:
                 ms = json.load(open(os.path.join(CHAT_DIR, f), encoding="utf-8")).get("msgs") or []
-                op = [" ".join(str(x.get("text") or "").split()[:5]) for x in ms if x.get("role") == "ai" and x.get("text")][-6:]
+                for x in ms:
+                    if x.get("role") in ("ai", "user") and x.get("text"):
+                        _n += 1
+                        _nt += x.get("role") == "user"
+                        _t = float(x.get("t") or x.get("ts") or 0)
+                        if _t:
+                            _ts.append(_t / 1000.0 if _t > 1e11 else _t)
+                if f == fs[-1]:
+                    op = [" ".join(str(x.get("text") or "").split()[:5]) for x in ms if x.get("role") == "ai" and x.get("text")][-6:]
+            cnt = "%d (theirs %d, yours %d)%s" % (_n, _nt, _n - _nt, (", first %s, last %s utc" % (
+                time.strftime("%Y-%m-%d", time.gmtime(min(_ts))), time.strftime("%Y-%m-%d %H:%M", time.gmtime(max(_ts))))) if _ts else "")
         except Exception:
             pass
         nt = []
@@ -21591,8 +21606,8 @@ def _who_is_who():
             nt = [str(x.get("q") or "")[:90] for x in (h3.get("questions") or [])[-3:]]
         except Exception:
             pass
-        L.append("%s | account name: %s | your last openings: %s | your notes: %s | open jobs: %s" % (
-            uid_, u.get("name") or "-", " / ".join(op) or "-", " / ".join(nt) or "-", "; ".join(J.get(uid_, [])[:6]) or "-"))
+        L.append("%s | account name: %s | messages: %s | your last openings: %s | your notes: %s | open jobs: %s" % (
+            uid_, u.get("name") or "-", cnt, " / ".join(op) or "-", " / ".join(nt) or "-", "; ".join(J.get(uid_, [])[:6]) or "-"))
     return "\n".join(L)[:9000]
 
 
@@ -21640,6 +21655,12 @@ def _kino_lookup(user, c, q):
             # (identifier match, like a URL - not meaning), then the closest by meaning, up to 8, sharing one budget
             _ids = [_ln.split(" | ")[0] for _ln in _wl]
             _pick = [i for i in _ids if i and len(i) > 2 and i.lower() in str(q or "").lower()]
+            # ... or by the name on the account (an identifier too: the owner says "Providence", not her account id)
+            for _ln in _wl:
+                _nm = (_ln.split(" | account name: ")[1].split(" | ")[0].strip() if " | account name: " in _ln else "")
+                if len(_nm) > 2 and _nm != "-" and re.search(r"(?<!\w)%s(?!\w)" % re.escape(_nm.lower()), str(q or "").lower()) \
+                        and _ln.split(" | ")[0] not in _pick:
+                    _pick.append(_ln.split(" | ")[0])
             for _sc, _ln in sorted(zip(_sim, _wl), reverse=True)[:2]:
                 if _ln.split(" | ")[0] not in _pick:
                     _pick.append(_ln.split(" | ")[0])
