@@ -689,7 +689,8 @@ def _geo_funnel():
 def _commercial_report(now=None):
     """12-25 integrated report (kino_comreport): funnel + radar + deal stages + spend per stage + payments + HOT latency"""
     try:
-        import kino_comreport as KR
+        import importlib, kino_comreport as KR
+        KR = importlib.reload(KR)                       # 12-26: today's report rules without a restart (like the radars)
         return KR.build(now)
     except Exception as e:
         return {"error": str(e)[:200]}
