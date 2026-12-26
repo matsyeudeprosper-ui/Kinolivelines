@@ -43056,9 +43056,9 @@ class H(BaseHTTPRequestHandler):
                                 rec["granted"] = _pkg
                                 try:
                                     import owl_wallet as _OW
-                                    _rf, _rc = _OW.on_member_payment(_uid, _pkg, paid, PACKAGES[_pkg]["label"])
-                                    if _rf and _rc:
-                                        queue_push(_rf, "\U0001f381 Parrainage", f"Votre ami vient de r\u00e9gler son premier mois {PACKAGES[_pkg]['label']} : ${_rc:.2f} pour vous, en argent r\u00e9el. Voir Compte \u203a Parrainage.")
+                                    _rf, _rcash = _OW.on_member_payment(_uid, _pkg, paid, PACKAGES[_pkg]["label"])
+                                    if _rf and _rcash:
+                                        queue_push(_rf, "\U0001f381 Parrainage", f"Votre ami vient de r\u00e9gler son premier mois {PACKAGES[_pkg]['label']} : ${_rcash:.2f} pour vous, en argent r\u00e9el. Voir Compte \u203a Parrainage.")
                                 except Exception:
                                     pass
                                 # 2026-10-03 (owner): an account opened from the public

@@ -216,5 +216,18 @@ time.sleep(0.3)
 ok(len(woke) == n, "4b the same message again -> no second turn")
 KCV.ON_INBOUND["fn"] = None
 
+# ================================================================ 5. the route the outside mind enters by can run at all
+import ast
+_t = ast.parse(open(os.path.join(R, "..", "owl_app_server.py"), encoding="utf-8").read())
+_top = {x.name for x in _t.body if isinstance(x, ast.FunctionDef)}
+_bad = []
+for _f in ast.walk(_t):
+    if isinstance(_f, ast.FunctionDef) and _f.name in ("_do_POST", "_do_GET"):
+        _own = [x for x in ast.walk(_f) if not isinstance(x, ast.FunctionDef) or x is _f]
+        _st = {x.id for x in ast.walk(_f) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)}
+        _called = {x.func.id for x in ast.walk(_f) if isinstance(x, ast.Call) and isinstance(x.func, ast.Name)}
+        _bad += ["%s:%s" % (_f.name, n) for n in _st & _top & _called]
+ok(not _bad, "5a no request handler rebinds a module helper it calls (UnboundLocalError on /kino_client): %s" % _bad)
+
 print("\n%s" % ("ALL OK" if not fails else "FAILED: %s" % fails))
 sys.exit(1 if fails else 0)
