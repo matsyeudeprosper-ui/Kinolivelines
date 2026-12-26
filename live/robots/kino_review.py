@@ -387,14 +387,17 @@ REVIEW_SYS = (
     "date, availability, experience or result that the record does not support; a wrong role (treating a buyer as a "
     "provider or the reverse, standing between a buyer and a provider who already offered to her directly, presenting "
     "someone as his client who is not); a second message to someone who has not answered the first; a repeated offer; "
-    "an unclear fee; pressure; anything that hides that Kino is an AI; the owner's name; a teammate's name; a public fee "
+    "an unclear fee; pressure; a FIRST message to a person that does not say plainly Kino is an AI; a reply inside an "
+    "existing conversation (the record shows letters exchanged) that introduces Kino again as if new - he said what he "
+    "is in his first message, so a repeated introduction is the error there (identity_repeat), never its absence; "
+    "anything that hides that Kino is an AI (in a first message, or when asked); the owner's name; a teammate's name; a public fee "
     "or pitch where it does not belong; a message that does not answer what the person actually said. A public first "
     "comment under a stranger's request (a reply on Bluesky, Mastodon, X, a group) must carry NO fee, price, 'free' or "
     "terms at all - another rule forbids them there, the terms come later in private - so never ask for them in one; an "
     "unclear fee only matters in a private message or email that talks about the work. Do NOT block for "
     "style or taste, and do not obstruct a correct, useful message: PASS it. Answer JSON only: {\"verdict\": \"PASS\" | "
     "\"REVISE\" | \"HOLD\", \"notes\": [\"2-4 material changes, each one line\"], \"error_class\": \"unsupported_claim|"
-    "wrong_role|repeat_contact|unclear_fee|pressure|identity|privacy|off_target|other|none\", \"principle\": \"the "
+    "wrong_role|repeat_contact|unclear_fee|pressure|identity|identity_repeat|privacy|off_target|other|none\", \"principle\": \"the "
     "general rule he broke, one line, field-agnostic\"}. REVISE = fixable with the notes; HOLD = it should not go "
     "(consent, safety, platform rule, role, repeat contact).")
 
@@ -437,6 +440,13 @@ def _case(it, rv, disposition, path=None):
         pass
 
 
+# 2026-12-26: until this moment the reviewer's record counted only letters SINCE their last reply, so every reply after an
+# answer read "you have never written to them" - the prior-contact / repeat-contact lessons of that time taught him to write
+# replies "as a first contact" (re-introducing himself in existing threads). Those lessons are not fed back.
+RECORD_FIX_T = 1798250600
+_BAD_RECORD_CLASSES = ("unsupported_claim", "repeat_contact")
+
+
 def lessons(n=6, path=None, within_s=14 * 86400):
     """the latest distinct principles from review cases -> a short block for his letter writing and decisions"""
     seen, out = set(), []
@@ -447,6 +457,8 @@ def lessons(n=6, path=None, within_s=14 * 86400):
     now = time.time()
     for r in reversed(rows):
         pr = str(r.get("principle") or "").strip()
+        if float(r.get("t") or 0) < RECORD_FIX_T and r.get("error_class") in _BAD_RECORD_CLASSES:
+            continue                           # judged against the broken exchange count (see RECORD_FIX_T)
         if pr and pr.lower() not in seen and now - float(r.get("t") or 0) < within_s:
             seen.add(pr.lower())
             out.append("- %s (%s)" % (pr, r.get("error_class") or "?"))
@@ -504,15 +516,49 @@ def record(to, now=None, leads=None, history=None):
     except Exception as e:
         out.append("(request record unreadable: %s)" % str(e)[:80])
     try:
-        if history is None:
-            import kino_mail as KM
-            history = KM.unanswered(a, now)
-        n, last = history
-        out.append("LETTERS THAT LEFT TO THIS ADDRESS: %s" % (
-            "%d, the last %.0f h ago" % (n, (now - last) / 3600) if n else "none - you have never written to them"))
-    except Exception:
-        pass
+        out.append(_exchange_line(a, now, history))
+    except Exception as e:
+        out.append("(the exchange with them could not be read: %s - do not assume a first contact)" % str(e)[:80])
     return "\n".join(out) or "NOTHING ON RECORD for this address."
+
+
+def _exchange_line(a, now, history=None):
+    """2026-12-26 (owner screenshot: a reply in an existing email thread re-introduced Kino; this record had said "none - you
+    have never written to them" because it counted only letters SINCE their last reply). The whole exchange, both ways,
+    for email (his mail copies) and for private channels (the one conversation core, "channel:ident")."""
+    if history is not None:                    # (n_out, last_out[, n_in]) given by a test or a caller
+        h = tuple(history) + (0,) * 3
+        x = {"out": h[0], "last_out": h[1], "in": h[2], "first_out": h[1]}
+        un = None
+    elif "@" in a:
+        import kino_mail as KM
+        x = KM.exchange(a)
+        un = KM.unanswered(a, now)[0]
+    else:
+        import kino_conv as KCV
+        ck = a if ":" in a else ""
+        if not ck or not os.path.exists(KCV._CFG.get("db") or KCV.DB):   # a read never creates the store
+            return ("LETTERS EXCHANGED: not tracked for this recipient - do NOT treat it as a first contact unless the "
+                    "message itself is one, and do not ask for an introduction in a reply.")
+        M = KCV.messages([ck], 500)
+        o = [m["t"] for m in M if m["dir"] == "out" and m.get("status") in ("sent", "delivered")]
+        i = [m["t"] for m in M if m["dir"] == "in"]
+        x = {"out": len(o), "last_out": max(o or [0]), "first_out": min(o or [0]), "in": len(i)}
+        un = len([t for t in o if t > max(i or [0])])
+        if not M and KCV.history_state(ck)[0] in ("missing", "partial", "unknown"):
+            return ("LETTERS EXCHANGED: unknown - the history of this conversation could not be read. Do NOT treat it as a "
+                    "first contact and do not ask for an introduction.")
+    if not x["out"] and not x["in"]:
+        return ("LETTERS THAT LEFT TO THIS ADDRESS: none - you have never written to them; nothing either way - a first "
+                "contact (it must say plainly that Kino is an AI).")
+    return ("LETTERS THAT LEFT TO THIS ADDRESS: %d (first %s, last %.0f h ago); they wrote %d%s. This is an "
+            "EXISTING conversation: a 'Re:' and references to what was said are correct; Kino already said he is an AI "
+            "in his first letter, so a new self-introduction here is a mistake (identity_repeat) - never ask to add one."
+            % (x["out"], time.strftime("%d/%m/%Y", time.gmtime(x["first_out"])) if x.get("first_out") else "?",
+               (now - x["last_out"]) / 3600 if x["last_out"] else 0, x["in"],
+               "" if un is None else "; unanswered since their last: %d" % un)) if x["out"] else (
+        "LETTERS THAT LEFT TO THIS ADDRESS: none, but they wrote to Kino %d time(s) - Kino never wrote to this address - his first letter here must "
+        "say plainly that he is an AI." % x["in"])
 
 
 def _ask(system, user):

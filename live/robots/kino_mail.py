@@ -1112,6 +1112,32 @@ def unanswered(addr, now=None):
     return len(outs), max(outs or [0.0])
 
 
+def exchange(addr):
+    """2026-12-26 (owner screenshot: a reply inside an existing thread opened with "I'm Kino, an AI at Kinoverse" again -
+    the reviewer's record had said "you have never written to them" because it counted only letters since their last
+    reply). Everything ever exchanged with this address -> {"out", "first_out", "last_out", "in", "first_in", "last_in"}.
+    By the address itself, never by meaning."""
+    a = email.utils.parseaddr(str(addr or ""))[1].lower()
+    if not a:
+        return {"out": 0, "first_out": 0.0, "last_out": 0.0, "in": 0, "first_in": 0.0, "last_in": 0.0}
+    o = sorted(_when(x) for x in _mails("outbox", a))
+    i = sorted(_when(x) for x in _mails("inbox", a))
+    return {"out": len(o), "first_out": o[0] if o else 0.0, "last_out": o[-1] if o else 0.0,
+            "in": len(i), "first_in": i[0] if i else 0.0, "last_in": i[-1] if i else 0.0}
+
+
+def known_line(addr):
+    """the one line every letter writer reads first: you are already known to this person -> text ('' for a first letter)"""
+    x = exchange(addr)
+    if not x["out"]:
+        return ""
+    return ("YOU ARE ALREADY KNOWN TO THEM: you have written to them %d time%s since %s (they wrote %d). Your first letter "
+            "already said who you are and that you are an AI - this is the same conversation: do not introduce yourself "
+            "again, no 'I'm Kino, an AI at Kinoverse' and no fresh-start greeting; just answer. Say it again only if they "
+            "ask who or what you are." % (x["out"], "s" if x["out"] > 1 else "",
+                                          time.strftime("%d/%m/%Y", time.gmtime(x["first_out"])), x["in"]))
+
+
 def _ever_wrote(addr):
     a = email.utils.parseaddr(str(addr or ""))[1].lower()
     return bool(a) and any(a in str(x.get("from") or "").lower() for x in _copies("inbox"))
@@ -1177,6 +1203,9 @@ def thread_with(addr, n=8, chars=1500, mine=None):
         if lw == "THEY WROTE" else "yours - they have not answered it yet"))
     _op = _openings(a)
     _st = standing(a, mine=mine)
+    _kl = known_line(a)
+    if _kl:
+        out.insert(0, _kl)
     return (kp + "\n\n" if kp else "") + "\n".join(out) + (("\n\n" + _op) if _op else "") + (("\n\n" + _st) if _st else "")
 
 
