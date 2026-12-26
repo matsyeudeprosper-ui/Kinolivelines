@@ -3,6 +3,7 @@ research answers read back, reconcile of queued items, honest stage counts, and 
 (kino_friends.first) in many languages and currencies. Synthetic data, temp stores, fake models, nothing sent."""
 import json, os, sys, tempfile, time, types
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
+__import__("kino_source_registry").__dict__.update(STORE=__import__("os").path.join(__import__("tempfile").mkdtemp(), "sr.json"), LOG=__import__("os").path.join(__import__("tempfile").gettempdir(), "kino_sr_test.log"))   # 12-26: never the live source register
 
 # a fake robot_warm: the gate's model check answers from a table, never a real call
 _W = types.ModuleType("robot_warm")
@@ -108,7 +109,9 @@ nodoor = {u: dict(r, where="web") for u, r in leads.items()}
 got.clear()
 M.offer_round(now, S, leads=nodoor, to_income=to_income, opps={}, suppliers={})
 m = M.load(S)["matches"]["nd"]
-check("no permitted door -> skipped, NOT forever", not got and m["skip_final"] is False and "door" in m["skip"])
+# 12-26: an unregistered "web" source now stops at the source register (unknown permission = no door) - still NOT final
+check("no permitted door -> skipped, NOT forever", not got and m["skip_final"] is False
+      and ("door" in m["skip"] or "source register" in m["skip"]))
 M.offer_round(now + 60, S, leads=leads, to_income=to_income, opps={}, suppliers={})
 check("rechecked only after the wait (no hammering)", not got)
 M._mut(lambda d: d["profiles"][M.pid("https://bsky.test/ok")].update(where="bluesky"), S)

@@ -28,35 +28,49 @@ ROUND_READ_S = 75           # a wave waits at most this long; a reader still run
 SKIPS = ("zero_hits", "stale", "blocked", "no_contact", "model_fail", "budget_cap", "time_cap", "read_cap", "seen")
 CELLS_KEEP_S = 48 * 3600    # per-round cell detail kept this long (counters in cstats stay)
 
-# where demand can be found. wired = the hunt reads it today with access it already has; registry = described, not read
-# (what it would need is said). Blocked sources (kino_match.SOURCE_BLOCKED: Leboncoin, AlloVoisins) are never read.
-SOURCES = {
-    "bluesky": {"kind": "social search", "wired": True, "access": "public search API with Kino's own Bluesky login",
-                "contact": "public reply or the author's own listed contact; one honest touch; reviewed before sending"},
-    "mastodon": {"kind": "social hashtags", "wired": True, "access": "public tag timelines (no login), up to 8 servers",
-                 "contact": "public reply where the server allows; reviewed"},
-    "n8n": {"kind": "community job board", "wired": True, "access": "public forum JSON (n8n community 'Jobs' category)",
-            "contact": "forum reply / the poster's own listed contact"},
-    "jetstream": {"kind": "social live stream", "wired": True, "access": "public Bluesky firehose (kino_jetstream)",
-                  "contact": "as bluesky"},
-    "radar": {"kind": "teammate research (Muse/Dot)", "wired": True, "access": "their own permitted accounts and checks",
-              "contact": "only the door they verified; blocked sources refused"},
-    "hn_freelance": {"kind": "monthly hiring thread", "wired": True, "access": "public HN API (kino_income lane)",
-                     "contact": "the poster's own email; first email says he is an AI"},
-    "facebook_groups": {"kind": "community groups", "wired": False,
-                        "access": "registry only - Muse reads groups the owner's account joined; group rules decide",
-                        "contact": "only where the group rules allow; no cold DMs"},
-    "reddit_forhire": {"kind": "hiring subreddits", "wired": False,
-                       "access": "registry only - needs an approved Reddit API app (owner account); not created",
-                       "contact": "per subreddit rules"},
-    "craigslist_gigs": {"kind": "public classifieds", "wired": False,
-                        "access": "registry only - its terms forbid automated reading", "contact": "-"},
-    "upwork_freelancer": {"kind": "marketplaces", "wired": False,
-                          "access": "registry only - no permitted API (Freelancer said no 12-25); owner-run only",
-                          "contact": "inside the platform, owner's account"},
-    "leboncoin": {"kind": "classifieds", "wired": False, "blocked": True, "access": "BLOCKED (owner 12-25)", "contact": "never"},
-    "allovoisins": {"kind": "local services", "wired": False, "blocked": True, "access": "BLOCKED (owner)", "contact": "never"},
-}
+# where demand can be found: 12-26 (Bridge "source acquisition intelligence") ONE durable, evidence-backed register -
+# kino_source_registry (per-operation permissions, evidence, status, recheck). SOURCES stays as a read-only VIEW of it
+# (wired / blocked / access / status / contact), built when first read - never a second list to keep in step.
+class _SourcesView(dict):
+    def _fill(self):
+        if not dict.__len__(self):
+            import kino_source_registry as SR
+            dict.update(self, SR.hunt_view())
+
+    def __getitem__(self, k):
+        self._fill()
+        return dict.__getitem__(self, k)
+
+    def get(self, k, default=None):
+        self._fill()
+        return dict.get(self, k, default)
+
+    def items(self):
+        self._fill()
+        return dict.items(self)
+
+    def keys(self):
+        self._fill()
+        return dict.keys(self)
+
+    def values(self):
+        self._fill()
+        return dict.values(self)
+
+    def __iter__(self):
+        self._fill()
+        return dict.__iter__(self)
+
+    def __len__(self):
+        self._fill()
+        return dict.__len__(self)
+
+    def __contains__(self, k):
+        self._fill()
+        return dict.__contains__(self, k)
+
+
+SOURCES = _SourcesView()
 
 
 def norm(label):

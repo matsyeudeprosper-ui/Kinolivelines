@@ -1460,6 +1460,16 @@ def eligible(p, leads=None, now=None, sup=None):
     return ok, why
 
 
+def _register_block(x, channel=None):
+    """12-26 (source register, kino_source_registry): may a record from this source be shared in a match and reach a door?
+    Unknown permission / read-only / revoked = no. Fails CLOSED (an unreadable register allows nothing)."""
+    try:
+        import kino_source_registry as SR
+        return SR.contact_block(x, channel) or SR.share_block(x)
+    except Exception as e:
+        return "the source register could not be checked (%s) - not now, it is retried" % type(e).__name__
+
+
 def _eligible(p, leads=None, now=None, sup=None):
     now = now or time.time()
     _sb = source_blocked(p)
@@ -1467,6 +1477,10 @@ def _eligible(p, leads=None, now=None, sup=None):
         return False, "closed: " + _sb
     if p.get("closed"):
         return False, "closed: %s" % str((p["closed"] or {}).get("why") or "")[:120]
+    if p.get("src") in ("registry", "fb"):
+        _rg = _register_block(p)
+        if _rg:
+            return False, "source register: " + _rg
     if p.get("src") == "registry":
         try:
             import kino_suppliers as KS
@@ -1502,6 +1516,9 @@ def _eligible(p, leads=None, now=None, sup=None):
     r = (leads or {}).get(p.get("url"))
     if not r:
         return False, "no longer in his records"
+    _rg = _register_block(dict(r, url=p.get("url"), where=r.get("where") or p.get("where")))
+    if _rg:
+        return False, "source register: " + _rg
     t = float(r.get("posted") or r.get("found") or p.get("posted") or 0)
     if now - t > (DEMAND_KEEP_S if p.get("side") == "demand" else SUPPLY_KEEP_S) and not (p.get("side") == "demand"
                                                                                           and _alive(r, now)):
@@ -2857,6 +2874,17 @@ def send_block(url=None, addr=None, now=None, path=None, leads=None, bound=False
     now = now or time.time()
     if url and source_blocked(url):
         return source_blocked(url)
+    if url and url.startswith(("at://", "http")) and not url.startswith("http://127."):
+        try:                                               # 12-26: the source register at sending (revoked / read-only)
+            import kino_source_registry as SR
+            _sid = SR.resolve({"url": url})
+            if _sid != "unregistered":
+                _rg = SR.contact_block({"url": url, "source_id": _sid})
+                if _rg:
+                    return "source register: " + _rg
+        except Exception as e:
+            if bound:
+                return "the source register could not be checked (%s) - not sent now, it is retried" % type(e).__name__
     d = None
     for _i in range(3):
         try:
@@ -2908,6 +2936,13 @@ def send_block(url=None, addr=None, now=None, path=None, leads=None, bound=False
     why = live_why = ""
     for t in early:
         lr = (leads or {}).get(t.get("url")) or {}
+        try:
+            import kino_source_registry as SR
+            _st = SR.stopped(dict(lr, url=t.get("url"), where=lr.get("where") or t.get("where")))
+        except Exception as e:
+            _st = "the source register could not be checked (%s)" % type(e).__name__
+        if _st:
+            return "source register: " + _st               # 12-26: revoked / blocked = nothing goes out, answered or not
         if lr.get("answered") and float(lr["answered"]) >= float(t["early"].get("t") or 0):
             return ""                                      # they answered him: a conversation, not a cold contact
         ok, w = eligible(t, leads, now)

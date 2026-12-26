@@ -380,6 +380,16 @@ def category_coverage(cstats, leads, match, opps, now, days=DAYS):
                      "the coverage tested, not zero demand."}
 
 
+def source_registry(cstats, leads, match, opps, now, regs=None):
+    """12-26 (source acquisition): per source attempted/read/fresh/genuine/qualified/contactable/sent/reply/booked/paid,
+    cost, latency, failure kinds + the discovery pipeline (records per status). Never revenue from hits or approvals."""
+    try:
+        import kino_source_registry as SR
+        return SR.metrics(cstats, leads, match, opps, now, regs=regs)
+    except Exception as e:
+        return {"error": str(e)[:160]}
+
+
 # --------------------------------------------------------------------------------------------------------------- deals
 STAGES = (("quoted", ("fee_agreed", "terms_agreed")), ("buyer_agreed", ("buyer_agreed",)),
           ("booked_verified", ("result_verified", "converted")), ("delivered", ("delivered",)),
@@ -734,6 +744,7 @@ def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, wh
             "added_value": added_value(match, now),
             "review_timing": review_timing(now),
             "category_coverage": category_coverage(cstats, leads, match, opps, now),
+            "source_registry": source_registry(cstats, leads, match, opps, now),
             "hot_latency": hot_latency(match, leads, now),
             "hot_latency_fresh_cohort": hot_latency(match, leads, now, since=COHORT_SINCE),
             "hot_latency_all_live_cohort": hot_latency(match, leads, now, since=COHORT_ALL_LIVE),

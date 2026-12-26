@@ -26,6 +26,7 @@ import urllib.parse
 import urllib.request
 
 import kino_hunt_mix as HM   # 12-26: several categories a round, in-round pivot, parallel reading, yield per cell
+import kino_source_registry as SR   # 12-26: one evidence-backed source register (read / contact permissions per source)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, "kino_demand.json")
@@ -71,6 +72,13 @@ MASTO = [("mastodon.social", "hiring"), ("mastodon.social", "fedihire"), ("masto
 N8N_JOBS = "https://community.n8n.io/c/jobs/13/l/latest.json"
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")   # structure (an address), not meaning
 _TOK = {"t": 0.0, "tok": None}
+# 12-26 (Bridge "source acquisition", scoped pilot): EU public tenders from the TED Search API (no authentication; the docs
+# say "for analysis and reuse"). Research only: a tender is answered through its own procedure, never by a message.
+TED_API = "https://api.ted.europa.eu/v3/notices/search"
+TED_EVERY_S = 6 * 3600           # one call per 6 h ...
+TED_LIMIT = 10                   # ... of at most 10 notices (own bound: TED publishes no quota)
+TED_CPV = ("72413000", "72212000", "79340000", "79822500", "79530000", "72400000")   # web, software, marketing, design,
+                                 # translation, internet services - what Kino's catalogue and providers deliver
 
 
 def _log(line):
@@ -166,16 +174,68 @@ def read_masto(host, tag):
 
 
 def read_n8n():
-    """the n8n community Jobs category: its rules ask every hiring post to give an email or a form to apply"""
+    """the n8n community Jobs category. 12-26: its tooling closes every new topic to replies at once (closed is no longer
+    "filled"; archived after 30 days is) and AI-generated posts are banned - the registry keeps it RESEARCH ONLY"""
     out = []
     for t in (_get(N8N_JOBS).get("topic_list") or {}).get("topics") or []:
-        if t.get("pinned") or t.get("closed") or t.get("archived"):
+        if t.get("pinned") or t.get("archived"):
             continue
         out.append({"src": "demand_n8n", "where": "n8n", "who": "", "name": "", "text": "", "url":
                     "https://community.n8n.io/t/%s/%s" % (t.get("slug"), t.get("id")), "posted": _ts(t.get("created_at")),
                     "replies": int(t.get("posts_count") or 1) - 1, "q": "n8n jobs", "channel": "email", "tid": t.get("id"),
                     "title": t.get("title") or "", "open_board": True})
     return out
+
+
+def _ted_day(s):
+    try:
+        return time.mktime(time.strptime(str(s or "")[:10], "%Y-%m-%d")) - time.timezone
+    except Exception:
+        return None
+
+
+def read_ted(now=None, post=None):
+    """one bounded TED search (contract notices, last 3 days, Kino's service CPV codes) -> posts in the standard lead shape.
+    Organisations only (the buying body), never a person's name or address; contact stays the tender's own procedure."""
+    now = now or time.time()
+    since = time.strftime("%Y%m%d", time.gmtime(now - 3 * 86400))
+    body = {"query": "notice-type IN (cn-standard cn-social) AND publication-date>=%s AND classification-cpv IN (%s)" % (
+        since, " ".join(TED_CPV)), "fields": ["publication-number", "notice-title", "buyer-name", "buyer-country",
+                                              "publication-date", "deadline-receipt-tender-date-lot", "classification-cpv",
+                                              "notice-type"],
+            "limit": TED_LIMIT, "page": 1, "paginationMode": "PAGE_NUMBER"}
+    if post is None:
+        req = urllib.request.Request(TED_API, data=json.dumps(body).encode(), method="POST",
+                                     headers={"User-Agent": UA, "Content-Type": "application/json"})
+        d = json.load(urllib.request.urlopen(req, timeout=30))
+    else:
+        d = post(TED_API, body)
+    out = []
+    for n in (d.get("notices") or [])[:TED_LIMIT]:
+        pn = str(n.get("publication-number") or "")
+        if not pn:
+            continue
+        tt = n.get("notice-title") or {}
+        title = str(tt.get("eng") or (next(iter(tt.values()), "") if tt else ""))[:300]
+        buyer = next(iter((n.get("buyer-name") or {}).values()), [""])
+        buyer = str((buyer or [""])[0])[:120]
+        ctry = str(((n.get("buyer-country") or [""]) or [""])[0])[:3]
+        dl = [x for x in (n.get("deadline-receipt-tender-date-lot") or []) if x]
+        dl_t = min([t for t in (_ted_day(x) for x in dl) if t] or [0]) or None
+        if dl_t and dl_t < now:
+            continue                                       # the procedure has closed
+        out.append({"src": "demand_ted", "where": "ted", "who": "ted:" + buyer, "name": buyer,
+                    "text": "%s\nBuyer: %s (%s). Deadline: %s. CPV: %s. Answered only through the tender's own procedure." % (
+                        title, buyer, ctry, (dl[0][:10] if dl else "not given"), ", ".join((n.get("classification-cpv") or [])[:4])),
+                    "title": title, "url": "https://ted.europa.eu/en/notice/-/detail/" + pn,
+                    "posted": _ted_day(n.get("publication-date")), "replies": None, "q": "ted tenders", "channel": "",
+                    "contact": None, "open_board": True, "open_checked_at": now if dl_t else None, "country": ctry,
+                    "deadline": dl_t, "notice_type": n.get("notice-type") or "", "lang": ""})
+    return out
+
+
+def _ted_due(d0, now):
+    return now - float((d0.get("ted") or {}).get("last") or 0) >= TED_EVERY_S
 
 
 def _n8n_body(p):
@@ -1172,7 +1232,14 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         w1 = max(1, int(round(len(chosen) * HM.WAVE1_SHARE)))
         reserve = chosen[w1:] + reserve                    # wave 2 draws from here (the rest of the round's budget)
         pivot_k = len(chosen) - w1
-        readers = [_reader(it, tok) for it in chosen[:w1]] + [(read_n8n, {"platform": "n8n", "lang": "", "q": "n8n jobs"})]
+        readers = [_reader(it, tok) for it in chosen[:w1]]
+        _regs = SR.load()
+        if SR.may_read("n8n", _regs)[0]:
+            readers.append((read_n8n, {"platform": "n8n", "lang": "", "q": "n8n jobs"}))
+        if store is None and SR.may_read("ted", _regs)[0] and _ted_due(d0, now):   # live only: tests never call TED
+            readers.append((lambda: read_ted(now), {"platform": "ted", "lang": "", "q": "ted tenders",
+                                                    "cat": "public tenders", "market": "EU"}))
+            _mut(lambda d: d.update(ted={"last": now}), store)
     else:
         pivot_k = 0                                        # given readers (tests, the stream, the radar): one wave, no pivot
     readers = [r if isinstance(r, tuple) else (r, {"platform": "test", "lang": "", "q": "test"}) for r in readers]
@@ -1180,8 +1247,17 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
     def _wave(rs):
         """read in parallel (bounded pool; a slow source is abandoned at HM.ROUND_READ_S, never blocking the others)"""
         out = HM.run_parallel(rs)
+        _regs = SR.load()
         for it, got, err, secs in out:
             R["searches"] += 1
+            if it.get("platform") in ("n8n", "ted") and store is None:
+                try:                                       # the registry learns each reader's health (degraded on repeats)
+                    SR.note_read(it["platform"], got is not None, "time_cap" if err == "time_cap" else
+                                 ("read_error" if got is None else ""), secs, now)
+                except Exception:
+                    pass
+            if it.get("platform") == "ted" and got is not None:
+                _log("TED read %d notices (scoped pilot, research only)" % len(got))
             ck = HM.cell(HM.cat_of(it), HM.source_of(it), HM.market_of(it))
             c = cells.setdefault(ck, {"attempts": 0, "hits": 0, "fresh": 0, "secs": 0.0, "skips": {}})
             c["attempts"] += 1
@@ -1201,6 +1277,10 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                 x["q_market"], x["q_reach"] = HM.market_of(it), it.get("reach") or ""
                 x["q_for"] = it.get("for") or ""          # the provider this search hunted for (lane metadata)
                 if _blocked(x):                            # Leboncoin / AlloVoisins: never read, never judged
+                    c["skips"]["blocked"] = c["skips"].get("blocked", 0) + 1
+                    continue
+                _gw = SR.ingest_gate(x, _regs)             # 12-26: source register - may it be read? may it be contacted?
+                if _gw:
                     c["skips"]["blocked"] = c["skips"].get("blocked", 0) + 1
                     continue
                 keep.append(x)
@@ -1295,7 +1375,15 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                           "category": p.get("q_cat") or "?", "subcategory": p.get("q_sub") or "?", "plan_cat": p.get("q_cat") or "?",
                           "service_reach": p.get("q_reach") or "?", "market": p.get("q_market") or "?", "source": p.get("where") or "?",
                           "cell": p.get("q_cell") or HM.cell("?", p.get("where"), "?"),
-                          "search_for": p.get("q_for") or p.get("for_provider") or ""}
+                          "search_for": p.get("q_for") or p.get("for_provider") or "",
+                          # 12-26 (source register): where it came from, under which permission evidence, how it may be reached
+                          "source_id": p.get("source_id") or "", "permission_evidence": p.get("permission_evidence") or "",
+                          "source_status": p.get("source_status") or "", "contact_route": p.get("contact_route") or "",
+                          "published_at": p.get("posted"), "verified_at": now}
+        if p.get("research_only"):
+            recs[p["url"]].update(research_only=p["research_only"], contact=None)
+        if p.get("deadline"):
+            recs[p["url"]]["deadline"] = p["deadline"]
         if p.get("radar_by"):
             recs[p["url"]].update(radar_by=p["radar_by"], radar_url=p.get("radar_url") or p["url"],
                                   radar_evidence=p.get("radar_evidence") or {}, source_check=p.get("source_check") or {},
@@ -1378,6 +1466,12 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
                            "or agree nothing before it is clear. " + str(v.get("why") or "")
             if tag == "radar" and not RADAR_OUTREACH:
                 ok = False                                 # a radar lead: his verdict is kept, nobody is contacted
+            _cb = SR.contact_block(p, p.get("channel"))
+            if _cb:
+                # 12-26 (source register): a read-only / unknown-permission source is never a contact route - his verdict
+                # is kept for research, the door is emptied (here AND again at sending, kino_match / kino_contact_find)
+                ok = False
+                rec.update(research_only=_cb, contact_route="research_only", contact=None, channel="")
             if p.get("for_provider"):
                 # 12-23 (owner: "whenever Kino is hunting on behalf of an existing provider, he must respect that commercial
                 # mandate and never divert their opportunities to himself"): never his own sale - matchmaking, for them only

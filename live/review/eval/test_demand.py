@@ -13,6 +13,7 @@ import kino_agenda as KA          # noqa: E402
 T = tempfile.mkdtemp(prefix="demandtest_")
 STORE = os.path.join(T, "kino_demand.json")
 KD.LOG = os.path.join(T, "kino_demand.log")     # never the live log
+KD.SR.STORE, KD.SR.LOG = os.path.join(T, "sr.json"), os.path.join(T, "sr.log")   # 12-26: never the live source register
 NOW = 1_900_000_000.0
 ok = fail = 0
 
@@ -89,7 +90,11 @@ check("6 h old and already answered = cold; 10 h old with no answer = still open
       and KD._j(STORE)["leads"][POSTS[6]["url"]]["fresh"] == "day")
 check("cheap read first (haiku), real judgement only on maybes (sonnet), then the context check", calls == ["haiku", "sonnet", "ctx"])
 check("seller + advice never reach the judgement", R["maybe"] == 3)
-check("the hot paying bakery and the n8n post with an email are qualified", R["qualified"] == 2 and len(got) == 2)
+# 12-26 (source register): the n8n Jobs board is RESEARCH ONLY (replies closed, AI posts banned) - its post is judged and
+# kept, never a contact route; the hot paying bakery alone is qualified
+check("the hot paying bakery is qualified; the n8n post with an email is kept research-only, never contacted",
+      R["qualified"] == 1 and len(got) == 1 and KD._j(STORE)["leads"][[x["url"] for x in POSTS if x.get("where") == "n8n"][0]]
+      .get("contact_route") == "research_only")
 d = KD._j(STORE)
 L = d["leads"]
 check("an email lead with no address printed is not qualified", L[POSTS[5]["url"]].get("qualified") is False)

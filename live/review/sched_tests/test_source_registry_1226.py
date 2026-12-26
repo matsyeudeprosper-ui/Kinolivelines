@@ -1,0 +1,172 @@
+# 12-26 source acquisition intelligence: one evidence-backed source register, its guards at ingestion AND dispatch, the TED
+# pilot reader, partner intake with consent, metrics, scout cells. Synthetic data only, temp stores, temp logs.
+import json
+import os
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
+import kino_source_registry as SR  # noqa: E402
+import kino_demand as KD           # noqa: E402
+import kino_hunt_mix as HM         # noqa: E402
+import kino_match as KM            # noqa: E402
+import kino_contact_find as CF     # noqa: E402
+
+TMP = tempfile.mkdtemp(prefix="source_registry_")
+for _m in (SR, KD, HM, KM, CF):
+    if hasattr(_m, "LOG"):
+        _m.LOG = os.path.join(TMP, _m.__name__ + ".log")
+SR.STORE = os.path.join(TMP, "sr.json")
+KM.STORE = os.path.join(TMP, "match.json")
+
+N, fails = [0], []
+
+
+def ok(c, m):
+    N[0] += 1
+    print(("ok   " if c else "FAIL ") + m)
+    c or fails.append(m)
+
+
+NOW = 1798300000.0
+R = SR.load()
+
+# --- the register itself
+ok(set(SR.STATUSES) >= {"discovered", "evidence_review", "pilot", "research_only", "permission_needed", "blocked", "live",
+                        "degraded", "suspended"}, "all nine statuses exist")
+ok(all(set(r["permissions"]) == set(SR.PERMS) for r in R.values()), "every record carries every per-operation permission")
+ok(all(v in ("yes", "no", "unknown") for r in R.values() for v in r["permissions"].values()), "permissions are yes/no/unknown")
+ok(all(r.get("evidence") for k, r in R.items() if r.get("status") in ("live", "pilot", "research_only")),
+   "every usable source has dated evidence")
+ok(not any(k in json.dumps(R).lower() for k in ("password", "token\":", "secret\":", "@gmail")), "no secrets or personal data")
+ok(R["n8n"]["status"] == "research_only" and R["ted"]["status"] == "pilot" and R["freelancer"]["status"] == "permission_needed"
+   and R["freelancer"].get("wired") is False, "n8n research only, TED pilot, Freelancer permission needed and unwired")
+ok(R["leboncoin"]["status"] == "blocked" and R["allovoisins"]["status"] == "blocked", "owner blocks hold")
+ok(HM.SOURCES["leboncoin"]["blocked"] and "n8n" in HM.SOURCES, "kino_hunt_mix.SOURCES is now the register's view")
+
+# --- unknown permission blocks dispatch
+u = {"url": "https://example-board.test/job/1", "where": "web", "src": "lead"}
+ok(SR.resolve(u, R) == "unregistered" and SR.contact_block(u, "email", R), "an unregistered source: every door shut")
+ok(SR.contact_block({"url": "https://community.n8n.io/t/x/1", "where": "n8n"}, "email", R),
+   "n8n (contact permission unknown, replies closed) never a door")
+ok(not SR.contact_block({"url": "at://did:plc:x/app.bsky.feed.post/1", "where": "bluesky"}, "bsky_reply", R),
+   "an approved lane (Bluesky reply) stays open")
+leads = {u["url"]: {"url": u["url"], "where": "web", "posted": NOW - 600, "found": NOW - 600, "klass": "confirmed_hot"}}
+e = KM._eligible({"url": u["url"], "src": "lead", "where": "web", "side": "demand"}, leads, NOW)
+ok(e[0] is False and "source register" in e[1], "dispatch: kino_match refuses a match from an unknown-permission source")
+ok("source register" in KM.send_block(url="https://community.n8n.io/t/x/1", now=NOW, path=KM.STORE, leads={}),
+   "dispatch: send_block stops a message to a research-only source at sending")
+
+# --- revoked stops ingestion and dispatch
+SR.revoke("bluesky", "synthetic: terms changed", NOW)
+R2 = SR.load()
+bp = {"url": "at://did:plc:x/app.bsky.feed.post/2", "where": "bluesky", "src": "demand_bsky", "text": "need a site"}
+ok(R2["bluesky"]["status"] == "suspended" and SR.ingest_gate(dict(bp), R2), "revoked: ingestion stops")
+ok(not SR.may_read("bluesky", R2)[0], "revoked: the reader is not run")
+ok("source register" in KM.send_block(url=bp["url"], now=NOW, path=KM.STORE, leads={}), "revoked: dispatch stops")
+os.remove(SR.STORE)
+ok(SR.load()["bluesky"]["status"] == "live", "(clean store again)")
+
+# --- blocked can't re-enter
+R = SR.load()
+ok(SR.resolve({"url": "https://www.leboncoin.fr/x", "radar_by": ["muse"]}, R) == "leboncoin"
+   and SR.ingest_gate({"url": "https://www.leboncoin.fr/x", "radar_by": ["muse"], "where": "web"}, R),
+   "a blocked source can't re-enter via the radar")
+ok(SR.ingest_gate({"url": "https://x.test/a", "radar_url": "https://www.allovoisins.com/p/1", "radar_by": ["dot"]}, R),
+   "nor via a radar entry whose original link is blocked")
+ok(SR.discover("leboncoin_jobs", {"domains": ["leboncoin.fr"]}, NOW) is False and SR.discover("leboncoin", {}, NOW) is False,
+   "nor via a scout's discovery")
+json.dump({"records": {"leboncoin": {"status": "live", "reason": "edited"}}}, open(SR.STORE, "w"))
+ok(SR.load()["leboncoin"]["status"] == "blocked", "nor via an edit of the store")
+ok(SR.consent("allovoisins", "x", "msg-1", ["discover_read"], {"domains": ["allovoisins.com"]}, NOW) is False,
+   "nor via a partner consent")
+os.remove(SR.STORE)
+R = SR.load()
+
+# --- read-only can't become contact (ingestion + contact_find)
+x = {"url": "https://community.n8n.io/t/x/2", "where": "n8n", "src": "demand_n8n", "channel": "email", "contact": "a@b.test"}
+ok(SR.ingest_gate(x, R) == "" and x["research_only"] and x["contact"] is None and x["contact_route"] == "research_only",
+   "ingestion: a read-only post is kept for research, its door emptied")
+ok(CF.due({x["url"]: dict(x, found=NOW, klass="confirmed_hot")}, NOW) == [], "contact_find never researches its door")
+_orig = CF._releasable
+CF._releasable = lambda r, now, g=None: ("email", "a@b.test", "")
+ok(CF.releasable({"url": x["url"], "where": "n8n"}, NOW) is None, "contact_find never releases it")
+ok(CF.releasable({"url": "at://did:plc:y/app.bsky.feed.post/3", "where": "bluesky"}, NOW) is not None,
+   "(an approved lane is still released)")
+CF._releasable = _orig
+
+# --- a source failure degrades and pivots, the others go on
+for i in range(3):
+    SR.note_read("mastodon", False, "read_error", 1.0, NOW + i)
+ok(SR.load()["mastodon"]["status"] == "degraded", "3 failed reads in a row -> degraded (recheck)")
+SR.note_read("mastodon", True, "", 1.0, NOW + 9)
+ok(SR.load()["mastodon"]["status"] == "live", "the first good read restores it")
+
+
+def boom():
+    raise IOError("synthetic outage")
+
+
+out = HM.run_parallel([(boom, {"platform": "ted"}), (lambda: [{"url": "u1"}], {"platform": "bluesky"})], wait_s=5)
+ok(out[0][1] is None and out[0][2] and out[1][1] == [{"url": "u1"}], "a failing source never blocks the other lanes")
+ok(callable(HM.pivot), "the planner's in-round pivot is the one reused")
+
+# --- partner intake with synthetic consent
+ok(SR.consent("overflow_clean_test", "synthetic agency", "", ["discover_read"], {}, NOW) is False
+   and not SR.may_read("overflow_clean_test")[0], "no written consent -> permission needed, nothing read")
+ok(SR.partner_posts("overflow_clean_test", [{"url": "https://p.test/1", "text": "need cleaning"}]) == [],
+   "... and no partner post enters")
+ok(SR.consent("overflow_clean_test", "synthetic agency", "bridge:test-consent-1", ["discover_read", "retain_commercial"],
+              {"domains": ["p.test"], "markets": ["FR"]}, NOW), "a written yes -> pilot")
+pp = SR.partner_posts("overflow_clean_test", [{"url": "https://p.test/1", "text": "need cleaning", "channel": "email",
+                                               "contact": "c@p.test"}])
+R = SR.load()
+ok(len(pp) == 1 and SR.resolve(pp[0], R) == "overflow_clean_test", "its requests enter as standard posts of that source")
+ok(SR.ingest_gate(dict(pp[0]), R) == "" and SR.contact_block(pp[0], "email", R),
+   "read and judged, but contact was not granted -> no door (consent covers only what it says)")
+SR.revoke("overflow_clean_test", "partner withdrew", NOW)
+ok(SR.partner_posts("overflow_clean_test", [{"url": "https://p.test/2", "text": "x"}]) == [], "withdrawn -> intake stops")
+
+# --- TED reader on a fixture (no network)
+FIX = {"totalNoticeCount": 3, "notices": [
+    {"publication-number": "900001-2026", "notice-title": {"eng": "Website redesign for a museum", "fra": "Refonte"},
+     "buyer-name": {"eng": ["Synthetic City Museum"]}, "buyer-country": ["FRA"], "publication-date": "2026-12-24+01:00",
+     "deadline-receipt-tender-date-lot": ["2027-01-20+01:00"], "classification-cpv": ["72413000"], "notice-type": "cn-standard"},
+    {"publication-number": "900002-2026", "notice-title": {"deu": "Uebersetzung"}, "buyer-name": {"deu": ["Testamt"]},
+     "buyer-country": ["DEU"], "publication-date": "2026-12-23+01:00", "deadline-receipt-tender-date-lot": None,
+     "classification-cpv": ["79530000"], "notice-type": "cn-standard"},
+    {"publication-number": "900003-2026", "notice-title": {"eng": "Closed one"}, "buyer-name": {"eng": ["Old"]},
+     "buyer-country": ["POL"], "publication-date": "2026-12-01+01:00", "deadline-receipt-tender-date-lot": ["2026-12-10"],
+     "classification-cpv": ["72212000"], "notice-type": "cn-standard"}]}
+sent = []
+tp = KD.read_ted(NOW, post=lambda url, body: (sent.append(body), FIX)[1])
+ok(len(tp) == 2 and tp[0]["url"].endswith("/900001-2026") and tp[0]["where"] == "ted", "TED: open notices -> posts, closed skipped")
+ok(sent[0]["limit"] <= KD.TED_LIMIT and "publication-date>=" in sent[0]["query"], "TED: one bounded, recent query")
+ok(tp[0]["country"] == "FRA" and tp[0]["contact"] is None and tp[0]["channel"] == "" and "Synthetic City Museum" in tp[0]["text"],
+   "TED: organisation + country kept, no contact")
+g = dict(tp[0])
+ok(SR.ingest_gate(g, SR.load()) == "" and g["source_id"] == "ted" and g["permission_evidence"] and g["research_only"],
+   "TED: standard lead with source id + permission evidence id, research only")
+ok(KD._ted_due({}, NOW) and not KD._ted_due({"ted": {"last": NOW - 60}}, NOW), "TED: at most one call per 6 h")
+
+# --- metrics + scout cells
+cst = {"web design|bluesky|US": {"attempts": 9, "fresh": 0, "qualified": 0},
+       "plumbing|mastodon|DE": {"attempts": 4, "fresh": 1, "qualified": 0},
+       "tutoring|bluesky|FR": {"attempts": 20, "fresh": 5, "qualified": 2}, "?|bluesky|?": {"attempts": 50}}
+M = SR.metrics(cst, {}, {"profiles": {}, "matches": {}}, {}, NOW)
+ok({"by_source", "discovery_pipeline", "registry"} <= set(M) and "ted" in M["by_source"], "metrics: per source + pipeline")
+ok(all(M["by_source"][s]["paid"] == 0 for s in M["by_source"]), "metrics: no hit or approval is counted as paid")
+cells = SR.scout_cells(cst, n=5)
+ok(1 <= len(cells) <= 5 and cells[0]["category"] == "web design" and all(c["category"] != "?" for c in cells),
+   "scout cells: bounded, weakest coverage first, never the '?' bucket")
+got = []
+r = SR.send_scouts(cells[:3], call=lambda m, route, body: got.append((m, route, body)) or {"ok": True})
+ok(got and got[0][1] == "/messages" and got[0][2]["type"] == "research_request" and set(got[0][2]["to"]) == {"muse", "dot"}
+   and "44d6a94f" in got[0][2]["body"], "scouts: one research_request to Muse and Dot, pointing at the spec")
+
+# --- live logs untouched
+ok(all(_m.LOG.startswith(TMP) for _m in (SR, KD, HM, KM, CF) if hasattr(_m, "LOG")) and SR.STORE.startswith(TMP)
+   and os.path.exists(SR.LOG), "every log and store written was a temp one")
+print("\n%d checks, %d failed" % (N[0], len(fails)))
+sys.exit(1 if fails else 0)

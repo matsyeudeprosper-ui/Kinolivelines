@@ -7,12 +7,14 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "robots"))
+__import__("kino_source_registry").__dict__.update(STORE=__import__("os").path.join(__import__("tempfile").mkdtemp(), "sr.json"), LOG=__import__("os").path.join(__import__("tempfile").gettempdir(), "kino_sr_test.log"))   # 12-26: never the live source register
 import kino_demand as KD          # noqa: E402
 import kino_partner_leads as PL   # noqa: E402
 
 T = tempfile.mkdtemp(prefix="radartest_")
 os.makedirs(os.path.join(T, "radar"))
 PL.BRIDGE, PL.STATE, PL.LOG = T, os.path.join(T, "state.json"), os.path.join(T, "pl.log")
+PL.FOUND = os.path.join(T, "found_leads.json")      # 12-26: never the live kino_match_found_leads.json
 KD.LOG = os.path.join(T, "kino_demand.log")
 STORE = os.path.join(T, "kino_demand.json")
 NOW = 1_900_000_000.0

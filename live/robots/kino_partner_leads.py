@@ -27,6 +27,7 @@ FILES = (("dot", "radar/qualified-leads.json"), ("muse", "radar/leads-muse.json"
 VERDICTS = "radar/kino-verdicts.json"
 STATE = os.path.join(HERE, "kino_partner_leads.json")        # last pull, last verdicts push, counts
 LOG = os.path.join(HERE, "kino_partner_leads.log")
+FOUND = os.path.join(HERE, "kino_match_found_leads.json")      # customers teammates found FOR providers (kino_match.found_lead); tests point it at a temp file
 PUSH_EVERY_S = 3600
 _DID = {}
 
@@ -195,7 +196,7 @@ def read(get=None):
     # 2026-12-22 night (owner: the research loop both ways): customers Muse / Dot found FOR a provider, read back by his
     # matchmaking from their answers - the same intake and the same checks as their radar files
     try:
-        for x in json.load(open(os.path.join(HERE, "kino_match_found_leads.json"), encoding="utf-8")).get("leads") or []:
+        for x in json.load(open(FOUND, encoding="utf-8")).get("leads") or []:
             by = x.get("by") if x.get("by") in ("muse", "dot") else "muse"
             p = to_post(by, x, get)
             if p and p["url"] not in out:

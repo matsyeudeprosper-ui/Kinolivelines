@@ -8,6 +8,7 @@ import tempfile
 import urllib.error
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "robots"))
+__import__("kino_source_registry").__dict__.update(STORE=__import__("os").path.join(__import__("tempfile").mkdtemp(), "sr.json"), LOG=__import__("os").path.join(__import__("tempfile").gettempdir(), "kino_sr_test.log"))   # 12-26: never the live source register
 import kino_contact_find as CF    # noqa: E402
 import kino_demand as KD          # noqa: E402
 import kino_source_check as SC    # noqa: E402
@@ -210,7 +211,8 @@ S4 = os.path.join(T, "s4.json")
 G4 = {"https://r.example/b2": H("https://r.example/b2", radar_url="https://www.board.example/p/2",
                                 reach=dict(DISC(None), printed_on="https://shop.example/contact")),   # 12-22: board rules unread;
                                 # where they were read as forbidding it (False) the owner's switch no longer overrides them
-      "https://own.example/q": H("https://own.example/q", via="search", reach=DISC(True))}
+      "https://own.example/q": H("https://own.example/q", via="search", where="bluesky", reach=DISC(True))}
+# 12-26: his own lead comes from a registered, approved source (an unregistered one has no door at all - source register)
 KD._mut(lambda d: d["leads"].update(json.loads(json.dumps(G4))), S4)
 json.dump({"release": True, "partner_release": False, "off_board_with_email": False}, open(CF.GATES, "w"))
 o4 = []

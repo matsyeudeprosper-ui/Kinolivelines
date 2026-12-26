@@ -333,6 +333,8 @@ def due(leads, now):
     for u, r in leads.items():
         if not wanted(r) or (now - float(r.get("found") or 0) > KEEP_S and not _alive(r, now)):
             continue
+        if r.get("research_only") or r.get("contact_route") == "research_only":
+            continue                                 # 12-26: a read-only source's lead is never researched for a door
         rc = r.get("reach") or {}
         if rc.get("state") in ("contactable", "discovered", "held"):
             continue
@@ -419,7 +421,21 @@ def summary(leads, now=None):
 
 # --------------------------------------------------------------------------------------------- release to his agenda
 def releasable(r, now, g=None):
-    """-> (channel, contact, note) when this lead may become ONE offer on his agenda, else None (see the module text)"""
+    """-> (channel, contact, note) when this lead may become ONE offer on his agenda, else None (see the module text).
+    12-26: the source register has the last word - a read-only / unknown-permission / revoked source is never a door."""
+    d = _releasable(r, now, g)
+    if not d:
+        return None
+    try:
+        import kino_source_registry as SR
+        if SR.contact_block(r, d[0]):
+            return None
+    except Exception:
+        return None                                  # unreadable register: nothing is released (fails closed)
+    return d
+
+
+def _releasable(r, now, g=None):
     g = g or gates()
     alive = _alive(r, now)
     if not (RELEASE and g["release"]) or (r.get("klass") not in ("confirmed_hot", "confirmed_warm", "confirmed_extended")

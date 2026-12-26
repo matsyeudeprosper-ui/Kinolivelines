@@ -4,6 +4,7 @@ cross-source match with nothing else is not automatically high, a digital (remot
 the prior and says so, and the real offer round parks / passes accordingly. Synthetic data, temp stores, no model, no web."""
 import os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "robots"))
+__import__("kino_source_registry").__dict__.update(STORE=__import__("os").path.join(__import__("tempfile").mkdtemp(), "sr.json"), LOG=__import__("os").path.join(__import__("tempfile").gettempdir(), "kino_sr_test.log"))   # 12-26: never the live source register
 import kino_match as M
 import kino_value as KV
 tmp = tempfile.mkdtemp()
