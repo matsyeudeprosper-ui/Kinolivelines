@@ -165,6 +165,38 @@ r = SR.send_scouts(cells[:3], call=lambda m, route, body: got.append((m, route, 
 ok(got and got[0][1] == "/messages" and got[0][2]["type"] == "research_request" and set(got[0][2]["to"]) == {"muse", "dot"}
    and "44d6a94f" in got[0][2]["body"], "scouts: one research_request to Muse and Dot, pointing at the spec")
 
+# --- Dot review fb2656 of d89beae3
+q = {"qualified": True, "where": "bluesky", "url": "at://did:plc:z/app.bsky.feed.post/9", "channel": "bsky_reply"}
+ok(KD._door_ok(q) and not KD._door_ok(dict(q, qualified=False)), "pt1: contactable needs qualified + a permitted route")
+ok(not KD._door_ok({"qualified": True, "where": "n8n", "url": "https://community.n8n.io/t/a/1", "channel": "email",
+                    "contact": "a@b.test"}), "pt1: an address on a research-only source is not contactable")
+ok(not KD._door_ok({"qualified": True, "where": "web", "url": "https://x.test/1", "channel": "email", "contact": "a@b.test"}),
+   "pt1: an address on an unknown-permission source is not contactable")
+ok(not KD._door_ok(dict(q, channel="email", contact="a@b.test", reach={"off_board_ok": False})),
+   "pt1: off the platform where that was read as forbidden: not contactable")
+V = {}
+HM.learn(V, {"category": "Drone Survey", "klass": "rejected_advice"}, "drone", NOW)
+ok("drone survey" not in V, "pt2: a reject never creates a category")
+HM.learn(V, {"category": "Drone Survey", "klass": "confirmed_hot", "qualified": True}, "drone pilot needed", NOW)
+HM.learn(V, {"category": "Drone Survey", "klass": "rejected_seller"}, "drone", NOW)
+v = V["drone survey"]
+ok(v["requests"] == 1 and v["rejected"] == 1 and v["rejected_by"] == {"rejected_seller": 1} and v["queries"] == ["drone pilot needed"],
+   "pt2: genuine and rejected counted apart, with their classes; only genuine words kept")
+ok("1 genuine requests" in HM.vocab_lines(V) and "1 judged not genuine" in HM.vocab_lines(V), "pt2: the planner is told which is which")
+_sb = KM.source_blocked
+KM.source_blocked = lambda p: (_ for _ in ()).throw(RuntimeError("synthetic"))
+ok(KD._blocked({"url": "https://x.test"}) is True, "pt3: a block check that fails is a block (fails closed)")
+KM.source_blocked = _sb
+W = [({"platform": "mastodon", "host": "a.social"}, None, "HTTP 422", 1), ({"platform": "mastodon", "host": "b.social"}, [], None, 1),
+     ({"platform": "bluesky", "q": "x"}, None, "time_cap", 9), ({"platform": "bluesky", "q": "y"}, [], None, 1)]
+bad, att = HM.failed_keys(W)
+ok(bad == {"mastodon/a.social"} and att["bluesky"] == 2, "pt4: only the unit that failed every attempt is avoided")
+res = [{"platform": "mastodon", "host": "a.social", "cat": "c"}, {"platform": "mastodon", "host": "b.social", "cat": "c"},
+       {"platform": "bluesky", "cat": "c"}]
+more, _ = HM.pivot(res, {"d|bluesky|?": {"fresh": 0}}, 5, bad)
+ok(len(more) == 2 and all(HM.source_key(x) != "mastodon/a.social" for x in more),
+   "pt4: other Mastodon servers and Bluesky stay in the pivot wave")
+
 # --- live logs untouched
 ok(all(_m.LOG.startswith(TMP) for _m in (SR, KD, HM, KM, CF) if hasattr(_m, "LOG")) and SR.STORE.startswith(TMP)
    and os.path.exists(SR.LOG), "every log and store written was a temp one")

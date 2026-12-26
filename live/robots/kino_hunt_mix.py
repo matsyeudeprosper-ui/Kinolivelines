@@ -93,6 +93,25 @@ def source_of(it):
     return str((it or {}).get("platform") or (it or {}).get("where") or "?").lower()[:20]
 
 
+def source_key(it):
+    """12-26 (Dot fb2656 pt 4): the independent unit that can fail - a Mastodon server, not 'mastodon' as a whole"""
+    it = it or {}
+    h = str(it.get("host") or it.get("server") or it.get("instance") or "").lower()[:60]
+    return source_of(it) + ("/" + h if h else "")
+
+
+def failed_keys(wave_out):
+    """the source units that failed EVERY attempt this round (an error on one query while another of the same unit read
+    fine is a query problem, not a dead source) -> (failed, attempted count per unit)"""
+    att, good = {}, set()
+    for it, got, err, _ in wave_out or []:
+        k = source_key(it)
+        att[k] = att.get(k, 0) + 1
+        if not err:
+            good.add(k)
+    return set(k for k in att if k not in good), att
+
+
 def cell(cat, src, mkt):
     return "%s|%s|%s" % (norm(cat), src or "?", mkt or "?")
 
@@ -207,7 +226,9 @@ def pivot(reserve, wave_cells, k, slow_sources=()):
     dead = set(c for c, v in wave_cells.items() if v.get("fresh", 0) == 0)
     tried = set(c for c in wave_cells)
     dead_cats = set(c.split("|")[0] for c in dead) - set(c.split("|")[0] for c in tried - dead) - {"?"}
-    ok = [x for x in reserve if source_of(x) not in slow_sources and (cat_of(x) == "?" or cat_of(x) not in dead_cats)]
+    slow = set(slow_sources or ())                       # source units (source_key) or whole sources (source_of)
+    ok = [x for x in reserve if source_key(x) not in slow and source_of(x) not in slow
+          and (cat_of(x) == "?" or cat_of(x) not in dead_cats)]
     tried_cats = set(c.split("|")[0] for c in tried)
     ok.sort(key=lambda x: 0 if cat_of(x) not in tried_cats else 1)   # untried categories first (stable)
     return ok[:k], sorted(dead_cats)
@@ -281,18 +302,30 @@ def diagnose(c):
     return zero, {"genuine": "no_genuine", "qualified": "not_qualified", "contactable": "no_contact"}[zero]
 
 
-def learn(vocab, rec, plan_q="", now=0):
-    """a real judged request teaches its category: the words of the search that found it, its source, place and language.
-    A category seen for the first time is CREATED here from market evidence (origin 'evidence')."""
+def learn(vocab, rec, plan_q="", now=0, genuine=None):
+    """a judged request teaches its category. 12-26 (Dot fb2656 pt 2): genuine requests and rejects are counted APART -
+    only a genuine one (a real buyer by his judgement) is a 'real request', creates a new category (origin 'evidence') or
+    teaches the words that found it; a reject only adds to its category's rejected count, by class."""
     c = norm(rec.get("category"))
     if c == "?":
         return None
+    if genuine is None:
+        genuine = bool((rec.get("ctx") or {}).get("genuine_buyer")) or str(rec.get("klass") or "").startswith("confirmed")
+    if not genuine and c not in vocab:
+        return None                                        # a reject never creates a category
     v = vocab.setdefault(c, {"first": now, "origin": "plan" if norm(rec.get("plan_cat")) == c else "evidence",
                              "requests": 0, "qualified": 0, "queries": [], "sources": {}, "markets": {}, "langs": {},
                              "subs": {}})
+    v.setdefault("rejected", 0)
+    v["last"] = now
+    if not genuine:
+        v["rejected"] += 1
+        rk = v.setdefault("rejected_by", {})
+        k = str(rec.get("klass") or "unjudged")[:30]
+        rk[k] = int(rk.get(k, 0)) + 1
+        return c
     v["requests"] += 1
     v["qualified"] += 1 if rec.get("qualified") else 0
-    v["last"] = now
     for k, x in (("sources", rec.get("source") or rec.get("where")), ("markets", rec.get("market")),
                  ("langs", rec.get("lang")), ("subs", norm(rec.get("subcategory")))):
         x = str(x or "?")[:40]
@@ -307,16 +340,19 @@ def learn(vocab, rec, plan_q="", now=0):
 
 def vocab_lines(vocab, n=25):
     rows = sorted((vocab or {}).items(), key=lambda kv: (-kv[1].get("qualified", 0), -kv[1].get("requests", 0)))[:n]
-    return "\n".join("%s (%s): %d real requests, %d qualified; places %s; languages %s; words that found them: %s" % (
-        c, v.get("origin"), v.get("requests", 0), v.get("qualified", 0), ",".join(list(v.get("markets") or {})[:6]),
+    return "\n".join("%s (%s): %d genuine requests, %d qualified, %d judged not genuine; places %s; languages %s; words "
+                     "that found the genuine ones: %s" % (
+        c, v.get("origin"), v.get("requests", 0), v.get("qualified", 0), v.get("rejected", 0),
+        ",".join(list(v.get("markets") or {})[:6]),
         ",".join(list(v.get("langs") or {})[:6]), " / ".join(v.get("queries") or [])[:200]) for c, v in rows)
 
 
 def coverage_line(R):
     cv = R.get("coverage") or {}
     return ("COVERAGE %d categories, %d sources, %d markets searched | pivot %d searches (from: %s) | skips %s | read cap held %d"
-            " | zero-stage causes %s | new categories %s"
+            " | zero-stage causes %s | new categories %s | avoided units %s | thin reserve %s"
             % (len(cv.get("cats") or []), len(cv.get("sources") or []), len(cv.get("markets") or []),
                int(cv.get("pivot", 0)), ",".join(cv.get("pivot_from") or []) or "-",
                {k: v for k, v in (cv.get("skips") or {}).items() if v} or "{}", int(cv.get("read_held", 0)),
-               cv.get("causes") or "{}", ",".join(cv.get("new_cats") or []) or "-"))
+               cv.get("causes") or "{}", ",".join(cv.get("new_cats") or []) or "-", cv.get("pivot_avoided") or "-",
+               cv.get("thin_reserve") or "-"))

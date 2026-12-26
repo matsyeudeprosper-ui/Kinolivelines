@@ -1297,12 +1297,18 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
     if pivot_k > 0 and reserve:
         # 12-26 (owner/ChatGPT pt 2): a category that gave no fresh post this round hands the rest of the budget to other
         # categories or sources - inside the SAME round, once (bounded: no spinning)
-        slow = set(HM.source_of(it) for it, got, err, _ in w1out if err)    # timed out or failed: try independent sources
+        # 12-26 (Dot fb2656 pt 4): only a source UNIT that failed every attempt is avoided (one Mastodon server, not all)
+        slow, _att = HM.failed_keys(w1out)
         more, pivot_from = HM.pivot(reserve, cells, pivot_k, slow)
         if more:
             _wave([_reader(it, tok) for it in more])
         R["pivot"] = len(more) if pivot_from else 0
         R["pivot_from"] = pivot_from
+        R["pivot_avoided"] = {k: _att[k] for k in sorted(slow)}
+        R["pivot_skipped"] = sum(1 for x in reserve if HM.source_key(x) in slow)
+        if pivot_from and len(more) < pivot_k:
+            # thin reserve: the pivot could not spend what it was given - a coverage gap, said as one
+            R["thin_reserve"] = {"wanted": pivot_k, "found": len(more), "reserve": len(reserve)}
     R["read"] = len(posts)
     uniq, authors = {}, set()
     for p in sorted(posts, key=lambda p: -float(p.get("posted") or 0)):
@@ -1560,11 +1566,29 @@ def _reader(it, tok):
 
 
 def _blocked(p):
+    """12-26 (Dot fb2656 pt 3): fails CLOSED - a block that cannot be checked is a block"""
     try:
         import kino_match as KM
         return bool(KM.source_blocked(p))
+    except Exception as e:
+        _log("BLOCK CHECK failed (%s) - post skipped" % type(e).__name__)
+        return True
+
+
+def _door_ok(rec):
+    """12-26 (Dot fb2656 pt 1): contactable = qualified AND a route the source register permits for THIS channel AND,
+    off the platform, nothing read as forbidding it (off_board_ok not False). Mere presence of an address is not enough."""
+    ch = rec.get("channel") or ""
+    if not rec.get("qualified") or rec.get("research_only") or not (ch or rec.get("contact")):
+        return False
+    try:
+        if SR.contact_block(rec, ch or "email"):
+            return False
     except Exception:
         return False
+    if ch in SR.NATIVE:
+        return True
+    return bool(rec.get("contact")) and (rec.get("reach") or {}).get("off_board_ok") is not False
 
 
 def _refusal():
@@ -1595,7 +1619,9 @@ def _cover(R, cells):
     R["coverage"] = {"cats": cats, "sources": sorted(set(k.split("|")[1] for k in cells)),
                      "markets": sorted(set(k.split("|")[2] for k in cells)), "pivot": R.get("pivot", 0),
                      "pivot_from": R.get("pivot_from", []), "skips": sk, "read_held": R.get("read_held", 0),
-                     "causes": causes, "new_cats": R.get("new_cats", []),
+                     "causes": dict(causes, **({"thin_reserve": 1} if R.get("thin_reserve") else {})),
+                     "new_cats": R.get("new_cats", []), "thin_reserve": R.get("thin_reserve"),
+                     "pivot_avoided": R.get("pivot_avoided") or {}, "pivot_skipped": R.get("pivot_skipped", 0),
                      "cells": {k: dict({x: c.get(x) for x in ("attempts", "hits", "fresh")},
                                        diag=HM.diagnose(c)) for k, c in list(cells.items())[:80]}}
 
@@ -1608,7 +1634,7 @@ def _cstats_add(d, cells, recs, now):
     for rec in (recs or {}).values():
         if rec.get("klass"):                             # judged by his model
             had = HM.norm(rec.get("category")) in V
-            c = HM.learn(V, rec, plan_q.get(rec.get("qid") or "") or rec.get("q") or "", now)
+            c = HM.learn(V, rec, plan_q.get(rec.get("qid") or "") or rec.get("q") or "", now)   # genuine vs reject apart
             if c and not had:
                 d.setdefault("_new_cats", []).append(c)
         ck = rec.get("cell") or HM.cell("?", rec.get("where"), "?")
@@ -1617,7 +1643,7 @@ def _cstats_add(d, cells, recs, now):
             genuine = bool((rec.get("ctx") or {}).get("genuine_buyer")) or str(rec.get("klass") or "").startswith("confirmed")
             cc["genuine"] = cc.get("genuine", 0) + (1 if genuine else 0)
             cc["qualified"] = cc.get("qualified", 0) + (1 if rec.get("qualified") else 0)
-            cc["contactable"] = cc.get("contactable", 0) + (1 if rec.get("qualified") and (rec.get("contact") or rec.get("channel")) else 0)
+            cc["contactable"] = cc.get("contactable", 0) + (1 if _door_ok(rec) else 0)
     for ck, c in cells.items():
         HM.bump(CS, ck, attempts=c.get("attempts", 0), hits=c.get("hits", 0), coverage=c.get("hits", 0),
                 fresh=c.get("fresh", 0), secs=float(c.get("secs") or 0), skips=c.get("skips") or {}, last=now)
@@ -1625,9 +1651,9 @@ def _cstats_add(d, cells, recs, now):
         ck = rec.get("cell") or HM.cell("?", rec.get("where"), "?")
         maybe = rec.get("scan") in ("help", "pay") and not rec.get("seller")
         genuine = bool((rec.get("ctx") or {}).get("genuine_buyer")) or str(rec.get("klass") or "").startswith("confirmed")
-        door = bool(rec.get("contact") or rec.get("channel"))
+        door = _door_ok(dict(rec, qualified=True))         # a permitted route, whatever the verdict (for no_contact below)
         inc = {"judged_read": 1, "maybe": 1 if maybe else 0, "genuine": 1 if genuine else 0,
-               "qualified": 1 if rec.get("qualified") else 0, "contactable": 1 if (rec.get("qualified") and door) else 0,
+               "qualified": 1 if rec.get("qualified") else 0, "contactable": 1 if _door_ok(rec) else 0,
                "mandate": 1 if rec.get("mandate_for") else 0, "to_agenda": 1 if rec.get("income_status") == "lead_act" else 0}
         if genuine and not door:
             inc["skips"] = {"no_contact": 1}
