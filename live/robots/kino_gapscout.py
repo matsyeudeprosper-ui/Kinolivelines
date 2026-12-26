@@ -64,7 +64,7 @@ def _norm(x):
 
 
 def _fix(d):
-    for k, v in (("canon", {}), ("canon_t", 0), ("gaps", {}), ("days", {})):
+    for k, v in (("canon", {}), ("canon_t", 0), ("gaps", {}), ("days", {}), ("learned", {})):
         d.setdefault(k, v)
     return d
 
@@ -129,6 +129,29 @@ def gaps(match=None, now=None, canon=None, days=DAYS):
     return {k: dict(g, people=len(g["people"]), labels=sorted(g["labels"])) for k, g in G.items() if len(g["people"]) >= GAP_MIN}
 
 
+def learned(kind, market="", lang="", service="", now=None, path=None):
+    """12-26 (owner: category learning): a kind of work first seen in a GENUINE request -> a provider scout for it, from
+    ONE person (no GAP_MIN wait). Same budget, same rules: candidates only, verified on their own pages, nobody contacted."""
+    now = now or time.time()
+    try:
+        import kino_geo as G
+        mk = G.geo_key(lang or "", market or "")
+    except Exception:
+        mk = str(market or "unknown").upper() or "unknown"
+    k = "%s|%s" % (_norm(kind), mk)
+
+    def f(x):
+        _fix(x)
+        L = x["learned"].setdefault(k, {"kind": _norm(kind), "market": mk, "first": now, "services": []})
+        s = str(service or "")[:80]
+        if s and s not in L["services"]:
+            L["services"] = (L["services"] + [s])[:6]
+        L["last"] = now
+        x["learned"] = {kk: v for kk, v in x["learned"].items() if now - float(v.get("last") or 0) < DAYS * 86400}
+    _st().update(path or STORE, f, default=dict)
+    return k
+
+
 def labels(match, now, days=DAYS):
     return sorted(set(_label(p) for p in (match.get("profiles") or {}).values()
                       if p.get("side") == "demand" and nobody_fits(p) and now - float(p.get("found") or 0) <= days * 86400) - {"?"})
@@ -184,6 +207,10 @@ def round_(now=None, path=None, match=None, ask=None, search=None, add=None, usa
     canon = refresh_canon(match, now, path, ask)
     G = gaps(match, now, canon)
     d = load(path)
+    for k, L in d["learned"].items():                # 12-26: a newly learned category is scouted from its first request
+        if k not in G and now - float(L.get("last") or 0) < DAYS * 86400:
+            G[k] = {"kind": L["kind"], "market": L["market"], "people": 1, "requests": 1, "labels": [L["kind"]],
+                    "services": L.get("services") or [], "last": float(L.get("last") or 0), "learned": True}
     day = time.strftime("%Y-%m-%d", time.gmtime(now))
     today = int(d["days"].get(day) or 0)
     if usable_for is None:
@@ -233,6 +260,8 @@ def round_(now=None, path=None, match=None, ask=None, search=None, add=None, usa
         def f(x, k=k, g=g, n=len(picks), a=added, qq=query, rn=len(res)):
             _fix(x)
             st = x["gaps"].setdefault(k, {"first": now, "kind": g["kind"], "market": g["market"], "scouts": []})
+            if g.get("learned"):
+                st["origin"] = "learned"
             st["scouts"] = (st["scouts"] + [{"t": now, "query": qq, "results": rn, "picked": n, "new": a,
                                              "people": g["people"]}])[-SCOUT_MAX:]
             st["people"], st["last_seen"] = g["people"], now

@@ -744,9 +744,127 @@ def conversations(now, conv=None, days=DAYS):
         return {"error": str(e)[:160]}
 
 
+def _pct(xs, q):
+    xs = sorted(x for x in xs if x is not None)
+    return round(xs[max(0, math.ceil(q * len(xs)) - 1)], 1) if xs else None
+
+
+FIRST_CONTACT_S = 300          # owner 12-26: first contact within 5 minutes of a contactable request being found
+
+
+def first_contact(match, now, days=DAYS, since=None):
+    """12-26 (owner: 'measure first contact within 5 minutes'): every CONTACTABLE request found in the window (a
+    permitted door was offered for it), any freshness -> found -> first draft ready (door offered) and found -> first
+    send accepted by the channel, p50 / p95 seconds, and how many within FIRST_CONTACT_S. Ids only, no names."""
+    since = max(now - days * 86400, since or 0)
+    mby = collections.defaultdict(list)
+    for m in (match.get("matches") or {}).values():
+        if not m.get("skip_final"):
+            mby[m.get("demand")].append(m)
+    draft, send, n, nd, within_d, within_s, waiting = [], [], 0, 0, 0, 0, 0
+    for p in (match.get("profiles") or {}).values():
+        if p.get("side") != "demand":
+            continue
+        found = _f(p.get("found")) or _f(p.get("first"))
+        if not found or found < since:
+            continue
+        ms = mby.get(p.get("id")) or []
+        offered = min((_f(m.get("offered")) for m in ms if _f(m.get("offered"))), default=None)
+        if not offered:
+            continue                                   # not contactable (no permitted door): not in this measure
+        sent = min((_f(m.get("sent")) for m in ms if _f(m.get("sent"))), default=None)
+        n += 1
+        dd = _d(found, offered)
+        draft.append(dd)
+        within_d += 1 if dd is not None and dd <= FIRST_CONTACT_S else 0
+        if sent:
+            nd += 1
+            sd = _d(found, sent)
+            send.append(sd)
+            within_s += 1 if sd is not None and sd <= FIRST_CONTACT_S else 0
+        else:
+            waiting += 1
+    return {"target_s": FIRST_CONTACT_S, "contactable_found": n,
+            "found_to_first_draft": {"n": len([x for x in draft if x is not None]), "p50_s": _pct(draft, 0.5),
+                                     "p95_s": _pct(draft, 0.95), "within_target": within_d},
+            "found_to_first_send": {"n": nd, "p50_s": _pct(send, 0.5), "p95_s": _pct(send, 0.95),
+                                    "within_target": within_s, "not_sent_yet": waiting},
+            "means": "contactable = a permitted door was offered (draft ready); send = accepted by the channel. n=0 -> "
+                     "no contactable request in the window: unproven, not met."}
+
+
+def category_learning(d, now, days=DAYS, gap=None):
+    """12-26 (owner: 'prove category learning'): kinds of work first seen in a GENUINE request in the window (origin
+    evidence, not the plan's own) -> its own searches in the plan, when they were added, and its provider scout state"""
+    since = now - days * 86400
+    V = (d or {}).get("catvocab") or {}
+    P = (d or {}).get("plan") or {}
+    ev = P.get("events") or {}
+    if gap is None:
+        try:
+            import kino_gapscout as GS
+            gap = GS.load().get("gaps") or {}
+        except Exception:
+            gap = {}
+    out = []
+    for c, v in V.items():
+        if v.get("origin") != "evidence" or float(v.get("first") or 0) < since:
+            continue
+        import kino_hunt_mix as HM
+        sq = [x for x in (P.get("q") or []) if HM.norm(x.get("cat")) == c]
+        sc = {k: (g.get("state") or ("scouted" if g.get("scouts") else "open")) for k, g in gap.items()
+              if k.split("|", 1)[0] == c}
+        e = ev.get("new_category|" + c) or {}
+        out.append({"category": c, "first": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(float(v["first"]))),
+                    "genuine_requests": int(v.get("requests") or 0), "qualified": int(v.get("qualified") or 0),
+                    "searches_in_plan": len(sq), "searches_added": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(
+                        float(e["t"]))) if e.get("t") else None,
+                    "waiting_for_searches": c in ((d or {}).get("pending_cats") or {}),
+                    "provider_scout": sc or "not yet (scouted when matching finds nobody fits)"})
+    out.sort(key=lambda r: r["first"], reverse=True)
+    return {"new_categories": len(out), "cases": out[:20],
+            "means": "a kind of work first seen in a genuine request (not a reject, not the plan's own label) -> its own "
+                     "searches (partial replan) and a provider scout. 0 = no genuine request outside known kinds yet."}
+
+
+def business(people, deals_, payments_, now, regs=None, cat=None, sup=None, days=DAYS):
+    """12-26 (owner: 'measure business, not volume'): the ladder first - new actionable sources, providers agreed,
+    genuine customer conversations, quotes / negotiations, missions done, verified payments"""
+    out = {}
+    try:
+        import kino_adapters as AD
+        rows = AD.report(cat if cat is not None else AD.catalog(regs, have={"bsky_token"}))
+        out["actionable_sources"] = {
+            "public": sorted(k for k, r in rows.items() if r["contact"] and r["kind"] != "intake" and r["eligible"]),
+            "internal_lanes": sorted(k for k, r in rows.items() if r["contact"] and r["kind"] == "intake" and r["eligible"]),
+            "read_only": sorted(k for k, r in rows.items() if r["eligible"] and not r["contact"]),
+            "means": "public = a searched source where contact is permitted in writing; read_only teaches, never contacts"}
+    except Exception as e:
+        out["actionable_sources"] = {"error": str(e)[:120]}
+    try:
+        if sup is None:
+            import kino_suppliers as KS
+            sup = KS.load().get("suppliers") or {}
+        cons = [s for s in sup.values() if isinstance(s, dict) and s.get("status") == "consented"]
+        out["providers_agreed"] = {"total": len(cons), "new_in_window": sum(
+            1 for s in cons if float((s.get("consent") or {}).get("at") or s.get("first") or 0) >= now - days * 86400)}
+    except Exception as e:
+        out["providers_agreed"] = {"error": str(e)[:120]}
+    pp = people or {}
+    out["customer_conversations"] = {"replied": pp.get("replied"), "in_conversation": pp.get("in_conversation")}
+    out["quotes_negotiations"] = {"quoted": pp.get("quoted"), "agreed": pp.get("agreed"),
+                                  "deal_stages": (deals_ or {}).get("by_stage") if isinstance(deals_, dict) else None}
+    out["missions_done"] = {"served": pp.get("served"), "verified_bookings": pp.get("verified_bookings")}
+    out["verified_payments"] = {"paid_orders": pp.get("paid_orders"), "money_received": pp.get("money_received")}
+    return out
+
+
 def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, whop=None, promo=None, people=None, search=None,
-          ops=None, cstats=None, acq=None, acq_paths=None, conv=None):
+          ops=None, cstats=None, acq=None, acq_paths=None, conv=None, demand=None, cat=None, sup=None, gap=None):
     now = now or time.time()
+    if match is not None:            # 12-26: a caller that passes its own book (a test) never gets a live store for the new blocks
+        demand, cat, sup, gap = ({} if demand is None else demand), ({} if cat is None else cat), \
+            ({} if sup is None else sup), ({} if gap is None else gap)
     if match is None:
         import kino_match as M
         match = M.load()
@@ -785,9 +903,19 @@ def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, wh
                       "markets_explored": g.get("markets_explored"), "unknown_geography_read": g.get("unknown_geography_read")}
         except Exception as e:
             search = {"error": str(e)[:160]}
+    dl, pay = deals(book, now), payments(book, whop, promo)
+    if demand is None:
+        try:
+            import kino_demand as KD
+            demand = KD._j(None)
+        except Exception:
+            demand = {}
+    # 12-26 (owner: business, not volume): the business ladder first; searches / posts counts at the bottom
     return {"window_days": DAYS, "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
-            "people": people, "search": search, "radar": radar(leads, match, opps, now),
-            "deals": deals(book, now), "spend": spend(now, lines=lines), "payments": payments(book, whop, promo),
+            "business": business(people, dl, pay, now, cat=cat, sup=sup),
+            "first_contact": first_contact(match, now),
+            "category_learning": category_learning(demand, now, gap=gap),
+            "people": people, "deals": dl, "payments": pay, "spend": spend(now, lines=lines),
             "delivery": delivery(now, ops, match.get("outbox") or {}),
             "added_value": added_value(match, now),
             "review_timing": review_timing(now),
@@ -798,6 +926,7 @@ def build(now=None, match=None, leads=None, opps=None, book=None, lines=None, wh
             "hot_latency": hot_latency(match, leads, now),
             "hot_latency_fresh_cohort": hot_latency(match, leads, now, since=COHORT_SINCE),
             "hot_latency_all_live_cohort": hot_latency(match, leads, now, since=COHORT_ALL_LIVE),
+            "search": search, "radar": radar(leads, match, opps, now),
             "note": "facts from his books; unique people; money per currency; zero is zero. hot_latency_fresh_cohort = HOT "
                     "requests found after the 12-25 14:05 UTC deploy; hot_latency_all_live_cohort = after the 15:21 UTC deploy of "
                     "every global-matchmaking module."}

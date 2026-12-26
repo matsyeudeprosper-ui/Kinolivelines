@@ -868,6 +868,14 @@ PARTIAL_SYS = (
     "{\"platform\": one of the ids above, \"lang\", \"q\", the source's own fields, \"reach\": remote|local, \"cat\": "
     "the kind of work in a few plain English words, \"sub\", \"market\": ISO country or ''}.")
 PARTIAL_LO, PARTIAL_HI = 6, 24
+NEWCAT_SYS = (
+    "You are Kino, an AI who sells small digital services to anyone in the world, and an intermediary who finds the right "
+    "provider for any kind of work. A GENUINE request just showed kinds of work your search plan has no searches for:\n%s\n\n"
+    "Write searches that find MORE people who right now want to pay someone for exactly this kind of work, on the sources "
+    "below, in the languages and places where it was asked and where else people ask for it. Now it is %s UTC.\n%s\n\n"
+    "Answer ONLY a JSON array of %d to %d items, each {\"platform\": one of the ids above, \"lang\", \"q\", the source's own "
+    "fields, \"reach\": remote|local, \"cat\": exactly the kind of work as written above, \"sub\", \"market\": ISO country or ''}.")
+NEWCAT_LO, NEWCAT_HI, NEWCAT_MAX = 3, 8, 2
 
 
 def replan_partial(now, brain=None, store=None, d=None):
@@ -893,6 +901,9 @@ def replan_partial(now, brain=None, store=None, d=None):
     if not P.get("sig"):
         _mut(lambda dd: dd["plan"].update(sig=AD.signature(cat)), store)
     if not evs:
+        nc = _newcat_partial(now, brain, store, d, P, cat, Y)
+        if nc is not None:
+            return nc
         return P["q"] if len(kept_on) < len(old_q) else None
     tgt = [a for _, a in evs]
     sub = {a: cat[a] for a in tgt}
@@ -920,6 +931,42 @@ def replan_partial(now, brain=None, store=None, d=None):
     _mut(lambda dd: dd["plan"].update(q=plan, partial_t=now, events=ev, sig=AD.signature(cat)), store)
     _log("REPLAN partial (%s): %d searches replaced by %d for %s; %d others kept as they were" % (
         why, len(P["q"]) - len(stay), len(new), ",".join(tgt), len(stay)))
+    return plan
+
+
+def _newcat_partial(now, brain, store, d, P, cat, Y):
+    """12-26 (owner: category learning): a category first seen in a genuine request gets its OWN searches, added to the
+    plan (nothing replaced), within the same hourly partial-replan limit, NEWCAT_MAX categories a call. -> plan or None"""
+    pend = d.get("pending_cats") or {}
+    if not pend or now - float(P.get("partial_t") or 0) < AD.REPLAN_MIN_S or not AD.query_ids(cat):
+        return None
+    cs = sorted(pend, key=lambda c: float(pend[c].get("t") or 0))[:NEWCAT_MAX]
+    desc = "\n".join("- %s (sub: %s; asked on %s, market %s, language %s; what they asked: %s)" % (
+        c, pend[c].get("sub") or "?", pend[c].get("source"), pend[c].get("market") or "?", pend[c].get("lang") or "?",
+        pend[c].get("service") or "?") for c in cs)
+    sub = {a: cat[a] for a in AD.query_ids(cat)}
+    res = (brain or _ask)(NEWCAT_SYS % (desc, time.strftime("%H:%M", time.gmtime(now)), AD.plan_section(sub, Y),
+                                        NEWCAT_LO * len(cs), NEWCAT_HI * len(cs)), "Write the searches now.", "sonnet")
+    new = _clean_plan(res, sub)[:NEWCAT_HI * len(cs)]
+    ok = {HM.norm(c) for c in cs}
+    for x in new:
+        if HM.norm(x.get("cat")) not in ok:
+            x["cat"] = cs[0] if len(cs) == 1 else x.get("cat")        # one category asked: its searches carry its name
+    ev = dict(P.get("events") or {})
+    for c in cs:
+        ev["new_category|" + c] = {"t": now, "searches": sum(1 for x in new if HM.norm(x.get("cat")) == c)}
+    plan = _clean_plan(list(P.get("q") or []) + new, cat)[:PLAN_MAX + PARTIAL_HI + NEWCAT_HI * NEWCAT_MAX]
+
+    def f(dd):
+        for c in cs:
+            (dd.get("pending_cats") or {}).pop(c, None)             # spent even on a bad answer (no retry loop)
+        dd["plan"].update(partial_t=now, events=ev, **({"q": plan} if new else {}))
+    _mut(f, store)
+    if not new:
+        _log("REPLAN new category (%s): no usable answer - the plan goes on" % ",".join(cs))
+        return None
+    _log("REPLAN new category (%s): %d own searches added (%s); every other search kept" % (
+        ",".join(cs), len(new), ", ".join("%s %d" % (c, ev["new_category|" + c]["searches"]) for c in cs)))
     return plan
 
 
@@ -1790,6 +1837,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
         d["leads"] = {u: r for u, r in d["leads"].items() if r.get("qualified") or r.get("radar_by") or now - float(r.get("found") or now) < SEEN_KEEP_S}
         _cstats_add(d, cells, recs, now)
         R["new_cats"] = d.pop("_new_cats", [])
+        R["learned_cats"] = sorted(k for k, v in (d.get("pending_cats") or {}).items() if v.get("t") == now)
         R["reject_cats"] = sorted(set(d.pop("_reject_cats", [])))
         _cover(R, cells)
         d["rounds"] = (d["rounds"] + [R])[-800:]
@@ -1798,6 +1846,7 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
     _log("%s %d searches, %d read, %d fresh, %d new, %d maybe, %d judged, %d qualified, %d to his agenda"
          % ("STREAM ROUND" if tag == "stream" else "ROUND", R["searches"], R["read"], R["fresh"], R["new"], R["maybe"], R["judged"], R["qualified"], R["acted"]))
     _log(HM.coverage_line(R))
+    _learned_after(R, now, store)
     _log(HM.source_line((R.get("coverage") or {}).get("by_source"), R.get("source_alloc")))
     try:                                               # 12-26 c: every adapter (query / fixed / intake), one picture
         R["adapters"] = AD.report(_catalog(), (R.get("coverage") or {}).get("by_source"))
@@ -1805,6 +1854,23 @@ def _hunt(now=None, readers=None, brain=None, store=None, to_income=None, tag=""
     except Exception as e:
         _log("ADAPTERS report failed: %s" % str(e)[:120])
     return R
+
+
+def _learned_after(R, now, store=None):
+    """12-26: each newly learned category is logged and handed to the provider scout (candidates only, nobody contacted)"""
+    if not R.get("learned_cats"):
+        return
+    pend = _j(store).get("pending_cats") or {}
+    for c in R["learned_cats"]:
+        v = pend.get(c) or {}
+        _log("NEW CATEGORY %r from a genuine request (%s, market %s): own searches at the next partial replan, provider "
+             "scout queued" % (c, v.get("source"), v.get("market") or v.get("lang") or "?"))
+        if store is None:
+            try:
+                import kino_gapscout as GS
+                GS.learned(c, v.get("market"), v.get("lang"), v.get("service"), now)
+            except Exception as e:
+                _log("NEW CATEGORY scout queue failed: %s" % str(e)[:160])
 
 
 def _reader(it, tok):
@@ -1893,6 +1959,13 @@ def _cstats_add(d, cells, recs, now):
             c = HM.learn(V, rec, plan_q.get(rec.get("qid") or "") or rec.get("q") or "", now)   # genuine vs reject apart
             if c and not had:
                 d.setdefault("_new_cats", []).append(c)                 # only a GENUINE request makes one (learn)
+                if (V.get(c) or {}).get("origin") == "evidence":
+                    # 12-26 (owner: prove category learning): a kind of work outside the known ones -> its own searches
+                    # (partial replan, new_category) and a provider scout (kino_gapscout.learned)
+                    d.setdefault("pending_cats", {})[c] = {
+                        "t": now, "source": str(rec.get("where") or rec.get("source") or "?")[:40],
+                        "market": str(rec.get("market") or "")[:3], "lang": str(rec.get("lang") or "")[:5],
+                        "sub": HM.norm(rec.get("subcategory")), "service": str(rec.get("service") or "")[:120]}
             elif not c and not had and HM.norm(rec.get("category")) != "?":
                 d.setdefault("_reject_cats", []).append(HM.norm(rec.get("category")))   # 12-26 Dot: shown as rejects
         ck = rec.get("cell") or HM.cell("?", rec.get("where"), "?")
